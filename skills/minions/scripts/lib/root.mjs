@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Refusal, realpath } from './util.mjs';
-import { readRootPointer, gitDir, commonDir, mainCheckout } from './git.mjs';
+import { readRootPointer, gitDir, commonDir, mainCheckout, topLevel } from './git.mjs';
 
 export const REC = '.minions';
 
@@ -19,24 +19,33 @@ function normalize(dir, base) {
   return realpath(d);
 }
 
+function twinIn(main, top, dir) {
+  const rel = path.relative(top, dir);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  const twin = path.join(main, rel);
+  return twin !== dir && isRecord(twin) ? realpath(twin) : null;
+}
+
 export function locateRoot({ cwd, flagRoot, env }) {
   if (flagRoot) return { root: normalize(flagRoot, cwd), how: '--root' };
   if (env.MINIONS_ROOT) return { root: normalize(env.MINIONS_ROOT, cwd), how: 'MINIONS_ROOT' };
   const pointer = readRootPointer(cwd);
   if (pointer && isRecord(pointer)) return { root: realpath(pointer), how: 'minions-root' };
+  const gd = gitDir(cwd);
+  const cd = commonDir(cwd);
+  const main = gd && cd && realpath(gd) !== cd ? mainCheckout(cwd) : null;
+  const top = main ? topLevel(cwd) : null;
   let d = realpath(cwd);
   for (;;) {
-    if (isRecord(d)) return { root: d, how: 'parent' };
+    if (isRecord(d)) {
+      const twin = top ? twinIn(main, top, d) : null;
+      return twin ? { root: twin, how: 'main checkout' } : { root: d, how: 'parent' };
+    }
     const up = path.dirname(d);
     if (up === d) break;
     d = up;
   }
-  const gd = gitDir(cwd);
-  const cd = commonDir(cwd);
-  if (gd && cd && realpath(gd) !== cd) {
-    const main = mainCheckout(cwd);
-    if (main && isRecord(main)) return { root: main, how: 'main checkout' };
-  }
+  if (main && isRecord(main)) return { root: main, how: 'main checkout' };
   return null;
 }
 

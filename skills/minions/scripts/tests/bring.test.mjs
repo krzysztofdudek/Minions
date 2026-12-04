@@ -363,3 +363,23 @@ test('bring: cancel keeps an adopted checkout that holds commits, and doctor nam
   assert.ok(fs.existsSync(wt));
   assert.ok(e.ok(['doctor']).includes(`worktree of no open batch: ${wt} (kept)`));
 }));
+
+test('bring: in a linked worktree the copy of a shared record is not the record; the tool uses the main checkout\'s', withEnv({}, (e) => {
+  setup(e, ['--shared']);
+  const sub = path.join(e.dir, 'tools', 'importer');
+  fs.mkdirSync(sub, { recursive: true });
+  e.ok(['init', 'the importer', '--words', 'go', '--shared'], { cwd: sub });
+  git(e.dir, 'add', '-A');
+  git(e.dir, 'commit', '-q', '-m', 'records');
+  const wt = own(e, 'feature');
+  assert.ok(fs.existsSync(path.join(wt, '.minions', 'events')));
+  const added = (dir) => fs.readdirSync(path.join(dir, '.minions', 'events'))
+    .flatMap((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)))
+    .filter((x) => x.do === 'card.add').map((x) => x.title);
+  e.ok(['add', 'filed from the worktree', '--c', 'it works', '--words', 'w'], { cwd: wt });
+  assert.deepEqual(added(e.dir), ['filed from the worktree']);
+  e.ok(['add', 'filed for the importer', '--c', 'it works', '--words', 'w'], { cwd: path.join(wt, 'tools', 'importer') });
+  assert.deepEqual(added(sub), ['filed for the importer']);
+  assert.deepEqual(added(e.dir), ['filed from the worktree']);
+  assert.equal(git(wt, 'status', '--porcelain'), '');
+}));
