@@ -7,7 +7,7 @@ import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv } from '../lib/runners.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
 import { runnerPrompt } from '../lib/batches.mjs';
-import { pidAlive } from '../lib/util.mjs';
+import { pidAlive, quote } from '../lib/util.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 
 const WAITS = "waits for its worker's checkout";
@@ -56,7 +56,7 @@ test('bring: the prompt carries --root when the record is not at the top of the 
   e.ok(['init', 'the goal', '--words', 'go'], { cwd: sub });
   e.ok(['add', 'make it', '--c', 'it works', '--words', 'w'], { cwd: sub });
   const out = e.ok(['dispatch', '1', '--bring'], { cwd: sub });
-  assert.ok(out.includes(`run: minions brief B1 --root ${sub}. Do what it prints.`), out);
+  assert.ok(out.includes(`run: minions brief B1 --root ${quote(sub)}. Do what it prints.`), out);
   const wt = own(e, 'mine');
   e.ok(['brief', 'B1', '--root', sub], { cwd: wt });
   assert.equal(e.json(['show', 'B1'], { cwd: wt }).worktree, wt);
@@ -350,3 +350,15 @@ test('bring: the skill says when to dispatch with --bring', () => {
   assert.match(hand, /--bring/);
   assert.match(hand, /first `minions brief` takes its checkout/);
 });
+
+test('bring: cancel keeps an adopted checkout that holds commits, and doctor names it', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'make it', '--c', 'it works', '--words', 'w']);
+  e.ok(['dispatch', '1', '--bring']);
+  const wt = own(e, 'kept');
+  e.ok(['brief', 'B1'], { cwd: wt });
+  commitFile(wt, 'half.txt', 'x\n', '1: half of it');
+  assert.ok(e.ok(['cancel', 'B1', '--why', 'not now']).includes(`the worktree ${wt} and the branch kept stay: they hold 1 commit`));
+  assert.ok(fs.existsSync(wt));
+  assert.ok(e.ok(['doctor']).includes(`worktree of no open batch: ${wt} (kept)`));
+}));
