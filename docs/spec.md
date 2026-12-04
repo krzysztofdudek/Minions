@@ -189,7 +189,7 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `attempts` | `3` | most times one batch comes back to its worker before the lead is called |
 | `batch.max` | `8` | most cards the tool proposes for one batch |
 | `wip` | `3` | most open batches at once |
-| `stale` | `30` | minutes without a commit or an event before a batch with no known process shows as stale |
+| `stale` | `30` | minutes without a commit, an uncommitted change or an event before a batch with no known process shows as stale |
 | `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted and a leading `~` is the user's home folder; the environment variable `MINIONS_WORKTREES` overrides it |
 | `dispatch.bring` | `false` | batches are opened for a checkout the platform makes (7.4.1) |
 | `models.<role>.<class>` | none | text passed to runners as `{model}` and printed with spawn prompts |
@@ -669,7 +669,7 @@ The static text of a brief stays under 2500 characters. A test asserts it. The d
 | review debt | cards and changed lines landed and not yet covered by a review the policy requires |
 | standing probes | their number and how many are green at the target's tip |
 | red landings, conflicts, reverts | counts |
-| stalled | open batches with no live agent process, no commit on their branch and no event for `stale` minutes |
+| stalled | open batches with no live agent process, no commit on their branch, no uncommitted change in their own worktree and no event for `stale` minutes |
 | owner's words | acts recorded as the owner's since the last `seen`, by `via` |
 
 `stats` prints counts and medians from the events: cards by column and kind; batches (cards per batch, time from open to report and from report to landing, times it came back); runs by check (green, red, flaky, seconds); landings (auto, manual, red, guard, conflict, reverted); probes (registered, red then green, standing); reviews by scope (findings, confirmed blockers, rounds); cards filed with `caused_by` (defects that escaped); questions (answered, running on a default); agents by role and model (count, seconds, tokens and cost where known); writes per role and writes per done card.
