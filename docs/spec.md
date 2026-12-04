@@ -376,7 +376,9 @@ boundaries and rules for you:
   Every rule in force for the console is printed, one line each: the boundaries first, then the other rules, the newest first in each group.
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none. It prints nothing.
 - `show <label>`: everything about one entity, compact.
-- `list [cards|batches|runs|probes|reviews|decisions|questions|agents] [--column <c>] [--area <a>] [--tag <t>]`: one line each. A card's line names its class, with `(default)` when nobody gave one.
+- `list [cards|batches|runs|probes|reviews|decisions|questions|agents|series|areas] [--column <c>] [--area <a>] [--tag <t>]`: one line each. A card's line names its class, with `(default)` when nobody gave one. The three filters narrow `list cards` only.
+  `list series` prints every series, declared or only carried as a tag, by name: its title, its state (`open`, `put away`, `closed`), how many of its cards stand in each column, and under it each rule in force that is scoped to it. `--json` gives the state as the record holds it (`open`, `parked`, `closed`).
+  `list areas` prints every area a card names, once for each repository: how many of its cards stand in each column, and the open batch in it or `no batch open`. A batch is in the area of its first card.
 - `owner`: the owner's digest: what waits on him, ordered by how many cards each item holds (questions with defaults and since when, ticks with their exhibits, ideas), what was recorded in his name since the last `seen` with the quoted words (acts that follow one another under the same words, through the same way, are one line with a count: `24 settings via lead: "trial setup"`), what landed since the last `seen`, Health. The open reviews, with what they cover, follow what waits on him.
 - `health`: the drift indicators (9). `stats`: the numbers (9).
 - `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions. Ends with `ready` or `not ready: <reasons>`. Exit code 0 or 1.

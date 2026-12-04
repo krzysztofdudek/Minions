@@ -17,6 +17,7 @@ The first version. There is no earlier one to compare with, so this section list
 - Acceptance: cards you file, defects that a failing probe shows in work you asked for, and cards your rules let in go to Ready. Every other card waits for `minions accept`, a defect found in the fix of a defect included.
 - Decisions with a scope (`minions decide`) and questions that carry a default (`minions ask`).
 - Series: a tag with a progress line, a shelf (`minions series <tag> --park`) and a register (`minions add … --done`).
+- What exists: `minions list series` and `minions list areas` show each series and area with its cards per column, so a new card can be filed beside its neighbours.
 - The board page: `minions serve` starts a local server for one board.
 - The engine: `minions serve --drive` runs a board without a session, within a daily budget. It needs a runner, the command that starts an agent: `minions runner preset <platform>` writes one and `minions runner test <role>` tries it.
 - A plugin for Claude Code, Codex, GitHub Copilot CLI and Cursor: the skill, a session-start hook that prints the board's state, and three agent definitions.
