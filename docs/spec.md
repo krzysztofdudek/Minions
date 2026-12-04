@@ -46,7 +46,7 @@ scripts/test.sh                           runs the suite inside the dev containe
 
 The plugin's files for the four platforms sit beside this: `plugin.json` (Codex and Copilot CLI), `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`, `.agents/plugins/` and `.github/plugin/` (marketplace files), `hooks/` (one hook file per platform, none named `hooks.json`, because two platforms would read that name by default with the wrong platform argument), `agents/` and `com.github.copilot/` (the three role definitions and Copilot's hook). `docs/platforms.md` says how each platform installs and loads the plugin and what was checked there.
 
-`bench/`, `README.md` and `CHANGELOG.md` are separate work items.
+`README.md` and `CHANGELOG.md` are separate work items.
 
 Constraints: Node.js 20 or newer, ESM (`.mjs`), no dependencies, no build step. git 2.30 or newer.
 
