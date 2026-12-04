@@ -88,10 +88,10 @@ card "Bank details in the footer" --area invoices --tag invoicing --words "The b
 card "The invoice date defaults to today" --c "[run] a new invoice is dated today" --area invoices --tag invoicing --words "Today, unless I change it."
 card "The client summary lists unpaid invoices first" --c "[see] unpaid invoices come first in the summary" --area clients --tag clients --words "Unpaid first."
 
-card "Offer a dark theme for the preview" --kind idea --by w2 --why "The preview is bright at night."
-card "Show the tax split on the client summary" --kind idea --by r1
-card "Let the firm pick its invoice number format" --kind idea --by w2
-card "Keep a log of every exported PDF" --kind idea --by r1
+card "Offer a dark theme for the preview" --kind idea --by w2 --why "The preview is bright at night." --plain "Late at night the invoice preview is a white glare. Without a dark version, checking invoices after hours tires the eyes."
+card "Show the tax split on the client summary" --kind idea --by r1 --why "summary.js sums gross only; the split is in invoice.js" --plain "The client summary shows only one total. When a client asks how much of it was tax, you have to open each invoice."
+card "Let the firm pick its invoice number format" --kind idea --by w2 --plain "Every invoice number looks the same in every firm. A firm that already numbers its invoices its own way cannot keep doing so."
+card "Keep a log of every exported PDF" --kind idea --by r1 --plain "Nothing records which invoices were exported. If a client says they never got one, you cannot check."
 
 card "Brindle has a name and an icon" --done --note "agreed at the first meeting" --tag onboarding --words "Brindle it is."
 card "The invoice model keeps net and gross apart" --done --note "src/invoice.js since the first commit" --tag invoicing --words "Net and gross are two numbers."

@@ -71,8 +71,8 @@ in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
   m add 'Send the invoice by e-mail' --c '[see] it arrives' --words 'send it'
   m ask 'Which mail service sends the invoices?' --blocks 1
   m add 'The header reads like paper' --c '[owner] the header is right' --done --words 'check the header'
-  m add 'A dark theme' --kind idea
-  m add 'A log of exports' --kind idea
+  m add 'A dark theme' --kind idea --plain 'The page glares at night.'
+  m add 'A log of exports' --kind idea --plain 'Nobody can tell what was sent.'
   node skills/minions/scripts/minions.mjs serve --port $port --host 0.0.0.0 --allow-host $ip --drive --words 'drive' --root \"\$d\" & p=\$!
   trap 'kill \$p; wait \$p; rm -rf \"\$d\"; exit 0' TERM INT
   wait \$p" > "$work/waits.log" 2>&1 &
