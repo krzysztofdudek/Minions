@@ -124,7 +124,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `init` | `goal`, `target`, `mode` (`local`/`shared`), `loop` (6 lowercase base36 chars, random: the loop's id in branch and worktree names), `commit` (HEAD of the repository at that moment) |
 | `goal` | `goal` (owner only) |
 | `series` | `tag`, `title`, `criteria[]`, `state` (`open`, `closed`, `parked`) (declaring, closing, parking a series) |
-| `card.add` | `no`, `title`, `why`, `criteria[]` (`{text, by, check?}`), `class`, `kind`, `area`, `tags[]`, `after[]`, `caused_by[]`, `from`, `repo`, `rank` |
+| `card.add` | `no`, `title`, `why`, `plain`, `criteria[]` (`{text, by, check?}`), `class`, `kind`, `area`, `tags[]`, `after[]`, `caused_by[]`, `from`, `repo`, `rank` |
 | `card.edit` | `card`, `set{}` (any `card.add` field) |
 | `card.accept` | `cards[]` |
 | `card.mark` | `cards[]`, `state` (`dropped`, `deferred`, `open`), `why` |
@@ -148,7 +148,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `run.end` | `run`, `state` (`done`, `lost`), `exit`, `secs`, `tail` |
 | `review.open` | `no`, `kind` (`batch`, `debt`), `batch`, `repo`, `from`, `to`, `area`, `reviewer`, `model`, `worktree`, `round`, `code` (sha256 of the one-time code), `borrowed` (a debt review in the caller's own checkout, which the tool does not remove) |
 | `review.code` | `review`, `code` (a new hash, when the engine starts a reviewer again) |
-| `review.verdict` | `review`, `verdict` (`approve`, `changes`, `findings`), `findings[]` (`{title, why, where, blocks, confirmed, probe, about, kind, card}`), `covered`, `not_covered`, `drift[]` |
+| `review.verdict` | `review`, `verdict` (`approve`, `changes`, `findings`), `findings[]` (`{title, why, plain, where, blocks, confirmed, probe, about, kind, card}`), `covered`, `not_covered`, `drift[]` |
 | `decision` | `no`, `text`, `scope[]`, `replaces[]`, `accepts`, `until`, `boundary`, `answers` |
 | `question` | `no`, `text`, `default`, `options[]`, `blocks[]`, `to` (`owner`, `lead`), `card` |
 | `answer` | `question`, `text`, `scope[]` |
@@ -245,7 +245,9 @@ minions <command> [arguments] [--root <dir>] [--by <name>] [--words "<owner's ex
 
 ### 6.1 Cards
 
-Fields: `title`, `why`, `criteria`, `class` (`routine`, `standard`, `critical`; default `standard`), `kind` (`task`, `defect`, `idea`; default `task`), `area` (free text, the territory key), `tags` (the series it belongs to), `after` (cards that must be done first), `caused_by` (cards whose work caused this defect), `from` (the decision, review, batch or run it comes from), `repo` (name; default the record's own repository), `rank` (order inside a column; lower is earlier).
+Fields: `title`, `why`, `plain`, `criteria`, `class` (`routine`, `standard`, `critical`; default `standard`), `kind` (`task`, `defect`, `idea`; default `task`), `area` (free text, the territory key), `tags` (the series it belongs to), `after` (cards that must be done first), `caused_by` (cards whose work caused this defect), `from` (the decision, review, batch or run it comes from), `repo` (name; default the record's own repository), `rank` (order inside a column; lower is earlier).
+
+`plain` is the line for the owner; `title` and `why` are for agents. It is one to three sentences in the language of the owner's own words on this board: what goes wrong or what he gains, when he would meet it, and what he loses if it is not done; no file, function or setting names, no card or batch numbers, none of the tool's own terms. A card filed without the owner's words needs one (`add --plain`, key `plain` in a list), and so does every `found` entry of a report (7.5) and every finding of a verdict (7.6), since any of them can become a card. Without it, or with one that holds what the owner does not read (a backtick, a card or batch number, a label such as `B12`, a file name, a command flag, a function call), or longer than 500 characters, the call is refused, records nothing, and prints the corrected command or what to add to the file. The owner's own cards need none. Anybody may set `--plain` alone on a card that exists, without the owner's words, even the worker of the card's open batch. The cards the tool files by itself (a flaky check, a target red by itself) carry a plain line the tool writes. A card without one is shown as before. The worker's, the reviewer's and the lead's briefs say how to write it and quote the owner's latest words of four words or more, typed rather than pressed on the page, so the agent sees his language.
 
 Column of a card, derived:
 
@@ -337,9 +339,9 @@ A batch takes the strictest requirement among its cards. While the debt of an ar
 
 ### 7.2 Filing and shaping
 
-- `add "<title>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <label>] [--repo <name>] [--top] [--done [--note "…"]] [--again]`
-- `add -` or `add --file <path>`: bulk. The input is a JSON array of cards, or an object `{ "defaults": {…}, "cards": [...] }`. Card keys are the flag names (`title`, `why`, `c` or `criteria` as an array of strings, `probe`, `class`, `kind`, `area`, `tags`, `after`, `caused_by`, `from`, `repo`, `done`, `note`). One call files any number of cards and prints one line per card: number, column, and why it is in that column (`12 ready (owner)`, `13 ideas (waits for the owner: minions accept 13 --words "…")`). After the lines of the cards one line names their classes, the cards of one class together, with `(default)` when nobody gave one: `class standard (default): 12 14 · class critical: 13`.
-  `add` refuses a card whose title is on the board already: with case, spaces and punctuation set aside (signs such as `+` or `$` still count) it equals the title of a card that is neither done nor dropped. The refusal names that card and its column, and ends with the `edit` command that adds to it what the refused call carried: its why, its done-when lines after the ones the card has, its probe and its series (on an accepted card the series only with the owner's words). A call that carried none of these gets the line `--c "<criterion>"` to fill in. A list that holds one such card, or one title twice, files nothing. `--again` files anyway.
+- `add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <label>] [--repo <name>] [--top] [--done [--note "…"]] [--again]`
+- `add -` or `add --file <path>`: bulk. The input is a JSON array of cards, or an object `{ "defaults": {…}, "cards": [...] }`. Card keys are the flag names (`title`, `plain`, `why`, `c` or `criteria` as an array of strings, `probe`, `class`, `kind`, `area`, `tags`, `after`, `caused_by`, `from`, `repo`, `done`, `note`). One call files any number of cards and prints one line per card: number, column, and why it is in that column (`12 ready (owner)`, `13 ideas (waits for the owner: minions accept 13 --words "…")`). After the lines of the cards one line names their classes, the cards of one class together, with `(default)` when nobody gave one: `class standard (default): 12 14 · class critical: 13`.
+  `add` refuses a card whose title is on the board already: with case, spaces and punctuation set aside (signs such as `+` or `$` still count) it equals the title of a card that is neither done nor dropped. The refusal names that card and its column, and ends with the `edit` command that adds to it what the refused call carried: its why, its plain line when the card has none, its done-when lines after the ones the card has, its probe and its series (on an accepted card the series only with the owner's words). A call that carried none of these gets the line `--c "<criterion>"` to fill in. A list that holds one such card, or one title twice, files nothing. `--again` files anyway.
 - `edit <card> [the add flags] [--title "…"]`: all of it or none: when one part is refused, nothing is recorded. 4.1 says which edits are the owner's.
 - `accept <cards|all> --words "…"`: its line names the class of every accepted card, as `add` does (`accepted 12 13 14: ready · class standard (default): 12 14 · class critical: 13`).
 - `mark <cards> dropped|deferred|open --why "…"` (also `drop`, `defer`, `reopen`)
@@ -382,11 +384,11 @@ boundaries and rules for you:
   With the engine on, the digest says so and lists only the moves the engine does not make itself.
   Every rule in force for the console is printed, one line each: the boundaries first, then the other rules, the newest first in each group.
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none. It prints nothing.
-- `show <label>`: everything about one entity, compact. A reported batch that a target red by itself holds (7.7) is not `reported, ready to land` but `reported, waits: main is red by itself; card 40 fixes it`; `list batches` and the batch's line in the Doing column of the page say the same.
+- `show <label>`: everything about one entity, compact. A card with a plain line shows it first (`for the owner: …`) and its why under it as `why, for agents: …`; a card without one shows `why: …` as before. A reported batch that a target red by itself holds (7.7) is not `reported, ready to land` but `reported, waits: main is red by itself; card 40 fixes it`; `list batches` and the batch's line in the Doing column of the page say the same.
 - `list [cards|batches|runs|probes|reviews|decisions|questions|agents|series|areas] [--column <c>] [--area <a>] [--tag <t>]`: one line each. A card's line names its class, with `(default)` when nobody gave one. The three filters narrow `list cards` only.
   `list series` prints every series, declared or only carried as a tag, by name: its title, its state (`open`, `put away`, `closed`), how many of its cards stand in each column, and under it each rule in force that is scoped to it. `--json` gives the state as the record holds it (`open`, `parked`, `closed`).
   `list areas` prints every area a card names, once for each repository: how many of its cards stand in each column, and the open batch in it or `no batch open`. A batch is in the area of its first card.
-- `owner`: the owner's digest: what waits on him, ordered by how many cards each item holds (questions with defaults and since when, ticks with their exhibits, ideas, and each batch that came back for conflict markers and waits for his word (7.7), with `fine` for markers that are meant to be there and `takeover` for leftovers, `cancel` once no takeover is left), what was recorded in his name since the last `seen` with the quoted words (acts that follow one another under the same words, through the same way, are one line with a count: `24 settings via lead: "trial setup"`), what landed since the last `seen`, Health. The open reviews, with what they cover, follow what waits on him.
+- `owner`: the owner's digest: what waits on him, ordered by how many cards each item holds (questions with defaults and since when, ticks with their exhibits, ideas, each with its plain line on a line of its own under the ideas line (`   12 <title>: <plain line>`; an idea without one stays only in the ideas line), and each batch that came back for conflict markers and waits for his word (7.7), with `fine` for markers that are meant to be there and `takeover` for leftovers, `cancel` once no takeover is left), what was recorded in his name since the last `seen` with the quoted words (acts that follow one another under the same words, through the same way, are one line with a count: `24 settings via lead: "trial setup"`), what landed since the last `seen`, Health. The open reviews, with what they cover, follow what waits on him.
 - `filed [--words "<start of a sentence>" | --all]`: reads back from the record what a sentence of the owner put on the board, so that the console can tell him what went where. A sentence is the words under which acts of his were recorded; every act with the same words belongs to it. Without a flag: the sentence of his most recent act. `--words` picks the most recent sentence that begins so, with case and runs of spaces set aside; here it only picks, and records nothing in his name. `--all`: every sentence recorded since he last pressed seen, the oldest first, each with what was recorded since then. For each: the words, how the last of them arrived and when; each card filed, with its number, title, kind, class, series, area, column and proof lines, as the card stands now; each rule, with its label, text, scope and what it replaces; each change to a card that existed before the sentence; and under `also:` every other act (a setting, a series, an answer). Runs, agents and `seen` are not part of a sentence. `--json` gives `{ "sentences": [{ words, via, at, cards, rules, changes, also }] }`.
 - `health`: the drift indicators (9). `stats`: the numbers (9).
 - `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions. Ends with `ready` or `not ready: <reasons>`. Exit code 0 or 1.
@@ -444,14 +446,14 @@ Some platforms give every agent a checkout of its own: a new worktree on a new b
              "22": "done",
              "25": { "state": "stuck", "note": "needs a decision: …" } },
   "not_covered": "what the proof does not show",
-  "found": [ { "title": "…", "why": "…", "kind": "defect", "area": "ui/board", "probe": "<command>" } ],
+  "found": [ { "title": "…", "plain": "<for the owner>", "why": "…", "kind": "defect", "area": "ui/board", "probe": "<command>" } ],
   "exhibits": [ { "card": 21, "path": "shots/pin.png", "caption": "the pin after Back" } ],
   "notes": { "ui/board": "3 to 5 lines for the next worker in this area" } }
 ```
 
   Short form: `report <B> --done all [--note "…"]`.
   A report is taken only from where the batch lives: any folder of the checkout that is its worktree, whether the tool made it or the batch adopted it. A batch opened with `--here` is reported from its place, the target checkout, or the record's folder when that is a plain folder. From anywhere else `report` is refused, `--root` or not, with where the batch lives (`B3 lives in <worktree>, on branch <branch>: its report is taken only from there`), and nothing is recorded.
-  The tool: refuses when the worktree has uncommitted changes (`try:` names them); refuses when `found` is not a list or one of its entries is not well formed: each is an object with a `title`; `why`, `area` and `probe` are one string each; `class` and `kind` are values a card takes (6.1); `tags` is one string, read as one tag, or a list of strings; each line of `criteria` is a string; refuses when a `found` entry carries a series that does not exist (6.5). A refused report records nothing. Then it records the report; files each `found` entry as a card `from` this batch (with its probe, when given and red); copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns `stuck` and missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card. A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free. Then:
+  The tool: refuses when the worktree has uncommitted changes (`try:` names them); refuses when `found` is not a list or one of its entries is not well formed: each is an object with a `title` and a `plain` line (6.1); `why`, `plain`, `area` and `probe` are one string each; `class` and `kind` are values a card takes (6.1); `tags` is one string, read as one tag, or a list of strings; each line of `criteria` is a string; refuses when a `found` entry carries a series that does not exist (6.5). A refused report records nothing. Then it records the report; files each `found` entry as a card `from` this batch (with its probe, when given and red); copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns `stuck` and missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card. A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free. Then:
   - runs every probe of the batch's cards in the worktree; a probe that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail;
   - when a review before landing is required and none has passed: `B3 reported: waits for a review. Your part is done.` The console sees the review among its moves; the worker is not told how to open one;
   - otherwise, when `land.auto` is on, lands (7.7) and prints the result;
@@ -475,11 +477,14 @@ Some platforms give every agent a checkout of its own: a new worktree on a new b
 `verdict <V> [-|--file <path>]` (the inbox when neither is given) with
 
 ```json
-{ "findings": [ { "title": "Back loses the pin", "why": "a user who goes back sees the wrong part selected",
+{ "findings": [ { "title": "Back loses the pin", "plain": "Going back to a part shows another part as chosen, so you work on the wrong one without noticing.",
+                  "why": "a user who goes back sees the wrong part selected",
                   "where": "src/board/history.js:88", "blocks": true,
                   "probe": "node {probes}/V2-k3f9a0qz/back-pin.mjs", "about": 21, "kind": "defect" } ],
   "covered": "what was read and probed", "not_covered": "what was not looked at", "drift": [] }
 ```
+
+Every finding with a title carries `plain` (6.1): any finding can become a card. A verdict with a finding without one is refused before any probe runs, and records nothing.
 
 The reviewer does not choose a verdict word. The tool computes it:
 
@@ -583,7 +588,7 @@ full: <command> (heavy: do not run it)
 
 {"cards": {"21": {"state": "done", "proof": "…"}, "22": "done"},
  "not_covered": "what your proof does not show",
- "found": [{"title": "…", "why": "…", "kind": "defect"}],
+ "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect"}],
  "exhibits": [{"card": 21, "path": "…", "caption": "…"}],
  "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}
 
@@ -625,7 +630,7 @@ Not covered, as the worker said: <text>
 6. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:
 <inbox path>/V2.json
 
-{"findings": [{"title": "…", "why": "what a user hits", "where": "file:line", "blocks": true,
+{"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,
                "probe": "<command>", "about": 21, "kind": "defect"}],
  "covered": "what you read and probed", "not_covered": "what you did not look at"}
 
@@ -672,7 +677,7 @@ Situations and their moves:
 | Kind | Situation text | Moves offered |
 |---|---|---|
 | `stuck` | `Worker <w> of batch <B> stopped on card <n>: "<question>".` | answer it yourself when it is yours to decide (`minions answer <Q> "…"`); pass it to the owner when it is his (`minions ask "…" --default "…" --blocks <n>`, then `minions answer <Q> "asked the owner: <Q2>"`) |
-| `escalated` | `Batch <B> (cards …) has come back <k> times. Last: <reason and tail>.` or `… has used its <rounds> review rounds.` | hand it to a fresh worker with a changed approach (`minions takeover <B> --why "…"`, refused once the batch has been taken over `takeovers` times); propose smaller cards and ask the owner to swap them in (`minions add … --kind idea --from <card>`, then `minions ask "replace card <n> by <m>, <k>?" --default "keep card <n> as it is" --blocks <n>`); ask the owner |
+| `escalated` | `Batch <B> (cards …) has come back <k> times. Last: <reason and tail>.` or `… has used its <rounds> review rounds.` | hand it to a fresh worker with a changed approach (`minions takeover <B> --why "…"`, refused once the batch has been taken over `takeovers` times); propose smaller cards and ask the owner to swap them in (`minions add … --plain "…" --kind idea --from <card>`, then `minions ask "replace card <n> by <m>, <k>?" --default "keep card <n> as it is" --blocks <n>`); ask the owner |
 | `stalled` | `Review <V> of batch <B> (cards …) is stalled: its reviewer ended <k> times without a verdict (last: <how it ended>, <A>). The engine starts it no more; nothing lands meanwhile.` (`of the debt` for a debt review) | read what the last reviewer printed (`minions log <A>`); ask the owner, with what was found: raise `attempts`, so the engine starts the reviewer again; change the reviewer runner; or cancel the batch |
 | `shape` | `<k> accepted cards have no criterion: <numbers and titles>.` | give each card criteria, a class and an area (`minions edit <n> --c "…" --class … --area …`); ask the owner where his intent is not clear from his words |
 
