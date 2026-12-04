@@ -278,6 +278,55 @@ export function cmdShow(ctx) {
   out.forEach((l) => ctx.out(l));
 }
 
+const COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
+
+function perColumn(b, cards) {
+  const columns = Object.fromEntries(COLUMNS.map((k) => [k, 0]));
+  for (const c of cards) columns[b.column(c)]++;
+  return columns;
+}
+
+function columnsText(columns) {
+  return COLUMNS.filter((k) => columns[k]).map((k) => `${columns[k]} ${k}`).join(' · ') || 'no cards';
+}
+
+function seriesRows(b) {
+  const cards = [...b.cards.values()];
+  const tags = [...new Set([...b.series.keys(), ...cards.flatMap((c) => c.tags)])].sort();
+  const inForce = b.decisionsInForce().filter((d) => !b.decisionReach(d).once);
+  return tags.map((tag) => {
+    const s = b.series.get(tag);
+    const state = s?.state ?? 'open';
+    const columns = perColumn(b, cards.filter((c) => c.tags.includes(tag)));
+    const rules = inForce.filter((d) => d.scope.includes(`tag:${tag}`));
+    const head = `${tag}${s?.title ? ` (${s.title})` : ''} · ${state === 'parked' ? 'put away' : state} · ${columnsText(columns)}`;
+    return {
+      line: [head, ...rules.map((d) => `  ${d.boundary ? 'boundary ' : ''}${cut(decisionLine(b, d).replace(/\s+/g, ' '), 200)}`)].join('\n'),
+      json: { tag, title: s?.title ?? null, state, columns, rules: rules.map((d) => ({ label: `D${d.no}`, text: d.text, boundary: !!d.boundary, by: d.by, words: d.words ?? null })) },
+    };
+  });
+}
+
+function areaRows(b) {
+  const areas = new Map();
+  for (const c of b.cards.values()) {
+    if (!c.area) continue;
+    const key = `${c.repo ?? ''}\0${c.area}`;
+    if (!areas.has(key)) areas.set(key, { area: c.area, repo: c.repo ?? null, cards: [] });
+    areas.get(key).cards.push(c);
+  }
+  const open = b.openBatches();
+  return [...areas.keys()].sort().map((key) => {
+    const { area, repo, cards } = areas.get(key);
+    const columns = perColumn(b, cards);
+    const batches = open.filter((x) => (x.repo ?? null) === repo && x.area === area).map((x) => b.label(x));
+    return {
+      line: `${area}${repo ? ` in ${repo}` : ''} · ${columnsText(columns)} · ${batches.length ? `batch ${batches.join(' ')} open` : 'no batch open'}`,
+      json: { area, repo, columns, batches },
+    };
+  });
+}
+
 export function cmdList(ctx) {
   const a = ctx.args;
   const what = a.pos[0] ?? 'cards';
@@ -304,8 +353,12 @@ export function cmdList(ctx) {
   } else if (what === 'agents') {
     for (const x of b.agents.values()) rows.push({ line: `A${x.no} ${x.role} ${b.label(x.ref)} · ${x.state}`, json: { label: `A${x.no}`, role: x.role, state: x.state } });
     for (const l of b.leads.values()) rows.push({ line: `L${l.no} lead ${l.situation} · ${l.state}`, json: { label: `L${l.no}`, situation: l.situation, state: l.state } });
+  } else if (what === 'series') {
+    rows.push(...seriesRows(b));
+  } else if (what === 'areas') {
+    rows.push(...areaRows(b));
   } else {
-    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions or agents, got ${what}`, `${ctx.m} list cards`);
+    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, series or areas, got ${what}`, `${ctx.m} list cards`);
   }
   if (ctx.json) return { [what]: rows.map((r) => r.json) };
   if (!rows.length) ctx.out(`no ${what}`);

@@ -35,7 +35,7 @@ export const COMMANDS = {
   stop: { usage: 'stop <A> --words "…"', run: lazy(W, 'cmdStop') },
   next: { usage: 'next [--check]', booleans: ['check'], read: true, run: lazy(V, 'cmdNext') },
   show: { usage: 'show <label>', read: true, run: lazy(V, 'cmdShow') },
-  list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents] [--column <c>] [--area <a>] [--tag <t>]', read: true, run: lazy(V, 'cmdList') },
+  list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents|series|areas] [--column <c>] [--area <a>] [--tag <t>]', read: true, run: lazy(V, 'cmdList') },
   owner: { usage: 'owner', read: true, run: lazy(V, 'cmdOwner') },
   health: { usage: 'health', read: true, run: lazy(V, 'cmdHealth') },
   stats: { usage: 'stats', read: true, run: lazy(V, 'cmdStats') },
