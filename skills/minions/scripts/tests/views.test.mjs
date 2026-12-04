@@ -65,6 +65,7 @@ test('loose input: card lists, tag selectors, missing markers, read as, try with
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -v']);
   const r = e.ok(['add', 'x', '--c', 'it works', '--c', '[see] it looks right', '--words', 'w']);
   assert.match(r, /^read as: "it works" as \[run\]: it has no marker$/m);
+  e.ok(['series', 'grp', '--title', 'Group', '--words', 'w']);
   for (const t of ['b', 'c', 'd', 'e']) e.ok(['add', t, '--tag', 'grp']);
   assert.match(e.ok(['accept', '2-4', '--words', 'ok']), /^read as: cards 2 3 4$/m);
   assert.match(e.ok(['defer', '#2,3', '--why', 'x', '--words', 'x']), /2 3 deferred/);
