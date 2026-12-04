@@ -201,6 +201,10 @@ export function classText(card) {
   return card.classGiven ? card.class : `${card.class} (default)`;
 }
 
+export function classesText(cards) {
+  return [...new Set(cards.map(classText))].map((cls) => `class ${cls}: ${cards.filter((c) => classText(c) === cls).map((c) => c.no).join(' ')}`).join(' · ');
+}
+
 export function cardLine(ctx, card) {
   const b = ctx.board();
   const col = b.column(card);
@@ -280,7 +284,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     }
     results.push({ card, probeNote });
     if (!silent) {
-      ctx.out(`${cardLine(ctx, card)} · class ${classText(card)}`);
+      ctx.out(cardLine(ctx, card));
       if (probeNote) ctx.out(probeNote);
     }
   }
@@ -304,6 +308,7 @@ export function cmdAdd(ctx) {
     }, {})];
   }
   const res = fileCards(ctx, inputs);
+  if (res.length) ctx.out(classesText(res.map((r) => r.card)));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {
     ctx.next(ctx.cmd(`edit ${res[0].card.no} --c "<criterion>"`));
   }
@@ -391,8 +396,7 @@ export function cmdAccept(ctx) {
   ctx.append([{ do: 'card.accept', cards: todo.map((c) => c.id) }]);
   const nb = ctx.board();
   const now = todo.map((c) => nb.cards.get(c.id));
-  const classes = [...new Set(now.map(classText))].map((cls) => `class ${cls}: ${now.filter((c) => classText(c) === cls).map((c) => c.no).join(' ')}`);
-  ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classes.join(' · ')}`);
+  ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classesText(now)}`);
 }
 
 export function cmdMark(ctx, forced) {
