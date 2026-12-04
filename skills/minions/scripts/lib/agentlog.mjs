@@ -44,8 +44,10 @@ function claude(o) {
     ].filter(Boolean).join(' · ');
     return [['ends', figures, str(o.result) || str(o.subtype)]];
   }
-  return [['other', str(o.type), str(o.subtype)]];
+  return [['other', str(o.type), str(o.subtype), true]];
 }
+
+const CODEX_SERVICE = new Set(['thread.started', 'turn.started', 'item.started', 'item.updated']);
 
 function codex(o) {
   const item = obj(o.item) ? o.item : {};
@@ -65,7 +67,7 @@ function codex(o) {
     return [['other', type || o.type, '']];
   }
   if (o.type === 'turn.completed') return [['ends', obj(o.usage) ? tokens({ input_tokens: o.usage.input_tokens, output_tokens: o.usage.output_tokens }) : '', '']];
-  return [['other', str(o.type), firstLine(o.message) || firstLine(o.error?.message) || firstLine(item.command)]];
+  return [['other', str(o.type), firstLine(o.message) || firstLine(o.error?.message) || firstLine(item.command), CODEX_SERVICE.has(o.type)]];
 }
 
 function copilot(o) {
@@ -78,12 +80,12 @@ export const OUTPUTS = [...Object.keys(READERS), 'text'];
 
 export function readLine(reader, raw, line) {
   const read = READERS[reader];
-  const message = ([kind, title, text]) => ({ line, kind, title, text, raw });
+  const message = ([kind, title, text, service]) => ({ line, kind, title, text, raw, service: !!service });
   if (!read) return [message(['other', '', raw])];
   if (!raw.trim()) return [];
   try {
     const o = JSON.parse(raw);
-    if (obj(o)) return read(o).map(([kind, title, text]) => message(kind === 'other' && !title && !text ? [kind, title, raw] : [kind, title, text]));
+    if (obj(o)) return read(o).map(([kind, title, text, service]) => message(kind === 'other' && !title && !text ? [kind, title, raw, service] : [kind, title, text, service]));
   } catch {}
   return [message(['other', '', raw])];
 }
