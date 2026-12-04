@@ -356,6 +356,7 @@ Minions · <goal, cut to 90 characters>
 <mode> · intake <intake> · target <branch> · landing check <name or "none"> · engine <on|off>
 cards: 4 ideas · 12 ready (2 blocked, 1 unshaped) · 6 doing in 2 batches · 3 checking · 41 done · 6 parked
 series: 1.0.0-alpha.1 151/188 · ux-fixes 22/28
+review open: V3 of the debt · covers B2 B3 · cards 14 15 18 · reviewer r3
 on the owner: 2 questions (1 running on its default) · 1 tick · 4 ideas     → minions owner
 health: side work 0 commits · debt 9 cards, 1240 lines · red landings 1 · stale 0 · protection changes 0 · probes 63 standing
 
@@ -368,6 +369,7 @@ boundaries and rules for you:
 - D2 (owner: "do not wait for me"): …
 ```
 
+  Every open review (no verdict yet, and its batch, if it has one, still open) has a `review open:` line that says what it covers: the batch or the debt's batches, and the cards.
   Moves, in this order: answers of the owner not yet acted on; batches that came back (conflict, red, probe still failing, escalated); reported batches that wait for a review or a manual landing; finished detached runs; stale batches (`minions takeover …`); debt over a threshold; unshaped cards in Ready; ready cards grouped into proposed batches; duplicates to renumber. Proposed batches: ready, unblocked, shaped cards grouped by (`repo`, `area`), in rank order, at most `batch.max` each, critical cards apart from the others, no group for an area that an open batch already holds, at most `wip` minus open batches groups. Cards with no area form one group and the line says `no area: collisions are not checked`.
   When no batch is open, no card can be dispatched (ready, shaped and not blocked) and the debt holds a card, the debt review is proposed even under the threshold, so a board can finish and work that waits on the owner holds nothing else; the engine does the same.
   With the engine on, the digest says so and lists only the moves the engine does not make itself.
@@ -375,7 +377,7 @@ boundaries and rules for you:
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none. It prints nothing.
 - `show <label>`: everything about one entity, compact.
 - `list [cards|batches|runs|probes|reviews|decisions|questions|agents] [--column <c>] [--area <a>] [--tag <t>]`: one line each. A card's line names its class, with `(default)` when nobody gave one.
-- `owner`: the owner's digest: what waits on him, ordered by how many cards each item holds (questions with defaults and since when, ticks with their exhibits, ideas), what was recorded in his name since the last `seen` with the quoted words (acts that follow one another under the same words, through the same way, are one line with a count: `24 settings via lead: "trial setup"`), what landed since the last `seen`, Health.
+- `owner`: the owner's digest: what waits on him, ordered by how many cards each item holds (questions with defaults and since when, ticks with their exhibits, ideas), what was recorded in his name since the last `seen` with the quoted words (acts that follow one another under the same words, through the same way, are one line with a count: `24 settings via lead: "trial setup"`), what landed since the last `seen`, Health. The open reviews, with what they cover, follow what waits on him.
 - `health`: the drift indicators (9). `stats`: the numbers (9).
 - `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions. Ends with `ready` or `not ready: <reasons>`. Exit code 0 or 1.
 - `board [--json]`: the board as text, or the JSON the page reads (10.2).
@@ -720,6 +722,7 @@ The server acts for the owner, so it makes sure a request comes from its own pag
   "series": [ { "tag", "title", "done", "total", "state", "notes": ["1 rule pinned", …] } ],
   "columns": { "ideas": [card…], "ready": [card…], "doing": [ { "batch", "worker", "model", "secs", "line", "alive", "cards": [card…] } ],
                "checking": [card…], "done": { "count", "latest": [card…30] }, "parked": { "count", "latest": [card…10] } },
+  "reviews": [ { "label", "kind": "batch|debt", "repo", "area", "reviewer", "since", "batches": ["B1", …], "cards": [<no>, …] } … every open review ],
   "waiting": [ { "kind": "question|tick|ideas", "label", "title", "default", "options", "since", "holds": <cards held>, "exhibits": […], "ref" } ],
   "agents": [ { "label", "role", "on", "model", "secs", "tokens", "line", "alive" } ],
   "health": { each indicator of 9 as { "value", "level": "ok|warn|bad|plain", "detail" } },
