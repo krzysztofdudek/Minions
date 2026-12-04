@@ -1,0 +1,215 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { dispatch, dispatchLines, report, land, landHere, revert, takeover, cancel } from './batches.mjs';
+import { openReview, openDebtReview, verdict } from './reviews.mjs';
+import { brief } from './briefs.mjs';
+import { runCommand, whereOf, runLine } from './runs.mjs';
+import { parseCards, readJsonInput, removeInbox } from './input.mjs';
+import { topLevel, worktreeList, gitVersion } from './git.mjs';
+import { writerId, localDir } from './store.mjs';
+import { stats } from './health.mjs';
+import { printStats } from './views.mjs';
+import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
+
+function batchArg(ctx) {
+  const t = ctx.args.pos[0];
+  if (!t) throw new UsageError('which batch?', ctx.retry('B<n>'));
+  return ctx.resolve(t, ['batch']);
+}
+
+export function cmdDispatch(ctx) {
+  const a = ctx.args;
+  const cards = parseCards(ctx, a.pos);
+  const r = dispatch(ctx, cards, { worker: a.get('worker'), model: a.get('model'), here: a.bool('here'), force: a.bool('force') });
+  dispatchLines(ctx, r.batch).forEach((l) => ctx.out(l));
+  r.lines.forEach((l) => ctx.out(l));
+  return { batch: `B${r.batch.no}`, worktree: r.batch.worktree, branch: r.batch.branch };
+}
+
+export function cmdBrief(ctx) {
+  const t = ctx.args.pos[0];
+  if (!t) throw new UsageError('which brief?', ctx.retry('B<n>'));
+  const ent = ctx.resolve(t, ['batch', 'review', 'lead']);
+  const text = brief(ctx, ent);
+  if (ctx.json) return { label: ctx.board().label(ent), brief: text };
+  ctx.out(text);
+}
+
+export function cmdTakeover(ctx) {
+  const batch = batchArg(ctx);
+  const lines = takeover(ctx, batch, { worker: ctx.args.get('worker'), model: ctx.args.get('model'), why: ctx.args.get('why') });
+  lines.forEach((l) => ctx.out(l));
+}
+
+export function cmdCancel(ctx) {
+  const batch = batchArg(ctx);
+  cancel(ctx, batch, ctx.args.get('why')).forEach((l) => ctx.out(l));
+}
+
+export function cmdRun(ctx) {
+  const a = ctx.args;
+  const name = a.pos[0];
+  if (!name) throw new UsageError('which check?', `${ctx.m} run fast`);
+  const b = ctx.board();
+  const chk = b.config.check(name);
+  const cmd = a.get('cmd') ?? chk?.cmd;
+  if (!cmd) throw new Refusal(`there is no check named ${name}`, `${ctx.m} run ${name} --cmd "<command>"   or   ${ctx.m} set checks.${name}.cmd "<command>"`);
+  const cwd = topLevel(ctx.cwd) ?? ctx.cwd;
+  const w = whereOf(ctx, cwd);
+  const r = runCommand(ctx, {
+    check: name, cmd, cwd, where: w.where, batch: w.batch, review: w.review, timeout: chk?.timeout ?? 1800, exclusive: chk?.exclusive,
+    retries: a.bool('detach') ? 0 : chk?.retries ?? 0, detach: a.bool('detach'), notCovered: a.get('not-covered'),
+  });
+  const nb = ctx.board();
+  const run = nb.runs.get(r.id);
+  if (a.bool('detach')) {
+    ctx.out(`R${run.no} ${name} started in the background (pid ${run.pid}): ${ctx.m} runs`);
+    return { run: `R${run.no}`, state: 'running' };
+  }
+  ctx.out(runLine(nb, run));
+  if (run.exit !== 0) {
+    if (run.tail) ctx.out(run.tail);
+    ctx.out(`full output: ${ctx.m} log R${run.no}`);
+  }
+  return { run: `R${run.no}`, exit: run.exit, commit: run.commit, dirty: run.dirty, flaky: run.flaky };
+}
+
+export function cmdRuns(ctx) {
+  const b = ctx.board();
+  const all = [...b.runs.values()];
+  const running = all.filter((r) => r.state === 'running');
+  const last = all.filter((r) => r.state !== 'running').slice(-10);
+  if (ctx.json) return { running: running.map((r) => `R${r.no}`), last: last.map((r) => ({ run: `R${r.no}`, check: r.check, exit: r.exit, commit: r.commit })) };
+  if (running.length) {
+    ctx.out('running:');
+    running.forEach((r) => ctx.out(`  ${runLine(b, r)}`));
+  }
+  ctx.out(last.length ? 'last:' : 'no runs yet');
+  last.forEach((r) => ctx.out(`  ${runLine(b, r)}`));
+}
+
+export function cmdLog(ctx) {
+  const a = ctx.args;
+  const ent = ctx.resolve(a.pos[0] ?? '', ['run', 'agent']);
+  const file = ent.kind_ === 'run' ? ctx.local('runs', `R${ent.no}.log`) : ctx.local('agents', `A${ent.no}.log`);
+  let text;
+  try {
+    text = readText(file);
+  } catch {
+    throw new Refusal(`no log for ${ctx.board().label(ent)} on this machine`, ctx.cmd(`show ${ctx.board().label(ent)}`));
+  }
+  let lines = text.replace(/\n$/, '').split('\n');
+  if (a.has('grep')) {
+    const re = new RegExp(a.get('grep'));
+    lines = lines.filter((l) => re.test(l));
+  }
+  if (a.has('tail')) lines = lines.slice(-Number(a.get('tail')));
+  if (ctx.json) return { label: ctx.board().label(ent), lines };
+  lines.forEach((l) => ctx.out(l));
+}
+
+export function cmdReport(ctx) {
+  const a = ctx.args;
+  const batch = batchArg(ctx);
+  let data;
+  let inbox = null;
+  if (a.has('done')) {
+    if (a.get('done') !== 'all') throw new Refusal('the short form is --done all', ctx.retry('--done all', { drop: ['done'] }));
+    data = { cards: {} };
+    for (const c of ctx.board().cardsOf(batch.active)) data.cards[c.no] = { state: 'done', proof: a.get('note') };
+  } else {
+    ({ data, inbox } = readJsonInput(ctx, `B${batch.no}`));
+  }
+  const r = report(ctx, batch, data ?? {});
+  removeInbox(inbox);
+  r.lines.forEach((l) => ctx.out(l));
+  ctx.said = r.lines[r.lines.length - 1];
+}
+
+export function cmdLand(ctx) {
+  const a = ctx.args;
+  if (a.bool('here')) {
+    const cards = parseCards(ctx, a.pos);
+    const r = landHere(ctx, cards, { since: a.get('since') });
+    r.lines.forEach((l) => ctx.out(l));
+    return;
+  }
+  const batch = batchArg(ctx);
+  const r = land(ctx, batch, { auto: false });
+  r.lines.forEach((l) => ctx.out(l));
+}
+
+export function cmdRevert(ctx) {
+  const batch = batchArg(ctx);
+  revert(ctx, batch, ctx.args.get('why')).forEach((l) => ctx.out(l));
+}
+
+export function cmdReview(ctx) {
+  const a = ctx.args;
+  let lines;
+  if (a.bool('debt')) lines = openDebtReview(ctx, { area: a.get('area'), repo: a.get('repo'), reviewer: a.get('reviewer'), model: a.get('model') });
+  else lines = openReview(ctx, batchArg(ctx), { reviewer: a.get('reviewer'), model: a.get('model') });
+  lines.forEach((l) => ctx.out(l));
+}
+
+export function cmdVerdict(ctx) {
+  const t = ctx.args.pos[0];
+  if (!t) throw new UsageError('which review?', ctx.retry('V<n>'));
+  const review = ctx.resolve(t, ['review']);
+  const { data, inbox } = readJsonInput(ctx, `V${review.no}`);
+  const r = verdict(ctx, review, data ?? {});
+  removeInbox(inbox);
+  r.lines.forEach((l) => ctx.out(l));
+}
+
+export function cmdLead(ctx) {
+  const lead = ctx.resolve(ctx.args.pos[0] ?? '', ['lead']);
+  if (lead.state !== 'open') throw new Refusal(`L${lead.no} is closed already`, ctx.cmd(`show L${lead.no}`));
+  const note = ctx.args.get('note');
+  if (!note) throw new UsageError('lead needs --note', ctx.retry('--note "<what you decided and why>"'));
+  ctx.append([{ do: 'lead.close', lead: lead.id, note }]);
+  ctx.out(`L${lead.no} closed: ${cut(note, 120)}`);
+}
+
+export function cmdClose(ctx) {
+  const b = ctx.board();
+  const open = b.openBatches();
+  if (open.length) throw new Refusal(`${open.map((x) => `B${x.no}`).join(' ')} ${open.length > 1 ? 'are' : 'is'} open`, ctx.cmd(`cancel B${open[0].no} --why "…"`));
+  if (b.mode === 'shared') {
+    ctx.append([{ do: 'close', summary: ctx.args.get('summary') }]);
+    ctx.out('the board is closed: every later write is refused');
+    return;
+  }
+  printStats(ctx, stats(ctx));
+  fs.rmSync(ctx.rec, { recursive: true, force: true });
+  ctx.out(`closed: ${ctx.rec} removed`);
+}
+
+export function cmdDoctor(ctx) {
+  const b = ctx.board();
+  const lines = [];
+  lines.push(`node ${process.versions.node}${Number(process.versions.node.split('.')[0]) < 20 ? ' (too old: 20 or newer)' : ''} · git ${gitVersion() ?? 'missing'}`);
+  lines.push(`record ${ctx.rec} · ${b.mode} · writer ${writerId(ctx.root)} · loop ${b.loop}`);
+  const repoDir = ctx.repoDir(null, { quiet: true });
+  if (repoDir) {
+    let tc = null;
+    try { tc = ctx.targetCheckout(null); } catch {}
+    lines.push(`target ${b.target} checked out at ${tc ?? 'nowhere'}`);
+  } else lines.push('no git repository: plain folder');
+  const lock = localDir(ctx.root, 'lock');
+  if (fs.existsSync(lock)) lines.push(`stale record lock ${lock}`);
+  if (repoDir) {
+    const prefix = `minions/${b.loop}/`;
+    for (const w of worktreeList(repoDir)) {
+      const live = [...b.batches.values()].some((x) => b.isOpenBatch(x) && x.worktree && samePath(x.worktree, w.path))
+        || [...b.reviews.values()].some((r) => !r.verdict && r.worktree && samePath(r.worktree, w.path));
+      if ((w.branch?.startsWith(prefix) || path.basename(w.path).startsWith(`${b.loop}-`)) && !live) lines.push(`worktree of no open batch: ${w.path}${w.branch ? ` (${w.branch})` : ''}`);
+    }
+  }
+  const server = readJson(ctx.local('server.json'), null);
+  if (server && !pidAlive(server.pid)) lines.push(`a server is recorded as running (pid ${server.pid}) but its process is gone`);
+  for (const a of b.agents.values()) if (a.state === 'running' && !pidAlive(a.pid)) lines.push(`A${a.no} is recorded as running but its process is gone`);
+  for (const r of b.runs.values()) if (r.state === 'running' && !pidAlive(r.pid)) lines.push(`R${r.no} is recorded as running but its process is gone`);
+  if (ctx.json) return { lines };
+  lines.forEach((l) => ctx.out(l));
+}

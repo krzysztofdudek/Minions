@@ -1,0 +1,532 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { NEXT } from './store.mjs';
+import { git, head, revParse, topLevel, commonDir, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
+import { runCommand } from './runs.mjs';
+import { runProbe } from './probes.mjs';
+import { fileCards, addExhibit, cardLine } from './cmd-board.mjs';
+import { Refusal, dirLock, slug, cut, short, secs, realpath } from './util.mjs';
+
+export function workerPrompt(ctx, role, lbl, dir) {
+  return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}. Do what it prints. End with the one line the tool gives you.`;
+}
+
+export function runnerPrompt(role, lbl) {
+  return `You are a Minions ${role}. Run: minions brief ${lbl}. Do what it prints. End with the one line the tool gives you.`;
+}
+
+export function modelFor(b, role, cards) {
+  const order = ['routine', 'standard', 'critical'];
+  const cls = cards.reduce((m, c) => (order.indexOf(c.class) > order.indexOf(m) ? c.class : m), 'routine');
+  return b.config.get(`models.${role}.${cls}`);
+}
+
+export function worktreePath(ctx, repoDir, name) {
+  const pattern = ctx.env.MINIONS_WORKTREES || ctx.board().config.get('worktrees');
+  const p = pattern.split('{repo}').join(path.basename(repoDir)).split('{name}').join(name);
+  return path.resolve(path.dirname(repoDir), p);
+}
+
+export function landLock(ctx, repoDir) {
+  const dir = path.join(commonDir(repoDir), 'minions-land.lock');
+  return dirLock(dir, { waitMs: 4 * 3600 * 1000, staleMs: null, pidCheck: true, onWait: (pid) => process.stderr.write(`waiting for the landing lock of ${repoDir}${pid ? ` (pid ${pid})` : ''}\n`) });
+}
+
+function cardsNos(cards) {
+  return cards.map((c) => c.no).join(' ');
+}
+
+export function dispatch(ctx, cards, { worker, model, here, force } = {}) {
+  const b = ctx.board();
+  const retryForce = () => ctx.retry('--force', { drop: ['force'] });
+  for (const c of cards) {
+    const col = b.column(c);
+    if (col === 'ideas') throw new Refusal(`card ${c.no} waits in ideas: only accepted cards are worked`, ctx.cmd(`accept ${c.no}${b.config.get('intake') === 'open' ? '' : ' --words "…"'}`));
+    if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
+    const bl = b.blockers(c);
+    if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => (x.kind === 'after' ? `card ${x.card.no}` : `Q${x.question.no}`)).join(', ')}`, ctx.cmd(`show ${bl[0].kind === 'after' ? bl[0].card.no : 'Q' + bl[0].question.no}`));
+    if (b.unshaped(c)) throw new Refusal(`card ${c.no} has no criterion and no probe: nobody could tell when it is done`, ctx.cmd(`edit ${c.no} --c "<criterion>"`));
+  }
+  const repos = new Set(cards.map((c) => c.repo ?? null));
+  if (repos.size > 1) throw new Refusal('the cards belong to different repositories: one batch works one repository', ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.repo ?? null) === (cards[0].repo ?? null)))}`));
+  const repo = cards[0].repo ?? null;
+  const open = b.openBatches();
+  if (!force) {
+    for (const c of cards) {
+      if (!c.area) continue;
+      const holder = open.find((x) => (x.repo ?? null) === repo && x.area === c.area);
+      if (holder) throw new Refusal(`area ${c.area} is held by B${holder.no}: two batches never share an area`, retryForce());
+      if (b.debtOver(b.debt(repo, c.area), 2)) throw new Refusal(`the review debt of area ${c.area} is over twice the threshold`, ctx.cmd(`review --debt --area ${c.area}`));
+    }
+    if (open.length >= b.config.get('wip')) throw new Refusal(`${open.length} batches are open and wip is ${b.config.get('wip')}`, retryForce());
+  }
+  const repoDir = ctx.repoDir(repo, { quiet: true });
+  if (!here && !repoDir) throw new Refusal('a batch on its own branch needs a git repository; this record is in a plain folder', ctx.retry('--here'));
+  let base = null;
+  let worktree;
+  let branch = null;
+  if (here) {
+    worktree = repoDir ? ctx.targetCheckout(repo) : ctx.root;
+    if (repoDir) {
+      base = head(worktree);
+      branch = b.target;
+    }
+  }
+  const lines = [];
+  const [ev] = ctx.append([(prev, nextNo) => {
+    const no = nextNo('batch');
+    const w = worker ?? `w${no}`;
+    if (!here) {
+      const s = slug(cards[0].title, 24);
+      branch = `minions/${b.loop}/B${no}-${s}`;
+      worktree = worktreePath(ctx, repoDir, `${b.loop}-B${no}-${s}`);
+      const tip = revParse(repoDir, `refs/heads/${b.target}`);
+      if (!tip) throw new Refusal(`the target branch ${b.target} does not exist in ${repoDir}`, ctx.cmd('set target <branch>'));
+      if (fs.existsSync(worktree)) throw new Refusal(`${worktree} exists already`, `remove it, or set MINIONS_WORKTREES`);
+      fs.mkdirSync(path.dirname(worktree), { recursive: true });
+      git(repoDir, ['worktree', 'add', '-q', '-b', branch, worktree, tip]);
+      worktree = realpath(worktree);
+      writeRootPointer(worktree, ctx.root);
+      base = tip;
+    }
+    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here };
+  }]);
+  const batch = ctx.board().batches.get(ev.id);
+  for (const c of cards) {
+    for (const pid of c.probes) {
+      const p = ctx.board().probes.get(pid);
+      if (!p || p.retired) continue;
+      const r = runProbe(ctx, p, batch.worktree, { expect: 'fail', where: 'batch', batch: batch.id });
+      if (r.exit === 0 && !r.tampered) lines.push(`P${p.no} passes before any work: card ${c.no} may be done already`);
+    }
+  }
+  return { batch, lines };
+}
+
+export function spawnLines(ctx, { head: first, model, role, lbl, dir }) {
+  return [
+    first,
+    `model: ${model ?? 'your choice; record it with --model'}`,
+    'Raise a fresh agent with exactly this prompt:',
+    workerPrompt(ctx, role, lbl, dir),
+  ];
+}
+
+function batchCardsOf(b, batch) {
+  return b.cardsOf(batch.cards);
+}
+
+export function dispatchLines(ctx, batch) {
+  const b = ctx.board();
+  const cards = batchCardsOf(b, batch);
+  return spawnLines(ctx, {
+    head: `B${batch.no} open: cards ${cardsNos(cards)} · worker ${batch.worker} · ${batch.worktree}`,
+    model: batch.model ?? modelFor(b, 'worker', cards), role: 'worker', lbl: `B${batch.no}`, dir: batch.worktree,
+  });
+}
+
+function normReport(ctx, batch, data) {
+  const b = ctx.board();
+  const out = {};
+  const ignored = [];
+  for (const [k, v] of Object.entries(data.cards ?? {})) {
+    const no = Number(String(k).replace(/^#/, ''));
+    const card = b.find('card', no);
+    if (!card || !batch.active.includes(card.id)) {
+      ignored.push(k);
+      continue;
+    }
+    const val = typeof v === 'string' ? { state: v } : { ...(v ?? {}) };
+    val.state = val.state === 'stuck' ? 'stuck' : val.state === 'done' || val.state == null ? 'done' : val.state;
+    out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined };
+  }
+  if (ignored.length) ctx.readAs(`card${ignored.length > 1 ? 's' : ''} ${ignored.join(' ')} not in B${batch.no}: ignored`);
+  return out;
+}
+
+export function report(ctx, batch, data) {
+  let b = ctx.board();
+  if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to report`, ctx.cmd(`show B${batch.no}`));
+  if (batch.state === 'reported') throw new Refusal(`B${batch.no} is reported already`, ctx.cmd(b.needsReview(batch) ? `review B${batch.no}` : `land B${batch.no}`));
+  const wt = batch.worktree;
+  const inGit = !!topLevel(wt);
+  if (inGit) {
+    const dirty = dirtyFiles(wt, [ctx.rec]);
+    if (dirty.length) {
+      throw new Refusal(`B${batch.no} has uncommitted changes: ${dirty.slice(0, 8).join(', ')}${dirty.length > 8 ? ' …' : ''}`, `git -C "${wt}" add -A, git -C "${wt}" commit -m "${b.cardsOf(batch.active)[0]?.no ?? ''}: …", then ${ctx.retry()}`);
+    }
+  }
+  const cards = normReport(ctx, batch, data);
+  const notes = {};
+  for (const [area, text] of Object.entries(data.notes ?? {})) {
+    const t = String(text);
+    if (t.length > 600) ctx.out(`the note for ${area} is ${t.length} characters: cut to 600`);
+    notes[area] = t.slice(0, 600);
+  }
+  const tip = inGit ? head(wt) : null;
+  const who = { by: batch.worker };
+  const stuckEvents = [];
+  for (const id of batch.active) {
+    const r = cards[id];
+    if (r?.state === 'stuck') {
+      const c = b.cards.get(id);
+      stuckEvents.push({ do: 'question', no: NEXT, text: r.note ?? `card ${c.no} needs a decision`, blocks: [id], to: 'lead', card: id, by: ctx.who.by === 'owner' ? undefined : ctx.who.by });
+    }
+  }
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, notes }, ...stuckEvents]);
+  b = ctx.board();
+  batch = b.batches.get(batch.id);
+  const lines = [];
+  for (const q of stuckEvents) lines.push(`card ${b.cards.get(q.card).no} back in Ready, held by a question to the lead`);
+  const missing = batch.cards.filter((id) => !cards[id] && !batch.active.includes(id) && b.cards.get(id)?.stuck?.state === 'missing');
+  if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);
+  if (Array.isArray(data.found) && data.found.length) {
+    const inputs = data.found.map((f) => ({
+      title: f.title, why: f.why ?? null, criteria: f.criteria ?? f.c ?? [], probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
+      area: f.area ?? null, tags: f.tags ?? [], after: [], caused_by: [], from: `B${batch.no}`, repo: batch.repo ?? null, top: false, done: false,
+      probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
+    }));
+    const res = fileCards(ctx, inputs, { silent: true });
+    lines.push(`filed ${res.map((r) => cardLine(ctx, r.card)).join(' · ')}`);
+    for (const r of res) if (r.probeNote) lines.push(r.probeNote);
+  }
+  for (const x of data.exhibits ?? []) {
+    const card = ctx.board().find('card', Number(String(x.card).replace(/^#/, '')));
+    if (!card) continue;
+    const src = path.resolve(wt, x.path ?? x.file ?? '');
+    if (!fs.existsSync(src)) {
+      lines.push(`exhibit ${x.path} not found in ${wt}: skipped`);
+      continue;
+    }
+    addExhibit(ctx, card, src, x.caption, { batch: batch.id });
+  }
+  b = ctx.board();
+  batch = b.batches.get(batch.id);
+  if (!batch.active.length) {
+    lines.push(`B${batch.no} reported: no card is done; its cards are back in Ready (${ctx.m} cancel B${batch.no} --why "…")`);
+    return { lines, batch };
+  }
+  for (const c of b.cardsOf(batch.active)) {
+    for (const pid of c.probes) {
+      const p = ctx.board().probes.get(pid);
+      if (!p || p.retired) continue;
+      const r = runProbe(ctx, p, wt, { expect: 'pass', where: 'batch', batch: batch.id });
+      if (r.exit !== 0 || r.tampered) {
+        ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'probe', detail: `P${p.no}`, run: r.id }]);
+        lines.push(`B${batch.no} back to you: P${p.no} still fails`);
+        if (r.tail) lines.push(r.tail);
+        return { lines, batch: ctx.board().batches.get(batch.id), back: true };
+      }
+    }
+  }
+  b = ctx.board();
+  batch = b.batches.get(batch.id);
+  if (b.needsReview(batch)) {
+    lines.push(`B${batch.no} reported: waits for a review (${ctx.m} review B${batch.no})`);
+    return { lines, batch };
+  }
+  if (b.config.get('land.auto')) {
+    const r = land(ctx, batch, { auto: true });
+    return { lines: [...lines, ...r.lines], batch: r.batch };
+  }
+  lines.push(`B${batch.no} reported: ready to land (${ctx.m} land B${batch.no})`);
+  return { lines, batch };
+}
+
+function verifyLanding(ctx, batch, dir) {
+  const b = ctx.board();
+  const out = { runs: [], probes: { total: 0, green: 0 } };
+  const lc = b.config.landCheck();
+  if (lc) {
+    const chk = b.config.check(lc);
+    const r = runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: dir, where: 'target', batch: batch.id, repo: batch.repo ?? null, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
+    out.check = r;
+    if (r.exit !== 0) {
+      out.red = { kind: 'red', run: r, text: `landing check ${lc} RED (R${r.no})` };
+      return out;
+    }
+  }
+  const nb = ctx.board();
+  const own = [];
+  for (const c of nb.cardsOf(batch.active)) for (const pid of c.probes) {
+    const p = nb.probes.get(pid);
+    if (p && !p.retired) own.push(p);
+  }
+  const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(batch.repo ?? null).filter((p) => !own.includes(p)) : [];
+  out.probes.total = own.length + standing.length;
+  for (const p of [...own, ...standing]) {
+    const r = runProbe(ctx, p, dir, { expect: 'pass', where: 'target', batch: batch.id });
+    if (r.exit !== 0 || r.tampered) {
+      const card = nb.cards.get(p.card);
+      const isOwn = own.includes(p);
+      out.red = isOwn
+        ? { kind: 'probe', run: r, text: `P${p.no} still fails after the merge`, detail: `P${p.no}` }
+        : { kind: 'guard', run: r, text: `P${p.no} (card ${card.no}: ${card.title}) fails after this change`, detail: `P${p.no}` };
+      return out;
+    }
+    out.probes.green++;
+  }
+  return out;
+}
+
+const PROTECT_PATH = /(test|spec|__tests__|\.github\/workflows|e2e)/i;
+const SKIP_RE = /(\.skip\(|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip\(|#\[ignore\])/;
+
+export function protection(dir, from, to) {
+  const items = [];
+  let lines = 0;
+  for (const f of numstat(dir, from, to)) {
+    lines += f.added + f.deleted;
+    if (PROTECT_PATH.test(f.path) && f.deleted > f.added) items.push(`deleted test lines: ${f.path} (-${f.deleted} +${f.added})`);
+  }
+  const diff = git(dir, ['diff', '--unified=0', from, to], { allowFail: true }).out;
+  let file = null;
+  for (const line of diff.split('\n')) {
+    if (line.startsWith('+++ ')) file = line.slice(4).replace(/^b\//, '');
+    else if (line.startsWith('+') && SKIP_RE.test(line)) items.push(`added skip: ${file}: ${cut(line.slice(1).trim(), 60)}`);
+  }
+  return { items, lines };
+}
+
+function removeWorktree(ctx, repoDir, wt, branch) {
+  try {
+    if (ctx.inside(wt)) process.chdir(repoDir);
+  } catch {}
+  const r = git(repoDir, ['worktree', 'remove', '--force', wt], { allowFail: true });
+  if (branch) git(repoDir, ['branch', '-D', branch], { allowFail: true });
+  return r.ok ? null : `the worktree ${wt} stays: ${r.err}`;
+}
+
+function landMessage(b, batch) {
+  const subject = cut(`Land B${batch.no}: ${b.cardsOf(batch.active).map((c) => `${c.no} ${c.title}`).join(', ')}`, 72);
+  return [subject, `Minions-Batch: B${batch.no}\nMinions-Loop: ${b.loop}`];
+}
+
+function doneLine(ctx, batch) {
+  const b = ctx.board();
+  const parts = [];
+  const done = b.cardsOf(batch.active).filter((c) => b.column(c) === 'done');
+  const checking = b.cardsOf(batch.active).filter((c) => b.column(c) !== 'done');
+  const back = b.cardsOf(batch.cards.filter((id) => !batch.active.includes(id)));
+  if (done.length) parts.push(`cards ${cardsNos(done)} done`);
+  if (checking.length) parts.push(`${cardsNos(checking)} checking`);
+  if (back.length) parts.push(`${cardsNos(back)} back in Ready`);
+  return parts.join(', ');
+}
+
+function debtLine(ctx, repo) {
+  const b = ctx.board();
+  const d = b.debt(repo);
+  if (!b.debtOver(d)) return null;
+  return `debt ${d.cards} cards, ${d.lines} lines: review due (${ctx.m} review --debt${repo ? ` --repo ${repo}` : ''})`;
+}
+
+function finishGreen(ctx, batch, { commit, pre, v, auto, dir, repoDir, prot }) {
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, pre, run: v.check?.id, auto: !!auto, protect: prot.items, lines: prot.lines }]);
+  const lines = [];
+  if (!batch.here && repoDir) {
+    const warn = removeWorktree(ctx, repoDir, batch.worktree, batch.branch);
+    if (warn) lines.push(warn);
+  }
+  const nb = ctx.board().batches.get(batch.id);
+  const lc = v.check ? `${v.check.check} green in ${secs(v.check.secs)} (R${v.check.no})` : 'no landing check';
+  lines.unshift(`B${batch.no} landed at ${short(commit)} · ${lc} · probes ${v.probes.green}/${v.probes.total} · ${doneLine(ctx, nb)}`);
+  if (prot.items.length) lines.push(`protection changes: ${prot.items.join('; ')}`);
+  const dl = debtLine(ctx, batch.repo ?? null);
+  if (dl) lines.push(dl);
+  return { lines, batch: nb, landed: true };
+}
+
+export function recoverLanding(ctx, repoDir) {
+  const b = ctx.board();
+  const tc = checkoutOf(repoDir, b.target);
+  if (!tc) return [];
+  const info = commitInfo(tc, 'HEAD');
+  if (!info || info.parents.length < 2 || info.trailers['Minions-Loop'] !== b.loop) return [];
+  const m = String(info.trailers['Minions-Batch'] ?? '').match(/^B(\d+)$/);
+  if (!m) return [];
+  const batch = b.find('batch', Number(m[1]));
+  if (!batch || batch.state === 'landed' || [...b.batches.values()].some((x) => x.landed?.commit === info.hash)) return [];
+  const pre = info.parents[0];
+  const v = verifyLanding(ctx, batch, tc);
+  if (v.red) {
+    git(tc, ['reset', '-q', '--keep', pre]);
+    ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
+    return [`found a half-made landing of B${batch.no}: ${v.red.text}; reset ${b.target} to ${short(pre)}`];
+  }
+  const prot = protection(tc, pre, info.hash);
+  const r = finishGreen(ctx, batch, { commit: info.hash, pre, v, auto: false, dir: tc, repoDir, prot });
+  return [`found a half-made landing of B${batch.no}: finished it`, ...r.lines];
+}
+
+export function land(ctx, batch, { auto = false } = {}) {
+  let b = ctx.board();
+  if (batch.state === 'landed') throw new Refusal(`B${batch.no} landed already at ${short(batch.landed.commit)}`, ctx.cmd(`show B${batch.no}`));
+  if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is not reported (${batch.state})`, ctx.cmd(`report B${batch.no}`));
+  if (b.needsReview(batch)) throw new Refusal(`B${batch.no} needs a review before it lands`, ctx.cmd(`review B${batch.no}`));
+  const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  if (!repoDir) return landPlain(ctx, batch, { auto });
+  const release = landLock(ctx, repoDir);
+  try {
+    const recovered = recoverLanding(ctx, repoDir);
+    b = ctx.board();
+    batch = b.batches.get(batch.id);
+    if (batch.state !== 'reported') return { lines: recovered, batch };
+    const tc = ctx.targetCheckout(batch.repo ?? null);
+    const pre = head(tc);
+    if (batch.here) {
+      const h = landHereBatch(ctx, batch, { tc, repoDir, auto });
+      return { ...h, lines: [...recovered, ...h.lines] };
+    }
+    const [subject, trailers] = landMessage(b, batch);
+    const r = git(tc, ['merge', '--no-ff', '-m', subject, '-m', trailers, batch.branch], { allowFail: true });
+    if (!r.ok) {
+      const merging = revParse(tc, 'MERGE_HEAD');
+      if (merging) {
+        const files = git(tc, ['diff', '--name-only', '--diff-filter=U'], { allowFail: true }).out.split('\n').filter(Boolean);
+        git(tc, ['merge', '--abort'], { allowFail: true });
+        ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'conflict', detail: files.join(', ') }]);
+        return { lines: [...recovered, `B${batch.no} back to you: conflict with ${b.target} in ${files.join(', ')}: merge ${b.target} into your branch, resolve, commit, report again`], batch: ctx.board().batches.get(batch.id), back: true };
+      }
+      ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'busy', detail: cut(r.err || r.out, 300) }]);
+      throw new Refusal(`B${batch.no} not landed: git refused to merge in ${tc}: ${cut((r.err || r.out).split('\n')[0], 200)}`, `commit or stash the changes in ${tc}, then ${ctx.cmd(`land B${batch.no}`)}`);
+    }
+    const commit = head(tc);
+    const v = verifyLanding(ctx, batch, tc);
+    if (v.red) {
+      git(tc, ['reset', '-q', '--keep', pre]);
+      ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
+      const lines = [...recovered, `B${batch.no} back to you: ${v.red.text}; ${b.target} reset to ${short(pre)}`];
+      if (v.red.run.tail) lines.push(cut(v.red.run.tail, 1500));
+      if (v.red.run.no) lines.push(`full output: ${ctx.m} log R${v.red.run.no}`);
+      return { lines, batch: ctx.board().batches.get(batch.id), back: true };
+    }
+    const prot = protection(tc, pre, commit);
+    const res = finishGreen(ctx, batch, { commit, pre, v, auto, dir: tc, repoDir, prot });
+    return { ...res, lines: [...recovered, ...res.lines] };
+  } finally {
+    release();
+  }
+}
+
+function landHereBatch(ctx, batch, { tc, repoDir, auto }) {
+  const commit = head(tc);
+  const v = verifyLanding(ctx, batch, tc);
+  const lines = [];
+  if (v.red) {
+    ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
+    lines.push(`B${batch.no} back to you: ${v.red.text}; nothing was reset (the work is in place)`);
+    if (v.red.run.tail) lines.push(cut(v.red.run.tail, 1500));
+    return { lines, batch: ctx.board().batches.get(batch.id), back: true };
+  }
+  const prot = batch.base ? protection(tc, batch.base, commit) : { items: [], lines: 0 };
+  return finishGreen(ctx, batch, { commit, pre: batch.base, v, auto, dir: tc, repoDir, prot });
+}
+
+function landPlain(ctx, batch, { auto }) {
+  const v = verifyLanding(ctx, batch, ctx.root);
+  if (v.red) {
+    ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
+    return { lines: [`B${batch.no} back to you: ${v.red.text}`, ...(v.red.run.tail ? [cut(v.red.run.tail, 1500)] : [])], batch: ctx.board().batches.get(batch.id), back: true };
+  }
+  return finishGreen(ctx, batch, { commit: null, pre: null, v, auto, dir: ctx.root, repoDir: null, prot: { items: [], lines: 0 } });
+}
+
+export function landHere(ctx, cards, { since } = {}) {
+  const b = ctx.board();
+  for (const c of cards) {
+    const col = b.column(c);
+    if (col === 'ideas') throw new Refusal(`card ${c.no} waits in ideas: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
+    if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
+  }
+  const repo = cards[0].repo ?? null;
+  const repoDir = ctx.repoDir(repo, { quiet: true });
+  let base = null;
+  let tc = ctx.root;
+  if (repoDir) {
+    tc = ctx.targetCheckout(repo);
+    if (since) {
+      base = revParse(tc, since);
+      if (!base) throw new Refusal(`no commit ${since}`, ctx.retry());
+    } else {
+      const landed = [...b.batches.values()].filter((x) => x.landed?.commit && (x.repo ?? null) === repo).sort((x, y) => y.landed.n - x.landed.n)[0];
+      base = landed?.landed.commit ?? b.init?.commit ?? null;
+    }
+  }
+  const [ev] = ctx.append([{ do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: ctx.who.by === 'owner' ? ctx.who.caller : ctx.who.by, repo: repo ?? undefined, branch: repoDir ? b.target : null, base, worktree: tc, here: true }]);
+  const tip = repoDir ? head(tc) : null;
+  const rep = {};
+  for (const c of cards) rep[c.id] = { state: 'done', note: undefined, proof: undefined };
+  ctx.append([{ do: 'batch.report', batch: ev.id, tip, cards: rep, notes: {} }]);
+  const batch = ctx.board().batches.get(ev.id);
+  if (ctx.board().needsReview(batch)) return { lines: [`B${batch.no} opened in place over ${short(base)}..${short(tip)}: waits for a review (${ctx.m} review B${batch.no})`], batch };
+  return land(ctx, batch, { auto: false });
+}
+
+export function revert(ctx, batch, why) {
+  const b = ctx.board();
+  if (batch.state !== 'landed') throw new Refusal(`B${batch.no} is ${batch.state}, not landed`, ctx.cmd(`show B${batch.no}`));
+  const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  if (!repoDir || !batch.landed.commit) {
+    ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }]);
+    return [`B${batch.no} reverted in the record; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
+  }
+  const release = landLock(ctx, repoDir);
+  try {
+    recoverLanding(ctx, repoDir);
+    const tc = ctx.targetCheckout(batch.repo ?? null);
+    const info = commitInfo(tc, batch.landed.commit);
+    const args = info.parents.length > 1 ? ['revert', '--no-commit', '-m', '1', batch.landed.commit] : ['revert', '--no-commit', `${batch.base}..${batch.landed.commit}`];
+    const r = git(tc, args, { allowFail: true });
+    if (!r.ok) {
+      git(tc, ['revert', '--abort'], { allowFail: true });
+      git(tc, ['reset', '-q', '--merge'], { allowFail: true });
+      throw new Refusal(`git could not revert B${batch.no}: ${cut(r.err.split('\n')[0], 200)}`, `revert it by hand in ${tc}, then ${ctx.cmd(`revert B${batch.no} --why "…"`)}`);
+    }
+    git(tc, ['commit', '-q', '-m', cut(`Revert B${batch.no}: ${why ?? ''}`, 72), '-m', `Minions-Batch: B${batch.no}\nMinions-Loop: ${b.loop}`]);
+    const commit = head(tc);
+    const lines = [];
+    const lc = b.config.landCheck();
+    let runText = 'no landing check';
+    if (lc) {
+      const chk = b.config.check(lc);
+      const run = runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: tc, where: 'target', batch: batch.id, repo: batch.repo ?? null, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
+      runText = `${lc} ${run.exit === 0 ? 'green' : 'RED'} (R${run.no})`;
+    }
+    ctx.append([{ do: 'batch.revert', batch: batch.id, commit, why }]);
+    lines.push(`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`);
+    return lines;
+  } finally {
+    release();
+  }
+}
+
+export function takeover(ctx, batch, { worker, model, why }) {
+  const b = ctx.board();
+  if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to take over`, ctx.cmd(`show B${batch.no}`));
+  const w = worker ?? `w${batch.no}-${batch.workers.length + 1}`;
+  if (batch.workers.includes(w)) throw new Refusal(`${w} worked B${batch.no} already: name a fresh worker`, ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
+  ctx.append([{ do: 'batch.takeover', batch: batch.id, worker: w, model: model ?? undefined, why }]);
+  const nb = ctx.board().batches.get(batch.id);
+  return spawnLines(ctx, {
+    head: `B${nb.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(nb.active))} · ${nb.worktree}`,
+    model: model ?? modelFor(b, 'worker', b.cardsOf(nb.active)), role: 'worker', lbl: `B${nb.no}`, dir: nb.worktree,
+  });
+}
+
+export function cancel(ctx, batch, why) {
+  const b = ctx.board();
+  if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
+  ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
+  const lines = [`B${batch.no} cancelled: cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
+  if (!batch.here && batch.worktree && batch.branch) {
+    const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+    const count = repoDir ? Number(git(repoDir, ['rev-list', '--count', `${batch.base}..${batch.branch}`], { allowFail: true }).out || 0) : 0;
+    if (count > 0) lines.push(`the worktree ${batch.worktree} and the branch ${batch.branch} stay: they hold ${count} commit${count > 1 ? 's' : ''}`);
+    else if (repoDir) {
+      const warn = removeWorktree(ctx, repoDir, batch.worktree, batch.branch);
+      lines.push(warn ?? `removed the worktree and the branch ${batch.branch}`);
+    }
+  }
+  return lines;
+}

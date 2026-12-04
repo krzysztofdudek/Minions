@@ -16,4 +16,4 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: git config --global user.name ci && git config --global user.email ci@example.com
-      - run: node --test skills/minions/scripts/tests/
+      - run: node --test

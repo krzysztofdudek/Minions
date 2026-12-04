@@ -1,0 +1,155 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { NEXT } from './store.mjs';
+import { git, revParse, writeRootPointer } from './git.mjs';
+import { runCommand } from './runs.mjs';
+import { probeFiles, PROBE_TIMEOUT } from './probes.mjs';
+import { fileCards } from './cmd-board.mjs';
+import { spawnLines, modelFor, worktreePath, land } from './batches.mjs';
+import { Refusal, realpath, short, cut } from './util.mjs';
+
+export function openReview(ctx, batch, { reviewer, model } = {}) {
+  const b = ctx.board();
+  if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is ${batch.state}: a review before landing needs a reported batch`, ctx.cmd(`show B${batch.no}`));
+  const open = b.openReview(batch);
+  if (open) throw new Refusal(`V${open.no} is open on B${batch.no} already`, ctx.cmd(`brief V${open.no}`));
+  const reviews = b.batchReviews(batch);
+  const rounds = b.config.get('rounds');
+  if (reviews.length >= rounds) throw new Refusal(`B${batch.no} has had ${reviews.length} rounds: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
+  const prev = reviews[reviews.length - 1];
+  const from = prev?.to ?? batch.base;
+  const [ev] = ctx.append([(written, nextNo) => {
+    const no = nextNo('review');
+    const name = reviewer ?? `r${no}`;
+    if (batch.workers.includes(name)) throw new Refusal(`${name} worked B${batch.no}: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
+    return { do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from, to: batch.tip, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: reviews.length + 1 };
+  }]);
+  const r = ctx.board().reviews.get(ev.id);
+  return spawnLines(ctx, {
+    head: `V${r.no} open: batch B${batch.no}${r.round > 1 ? ` (round ${r.round} of ${rounds})` : ''} · reviewer ${r.reviewer} · ${r.worktree}`,
+    model: model ?? modelFor(b, 'reviewer', b.cardsOf(batch.active)), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree,
+  });
+}
+
+export function openDebtReview(ctx, { area, repo, reviewer, model } = {}) {
+  const b = ctx.board();
+  const d = b.debt(repo ?? null, area);
+  if (!d.batches.length) throw new Refusal(`nothing landed${area ? ` in area ${area}` : ''} is waiting for a debt review`, ctx.cmd('next'));
+  const repoDir = ctx.repoDir(repo ?? null, { quiet: true });
+  const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null)).pop();
+  const first = [...d.batches].sort((x, y) => x.landed.n - y.landed.n)[0];
+  const from = last?.to ?? first.landed.pre ?? first.base;
+  const to = repoDir ? revParse(repoDir, `refs/heads/${b.target}`) : null;
+  const workers = new Set(d.batches.flatMap((x) => x.workers));
+  const [ev] = ctx.append([(written, nextNo) => {
+    const no = nextNo('review');
+    const name = reviewer ?? `r${no}`;
+    if (workers.has(name)) throw new Refusal(`${name} worked a batch in scope: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
+    let wt = ctx.root;
+    if (repoDir) {
+      wt = worktreePath(ctx, repoDir, `${b.loop}-V${no}-debt`);
+      if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, 'remove it, or set MINIONS_WORKTREES');
+      fs.mkdirSync(path.dirname(wt), { recursive: true });
+      git(repoDir, ['worktree', 'add', '-q', '--detach', wt, to]);
+      wt = realpath(wt);
+      writeRootPointer(wt, ctx.root);
+    }
+    return { do: 'review.open', no: NEXT, kind: 'debt', repo: repo ?? undefined, from, to, area: area ?? undefined, reviewer: name, model: model ?? undefined, worktree: wt, round: 1 };
+  }]);
+  const r = ctx.board().reviews.get(ev.id);
+  const cards = d.batches.flatMap((x) => b.cardsOf(x.active));
+  return spawnLines(ctx, {
+    head: `V${r.no} open: the debt of ${d.batches.length} batch${d.batches.length > 1 ? 'es' : ''} (${d.cards} cards, ${d.lines} lines) · reviewer ${r.reviewer} · ${r.worktree}`,
+    model: model ?? modelFor(b, 'reviewer', cards), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree,
+  });
+}
+
+function aboutCard(b, f, review) {
+  if (f.about != null && f.about !== '') {
+    const c = b.find('card', Number(String(f.about).replace(/^#/, '')));
+    if (c) return c;
+  }
+  if (review.kind === 'batch') return b.cardsOf(b.batches.get(review.batch).active)[0] ?? b.cardsOf(b.batches.get(review.batch).cards)[0];
+  return null;
+}
+
+export function verdict(ctx, review, data) {
+  let b = ctx.board();
+  if (review.verdict) throw new Refusal(`V${review.no} has its verdict already: ${review.verdict.verdict}`, ctx.cmd(`show V${review.no}`));
+  const by = review.reviewer;
+  const who = { by };
+  const batch = review.kind === 'batch' ? b.batches.get(review.batch) : null;
+  const critical = !!batch && b.cardsOf(batch.active).some((c) => c.class === 'critical');
+  const dir = review.worktree;
+  const lines = [];
+  const findings = [];
+  for (const raw of Array.isArray(data.findings) ? data.findings : []) {
+    if (!raw || !raw.title) continue;
+    const about = aboutCard(b, raw, review);
+    const f = { title: String(raw.title), why: raw.why ?? null, where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about?.id ?? null, kind: raw.kind ?? 'defect', card: null, cmd: raw.probe ?? null };
+    if (f.blocks && raw.probe) {
+      const run = runCommand(ctx, { check: 'probe', cmd: raw.probe, repo: review.repo ?? null, where: review.kind === 'batch' ? 'batch' : 'review', batch: batch?.id, review: review.id, cwd: dir, timeout: PROBE_TIMEOUT, expect: 'fail' });
+      f.run = run.id;
+      if (run.exit !== 0) f.confirmed = true;
+      else lines.push(`"${cut(f.title, 60)}": its probe passes (R${run.no}): it becomes a card, not a blocker`);
+    } else if (f.blocks) {
+      if (review.kind === 'batch' && critical) f.confirmed = true;
+      else lines.push(`"${cut(f.title, 60)}": a blocking finding without a probe ${review.kind === 'batch' ? 'blocks only in a batch with a critical card' : 'cannot hold a debt review'}: it becomes a card`);
+    }
+    findings.push(f);
+  }
+  for (const f of findings) {
+    if (f.confirmed && review.kind === 'batch') {
+      if (f.cmd && f.about) {
+        const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: f.about, cmd: f.cmd, files: probeFiles(ctx.root, f.cmd), run: f.run, review: review.id }], who);
+        f.probe = p.id;
+      }
+      continue;
+    }
+    const blocker = f.confirmed && review.kind === 'debt';
+    const res = fileCards(ctx, [{
+      title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, criteria: [], probe: null,
+      class: null, kind: blocker ? 'defect' : ['defect', 'idea', 'task'].includes(f.kind) ? f.kind : 'defect', area: null, tags: blocker ? ['blocker'] : [],
+      after: [], caused_by: f.about ? [String(b.cards.get(f.about).no)] : [], from: `V${review.no}`, repo: review.repo ?? null, top: blocker, done: false, by,
+    }], { silent: true });
+    f.card = res[0].card.id;
+    if (blocker && f.cmd) {
+      const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: f.card, cmd: f.cmd, files: probeFiles(ctx.root, f.cmd), run: f.run, review: review.id }], who);
+      f.probe = p.id;
+    }
+  }
+  const confirmed = findings.filter((f) => f.confirmed);
+  const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';
+  const drift = (Array.isArray(data.drift) ? data.drift : []).filter(Boolean).map(String);
+  const qs = drift.map((d) => ({ do: 'question', no: NEXT, text: `Drift seen by V${review.no}: ${d}`, default: 'leave it', blocks: [], to: 'owner' }));
+  const stored = findings.map(({ title, why, where, blocks, confirmed: c, probe, about, kind, card }) => ({ title, why, where, blocks, confirmed: c, probe, about, kind, card }));
+  ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift }, ...qs], who);
+  b = ctx.board();
+  const filed = findings.filter((f) => f.card).map((f) => b.cards.get(f.card).no);
+  const filedText = filed.length ? ` · ${filed.length} card${filed.length > 1 ? 's' : ''} filed (${filed.join(' ')})` : '';
+  if (review.kind === 'debt') {
+    const rr = b.reviews.get(review.id);
+    if (rr.worktree && rr.worktree !== ctx.root) {
+      const repoDir = ctx.repoDir(review.repo ?? null, { quiet: true });
+      if (repoDir) {
+        try { if (ctx.inside(rr.worktree)) process.chdir(repoDir); } catch {}
+        git(repoDir, ['worktree', 'remove', '--force', rr.worktree], { allowFail: true });
+      }
+    }
+    const blockers = confirmed.map((f) => b.cards.get(f.card)?.no).filter(Boolean);
+    lines.unshift(`V${review.no} findings: ${rr.covered.length} batch${rr.covered.length === 1 ? '' : 'es'} leave the debt${filedText}${blockers.length ? ` · blocker${blockers.length > 1 ? 's' : ''} ${blockers.join(' ')} first in Ready` : ''}${qs.length ? ` · ${qs.length} drift question${qs.length > 1 ? 's' : ''} to the owner` : ''}`);
+    return { lines, verdict: word };
+  }
+  const nb = b.batches.get(batch.id);
+  if (word === 'changes') {
+    const ps = confirmed.map((f) => (f.probe ? b.label(f.probe) : 'no probe'));
+    lines.unshift(`V${review.no} changes: B${batch.no} back to ${nb.worker} · ${confirmed.length} confirmed finding${confirmed.length > 1 ? 's' : ''} (${ps.join(', ')})${filedText}`);
+    return { lines, verdict: word };
+  }
+  lines.unshift(`V${review.no} approve: B${batch.no}${filedText}`);
+  if (b.config.get('land.auto') && nb.state === 'reported') {
+    const r = land(ctx, nb, { auto: true });
+    lines.push(...r.lines);
+  } else if (nb.state === 'reported') lines.push(`B${batch.no} ready to land (${ctx.m} land B${batch.no})`);
+  return { lines, verdict: word };
+}

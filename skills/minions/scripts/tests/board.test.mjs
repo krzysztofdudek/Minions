@@ -1,0 +1,99 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script } from './helpers.mjs';
+
+const col = (e, no) => e.json(['show', String(no)]).column;
+
+test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({}, (e) => {
+  const out = e.ok(['init', 'ship the board', '--words', 'ship it']);
+  assert.match(out, /no landing check: work will land unverified by a machine \(minions set checks.fast.cmd "<command>"\)/);
+  assert.equal(out.split('\n').filter((l) => l && !l.startsWith('no landing') && !l.startsWith('next:')).length, 4);
+  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  const bulk = path.join(e.base, 'cards.json');
+  fs.writeFileSync(bulk, JSON.stringify({ defaults: { area: 'ui' }, cards: [
+    { title: 'an agent task' },
+    { title: 'an idea', kind: 'idea' },
+    { title: 'a defect caused by 1', kind: 'defect', caused_by: [1] },
+    { title: 'a defect with a probe', kind: 'defect', probe: fail },
+  ] }));
+  const r = e.ok(['add', '--file', bulk]);
+  assert.match(r, /^1 ideas \(waits for the owner: minions accept 1 --words "…"\)$/m);
+  assert.match(r, /^2 ideas/m);
+  assert.match(r, /^3 ready \(defect caused by 1\)/m);
+  assert.match(r, /^4 ready \(defect with a failing probe P1\)/m);
+  assert.match(e.ok(['add', 'owner card', '--words', 'please']), /^5 ready \(owner\)/m);
+  e.ok(['run', 'smoke', '--cmd', fail]);
+  assert.match(e.ok(['add', 'from a run', '--kind', 'defect', '--from', 'R2']), /^6 ready \(defect from R2\)/m);
+  assert.equal(e.run(['decide', 'ui tasks go', '--accepts', 'kind:task area:ui']).code, 1);
+  e.ok(['decide', 'ui tasks go', '--accepts', 'kind:task area:ui', '--words', 'ui tasks are fine']);
+  assert.match(e.ok(['add', 'ui task', '--area', 'ui']), /^7 ready \(rule D1\)/m);
+  assert.match(e.ok(['add', 'api task', '--area', 'api']), /^8 ideas/m);
+  e.ok(['set', 'intake', 'open', '--words', 'open it']);
+  assert.match(e.ok(['add', 'open task']), /^9 ready \(open intake\)/m);
+  assert.match(e.ok(['add', 'open idea', '--kind', 'idea']), /^10 ideas/m);
+  e.ok(['set', 'intake', 'closed']);
+  assert.match(e.ok(['add', 'closed defect', '--kind', 'defect', '--caused-by', '1']), /^11 ideas/m);
+  assert.match(e.ok(['add', 'closed ui', '--area', 'ui']), /^12 ideas/m);
+  assert.match(e.ok(['add', 'shipped long ago', '--done', '--note', 'in 0.9', '--tag', 'history']), /^13 done \(register entry\)/m);
+  assert.equal(col(e, 13), 'done');
+  assert.equal(e.run(['accept', '1']).code, 1);
+  e.ok(['accept', '1', '2', '--words', 'take them']);
+  assert.equal(col(e, 1), 'ready');
+}));
+
+test('owner-only changes are refused without words and recorded with them', withEnv({}, (e) => {
+  e.ok(['init', 'g']);
+  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  e.ok(['add', 'a card']);
+  const cases = [
+    [['goal', 'other']],
+    [['set', 'intake', 'open']],
+    [['mode', 'fast']],
+    [['set', 'review.critical', 'none']],
+    [['series', 'rel', '--c', '[owner] it ships']],
+    [['accept', '1']],
+    [['set', 'runner.worker.cmd', 'x']],
+    [['set', 'budget.agents.day', '4']],
+    [['engine', 'on']],
+    [['tick', '1']],
+    [['return', '1']],
+  ];
+  for (const [args] of cases) {
+    const r = e.run(args);
+    assert.equal(r.code, 1, args.join(' '));
+    assert.match(r.err, /it needs his exact words\ntry: .*--words "<the owner's exact words>"/, args.join(' '));
+  }
+  e.ok(['decide', 'never push', '--words', 'nie pushuj']);
+  assert.equal(e.run(['decide', 'push is fine', '--replaces', 'D1']).code, 1);
+  e.ok(['decide', 'push is fine', '--replaces', 'D1', '--words', 'ok push']);
+  e.ok(['add', 'with probe', '--kind', 'defect', '--caused-by', '1', '--probe', fail]);
+  assert.equal(e.run(['probe', 'retire', 'P1', '--why', 'x']).code, 1);
+  e.ok(['probe', 'retire', 'P1', '--why', 'x', '--words', 'retire it']);
+  e.ok(['goal', 'other', '--words', 'zmien cel']);
+  const g = e.events().filter((x) => x.do === 'goal')[0];
+  assert.deepEqual([g.by, g.words, g.via], ['owner', 'zmien cel', 'lead']);
+  assert.match(e.ok(['next']), /^Minions · other$/m);
+  const eng = e.run(['engine', 'on', '--words', 'go']);
+  assert.match(eng.err, /needs a worker runner\ntry: minions runner preset/);
+}));
+
+test('questions: a default holds nothing, blocks holds exactly those cards, an answer closes it', withEnv({}, (e) => {
+  e.ok(['init', 'g']);
+  for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--c', '[see] looks right', '--words', 'w']);
+  assert.match(e.ok(['ask', 'which colour?', '--default', 'blue']), /Q1 asked to the owner: holds nothing; meanwhile: blue/);
+  assert.equal(e.json(['show', '1']).blocked, false);
+  assert.match(e.ok(['ask', 'which size?', '--blocks', '1,2']), /holds cards 1 2/);
+  assert.equal(e.json(['show', '1']).blocked, true);
+  assert.equal(e.json(['show', '2']).blocked, true);
+  assert.equal(e.json(['show', '3']).blocked, false);
+  assert.equal(e.run(['answer', 'Q2', 'large']).code, 1);
+  assert.match(e.ok(['answer', 'Q2', 'large', '--words', 'large']), /Q2 answered: recorded as D1 · cards 1 2 free/);
+  assert.equal(e.json(['show', '1']).blocked, false);
+  const r = e.ok(['answer', 'Q1', 'red', '--words', 'red']);
+  assert.match(r, /the default was in force since .*: file what must be undone \(minions add … --kind defect --from Q1\)/);
+  assert.equal(e.run(['answer', 'Q1', 'again', '--words', 'x']).code, 1);
+  e.ok(['ask', 'is the api frozen?', '--to', 'lead', '--blocks', '3']);
+  assert.match(e.ok(['answer', 'Q3', 'yes, frozen']), /Q3 answered/);
+}));

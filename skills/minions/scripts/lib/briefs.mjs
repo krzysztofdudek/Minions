@@ -1,0 +1,281 @@
+import path from 'node:path';
+import { NEXT } from './store.mjs';
+import { git } from './git.mjs';
+import { probesDir, runLine } from './runs.mjs';
+import { backReason } from './moves.mjs';
+import { decisionLine } from './views.mjs';
+import { cut, short, Refusal } from './util.mjs';
+
+function section(out, title, lines) {
+  if (!lines.length) return;
+  out.push('', `## ${title}`, ...lines);
+}
+
+function critText(b, c) {
+  if (c.by === 'run') return `[run:${c.check || b.config.landCheck() || 'none'}] ${c.text}`;
+  return `[${c.by}] ${c.text}`;
+}
+
+function cardHead(b, c, withTags = true) {
+  const bits = [c.class, c.area ? `area ${c.area}` : null, withTags && c.tags.length ? c.tags.join(' ') : null].filter(Boolean);
+  return `${c.no} · ${c.title}   [${bits.join(' · ')}]`;
+}
+
+function decisions(b, role, cards) {
+  const d = b.decisionsFor(role, cards);
+  return { boundaries: d.boundaries.map((x) => `- ${decisionLine(b, x)}`), rules: d.rules.map((x) => `- ${decisionLine(b, x)}`) };
+}
+
+export function inboxFile(ctx, lbl) {
+  return path.join(ctx.local('inbox'), `${lbl}.json`);
+}
+
+export function workerBrief(ctx, batch) {
+  const b = ctx.board();
+  const m = ctx.m;
+  const cards = b.cardsOf(batch.active);
+  const goal = cut(b.goal ?? '', 120);
+  const out = [`# Worker brief · batch B${batch.no}`];
+  out.push(batch.here
+    ? `You carry batch B${batch.no} on the board "${goal}". Work in ${batch.worktree}, on the branch that is checked out. Do what the cards say and nothing else.`
+    : `You carry batch B${batch.no} on the board "${goal}". Work only in ${batch.worktree}, on branch ${batch.branch}. Do what the cards say and nothing else.`);
+  const dec = decisions(b, 'worker', cards);
+  section(out, 'Boundaries', dec.boundaries);
+  const cl = [];
+  for (const c of cards) {
+    cl.push(cardHead(b, c));
+    if (c.why) cl.push(`   why: ${c.why}`);
+    const items = c.criteria.map((x) => critText(b, x));
+    for (const pid of c.probes) {
+      const p = b.probes.get(pid);
+      if (p && !p.retired) items.push(`probe P${p.no} passes: \`${p.cmd}\` (fails now; you cannot change it)`);
+    }
+    if (items.length) {
+      cl.push('   done when:');
+      items.forEach((t, i) => cl.push(`   ${i + 1}. ${t}`));
+    }
+  }
+  section(out, 'Cards', cl);
+  if (batch.state === 'back' && batch.lastBack) {
+    const f = batch.lastBack;
+    const back = [];
+    if (f.kind === 'changes') {
+      const r = b.reviews.get(f.review);
+      for (const x of r?.verdict?.findings ?? []) {
+        if (!x.confirmed) continue;
+        back.push(`- V${r.no} finding: ${x.title}: ${x.why ?? ''}${x.where ? ` (${x.where})` : ''}.${x.probe ? ` Its probe ${b.label(x.probe)} must pass.` : ''}`);
+      }
+    } else {
+      const run = f.run ? b.runs.get(f.run) : null;
+      const tail = run?.tail ? `: ${cut(run.tail, 600)}` : '';
+      if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
+      else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} fails after this change${tail}`);
+      else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no})${tail}`);
+      else if (f.kind === 'conflict') back.push(`- conflict with ${b.target} in ${f.detail}: merge ${b.target} into your branch, resolve, commit, report again`);
+      else back.push(`- ${backReason(b, batch)}`);
+    }
+    section(out, 'What came back', back);
+  }
+  section(out, 'Rules in force for you', dec.rules);
+  const areas = [...new Set(cards.map((c) => c.area).filter(Boolean))];
+  section(out, 'What earlier workers left about this area', areas.filter((a) => b.notes.get(a)).map((a) => `${a}: ${b.notes.get(a).text}`));
+  if (!batch.here && batch.base && batch.worktree) {
+    const log = git(batch.worktree, ['log', '--oneline', '-n', '20', `${batch.base}..HEAD`], { allowFail: true });
+    if (log.ok && log.out) section(out, 'Already done here', log.out.split('\n'));
+  }
+  section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  const n1 = cards[0]?.no ?? 1;
+  const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"}}`;
+  out.push('', '## How you work',
+    `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>".`,
+    `2. Prove through the tool. \`${m} run ${b.config.landCheck() ?? 'fast'}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.`,
+    '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.',
+    '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe`.',
+    '5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.',
+    '6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:',
+    inboxFile(ctx, `B${batch.no}`),
+    '',
+    `{"cards": ${example},`,
+    ' "not_covered": "what your proof does not show",',
+    ' "found": [{"title": "…", "why": "…", "kind": "defect"}],',
+    ` "exhibits": [{"card": ${n1}, "path": "…", "caption": "…"}],`,
+    ' "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}',
+    '',
+    `Then run: ${m} report B${batch.no}`,
+    '',
+    '7. The tool answers what happened: landed, back to you with the reason, or waiting for a review. If it came back, fix and report again. Your last message is the tool\'s last answer line and nothing else.');
+  return out.join('\n');
+}
+
+function reviewCardLines(ctx, c, review, batch) {
+  const b = ctx.board();
+  const lines = [cardHead(b, c, false)];
+  const items = [];
+  const pad = (t) => (t.length < 30 ? t.padEnd(30) : t + '  ');
+  for (const cr of c.criteria) {
+    const t = critText(b, cr);
+    if (cr.by === 'run') {
+      const check = cr.check || b.config.landCheck();
+      const commit = batch ? review.to : c.landed?.commit;
+      const r = b.lastRun((x) => x.check === check && x.commit === commit && x.state === 'done' && !x.probe);
+      items.push(`${pad(t)}${r ? `seen: R${r.no} ${check} ${r.exit === 0 ? 'green' : 'RED'} at ${short(r.commit)}` : `not run at ${short(commit)}`}`);
+    } else if (cr.by === 'see') items.push(`${pad(t)}${c.proof ? `said: "${cut(c.proof, 160)}"` : 'said: nothing'}`);
+    else items.push(`${pad(t)}${c.ticks.size ? 'ticked by the owner' : 'waits for the owner'}`);
+  }
+  for (const pid of c.probes) {
+    const p = b.probes.get(pid);
+    if (!p || p.retired) continue;
+    const runs = [...b.runs.values()].filter((r) => r.probe === p.id || r.id === p.run);
+    const red = runs.find((r) => r.exit !== 0);
+    const commit = batch ? review.to : c.landed?.commit;
+    const green = runs.find((r) => r.exit === 0 && !r.tampered && r.commit === commit);
+    items.push(`${pad(`probe P${p.no}`)}seen: ${red ? 'red before' : 'not seen red'}, ${green ? `green at ${short(green.commit)}` : 'not green yet'}`);
+  }
+  if (items.length) {
+    lines.push('   done when:');
+    items.forEach((t, i) => lines.push(`   ${i + 1}. ${t}`));
+  }
+  return lines;
+}
+
+export function reviewerBrief(ctx, review) {
+  const b = ctx.board();
+  const m = ctx.m;
+  const debt = review.kind === 'debt';
+  const batch = debt ? null : b.batches.get(review.batch);
+  const batches = debt ? review.covered.map((id) => b.batches.get(id)) : [batch];
+  const cards = batches.flatMap((x) => b.cardsOf(x.active));
+  const out = [debt ? `# Reviewer brief · review V${review.no} of everything landed since ${short(review.from)}` : `# Reviewer brief · review V${review.no} of batch B${batch.no}`];
+  out.push(`You judge work you did not write. Scope: ${short(review.from)}..${short(review.to)} in ${review.worktree} (\`git diff ${review.from}..${review.to}\`). Change no file there.`);
+  const dec = decisions(b, 'reviewer', cards);
+  section(out, 'Boundaries', dec.boundaries);
+  const cl = [];
+  for (const x of batches) {
+    if (debt) cl.push(`B${x.no}, landed at ${short(x.landed.commit)}:`);
+    for (const c of b.cardsOf(x.active)) cl.push(...reviewCardLines(ctx, c, review, debt ? null : x));
+  }
+  section(out, 'Cards in scope', cl);
+  const saw = [];
+  const runs = [...b.runs.values()].filter((r) => !r.probe && r.state === 'done' && batches.some((x) => r.batch === x.id) && (debt || r.commit === review.to));
+  for (const r of runs.slice(-6)) saw.push(runLine(b, r));
+  for (const x of batches) {
+    const nc = x.reports[x.reports.length - 1]?.not_covered;
+    if (nc) saw.push(`Not covered, as the worker said: ${nc}`);
+  }
+  section(out, 'What the tool saw', saw);
+  if (!debt && review.round > 1) {
+    const prev = b.batchReviews(batch).filter((r) => r.id !== review.id && r.verdict).pop();
+    section(out, 'Open findings', (prev?.verdict.findings ?? []).filter((f) => f.confirmed).map((f) => `- V${prev.no} finding: ${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}`));
+  }
+  section(out, 'Rules in force for you', dec.rules);
+  const green = runs.filter((r) => r.exit === 0).pop() ?? runs.pop();
+  const logRef = green ? `\`${m} log R${green.no}\` shows its output.` : `\`${m} runs\` lists what ran.`;
+  const critical = !debt && cards.some((c) => c.class === 'critical');
+  const lbl = `V${review.no}`;
+  let rule4 = '4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. The tool runs your probe; if it passes, the finding becomes an ordinary card.';
+  if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.';
+  if (debt) rule4 += ' A confirmed blocking finding becomes the first card in Ready and holds the release.';
+  const how = ['', '## How you review'];
+  if (!debt && review.round > 1) {
+    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only the changes since ${short(review.from)} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.`);
+  } else {
+    how.push(
+      `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
+      '2. Look first at what was only said: the proof lines and the [see] criteria.',
+      `3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under ${path.join(probesDir(ctx.root), lbl)}${path.sep} and name them in the command as {probes}/${lbl}/<file>, so the fix is checked by running them again on any machine.`,
+      rule4,
+      '5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false.',
+    );
+  }
+  let k = 6;
+  if (debt) how.push(`${k++}. Drift: does every change serve a card, and every card what the owner asked for in his words? List what does not under "drift", one line each.`);
+  const aboutNo = cards[0]?.no ?? 1;
+  how.push(
+    `${k++}. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:`,
+    inboxFile(ctx, lbl),
+    '',
+    '{"findings": [{"title": "…", "why": "what a user hits", "where": "file:line", "blocks": true,',
+    `               "probe": "<command>", "about": ${aboutNo}, "kind": "defect"}],`,
+    ` "covered": "what you read and probed", "not_covered": "what you did not look at"${debt ? ',\n "drift": ["…"]}' : '}'}`,
+    '',
+    `Then run: ${m} verdict ${lbl}`,
+    '',
+    `${k}. Your last message is the tool's answer line and nothing else.`,
+  );
+  out.push(...how);
+  return out.join('\n');
+}
+
+export function openLead(ctx, situation, ref) {
+  const [ev] = ctx.append([{ do: 'lead.open', no: NEXT, situation, ref: ref ?? undefined }]);
+  return ctx.board().leads.get(ev.id);
+}
+
+export function leadSituation(ctx, lead) {
+  const b = ctx.board();
+  const m = ctx.m;
+  if (lead.situation === 'stuck') {
+    const q = b.questions.get(lead.ref);
+    const card = q ? b.cards.get(q.card ?? q.blocks[0]) : null;
+    const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
+    return {
+      cards: card ? [card] : [],
+      text: `Worker ${batch?.worker ?? '?'} of batch B${batch?.no ?? '?'} stopped on card ${card?.no ?? '?'}: "${q?.text ?? ''}".`,
+      moves: [
+        `answer it yourself when it is yours to decide: ${m} answer Q${q?.no} "…"`,
+        `pass it to the owner when it is his: ${m} ask "…" --default "…" --blocks ${card?.no}, then ${m} answer Q${q?.no} "asked the owner: <Q2>"`,
+      ],
+    };
+  }
+  if (lead.situation === 'escalated') {
+    const batch = b.batches.get(lead.ref);
+    const cards = b.cardsOf(batch?.cards ?? []);
+    const reviews = batch ? b.batchReviews(batch) : [];
+    const rounds = b.config.get('rounds');
+    const usedRounds = reviews.length >= rounds && batch?.lastBack?.kind === 'changes';
+    let text;
+    if (usedRounds) text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}) has used its ${rounds} review rounds.`;
+    else {
+      const run = batch?.lastBack?.run ? b.runs.get(batch.lastBack.run) : null;
+      text = `Batch B${batch?.no} (cards ${cards.map((c) => c.no).join(' ')}) has come back ${batch?.backs ?? 0} times. Last: ${batch ? backReason(b, batch) : '?'}${run?.tail ? `: ${cut(run.tail, 600)}` : ''}.`;
+    }
+    return {
+      cards,
+      text,
+      moves: [
+        `hand it to a fresh worker with a changed approach: ${m} takeover B${batch?.no} --why "…"`,
+        `cut the cards smaller: ${m} cancel B${batch?.no} --why "…", ${m} add …, ${m} drop …`,
+        `ask the owner: ${m} ask "…" --default "…"`,
+      ],
+    };
+  }
+  const cards = b.cardsIn('ready').filter((c) => b.unshaped(c));
+  return {
+    cards,
+    text: `${cards.length} accepted cards have no criterion: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.`,
+    moves: [
+      `give each card criteria, a class and an area: ${m} edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --area …`,
+      `ask the owner where his intent is not clear from his words: ${m} ask "…" --default "…"`,
+    ],
+  };
+}
+
+export function leadBrief(ctx, lead) {
+  const b = ctx.board();
+  const s = leadSituation(ctx, lead);
+  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`];
+  const dec = decisions(b, 'lead', s.cards);
+  section(out, 'Boundaries', dec.boundaries);
+  section(out, 'Situation', [s.text]);
+  section(out, 'What you may do', [...s.moves.map((x) => `- ${x}`), "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
+  section(out, 'Rules in force for you', dec.rules);
+  out.push('', '## Finish', `${ctx.m} lead L${lead.no} --note "<what you decided and why, one line>"`, "Your last message is the tool's answer line and nothing else.");
+  return out.join('\n');
+}
+
+export function brief(ctx, ent) {
+  if (ent.kind_ === 'batch') return workerBrief(ctx, ent);
+  if (ent.kind_ === 'review') return reviewerBrief(ctx, ent);
+  if (ent.kind_ === 'lead') return leadBrief(ctx, ent);
+  throw new Refusal(`${ctx.board().label(ent)} has no brief: briefs exist for batches, reviews and lead calls`, ctx.cmd('list batches'));
+}

@@ -18,11 +18,16 @@ export function proposals(b) {
     if (!list) groups.set(key, (list = []));
     list.push(c);
   }
+  const all = [...groups.values()].map((list) => ({ cards: list.slice(0, max), area: list[0].area ?? null, repo: list[0].repo ?? null, critical: list[0].class === 'critical' }));
+  all.sort((x, y) => byRank(x.cards[0], y.cards[0]));
   const out = [];
-  for (const [, list] of groups) {
-    for (let i = 0; i < list.length; i += max) out.push({ cards: list.slice(i, i + max), area: list[0].area ?? null, repo: list[0].repo ?? null, critical: list[0].class === 'critical' });
+  const taken = new Set();
+  for (const g of all) {
+    const k = `${g.repo ?? ''}\0${g.area ?? ''}`;
+    if (g.area && taken.has(k)) continue;
+    taken.add(k);
+    out.push(g);
   }
-  out.sort((x, y) => byRank(x.cards[0], y.cards[0]));
   return out.slice(0, slots);
 }
 
