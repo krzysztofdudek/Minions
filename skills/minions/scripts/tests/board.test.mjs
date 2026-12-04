@@ -45,6 +45,7 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   e.ok(['set', 'intake', 'closed', '--words', 'w']);
   assert.match(e.ok(['add', 'closed defect', '--kind', 'defect', '--caused-by', '5']), /^13 ideas/m);
   assert.match(e.ok(['add', 'closed ui', '--area', 'ui']), /^14 ideas/m);
+  e.ok(['series', 'history', '--title', 'History', '--words', 'w']);
   assert.match(e.ok(['add', 'shipped long ago', '--done', '--note', 'in 0.9', '--tag', 'history']), /^15 done \(register entry\)/m);
   assert.equal(col(e, 15), 'done');
   e.ok(['edit', '1', '--kind', 'defect', '--caused-by', '5']);
