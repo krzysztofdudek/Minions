@@ -120,6 +120,16 @@ export class Board {
     return [...this.batches.values()].filter((b) => OPEN_BATCH.has(b.state));
   }
 
+  heldByTarget(batch) {
+    if (batch.state !== 'reported') return false;
+    const wait = this.targetWait(batch.repo ?? null);
+    return !!wait && !batch.active.includes(wait.card.id);
+  }
+
+  slotBatches() {
+    return this.openBatches().filter((x) => !this.heldByTarget(x));
+  }
+
   workerAttempts(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
     const workers = [...this.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since).sort((x, y) => x.n - y.n);

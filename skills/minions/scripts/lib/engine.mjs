@@ -314,7 +314,7 @@ export class Tick {
   dispatches() {
     for (;;) {
       const b = this.b;
-      if (b.openBatches().length >= b.config.get('wip')) return;
+      if (b.slotBatches().length >= b.config.get('wip')) return;
       const p = proposals(b)[0];
       if (!p) return;
       if (!this.canStart()) return;

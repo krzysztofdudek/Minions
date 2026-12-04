@@ -6,7 +6,7 @@ export function proposals(b, { every = false } = {}) {
   const open = b.openBatches();
   const heldAreas = new Set(open.map((x) => `${x.repo ?? ''}\0${x.area ?? ''}`).filter((k) => !k.endsWith('\0')));
   const max = b.config.get('batch.max');
-  const slots = Math.max(0, b.config.get('wip') - open.length);
+  const slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
   const cards = b.cardsIn('ready').filter((c) => !b.blocked(c) && !b.unshaped(c));
   const groups = new Map();
   for (const c of cards.sort(byRank)) {
@@ -101,6 +101,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
       const open = b.openReview(x);
       if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
+    } else if (b.heldByTarget(x)) {
+      const wait = b.targetWait(x.repo ?? null);
+      add(`B${x.no} waits: ${b.target} is red by itself; card ${wait.card.no} fixes it`, `${m} show ${wait.card.no}`, { engine: true });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
   }
   for (const r of b.runs.values()) {

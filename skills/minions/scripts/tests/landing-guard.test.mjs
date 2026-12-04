@@ -182,3 +182,37 @@ test('a large file and a new binary file land flagged as protection changes unti
   e.ok(['fine', 'B1', '--words', 'the logo and the data are wanted']);
   assert.match(e.ok(['health']), /^protection changes: 0/m);
 }));
+
+test('a title underlined with seven = signs is not a conflict marker; a lone ======= between real markers is', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'license', '--c', '[run] green', '--area', 'docs', '--words', 'license']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'LICENSE.rst', 'License\n=======\n\nMIT.\n', '1: a license page with a title');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed at /m);
+  e.ok(['add', 'notes', '--c', '[run] green', '--area', 'notes', '--words', 'notes']);
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt2, 'notes.txt', 'Changes\n=======\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n', '2: notes');
+  assert.match(e.run(['report', 'B2', '--done', 'all'], { cwd: wt2 }).all, /^B2 back to you: conflict markers in notes\.txt:3, notes\.txt:5, notes\.txt:7: /m);
+}));
+
+test('batches held by a target red by itself leave their work slots, so the defect that frees them is dispatched', withEnv({}, (e) => {
+  redWhenBroken(e);
+  e.ok(['set', 'wip', '2']);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
+  const wts = ['1', '2'].map((n) => wtOf(e.ok(['dispatch', n])));
+  commitFile(e.dir, 'broken.txt', 'from outside\n', 'someone breaks main');
+  wts.forEach((wt, i) => {
+    commitFile(wt, `work-${i + 1}.txt`, 'x\n', `${i + 1}: work`);
+    e.run(['report', `B${i + 1}`, '--done', 'all'], { cwd: wt });
+  });
+  assert.equal(e.json(['show', 'B2']).state, 'reported');
+  const next = e.ok(['next']);
+  assert.match(next, /B2 waits: main is red by itself; card 3 fixes it +→ minions show 3/);
+  assert.match(next, /→ minions dispatch 3$/m);
+  assert.match(e.ok(['dispatch', '3']), /^B3 open: /m);
+  e.ok(['add', 'header', '--c', '[run] green', '--area', 'top', '--words', 'header']);
+  assert.equal(e.run(['dispatch', '4']).code, 0);
+  e.ok(['add', 'side', '--c', '[run] green', '--area', 'side', '--words', 'side']);
+  assert.match(e.run(['dispatch', '5']).all, /2 batches are open and wip is 2/);
+}));

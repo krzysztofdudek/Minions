@@ -116,7 +116,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
       if (holder) throw new Refusal(`area ${c.area} is held by B${holder.no}: two batches never share an area`, retryForce());
       if (b.debtOver(b.debt(repo, c.area), 2)) throw new Refusal(`the review debt of area ${c.area} is over twice the threshold`, ctx.cmd(`review --debt --area ${c.area}`));
     }
-    if (open.length >= b.config.get('wip')) throw new Refusal(`${plural(open.length, 'batch', 'batches')} ${open.length === 1 ? 'is' : 'are'} open and wip is ${b.config.get('wip')}`, retryForce());
+    const busy = b.slotBatches();
+    if (busy.length >= b.config.get('wip')) throw new Refusal(`${plural(busy.length, 'batch', 'batches')} ${busy.length === 1 ? 'is' : 'are'} open and wip is ${b.config.get('wip')}`, retryForce());
   }
   if (worker != null) refuseOwnerName(ctx, worker, 'worker', ctx.retry('--worker w<n>', { drop: ['worker'] }));
   const repoDir = ctx.repoDir(repo, { quiet: true });
@@ -442,9 +443,27 @@ function fileFlags(dir, from, to, maxSize) {
   return items;
 }
 
+const OPEN_MARK = /^<{7}(\s|$)/;
+const CLOSE_MARK = /^>{7}(\s|$)/;
+
+function realMarker(lines, i) {
+  if (!lines || i >= lines.length) return true;
+  if (OPEN_MARK.test(lines[i]) || CLOSE_MARK.test(lines[i])) return true;
+  return lines.slice(0, i).some((l) => OPEN_MARK.test(l)) && lines.slice(i + 1).some((l) => CLOSE_MARK.test(l));
+}
+
 export function conflictMarkers(dir, from, to) {
   const r = git(dir, ['diff', '--check', from, to], { allowFail: true });
-  return r.out.split('\n').map((l) => l.match(/^(.+):(\d+): leftover conflict marker$/)).filter(Boolean).map((m) => `${m[1]}:${m[2]}`);
+  const hits = r.out.split('\n').map((l) => l.match(/^(.+):(\d+): leftover conflict marker$/)).filter(Boolean);
+  const files = new Map();
+  const linesOf = (file) => {
+    if (!files.has(file)) {
+      const s = git(dir, ['show', `${to}:${file}`], { allowFail: true });
+      files.set(file, s.ok ? s.out.split('\n') : null);
+    }
+    return files.get(file);
+  };
+  return hits.filter((m) => realMarker(linesOf(m[1]), Number(m[2]) - 1)).map((m) => `${m[1]}:${m[2]}`);
 }
 
 function removeWorktree(ctx, repoDir, wt, branch) {
