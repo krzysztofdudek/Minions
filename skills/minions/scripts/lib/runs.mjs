@@ -36,8 +36,16 @@ export function killTree(pid) {
   }
 }
 
-export async function execMain(specFile) {
-  const spec = readJson(specFile, null);
+export function execSpecFile(arg, env = process.env) {
+  if (!arg) return null;
+  if (arg.endsWith('.json')) return arg;
+  const m = String(arg).match(/^([RA])(\d+)$/i);
+  if (!m || !env.MINIONS_ROOT) return null;
+  return path.join(env.MINIONS_ROOT, '.minions', 'local', m[1].toUpperCase() === 'R' ? 'runs' : 'agents', `${m[1].toUpperCase()}${m[2]}.json`);
+}
+
+export async function execMain(arg) {
+  const spec = readJson(execSpecFile(arg), null);
   if (!spec) return 2;
   let release = null;
   if (spec.lock) {
@@ -52,10 +60,9 @@ export async function execMain(specFile) {
     let timedOut = false;
     let child;
     try {
-      child = spawn(spec.cmd, {
-        cwd: spec.cwd, env: spec.env, shell: spec.shell || true, stdio: ['ignore', fd, fd],
-        detached: process.platform !== 'win32', windowsHide: true,
-      });
+      const opts = { cwd: spec.cwd, env: spec.env, stdio: ['ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true };
+      child = Array.isArray(spec.argv) ? spawn(spec.argv[0], spec.argv.slice(1), opts) : spawn(spec.cmd, { ...opts, shell: spec.shell || true });
+      if (spec.pidFile) fs.writeFileSync(spec.pidFile, String(child.pid));
     } catch (e) {
       fs.writeSync(fd, `minions: could not start the command: ${e.message}\n`);
       resolve({ exit: 127 });
@@ -131,7 +138,7 @@ export function runCommand(ctx, o) {
       const log = path.join(runsDir, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
       writeJson(specFile, { cmd, cwd, env: baseEnv(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check });
-      const child = spawn(process.execPath, [SCRIPT, '_exec', specFile], { detached: true, stdio: 'ignore', windowsHide: true });
+      const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
         do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, review: o.review ?? undefined,

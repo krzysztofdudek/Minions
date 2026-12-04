@@ -6,7 +6,7 @@ import { runCommand } from './runs.mjs';
 import { probeFiles, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { spawnLines, modelFor, worktreePath, land } from './batches.mjs';
-import { Refusal, realpath, short, cut } from './util.mjs';
+import { Refusal, realpath, cut } from './util.mjs';
 
 export function openReview(ctx, batch, { reviewer, model } = {}) {
   const b = ctx.board();

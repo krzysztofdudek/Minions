@@ -231,7 +231,7 @@ export function report(ctx, batch, data) {
       return { lines: [...lines, ...r.lines], batch: r.batch };
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
-      lines.push(`B${batch.no} reported, not landed: ${e.message}`, `next: ${e.tryLine}`);
+      lines.push(`B${batch.no} reported, not landed: ${e.message.replace(/^B\d+ not landed: /, '')}`, `next: ${e.tryLine}`);
       return { lines, batch: ctx.board().batches.get(batch.id) };
     }
   }

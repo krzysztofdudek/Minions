@@ -1,14 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { NEXT, writerId, localDir } from './store.mjs';
+import { NEXT, writerId } from './store.mjs';
 import { REC, isRecord } from './root.mjs';
 import { currentBranch, head, topLevel } from './git.mjs';
-import { parseValue, isOwnerOnlyKey, loosens, Config } from './config.mjs';
-import { parseCards, parseCriteria, readJsonInput, criterionText, splitTokens } from './input.mjs';
+import { parseValue, isOwnerOnlyKey, loosens } from './config.mjs';
+import { parseCards, parseCriteria, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe } from './probes.mjs';
 import { parseLabel } from './ids.mjs';
-import { Refusal, UsageError, ensureDir, randomBase36, readJson, writeJson, cut, realpath, quote } from './util.mjs';
-import { byRank } from './state.mjs';
+import { Refusal, UsageError, ensureDir, randomBase36, readJson, writeJson, cut, realpath } from './util.mjs';
 
 const CLASSES = ['routine', 'standard', 'critical'];
 const KINDS = ['task', 'defect', 'idea'];
@@ -608,4 +607,3 @@ export function cmdSeen(ctx) {
   ctx.out('seen: the owner digest starts from here');
 }
 
-export { byRank, Config, localDir, quote };

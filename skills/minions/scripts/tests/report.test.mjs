@@ -1,0 +1,62 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, git, commitFile } from './helpers.mjs';
+
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+
+test('report from stdin files found cards with probes, copies exhibits, keeps notes; refuses uncommitted work', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'page', '--c', '[see] looks right', '--area', 'ui', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  fs.writeFileSync(path.join(wt, 'loose.txt'), 'x');
+  const dirty = e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(dirty.code, 1);
+  assert.match(dirty.err, /B1 has uncommitted changes: loose.txt\ntry: git -C/);
+  fs.mkdirSync(path.join(wt, 'shots'));
+  fs.writeFileSync(path.join(wt, 'shots', 'pin.png'), 'png');
+  git(wt, 'add', '-A');
+  git(wt, 'commit', '-q', '-m', '1: page');
+  const fail = script(e, 'f.mjs', 'process.exit(1)\n');
+  const input = JSON.stringify({
+    cards: { 1: { state: 'done', proof: 'shots/pin.png' } }, not_covered: 'mobile',
+    found: [{ title: 'header overlaps', why: 'on small screens', kind: 'defect', area: 'ui', probe: fail }, { title: 'dark mode', kind: 'idea' }],
+    exhibits: [{ card: 1, path: 'shots/pin.png', caption: 'the pin' }],
+    notes: { ui: 'pages live in shots/' },
+  });
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input });
+  assert.match(out, /filed 2 ready \(defect from B1\) · 3 ideas/);
+  assert.match(out, /P1 registered: red now/);
+  assert.match(out, /B1 landed at/);
+  assert.ok(fs.existsSync(path.join(e.dir, '.minions', 'local', 'exhibits', '1', 'pin.png')));
+  assert.match(e.ok(['show', '1']), /exhibit: 1\/pin.png \(the pin\)/);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  e.ok(['add', 'next page', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
+  const wt2 = wtOf(e.ok(['dispatch', '4']));
+  assert.match(e.ok(['brief', 'B2'], { cwd: wt2 }), /## What earlier workers left about this area\nui: pages live in shots\//);
+}));
+
+test('a busy target checkout keeps the batch reported; a cancel with commits keeps the branch; a shared board closes for writes', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--shared', '--words', 'go']);
+  git(e.dir, 'add', '-A');
+  git(e.dir, 'commit', '-q', '-m', 'record');
+  e.ok(['add', 'touch readme', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'README.md', 'batch\n', '1: readme');
+  fs.writeFileSync(path.join(e.dir, 'README.md'), 'local edit\n');
+  const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(out, /B1 reported, not landed: git refused to merge/);
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  git(e.dir, 'checkout', '--', 'README.md');
+  assert.match(e.ok(['land', 'B1']), /B1 landed at/);
+  e.ok(['add', 'keep', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt2, 'k.txt', 'k\n', '2: k');
+  assert.match(e.ok(['cancel', 'B2', '--why', 'later']), /the worktree .* and the branch .* stay: they hold 1 commit/);
+  assert.ok(fs.existsSync(wt2));
+  assert.match(e.ok(['close', '--summary', 'enough']), /the board is closed/);
+  const r = e.run(['add', 'more', '--words', 'w']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /the board is closed/);
+}));
