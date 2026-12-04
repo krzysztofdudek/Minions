@@ -245,7 +245,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     if (inp.repo) ctx.repoDir(inp.repo);
     const criteria = parseCriteria(ctx, inp.criteria, b.config.landCheck());
     const ev = {
-      do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, criteria, class: inp.class ?? 'standard', kind: inp.kind ?? 'task',
+      do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, criteria, class: inp.class ?? undefined, kind: inp.kind ?? 'task',
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: resolveFrom(ctx, inp.from) ?? undefined, repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1,
       ...(inp.by ? { by: inp.by } : {}),

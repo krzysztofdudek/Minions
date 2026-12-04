@@ -102,12 +102,14 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
 }
 
 function aboutCard(b, f, review) {
+  const scope = b.reviewScope(review);
+  const first = review.kind === 'batch' ? b.cardsOf(b.batches.get(review.batch).active)[0] ?? b.cardsOf(b.batches.get(review.batch).cards)[0] ?? null : null;
   if (f.about != null && f.about !== '') {
     const c = b.find('card', Number(String(f.about).replace(/^#/, '')));
-    if (c) return c;
+    if (c && scope.includes(c.id)) return { card: c, first };
+    if (c) return { card: null, first, outside: c };
   }
-  if (review.kind === 'batch') return b.cardsOf(b.batches.get(review.batch).active)[0] ?? b.cardsOf(b.batches.get(review.batch).cards)[0];
-  return null;
+  return { card: first, first };
 }
 
 export function reviewCode(ctx) {
@@ -137,7 +139,8 @@ export function verdict(ctx, review, data, code) {
   for (const raw of Array.isArray(data.findings) ? data.findings : []) {
     if (!raw || !raw.title) continue;
     const about = aboutCard(b, raw, review);
-    const f = { title: String(raw.title), why: raw.why ?? null, where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about?.id ?? null, kind: raw.kind ?? 'defect', card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false };
+    if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
+    const f = { title: String(raw.title), why: raw.why ?? null, where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? 'defect', card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false };
     const missing = raw.probe ? missingProbeFiles(ctx.root, raw.probe) : [];
     if (raw.probe && missing.length) {
       f.cmd = null;
@@ -156,6 +159,7 @@ export function verdict(ctx, review, data, code) {
   }
   for (const f of findings) {
     if (f.confirmed && review.kind === 'batch') {
+      f.about ??= f.first;
       if (f.cmd && f.about) {
         const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: f.about, cmd: f.cmd, files: probeFiles(ctx.root, f.cmd), run: f.run, review: review.id }], who);
         f.probe = p.id;
