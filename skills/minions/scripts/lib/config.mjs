@@ -71,13 +71,10 @@ export function parseValue(key, raw) {
   return { value: v };
 }
 
-export function isOwnerOnlyKey(key) {
-  return /^runner\./.test(key) || /^budget\./.test(key);
-}
+const FREE_KEYS = new Set(['wip', 'batch.max', 'stale']);
 
-export function loosens(key, oldValue, newValue) {
-  const order = key === 'mode' ? ORDERS.mode : key === 'intake' ? ORDERS.intake : /^review\./.test(key) ? ORDERS.review : null;
-  return !!order && order.indexOf(newValue) < order.indexOf(oldValue);
+export function isOwnerOnlyKey(key) {
+  return !FREE_KEYS.has(key);
 }
 
 export class Config {

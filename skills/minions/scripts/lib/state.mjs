@@ -31,6 +31,7 @@ export class Board {
     this.seen = null;
     this.engine = { on: false, at: null };
     this.ownerActs = [];
+    this.fine = new Set();
     this.oracle = null;
     this.memo = new Map();
   }
@@ -167,7 +168,8 @@ export class Board {
 
   runOk(card, check) {
     if (!check) return null;
-    const ok = (r) => r.check === check && r.state === 'done' && r.exit === 0 && r.expect !== 'fail' && !r.dirty && !r.tampered;
+    const ok = (r) => r.check === check && r.configured && r.state === 'done' && r.exit === 0 && r.expect !== 'fail' && !r.dirty && !r.tampered
+      && (!r.detached || (r.endCommit ?? null) === (r.commit ?? null));
     return this.greenAt(card, ok);
   }
 
@@ -187,7 +189,10 @@ export class Board {
       return null;
     }
     if (card.done) {
-      for (const r of this.runs.values()) if (pred(r) && r.n > card.done.n) return r;
+      for (const r of this.runs.values()) {
+        if (!pred(r) || r.n <= card.done.n || r.n < card.resetN) continue;
+        if (r.probe || r.commit == null || (r.where === 'target' && (r.repo ?? null) === (card.repo ?? null))) return r;
+      }
     }
     return null;
   }
@@ -206,6 +211,7 @@ export class Board {
       const about = r.verdict.findings.filter((f) => f.confirmed && f.about === card.id);
       let blocked = about.length > 0;
       if (blocked && r.kind === 'batch' && card.landed?.batch === r.batch && card.landed.n > r.verdict.n && about.every((f) => f.probe)) blocked = false;
+      if (blocked && r.kind === 'debt' && about.every((f) => f.card && this.cards.get(f.card) && this.isDone(this.cards.get(f.card)))) blocked = false;
       out.push({ review: r, blocked });
     }
     return out;
@@ -467,14 +473,33 @@ export function byRank(a, b) {
   return a.rank - b.rank || a.no - b.no;
 }
 
+function redOnTarget(b, run) {
+  if (run.state !== 'done' || run.where !== 'target' || run.dirty || run.failedLanding) return false;
+  if (!(run.exit !== 0 || run.tampered || run.flaky)) return false;
+  if (run.probe) {
+    const p = b.probes.get(run.probe);
+    const c = p ? b.cards.get(p.card) : null;
+    return !!c && !p.retired && b.isDone(c);
+  }
+  return run.configured;
+}
+
+function foundInAskedWork(b, card) {
+  const src = card.from ? b.entity(card.from) : null;
+  if (src?.kind_ === 'review' && src.verdict) return true;
+  if (src?.kind_ === 'batch' && src.reports.length && b.cardsOf(src.cards).some((c) => c.accepted)) return true;
+  if (src?.kind_ === 'run' && redOnTarget(b, src)) return true;
+  return card.caused_by.some((id) => {
+    const c = b.cards.get(id);
+    return !!c && !!c.accepted && !!c.landed;
+  });
+}
+
 function acceptAtAdd(b, card, e) {
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n };
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
-  if (card.kind === 'defect') {
-    const src = card.from ? b.entity(card.from) : null;
-    if ((src && ['review', 'batch', 'run'].includes(src.kind_)) || card.caused_by.length) return { rule: 'defect', by: e.by, n: e.n };
-  }
+  if (card.kind === 'defect' && foundInAskedWork(b, card)) return { rule: 'defect', by: e.by, n: e.n };
   for (const d of b.decisions.values()) {
     if (d.accepts && b.decisionInForce(d) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
   }
@@ -603,7 +628,7 @@ const HANDLERS = {
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, area: first?.area ?? null,
-      state: 'open', reports: [], fails: [], backs: 0, lastBack: null, reviews: [], landed: null, reverted: null, cancelled: null,
+      state: 'open', reports: [], fails: [], backs: 0, lastBack: null, reviews: [], landed: null, reverted: null, cancelled: null, busy: null,
       tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
     });
     for (const id of cards) {
@@ -638,10 +663,16 @@ const HANDLERS = {
   'batch.fail'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, n: e.n, at: e.at };
+    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, n: e.n, at: e.at };
     batch.fails.push(f);
     touch(batch, e);
-    if (e.kind === 'busy') return;
+    const run = e.run ? b.runs.get(e.run) : null;
+    if (run && e.kind !== 'busy') run.failedLanding = true;
+    if (e.kind === 'busy') {
+      batch.busy = f;
+      return;
+    }
+    batch.busy = null;
     batch.state = 'back';
     batch.backs++;
     batch.lastBack = f;
@@ -649,7 +680,8 @@ const HANDLERS = {
   'batch.land'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.landed = { commit: e.commit ?? null, pre: e.pre ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: b.batchRequirement(batch) };
+    batch.busy = null;
+    batch.landed = { commit: e.commit ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: b.batchRequirement(batch) };
     batch.state = 'landed';
     touch(batch, e);
     for (const id of batch.active) {
@@ -691,7 +723,8 @@ const HANDLERS = {
       check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, review: e.review ?? null,
       probe: e.probe ?? null, commit: e.commit ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
-      tampered: e.tampered ?? null, detached: e.state === 'running',
+      tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null,
+      configured: !e.probe && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
     });
     const batch = r.batch ? b.batches.get(r.batch) : null;
     if (batch) touch(batch, e);
@@ -705,11 +738,12 @@ const HANDLERS = {
     r.tail = e.tail ?? r.tail;
     r.endN = e.n;
     r.endAt = e.at;
+    r.endCommit = e.commit ?? null;
   },
   'review.open'(b, e) {
     const r = b.create('review', e, {
       kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, area: e.area ?? null,
-      reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, round: e.round ?? 1, verdict: null, covered: [],
+      reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, round: e.round ?? 1, verdict: null, covered: [], code: e.code ?? null,
     });
     if (r.kind === 'batch') {
       const batch = b.batches.get(r.batch);
@@ -727,6 +761,10 @@ const HANDLERS = {
     const r = b.reviews.get(e.review);
     if (!r) return;
     r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], n: e.n, at: e.at };
+    for (const f of r.verdict.findings) {
+      const c = f.card ? b.cards.get(f.card) : null;
+      if (c && !c.accepted && c.from === r.id) c.accepted = acceptAtAdd(b, c, { by: c.by, n: e.n });
+    }
     if (r.kind === 'batch') {
       const batch = b.batches.get(r.batch);
       if (batch && e.verdict === 'changes') {
@@ -786,7 +824,14 @@ const HANDLERS = {
     }
   },
   seen(b, e) {
-    b.seen = { n: e.n, at: e.at };
+    if (e.by === 'owner') b.seen = { n: e.n, at: e.at };
+  },
+  fine(b, e) {
+    if (e.by === 'owner' && e.ref) b.fine.add(e.ref);
+  },
+  'review.code'(b, e) {
+    const r = b.reviews.get(e.review);
+    if (r && !r.verdict) r.code = e.code ?? null;
   },
   engine(b, e) {
     b.engine = { on: !!e.on, at: e.at, n: e.n };

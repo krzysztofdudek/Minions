@@ -47,13 +47,10 @@ function recordRel(ctx) {
 export function protectionChanges(b) {
   const items = [];
   for (const x of b.batches.values()) {
-    if (x.state !== 'landed') continue;
+    if (x.state !== 'landed' || b.fine.has(x.id)) continue;
     for (const p of x.landed.protect ?? []) items.push({ text: `B${x.no}: ${p}`, batch: x.id });
   }
-  for (const q of b.questions.values()) {
-    if (!q.answer && q.text.startsWith('The command of check')) items.push({ text: `Q${q.no}: ${q.text}`, question: q.id });
-  }
-  for (const p of b.probes.values()) if (p.retired) items.push({ text: `P${p.no} retired: ${p.retired.why ?? ''}`.trim(), probe: p.id });
+  for (const p of b.probes.values()) if (p.retired && !b.fine.has(p.id)) items.push({ text: `P${p.no} retired: ${p.retired.why ?? ''}`.trim(), probe: p.id });
   return items;
 }
 

@@ -319,10 +319,13 @@ export function ownerItems(ctx) {
       items.push({ kind: 'tick', label: s.tag, title: s.title ?? s.tag, default: null, options: [], since: s.at, holds: b.seriesProgress(s.tag).total, exhibits: [], ref: s.tag, line: `tick series ${s.tag}: ${t.pending.map((x) => x.c.text).join('; ')}`, cmd: `${ctx.m} tick ${s.tag} --words "…"` });
     }
   }
-  const ideas = b.cardsIn('ideas');
+  const all = b.cardsIn('ideas');
+  const blockers = all.filter((c) => c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review');
+  const ideas = all.filter((c) => !blockers.includes(c));
+  const first = blockers.map((c) => ({ kind: 'ideas', label: String(c.no), title: c.title, default: null, options: [], since: c.at, holds: 1, exhibits: [], ref: c.id, release: true, line: `card ${c.no} holds the release: a confirmed blocker of ${b.label(c.from)} waits in ideas: ${cut(c.title, 60)}`, cmd: `${ctx.m} accept ${c.no} --words "…"` }));
   if (ideas.length) items.push({ kind: 'ideas', label: 'ideas', title: `${ideas.length} idea${ideas.length > 1 ? 's' : ''}: ${ideas.slice(0, 8).map((c) => c.no).join(' ')}`, default: null, options: [], since: ideas[0].at, holds: ideas.length, exhibits: [], ref: null, line: `${ideas.length} card${ideas.length > 1 ? 's wait' : ' waits'} in ideas: ${ideas.slice(0, 12).map((c) => `${c.no} ${cut(c.title, 30)}`).join(' · ')}`, cmd: `${ctx.m} accept <cards> --words "…"` });
   items.sort((x, y) => y.holds - x.holds);
-  return items;
+  return [...first, ...items];
 }
 
 export function cmdOwner(ctx) {
