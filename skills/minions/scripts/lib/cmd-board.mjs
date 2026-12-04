@@ -6,6 +6,7 @@ import { currentBranch, head, topLevel } from './git.mjs';
 import { parseValue, isOwnerOnlyKey } from './config.mjs';
 import { parseCards, parseCriteria, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
+import { worktreePattern } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel } from './ids.mjs';
 import { Refusal, UsageError, ensureDir, randomBase36, readJson, writeJson, cut, realpath, plural } from './util.mjs';
@@ -86,8 +87,10 @@ export function cmdMode(ctx) {
 export function cmdConfig(ctx) {
   const b = ctx.board();
   const eff = b.config.effective();
-  if (ctx.json) return eff;
-  for (const [k, v] of Object.entries(eff)) ctx.out(`${k} = ${v ?? '(none)'}`);
+  const wt = worktreePattern(ctx);
+  eff.worktrees = wt.pattern;
+  if (ctx.json) return wt.fromEnv ? { ...eff, 'worktrees.from': 'MINIONS_WORKTREES' } : eff;
+  for (const [k, v] of Object.entries(eff)) ctx.out(`${k} = ${v ?? '(none)'}${k === 'worktrees' && wt.fromEnv ? '   (set by the environment variable MINIONS_WORKTREES)' : ''}`);
 }
 
 export function cmdGoal(ctx) {

@@ -166,7 +166,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 
 ## 4. Configuration
 
-Configuration is the fold of `config` events over these defaults. `minions config` prints the effective values.
+Configuration is the fold of `config` events over these defaults. `minions config` prints the effective values; for `worktrees` it prints the value in force, and when `MINIONS_WORKTREES` set it, it says so (`config --json` then carries `worktrees.from`).
 
 | Key | Default | Meaning |
 |---|---|---|
