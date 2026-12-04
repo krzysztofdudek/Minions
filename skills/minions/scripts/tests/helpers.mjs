@@ -23,6 +23,7 @@ export function makeRepo(dir) {
   git(dir, 'init', '-q', '-b', 'main');
   git(dir, 'config', 'user.name', 'Test');
   git(dir, 'config', 'user.email', 'test@example.com');
+  git(dir, 'config', 'core.autocrlf', 'false');
   git(dir, 'config', 'commit.gpgsign', 'false');
   fs.writeFileSync(path.join(dir, 'README.md'), 'hello\n');
   git(dir, 'add', '-A');
@@ -77,7 +78,7 @@ export class Env {
     return fs.readdirSync(dir).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
   }
   cleanup() {
-    fs.rmSync(this.base, { recursive: true, force: true });
+    fs.rmSync(this.base, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 }
 
