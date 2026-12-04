@@ -80,7 +80,7 @@ export class Env {
     return fs.readdirSync(dir).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
   }
   cleanup() {
-    fs.rmSync(this.base, { recursive: true, force: true });
+    fs.rmSync(this.base, { recursive: true, force: true, maxRetries: 40, retryDelay: 250 });
   }
 }
 
