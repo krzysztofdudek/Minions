@@ -1,0 +1,136 @@
+export const PRESETS = {
+  fast: { routine: 'none', standard: 'none', critical: 'before' },
+  balanced: { routine: 'none', standard: 'checkpoint', critical: 'before' },
+  strict: { routine: 'checkpoint', standard: 'before', critical: 'before' },
+};
+
+export const ORDERS = {
+  mode: ['fast', 'balanced', 'strict'],
+  review: ['none', 'checkpoint', 'before'],
+  intake: ['open', 'guarded', 'closed'],
+};
+
+const FIXED = {
+  intake: { def: 'guarded', values: ORDERS.intake },
+  mode: { def: 'balanced', values: ORDERS.mode },
+  'review.routine': { values: ORDERS.review },
+  'review.standard': { values: ORDERS.review },
+  'review.critical': { values: ORDERS.review },
+  target: { def: null },
+  'land.check': {},
+  'land.probes': { def: 'all', values: ['all', 'batch'] },
+  'land.auto': { def: true, type: 'bool' },
+  'checkpoint.cards': { def: 15, type: 'int' },
+  'checkpoint.lines': { def: 2000, type: 'int' },
+  'checkpoint.check': {},
+  rounds: { def: 2, type: 'int' },
+  attempts: { def: 3, type: 'int' },
+  'batch.max': { def: 8, type: 'int' },
+  wip: { def: 3, type: 'int' },
+  stale: { def: 30, type: 'int' },
+  worktrees: { def: '{repo}.minions/{name}' },
+  lang: { def: 'en', values: ['en', 'pl'] },
+  shell: { def: null },
+  'budget.agents.day': { type: 'num' },
+  'budget.tokens.day': { type: 'num' },
+  'budget.usd.day': { type: 'num' },
+};
+
+const PATTERNS = [
+  [/^checks\.[A-Za-z0-9_-]+\.cmd$/, {}],
+  [/^checks\.[A-Za-z0-9_-]+\.heavy$/, { def: false, type: 'bool' }],
+  [/^checks\.[A-Za-z0-9_-]+\.exclusive$/, { def: false, type: 'bool' }],
+  [/^checks\.[A-Za-z0-9_-]+\.retries$/, { def: 0, type: 'int' }],
+  [/^checks\.[A-Za-z0-9_-]+\.timeout$/, { def: 1800, type: 'int' }],
+  [/^models\.(worker|reviewer|lead)\.(routine|standard|critical)$/, {}],
+  [/^runner\.(worker|reviewer|lead)\.cmd$/, {}],
+  [/^runner\.(worker|reviewer|lead)\.usage$/, { def: 'none', values: ['claude-json', 'copilot-file', 'none'] }],
+  [/^runner\.(worker|reviewer|lead)\.timeout$/, { def: 7200, type: 'int' }],
+];
+
+export function keySpec(key) {
+  if (FIXED[key]) return FIXED[key];
+  for (const [re, spec] of PATTERNS) if (re.test(key)) return spec;
+  return null;
+}
+
+export function parseValue(key, raw) {
+  const spec = keySpec(key);
+  if (!spec) return { error: `there is no setting ${key}` };
+  let v = raw;
+  if (spec.type === 'bool') {
+    if (['true', 'yes', 'on', '1'].includes(String(raw).toLowerCase())) v = true;
+    else if (['false', 'no', 'off', '0'].includes(String(raw).toLowerCase())) v = false;
+    else return { error: `${key} is true or false` };
+  } else if (spec.type === 'int' || spec.type === 'num') {
+    v = Number(raw);
+    if (!Number.isFinite(v) || v < 0 || (spec.type === 'int' && !Number.isInteger(v))) return { error: `${key} is a number` };
+  } else if (spec.values && !spec.values.includes(raw)) {
+    return { error: `${key} is one of ${spec.values.join(', ')}` };
+  }
+  return { value: v };
+}
+
+export function isOwnerOnlyKey(key) {
+  return /^runner\./.test(key) || /^budget\./.test(key);
+}
+
+export function loosens(key, oldValue, newValue) {
+  const order = key === 'mode' ? ORDERS.mode : key === 'intake' ? ORDERS.intake : /^review\./.test(key) ? ORDERS.review : null;
+  return !!order && order.indexOf(newValue) < order.indexOf(oldValue);
+}
+
+export class Config {
+  constructor(raw) {
+    this.raw = raw;
+  }
+  get(key) {
+    if (key in this.raw) return this.raw[key].value;
+    if (key === 'land.check') return this.has('checks.fast.cmd') ? 'fast' : null;
+    if (key === 'checkpoint.check') return this.has('checks.full.cmd') ? 'full' : null;
+    if (/^review\.(routine|standard|critical)$/.test(key)) return PRESETS[this.get('mode')]?.[key.slice(7)] ?? 'none';
+    const spec = keySpec(key);
+    return spec?.def ?? null;
+  }
+  has(key) {
+    return key in this.raw && this.raw[key].value != null && this.raw[key].value !== '';
+  }
+  checks() {
+    const names = new Set();
+    for (const k of Object.keys(this.raw)) {
+      const m = k.match(/^checks\.([^.]+)\.cmd$/);
+      if (m && this.has(k)) names.add(m[1]);
+    }
+    return [...names].map((name) => this.check(name));
+  }
+  check(name) {
+    if (!this.has(`checks.${name}.cmd`)) return null;
+    return {
+      name,
+      cmd: this.get(`checks.${name}.cmd`),
+      heavy: !!this.get(`checks.${name}.heavy`),
+      exclusive: !!this.get(`checks.${name}.exclusive`),
+      retries: this.get(`checks.${name}.retries`) ?? 0,
+      timeout: this.get(`checks.${name}.timeout`) ?? 1800,
+    };
+  }
+  landCheck() {
+    const name = this.get('land.check');
+    return name && this.check(name) ? name : null;
+  }
+  review(cls) {
+    return this.get(`review.${cls}`);
+  }
+  effective() {
+    const keys = new Set([...Object.keys(FIXED), ...Object.keys(this.raw)]);
+    const out = {};
+    for (const k of [...keys].sort()) out[k] = this.get(k);
+    return out;
+  }
+}
+
+export function strictest(reqs) {
+  let best = 'none';
+  for (const r of reqs) if (ORDERS.review.indexOf(r) > ORDERS.review.indexOf(best)) best = r;
+  return best;
+}

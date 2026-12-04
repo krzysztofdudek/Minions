@@ -1,0 +1,194 @@
+import { git, revParse, commitInfo } from './git.mjs';
+import { staleBatches } from './moves.mjs';
+import { median } from './util.mjs';
+
+export function targetTip(ctx, repo = null) {
+  const b = ctx.board();
+  const dir = ctx.repoDir(repo, { quiet: true });
+  if (!dir || !b.target) return null;
+  return revParse(dir, `refs/heads/${b.target}`);
+}
+
+export function sideWork(ctx) {
+  const b = ctx.board();
+  const dir = ctx.repoDir(null, { quiet: true });
+  const from = b.init?.commit;
+  const tip = targetTip(ctx);
+  if (!dir || !from || !tip) return { count: 0, commits: [] };
+  const r = git(dir, ['rev-list', '--first-parent', `${from}..${tip}`], { allowFail: true });
+  if (!r.ok || !r.out) return { count: 0, commits: [] };
+  const inHere = new Set();
+  for (const x of b.batches.values()) {
+    if (!x.here || !x.landed?.commit || !x.base) continue;
+    const rr = git(dir, ['rev-list', '--first-parent', `${x.base}..${x.landed.commit}`], { allowFail: true });
+    if (rr.ok) rr.out.split('\n').filter(Boolean).forEach((h) => inHere.add(h));
+  }
+  const recRel = recordRel(ctx);
+  const commits = [];
+  for (const h of r.out.split('\n').filter(Boolean)) {
+    if (inHere.has(h)) continue;
+    const info = commitInfo(dir, h);
+    if (info?.trailers['Minions-Batch']) continue;
+    if (recRel != null) {
+      const files = git(dir, ['diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--first-parent', h], { allowFail: true }).out.split('\n').filter(Boolean);
+      if (files.length && files.every((f) => f === recRel || f.startsWith(recRel + '/'))) continue;
+    }
+    commits.push(h);
+  }
+  return { count: commits.length, commits };
+}
+
+function recordRel(ctx) {
+  const pre = git(ctx.root, ['rev-parse', '--show-prefix'], { allowFail: true });
+  if (!pre.ok) return null;
+  return `${pre.out}.minions`.replace(/^\/+/, '');
+}
+
+export function protectionChanges(b) {
+  const items = [];
+  for (const x of b.batches.values()) {
+    if (x.state !== 'landed') continue;
+    for (const p of x.landed.protect ?? []) items.push({ text: `B${x.no}: ${p}`, batch: x.id });
+  }
+  for (const q of b.questions.values()) {
+    if (!q.answer && q.text.startsWith('The command of check')) items.push({ text: `Q${q.no}: ${q.text}`, question: q.id });
+  }
+  for (const p of b.probes.values()) if (p.retired) items.push({ text: `P${p.no} retired: ${p.retired.why ?? ''}`.trim(), probe: p.id });
+  return items;
+}
+
+export function letIn(b) {
+  const per = {};
+  for (const c of b.cards.values()) {
+    if (!c.batch || !c.accepted) continue;
+    if (c.accepted.rule === 'owner') continue;
+    per[c.accepted.rule] = (per[c.accepted.rule] ?? 0) + 1;
+  }
+  return per;
+}
+
+export function probesAtTip(ctx, tip) {
+  const b = ctx.board();
+  const standing = b.standingProbes(null);
+  let green = 0;
+  const red = [];
+  const unknown = [];
+  for (const p of standing) {
+    const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip);
+    if (!last) unknown.push(p);
+    else if (last.exit === 0 && !last.tampered) green++;
+    else red.push(p);
+  }
+  return { standing: standing.length, green, red, unknown };
+}
+
+export function health(ctx) {
+  const b = ctx.board();
+  const m = ctx.m;
+  const tip = targetTip(ctx);
+  const side = sideWork(ctx);
+  const li = letIn(b);
+  const liTotal = Object.values(li).reduce((s, v) => s + v, 0);
+  const prot = protectionChanges(b);
+  const defaults = b.questionsOpen().filter((q) => q.default);
+  const debt = b.debt(null);
+  const pt = probesAtTip(ctx, tip);
+  const landings = { red: 0, guard: 0, conflict: 0, reverts: 0 };
+  for (const x of b.batches.values()) {
+    for (const f of x.fails) if (f.kind in landings) landings[f.kind]++;
+    if (x.reverted) landings.reverts++;
+  }
+  const stale = staleBatches(b);
+  const words = b.ownerActs.filter((e) => !b.seen || e.n > b.seen.n);
+  const byVia = {};
+  for (const e of words) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
+  const ov = b.debtOver(debt);
+  return {
+    side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: `${side.count} commits`, cmd: `${m} health` },
+    let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
+    protection: { value: prot.length, level: prot.length ? 'bad' : 'ok', detail: prot.map((p) => p.text).join('; '), label: 'protection changes', text: `${prot.length}`, cmd: `${m} health` },
+    defaults: { value: defaults.length, level: defaults.length ? 'warn' : 'ok', detail: defaults.map((q) => `Q${q.no} since ${q.at}`).join(', '), label: 'defaults in force', text: `${defaults.length}`, cmd: `${m} owner` },
+    debt: { value: debt.cards, lines: debt.lines, level: ov ? 'bad' : debt.cards ? 'warn' : 'ok', detail: `${debt.batches.length} batches`, label: 'debt', text: `${debt.cards} cards, ${debt.lines} lines`, cmd: `${m} review --debt` },
+    probes: { value: pt.standing, green: pt.green, level: pt.red.length ? 'bad' : pt.unknown.length ? 'warn' : 'ok', detail: pt.red.map((p) => `P${p.no} red`).join(', '), label: 'probes', text: `${pt.standing} standing${pt.standing ? `, ${pt.green} green at the tip` : ''}`, cmd: `${m} probes` },
+    landings: { value: landings.red + landings.guard, conflicts: landings.conflict, reverts: landings.reverts, level: landings.red + landings.guard ? 'warn' : 'ok', detail: `red ${landings.red}, guard ${landings.guard}, conflicts ${landings.conflict}, reverts ${landings.reverts}`, label: 'red landings', text: `${landings.red + landings.guard}`, cmd: `${m} list batches` },
+    stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => `B${x.no}`).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
+    words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the last seen`, cmd: `${m} owner` },
+  };
+}
+
+export function stats(ctx) {
+  const b = ctx.board();
+  const cols = {};
+  const kinds = {};
+  for (const c of b.cards.values()) {
+    const col = b.column(c);
+    cols[col] = (cols[col] ?? 0) + 1;
+    kinds[c.kind] = (kinds[c.kind] ?? 0) + 1;
+  }
+  const bs = [...b.batches.values()];
+  const t = (x) => Date.parse(x);
+  const batches = {
+    count: bs.length,
+    cardsPerBatch: median(bs.map((x) => x.cards.length)),
+    openToReport: median(bs.filter((x) => x.reports.length).map((x) => (t(x.reports[0].at) - t(x.at)) / 1000)),
+    reportToLand: median(bs.filter((x) => x.landed && x.reports.length).map((x) => (t(x.landed.at) - t(x.reports[x.reports.length - 1].at)) / 1000)),
+    cameBack: bs.reduce((s, x) => s + x.backs, 0),
+  };
+  const runs = {};
+  for (const r of b.runs.values()) {
+    const k = r.probe ? 'probe' : r.check ?? '?';
+    const s = (runs[k] ??= { green: 0, red: 0, flaky: 0, secs: [] });
+    if (r.state !== 'done') continue;
+    if (r.exit === 0 && !r.tampered) s.green++;
+    else s.red++;
+    if (r.flaky) s.flaky++;
+    if (r.secs != null) s.secs.push(r.secs);
+  }
+  for (const s of Object.values(runs)) {
+    s.medianSecs = median(s.secs);
+    delete s.secs;
+  }
+  const landings = { auto: 0, manual: 0, red: 0, guard: 0, conflict: 0, reverted: 0 };
+  for (const x of bs) {
+    if (x.landed) landings[x.landed.auto ? 'auto' : 'manual']++;
+    for (const f of x.fails) if (f.kind in landings) landings[f.kind]++;
+    if (x.reverted) landings.reverted++;
+  }
+  const probes = { registered: b.probes.size, redThenGreen: 0, standing: b.standingProbes().length };
+  for (const p of b.probes.values()) if ([...b.runs.values()].some((r) => r.probe === p.id && r.exit === 0)) probes.redThenGreen++;
+  const reviews = {};
+  for (const r of b.reviews.values()) {
+    const s = (reviews[r.kind] ??= { count: 0, findings: 0, confirmed: 0, rounds: [] });
+    s.count++;
+    s.rounds.push(r.round);
+    if (r.verdict) {
+      s.findings += r.verdict.findings.length;
+      s.confirmed += r.verdict.findings.filter((f) => f.confirmed).length;
+    }
+  }
+  for (const s of Object.values(reviews)) {
+    s.maxRound = Math.max(0, ...s.rounds);
+    delete s.rounds;
+  }
+  const escaped = [...b.cards.values()].filter((c) => c.caused_by.length).length;
+  const qs = [...b.questions.values()];
+  const questions = { answered: qs.filter((q) => q.answer).length, onDefault: qs.filter((q) => !q.answer && q.default).length, open: qs.filter((q) => !q.answer).length };
+  const agents = {};
+  for (const a of b.agents.values()) {
+    const k = `${a.role} ${a.model ?? '?'}`;
+    const s = (agents[k] ??= { count: 0, secs: 0, tokens: 0, cost: 0 });
+    s.count++;
+    s.secs += a.secs ?? 0;
+    if (a.usage) {
+      s.tokens += (a.usage.input ?? 0) + (a.usage.output ?? 0);
+      s.cost += a.usage.cost ?? 0;
+    }
+  }
+  const writes = {};
+  for (const e of b.events) {
+    const role = e.by === 'owner' ? 'owner' : e.by === 'engine' ? 'engine' : e.by === 'lead' ? 'lead' : /^w/.test(e.by) ? 'worker' : /^r/.test(e.by) ? 'reviewer' : e.by;
+    writes[role] = (writes[role] ?? 0) + 1;
+  }
+  const done = cols.done ?? 0;
+  return { cards: { columns: cols, kinds }, batches, runs, landings, probes, reviews, escaped, questions, agents, writes, writesPerDoneCard: done ? Math.round((b.events.length / done) * 10) / 10 : null };
+}

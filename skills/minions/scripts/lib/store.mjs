@@ -1,0 +1,100 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { REC } from './root.mjs';
+import { compareEvents, maxNumbers, KIND_BY_DO } from './ids.mjs';
+import { dirLock, ensureDir, nowIso, randomBase36, Refusal } from './util.mjs';
+
+export const NEXT = '+';
+
+export function recDir(root) {
+  return path.join(root, REC);
+}
+
+export function localDir(root, ...parts) {
+  return path.join(root, REC, 'local', ...parts);
+}
+
+export function writerId(root) {
+  const file = localDir(root, 'writer');
+  try {
+    const v = fs.readFileSync(file, 'utf8').trim();
+    if (/^[a-z0-9]{8}$/.test(v)) return v;
+  } catch {}
+  ensureDir(path.dirname(file));
+  const id = randomBase36(8);
+  fs.writeFileSync(file, id + '\n');
+  return id;
+}
+
+export function readEvents(root) {
+  const dir = path.join(recDir(root), 'events');
+  let files = [];
+  try {
+    files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl'));
+  } catch {
+    return [];
+  }
+  const events = [];
+  for (const f of files) {
+    const text = fs.readFileSync(path.join(dir, f), 'utf8');
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      try {
+        const e = JSON.parse(line);
+        if (e && typeof e === 'object' && e.id && typeof e.n === 'number' && e.do) events.push(e);
+      } catch {}
+    }
+  }
+  events.sort(compareEvents);
+  return events;
+}
+
+export function withRecordLock(root, fn) {
+  const release = dirLock(localDir(root, 'lock'), { waitMs: 10000, staleMs: 60000 });
+  try {
+    return fn();
+  } finally {
+    release();
+  }
+}
+
+export function append(root, who, items) {
+  const writer = writerId(root);
+  const file = path.join(recDir(root), 'events', `${writer}.jsonl`);
+  return withRecordLock(root, () => {
+    const events = readEvents(root);
+    if (events.some((e) => e.do === 'close')) throw new Refusal('the board is closed: nothing more is recorded', 'minions show');
+    let n = events.reduce((m, e) => Math.max(m, e.n), 0);
+    let seq = events.reduce((m, e) => {
+      const i = e.id.lastIndexOf('.');
+      return e.id.slice(0, i) === writer ? Math.max(m, Number(e.id.slice(i + 1))) : m;
+    }, 0);
+    const max = maxNumbers(events);
+    const written = [];
+    for (const item of items) {
+      const body = typeof item === 'function' ? item(written, (kind) => (max[kind] ?? 0) + 1) : item;
+      if (!body) continue;
+      const by = body.by ?? who.by;
+      const head = { id: `${writer}.${++seq}`, n: ++n, at: nowIso(), by };
+      if (by === 'owner') {
+        head.via = body.via ?? who.via ?? 'lead';
+        const words = body.words ?? who.words;
+        if (words != null) head.words = words;
+      }
+      const ev = { ...head };
+      for (const [k, v] of Object.entries(body)) {
+        if (k === 'by' || k === 'via' || k === 'words' || v === undefined) continue;
+        ev[k] = v;
+      }
+      const kind = KIND_BY_DO[ev.do];
+      if (kind && ev.no === NEXT) {
+        max[kind] = (max[kind] ?? 0) + 1;
+        ev.no = max[kind];
+      }
+      written.push(ev);
+    }
+    ensureDir(path.dirname(file));
+    if (written.length) fs.appendFileSync(file, written.map((e) => JSON.stringify(e)).join('\n') + '\n');
+    return written;
+  });
+}

@@ -1,0 +1,516 @@
+import { computeMoves, proposals, backReason, liveAgent } from './moves.mjs';
+import { health, stats, targetTip, probesAtTip } from './health.mjs';
+import { criterionText } from './input.mjs';
+import { runLine } from './runs.mjs';
+import { cut, short, secs, pidAlive, nowIso, Refusal } from './util.mjs';
+import { byRank } from './state.mjs';
+import { reachText } from './cmd-board.mjs';
+
+export function decisionLine(b, d) {
+  const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
+  return `D${d.no} (${who}): ${d.text}`;
+}
+
+export function columnCounts(b) {
+  const c = { ideas: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dropped: 0 };
+  let blocked = 0;
+  let unshaped = 0;
+  for (const card of b.cards.values()) {
+    const col = b.column(card);
+    c[col]++;
+    if (col === 'ready') {
+      if (b.blocked(card)) blocked++;
+      if (b.unshaped(card)) unshaped++;
+    }
+  }
+  return { ...c, blocked, unshaped, batches: b.openBatches().length };
+}
+
+export function ownerCounts(b) {
+  const qs = b.questionsOpen().filter((q) => q.to === 'owner');
+  return { questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length };
+}
+
+export function digest(ctx) {
+  const b = ctx.board();
+  const cfg = b.config;
+  const lines = [];
+  const lc = cfg.landCheck();
+  lines.push(`Minions · ${cut(b.goal ?? '', 90)}`);
+  lines.push(`${cfg.get('mode')} · intake ${cfg.get('intake')} · target ${b.target ?? 'none'} · landing check ${lc ?? 'none'} · engine ${b.engine.on ? 'on' : 'off'}`);
+  const k = columnCounts(b);
+  const ready = `${k.ready} ready${k.blocked || k.unshaped ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : ''].filter(Boolean).join(', ')})` : ''}`;
+  lines.push(`cards: ${k.ideas} ideas · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
+  const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
+  if (series.length) lines.push(`series: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`; }).join(' · ')}`);
+  const o = ownerCounts(b);
+  const op = [];
+  if (o.questions) op.push(`${o.questions} question${o.questions > 1 ? 's' : ''}${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`);
+  if (o.ticks) op.push(`${o.ticks} tick${o.ticks > 1 ? 's' : ''}`);
+  if (o.ideas) op.push(`${o.ideas} idea${o.ideas > 1 ? 's' : ''}`);
+  if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
+  const h = health(ctx);
+  lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}`);
+  lines.push('');
+  const moves = computeMoves(ctx, { engineOn: b.engine.on });
+  if (b.engine.on) lines.push('the engine is on: it makes the other moves itself');
+  if (moves.length) {
+    lines.push('moves:');
+    const shown = moves.slice(0, 9);
+    const width = Math.min(56, Math.max(...shown.map((x, i) => `${i + 1}. ${x.text}`.length)));
+    shown.forEach((x, i) => {
+      const left = `${i + 1}. ${x.text}`;
+      lines.push(`${left.padEnd(width)} → ${x.cmd}`);
+    });
+    if (moves.length > shown.length) lines.push(`… ${moves.length - shown.length} more`);
+  } else lines.push('moves: none: nothing needs a move');
+  const dec = b.decisionsFor('lead', []);
+  const ds = [...dec.boundaries, ...dec.rules.filter((d) => !b.decisionReach(d).filters.length)];
+  if (ds.length) {
+    lines.push('boundaries and rules for you:');
+    for (const d of ds.slice(0, 5)) lines.push(`- ${cut(decisionLine(b, d), 200)}`);
+    if (ds.length > 5) lines.push(`… ${ds.length - 5} more: ${ctx.m} list decisions`);
+  }
+  return { lines, moves, counts: k, owner: o, health: h };
+}
+
+export function evidence(ctx, card) {
+  const b = ctx.board();
+  const st = b.cardStatus(card);
+  const ev = [];
+  for (const it of st.items) {
+    if (it.type === 'probe') {
+      const p = it.probe;
+      if (it.ok) ev.push({ level: 'seen', text: `probe P${p.no} green at ${short(it.detail.run.commit)} (R${it.detail.run.no})` });
+      else {
+        const last = b.lastRun((r) => r.probe === p.id && r.state === 'done');
+        if (last && (last.exit !== 0 || last.tampered) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
+        else ev.push({ level: 'pending', text: `probe P${p.no}: \`${cut(p.cmd, 80)}\`` });
+      }
+      continue;
+    }
+    const c = it.c;
+    const t = criterionText(c);
+    if (c.by === 'run') {
+      if (it.ok) ev.push({ level: 'seen', text: `${t}: R${it.detail.run.no} ${it.detail.run.check} green at ${short(it.detail.run.commit)}` });
+      else {
+        const check = it.detail?.check;
+        const red = card.landed && check ? b.lastRun((r) => r.check === check && r.commit === card.landed.commit && r.state === 'done' && r.exit !== 0) : null;
+        ev.push(red ? { level: 'failed', text: `${t}: R${red.no} ${check} RED` } : { level: 'pending', text: `${t}${check ? '' : ' (no landing check)'}` });
+      }
+    } else if (c.by === 'see') {
+      if (it.ok) ev.push({ level: 'said', text: `${t}: ${it.detail.how === 'review' ? `${ctx.board().label(it.detail.review)} by ${it.detail.by}` : `seen by ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}`}` });
+      else ev.push({ level: card.proof ? 'said' : 'pending', text: card.proof ? `${t}: said "${cut(card.proof, 100)}"` : t });
+    } else {
+      ev.push({ level: it.ok ? 'said' : 'pending', text: `${t}${it.ok ? ': ticked by the owner' : ''}` });
+    }
+  }
+  if (!st.reviewOk) ev.push({ level: 'pending', text: 'a review the policy requires' });
+  return ev;
+}
+
+export function cardJson(ctx, card) {
+  const b = ctx.board();
+  return {
+    no: card.no, title: card.title, class: card.class, kind: card.kind, area: card.area, tags: card.tags, by: card.by,
+    blocked: b.blocked(card), unshaped: b.unshaped(card), evidence: evidence(ctx, card),
+  };
+}
+
+export function cardShort(b, c) {
+  const bits = [c.class !== 'standard' ? c.class : null, c.kind !== 'task' ? c.kind : null, c.area ? `area ${c.area}` : null, c.tags.length ? c.tags.join(' ') : null].filter(Boolean);
+  return `${c.no} · ${c.title}${bits.length ? `   [${bits.join(' · ')}]` : ''}`;
+}
+
+export function cmdNext(ctx) {
+  const d = digest(ctx);
+  if (ctx.args.bool('check')) {
+    const free = d.moves.some((x) => !x.owner);
+    ctx.exitCode = free ? 0 : 3;
+    ctx.quiet = true;
+    return;
+  }
+  if (ctx.json) return { lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner };
+  d.lines.forEach((l) => ctx.out(l));
+}
+
+export function batchLine(ctx, x) {
+  const b = ctx.board();
+  const cards = x.cards.map((id) => b.cards.get(id)?.no).join(' ');
+  let state = x.state;
+  if (x.state === 'back') state = `back: ${backReason(b, x)}`;
+  if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : 'reported, ready to land';
+  if (x.state === 'landed') state = `landed at ${short(x.landed.commit)}`;
+  return `B${x.no} ${state} · cards ${cards} · worker ${x.worker}${x.area ? ` · area ${x.area}` : ''}`;
+}
+
+export function cmdShow(ctx) {
+  const t = ctx.args.pos[0];
+  if (!t) {
+    return cmdNext(ctx);
+  }
+  const ent = ctx.resolve(t);
+  const b = ctx.board();
+  const out = [];
+  let json = { label: b.label(ent) };
+  switch (ent.kind_) {
+    case 'card': {
+      const c = ent;
+      out.push(`${c.no} · ${c.title}`);
+      out.push(`${b.column(c)} · ${c.class} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
+      if (c.why) out.push(`why: ${c.why}`);
+      if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
+      const ev = evidence(ctx, c);
+      if (ev.length) {
+        out.push('done when:');
+        ev.forEach((e, i) => out.push(`  ${i + 1}. ${e.level}: ${e.text}`));
+      }
+      const bl = b.blockers(c);
+      if (bl.length) out.push(`blocked by: ${bl.map((x) => (x.kind === 'after' ? `card ${x.card.no}` : `Q${x.question.no}`)).join(', ')}`);
+      if (c.batch) out.push(`batch: ${batchLine(ctx, b.batches.get(c.batch))}`);
+      if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from B${b.batches.get(c.stuck.batch)?.no}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
+      if (c.proof) out.push(`proof: ${c.proof}`);
+      if (c.from) out.push(`from: ${b.label(c.from)}`);
+      if (c.caused_by.length) out.push(`caused by: ${b.cardsOf(c.caused_by).map((x) => x.no).join(' ')}`);
+      if (c.after.length) out.push(`after: ${b.cardsOf(c.after).map((x) => x.no).join(' ')}`);
+      for (const e of c.exhibits) out.push(`exhibit: ${e.file}${e.caption ? ` (${e.caption})` : ''}`);
+      for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
+      if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
+      json = { ...json, ...cardJson(ctx, c), column: b.column(c), why: c.why, batch: c.batch ? b.label(c.batch) : null };
+      break;
+    }
+    case 'batch': {
+      const x = ent;
+      out.push(batchLine(ctx, x));
+      out.push(`branch ${x.branch ?? '-'} · base ${short(x.base)}${x.tip ? ` · tip ${short(x.tip)}` : ''} · ${x.here ? 'in place' : `worktree ${x.worktree}`}`);
+      if (x.model) out.push(`model ${x.model}`);
+      for (const id of x.cards) {
+        const c = b.cards.get(id);
+        out.push(`  ${cardShort(b, c)} (${b.column(c)})`);
+      }
+      for (const f of x.fails) out.push(`${f.at} ${f.kind}${f.detail ? `: ${cut(f.detail, 200)}` : ''}${f.run ? ` (${b.label(f.run)})` : ''}`);
+      if (x.lastBack?.run) {
+        const r = b.runs.get(x.lastBack.run);
+        if (r?.tail) {
+          out.push('tail:');
+          out.push(cut(r.tail, 1200));
+        }
+      }
+      for (const r of b.batchReviews(x)) out.push(`V${r.no} round ${r.round} by ${r.reviewer}: ${r.verdict ? r.verdict.verdict : 'open'}`);
+      if (x.landed) out.push(`landed ${x.landed.at} at ${short(x.landed.commit)} · ${x.landed.lines} lines${x.landed.protect.length ? ` · protection: ${x.landed.protect.join('; ')}` : ''}`);
+      json = { ...json, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker, branch: x.branch, worktree: x.worktree, base: x.base, tip: x.tip, fails: x.fails, landed: x.landed };
+      break;
+    }
+    case 'run': {
+      out.push(runLine(b, ent));
+      out.push(`${ent.cmd ?? ''}`);
+      out.push(`where ${ent.where}${ent.batch ? ` (${b.label(ent.batch)})` : ''} · expect ${ent.expect} · by ${ent.by} · ${ent.at}`);
+      if (ent.tail && ent.exit !== 0) out.push(ent.tail);
+      json = { ...json, check: ent.check, cmd: ent.cmd, exit: ent.exit, commit: ent.commit, state: ent.state, secs: ent.secs, tail: ent.tail };
+      break;
+    }
+    case 'probe': {
+      const c = b.cards.get(ent.card);
+      out.push(`P${ent.no} guards card ${c?.no}: ${c?.title}${ent.retired ? ' · retired' : ''}`);
+      out.push(`\`${ent.cmd}\``);
+      for (const r of b.runs.values()) if (r.probe === ent.id || r.id === ent.run) out.push(`  ${runLine(b, r)}`);
+      json = { ...json, card: c?.no, cmd: ent.cmd, retired: !!ent.retired };
+      break;
+    }
+    case 'review': {
+      out.push(`V${ent.no} ${ent.kind === 'batch' ? `of ${b.label(ent.batch)}` : 'of the debt'} · round ${ent.round} · reviewer ${ent.reviewer} · ${short(ent.from)}..${short(ent.to)} · ${ent.verdict ? ent.verdict.verdict : 'open'}`);
+      for (const f of ent.verdict?.findings ?? []) out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}`);
+      json = { ...json, kind: ent.kind, verdict: ent.verdict };
+      break;
+    }
+    case 'decision':
+      out.push(decisionLine(b, ent));
+      out.push(`${b.decisionInForce(ent) ? 'in force' : 'ended'} · ${reachText(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
+      json = { ...json, text: ent.text, scope: ent.scope, inForce: b.decisionInForce(ent) };
+      break;
+    case 'question':
+      out.push(`Q${ent.no} to the ${ent.to}: ${ent.text}`);
+      if (ent.default) out.push(`default: ${ent.default} (since ${ent.at})`);
+      if (ent.blocks.length) out.push(`holds: ${b.cardsOf(ent.blocks).map((c) => c.no).join(' ')}`);
+      if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
+      json = { ...json, text: ent.text, default: ent.default, answer: ent.answer };
+      break;
+    case 'agent':
+      out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
+      json = { ...json, role: ent.role, state: ent.state };
+      break;
+    case 'lead':
+      out.push(`L${ent.no} ${ent.situation}${ent.ref ? ` on ${b.label(ent.ref)}` : ''} · ${ent.state}${ent.note ? `: ${ent.note}` : ''}`);
+      json = { ...json, situation: ent.situation, state: ent.state, note: ent.note };
+      break;
+  }
+  if (ctx.json) return json;
+  out.forEach((l) => ctx.out(l));
+}
+
+export function cmdList(ctx) {
+  const a = ctx.args;
+  const what = a.pos[0] ?? 'cards';
+  const b = ctx.board();
+  const rows = [];
+  if (what === 'cards') {
+    let cards = [...b.cards.values()].sort(byRank);
+    if (a.has('column')) cards = cards.filter((c) => b.column(c) === a.get('column'));
+    if (a.has('area')) cards = cards.filter((c) => c.area === a.get('area'));
+    if (a.has('tag')) cards = cards.filter((c) => c.tags.includes(a.get('tag')));
+    for (const c of cards) rows.push({ line: `${cardShort(b, c)} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
+  } else if (what === 'batches') {
+    for (const x of b.batches.values()) rows.push({ line: batchLine(ctx, x), json: { label: `B${x.no}`, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker } });
+  } else if (what === 'runs') {
+    for (const r of b.runs.values()) rows.push({ line: runLine(b, r), json: { label: `R${r.no}`, check: r.check, exit: r.exit, state: r.state, commit: r.commit } });
+  } else if (what === 'probes') {
+    return cmdProbes(ctx);
+  } else if (what === 'reviews') {
+    for (const r of b.reviews.values()) rows.push({ line: `V${r.no} ${r.kind === 'batch' ? b.label(r.batch) : 'debt'} round ${r.round} · ${r.reviewer} · ${r.verdict?.verdict ?? 'open'}`, json: { label: `V${r.no}`, kind: r.kind, verdict: r.verdict?.verdict ?? null } });
+  } else if (what === 'decisions') {
+    for (const d of b.decisions.values()) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}`, json: { label: `D${d.no}`, text: d.text, scope: d.scope, inForce: b.decisionInForce(d) } });
+  } else if (what === 'questions') {
+    for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to the ${q.to}: ${cut(q.text, 100)}${q.answer ? ' · answered' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer } });
+  } else if (what === 'agents') {
+    for (const x of b.agents.values()) rows.push({ line: `A${x.no} ${x.role} ${b.label(x.ref)} · ${x.state}`, json: { label: `A${x.no}`, role: x.role, state: x.state } });
+    for (const l of b.leads.values()) rows.push({ line: `L${l.no} lead ${l.situation} · ${l.state}`, json: { label: `L${l.no}`, situation: l.situation, state: l.state } });
+  } else {
+    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions or agents, got ${what}`, `${ctx.m} list cards`);
+  }
+  if (ctx.json) return { [what]: rows.map((r) => r.json) };
+  if (!rows.length) ctx.out(`no ${what}`);
+  rows.forEach((r) => ctx.out(r.line));
+}
+
+export function cmdProbes(ctx) {
+  const b = ctx.board();
+  const rows = [];
+  for (const p of b.probes.values()) {
+    const c = b.cards.get(p.card);
+    const last = b.lastRun((r) => r.probe === p.id && r.state === 'done') ?? b.runs.get(p.run);
+    const standing = !p.retired && c && b.column(c) === 'done';
+    rows.push({
+      line: `P${p.no} card ${c?.no}${p.retired ? ' · retired' : standing ? ' · standing' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
+      json: { label: `P${p.no}`, card: c?.no, cmd: p.cmd, retired: !!p.retired, standing, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
+    });
+  }
+  if (ctx.json) return { probes: rows.map((r) => r.json) };
+  if (!rows.length) ctx.out('no probes');
+  rows.forEach((r) => ctx.out(r.line));
+}
+
+export function ownerItems(ctx) {
+  const b = ctx.board();
+  const items = [];
+  for (const q of b.questionsOpen().filter((x) => x.to === 'owner')) {
+    items.push({ kind: 'question', label: `Q${q.no}`, title: q.text, default: q.default, since: q.at, holds: q.blocks.length, exhibits: [], ref: q.id, line: `Q${q.no}: ${q.text}${q.default ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length ? ` · holds ${b.cardsOf(q.blocks).map((c) => c.no).join(' ')}` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…" --words "…"` });
+  }
+  for (const t of b.ownerTicksWaiting()) {
+    if (t.card) {
+      const c = t.card;
+      items.push({ kind: 'tick', label: String(c.no), title: c.title, default: null, since: c.landed?.at ?? c.done?.at ?? c.at, holds: 1, exhibits: c.exhibits.map((e) => e.file), ref: c.id, line: `tick card ${c.no}: ${c.title}${c.exhibits.length ? ` · exhibits ${c.exhibits.map((e) => e.file).join(', ')}` : ''}`, cmd: `${ctx.m} tick ${c.no} --words "…"` });
+    } else {
+      const s = t.series;
+      items.push({ kind: 'tick', label: s.tag, title: s.title ?? s.tag, default: null, since: s.at, holds: b.seriesProgress(s.tag).total, exhibits: [], ref: s.tag, line: `tick series ${s.tag}: ${t.pending.map((x) => x.c.text).join('; ')}`, cmd: `${ctx.m} tick ${s.tag} --words "…"` });
+    }
+  }
+  const ideas = b.cardsIn('ideas');
+  if (ideas.length) items.push({ kind: 'ideas', label: 'ideas', title: `${ideas.length} idea${ideas.length > 1 ? 's' : ''}: ${ideas.slice(0, 8).map((c) => c.no).join(' ')}`, default: null, since: ideas[0].at, holds: ideas.length, exhibits: [], ref: null, line: `${ideas.length} card${ideas.length > 1 ? 's wait' : ' waits'} in ideas: ${ideas.slice(0, 12).map((c) => `${c.no} ${cut(c.title, 30)}`).join(' · ')}`, cmd: `${ctx.m} accept <cards> --words "…"` });
+  items.sort((x, y) => y.holds - x.holds);
+  return items;
+}
+
+export function cmdOwner(ctx) {
+  const b = ctx.board();
+  const items = ownerItems(ctx);
+  const since = b.seen?.n ?? 0;
+  const words = b.ownerActs.filter((e) => e.n > since && e.do !== 'seen');
+  const landed = [...b.batches.values()].filter((x) => x.landed && x.landed.n > since);
+  const h = health(ctx);
+  if (ctx.json) return { waiting: items, words: words.map((e) => ({ words: e.words, what: e.do, via: e.via, at: e.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  ctx.out(`waiting on you${items.length ? '' : ': nothing'}`);
+  items.forEach((it, i) => ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`));
+  if (words.length) {
+    ctx.out(`recorded in your name since ${b.seen ? b.seen.at : 'the start'}:`);
+    for (const e of words.slice(-15)) ctx.out(`- ${e.at} ${e.do} via ${e.via}: "${cut(e.words ?? '', 100)}"`);
+  }
+  if (landed.length) {
+    ctx.out('landed since then:');
+    for (const x of landed) ctx.out(`- B${x.no}: ${b.cardsOf(x.active).map((c) => `${c.no} ${cut(c.title, 40)}`).join(', ')}`);
+  }
+  ctx.out(`health: ${Object.values(h).map((x) => `${x.label} ${x.text}`).join(' · ')}`);
+  ctx.next(`${ctx.m} seen`);
+}
+
+export function cmdHealth(ctx) {
+  const h = health(ctx);
+  if (ctx.json) return h;
+  for (const x of Object.values(h)) ctx.out(`${x.label}: ${x.text}${x.detail ? ` · ${x.detail}` : ''}   → ${x.cmd}`);
+}
+
+export function cmdStats(ctx) {
+  const s = stats(ctx);
+  if (ctx.json) return s;
+  printStats(ctx, s);
+}
+
+export function printStats(ctx, s) {
+  const kv = (o) => Object.entries(o).map(([k, v]) => `${k} ${v ?? '-'}`).join(' · ');
+  ctx.out(`cards: ${kv(s.cards.columns)} | ${kv(s.cards.kinds)}`);
+  ctx.out(`batches: ${s.batches.count} · cards per batch ${s.batches.cardsPerBatch ?? '-'} · open→report ${s.batches.openToReport != null ? secs(s.batches.openToReport) : '-'} · report→land ${s.batches.reportToLand != null ? secs(s.batches.reportToLand) : '-'} · came back ${s.batches.cameBack}`);
+  for (const [k, v] of Object.entries(s.runs)) ctx.out(`runs ${k}: green ${v.green} · red ${v.red} · flaky ${v.flaky} · median ${v.medianSecs != null ? secs(v.medianSecs) : '-'}`);
+  ctx.out(`landings: ${kv(s.landings)}`);
+  ctx.out(`probes: registered ${s.probes.registered} · red then green ${s.probes.redThenGreen} · standing ${s.probes.standing}`);
+  for (const [k, v] of Object.entries(s.reviews)) ctx.out(`reviews ${k}: ${v.count} · findings ${v.findings} · confirmed blockers ${v.confirmed} · most rounds ${v.maxRound}`);
+  ctx.out(`defects that escaped (caused_by): ${s.escaped}`);
+  ctx.out(`questions: answered ${s.questions.answered} · on a default ${s.questions.onDefault} · open ${s.questions.open}`);
+  for (const [k, v] of Object.entries(s.agents)) ctx.out(`agents ${k}: ${v.count} · ${secs(v.secs)} · tokens ${v.tokens} · cost ${v.cost}`);
+  ctx.out(`writes: ${kv(s.writes)} · per done card ${s.writesPerDoneCard ?? '-'}`);
+}
+
+export function gate(ctx, tag) {
+  const b = ctx.board();
+  const reasons = [];
+  const lines = [];
+  const inScope = (c) => !tag || c.tags.includes(tag);
+  const open = [...b.cards.values()].filter((c) => inScope(c) && ['ready', 'doing', 'checking'].includes(b.column(c)));
+  open.sort((x, y) => (y.tags.includes('blocker') - x.tags.includes('blocker')) || byRank(x, y));
+  const blockers = open.filter((c) => c.tags.includes('blocker'));
+  if (open.length) {
+    reasons.push(`${open.length} open card${open.length > 1 ? 's' : ''}${blockers.length ? ` (${blockers.length} blocker${blockers.length > 1 ? 's' : ''})` : ''}`);
+    lines.push(`open: ${open.slice(0, 12).map((c) => `${c.no}${c.tags.includes('blocker') ? ' (blocker)' : ''} ${b.column(c)}`).join(' · ')}`);
+  }
+  const debt = b.debt(null);
+  if (debt.cards) {
+    reasons.push(`debt ${debt.cards} cards`);
+    lines.push(`debt: ${debt.cards} cards, ${debt.lines} lines (${ctx.m} review --debt)`);
+  }
+  const tip = targetTip(ctx);
+  const cc = b.config.get('checkpoint.check');
+  if (cc && b.config.check(cc)) {
+    const r = b.lastRun((x) => x.check === cc && x.state === 'done' && x.commit === tip && !x.dirty);
+    if (!r) {
+      reasons.push(`${cc} not run at the tip`);
+      lines.push(`${cc}: not run at ${short(tip)} (${ctx.m} run ${cc} in the target checkout)`);
+    } else if (r.exit !== 0) {
+      reasons.push(`${cc} red at the tip`);
+      lines.push(`${cc}: RED at ${short(tip)} (R${r.no})`);
+    } else lines.push(`${cc}: green at ${short(tip)} (R${r.no})`);
+  }
+  const pt = probesAtTip(ctx, tip);
+  if (pt.red.length) {
+    reasons.push(`${pt.red.length} standing probe${pt.red.length > 1 ? 's' : ''} red`);
+    lines.push(`probes red at the tip: ${pt.red.map((p) => `P${p.no}`).join(' ')}`);
+  }
+  if (pt.unknown.length) lines.push(`probes not run at the tip: ${pt.unknown.map((p) => `P${p.no}`).join(' ')}`);
+  const ticks = b.ownerTicksWaiting().filter((t) => (t.card ? inScope(t.card) : !tag || t.series.tag === tag));
+  if (ticks.length) {
+    reasons.push(`${ticks.length} tick${ticks.length > 1 ? 's' : ''} waiting`);
+    lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
+  }
+  const qs = b.questionsOpen().filter((q) => !tag || !q.blocks.length || b.cardsOf(q.blocks).some(inScope));
+  if (qs.length) {
+    reasons.push(`${qs.length} open question${qs.length > 1 ? 's' : ''}`);
+    lines.push(`questions: ${qs.map((q) => `Q${q.no}`).join(' ')}`);
+  }
+  return { ready: !reasons.length, reasons, lines };
+}
+
+export function cmdGate(ctx) {
+  const g = gate(ctx, ctx.args.get('tag'));
+  ctx.exitCode = g.ready ? 0 : 1;
+  if (ctx.json) return g;
+  g.lines.forEach((l) => ctx.out(l));
+  ctx.out(g.ready ? 'ready' : `not ready: ${g.reasons.join(', ')}`);
+}
+
+export function boardJson(ctx) {
+  const b = ctx.board();
+  const cfg = b.config;
+  const col = (name) => b.cardsIn(name).map((c) => cardJson(ctx, c));
+  const doing = b.openBatches().map((x) => {
+    const agent = liveAgent(b, x.id) ?? [...b.agents.values()].filter((a) => a.ref === x.id).pop() ?? null;
+    return {
+      batch: `B${x.no}`, worker: x.worker, model: x.model, secs: Math.round((Date.now() - Date.parse(x.at)) / 1000),
+      line: x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : 'ready to land') : 'working',
+      alive: !!(agent && agent.state === 'running' && pidAlive(agent.pid)), cards: b.cardsOf(x.active).map((c) => cardJson(ctx, c)),
+    };
+  });
+  const done = b.cardsIn('done').sort((x, y) => (y.landed?.n ?? y.done?.n ?? 0) - (x.landed?.n ?? x.done?.n ?? 0));
+  const parked = b.cardsIn('parked');
+  const h = health(ctx);
+  const day = nowIso().slice(0, 10);
+  const today = [...b.agents.values()].filter((a) => String(a.at).startsWith(day));
+  const used = {
+    agents: today.length,
+    tokens: today.reduce((s, a) => s + (a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : 0), 0),
+    usd: today.reduce((s, a) => s + (a.usage?.cost ?? 0), 0),
+  };
+  const words = b.ownerActs.slice(-30).reverse().map((e) => ({ words: e.words ?? null, what: e.do, via: e.via ?? null, at: e.at }));
+  return {
+    n: b.n, at: nowIso(),
+    board: {
+      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), lang: cfg.get('lang'), target: b.target, landCheck: cfg.landCheck(),
+      engine: { on: b.engine.on, idle: null, why: null },
+      budget: { agents: { used: used.agents, limit: cfg.get('budget.agents.day') }, tokens: { used: used.tokens, limit: cfg.get('budget.tokens.day') }, usd: { used: used.usd, limit: cfg.get('budget.usd.day') } },
+    },
+    series: [...b.series.values()].map((s) => {
+      const p = b.seriesProgress(s.tag);
+      const rules = b.decisionsInForce().filter((d) => (d.scope ?? []).includes(`tag:${s.tag}`)).length;
+      return { tag: s.tag, title: s.title, done: p.done, total: p.total, state: s.state, notes: rules ? [`${rules} rule${rules > 1 ? 's' : ''} pinned`] : [] };
+    }),
+    columns: {
+      ideas: col('ideas'), ready: col('ready'), doing, checking: col('checking'),
+      done: { count: done.length, latest: done.slice(0, 30).map((c) => cardJson(ctx, c)) },
+      parked: { count: parked.length, latest: parked.slice(-10).map((c) => cardJson(ctx, c)) },
+    },
+    waiting: ownerItems(ctx).map(({ kind, label, title, default: def, since, holds, exhibits, ref }) => ({ kind, label, title, default: def, since, holds, exhibits, ref })),
+    agents: [...b.agents.values()].slice(-20).map((a) => ({
+      label: `A${a.no}`, role: a.role, on: b.label(a.ref), model: a.model, secs: a.secs ?? Math.round((Date.now() - Date.parse(a.at)) / 1000),
+      tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: a.state, alive: a.state === 'running' && pidAlive(a.pid),
+    })),
+    health: Object.fromEntries(Object.entries(h).map(([k, v]) => [k, { value: v.value, level: v.level, detail: v.detail }])),
+    words,
+    feed: b.events.slice(-50).reverse().map((e) => feedLine(b, e)),
+  };
+}
+
+export function feedLine(b, e) {
+  let text = `${e.by} ${e.do}`;
+  let level = 'plain';
+  const L = (id) => b.label(id);
+  switch (e.do) {
+    case 'card.add': text = `${e.by} filed ${e.no}: ${cut(e.title, 60)}`; break;
+    case 'batch.open': text = `B${e.no} open for ${e.worker}`; break;
+    case 'batch.report': text = `${L(e.batch)} reported by ${e.by}`; break;
+    case 'batch.land': text = `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
+    case 'batch.fail': text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
+    case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : e.exit === 0 ? 'green' : 'RED'}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.expect === 'fail' ? 'plain' : 'bad'; break;
+    case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
+    case 'question': text = `Q${e.no} to the ${e.to}: ${cut(e.text, 60)}`; level = 'warn'; break;
+    case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
+    default: break;
+  }
+  return { at: e.at, text, level };
+}
+
+export function cmdBoard(ctx) {
+  if (ctx.json) return boardJson(ctx);
+  const b = ctx.board();
+  for (const name of ['ideas', 'ready', 'doing', 'checking', 'done', 'parked']) {
+    const cards = b.cardsIn(name);
+    ctx.out(`${name.toUpperCase()} (${cards.length})`);
+    if (name === 'doing') {
+      for (const x of b.openBatches()) {
+        ctx.out(`  ${batchLine(ctx, x)}`);
+        for (const c of b.cardsOf(x.active)) ctx.out(`    ${cardShort(b, c)}`);
+      }
+      continue;
+    }
+    const shown = name === 'done' ? cards.slice(-10) : cards;
+    for (const c of shown) ctx.out(`  ${cardShort(b, c)}${b.blocked(c) ? ' (blocked)' : ''}${name === 'ready' && b.unshaped(c) ? ' (unshaped)' : ''}`);
+    if (shown.length < cards.length) ctx.out(`  … ${cards.length - shown.length} more`);
+  }
+}
+
+export { proposals };

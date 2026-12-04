@@ -1,0 +1,215 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { SCRIPT } from './context.mjs';
+import { NEXT, writerId } from './store.mjs';
+import { head, dirtyFiles, topLevel } from './git.mjs';
+import { dirLock, ensureDir, pidAlive, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText } from './util.mjs';
+import { splitId } from './ids.mjs';
+
+export function probesDir(root) {
+  return path.join(root, '.minions', 'probes');
+}
+
+export function substitute(cmd, vars) {
+  return String(cmd).replace(/(["']?)\{(probes|dir|root)\}([^\s"']*)/g, (all, q, name, rest) => {
+    const v = vars[name];
+    if (v == null) return all;
+    const token = v + rest;
+    if (q || !/\s/.test(token)) return q + token;
+    return `"${token}"`;
+  });
+}
+
+export function exclusiveLockDir(name) {
+  return path.join(os.tmpdir(), `minions-exclusive-${name.replace(/[^A-Za-z0-9_-]/g, '_')}.lock`);
+}
+
+export function killTree(pid) {
+  if (!pid) return;
+  try {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore' });
+    else process.kill(-pid, 'SIGKILL');
+  } catch {
+    try { process.kill(pid, 'SIGKILL'); } catch {}
+  }
+}
+
+export async function execMain(specFile) {
+  const spec = readJson(specFile, null);
+  if (!spec) return 2;
+  let release = null;
+  if (spec.lock) {
+    release = dirLock(spec.lock, {
+      waitMs: null, staleMs: null, pidCheck: true,
+      onWait: (holder) => process.stderr.write(`waiting for the exclusive lock of check ${spec.check}${holder ? ` (held by pid ${holder})` : ''}\n`),
+    });
+  }
+  const started = Date.now();
+  const fd = fs.openSync(spec.log, 'a');
+  const result = await new Promise((resolve) => {
+    let timedOut = false;
+    let child;
+    try {
+      child = spawn(spec.cmd, {
+        cwd: spec.cwd, env: spec.env, shell: spec.shell || true, stdio: ['ignore', fd, fd],
+        detached: process.platform !== 'win32', windowsHide: true,
+      });
+    } catch (e) {
+      fs.writeSync(fd, `minions: could not start the command: ${e.message}\n`);
+      resolve({ exit: 127 });
+      return;
+    }
+    const timer = spec.timeout ? setTimeout(() => {
+      timedOut = true;
+      killTree(child.pid);
+    }, spec.timeout * 1000) : null;
+    child.on('error', (e) => {
+      fs.writeSync(fd, `minions: could not start the command: ${e.message}\n`);
+    });
+    child.on('close', (code, signal) => {
+      if (timer) clearTimeout(timer);
+      if (timedOut) fs.writeSync(fd, `\nminions: stopped after ${spec.timeout} s (timeout)\n`);
+      resolve({ exit: timedOut ? 124 : code ?? (signal ? 128 : 1), signal: signal ?? null, timedOut });
+    });
+  });
+  fs.closeSync(fd);
+  result.secs = (Date.now() - started) / 1000;
+  if (release) release();
+  writeJson(spec.result, result);
+  return 0;
+}
+
+function baseEnv(ctx, dir) {
+  return { ...process.env, ...ctx.env, MINIONS_DIR: dir, MINIONS_ROOT: ctx.root, MINIONS_PROBES: probesDir(ctx.root) };
+}
+
+function execOnce(ctx, { cmd, cwd, timeout, lock, check, log }) {
+  const token = randomBase36(10);
+  const dir = ensureDir(ctx.local('runs'));
+  const specFile = path.join(dir, `.x-${token}.json`);
+  const resultFile = path.join(dir, `.x-${token}.result.json`);
+  writeJson(specFile, { cmd, cwd, env: baseEnv(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, lock, check });
+  spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true });
+  const r = readJson(resultFile, { exit: 127, secs: 0 });
+  fs.rmSync(specFile, { force: true });
+  fs.rmSync(resultFile, { force: true });
+  return r;
+}
+
+export function checkoutState(dir) {
+  const top = topLevel(dir);
+  return top ? { top, commit: head(top) } : { top: null, commit: null };
+}
+
+export function whereOf(ctx, dir) {
+  const b = ctx.board();
+  const top = topLevel(dir) ?? dir;
+  for (const x of b.openBatches()) if (x.worktree && samePath(x.worktree, top)) return { where: 'batch', batch: x.id };
+  for (const r of b.reviews.values()) if (!r.verdict && r.kind === 'debt' && r.worktree && samePath(r.worktree, top)) return { where: 'review', review: r.id };
+  try {
+    if (samePath(ctx.targetCheckout(null), top)) return { where: 'target' };
+  } catch {}
+  return { where: 'other' };
+}
+
+export function runCommand(ctx, o) {
+  const cwd = o.cwd;
+  const top = topLevel(cwd);
+  const commit = top ? head(top) : null;
+  const dirty = top ? dirtyFiles(top, [ctx.rec]).length > 0 : false;
+  const vars = { probes: probesDir(ctx.root), dir: cwd, root: ctx.root };
+  const cmd = substitute(o.cmd, vars);
+  const runsDir = ensureDir(ctx.local('runs'));
+  const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
+  const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
+
+  if (o.detach) {
+    const [ev] = ctx.append([(prev, nextNo) => {
+      const no = nextNo('run');
+      const log = path.join(runsDir, `R${no}.log`);
+      const specFile = path.join(runsDir, `R${no}.json`);
+      writeJson(specFile, { cmd, cwd, env: baseEnv(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check });
+      const child = spawn(process.execPath, [SCRIPT, '_exec', specFile], { detached: true, stdio: 'ignore', windowsHide: true });
+      child.unref();
+      return {
+        do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, review: o.review ?? undefined,
+        probe: o.probe ?? undefined, commit, dirty, state: 'running', pid: child.pid, expect: o.expect ?? 'pass', not_covered: o.notCovered ?? undefined,
+      };
+    }]);
+    return ev;
+  }
+
+  let r;
+  let flaky = false;
+  const attempts = 1 + (o.retries ?? 0);
+  let sawRed = false;
+  fs.writeFileSync(tmpLog, '');
+  for (let i = 0; i < attempts; i++) {
+    if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
+    r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog });
+    if (r.exit === 0) {
+      if (sawRed) flaky = true;
+      break;
+    }
+    sawRed = true;
+  }
+  const output = readText(tmpLog);
+  const tail = tailLines(output);
+  const [ev] = ctx.append([(prev, nextNo) => ({
+    do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, review: o.review ?? undefined,
+    probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
+    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined,
+  })]);
+  fs.renameSync(tmpLog, path.join(runsDir, `R${ev.no}.log`));
+  if (flaky) fileFlaky(ctx, o.check, ev);
+  return ev;
+}
+
+function fileFlaky(ctx, check, ev) {
+  const b = ctx.board();
+  const title = `check ${check} is flaky`;
+  const open = [...b.cards.values()].some((c) => c.tags.includes('flaky') && c.title === title && !['done', 'dropped'].includes(b.column(c)));
+  if (open) return;
+  const [c] = ctx.append([{ do: 'card.add', no: NEXT, title, why: `R${ev.no} went red, then green on ${short(ev.commit)} with no change`, criteria: [], class: 'standard', kind: 'defect', area: null, tags: ['flaky'], after: [], caused_by: [], from: ev.id, repo: ev.repo ?? null, rank: b.maxRank() + 1 }]);
+  ctx.out(`filed card ${c.no}: ${title}`);
+}
+
+export function reconcileRuns(ctx) {
+  let b;
+  try {
+    b = ctx.board();
+  } catch {
+    return;
+  }
+  const writer = writerId(ctx.root);
+  const ends = [];
+  for (const r of b.runs.values()) {
+    if (r.state !== 'running' || splitId(r.id)[0] !== writer) continue;
+    const resultFile = ctx.local('runs', `R${r.no}.result.json`);
+    const res = readJson(resultFile, null);
+    const logFile = ctx.local('runs', `R${r.no}.log`);
+    if (res) {
+      let out = '';
+      try { out = readText(logFile); } catch {}
+      ends.push({ do: 'run.end', run: r.id, state: 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out) });
+      fs.rmSync(resultFile, { force: true });
+      fs.rmSync(ctx.local('runs', `R${r.no}.json`), { force: true });
+    } else if (!pidAlive(r.pid)) {
+      ends.push({ do: 'run.end', run: r.id, state: 'lost', exit: null, secs: null, tail: '' });
+    }
+  }
+  if (ends.length) ctx.append(ends);
+}
+
+export function runLine(b, r) {
+  const name = r.probe ? `${b.label(r.probe)} probe` : r.check;
+  const where = r.commit ? ` · ${short(r.commit)}` : '';
+  const dirty = r.dirty ? ' · dirty' : '';
+  if (r.state === 'running') return `R${r.no} ${name} running (pid ${r.pid})${where}`;
+  if (r.state === 'lost') return `R${r.no} ${name} lost: its process ended without a result${where}`;
+  if (r.tampered) return `R${r.no} ${name} TAMPERED: ${r.tampered} changed since registration${where}`;
+  const flaky = r.flaky ? ' · flaky' : '';
+  return r.exit === 0 ? `R${r.no} ${name} green · ${secs(r.secs)}${where}${dirty}${flaky}` : `R${r.no} ${name} RED (exit ${r.exit}) · ${secs(r.secs)}${where}${dirty}`;
+}

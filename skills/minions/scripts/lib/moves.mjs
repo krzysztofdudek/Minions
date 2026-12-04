@@ -1,0 +1,117 @@
+import { byRank } from './state.mjs';
+import { pidAlive, cut } from './util.mjs';
+import { commitInfo } from './git.mjs';
+
+export function proposals(b) {
+  const open = b.openBatches();
+  const heldAreas = new Set(open.map((x) => `${x.repo ?? ''}\0${x.area ?? ''}`).filter((k) => !k.endsWith('\0')));
+  const max = b.config.get('batch.max');
+  const slots = Math.max(0, b.config.get('wip') - open.length);
+  const cards = b.cardsIn('ready').filter((c) => !b.blocked(c) && !b.unshaped(c));
+  const groups = new Map();
+  for (const c of cards.sort(byRank)) {
+    const area = c.area ?? null;
+    const key = `${c.repo ?? ''}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}`;
+    if (area && heldAreas.has(`${c.repo ?? ''}\0${area}`)) continue;
+    if (area && b.debtOver(b.debt(c.repo ?? null, area), 2)) continue;
+    let list = groups.get(key);
+    if (!list) groups.set(key, (list = []));
+    list.push(c);
+  }
+  const out = [];
+  for (const [, list] of groups) {
+    for (let i = 0; i < list.length; i += max) out.push({ cards: list.slice(i, i + max), area: list[0].area ?? null, repo: list[0].repo ?? null, critical: list[0].class === 'critical' });
+  }
+  out.sort((x, y) => byRank(x.cards[0], y.cards[0]));
+  return out.slice(0, slots);
+}
+
+export function liveAgent(b, ref) {
+  for (const a of b.agents.values()) if (a.ref === ref && a.state === 'running' && pidAlive(a.pid)) return a;
+  return null;
+}
+
+export function backReason(b, batch) {
+  const f = batch.lastBack;
+  if (!f) return 'came back';
+  if (f.kind === 'red') return `landing check red (${b.label(f.run)})`;
+  if (f.kind === 'guard') return `a standing probe turned red (${b.label(f.run)})`;
+  if (f.kind === 'conflict') return `conflict with ${b.target}${f.detail ? ` in ${f.detail}` : ''}`;
+  if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${b.label(f.run)})` : ''}`;
+  if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
+  return f.kind;
+}
+
+export function staleBatches(b, repoDirOf, nowMs = Date.now()) {
+  const limit = b.config.get('stale') * 60 * 1000;
+  const out = [];
+  for (const x of b.openBatches()) {
+    if (x.state === 'reported') continue;
+    if (liveAgent(b, x.id)) continue;
+    if (nowMs - Date.parse(x.lastEventAt) < limit) continue;
+    let lastCommit = null;
+    if (x.worktree && !x.here) {
+      const info = commitInfo(x.worktree, 'HEAD');
+      if (info) lastCommit = info.time * 1000;
+    }
+    if (lastCommit && nowMs - lastCommit < limit && lastCommit > Date.parse(x.at)) continue;
+    out.push(x);
+  }
+  return out;
+}
+
+export function computeMoves(ctx, { engineOn } = {}) {
+  const b = ctx.board();
+  const m = ctx.m;
+  const moves = [];
+  const add = (text, cmd, opts = {}) => moves.push({ text, cmd, ...opts });
+
+  for (const q of b.questions.values()) {
+    if (!q.answer || q.answer.by !== 'owner' || !q.default) continue;
+    if (/^\s*(yes|ok|tak)\b/i.test(q.answer.text)) continue;
+    const filed = [...b.cards.values()].some((c) => c.from === q.id);
+    if (!filed) add(`Q${q.no} answered against its default: "${cut(q.answer.text, 40)}"`, `${m} show Q${q.no}`, { owner: true, engine: false });
+  }
+  for (const x of b.openBatches()) {
+    if (x.state !== 'back') continue;
+    const attempts = b.config.get('attempts');
+    if (x.backs >= attempts) add(`B${x.no} came back ${x.backs} times: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
+    else add(`B${x.no} came back: ${backReason(b, x)}`, `${m} show B${x.no}`, { engine: true });
+  }
+  for (const x of b.openBatches()) {
+    if (x.state !== 'reported') continue;
+    if (b.needsReview(x)) {
+      const open = b.openReview(x);
+      if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: true });
+      else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: true });
+    } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
+  }
+  for (const r of b.runs.values()) {
+    if (!r.detached || r.state === 'running') continue;
+    const later = [...b.runs.values()].some((o) => o.n > r.n && o.check === r.check && o.commit === r.commit);
+    if (later) continue;
+    if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });
+  }
+  for (const x of staleBatches(b)) add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
+  const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
+  for (const repo of repos) {
+    const d = b.debt(repo);
+    const open = [...b.reviews.values()].some((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
+    if (b.debtOver(d) && !open) add(`review debt is over the threshold${repo ? ` in ${repo}` : ''}: ${d.cards} cards, ${d.lines} lines`, `${m} review --debt${repo ? ` --repo ${repo}` : ''}`, { engine: true });
+  }
+  const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
+  if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });
+  for (const p of proposals(b)) {
+    const nos = p.cards.map((c) => c.no).join(' ');
+    const what = `${p.cards.length} ready card${p.cards.length > 1 ? 's' : ''}${p.critical ? ' (critical)' : ''}`;
+    add(p.area ? `${what} in area ${p.area}${p.repo ? ` of ${p.repo}` : ''}` : `${what}, no area: collisions are not checked`, `${m} dispatch ${nos}`, { engine: true });
+  }
+  if (b.dups.length) add(`${b.dups.length} duplicate number${b.dups.length > 1 ? 's' : ''} from two writers`, `${m} renumber`, { engine: false });
+  if (engineOn) return moves.filter((x) => !x.engine);
+  return moves;
+}
+
+export function dupWarning(b, m) {
+  if (!b.dups.length) return null;
+  return `warning: duplicate numbers ${b.dups.map((d) => b.label(d)).join(', ')} from two writers: ${m} renumber`;
+}

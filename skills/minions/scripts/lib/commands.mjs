@@ -1,0 +1,73 @@
+const lazy = (mod, fn, ...extra) => async (ctx) => (await import(mod))[fn](ctx, ...extra);
+const B = './cmd-board.mjs';
+const V = './views.mjs';
+const W = './cmd-work.mjs';
+
+export const COMMANDS = {
+  init: { usage: 'init "<goal>" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…', booleans: ['shared'], root: false, run: lazy(B, 'cmdInit') },
+  set: { usage: 'set <key> <value>', run: lazy(B, 'cmdSet') },
+  mode: { usage: 'mode <fast|balanced|strict>', run: lazy(B, 'cmdMode') },
+  config: { usage: 'config', read: true, run: lazy(B, 'cmdConfig') },
+  goal: { usage: 'goal "<goal>" --words "…"', run: lazy(B, 'cmdGoal') },
+  series: { usage: 'series <tag> [--title "…"] [--c "<criterion>"]… [--close|--reopen|--park [--why "…"]|--unpark] [--words "…"]', booleans: ['close', 'reopen', 'park', 'unpark'], run: lazy(B, 'cmdSeries') },
+  repo: { usage: 'repo add <name> <path>', run: lazy(B, 'cmdRepo') },
+  engine: { usage: 'engine on|off [--words "…"]', run: lazy(B, 'cmdEngine') },
+  add: { usage: 'add "<title>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <label>] [--repo <name>] [--top] [--done [--note "…"]]   or   add --file <path> | add -', booleans: ['top', 'done'], run: lazy(B, 'cmdAdd') },
+  edit: { usage: 'edit <card> [the add flags] [--title "…"]', run: lazy(B, 'cmdEdit') },
+  accept: { usage: 'accept <cards|all> --words "…"', run: lazy(B, 'cmdAccept') },
+  mark: { usage: 'mark <cards> dropped|deferred|open --why "…"', run: lazy(B, 'cmdMark') },
+  drop: { usage: 'drop <cards> --why "…"', run: lazy(B, 'cmdMark', 'dropped') },
+  defer: { usage: 'defer <cards> --why "…"', run: lazy(B, 'cmdMark', 'deferred') },
+  reopen: { usage: 'reopen <cards> --why "…"', run: lazy(B, 'cmdMark', 'open') },
+  move: { usage: 'move <card> --top | --bottom | --before <card> | --after <card>', booleans: ['top', 'bottom'], run: lazy(B, 'cmdMove') },
+  probe: { usage: 'probe <card> "<command>"   or   probe retire <P> --why "…" --words "…"', run: lazy(B, 'cmdProbe') },
+  probes: { usage: 'probes', read: true, run: lazy(V, 'cmdProbes') },
+  exhibit: { usage: 'exhibit <card> <file> [--caption "…"]', run: lazy(B, 'cmdExhibit') },
+  decide: { usage: 'decide "<text>" [--scope <s>]… [--replaces <D>] [--accepts "<selector>"] [--until <card or tag>] [--boundary]', booleans: ['boundary'], run: lazy(B, 'cmdDecide') },
+  ask: { usage: 'ask "<question>" [--default "<what happens meanwhile>"] [--blocks <cards>] [--to owner|lead] [--card <card>]', run: lazy(B, 'cmdAsk') },
+  answer: { usage: 'answer <Q> "<text>" [--scope <s>]', run: lazy(B, 'cmdAnswer') },
+  done: { usage: 'done <cards> --note "…"', run: lazy(B, 'cmdDone') },
+  see: { usage: 'see <cards> --note "<what you looked at>"', run: lazy(B, 'cmdSee') },
+  tick: { usage: 'tick <card or tag> [<n>] --words "…"', run: lazy(B, 'cmdTick') },
+  return: { usage: 'return <card> --words "…"', run: lazy(B, 'cmdReturn') },
+  renumber: { usage: 'renumber', run: lazy(B, 'cmdRenumber') },
+  seen: { usage: 'seen', run: lazy(B, 'cmdSeen') },
+  next: { usage: 'next [--check]', booleans: ['check'], read: true, run: lazy(V, 'cmdNext') },
+  show: { usage: 'show <label>', read: true, run: lazy(V, 'cmdShow') },
+  list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents] [--column <c>] [--area <a>] [--tag <t>]', read: true, run: lazy(V, 'cmdList') },
+  owner: { usage: 'owner', read: true, run: lazy(V, 'cmdOwner') },
+  health: { usage: 'health', read: true, run: lazy(V, 'cmdHealth') },
+  stats: { usage: 'stats', read: true, run: lazy(V, 'cmdStats') },
+  gate: { usage: 'gate [--tag <t>]', read: true, run: lazy(V, 'cmdGate') },
+  board: { usage: 'board [--json]', read: true, run: lazy(V, 'cmdBoard') },
+  dispatch: { usage: 'dispatch <cards> [--worker <name>] [--model "<text>"] [--here] [--force]', booleans: ['here', 'force'], run: lazy(W, 'cmdDispatch') },
+  brief: { usage: 'brief <B|V|L>', read: true, run: lazy(W, 'cmdBrief') },
+  takeover: { usage: 'takeover <B> [--worker <name>] [--model "<text>"] --why "…"', run: lazy(W, 'cmdTakeover') },
+  cancel: { usage: 'cancel <B> --why "…"', run: lazy(W, 'cmdCancel') },
+  run: { usage: 'run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]', booleans: ['detach'], run: lazy(W, 'cmdRun') },
+  runs: { usage: 'runs', read: true, run: lazy(W, 'cmdRuns') },
+  log: { usage: 'log <R|A> [--tail <n>] [--grep <pattern>]', read: true, run: lazy(W, 'cmdLog') },
+  report: { usage: 'report <B> [-|--file <path>]   or   report <B> --done all [--note "…"]', run: lazy(W, 'cmdReport') },
+  land: { usage: 'land <B>   or   land --here <cards> [--since <commit>]', booleans: ['here'], run: lazy(W, 'cmdLand') },
+  revert: { usage: 'revert <B> --why "…"', run: lazy(W, 'cmdRevert') },
+  review: { usage: 'review <B> [--reviewer <name>] [--model "<text>"]   or   review --debt [--area <a>] [--repo <name>]', booleans: ['debt'], run: lazy(W, 'cmdReview') },
+  verdict: { usage: 'verdict <V> [-|--file <path>]', run: lazy(W, 'cmdVerdict') },
+  lead: { usage: 'lead <L> --note "<what you decided and why>"', run: lazy(W, 'cmdLead') },
+  close: { usage: 'close [--summary "…"]', run: lazy(W, 'cmdClose') },
+  doctor: { usage: 'doctor', read: true, run: lazy(W, 'cmdDoctor') },
+  hook: { usage: 'hook session-start --platform <claude|codex|copilot|cursor>', root: false, run: lazy('./hook.mjs', 'cmdHook') },
+  help: { usage: 'help [<command>]', root: false, run: helpCmd },
+};
+
+async function helpCmd(ctx) {
+  const name = ctx.args.pos[0];
+  if (name && COMMANDS[name]) {
+    ctx.out(`${ctx.m} ${COMMANDS[name].usage}`);
+    return;
+  }
+  ctx.out(`${ctx.m} <command> [arguments] [--root <dir>] [--by <name>] [--words "<owner's exact words>"] [--json]`);
+  ctx.out('');
+  for (const [, c] of Object.entries(COMMANDS)) ctx.out(`  ${c.usage}`);
+  ctx.out('');
+  ctx.out(`${ctx.m} with no command prints the digest (next).`);
+}

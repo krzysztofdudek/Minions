@@ -1,0 +1,136 @@
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { realpath } from './util.mjs';
+
+export function git(cwd, args, { allowFail = false, input } = {}) {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024 });
+  const res = { ok: r.status === 0, code: r.status, out: (r.stdout ?? '').replace(/\n$/, ''), err: (r.stderr ?? '').trim() };
+  if (!res.ok && !allowFail) {
+    const e = new Error(`git ${args.join(' ')} failed in ${cwd}: ${res.err || res.out}`);
+    e.git = res;
+    throw e;
+  }
+  return res;
+}
+
+export function topLevel(dir) {
+  const r = git(dir, ['rev-parse', '--show-toplevel'], { allowFail: true });
+  return r.ok && r.out ? realpath(r.out) : null;
+}
+
+export function gitDir(dir) {
+  const r = git(dir, ['rev-parse', '--absolute-git-dir'], { allowFail: true });
+  return r.ok ? r.out : null;
+}
+
+export function commonDir(dir) {
+  const r = git(dir, ['rev-parse', '--git-common-dir'], { allowFail: true });
+  if (!r.ok) return null;
+  return realpath(path.resolve(dir, r.out));
+}
+
+export function mainCheckout(dir) {
+  const c = commonDir(dir);
+  if (!c) return null;
+  const list = worktreeList(dir);
+  return list.length ? list[0].path : path.dirname(c);
+}
+
+export function head(dir) {
+  const r = git(dir, ['rev-parse', 'HEAD'], { allowFail: true });
+  return r.ok ? r.out : null;
+}
+
+export function revParse(dir, ref) {
+  const r = git(dir, ['rev-parse', '--verify', '-q', ref + '^{commit}'], { allowFail: true });
+  return r.ok ? r.out : null;
+}
+
+export function currentBranch(dir) {
+  const r = git(dir, ['symbolic-ref', '--short', '-q', 'HEAD'], { allowFail: true });
+  return r.ok ? r.out : null;
+}
+
+export function worktreeList(dir) {
+  const r = git(dir, ['worktree', 'list', '--porcelain'], { allowFail: true });
+  if (!r.ok) return [];
+  const out = [];
+  let cur = null;
+  for (const line of r.out.split('\n')) {
+    if (line.startsWith('worktree ')) {
+      cur = { path: realpath(line.slice(9)) };
+      out.push(cur);
+    } else if (cur && line.startsWith('HEAD ')) cur.head = line.slice(5);
+    else if (cur && line.startsWith('branch ')) cur.branch = line.slice(7).replace(/^refs\/heads\//, '');
+    else if (cur && line === 'detached') cur.detached = true;
+    else if (cur && line === 'bare') cur.bare = true;
+  }
+  return out;
+}
+
+export function checkoutOf(dir, branch) {
+  return worktreeList(dir).find((w) => w.branch === branch)?.path ?? null;
+}
+
+export function dirtyFiles(dir, exclude = []) {
+  const args = ['status', '--porcelain', '--untracked-files=all', '--', '.'];
+  for (const e of exclude) {
+    const rel = path.relative(dir, e);
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) args.push(`:(exclude)${rel.split(path.sep).join('/')}`);
+  }
+  const r = git(dir, args, { allowFail: true });
+  if (!r.ok || !r.out) return [];
+  return r.out.split('\n').map((l) => l.slice(3)).filter(Boolean);
+}
+
+const ancestry = new Map();
+export function isAncestor(dir, a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const key = `${dir}\0${a}\0${b}`;
+  if (!ancestry.has(key)) ancestry.set(key, git(dir, ['merge-base', '--is-ancestor', a, b], { allowFail: true }).code === 0);
+  return ancestry.get(key);
+}
+
+export function commitInfo(dir, ref) {
+  const r = git(dir, ['log', '-1', '--format=%H%x00%P%x00%ct%x00%B', ref], { allowFail: true });
+  if (!r.ok) return null;
+  const [hash, parents, ct, body] = r.out.split('\0');
+  const trailers = {};
+  for (const line of (body ?? '').split('\n')) {
+    const m = line.match(/^(Minions-[A-Za-z]+):\s*(.+)$/);
+    if (m) trailers[m[1]] = m[2].trim();
+  }
+  return { hash, parents: parents ? parents.split(' ') : [], time: Number(ct), body, trailers };
+}
+
+export function writeRootPointer(worktree, root) {
+  const gd = gitDir(worktree);
+  if (gd) fs.writeFileSync(path.join(gd, 'minions-root'), root + '\n');
+}
+
+export function readRootPointer(dir) {
+  const gd = gitDir(dir);
+  if (!gd) return null;
+  try {
+    const v = fs.readFileSync(path.join(gd, 'minions-root'), 'utf8').trim();
+    return v || null;
+  } catch {
+    return null;
+  }
+}
+
+export function numstat(dir, from, to) {
+  const r = git(dir, ['diff', '--numstat', from, to], { allowFail: true });
+  if (!r.ok || !r.out) return [];
+  return r.out.split('\n').map((l) => {
+    const [a, d, ...p] = l.split('\t');
+    return { added: a === '-' ? 0 : Number(a), deleted: d === '-' ? 0 : Number(d), path: p.join('\t') };
+  });
+}
+
+export function gitVersion() {
+  const r = spawnSync('git', ['--version'], { encoding: 'utf8' });
+  return r.status === 0 ? r.stdout.trim().replace(/^git version /, '') : null;
+}

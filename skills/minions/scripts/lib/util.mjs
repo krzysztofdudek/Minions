@@ -1,0 +1,191 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+export const VERSION = '0.1.0';
+
+export class Refusal extends Error {
+  constructor(message, tryLine, code = 1) {
+    super(message);
+    this.tryLine = tryLine;
+    this.code = code;
+  }
+}
+
+export class UsageError extends Refusal {
+  constructor(message, tryLine) {
+    super(message, tryLine, 2);
+  }
+}
+
+export function nowIso(date = new Date()) {
+  return date.toISOString().slice(0, 19) + 'Z';
+}
+
+export function randomBase36(len) {
+  const bytes = crypto.randomBytes(len);
+  let s = '';
+  for (const b of bytes) s += (b % 36).toString(36);
+  return s;
+}
+
+const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
+export function sleepSync(ms) {
+  Atomics.wait(sleepBuf, 0, 0, ms);
+}
+
+export function pidAlive(pid) {
+  if (!pid) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e.code === 'EPERM';
+  }
+}
+
+export function quote(s) {
+  s = String(s);
+  if (/^[A-Za-z0-9_\-./:=@,+%]+$/.test(s)) return s;
+  return '"' + s.replace(/(["\\$`])/g, '\\$1') + '"';
+}
+
+export function shq(s) {
+  return "'" + String(s).replace(/'/g, `'\\''`) + "'";
+}
+
+export function cut(s, n) {
+  s = String(s ?? '');
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+}
+
+export function cutTail(s, n) {
+  s = String(s ?? '');
+  return s.length > n ? '…' + s.slice(s.length - n + 1) : s;
+}
+
+export function slug(s, max = 30) {
+  const v = String(s).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return (v.slice(0, max).replace(/-+$/, '')) || 'work';
+}
+
+export function sha256File(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+export function ensureDir(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+export function readJson(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+
+export function writeJson(file, value) {
+  ensureDir(path.dirname(file));
+  fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
+}
+
+export function realpath(p) {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+export function tailLines(text, lines = 40, chars = 3000) {
+  const all = String(text ?? '').replace(/\s+$/, '').split('\n');
+  return cutTail(all.slice(-lines).join('\n'), chars);
+}
+
+export function secs(n) {
+  if (n == null) return '?';
+  return `${Math.round(n)} s`;
+}
+
+export function median(xs) {
+  const v = xs.filter((x) => typeof x === 'number' && !Number.isNaN(x)).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+}
+
+export function short(commit) {
+  return commit ? String(commit).slice(0, 7) : '-';
+}
+
+export function plural(n, one, many) {
+  return `${n} ${n === 1 ? one : many ?? one + 's'}`;
+}
+
+export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false, onWait } = {}) {
+  ensureDir(path.dirname(dir));
+  const start = Date.now();
+  let delay = 10;
+  let told = false;
+  for (;;) {
+    try {
+      fs.mkdirSync(dir);
+      fs.writeFileSync(path.join(dir, 'owner'), `${process.pid}\n${nowIso()}\n`);
+      return () => fs.rmSync(dir, { recursive: true, force: true });
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
+    let stale = false;
+    try {
+      const st = fs.statSync(dir);
+      if (staleMs != null && Date.now() - st.mtimeMs > staleMs) stale = true;
+      if (pidCheck) {
+        const owner = fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0];
+        if (owner && !pidAlive(Number(owner))) stale = true;
+      }
+    } catch {
+      stale = staleMs != null;
+    }
+    if (stale) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      continue;
+    }
+    if (waitMs != null && Date.now() - start > waitMs) {
+      throw new Refusal(`the lock ${dir} is held: another minions command is writing`, 'run the command again in a moment');
+    }
+    if (onWait && !told) {
+      told = true;
+      let holder = '';
+      try { holder = fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0]; } catch {}
+      onWait(holder);
+    }
+    sleepSync(delay);
+    delay = Math.min(delay * 2, 500);
+  }
+}
+
+const CASELESS = process.platform === 'win32' || process.platform === 'darwin';
+
+export function normPath(p) {
+  if (!p) return p;
+  let v = path.resolve(String(p).split('/').join(path.sep));
+  if (CASELESS) v = v.toLowerCase();
+  return v;
+}
+
+export function samePath(a, b) {
+  return !!a && !!b && normPath(realpath(a)) === normPath(realpath(b));
+}
+
+export function insidePath(child, parent) {
+  const c = normPath(realpath(child));
+  const p = normPath(realpath(parent));
+  return c === p || c.startsWith(p.endsWith(path.sep) ? p : p + path.sep);
+}
+
+export function readText(file) {
+  return fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+}

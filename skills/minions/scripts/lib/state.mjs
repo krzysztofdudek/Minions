@@ -1,0 +1,806 @@
+import { KINDS, KIND_BY_DO, label } from './ids.mjs';
+import { Config, strictest } from './config.mjs';
+
+const OPEN_BATCH = new Set(['open', 'reported', 'back']);
+
+export function fold(events) {
+  const b = new Board();
+  for (const e of events) b.apply(e);
+  b.folding = false;
+  return b;
+}
+
+export class Board {
+  constructor() {
+    this.folding = true;
+    this.events = [];
+    this.byId = new Map();
+    this.n = 0;
+    this.at = null;
+    this.init = null;
+    this.goal = null;
+    this.closed = null;
+    this.cfgRaw = {};
+    this.cfgHistory = [];
+    this.config = new Config(this.cfgRaw);
+    for (const k of Object.values(KINDS)) this[k.map] = new Map();
+    this.nos = Object.fromEntries(Object.keys(KINDS).map((k) => [k, new Map()]));
+    this.dups = [];
+    this.series = new Map();
+    this.notes = new Map();
+    this.seen = null;
+    this.engine = { on: false, at: null };
+    this.ownerActs = [];
+    this.oracle = null;
+    this.memo = new Map();
+  }
+
+  get loop() { return this.init?.loop ?? null; }
+  get target() { return this.config.get('target') ?? this.init?.target ?? null; }
+  get mode() { return this.init?.mode ?? 'local'; }
+
+  apply(e) {
+    this.events.push(e);
+    this.byId.set(e.id, e);
+    this.n = Math.max(this.n, e.n);
+    this.at = e.at;
+    if (e.by === 'owner') this.ownerActs.push(e);
+    const h = HANDLERS[e.do];
+    if (h) h(this, e);
+  }
+
+  create(kind, e, obj) {
+    const map = this[KINDS[kind].map];
+    obj.id = e.id;
+    obj.kind_ = kind;
+    obj.no = e.no;
+    obj.n = e.n;
+    obj.at = e.at;
+    obj.by = e.by;
+    if (e.words != null) obj.words = e.words;
+    if (e.via != null) obj.via = e.via;
+    map.set(e.id, obj);
+    const nos = this.nos[kind];
+    if (nos.has(e.no)) {
+      obj.dup = true;
+      this.dups.push(obj);
+    } else nos.set(e.no, e.id);
+    return obj;
+  }
+
+  entity(id) {
+    for (const k of Object.values(KINDS)) {
+      const v = this[k.map].get(id);
+      if (v) return v;
+    }
+    return null;
+  }
+
+  label(x) {
+    const ent = typeof x === 'string' ? this.entity(x) : x;
+    return ent ? label(ent.kind_, ent.no) : String(x);
+  }
+
+  find(kind, no) {
+    const id = this.nos[kind].get(no);
+    return id ? this[KINDS[kind].map].get(id) : null;
+  }
+
+  cardsOf(ids) {
+    return (ids ?? []).map((id) => this.cards.get(id)).filter(Boolean);
+  }
+
+  m(key, fn) {
+    if (this.folding) return fn();
+    if (!this.memo.has(key)) this.memo.set(key, fn());
+    return this.memo.get(key);
+  }
+
+  contains(repo, ancestor, commit) {
+    if (!ancestor || !commit) return false;
+    if (ancestor === commit) return true;
+    return this.oracle ? this.oracle(repo, ancestor, commit) : false;
+  }
+
+  batchOf(card) {
+    return card.batch ? this.batches.get(card.batch) : null;
+  }
+
+  inOpenBatch(card) {
+    const b = this.batchOf(card);
+    return !!b && OPEN_BATCH.has(b.state) && b.active.includes(card.id);
+  }
+
+  isOpenBatch(b) {
+    return OPEN_BATCH.has(b.state);
+  }
+
+  openBatches() {
+    return [...this.batches.values()].filter((b) => OPEN_BATCH.has(b.state));
+  }
+
+  workersOf(card) {
+    const b = this.batchOf(card);
+    return b ? b.workers : [];
+  }
+
+  seriesParked(card) {
+    return card.tags.some((t) => this.series.get(t)?.state === 'parked');
+  }
+
+  requirement(cls) {
+    return this.config.review(cls ?? 'standard');
+  }
+
+  batchRequirement(b) {
+    return strictest(this.cardsOf(b.active).map((c) => this.requirement(c.class)));
+  }
+
+  batchReviews(b) {
+    return b.reviews.map((id) => this.reviews.get(id)).filter(Boolean);
+  }
+
+  lastVerdict(b) {
+    const done = this.batchReviews(b).filter((r) => r.verdict);
+    return done.length ? done[done.length - 1] : null;
+  }
+
+  reviewPassed(b) {
+    const v = this.lastVerdict(b);
+    if (!v) return false;
+    if (v.verdict.verdict === 'approve') return true;
+    const confirmed = v.verdict.findings.filter((f) => f.confirmed);
+    return confirmed.every((f) => f.probe);
+  }
+
+  needsReview(b) {
+    return this.batchRequirement(b) === 'before' && !this.reviewPassed(b);
+  }
+
+  openReview(b) {
+    return this.batchReviews(b).find((r) => !r.verdict) ?? null;
+  }
+
+  landCheckName() {
+    return this.config.landCheck();
+  }
+
+  runOk(card, check) {
+    if (!check) return null;
+    const ok = (r) => r.check === check && r.state === 'done' && r.exit === 0 && r.expect !== 'fail' && !r.dirty && !r.tampered;
+    return this.greenAt(card, ok);
+  }
+
+  greenAt(card, pred) {
+    if (card.landed) {
+      const commit = card.landed.commit;
+      for (const r of this.runs.values()) {
+        if (!pred(r) || r.n < card.resetN) continue;
+        if (commit && r.commit === commit) return r;
+        if (!commit && r.n > card.landed.n - 50 && (r.batch === card.landed.batch || r.where === 'target')) return r;
+      }
+      if (!commit) return null;
+      for (const r of this.runs.values()) {
+        if (!pred(r) || r.where !== 'target' || r.n < card.landed.n) continue;
+        if ((r.repo ?? null) === (card.repo ?? null) && this.contains(card.repo, commit, r.commit)) return r;
+      }
+      return null;
+    }
+    if (card.done) {
+      for (const r of this.runs.values()) if (pred(r) && r.n > card.done.n) return r;
+    }
+    return null;
+  }
+
+  probeGreen(card, probe) {
+    return this.greenAt(card, (r) => r.probe === probe.id && r.state === 'done' && r.exit === 0 && !r.tampered);
+  }
+
+  reviewsCovering(card) {
+    const bid = card.landed?.batch ?? card.batch;
+    const out = [];
+    for (const r of this.reviews.values()) {
+      if (!r.verdict || r.verdict.n < card.resetN) continue;
+      const inScope = (r.kind === 'batch' && r.batch === bid && bid) || (r.kind === 'debt' && bid && r.covered.includes(bid));
+      if (!inScope) continue;
+      const blocked = r.verdict.findings.some((f) => f.confirmed && f.about === card.id);
+      out.push({ review: r, blocked });
+    }
+    return out;
+  }
+
+  seeOk(card) {
+    const workers = this.workersOf(card);
+    const s = card.sees.find((x) => x.n > card.resetN && !workers.includes(x.by));
+    if (s) return { by: s.by, note: s.note, how: 'see' };
+    const r = this.reviewsCovering(card).find((x) => !x.blocked);
+    return r ? { by: r.review.reviewer, how: 'review', review: r.review } : null;
+  }
+
+  cardStatus(card) {
+    return this.m(`status:${card.id}`, () => {
+      const items = [];
+      const landCheck = this.landCheckName();
+      card.criteria.forEach((c, i) => {
+        let ok = null;
+        let detail = null;
+        if (c.by === 'run') {
+          const check = c.check || landCheck;
+          const r = this.runOk(card, check);
+          ok = !!r;
+          detail = r ? { run: r } : { check };
+        } else if (c.by === 'see') {
+          const s = this.seeOk(card);
+          ok = !!s;
+          detail = s;
+        } else if (c.by === 'owner') {
+          ok = card.ticks.has(i) || card.ticks.has('all');
+        } else ok = false;
+        items.push({ type: 'criterion', index: i, c, ok, detail });
+      });
+      for (const pid of card.probes) {
+        const p = this.probes.get(pid);
+        if (!p || p.retired) continue;
+        const r = this.probeGreen(card, p);
+        items.push({ type: 'probe', probe: p, ok: !!r, detail: r ? { run: r } : null });
+      }
+      let reviewOk = true;
+      const lb = card.landed ? this.batches.get(card.landed.batch) : null;
+      if (lb && lb.landed?.req === 'before' && !this.reviewPassed(lb) && !this.seeOk(card)) reviewOk = false;
+      const finished = !!(card.landed || card.done);
+      const satisfied = finished && items.every((x) => x.ok) && reviewOk;
+      return { items, reviewOk, finished, satisfied };
+    });
+  }
+
+  column(card) {
+    return this.m(`col:${card.id}`, () => {
+      if (card.mark === 'dropped') return 'dropped';
+      if (this.inOpenBatch(card)) return 'doing';
+      if (card.landed || card.done) {
+        if (this.cardStatus(card).satisfied) return 'done';
+        if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
+        return 'checking';
+      }
+      if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
+      if (!card.accepted) return 'ideas';
+      return 'ready';
+    });
+  }
+
+  isDone(card) {
+    if (this.folding) return !!(card.landed || card.done);
+    return this.column(card) === 'done';
+  }
+
+  blockers(card) {
+    const out = [];
+    for (const id of card.after) {
+      const a = this.cards.get(id);
+      if (a && a.mark !== 'dropped' && !this.isDone(a)) out.push({ kind: 'after', card: a });
+    }
+    for (const q of this.questions.values()) {
+      if (!q.answer && q.blocks.includes(card.id)) out.push({ kind: 'question', question: q });
+    }
+    return out;
+  }
+
+  blocked(card) {
+    return this.blockers(card).length > 0;
+  }
+
+  unshaped(card) {
+    return card.criteria.length === 0 && card.probes.filter((p) => !this.probes.get(p)?.retired).length === 0;
+  }
+
+  cardsIn(column) {
+    return [...this.cards.values()].filter((c) => this.column(c) === column).sort(byRank);
+  }
+
+  decisionInForce(d) {
+    if (d.ended) return false;
+    if (d.until) {
+      if (String(d.until).startsWith('tag:')) {
+        if (this.series.get(d.until.slice(4))?.state === 'closed') return false;
+      } else {
+        const c = this.cards.get(d.until);
+        if (c && this.isDone(c)) return false;
+      }
+    }
+    return true;
+  }
+
+  decisionsInForce() {
+    return [...this.decisions.values()].filter((d) => this.decisionInForce(d));
+  }
+
+  decisionReach(d) {
+    const roles = [];
+    const filters = [];
+    let once = false;
+    for (const s of d.scope ?? []) {
+      if (s === 'once') once = true;
+      else if (['lead', 'all', 'worker', 'reviewer'].includes(s)) roles.push(s);
+      else filters.push(s);
+    }
+    if (once) return { once: true, roles: [], filters };
+    if (!roles.length) roles.push(filters.length || d.boundary ? 'all' : 'lead');
+    if (d.boundary) return { roles: ['all'], filters };
+    return { roles, filters };
+  }
+
+  reaches(d, role, cards) {
+    const r = this.decisionReach(d);
+    if (r.once) return false;
+    if (!r.roles.includes('all') && !r.roles.includes(role)) return false;
+    for (const f of r.filters) {
+      if (!cards.some((c) => this.filterMatches(f, c))) return false;
+    }
+    return true;
+  }
+
+  filterMatches(f, card) {
+    const i = f.indexOf(':');
+    const k = f.slice(0, i);
+    const v = f.slice(i + 1);
+    if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
+    if (k === 'tag') return card.tags.includes(v);
+    if (k === 'card') return v.split(',').includes(card.id);
+    return false;
+  }
+
+  decisionsFor(role, cards) {
+    const list = this.decisionsInForce().filter((d) => this.reaches(d, role, cards));
+    return { boundaries: list.filter((d) => d.boundary), rules: list.filter((d) => !d.boundary) };
+  }
+
+  acceptsMatch(selector, card, by) {
+    const parts = String(selector).trim().split(/\s+/).filter(Boolean);
+    if (!parts.length) return false;
+    return parts.every((p) => {
+      const i = p.indexOf(':');
+      const k = p.slice(0, i);
+      const v = p.slice(i + 1);
+      if (k === 'kind') return card.kind === v;
+      if (k === 'class') return card.class === v;
+      if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
+      if (k === 'tag') return card.tags.includes(v);
+      if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
+      return false;
+    });
+  }
+
+  debtBatches(repo, area) {
+    return this.m(`debt:${repo}:${area}`, () => [...this.batches.values()].filter((b) => {
+      if (b.state !== 'landed' || b.coveredBy) return false;
+      if (repo !== undefined && (b.repo ?? null) !== (repo ?? null)) return false;
+      if (area && b.area !== area) return false;
+      if (b.landed.req === 'checkpoint') return true;
+      if (b.landed.req === 'none') {
+        return this.cardsOf(b.active).some((c) => c.criteria.some((cr) => cr.by === 'see') && !this.seeOk(c));
+      }
+      return false;
+    }));
+  }
+
+  debt(repo, area) {
+    const bs = this.debtBatches(repo, area);
+    return { batches: bs, cards: bs.reduce((s, b) => s + b.active.length, 0), lines: bs.reduce((s, b) => s + (b.landed.lines ?? 0), 0) };
+  }
+
+  debtOver(d, factor = 1) {
+    return d.cards > factor * this.config.get('checkpoint.cards') || d.lines > factor * this.config.get('checkpoint.lines');
+  }
+
+  questionsOpen() {
+    return [...this.questions.values()].filter((q) => !q.answer);
+  }
+
+  standingProbes(repo) {
+    return [...this.probes.values()].filter((p) => {
+      if (p.retired) return false;
+      const c = this.cards.get(p.card);
+      if (!c || !this.isDone(c)) return false;
+      return repo === undefined || (c.repo ?? null) === (repo ?? null);
+    });
+  }
+
+  lastRun(pred) {
+    let last = null;
+    for (const r of this.runs.values()) if (pred(r)) last = r;
+    return last;
+  }
+
+  ownerTicksWaiting() {
+    const out = [];
+    for (const c of this.cards.values()) {
+      if (!(c.landed || c.done) || c.mark === 'dropped') continue;
+      const st = this.cardStatus(c);
+      const pending = st.items.filter((x) => x.type === 'criterion' && x.c.by === 'owner' && !x.ok);
+      if (pending.length) out.push({ card: c, pending });
+    }
+    for (const s of this.series.values()) {
+      if (s.state === 'closed') continue;
+      const pending = s.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner' && !s.ticks.has(x.i) && !s.ticks.has('all'));
+      if (pending.length) out.push({ series: s, pending });
+    }
+    return out;
+  }
+
+  seriesProgress(tag) {
+    const cards = [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped');
+    return { done: cards.filter((c) => this.column(c) === 'done').length, total: cards.length };
+  }
+
+  minRank() {
+    let m = Infinity;
+    for (const c of this.cards.values()) m = Math.min(m, c.rank);
+    return m === Infinity ? 0 : m;
+  }
+
+  maxRank() {
+    let m = -Infinity;
+    for (const c of this.cards.values()) m = Math.max(m, c.rank);
+    return m === -Infinity ? 0 : m;
+  }
+}
+
+export function byRank(a, b) {
+  return a.rank - b.rank || a.no - b.no;
+}
+
+function acceptAtAdd(b, card, e) {
+  if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n };
+  const intake = b.config.get('intake');
+  if (intake === 'closed') return null;
+  if (card.kind === 'defect') {
+    const src = card.from ? b.entity(card.from) : null;
+    if ((src && ['review', 'batch', 'run'].includes(src.kind_)) || card.caused_by.length) return { rule: 'defect', by: e.by, n: e.n };
+  }
+  for (const d of b.decisions.values()) {
+    if (d.accepts && b.decisionInForce(d) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
+  }
+  if (intake === 'open' && card.kind !== 'idea') return { rule: 'open', by: e.by, n: e.n };
+  return null;
+}
+
+const CARD_FIELDS = ['title', 'why', 'criteria', 'class', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'repo', 'rank'];
+
+function setCard(card, set) {
+  for (const k of CARD_FIELDS) {
+    if (!(k in set)) continue;
+    let v = set[k];
+    if (['tags', 'after', 'caused_by', 'criteria'].includes(k)) v = Array.isArray(v) ? v : [];
+    card[k] = v;
+  }
+  card.class ??= 'standard';
+  card.kind ??= 'task';
+}
+
+const HANDLERS = {
+  init(b, e) {
+    b.init = { goal: e.goal, target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, at: e.at, n: e.n };
+    b.goal = e.goal;
+  },
+  goal(b, e) {
+    b.goal = e.goal;
+  },
+  config(b, e) {
+    const prev = b.cfgRaw[e.key];
+    b.cfgHistory.push({ key: e.key, value: e.value, old: prev?.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id });
+    b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id };
+  },
+  series(b, e) {
+    const s = b.series.get(e.tag) ?? { tag: e.tag, title: null, criteria: [], state: 'open', ticks: new Set(), declared: false, n: e.n, at: e.at };
+    if (e.title != null) s.title = e.title;
+    if (Array.isArray(e.criteria)) s.criteria = e.criteria;
+    if (e.state) {
+      if (e.state !== s.state) s.stateAt = e.at;
+      s.state = e.state;
+    }
+    if (e.declare || e.title != null || (e.criteria ?? []).length) {
+      s.declared = true;
+      s.by = e.by;
+      s.words = e.words;
+    }
+    if (e.why) s.why = e.why;
+    b.series.set(e.tag, s);
+  },
+  'card.add'(b, e) {
+    const card = {
+      title: e.title ?? '', why: e.why ?? null, criteria: [], class: 'standard', kind: 'task', area: null, tags: [], after: [],
+      caused_by: [], from: null, repo: null, rank: e.rank ?? e.no,
+      accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
+      exhibits: [], returns: [], proof: null, stuck: null, resetN: 0,
+    };
+    setCard(card, e);
+    b.create('card', e, card);
+    card.accepted = acceptAtAdd(b, card, e);
+  },
+  'card.edit'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c && e.set) setCard(c, e.set);
+  },
+  'card.accept'(b, e) {
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n };
+    }
+  },
+  'card.mark'(b, e) {
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (!c) continue;
+      c.mark = e.state === 'open' ? null : e.state;
+      c.markWhy = e.why ?? null;
+    }
+  },
+  'card.rank'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c) c.rank = e.rank;
+  },
+  'card.done'(b, e) {
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (c) c.done = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
+    }
+  },
+  'card.see'(b, e) {
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (c) c.sees.push({ by: e.by, note: e.note ?? null, n: e.n, at: e.at });
+    }
+  },
+  'card.return'(b, e) {
+    const c = b.cards.get(e.card);
+    if (!c) return;
+    c.returns.push({ why: e.why ?? e.words ?? null, by: e.by, words: e.words, n: e.n, at: e.at });
+    c.landed = null;
+    c.done = null;
+    c.ticks = new Set();
+    c.resetN = e.n;
+    c.rank = b.minRank() - 1;
+    c.mark = null;
+  },
+  tick(b, e) {
+    const idx = e.index == null ? 'all' : e.index;
+    if (e.series) b.series.get(e.series)?.ticks.add(idx);
+    else b.cards.get(e.card)?.ticks.add(idx);
+  },
+  exhibit(b, e) {
+    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by });
+  },
+  'probe.add'(b, e) {
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null });
+    const c = b.cards.get(e.card);
+    if (c) {
+      c.probes.push(p.id);
+      if (!c.accepted && c.kind === 'defect' && b.config.get('intake') !== 'closed') c.accepted = { rule: 'defect', by: e.by, n: e.n };
+    }
+  },
+  'probe.retire'(b, e) {
+    const p = b.probes.get(e.probe);
+    if (p) p.retired = { why: e.why, by: e.by, words: e.words, n: e.n, at: e.at };
+  },
+  'batch.open'(b, e) {
+    const cards = e.cards ?? [];
+    const first = b.cards.get(cards[0]);
+    const batch = b.create('batch', e, {
+      cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
+      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, area: first?.area ?? null,
+      state: 'open', reports: [], fails: [], backs: 0, lastBack: null, reviews: [], landed: null, reverted: null, cancelled: null,
+      tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
+    });
+    for (const id of cards) {
+      const c = b.cards.get(id);
+      if (c) {
+        c.batch = batch.id;
+        c.stuck = null;
+      }
+    }
+  },
+  'batch.report'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, notes: e.notes ?? {} });
+    batch.tip = e.tip ?? batch.tip;
+    batch.state = 'reported';
+    touch(batch, e);
+    const keep = [];
+    for (const id of batch.active) {
+      const r = e.cards?.[id];
+      const c = b.cards.get(id);
+      if (r && r.state === 'done') {
+        keep.push(id);
+        if (c) c.proof = r.proof ?? c.proof;
+      } else if (c) {
+        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n };
+      }
+    }
+    batch.active = keep;
+    for (const [area, text] of Object.entries(e.notes ?? {})) b.notes.set(area, { text, batch: batch.id, by: e.by, at: e.at, n: e.n });
+  },
+  'batch.fail'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, n: e.n, at: e.at };
+    batch.fails.push(f);
+    touch(batch, e);
+    if (e.kind === 'busy') return;
+    batch.state = 'back';
+    batch.backs++;
+    batch.lastBack = f;
+  },
+  'batch.land'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.landed = { commit: e.commit ?? null, pre: e.pre ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: b.batchRequirement(batch) };
+    batch.state = 'landed';
+    touch(batch, e);
+    for (const id of batch.active) {
+      const c = b.cards.get(id);
+      if (c) c.landed = { batch: batch.id, commit: e.commit ?? null, n: e.n, at: e.at };
+    }
+  },
+  'batch.revert'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.reverted = { commit: e.commit ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by };
+    batch.state = 'reverted';
+    for (const id of batch.active) {
+      const c = b.cards.get(id);
+      if (c) {
+        c.landed = null;
+        c.resetN = e.n;
+      }
+    }
+  },
+  'batch.takeover'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.takeovers.push({ worker: e.worker, model: e.model ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by });
+    batch.worker = e.worker;
+    batch.workers.push(e.worker);
+    if (e.model) batch.model = e.model;
+    if (batch.state === 'back') batch.state = 'open';
+    touch(batch, e);
+  },
+  'batch.cancel'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.cancelled = { why: e.why ?? null, n: e.n, at: e.at, by: e.by };
+    batch.state = 'cancelled';
+  },
+  run(b, e) {
+    const r = b.create('run', e, {
+      check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, review: e.review ?? null,
+      probe: e.probe ?? null, commit: e.commit ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
+      tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
+      tampered: e.tampered ?? null, detached: e.state === 'running',
+    });
+    const batch = r.batch ? b.batches.get(r.batch) : null;
+    if (batch) touch(batch, e);
+  },
+  'run.end'(b, e) {
+    const r = b.runs.get(e.run);
+    if (!r) return;
+    r.state = e.state === 'lost' ? 'lost' : 'done';
+    r.exit = e.exit ?? null;
+    r.secs = e.secs ?? r.secs;
+    r.tail = e.tail ?? r.tail;
+    r.endN = e.n;
+    r.endAt = e.at;
+  },
+  'review.open'(b, e) {
+    const r = b.create('review', e, {
+      kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, area: e.area ?? null,
+      reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, round: e.round ?? 1, verdict: null, covered: [],
+    });
+    if (r.kind === 'batch') {
+      const batch = b.batches.get(r.batch);
+      if (batch) {
+        batch.reviews.push(r.id);
+        touch(batch, e);
+      }
+    } else {
+      b.folding = true;
+      r.covered = [...b.batches.values()].filter((x) => x.state === 'landed' && !x.coveredBy && (x.repo ?? null) === (r.repo ?? null)
+        && (!r.area || x.area === r.area) && ['checkpoint', 'none'].includes(x.landed.req)).map((x) => x.id);
+    }
+  },
+  'review.verdict'(b, e) {
+    const r = b.reviews.get(e.review);
+    if (!r) return;
+    r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], n: e.n, at: e.at };
+    if (r.kind === 'batch') {
+      const batch = b.batches.get(r.batch);
+      if (batch && e.verdict === 'changes') {
+        batch.state = 'back';
+        batch.backs++;
+        batch.lastBack = { kind: 'changes', review: r.id, n: e.n, at: e.at };
+      }
+      if (batch) touch(batch, e);
+    } else {
+      for (const id of r.covered) {
+        const batch = b.batches.get(id);
+        if (batch && !batch.coveredBy) batch.coveredBy = r.id;
+      }
+    }
+  },
+  decision(b, e) {
+    const d = b.create('decision', e, {
+      text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
+      boundary: !!e.boundary, answers: e.answers ?? null, ended: null,
+    });
+    for (const id of d.replaces) {
+      const old = b.decisions.get(id);
+      if (old && !old.ended) old.ended = { by: d.id, n: e.n };
+    }
+  },
+  question(b, e) {
+    b.create('question', e, { text: e.text, default: e.default ?? null, blocks: e.blocks ?? [], to: e.to ?? 'owner', card: e.card ?? null, answer: null });
+  },
+  answer(b, e) {
+    const q = b.questions.get(e.question);
+    if (q && !q.answer) q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, n: e.n, at: e.at, id: e.id };
+  },
+  note(b, e) {
+    b.notes.set(e.area, { text: e.text, by: e.by, at: e.at, n: e.n });
+  },
+  renumber(b, e) {
+    const ent = b.entity(e.target);
+    if (!ent) return;
+    const nos = b.nos[ent.kind_];
+    if (!ent.dup && nos.get(ent.no) === ent.id) nos.delete(ent.no);
+    ent.no = e.no;
+    if (!nos.has(e.no)) {
+      nos.set(e.no, ent.id);
+      if (ent.dup) {
+        ent.dup = false;
+        b.dups = b.dups.filter((x) => x !== ent);
+      }
+    }
+  },
+  seen(b, e) {
+    b.seen = { n: e.n, at: e.at };
+  },
+  engine(b, e) {
+    b.engine = { on: !!e.on, at: e.at, n: e.n };
+  },
+  'agent.start'(b, e) {
+    b.create('agent', e, { role: e.role, ref: e.ref ?? null, runner: e.runner ?? null, model: e.model ?? null, pid: e.pid ?? null, attempt: e.attempt ?? 1, state: 'running', exit: null, secs: null, usage: null });
+    const batch = e.ref ? b.batches.get(e.ref) : null;
+    if (batch) touch(batch, e);
+  },
+  'agent.end'(b, e) {
+    const a = b.agents.get(e.agent);
+    if (!a) return;
+    a.state = e.state ?? 'done';
+    a.exit = e.exit ?? null;
+    a.secs = e.secs ?? null;
+    a.usage = e.usage ?? null;
+    a.endAt = e.at;
+    a.endN = e.n;
+  },
+  'lead.open'(b, e) {
+    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, state: 'open', note: null });
+  },
+  'lead.close'(b, e) {
+    const l = b.leads.get(e.lead);
+    if (l) {
+      l.state = 'closed';
+      l.note = e.note ?? null;
+      l.closedAt = e.at;
+    }
+  },
+  close(b, e) {
+    b.closed = { summary: e.summary ?? null, at: e.at, n: e.n };
+  },
+};
+
+function touch(batch, e) {
+  batch.lastEventN = e.n;
+  batch.lastEventAt = e.at;
+}
+
+export { KIND_BY_DO };

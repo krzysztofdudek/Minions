@@ -1,0 +1,6 @@
+{
+  "name": "Minions",
+  "build": { "dockerfile": "Dockerfile" },
+  "remoteUser": "node",
+  "containerEnv": { "GIT_CONFIG_NOSYSTEM": "1" }
+}
