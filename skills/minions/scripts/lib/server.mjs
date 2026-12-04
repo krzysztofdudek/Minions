@@ -507,7 +507,7 @@ export async function cmdServe(ctx) {
   const b = ctx.board();
   if (a.bool('drive')) {
     ctx.requireOwner('turning the engine on');
-    if (!runnerOf(b, 'worker')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <claude|codex|copilot|cursor> --words "<the owner's exact words>"`));
+    if (!runnerOf(b, 'worker')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <claude|codex|copilot|cursor|t3> --words "<the owner's exact words>"`));
     if (!b.engine.on) ctx.append([{ do: 'engine', on: true }]);
   }
   const host = a.get('host') ?? '127.0.0.1';

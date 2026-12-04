@@ -72,7 +72,32 @@ function copilot(o) {
   return [['other', str(o.type) || str(o.event), firstLine([o.content, o.text, o.message].find((v) => str(v)))]];
 }
 
-const READERS = { 'claude-stream': claude, 'codex-jsonl': codex, 'copilot-jsonl': copilot };
+function t3(o) {
+  if (!['threadId', 'runId', 'status', 'reply', 'error'].some((k) => k in o)) return [['other', '', '']];
+  const error = str(o.error) || str(o.error?.message);
+  const title = [str(o.status), str(o.threadId) ? `thread ${o.threadId}` : ''].filter(Boolean).join(' · ');
+  return [['ends', title, str(o.reply) || error]];
+}
+
+const READERS = { 'claude-stream': claude, 'codex-jsonl': codex, 'copilot-jsonl': copilot, 't3-json': t3 };
+const WHOLE = new Set(['t3-json']);
+
+function parses(text) {
+  try {
+    return obj(JSON.parse(text));
+  } catch {
+    return false;
+  }
+}
+
+function objectEnd(lines, i) {
+  let buf = lines[i];
+  for (let j = i + 1; j < lines.length; j++) {
+    buf += '\n' + lines[j];
+    if (parses(buf)) return { end: j, raw: buf };
+  }
+  return null;
+}
 
 export const OUTPUTS = [...Object.keys(READERS), 'text'];
 
@@ -96,9 +121,20 @@ export function readMessages(reader, text, { after = 0, limit = Infinity, open =
   let i = after;
   let next = after;
   for (; i < lines.length; i++) {
-    const found = readLine(reader, lines[i], i + 1);
+    let end = i;
+    let found;
+    if (WHOLE.has(reader) && lines[i].trim().startsWith('{') && !parses(lines[i])) {
+      const whole = objectEnd(lines, i);
+      if (!whole && open) break;
+      if (whole) {
+        end = whole.end;
+        found = readLine(reader, whole.raw, end + 1);
+      }
+    }
+    found = found ?? readLine(reader, lines[i], i + 1);
     if (items.length && items.length + found.length > limit) break;
     for (const m of found.slice(0, limit)) items.push(m);
+    i = end;
     next = i + 1;
   }
   return { next, items, more: i < lines.length };

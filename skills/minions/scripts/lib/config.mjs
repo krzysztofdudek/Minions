@@ -31,6 +31,7 @@ const FIXED = {
   wip: { def: 3, type: 'int' },
   stale: { def: 30, type: 'int' },
   worktrees: { def: '{repo}.minions/{name}' },
+  'dispatch.bring': { def: false, type: 'bool' },
   lang: { def: 'en', values: ['en', 'pl'] },
   shell: { def: null },
   'budget.agents.day': { type: 'num' },

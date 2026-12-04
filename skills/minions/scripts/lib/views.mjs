@@ -1,4 +1,4 @@
-import { computeMoves,proposals, backReason, liveAgent } from './moves.mjs';
+import { computeMoves,proposals, backReason, liveAgent, checkoutWait } from './moves.mjs';
 import { liveState, engineStatus, budgetUse } from './live.mjs';
 import { health, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
@@ -145,6 +145,7 @@ export function batchLine(ctx, x) {
   if (x.state === 'back') state = `back: ${backReason(b, x)}`;
   if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : 'reported, ready to land';
   if (x.state === 'landed') state = `landed at ${short(x.landed.commit)}`;
+  if (x.state === 'open' && checkoutWait(x)) state = `open, ${checkoutWait(x)}`;
   return `B${x.no} ${state} · cards ${cards} · worker ${x.worker}${x.area ? ` · area ${x.area}` : ''}`;
 }
 
@@ -186,7 +187,7 @@ export function cmdShow(ctx) {
     case 'batch': {
       const x = ent;
       out.push(batchLine(ctx, x));
-      out.push(`branch ${x.branch ?? '-'} · base ${short(x.base)}${x.tip ? ` · tip ${short(x.tip)}` : ''} · ${x.here ? 'in place' : `worktree ${x.worktree}`}`);
+      out.push(`branch ${x.branch ?? '-'} · base ${short(x.base)}${x.tip ? ` · tip ${short(x.tip)}` : ''} · ${x.here ? 'in place' : checkoutWait(x) ?? `worktree ${x.worktree}${x.bring ? " (its worker's checkout)" : ''}`}`);
       if (x.model) out.push(`model ${x.model}`);
       for (const id of x.cards) {
         const c = b.cards.get(id);
@@ -202,7 +203,7 @@ export function cmdShow(ctx) {
       }
       for (const r of b.batchReviews(x)) out.push(`V${r.no} round ${r.round} by ${r.reviewer}: ${r.verdict ? r.verdict.verdict : 'open'}`);
       if (x.landed) out.push(`landed ${x.landed.at} at ${short(x.landed.commit)} · ${plural(x.landed.lines, 'line')}${x.landed.protect.length ? ` · protection: ${x.landed.protect.join('; ')}` : ''}`);
-      json = { ...json, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker, branch: x.branch, worktree: x.worktree, base: x.base, tip: x.tip, fails: x.fails, landed: x.landed };
+      json = { ...json, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, tip: x.tip, fails: x.fails, landed: x.landed };
       break;
     }
     case 'run': {
@@ -472,11 +473,11 @@ export function boardJson(ctx) {
   const doing = b.openBatches().map((x) => {
     const agent = liveAgent(b, x.id) ?? [...b.agents.values()].filter((a) => a.ref === x.id).pop() ?? null;
     const alive = !!(agent && agent.state === 'running' && pidAlive(agent.pid));
-    const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : 'ready to land') : 'working';
+    const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : 'ready to land') : checkoutWait(x) ?? 'working';
     return {
       batch: `B${x.no}`, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((Date.now() - Date.parse(x.at)) / 1000),
-      line: (alive && x.state === 'open' && lastLine(ctx.local('agents', `A${agent.no}.log`), cfg.get(`runner.${agent.role}.output`))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
-      alive, cards: b.cardsOf(x.active).map((c) => cardJson(ctx, c)),
+      line: (alive && x.state === 'open' && !checkoutWait(x) && lastLine(ctx.local('agents', `A${agent.no}.log`), cfg.get(`runner.${agent.role}.output`))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
+      alive, worktree: x.worktree, bring: x.bring, cards: b.cardsOf(x.active).map((c) => cardJson(ctx, c)),
     };
   });
   const done = b.cardsIn('done').sort((x, y) => (y.landed?.n ?? y.done?.n ?? 0) - (x.landed?.n ?? x.done?.n ?? 0));
@@ -524,6 +525,7 @@ export function feedLine(b, e) {
     case 'card.add': text = `${e.by} filed ${e.no}: ${cut(e.title, 60)}`; break;
     case 'batch.open': text = `B${e.no} open for ${e.worker}`; break;
     case 'batch.report': text = `${L(e.batch)} reported by ${e.by}`; break;
+    case 'batch.adopt': text = `${L(e.batch)} took the checkout of ${e.by} on ${e.branch}`; break;
     case 'batch.land': text = `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
     case 'batch.fail': text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
     case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : e.exit === 0 ? 'green' : 'RED'}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.expect === 'fail' ? 'plain' : 'bad'; break;

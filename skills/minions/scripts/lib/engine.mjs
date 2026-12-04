@@ -6,7 +6,7 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill } from './moves.mjs';
-import { dispatch, recoverLanding, runnerPrompt, modelFor, newCode, hashCode } from './batches.mjs';
+import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, modelFor, newCode, hashCode } from './batches.mjs';
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
@@ -110,13 +110,17 @@ export class Tick {
     return q;
   }
 
-  start(role, ref, { name, cwd, cards, attempt, code, before }) {
+  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt }) {
     if (!this.canStart()) return null;
     const b = this.b;
     const lbl = b.label(ref);
+    const repoDir = repo ?? this.ctx.repoDir(null, { quiet: true }) ?? this.ctx.root;
     let a;
     try {
-      a = startAgent(this.ctx, { role, ref, name, cwd, prompt: runnerPrompt(role, lbl), model: modelFor(b, role, cards) ?? '', attempt, modelKey: modelKey(role, cards), code, before });
+      a = startAgent(this.ctx, {
+        role, ref, name, cwd: bring ? repoDir : cwd, prompt: prompt ?? runnerPrompt(role, lbl, bring ? rootArg(this.ctx, repoDir, { runner: true }) : ''),
+        model: modelFor(b, role, cards) ?? '', attempt, modelKey: modelKey(role, cards), code, before, repo: repoDir, gitRef: gitRef ?? b.target ?? '', title: agentTitle(lbl, role, name),
+      });
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       this.askOnce(`the ${role} runner cannot start on ${lbl}: ${e.message}`);
@@ -134,7 +138,10 @@ export class Tick {
     const b = this.b;
     if (liveWorkers(b) >= b.config.get('wip')) return null;
     const tries = agentsOn(b, batch.id, 'worker', lastTakeoverN(batch)).length;
-    return this.start('worker', batch.id, { name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: tries + 1 });
+    return this.start('worker', batch.id, {
+      name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: tries + 1,
+      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, bring: batch.bring, prompt: batch.bring ? bringPrompt(this.ctx, batch, { runner: true }) : undefined,
+    });
   }
 
   startReviewer(review) {
@@ -144,7 +151,11 @@ export class Tick {
     const tries = agentsOn(b, review.id, 'reviewer').length;
     const code = newCode();
     const before = [{ do: 'review.code', review: review.id, code: hashCode(code, review.id) }];
-    return this.start('reviewer', review.id, { name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1, code, before });
+    const bring = !!batch?.bring || !!b.config.get('dispatch.bring');
+    return this.start('reviewer', review.id, {
+      name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1, code, before, bring,
+      repo: this.ctx.repoDir(review.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch ? batch.branch : review.to,
+    });
   }
 
   raiseLead(lead) {

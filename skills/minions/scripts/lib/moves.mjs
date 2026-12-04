@@ -41,6 +41,10 @@ export function liveAgent(b, ref) {
   return null;
 }
 
+export function checkoutWait(batch) {
+  return batch.bring && !batch.worktree ? "waits for its worker's checkout" : null;
+}
+
 export function backReason(b, batch) {
   const f = batch.lastBack;
   if (!f) return 'came back';

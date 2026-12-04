@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { dispatch, dispatchLines, report, land, landHere, revert, takeover, cancel } from './batches.mjs';
+import { dispatch, dispatchLines, report, land, landHere, revert, takeover, cancel, adopt, waitsForCheckout } from './batches.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
 import { brief } from './briefs.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
-import { topLevel, worktreeList, gitVersion } from './git.mjs';
+import { topLevel, commonDir, worktreeList, gitVersion, readRootPointer } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
@@ -22,7 +22,7 @@ function batchArg(ctx) {
 export function cmdDispatch(ctx) {
   const a = ctx.args;
   const cards = parseCards(ctx, a.pos);
-  const r = dispatch(ctx, cards, { worker: a.get('worker'), model: a.get('model'), here: a.bool('here'), force: a.bool('force') });
+  const r = dispatch(ctx, cards, { worker: a.get('worker'), model: a.get('model'), here: a.bool('here'), bring: a.bool('bring') || undefined, force: a.bool('force') });
   dispatchLines(ctx, r.batch).forEach((l) => ctx.out(l));
   r.lines.forEach((l) => ctx.out(l));
   return { batch: `B${r.batch.no}`, worktree: r.batch.worktree, branch: r.batch.branch };
@@ -31,12 +31,24 @@ export function cmdDispatch(ctx) {
 export function cmdBrief(ctx) {
   const t = ctx.args.pos[0];
   if (!t) throw new UsageError('which brief?', ctx.retry('B<n>'));
-  const ent = ctx.resolve(t, ['batch', 'review', 'lead']);
+  let ent = ctx.resolve(t, ['batch', 'review', 'lead']);
   const code = ent.kind_ === 'review' ? reviewCode(ctx) : null;
   if (code != null) checkCode(ctx, ent, code, 'the brief');
-  ctx.shortName();
+  let adopted = null;
+  if (ent.kind_ === 'batch' && waitsForCheckout(ent)) {
+    if (!ctx.board().isOpenBatch(ent)) throw new Refusal(`B${ent.no} is ${ent.state} and never had a checkout`, ctx.cmd(`show B${ent.no}`));
+    ctx.shortName();
+    const r = adopt(ctx, ent);
+    r.lines.forEach((l) => ctx.out(l));
+    ent = r.batch;
+    adopted = r.lines.length ? { worktree: ent.worktree, branch: ent.branch } : null;
+  } else ctx.shortName();
+  if (ent.kind_ === 'batch' && ent.bring && ent.worktree && !adopted) {
+    const top = topLevel(ctx.cwd);
+    if (top && !samePath(top, ent.worktree) && samePath(commonDir(top), commonDir(ent.worktree))) ctx.out(`B${ent.no} lives in ${ent.worktree}, on branch ${ent.branch}: this checkout is not taken; work there`);
+  }
   const text = brief(ctx, ent, { code: ctx.args.get('code') ?? null, fromEnv: code != null && !ctx.args.has('code') });
-  if (ctx.json) return { label: ctx.board().label(ent), brief: text };
+  if (ctx.json) return { label: ctx.board().label(ent), brief: text, adopted };
   ctx.out(text);
 }
 
@@ -226,7 +238,8 @@ export function cmdDoctor(ctx) {
     for (const w of worktreeList(repoDir)) {
       const live = [...b.batches.values()].some((x) => b.isOpenBatch(x) && x.worktree && samePath(x.worktree, w.path))
         || [...b.reviews.values()].some((r) => !r.verdict && r.worktree && samePath(r.worktree, w.path));
-      if ((w.branch?.startsWith(prefix) || path.basename(w.path).startsWith(`${b.loop}-`)) && !live) lines.push(`worktree of no open batch: ${w.path}${w.branch ? ` (${w.branch})` : ''}`);
+      const ours = w.branch?.startsWith(prefix) || path.basename(w.path).startsWith(`${b.loop}-`) || (!samePath(w.path, repoDir) && samePath(readRootPointer(w.path) ?? '', ctx.root));
+      if (ours && !live) lines.push(`worktree of no open batch: ${w.path}${w.branch ? ` (${w.branch})` : ''}`);
     }
   }
   const server = readJson(ctx.local('server.json'), null);

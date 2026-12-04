@@ -1,19 +1,44 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { NEXT } from './store.mjs';
-import { git, head, revParse, topLevel, commonDir, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
+import { NEXT, readEvents } from './store.mjs';
+import { git, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { fileCards, addExhibit, cardLine } from './cmd-board.mjs';
-import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36 } from './util.mjs';
+import { fold } from './state.mjs';
+import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
 }
 
-export function runnerPrompt(role, lbl) {
-  return `You are a Minions ${role}. Run: minions brief ${lbl}. Do what it prints. End with the one line the tool gives you.`;
+export function runnerPrompt(role, lbl, root = '') {
+  return `You are a Minions ${role}. Run: minions brief ${lbl}${root}. Do what it prints. End with the one line the tool gives you.`;
+}
+
+const PROMPT_SAFE = /[^A-Za-z0-9 .,:_/-]/g;
+
+export function rootArg(ctx, repoDir, { runner = false } = {}) {
+  if (repoDir && samePath(mainCheckout(repoDir) ?? repoDir, ctx.root)) return '';
+  return ` --root ${runner ? ctx.root.split(path.sep).join('/') : quote(ctx.root)}`;
+}
+
+export function bringPrompt(ctx, batch, { runner = false } = {}) {
+  const b = ctx.board();
+  const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  const repo = runner ? String(batch.repo ?? path.basename(repoDir ?? ctx.root)).replace(PROMPT_SAFE, '-') : repoDir ?? ctx.root;
+  const target = runner ? String(b.target).replace(PROMPT_SAFE, '-') : b.target;
+  return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${target}, run: ${runner ? 'minions' : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints. End with the one line the tool gives you.`;
+}
+
+export function agentTitle(lbl, role, name) {
+  return `${lbl} - ${role}${name && name !== role ? ` ${name}` : ''}`.replace(PROMPT_SAFE, '-');
+}
+
+export function waitsForCheckout(batch) {
+  return !!batch.bring && !batch.worktree;
 }
 
 export function newCode() {
@@ -34,8 +59,14 @@ export function modelFor(b, role, cards) {
   return b.config.get(`models.${role}.${cls}`);
 }
 
+export function expandHome(p) {
+  if (p === '~') return os.homedir();
+  if (/^~[\\/]/.test(p)) return path.join(os.homedir(), p.slice(2));
+  return p;
+}
+
 export function worktreePath(ctx, repoDir, name) {
-  const pattern = ctx.env.MINIONS_WORKTREES || ctx.board().config.get('worktrees');
+  const pattern = expandHome(ctx.env.MINIONS_WORKTREES || ctx.board().config.get('worktrees'));
   const p = pattern.split('{repo}').join(path.basename(repoDir)).split('{name}').join(name);
   return path.resolve(path.dirname(repoDir), p);
 }
@@ -49,8 +80,10 @@ function cardsNos(cards) {
   return cards.map((c) => c.no).join(' ');
 }
 
-export function dispatch(ctx, cards, { worker, model, here, force } = {}) {
+export function dispatch(ctx, cards, { worker, model, here, bring, force } = {}) {
   const b = ctx.board();
+  if (here && bring) throw new Refusal('--here works in the target checkout and --bring in a checkout the worker brings: pick one', ctx.retry('', { drop: ['bring'] }));
+  if (!here && bring == null) bring = !!b.config.get('dispatch.bring');
   const retryForce = () => ctx.retry('--force', { drop: ['force'] });
   for (const c of cards) {
     const col = b.column(c);
@@ -75,7 +108,7 @@ export function dispatch(ctx, cards, { worker, model, here, force } = {}) {
   }
   if (worker != null) refuseOwnerName(ctx, worker, 'worker', ctx.retry('--worker w<n>', { drop: ['worker'] }));
   const repoDir = ctx.repoDir(repo, { quiet: true });
-  if (!here && !repoDir) throw new Refusal('a batch on its own branch needs a git repository; this record is in a plain folder', ctx.retry('--here'));
+  if (!here && !repoDir) throw new Refusal(`a batch ${bring ? 'in a checkout the platform made' : 'on its own branch'} needs a git repository; this record is in a plain folder`, ctx.retry('--here', { drop: ['bring'] }));
   let base = null;
   let worktree;
   let branch = null;
@@ -90,7 +123,11 @@ export function dispatch(ctx, cards, { worker, model, here, force } = {}) {
   const [ev] = ctx.append([(prev, nextNo) => {
     const no = nextNo('batch');
     const w = worker ?? `w${no}`;
-    if (!here) {
+    if (bring) {
+      base = revParse(repoDir, `refs/heads/${b.target}`);
+      if (!base) throw new Refusal(`the target branch ${b.target} does not exist in ${repoDir}`, ctx.cmd('set target <branch>'));
+      worktree = null;
+    } else if (!here) {
       const s = slug(cards[0].title, 24);
       branch = `minions/${b.loop}/B${no}-${s}`;
       worktree = worktreePath(ctx, repoDir, `${b.loop}-B${no}-${s}`);
@@ -103,11 +140,17 @@ export function dispatch(ctx, cards, { worker, model, here, force } = {}) {
       writeRootPointer(worktree, ctx.root);
       base = tip;
     }
-    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here };
+    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here, bring: bring || undefined };
   }]);
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
-  for (const c of cards) {
+  if (batch.worktree) lines.push(...probesBefore(ctx, batch));
+  return { batch, lines };
+}
+
+function probesBefore(ctx, batch) {
+  const lines = [];
+  for (const c of ctx.board().cardsOf(batch.active)) {
     for (const pid of c.probes) {
       const p = ctx.board().probes.get(pid);
       if (!p || p.retired) continue;
@@ -115,15 +158,46 @@ export function dispatch(ctx, cards, { worker, model, here, force } = {}) {
       if (r.exit === 0 && !r.tampered) lines.push(`P${p.no} passes before any work: card ${c.no} may be done already`);
     }
   }
-  return { batch, lines };
+  return lines;
 }
 
-export function spawnLines(ctx, { head: first, model, role, lbl, dir, code }) {
+function adoptRefusal(ctx, batch, what, how) {
+  const b = ctx.board();
+  const brief = ctx.cmd(`brief B${batch.no}`);
+  return new Refusal(`${what}: B${batch.no} waits for a worktree of its own on a branch other than ${b.target}`, how ?? `do: make a worktree on a new branch from ${b.target} (git worktree add -b <branch> <folder> ${b.target}), then run ${brief} there`);
+}
+
+export function adopt(ctx, batch) {
+  const b = ctx.board();
+  const repoDir = ctx.repoDir(batch.repo ?? null);
+  const top = topLevel(ctx.cwd);
+  if (!top || !samePath(commonDir(top), commonDir(repoDir))) throw adoptRefusal(ctx, batch, `this is not a checkout of ${repoDir}`);
+  const branch = currentBranch(top);
+  if (branch === b.target) throw adoptRefusal(ctx, batch, `this checkout is on ${b.target} itself`);
+  if (samePath(gitDir(top), commonDir(top))) throw adoptRefusal(ctx, batch, `this checkout is the main checkout of ${repoDir}`);
+  if (!branch) throw adoptRefusal(ctx, batch, 'this checkout has no branch: its HEAD is detached', `do: make a branch of your own here (git switch -c <branch>), then run ${ctx.cmd(`brief B${batch.no}`)} again`);
+  const other = b.openBatches().find((x) => x.id !== batch.id && !x.here && ((x.worktree && samePath(x.worktree, top)) || x.branch === branch));
+  if (other) throw adoptRefusal(ctx, batch, `this checkout is the worktree of B${other.no}`);
+  if (!isAncestor(top, batch.base, head(top))) {
+    throw adoptRefusal(ctx, batch, `this checkout does not contain the batch's base ${short(batch.base)}`, `do: merge ${b.target} into this branch (git merge ${b.target}), then run ${ctx.cmd(`brief B${batch.no}`)} again`);
+  }
+  const written = ctx.append([() => {
+    const now = fold(readEvents(ctx.root)).batches.get(batch.id);
+    if (!now || now.worktree) return null;
+    return { do: 'batch.adopt', batch: batch.id, worktree: top, branch };
+  }], { by: batch.worker });
+  const nb = ctx.board().batches.get(batch.id);
+  if (!written.length) return { batch: nb, lines: [] };
+  writeRootPointer(top, ctx.root);
+  return { batch: ctx.board().batches.get(batch.id), lines: [`B${nb.no} lives here now: ${top}, on branch ${branch}`, ...probesBefore(ctx, nb)] };
+}
+
+export function spawnLines(ctx, { head: first, model, role, lbl, dir, code, prompt }) {
   return [
     first,
     `model: ${model ?? 'your choice; record it with --model'}`,
     'Raise a fresh agent with exactly this prompt:',
-    workerPrompt(ctx, role, lbl, dir, code),
+    prompt ?? workerPrompt(ctx, role, lbl, dir, code),
   ];
 }
 
@@ -135,8 +209,9 @@ export function dispatchLines(ctx, batch) {
   const b = ctx.board();
   const cards = batchCardsOf(b, batch);
   return spawnLines(ctx, {
-    head: `B${batch.no} open: cards ${cardsNos(cards)} · worker ${batch.worker} · ${batch.worktree}`,
+    head: `B${batch.no} open: cards ${cardsNos(cards)} · worker ${batch.worker} · ${waitsForCheckout(batch) ? "waits for its worker's checkout" : batch.worktree}`,
     model: batch.model ?? modelFor(b, 'worker', cards), role: 'worker', lbl: `B${batch.no}`, dir: batch.worktree,
+    prompt: waitsForCheckout(batch) ? bringPrompt(ctx, batch) : undefined,
   });
 }
 
@@ -166,6 +241,7 @@ export function report(ctx, batch, data) {
     if (b.needsReview(batch)) throw new Refusal(`B${batch.no} is reported already and waits for a review`, 'do: nothing more: your part is done');
     throw new Refusal(`B${batch.no} is reported already`, ctx.cmd(`land B${batch.no}`));
   }
+  if (waitsForCheckout(batch)) throw new Refusal(`B${batch.no} has no checkout yet: its worker's first brief takes one`, `do: run ${ctx.cmd(`brief B${batch.no}`)} in a worktree of your own on a new branch from ${b.target}, work and commit there, then report`);
   const wt = batch.worktree;
   const inGit = !!topLevel(wt);
   if (inGit) {
@@ -630,8 +706,9 @@ export function takeover(ctx, batch, { worker, model, why }) {
   ctx.append([{ do: 'batch.takeover', batch: batch.id, worker: w, model: model ?? undefined, why }]);
   const nb = ctx.board().batches.get(batch.id);
   return spawnLines(ctx, {
-    head: `B${nb.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(nb.active))} · ${nb.worktree}`,
+    head: `B${nb.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(nb.active))} · ${waitsForCheckout(nb) ? "waits for its worker's checkout" : nb.worktree}`,
     model: model ?? modelFor(b, 'worker', b.cardsOf(nb.active)), role: 'worker', lbl: `B${nb.no}`, dir: nb.worktree,
+    prompt: waitsForCheckout(nb) ? bringPrompt(ctx, nb) : undefined,
   });
 }
 

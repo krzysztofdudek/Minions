@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
-import { git, revParse, writeRootPointer, topLevel } from './git.mjs';
+import { git, revParse, writeRootPointer, topLevel, head, gitDir, commonDir } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { spawnLines, modelFor, worktreePath, land, newCode, hashCode, refuseOwnerName } from './batches.mjs';
-import { Refusal, realpath, cut, ensureDir, plural, insidePath } from './util.mjs';
+import { Refusal, realpath, cut, ensureDir, plural, insidePath, samePath } from './util.mjs';
 
 function refuseWorker(ctx, batches) {
   const by = ctx.who.by;
@@ -16,6 +16,20 @@ function refuseWorker(ctx, batches) {
     const here = !x.here && x.worktree && (insidePath(ctx.cwd, x.worktree) || (top && insidePath(top, x.worktree)));
     if (own || here) throw new Refusal(`B${x.no} is ${own ? `${by}'s` : 'the work of this worktree'}: a worker does not open the review of its own work`, 'do: nothing more: your part is done; the console opens the review');
   }
+}
+
+function ownCheckoutAt(ctx, repoDir, commit) {
+  const top = topLevel(ctx.cwd);
+  if (!top || !repoDir || !commit) return null;
+  if (!samePath(commonDir(top), commonDir(repoDir)) || samePath(gitDir(top), commonDir(top))) return null;
+  if (ctx.board().openBatches().some((x) => x.worktree && samePath(x.worktree, top))) return null;
+  return head(top) === commit ? top : null;
+}
+
+export function reviewCheckout(ctx, review) {
+  const repoDir = ctx.repoDir(review.repo ?? null, { quiet: true });
+  const own = ownCheckoutAt(ctx, repoDir, review.to);
+  return own && !samePath(own, review.worktree) ? own : review.worktree;
 }
 
 function codeEvent(code) {
@@ -81,7 +95,9 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
     const name = reviewer ?? `r${no}`;
     if (workers.has(name)) throw new Refusal(`${name} worked a batch in scope: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
     let wt = ctx.root;
-    if (repoDir) {
+    const own = ownCheckoutAt(ctx, repoDir, to);
+    if (own) wt = own;
+    else if (repoDir) {
       wt = worktreePath(ctx, repoDir, `${b.loop}-V${no}-debt`);
       if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt} (or point MINIONS_WORKTREES elsewhere), then open the review again`);
       fs.mkdirSync(path.dirname(wt), { recursive: true });
@@ -89,7 +105,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
       wt = realpath(wt);
       writeRootPointer(wt, ctx.root);
     }
-    return { do: 'review.open', no: NEXT, kind: 'debt', repo: repo ?? undefined, from, to, area: area ?? undefined, reviewer: name, model: model ?? undefined, worktree: wt, round: 1 };
+    return { do: 'review.open', no: NEXT, kind: 'debt', repo: repo ?? undefined, from, to, area: area ?? undefined, reviewer: name, model: model ?? undefined, worktree: wt, borrowed: own ? true : undefined, round: 1 };
   }, ...(code ? [codeEvent(code)] : [])]);
   ensureDir(ctx.local('inbox'));
   const r = ctx.board().reviews.get(ev.id);
@@ -131,7 +147,7 @@ export function verdict(ctx, review, data, code) {
   const who = { by };
   const batch = review.kind === 'batch' ? b.batches.get(review.batch) : null;
   const critical = !!batch && b.cardsOf(batch.active).some((c) => c.class === 'critical');
-  const dir = review.worktree;
+  const dir = reviewCheckout(ctx, review);
   const lines = [];
   const findings = [];
   for (const raw of Array.isArray(data.findings) ? data.findings : []) {
@@ -186,7 +202,7 @@ export function verdict(ctx, review, data, code) {
   const filedText = filed.length ? ` · ${filed.length} card${filed.length > 1 ? 's' : ''} filed (${filed.join(' ')})` : '';
   if (review.kind === 'debt') {
     const rr = b.reviews.get(review.id);
-    if (rr.worktree && rr.worktree !== ctx.root) {
+    if (rr.worktree && rr.worktree !== ctx.root && !rr.borrowed) {
       const repoDir = ctx.repoDir(review.repo ?? null, { quiet: true });
       if (repoDir) {
         try { if (ctx.inside(rr.worktree)) process.chdir(repoDir); } catch {}
