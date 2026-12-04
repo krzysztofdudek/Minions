@@ -62,3 +62,40 @@ test('a busy target checkout keeps the batch reported; a cancel with commits kee
   assert.equal(r.code, 1);
   assert.match(r.err, /the board is closed/);
 }));
+
+test('a report is taken only from the checkout the batch lives in; a batch worked in place only from its place', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'mine', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'other', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  const refused = (r, no, where) => {
+    assert.equal(r.code, 1, r.all);
+    assert.ok(r.err.includes(`B${no} lives in ${where}, on branch minions/`), r.err);
+    assert.ok(r.err.includes(': its report is taken only from there'), r.err);
+    assert.match(r.err, /^do: run .*minions report B\d .*in /m);
+  };
+  for (const cwd of [e.dir, wt2, e.base]) refused(e.run(['report', 'B1', '--done', 'all', '--note', 'n', '--root', e.dir], { cwd }), 1, wt);
+  refused(e.run(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' } }) }), 1, wt);
+  assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+  commitFile(wt, 'sub/a.txt', 'a\n', '1: a');
+  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'sub/a.txt'], { cwd: path.join(wt, 'sub') }), /B1 landed at/);
+  e.ok(['add', 'in place', '--c', '[see] ok', '--area', 'c', '--words', 'w']);
+  e.ok(['dispatch', '3', '--here']);
+  const away = e.run(['report', 'B3', '--done', 'all', '--note', 'n'], { cwd: wt2 });
+  assert.equal(away.code, 1, away.all);
+  assert.ok(away.err.includes(`B3 is worked in place, in ${e.dir}: its report is taken only from there`), away.err);
+  commitFile(e.dir, 'here.txt', 'h\n', '3: here');
+  assert.match(e.ok(['report', 'B3', '--done', 'all', '--note', 'here.txt']), /B3 landed at/);
+}));
+
+test('in a plain folder a batch worked in place is reported from inside that folder', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'note', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['dispatch', '1', '--here']);
+  const away = e.run(['report', 'B1', '--done', 'all', '--note', 'n', '--root', e.dir], { cwd: e.base });
+  assert.equal(away.code, 1, away.all);
+  assert.ok(away.err.includes(`B1 is worked in place, in ${e.dir}: its report is taken only from there`), away.err);
+  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'n']), /B1 landed/);
+}));

@@ -262,6 +262,12 @@ export function report(ctx, batch, data) {
   if (waitsForCheckout(batch)) throw new Refusal(`B${batch.no} has no checkout yet: its worker's first brief takes one`, `do: run ${ctx.cmd(`brief B${batch.no}`)} in a worktree of your own on a new branch from ${b.target}, work and commit there, then report`);
   const wt = batch.worktree;
   const inGit = !!topLevel(wt);
+  const top = topLevel(ctx.cwd);
+  const fromThere = inGit ? !!top && samePath(top, wt) : ctx.inside(wt);
+  if (!fromThere) {
+    const lives = batch.here ? `is worked in place, in ${wt}` : `lives in ${wt}, on branch ${batch.branch}`;
+    throw new Refusal(`B${batch.no} ${lives}: its report is taken only from there`, `do: run ${ctx.retry()} in ${wt}`);
+  }
   if (inGit) {
     const dirty = dirtyFiles(wt, [ctx.rec]);
     if (dirty.length) {
