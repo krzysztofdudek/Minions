@@ -93,6 +93,8 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 
   *No checkout* (cards in Ready whose repository has no checkout on this machine, one item per repository): the cards, the repository, and the command that tells the board where it is checked out. Primary `Open the card` (`Enter` or `O`).
 
+  *Conflict markers* (a batch that came back for them and waits for the owner's word, one item per batch): the batch, its worker, since when and where the markers are. Two commands to type in a terminal: `fine` when they are meant to be there, `takeover` when they are leftovers (`cancel` once no takeover is left). Primary `Open the batch` (`Enter` or `O`).
+
   *Sent back to you by a reviewer or the lead* (a drift note, a budget reached, a protection changed): the fact, the two or three choices as buttons, the first one primary.
 - **Context** (320 px): **Holds**, the cards that wait on this item; **About**, the card, batch and agent involved; **Trace**, the related events in small mono type.
 - After an act the item leaves, the next one takes the stage, the count in the rail drops.

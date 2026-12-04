@@ -316,6 +316,39 @@ test('conflict markers that are meant to be there are a protection change: the o
   assert.deepEqual(page().items, []);
 }));
 
+test('a batch held for its conflict markers waits on the owner in owner, next and Your turn, with a move for each answer', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'notes', '--c', '[run] green', '--area', 'n', '--words', 'notes']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'notes.txt', 'top\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n', '1: notes');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const owner = e.ok(['owner']);
+  assert.match(owner, /^waiting on you\n1\. B1 \(card 1\) came back for conflict markers in notes\.txt:2, notes\.txt:4, notes\.txt:6: are they meant to be there\? +→ minions fine B1 --words "…" \(they are\) · minions takeover B1 --worker <name> --why "…" \(they are leftovers\)$/m);
+  const next = e.ok(['next']);
+  assert.match(next, /^on the owner: 1 batch with conflict markers +→ minions owner$/m);
+  assert.match(next, /^2\. B1: when they are leftovers, a fresh worker takes it over +→ minions takeover B1 --worker <name> --why "…"$/m);
+  const waiting = () => e.json(['board']).waiting.map((w) => [w.kind, w.label, w.cards, w.where, w.leftovers]);
+  assert.deepEqual(waiting(), [['markers', 'B1', [1], 'notes.txt:2, notes.txt:4, notes.txt:6', 'takeover']]);
+  e.ok(['takeover', 'B1', '--worker', 'w2', '--why', 'they are leftovers']);
+  assert.deepEqual(waiting(), []);
+  assert.match(e.ok(['owner']), /^waiting on you: nothing$/m);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /^- conflict markers in notes\.txt:2, notes\.txt:4, notes\.txt:6: remove the leftovers, commit, report again$/m);
+  commitFile(wt, 'notes.txt', 'top\nours\n', '1: markers resolved');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed at /m);
+}));
+
+test('with no takeover left, leftover conflict markers are answered by cancelling the batch', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['set', 'takeovers', '0', '--words', 'no takeovers']);
+  e.ok(['add', 'notes', '--c', '[run] green', '--area', 'n', '--words', 'notes']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'notes.txt', 'top\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n', '1: notes');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(e.ok(['owner']), /minions cancel B1 --why "…" \(they are leftovers\)$/m);
+  assert.match(e.ok(['next']), /^2\. B1: when they are leftovers, no takeover is left: cancel it +→ minions cancel B1 --why "…"$/m);
+  assert.equal(e.json(['board']).waiting[0].leftovers, 'cancel');
+}));
+
 test('markers the owner cleared in one file do not let markers in another file land', withEnv({}, (e) => {
   okCheck(e);
   e.ok(['add', 'fixtures', '--c', '[run] green', '--area', 'n', '--words', 'fixtures']);

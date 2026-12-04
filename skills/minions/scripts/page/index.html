@@ -970,10 +970,11 @@ function waitingOf(st) {
 function queueItem(w) {
   let id;
   if (w.kind === 'question' || w.kind === 'stalled') id = w.label;
+  else if (w.kind === 'markers') id = 'markers-' + w.label;
   else if (w.kind === 'away') id = 'away-' + w.repo;
   else if (w.kind === 'tick') id = w.series ? 'S-' + w.series : 'T' + w.label;
   else id = w.release ? 'B' + w.label : 'ideas';
-  const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
+  const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   return Object.assign({}, w, { id, held, since: ms(w.since) });
 }
 function healthTiles(M) {
@@ -1387,7 +1388,7 @@ function renderHeader() {
   }
 }
 
-const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'] };
+const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'] };
 function itemTitle(w) {
   if (w.kind === 'ideas' && !w.release) { const n = (w.cards || []).length; return plural(n, 'idea') + ' wait' + (n === 1 ? 's' : '') + ' for your word'; }
   if (w.kind === 'ideas' && w.release) return w.title;
@@ -1399,6 +1400,7 @@ function consequence(w) {
   let s = h ? '<b>holds ' + plural(h, 'card') + '</b>' : '<span>holds nothing</span>';
   if (w.kind === 'stalled') s += ' · no verdict';
   if (w.kind === 'away') s += ' · stays in Ready';
+  if (w.kind === 'markers') s += ' · no worker until you say';
   if (w.kind === 'question') s += w.default ? ' · on its default for ' + sinceText(w.since) : ' · no default';
   if (w.kind === 'tick') s += w.series ? ' · ' + plural((w.pending || []).length, 'criterion', 'criteria') + ' of yours' : (w.exhibits || []).length ? ' · ' + plural(w.exhibits.length, 'exhibit') + (w.by ? ' from ' + esc(w.by) : '') : ' · no exhibit';
   if (w.kind === 'ideas') s += w.release ? ' · holds the release' : ' · ' + plural((w.cards || []).length, 'proposed card');
@@ -1438,7 +1440,7 @@ function vTurn() {
   $('#body').classList.add('two');
   return list + main;
 }
-function stageKey(it) { if (!it) return ''; const c = it.card && S.card[it.card]; return it.id + '|' + (c && c.data ? 'd' : '') + '|' + (it.cards || []).join(',') + (it.review ? '|' + it.review.stalled : ''); }
+function stageKey(it) { if (!it) return ''; const c = it.card && S.card[it.card]; return it.id + '|' + (c && c.data ? 'd' : '') + '|' + (it.cards || []).join(',') + (it.review ? '|' + it.review.stalled : '') + (it.where ? '|' + it.where + '|' + it.leftovers : ''); }
 function renderTurnSides() {
   const b = $('#body');
   const html = vTurn();
@@ -1471,6 +1473,7 @@ function ctxHtml(it) {
   if (it.kind === 'ideas') about += '<dt>Ideas</dt><dd>' + (it.cards || []).map((n) => '<a href="#/board/' + n + '">' + n + '</a>').join(', ') + '</dd>';
   if (it.kind === 'stalled') about += '<dt>Review</dt><dd><span class="mono">' + esc(it.label) + '</span> <span class="muted">· ' + (it.review.kind === 'batch' ? 'of ' : 'of the debt, ') + esc(it.review.batches.join(' ')) + '</span></dd><dt>Reviewer</dt><dd>' + esc(it.review.reviewer) + '</dd>';
   if (it.kind === 'away') about += '<dt>Repository</dt><dd>' + esc(it.repo) + '</dd>';
+  if (it.kind === 'markers') about += '<dt>Batch</dt><dd><span class="mono">' + esc(it.label) + '</span></dd><dt>Worker</dt><dd>' + esc(it.by) + '</dd>';
   if (it.series) about += '<dt>Series</dt><dd><a href="#/series/' + encodeURIComponent(it.series) + '">' + esc(it.series) + '</a></dd>';
   about += '<dt>Waiting</dt><dd>' + tm(new Date(it.since).toISOString()) + '</dd>';
   let trace = [];
@@ -1490,6 +1493,7 @@ function stageHtml(it) {
   if (it.kind === 'tick') return it.series ? stSeriesTick(it) : stTick(it);
   if (it.kind === 'stalled') return stStalled(it);
   if (it.kind === 'away') return stAway(it);
+  if (it.kind === 'markers') return stMarkers(it);
   return stIdeas(it);
 }
 function stTerminal(it, meta, happened, todo, commands, open) {
@@ -1515,6 +1519,15 @@ function stAway(it) {
     'Tell the board where ' + esc(it.repo) + ' is checked out.',
     ['minions repo add ' + it.repo + ' <its folder>'],
     'Open the card');
+}
+function stMarkers(it) {
+  const takeover = it.leftovers === 'takeover';
+  return stTerminal(it,
+    '<span class="ref">' + esc(it.label) + '</span><span>worker ' + esc(it.by) + '</span><span>· came back ' + tm(new Date(it.since).toISOString()) + '</span>',
+    'The landing found conflict markers in <span class="mono" style="overflow-wrap:anywhere">' + esc(it.where) + '</span>. No worker starts on ' + esc(it.label) + ' until you say whether they are meant to be there.',
+    'The first command is for markers that are meant to be there: the batch then lands with them. The second is for leftovers: ' + (takeover ? 'a fresh worker takes the batch over and removes them.' : 'no takeover is left, so the batch is cancelled and its cards go back to Ready.'),
+    ['minions fine ' + it.label + ' --words "…"', takeover ? 'minions takeover ' + it.label + ' --worker <name> --why "…"' : 'minions cancel ' + it.label + ' --why "…"'],
+    'Open the batch');
 }
 function cardsWord(list) { return (list.length === 1 ? 'Card ' : 'Cards ') + list.join(list.length === 2 ? ' and ' : ', '); }
 function stQuestion(it) {
@@ -2181,7 +2194,7 @@ const ACT = {
     holdAct({ do: 'keep', q: id }, 'The default of ' + id + ' stays: ' + it.default, { hide: id, restore: restoreTurn(id) });
     focusStage();
   },
-  opencard: () => { const it = curItem(); if (!it) return; if (it.kind === 'stalled' && it.review.kind === 'batch' && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
+  opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
   extab: (a) => { const it = curItem(); S.exIdx[it.id] = +a; render(); },
   tickyes: () => {
     const it = curItem(); if (!it || it.kind !== 'tick') return;
@@ -2616,7 +2629,7 @@ const SCREEN_KEYS = {
       if (lk === 'p') { ACT.ideaspark(); return true; }
       if (lk === 'd') { ACT.ideasdrop(); return true; }
     }
-    if ((it.kind === 'stalled' || it.kind === 'away') && lk === 'o') { ACT.opencard(); return true; }
+    if ((it.kind === 'stalled' || it.kind === 'away' || it.kind === 'markers') && lk === 'o') { ACT.opencard(); return true; }
     return false;
   },
   board: (e, k, a) => {

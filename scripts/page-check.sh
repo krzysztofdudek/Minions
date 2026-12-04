@@ -124,6 +124,12 @@ in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
   m repo add shop-app \$d >/dev/null
   m add 'Print the receipt in the shop app' --c '[see] it prints' --repo shop-app --words 'print it' >/dev/null
   rm \$d/.minions/local/repos.json
+  m add 'Keep the sample of a merge conflict' --c '[see] it is there' --area fixtures --words 'keep it' >/dev/null
+  wt=\$(m dispatch 3 | sed -n 's/^B2 open: .* · //p')
+  mkdir -p \$wt/skills/merge/tests/fixtures/a-conflict-with-a-long-name
+  printf '<<<<<<< ours\\nmine\\n=======\\ntheirs\\n>>>>>>> theirs\\n' > \$wt/skills/merge/tests/fixtures/a-conflict-with-a-long-name/sample.txt
+  git -C \$wt add -A && git -C \$wt commit -q -m '3: sample'
+  (cd \$wt && m report B2 --done all >/dev/null)
   node \$cli serve --port $port --host 0.0.0.0 --allow-host $ip --drive --words 'drive' --root \$d & p=\$!
   trap 'kill \$p; wait \$p; rm -rf \$t; exit 0' TERM INT
   wait \$p" > "$work/stalled.log" 2>&1 &
@@ -131,7 +137,7 @@ i=0
 until grep -q "^http://" "$work/stalled.log" || [ $i -ge 60 ]; do i=$((i + 1)); sleep 1; done
 if ! grep -q "^http://" "$work/stalled.log"; then echo "the board with a stalled review did not start:"; cat "$work/stalled.log"; exit 1; fi
 for size in $sizes; do
-  echo "== $size: a stalled review and a card with no checkout"
+  echo "== $size: a stalled review, a card with no checkout and conflict markers"
   docker run --rm --ipc=host -e NODE_PATH=/pw -e STALLED=1 -e BASE="http://$ip:$port/" -e SIZE="$size" -e SHOTS=/shots \
     -v "$shots:/shots" -v "$PWD/scripts:/check:ro" -v "$modules:/pw:ro" "$image" node /check/page-check.cjs || status=1
 done

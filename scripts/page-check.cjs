@@ -129,6 +129,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     ok(!!(await until(() => page.evaluate(() => window.__minions.queue().some((w) => w.id === 'V1')), 30000)), 'the stalled review waits in Your turn');
     const ids = await queueIds(page);
     ok(ids.includes('away-shop-app'), 'so does the card with no checkout here: ' + ids.join(' '));
+    ok(ids.includes('markers-B2'), 'and the batch held for its conflict markers: ' + ids.join(' '));
     await goScreen(page, 't');
     if (phone) await page.click('[data-k="ph-queue"]');
     await settle(page, 400);
@@ -157,6 +158,13 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await page.click('[data-k="act-opencard"]');
     await settle(page, 600);
     ok(/#\/board\/2$/.test(await hash(page)), 'its button opens the card (' + (await hash(page)) + ')');
+    await key(page, 'Escape');
+    await goScreen(page, 't');
+    const held = await item('markers-B2', 'markers-turn');
+    ok(held.includes('B2 came back for conflict markers') && held.includes('sample.txt:1') && held.includes('minions fine B2 --words') && held.includes('minions takeover B2 --worker <name>'), 'the item says where the markers are and what to type for either answer: ' + held);
+    await page.click('[data-k="act-opencard"]');
+    await settle(page, 600);
+    ok(/#\/board\/3\/batch$/.test(await hash(page)), 'its button opens the batch (' + (await hash(page)) + ')');
     await key(page, 'Escape');
     await goScreen(page, 'l');
     await settle(page, 900);
