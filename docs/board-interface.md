@@ -122,7 +122,7 @@ The control room. It answers "what is running right now, and what is it doing?"
 
 - **Header**: `LIVE` · "3 agents at work" · "2 of 3 slots · 1 review". Primary `Pause engine`, or `Resume engine`.
 - **Agents** (320 px), three groups: **Running** (role and name, what it is on, model, a ticking timer, tokens so far, a lamp); **Up next** (what the engine starts next, and what it waits for: "B9 · 2 cards in ui/fields · waits for a free slot"); **Finished today** (the last ones with their outcome: `landed`, `came back`, `escalated`).
-- **Output** (the middle), for the selected agent, with three tabs: `Output` (its lines as they arrive, in mono; it follows the end until the owner scrolls up, then a pill `Jump to live` appears), `Brief` (the brief the agent was given), `Events` (the board-wide feed).
+- **Output** (the middle), for the selected agent, with three tabs: `Output` (its lines as they arrive, in mono; it follows the end until the owner scrolls up, then a pill `Jump to live` appears; rows that carry no message, such as the start of a session or a rate-limit event, are hidden, and a quiet control at the right of the tabs, `3 service rows hidden`, shows them and then reads `Hide 3 service rows`), `Brief` (the brief the agent was given), `Events` (the board-wide feed).
 - **Engine** (320 px): state, slots, the limit of attempts, the three budget meters, today's counts (batches landed, cards done, red landings), and **Landings**: the last ten, each a dot, the batch, the commit, the check result.
 - Stopping one agent is the one act here that asks first: "Stop w7? Its commits stay; the batch goes to the next attempt."
 
