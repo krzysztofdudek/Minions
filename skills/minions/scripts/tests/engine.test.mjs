@@ -411,3 +411,19 @@ test('engine: the budget question is withdrawn when a new day begins', withEnv({
   assert.match(tick(e), /Q1 withdrawn: a new day began/);
   assert.deepEqual(openQuestions(e), []);
 }));
+
+test('engine: the budget question is withdrawn as soon as its limit is no longer reached', withEnv({}, async (e) => {
+  budgetOfOne(e);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  e.ok(['engine', 'off', '--words', 'stop']);
+  e.ok(['set', 'budget.agents.day', '1', '--words', 'the same']);
+  assert.doesNotMatch(tick(e), /withdrawn/);
+  assert.deepEqual(openQuestions(e), ['Q1']);
+  e.ok(['set', 'budget.agents.day', '5', '--words', 'five a day']);
+  assert.match(tick(e), /Q1 withdrawn: the daily budget of agents is no longer used up/);
+  assert.deepEqual(openQuestions(e), []);
+}));

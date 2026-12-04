@@ -43,10 +43,15 @@ export function budgetUse(b, now = new Date()) {
   };
 }
 
+const BUDGETS = ['agents', 'tokens', 'usd'];
+
+function usedUp(u, k) {
+  return u[k].limit != null && u[k].used >= u[k].limit;
+}
+
 export function budgetReached(b) {
   const u = budgetUse(b);
-  for (const k of ['agents', 'tokens', 'usd']) if (u[k].limit != null && u[k].used >= u[k].limit) return k;
-  return null;
+  return BUDGETS.find((k) => usedUp(u, k)) ?? null;
 }
 
 export function budgetQuestion(x) {
@@ -127,11 +132,14 @@ export class Tick {
   }
 
   withdrawBudgetQuestions() {
-    const texts = new Set(['agents', 'tokens', 'usd'].map(budgetQuestion));
+    const kinds = new Map(BUDGETS.map((k) => [budgetQuestion(k), k]));
     const today = localDay(new Date());
     for (const q of this.b.questionsOpen()) {
-      if (q.by !== 'engine' || !texts.has(q.text)) continue;
-      const why = localDay(q.at) !== today ? 'a new day began' : leftToStart(this.ctx) ? null : 'nothing is left to start';
+      if (q.by !== 'engine' || !kinds.has(q.text)) continue;
+      const kind = kinds.get(q.text);
+      const why = localDay(q.at) !== today ? 'a new day began'
+        : !usedUp(budgetUse(this.b), kind) ? `the daily budget of ${kind} is no longer used up`
+        : leftToStart(this.ctx) ? null : 'nothing is left to start';
       if (!why) continue;
       this.ctx.append([{ do: 'answer', question: q.id, text: `withdrawn: ${why}` }]);
       this.say(`Q${q.no} withdrawn: ${why}`);
