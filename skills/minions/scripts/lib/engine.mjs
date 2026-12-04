@@ -81,17 +81,34 @@ function lastTakeoverN(batch) {
   return batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
 }
 
-function liveWorkers(b) {
+export function liveWorkers(b) {
   return [...b.agents.values()].filter((a) => a.role === 'worker' && a.state === 'running' && pidAlive(a.pid)).length;
 }
 
-function roundsUsed(b, batch) {
+export function roundsUsed(b, batch) {
   const reviews = b.batchReviews(batch);
   if (reviews.length < b.config.get('rounds')) return false;
   if (batch.state === 'reported') return b.needsReview(batch) && !b.openReview(batch);
   if (batch.lastBack?.kind !== 'changes') return false;
   const v = b.lastVerdict(batch);
   return !!v && v.verdict.findings.some((f) => f.confirmed && !f.probe);
+}
+
+export function workerTries(b, batch) {
+  return agentsOn(b, batch.id, 'worker', lastTakeoverN(batch)).length;
+}
+
+export function escalated(b, batch) {
+  const since = lastTakeoverN(batch);
+  return [...b.leads.values()].some((l) => l.ref === batch.id && l.situation === 'escalated' && l.n > since);
+}
+
+export function reviewerDue(b, review) {
+  return review.opener === 'engine' && !liveAgent(b, review.id) && agentsOn(b, review.id, 'reviewer').length < b.config.get('attempts');
+}
+
+export function leadStarts(b, ref) {
+  return !!runnerOf(b, 'lead') && agentsOn(b, ref, 'lead').length < b.config.get('attempts');
 }
 
 export class Tick {
@@ -175,9 +192,8 @@ export class Tick {
   startWorker(batch) {
     const b = this.b;
     if (liveWorkers(b) >= b.config.get('wip')) return null;
-    const tries = agentsOn(b, batch.id, 'worker', lastTakeoverN(batch)).length;
     return this.start('worker', batch.id, {
-      name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: tries + 1,
+      name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
       repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, bring: batch.bring, prompt: batch.bring ? () => bringPrompt(this.ctx, batch, { runner: true }) : undefined,
     });
   }
@@ -202,7 +218,7 @@ export class Tick {
     const b = this.b;
     if (liveAgent(b, lead.id)) return;
     const tries = agentsOn(b, lead.id, 'lead').length;
-    if (runnerOf(b, 'lead') && tries < b.config.get('attempts')) {
+    if (leadStarts(b, lead.id)) {
       const s = leadSituation(this.ctx, lead);
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1 });
       return;
@@ -220,9 +236,7 @@ export class Tick {
   }
 
   escalate(batch) {
-    const b = this.b;
-    const since = lastTakeoverN(batch);
-    if ([...b.leads.values()].some((l) => l.ref === batch.id && l.situation === 'escalated' && l.n > since)) return;
+    if (escalated(this.b, batch)) return;
     this.openLeadCall('escalated', batch.id);
   }
 
@@ -275,9 +289,7 @@ export class Tick {
 
   reviewer(review) {
     const b = this.b;
-    if (review.opener !== 'engine' || !runnerOf(b, 'reviewer')) return;
-    if (liveAgent(b, review.id)) return;
-    if (agentsOn(b, review.id, 'reviewer').length >= b.config.get('attempts')) return;
+    if (!runnerOf(b, 'reviewer') || !reviewerDue(b, review)) return;
     this.startReviewer(review);
   }
 
@@ -287,12 +299,11 @@ export class Tick {
     for (const batch of b.openBatches()) {
       if (batch.state === 'reported') continue;
       if (liveAgent(b, batch.id)) continue;
-      const tries = agentsOn(b, batch.id, 'worker', lastTakeoverN(batch));
       if (batch.state === 'back' && roundsUsed(b, batch)) {
         this.escalate(batch);
         continue;
       }
-      if (tries.length >= attempts) {
+      if (workerTries(b, batch) >= attempts) {
         this.escalate(batch);
         continue;
       }
