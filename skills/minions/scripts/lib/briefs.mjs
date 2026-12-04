@@ -146,6 +146,15 @@ function alsoInRange(b, review) {
     && (!last || x.landed.n > last.n) && !review.covered.includes(x.id)).sort((x, y) => x.landed.n - y.landed.n);
 }
 
+function knownAlready(b, cards) {
+  const inScope = new Set(cards.map((c) => c.id));
+  return [...b.cards.values()]
+    .filter((c) => !inScope.has(c.id) && !['done', 'dropped'].includes(b.column(c)))
+    .filter((c) => ['review', 'batch'].includes(b.entity(c.from)?.kind_) || c.caused_by.some((id) => inScope.has(id)))
+    .sort((x, y) => y.n - x.n)
+    .slice(0, 30);
+}
+
 export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const b = ctx.board();
   const m = ctx.m;
@@ -176,6 +185,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     const prev = b.batchReviews(batch).filter((r) => r.id !== review.id && r.verdict).pop();
     section(out, 'Open findings', (prev?.verdict.findings ?? []).filter((f) => f.confirmed).map((f) => `- V${prev.no} finding: ${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}`));
   }
+  const known = knownAlready(b, cards);
+  section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}]`));
   section(out, 'Rules in force for you', dec.rules);
   const green = runs.filter((r) => r.exit === 0).pop() ?? runs.pop();
   const logRef = green ? `\`${m} log R${green.no}\` shows its output.` : `\`${m} runs\` lists what ran.`;
@@ -193,7 +204,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
       '2. Look first at what was only said: the proof lines and the [see] criteria.',
       `3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under ${path.join(probesDir(ctx.root), lbl)}${path.sep} and name them in the command as {probes}/${lbl}/<file>, so the fix is checked by running them again on any machine.`,
       rule4,
-      '5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. With a probe that fails now it goes straight to Ready; without one it waits for the owner\'s word.',
+      `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. With a probe that fails now it goes straight to Ready; without one it waits for the owner's word.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
     );
   }
   let k = 6;
