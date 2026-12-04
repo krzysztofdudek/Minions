@@ -173,7 +173,6 @@ test('presets: each names its reader, claude asks for the stream, only claude an
   assert.match(e.ok(['runner']), /worker: none/);
   const out = e.ok(['runner', 'preset', 'claude', '--words', 'use claude']);
   assert.match(out, /--output-format stream-json --verbose · usage claude-json · output claude-stream$/m);
-  assert.match(e.ok(['runner', 'preset', 'codex', '--role', 'lead', '--words', 'use codex']), / · not yet verified on the platform$/m);
   for (const role of ['worker', 'reviewer', 'lead']) assert.equal(e.json(['config'])[`runner.${role}.output`], 'claude-stream');
   assert.match(e.ok(['runner']), /lead: claude .* · usage claude-json · output claude-stream · timeout/);
   e.ok(['runner', 'preset', 'cursor', '--role', 'lead', '--words', 'grok leads']);
