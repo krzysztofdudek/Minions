@@ -590,6 +590,9 @@ You judge work you did not write. Scope: <from, 7 characters>..<to, 7 characters
 R12 fast green · 41 s · <commit>
 Not covered, as the worker said: <text>
 
+## Known already                         (only when there is one)
+7 · Negative half cents round up   [ideas]
+
 ## Rules in force for you
 ## How you review
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
@@ -610,6 +613,8 @@ Then run: minions verdict V2
 ```
 
 When the batch holds a critical card, rule 4 gains one sentence: `This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.`
+
+`Known already` lists the cards that are not done and not dropped and that came from a review, from a worker's report or are charged to a card in scope, the newest first, 30 at most, each with its column. When the section is there, rule 5 gains one sentence: `Do not report again what stands under Known already.` Two reviews of the fourth trial filed the same remark as two cards.
 
 A delta round replaces rules 1 to 5 with: `Round <n> of <rounds>. Read only the changes since <commit> and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.` and lists the open findings.
 
@@ -815,3 +820,4 @@ Scenarios the suite must hold, each as its own test:
 27. The second review round of 4 December: every test in `review2-*.test.mjs` runs as an ordinary test and passes.
 28. A checkout the platform made: `dispatch --bring` makes no branch and no worktree; `brief` from a fitting worktree adopts it and a later `report` lands from there and removes it; a checkout on the target, or one that does not contain the base, is refused; a second checkout is not adopted; a reviewer hands in its verdict from a checkout of its own at the reviewed commit; `dispatch.bring` makes it the default and the engine starts the runner in `{repo}` with `{ref}` and `{title}` filled in; a leading `~` in the worktrees pattern is the home folder.
 29. One hop: a defect with a failing probe found in work on a card the owner filed goes to Ready as `routine`, and under `balanced` its landing adds nothing to the debt; a defect with a failing probe found in the fix of that defect waits in `ideas`, by `caused_by` and by the scope of the review or batch it comes from; a blocker of a debt review charged to such a fix waits in `ideas` and holds the release; a defect charged to a critical card is `critical`; a red run of a standing probe on the target is still let in; a decision that accepts defects lets every one of them in; `about` outside the scope counts as none; the debt brief lists the batches in its range that it does not judge.
+30. Known already: a reviewer brief lists an open card that an earlier review filed, with its column, and rule 5 says not to report it again; a brief with no such card has no such section and no such sentence; a done or dropped card is not listed; the list stops at 30.
