@@ -5,7 +5,7 @@ import { reviewCheckout } from './reviews.mjs';
 import { probesDir, runLine } from './runs.mjs';
 import { backReason } from './moves.mjs';
 import { decisionLine } from './views.mjs';
-import { cut, short, plural, Refusal } from './util.mjs';
+import { cut, short, plural, quote, Refusal } from './util.mjs';
 
 function section(out, title, lines) {
   if (!lines.length) return;
@@ -207,7 +207,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     `               "probe": "<command>", "about": ${aboutNo}, "kind": "defect"}],`,
     ` "covered": "what you read and probed", "not_covered": "what you did not look at"${debt ? ',\n "drift": ["…"]}' : '}'}`,
     '',
-    `Then run: ${m} verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`,
+    `Then run: ${m} verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}${ctx.args.get('root') != null ? ` --root ${quote(ctx.args.get('root'))}` : ''}`,
     '',
     `${k}. Your last message is the tool's answer line and nothing else.`,
   );

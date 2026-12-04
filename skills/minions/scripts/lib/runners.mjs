@@ -104,7 +104,7 @@ export function cmdUnsafe(role, tmpl, vars, keys) {
 export function runnerOf(b, role) {
   const cmd = b.config.get(`runner.${role}.cmd`);
   if (!cmd) return null;
-  return { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200 };
+  return { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200, session: b.config.get(`runner.${role}.session`) ?? 'local' };
 }
 
 export function agentPidFile(ctx, a) {
@@ -239,7 +239,7 @@ export function cmdRunner(ctx) {
   if (!sub) {
     for (const role of ROLES) {
       const r = runnerOf(b, role);
-      ctx.out(`${role}: ${r ? `${r.cmd} · usage ${r.usage} · output ${r.output} · timeout ${r.timeout} s` : 'none'}`);
+      ctx.out(`${role}: ${r ? `${r.cmd} · usage ${r.usage} · output ${r.output} · timeout ${r.timeout} s${r.session === 'remote' ? ' · session remote' : ''}` : 'none'}`);
     }
     return { runners: Object.fromEntries(ROLES.map((r) => [r, runnerOf(b, r)])) };
   }
@@ -259,6 +259,7 @@ function preset(ctx, name) {
     setConfig(ctx, `runner.${r}.cmd`, p.cmd);
     setConfig(ctx, `runner.${r}.usage`, p.usage);
     setConfig(ctx, `runner.${r}.output`, p.output);
+    setConfig(ctx, `runner.${r}.session`, p.session ?? 'local');
     quiet.push(...ctx.lines.splice(save));
   }
   const bring = p.bring && roles.includes('worker');
@@ -267,7 +268,7 @@ function preset(ctx, name) {
     setConfig(ctx, 'dispatch.bring', 'true');
     ctx.lines.splice(save);
   }
-  ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · usage ${p.usage} · output ${p.output}${bring ? ' · dispatch.bring on' : ''}${p.verified ? '' : ' · not yet verified on the platform'}`);
+  ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · usage ${p.usage} · output ${p.output}${p.session === 'remote' ? ' · session remote' : ''}${bring ? ' · dispatch.bring on' : ''}${p.verified ? '' : ' · not yet verified on the platform'}`);
   if (p.note) ctx.out(p.note);
   ctx.next(ctx.cmd(`runner test ${roles[0]}`));
 }
