@@ -1,5 +1,6 @@
 import { git, revParse, commitInfo } from './git.mjs';
 import { staleBatches } from './moves.mjs';
+import { MARKERS_ITEM } from './state.mjs';
 import { median, plural, short, Refusal } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
@@ -47,8 +48,9 @@ function recordRel(ctx) {
 export function protectionChanges(b) {
   const items = [];
   for (const x of b.batches.values()) {
+    if (b.markersWaiting(x) && b.isOpenBatch(x)) items.push({ text: `B${x.no}: conflict markers in ${x.lastBack.detail}, sent back; fine B${x.no} lets them land`, batch: x.id });
     if (x.state !== 'landed' || b.fine.has(x.id)) continue;
-    for (const p of x.landed.protect ?? []) items.push({ text: `B${x.no}: ${p}`, batch: x.id });
+    for (const p of x.landed.protect ?? []) if (!p.startsWith(MARKERS_ITEM)) items.push({ text: `B${x.no}: ${p}`, batch: x.id });
   }
   for (const p of b.probes.values()) if (p.retired && !b.fine.has(p.id)) items.push({ text: `P${p.no} retired: ${p.retired.why ?? ''}`.trim(), probe: p.id });
   return items;

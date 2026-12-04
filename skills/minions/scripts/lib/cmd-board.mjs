@@ -678,6 +678,12 @@ export function cmdFine(ctx) {
   const ent = ctx.resolve(t, ['batch', 'probe']);
   ctx.requireOwner(`marking the protection change of ${ctx.board().label(ent)} as fine`);
   const b = ctx.board();
+  if (ent.kind_ === 'batch' && b.isOpenBatch(ent)) {
+    if (!b.markersWaiting(ent)) throw new Refusal(`${b.label(ent)} has no protection change${ent.markersFine ? ': its conflict markers are marked fine already' : ''}`, ctx.cmd('health'));
+    ctx.append([{ do: 'fine', ref: ent.id }]);
+    ctx.out(`${b.label(ent)}: the conflict markers in ${ent.lastBack.detail} are fine; the next landing of ${b.label(ent)} takes them as they are`);
+    return;
+  }
   const flagged = ent.kind_ === 'batch' ? !!ent.landed?.protect?.length : !!ent.retired;
   if (!flagged) throw new Refusal(`${b.label(ent)} has no protection change`, ctx.cmd('health'));
   if (b.fine.has(ent.id)) throw new Refusal(`${b.label(ent)} is marked fine already`, ctx.cmd('health'));

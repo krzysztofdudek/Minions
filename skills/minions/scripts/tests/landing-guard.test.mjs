@@ -283,3 +283,38 @@ test('recording a landing that a stop interrupted keeps the branch and the workt
   assert.equal(git(e.dir, 'rev-parse', `refs/heads/${branch}`), late);
   assert.equal(git(wt, 'branch', '--show-current'), branch);
 }));
+
+test('conflict markers that are meant to be there are a protection change: the owner clears them with fine and the batch lands', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'merge tool fixture', '--c', '[run] green', '--area', 'n', '--words', 'fixture']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const fixture = 'top\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n';
+  commitFile(wt, 'fixtures/conflict.txt', fixture, '1: a fixture with a whole conflict');
+  const back = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(back, /^B1 back to you: conflict markers in fixtures\/conflict\.txt:2, fixtures\/conflict\.txt:4, fixtures\/conflict\.txt:6: /m);
+  assert.match(back, /^when the markers are meant to be there, the owner decides: minions fine B1 --words "…" lets them land$/m);
+  assert.match(e.ok(['health']), /^protection changes: 1 · B1: conflict markers in fixtures\/conflict\.txt:2, .*sent back; fine B1 lets them land/m);
+  assert.equal(e.run(['fine', 'B1']).code === 0, false);
+  assert.match(e.ok(['fine', 'B1', '--words', 'the fixture needs its markers']), /^B1: the conflict markers in .* are fine; the next landing of B1 takes them as they are$/m);
+  assert.match(e.ok(['health']), /^protection changes: 0/m);
+  assert.match(e.ok(['show', 'B1']), /the owner let them land as they are/);
+  assert.equal(e.run(['fine', 'B1', '--words', 'again']).code, 1);
+  const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(out, /^B1 landed at /m);
+  assert.match(out, /^protection changes: conflict markers the owner cleared: fixtures\/conflict\.txt:2, fixtures\/conflict\.txt:4, fixtures\/conflict\.txt:6$/m);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'fixtures', 'conflict.txt'), 'utf8'), fixture);
+  assert.match(e.ok(['health']), /^protection changes: 0/m);
+}));
+
+test('markers the owner cleared in one file do not let markers in another file land', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'fixtures', '--c', '[run] green', '--area', 'n', '--words', 'fixtures']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'a.txt', '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n', '1: a');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['fine', 'B1', '--words', 'a keeps its markers']);
+  commitFile(wt, 'b.txt', '<<<<<<< HEAD\nx\n>>>>>>> other\n', '1: b');
+  const pre = git(e.dir, 'rev-parse', 'main');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 back to you: conflict markers in a\.txt:1, .*b\.txt:1, b\.txt:3: /m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
+}));
