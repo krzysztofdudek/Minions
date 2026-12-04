@@ -1,0 +1,236 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT } from './helpers.mjs';
+import { pidAlive } from '../lib/util.mjs';
+
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+const col = (e, no) => e.json(['show', String(no)]).column;
+const cls = (e, no) => e.json(['show', String(no)]).class;
+const added = (e, no) => e.events().find((x) => x.do === 'card.add' && x.no === no);
+
+function inbox(e, label, data) {
+  const dir = path.join(e.dir, '.minions', 'local', 'inbox');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify(data));
+}
+
+function probeFile(e, rel, code) {
+  const f = path.join(e.dir, '.minions', 'probes', ...rel.split('/'));
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, code);
+  return `node {probes}/${rel}`;
+}
+
+const until = (file) => `import fs from 'node:fs';\nprocess.exit(fs.existsSync(${JSON.stringify(file)}) ? 0 : 1);\n`;
+
+function work(e, no, batch, input) {
+  const wt = wtOf(e.ok(['dispatch', String(no)]));
+  commitFile(wt, `card-${no}.txt`, 'x\n', `${no}: work`);
+  if (input) return e.ok(['report', batch, '-'], { cwd: wt, input: JSON.stringify(input) });
+  return e.ok(['report', batch, '--done', 'all', '--note', `card-${no}.txt`], { cwd: wt });
+}
+
+function ownerCardFixed(e, { see = false } = {}) {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'owner card', '--c', '[see] reads well', '--area', 'a', '--words', 'make it']);
+  work(e, 1, 'B1');
+  const d = e.ok(['review', '--debt']);
+  const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
+  inbox(e, 'V1', { findings: [{ title: 'one misses a case', why: 'users hit it', blocks: false, probe, about: 1, ...(see ? { done: ['[see] the case reads right'] } : {}) }], covered: 'all' });
+  e.ok(['verdict', 'V1', '--code', codeOf(d)]);
+}
+
+test('one hop: a proven defect in the owner\'s card goes to Ready as routine and its landing adds nothing to the debt under balanced', withEnv({}, (e) => {
+  ownerCardFixed(e);
+  assert.equal(col(e, 2), 'ready');
+  assert.equal(cls(e, 2), 'routine');
+  assert.match(e.ok(['health']), /debt: 0 cards/);
+  assert.match(work(e, 2, 'B2'), /B2 landed at/);
+  assert.equal(col(e, 2), 'done');
+  assert.match(e.ok(['health']), /debt: 0 cards/);
+  assert.doesNotMatch(e.ok(['next']), /review --debt/);
+}));
+
+test('one hop: a proven defect found in the fix of a defect waits in ideas, by caused_by and by the scope of the batch or review it comes from', withEnv({}, (e) => {
+  ownerCardFixed(e, { see: true });
+  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  const r = work(e, 2, 'B2', { cards: { 2: 'done' }, found: [{ title: 'the fix leaks', kind: 'defect', probe: fail }] });
+  assert.match(r, /filed 3 ideas/);
+  assert.equal(col(e, 3), 'ideas');
+  assert.deepEqual(added(e, 3).caused_by, []);
+  assert.match(e.ok(['add', 'the fix broke the list', '--kind', 'defect', '--caused-by', '2', '--probe', fail]), /^4 ideas/m);
+  const d = e.ok(['review', '--debt']);
+  assert.match(d, /V2 open: the debt of 1 batch \(1 card/);
+  const probe = probeFile(e, 'V2/more.mjs', until('more.txt'));
+  inbox(e, 'V2', { findings: [{ title: 'charged to nobody', why: 'x', blocks: false, probe }, { title: 'charged to the fix', why: 'y', blocks: false, probe, about: 2 }] });
+  assert.match(e.ok(['verdict', 'V2', '--code', codeOf(d)]), /V2 findings: 1 batch leaves the debt · 2 cards filed \(5 6\)/);
+  assert.deepEqual([col(e, 5), col(e, 6)], ['ideas', 'ideas']);
+  assert.deepEqual(added(e, 5).caused_by, []);
+  assert.deepEqual(added(e, 6).caused_by, [added(e, 2).id]);
+}));
+
+test('one hop: a blocker of a debt review charged to the fix of a defect waits in ideas and holds the release', withEnv({}, (e) => {
+  ownerCardFixed(e, { see: true });
+  work(e, 2, 'B2');
+  assert.match(e.ok(['health']), /debt: 1 card/);
+  const d = e.ok(['review', '--debt']);
+  const probe = probeFile(e, 'V2/more.mjs', until('more.txt'));
+  inbox(e, 'V2', { findings: [{ title: 'the fix breaks paging', why: 'users lose rows', blocks: true, probe, about: 2 }] });
+  assert.match(e.ok(['verdict', 'V2', '--code', codeOf(d)]), /^V2 findings: 1 batch leaves the debt · 1 card filed \(3\) · blocker 3 wait for the owner in ideas$/m);
+  assert.equal(col(e, 3), 'ideas');
+  const waiting = e.json(['owner']).waiting;
+  assert.equal(waiting[0].label, '3');
+  assert.equal(waiting[0].release, true);
+  assert.equal(e.json(['board']).waiting[0].release, true);
+  assert.match(e.ok(['owner']), /^1\. card 3 holds the release: a confirmed blocker of V2 waits in ideas/m);
+  const g = e.run(['gate']);
+  assert.equal(g.code, 1);
+  assert.match(g.out, /^held in ideas: 3 \(blocker of V2\)/m);
+  assert.match(g.out, /^not ready: .*1 blocker waiting in ideas/m);
+}));
+
+test('one hop: under closed intake a blocker of a debt review holds the release at the gate too', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'owner card', '--c', '[see] reads well', '--area', 'a', '--words', 'make it']);
+  work(e, 1, 'B1');
+  e.ok(['set', 'intake', 'closed', '--words', 'only what I accept']);
+  const d = e.ok(['review', '--debt']);
+  const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
+  inbox(e, 'V1', { findings: [{ title: 'one misses a case', why: 'users hit it', blocks: true, probe, about: 1 }] });
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 wait for the owner in ideas/);
+  assert.match(e.run(['gate']).out, /^not ready: .*1 blocker waiting in ideas/m);
+}));
+
+test('one hop: a defect charged to a critical card is critical', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make it safe']);
+  assert.match(work(e, 1, 'B1'), /waits for a review/);
+  const rv = e.ok(['review', 'B1']);
+  const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
+  inbox(e, 'V1', { findings: [{ title: 'a side door', why: 'anyone gets in', blocks: false, probe, about: 1 }] });
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /V1 approve: B1 · 1 card filed \(2\)/);
+  assert.equal(col(e, 2), 'ready');
+  assert.equal(cls(e, 2), 'critical');
+}));
+
+test('one hop: a red run of a standing probe on the target is still let in, as a routine defect', withEnv({}, (e) => {
+  ownerCardFixed(e);
+  work(e, 2, 'B2');
+  assert.equal(col(e, 2), 'done');
+  git(e.dir, 'rm', '-q', 'card-2.txt');
+  git(e.dir, 'commit', '-q', '-m', 'lose card 2');
+  assert.match(e.run(['gate']).out, /probes red at the tip: P1/);
+  const red = e.events().filter((x) => x.do === 'run' && x.where === 'target').pop();
+  assert.ok(red && red.exit !== 0);
+  assert.match(e.ok(['add', 'card 2 came undone', '--kind', 'defect', '--from', `R${red.no}`, '--caused-by', '2']), /^3 ready \(defect from R\d+\)/m);
+  assert.equal(cls(e, 3), 'routine');
+}));
+
+test('one hop: a decision that accepts defects lets a defect found in a fix in', withEnv({}, (e) => {
+  ownerCardFixed(e);
+  work(e, 2, 'B2');
+  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  e.ok(['decide', 'fix every defect', '--accepts', 'kind:defect', '--words', 'every defect is worked']);
+  assert.match(e.ok(['add', 'the fix broke the footer', '--kind', 'defect', '--caused-by', '2', '--probe', fail]), /^3 ready \(rule D1\)/m);
+  assert.match(e.ok(['add', 'the fix looks off', '--kind', 'defect', '--caused-by', '2']), /^4 ready \(rule D1\)/m);
+}));
+
+test('one hop: an about outside the review\'s scope counts as none', withEnv({}, (e) => {
+  ownerCardFixed(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'I land']);
+  assert.match(work(e, 2, 'B2'), /B2 reported/);
+  const rv = e.ok(['review', 'B2']);
+  const probe = probeFile(e, 'V2/more.mjs', until('more.txt'));
+  inbox(e, 'V2', { findings: [{ title: 'blamed on the owner card', why: 'x', blocks: false, probe, about: 1 }] });
+  const v = e.ok(['verdict', 'V2', '--code', codeOf(rv)]);
+  assert.match(v, /^"blamed on the owner card": card 1 is outside this review: charged to no card$/m);
+  assert.deepEqual(added(e, 3).caused_by, []);
+  assert.equal(col(e, 3), 'ideas');
+}));
+
+test('one hop: the debt brief lists the batches in its range that it does not judge', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'invoices', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'invoice numbers never repeat', '--c', '[see] ok', '--class', 'critical', '--area', 'c', '--words', 'w']);
+  e.ok(['add', 'a typo', '--c', '[owner] looks right', '--class', 'routine', '--area', 'r', '--words', 'w']);
+  work(e, 1, 'B1');
+  work(e, 2, 'B2');
+  const rv = e.ok(['review', 'B2']);
+  inbox(e, 'V1', { findings: [], covered: 'all' });
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /B2 landed at/);
+  work(e, 3, 'B3');
+  const d = e.ok(['review', '--debt']);
+  const brief = e.ok(['brief', 'V2']);
+  const at = (no) => e.events().filter((x) => x.do === 'batch.land')[no - 1].commit.slice(0, 7);
+  const also = brief.split('## Also in this range, not yours to judge\n')[1];
+  assert.ok(also, brief);
+  const lines = also.split('\n\n')[0].split('\n');
+  assert.deepEqual(lines, [`B2, landed at ${at(2)}: 2 invoice numbers never repeat`, `B3, landed at ${at(3)}: 3 a typo`]);
+  assert.ok(brief.indexOf('## Cards in scope') < brief.indexOf('## Also in this range'));
+  assert.match(brief, /^6\. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words\? List what does not under "drift", one line each\.$/m);
+  inbox(e, 'V2', { findings: [], covered: 'all' });
+  e.ok(['verdict', 'V2', '--code', codeOf(d)]);
+  e.ok(['add', 'totals', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'a second typo', '--c', '[owner] looks right', '--class', 'routine', '--area', 'r', '--words', 'w']);
+  work(e, 4, 'B4');
+  work(e, 5, 'B5');
+  e.ok(['review', '--debt']);
+  const next = e.ok(['brief', 'V3']);
+  assert.match(next, /^B5, landed at [0-9a-f]{7}: 5 a second typo$/m);
+  assert.doesNotMatch(next, /^B[23], landed/m);
+}));
+
+const S = JSON.stringify(SCRIPT);
+const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
+const WORKER = `${HEAD}fs.writeFileSync('work-' + label + '.txt', 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work ' + label);
+m('report', label, '--done', 'all');
+`;
+const REVIEWER = `${HEAD}const root = process.env.MINIONS_ROOT;
+const dir = path.join(root, '.minions', 'probes', label);
+fs.mkdirSync(dir, { recursive: true });
+const fixed = "import fs from 'node:fs';\\nprocess.exit(fs.readdirSync('.').some((f) => f.startsWith('work-') && f !== 'work-B1.txt') ? 0 : 1);\\n";
+fs.writeFileSync(path.join(dir, 'a.mjs'), fixed);
+fs.writeFileSync(path.join(dir, 'b.mjs'), fixed);
+fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [
+  { title: 'first gap', why: 'users hit it', blocks: false, probe: 'node {probes}/' + label + '/a.mjs', about: 1 },
+  { title: 'second gap', why: 'users hit it', blocks: false, probe: 'node {probes}/' + label + '/b.mjs', about: 1 },
+], covered: 'all', drift: [] }));
+m('verdict', label);
+`;
+
+test('one hop with the engine: a debt review finds two proven defects, both land, and the engine goes idle without another review', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'use the script']);
+  e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', REVIEWER)} {prompt}`, '--words', 'use the script']);
+  e.ok(['add', 'owner card', '--c', '[see] reads well', '--words', 'make it']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const of = (kind) => e.events().filter((x) => x.do === kind);
+  const settle = async () => {
+    const end = Date.now() + 30000;
+    for (;;) {
+      const alive = of('agent.start').filter((a) => !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of('agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
+      if (!alive.length) return;
+      assert.ok(Date.now() < end, `agents still running: ${alive.map((a) => `A${a.no}`).join(' ')}`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  let quiet = 0;
+  for (let i = 0; i < 12 && quiet < 2; i++) {
+    const before = e.events().length;
+    e.ok(['_engine', '--once']);
+    await settle();
+    quiet = e.events().length === before ? quiet + 1 : 0;
+  }
+  assert.equal(quiet, 2, 'the engine did not settle');
+  assert.equal(of('review.open').length, 1);
+  assert.deepEqual(of('agent.start').map((a) => a.role).filter((r) => r === 'reviewer'), ['reviewer']);
+  assert.deepEqual([col(e, 2), col(e, 3)], ['done', 'done']);
+  assert.deepEqual([cls(e, 2), cls(e, 3)], ['routine', 'routine']);
+  assert.equal(col(e, 1), 'done');
+  assert.match(e.ok(['health']), /debt: 0 cards/);
+  assert.doesNotMatch(e.ok(['next']), /review --debt/);
+}));
