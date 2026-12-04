@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, commitFile } from './helpers.mjs';
-import { makeServer, listenFree, PAGE_FILE, FONTS_DIR } from '../lib/server.mjs';
+import { makeServer, listenFree, act, PAGE_FILE, FONTS_DIR } from '../lib/server.mjs';
 
 async function serve(e, fn) {
   const { server, token } = makeServer(e.dir);
@@ -55,7 +55,7 @@ test('page data: since the last seen, today, the debt limits, the health details
   e.ok(['add', 'loosen', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
   e.ok(['add', 'later', '--c', '[see] ok', '--area', 'api', '--words', 'w']);
   e.ok(['ask', 'which colour?', '--default', 'gold']);
-  e.ok(['seen', '--words', 'looked']);
+  assert.equal((await act(e.dir, { do: 'seen' })).ok, true);
   const wt = worktreeOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'tests/a.test.js', 'test(1)\n', '1: fewer tests');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
