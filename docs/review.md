@@ -1,0 +1,36 @@
+# How much review
+
+Review is the dearest part of running agents, so Minions spends it by risk. Two things decide it: the class of a card and the mode of the board.
+
+## The class of a card
+
+Your agent proposes a class for each card and you confirm or correct it in your own words. A card with no class is `standard`.
+
+| Class | Use it when |
+|---|---|
+| `routine` | Your check catches a mistake: a function with tests, a rename, a fix that a failing command decides. |
+| `standard` | Everything else. |
+| `critical` | Security, a file format, a contract with other code, or anything that cannot be undone. |
+
+On a card you agreed to, the class changes only when you say so.
+
+## The mode of the board
+
+Tell your agent how careful to be: `fast`, `balanced` or `strict`. A new board is `balanced`.
+
+| Mode | Reviewed before it lands | Reviewed later, all together | Not reviewed |
+|---|---|---|---|
+| `fast` | critical | nothing | routine, standard |
+| `balanced` | critical | standard | routine |
+| `strict` | standard, critical | routine | nothing |
+
+- **Before it lands:** the batch waits. A reviewer who did not write it reads the change, and the batch lands only when the review found nothing that blocks.
+- **Later, all together:** the batch lands at once and joins the review debt. One review then reads everything that landed since the last one. It is opened when the debt grows, or when nothing else is left to do.
+- A line marked `[see]` always needs someone other than the author, whatever the class.
+
+## What a review can do
+
+- A finding stops a batch only with a probe: one command that fails while the defect exists. The tool runs the probe itself. If it passes, the finding is an ordinary remark.
+- A batch goes back to its worker at most twice. After that the tool asks a lead agent, or you.
+- Every other remark becomes a card. With a failing probe, in work you asked for, it goes to Ready. Without one it waits in Ideas for your yes. A defect found in the fix of a defect waits for your yes even with a probe, so that reviews cannot keep the work going forever.
+- A reviewer hands in its verdict with a one-time code. The tool prints the code into the reviewer's prompt and keeps only a hash of it, so the worker of the batch cannot hand in a verdict on its own work.

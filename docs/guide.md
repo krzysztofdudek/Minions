@@ -1,0 +1,86 @@
+# Behind the conversation
+
+You do not need this page to use Minions: your agent runs the tool for you. It is here for the curious, and for agents. It shows what stands behind the things you say.
+
+## Whose decision it is: `--words`
+
+Some things on a board are yours alone: its goal, its test command, how much is reviewed, the budget, and which cards are worked. The tool records such a decision only together with the words you said, passed as `--words "…"`.
+
+- **Why.** The board then shows which decisions were yours and which an agent made, each with the sentence it came from. `minions owner` lists what was recorded in your name since you last looked.
+- **What needs them.** Starting a board, filing a card of your own, accepting or putting away a card, and changing any setting except three small ones.
+- **What happens without them.** A card filed without words is an agent's idea and waits in Ideas:
+
+  ```
+  1 ideas (waits for the owner: minions accept 1 --words "…")
+  ```
+
+  A setting without words is refused:
+
+  ```
+  minions: setting mode is the owner's: it needs his exact words
+  try: minions mode fast --words "<the owner's exact words>"
+  ```
+
+- **How an agent uses them.** In a session you say what you want in your own sentence. The agent passes that sentence on and is told never to write one for you.
+- **What they are not.** A lock. Agents and you are one user of the machine, so the words are a record that you can read, not a proof of who typed.
+
+## Areas and batches
+
+`--area` names the part of the code a card touches: `--area search`, `--area billing/tax`.
+
+- Cards of one area go to one worker in one batch. No two batches that are open at the same time share an area, so two workers do not meet in the same files.
+- When an agent files cards for you, it sets the area, and you can change it: `minions edit 4 --area search --words "…"`.
+- A card with no area is still worked. The tool then cannot keep it apart from the others and says so: `no area: collisions are not checked`.
+- Three batches are open at once by default: `minions set wip 2`.
+- If two batches touch the same files after all, the second landing finds the conflict in its own copy. Your branch is not touched, and the batch goes back to its worker with the files named.
+
+## Kinds of card and their risk
+
+- A card is a `task` unless you say otherwise. `--kind defect` marks something that is wrong now, and `--kind idea` a suggestion.
+- A defect is best filed with a probe, a command that fails while the defect exists: `minions add "…" --kind defect --probe "<command>"`. The tool runs the probe at once and refuses one that passes.
+- The risk of a card is its class: `--class routine`, `standard` (the default) or `critical`. [review.md](review.md) says what each means and how much review it gets.
+
+## Checks
+
+- A board has at least one check. The one named first is the landing check: it runs in the batch's own copy before every landing.
+- A slow suite: give the board a fast check for landings and a full one for the end, `--check "fast=…" --check "full=…"`. `minions run full` runs the full one, and `minions gate` says whether the board is ready to release.
+- A check that needs a database or a network runs like any other command of yours. The tool starts it in the batch's copy of the repository.
+- A check that goes red and then green on the same commit is recorded as flaky and gets a card of its own.
+- Without any check, work lands unverified by a machine, and the board says so on every landing.
+
+## When something goes wrong
+
+- **An agent stops in the middle.** The engine starts a worker again on the same batch. After the same batch has come back three times, it raises a lead agent for one decision, or asks you.
+- **You have uncommitted work.** A landing is made in the batch's own copy and then moves your branch forward. If your uncommitted changes overlap what lands, the landing waits and says so.
+- **You want it to stop.** `minions serve --stop`. Cards in work stay in Doing with their branches. The record on disk is the whole state, so `minions serve --drive --words "…"` picks up where it was.
+- **A landed batch was a mistake.** `minions revert B1 --why "…"` undoes its merge commit and puts its cards back in Ready.
+- **A batch is stuck with its worker.** `minions takeover B1 --why "…"` gives it to a fresh worker, and `minions cancel B1 --why "…"` puts its cards back in Ready.
+- **It has a question for you.** The question comes with a default, and the work goes on with the default until you answer: `minions answer Q1 "…" --words "…"`.
+
+## The commands
+
+| To | Run |
+|---|---|
+| start a board | `minions init "<goal>" --check "fast=<your test command>" --words "…"` |
+| file a card, accept an agent's | `minions add "<title>" --c "[run] …" --words "…"` · `minions accept <cards> --words "…"` |
+| see the board and the next move | `minions next` · `minions show <card>` · `minions serve` |
+| see what waits on you | `minions owner` |
+| hand out and hand in by hand | `minions dispatch <cards>` · `minions report <batch>` |
+| review | `minions review <batch>` · `minions review --debt` |
+| let the engine do it | `minions serve --drive --words "…"` · `minions serve --stop` |
+| undo a landing | `minions revert <batch> --why "…"` |
+| end a board | `minions close --words "…"` |
+
+`minions help` lists every command and `minions help <command>` prints one command's usage. A refusal ends with the corrected command.
+
+## Your pull requests and your CI
+
+Minions lands on a local branch and never pushes. Push the branch and open a pull request when you are satisfied, and your CI runs as it always did. A board is one person's on one machine, unless you start it with `--shared`, which keeps its record in git. A shared board was not tried with a team yet.
+
+## Windows
+
+The tool itself runs under `cmd`, PowerShell and Git Bash, and `bin\minions.cmd` starts it. The examples on this page are written for a POSIX shell: on Windows, run them in Git Bash.
+
+## The plugin and a clone
+
+The plugin puts the `minions` command on the path of the agent's own shell. A clone gives you the same command in a terminal of your own. Keep the two at the same version: `minions --version` prints it.
