@@ -34,7 +34,8 @@ export function enginePlan(ctx, { gated = true } = {}) {
       else add('review', `B${x.no}`, `a review of B${x.no}`, cards, reviewerWait);
       continue;
     }
-    if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
+    if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the owner's word on its conflict markers (fine B${x.no})`);
+    else if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
     else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);
     else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, workerSlots-- > 0 ? null : 'a free slot');
   }
@@ -70,8 +71,9 @@ export function heldByOwner(b) {
     [b.questionsOpen().filter((q) => q.to === 'owner' && holds(q)).length, 'question'],
     [b.ownerTicksWaiting().length, 'tick'],
     [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
+    [b.openBatches().filter((x) => x.state === 'back' && b.markersWaiting(x)).length, 'batch with conflict markers', 'batches with conflict markers'],
   ].filter(([n]) => n);
-  return { total: parts.reduce((s, [n]) => s + n, 0), text: parts.map(([n, one]) => plural(n, one)).join(', ') };
+  return { total: parts.reduce((s, [n]) => s + n, 0), text: parts.map(([n, one, many]) => plural(n, one, many)).join(', ') };
 }
 
 export function engineStatus(ctx) {

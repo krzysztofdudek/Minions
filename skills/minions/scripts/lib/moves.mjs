@@ -107,6 +107,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   for (const x of b.openBatches()) {
     if (x.state !== 'back') continue;
+    if (b.markersWaiting(x)) {
+      add(`B${x.no} came back: ${backReason(b, x)}; the owner says whether they are meant to be there`, `${m} fine B${x.no} --words "…"`, { owner: true, engine: false });
+      continue;
+    }
     const used = b.attemptsUsed(x) >= b.config.get('attempts');
     if (used && x.takeovers.length >= b.config.get('takeovers')) add(`B${x.no} came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: ${backReason(b, x)}; the owner decides`, `${m} cancel B${x.no} --why "…"`, { owner: true, engine: false });
     else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
