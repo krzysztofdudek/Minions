@@ -557,7 +557,9 @@ export function recoverLanding(ctx, repoDir) {
   const v = greenAtCommit(ctx, batch, info.hash);
   if (!v) return [`${b.target} is at ${short(info.hash)}, a merge of B${batch.no} with no green landing check recorded: not recorded`];
   const prot = protection(repoDir, info.parents[0], info.hash, b.config.get('land.size'));
-  const r = finishGreen(ctx, batch, { commit: info.hash, v, auto: false, repoDir, prot });
+  const later = afterReport(repoDir, batch);
+  const r = finishGreen(ctx, batch, { commit: info.hash, v, auto: false, repoDir, prot, keep: later > 0 });
+  if (later) r.lines.push(laterLine(batch, later));
   return [`found a landing of B${batch.no} that was not recorded: recorded it`, ...r.lines];
 }
 
@@ -632,6 +634,10 @@ function afterReport(repoDir, batch) {
   return Number(git(repoDir, ['rev-list', '--count', `${batch.tip}..${now}`], { allowFail: true }).out || 0);
 }
 
+function laterLine(batch, later) {
+  return `${plural(later, 'commit')} on ${batch.branch} came after the report and did not land; the branch and ${batch.worktree} stay`;
+}
+
 function landInWorktree(ctx, batch, { repoDir, auto }) {
   const b = ctx.board();
   const wt = batch.worktree;
@@ -688,7 +694,7 @@ function landInWorktree(ctx, batch, { repoDir, auto }) {
       const prot = protection(repoDir, tip, commit, b.config.get('land.size'));
       const later = afterReport(repoDir, batch);
       const res = finishGreen(ctx, batch, { commit, v, auto, repoDir, prot, keep: later > 0 });
-      if (later) res.lines.push(`${plural(later, 'commit')} on ${batch.branch} came after the report and did not land; the branch and ${wt} stay`);
+      if (later) res.lines.push(laterLine(batch, later));
       return { ...res, lines: [...lines, ...res.lines] };
     }
     if (!move.moved) return busyAnswer(ctx, batch, move, commit, repoDir);

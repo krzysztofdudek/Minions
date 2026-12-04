@@ -216,3 +216,70 @@ test('batches held by a target red by itself leave their work slots, so the defe
   e.ok(['add', 'side', '--c', '[run] green', '--area', 'side', '--words', 'side']);
   assert.match(e.run(['dispatch', '5']).all, /2 batches are open and wip is 2/);
 }));
+
+test('with no agent on record, next counts attempts from the returns: conflicts with a new tip of the target are free, reds are not', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['dispatch', '1']);
+  const ctx = engineCtx(e.dir, e.env());
+  const batch = () => [...ctx.board().batches.values()][0];
+  const fail = (kind, tip) => ctx.append([{ do: 'batch.fail', batch: batch().id, kind, detail: 'README.md', commit: tip ? tip.repeat(40) : undefined }]);
+  for (const tip of ['a', 'b', 'c']) fail('conflict', tip);
+  assert.equal(ctx.board().attemptsUsed(batch()), 1);
+  assert.doesNotMatch(e.ok(['next']), /takeover B1/);
+  fail('conflict', 'c');
+  fail('red');
+  assert.equal(ctx.board().attemptsUsed(batch()), 2);
+  assert.doesNotMatch(e.ok(['next']), /takeover B1/);
+  fail('red');
+  assert.equal(ctx.board().attemptsUsed(batch()), 3);
+  assert.match(e.ok(['next']), /^\d+\. B1 came back 6 times: .* → minions takeover B1 /m);
+  ctx.append([{ do: 'batch.takeover', batch: batch().id, worker: 'w9', why: 'fresh' }]);
+  assert.equal(ctx.board().attemptsUsed(batch()), 0);
+}));
+
+test('an approving verdict on a batch that waits for a red target answers its approve line and exits 0', withEnv({}, (e) => {
+  redWhenBroken(e);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', 'pay', '--c', '[run] green', '--area', 'pay', '--class', 'critical', '--words', 'pay']);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(e.dir, 'broken.txt', 'x\n', 'someone breaks main');
+  commitFile(wt1, 'a.txt', 'x\n', '1: menu');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
+  commitFile(wt2, 'b.txt', 'x\n', '2: pay');
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
+  const verdict = (code, no) => {
+    fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', `V${no}.json`), JSON.stringify({ findings: [], covered: 'all' }));
+    return e.ok(['verdict', `V${no}`, '--code', code]);
+  };
+  const out = verdict(e.ok(['review', 'B2']).match(/--code (\w+)/)[1], 1);
+  assert.match(out, /^V1 approve: B2$/m);
+  assert.match(out, /^B2 approved, not landed: main is red by itself \(R2\); landings in this repository wait until card 3 is fixed$/m);
+  assert.match(out, /^next: minions show 3$/m);
+  assert.equal(e.json(['show', 'B2']).state, 'reported');
+}));
+
+test('recording a landing that a stop interrupted keeps the branch and the worktree when commits came after the report', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
+  e.ok(['add', 'half', '--c', '[run] green', '--area', 'c', '--words', 'half']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const branch = git(wt, 'branch', '--show-current');
+  const reported = commitFile(wt, 'c.txt', 'c\n', '1: c');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const late = commitFile(wt, 'late.txt', 'not reported\n', '1: after the report');
+  const loop = e.events().find((x) => x.do === 'init').loop;
+  git(wt, 'checkout', '-q', '--detach', git(e.dir, 'rev-parse', 'main'));
+  git(wt, 'merge', '--no-ff', '-q', '-m', 'Land B1: 1 half', '-m', `Minions-Batch: B1\nMinions-Loop: ${loop}`, reported);
+  const merge = git(wt, 'rev-parse', 'HEAD');
+  e.ok(['run', 'fast'], { cwd: wt });
+  git(e.dir, 'merge', '--ff-only', '-q', merge);
+  const out = e.ok(['land', 'B1']);
+  assert.match(out, /^found a landing of B1 that was not recorded: recorded it$/m);
+  assert.match(out, new RegExp(`^1 commit on ${branch} came after the report and did not land; the branch and .+ stay$`, 'm'));
+  assert.equal(e.events().find((x) => x.do === 'batch.land').commit, merge);
+  assert.ok(fs.existsSync(wt));
+  assert.equal(git(e.dir, 'rev-parse', `refs/heads/${branch}`), late);
+  assert.equal(git(wt, 'branch', '--show-current'), branch);
+}));

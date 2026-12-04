@@ -146,6 +146,21 @@ export class Board {
     return workers.length - free.size;
   }
 
+  attemptsUsed(batch) {
+    const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
+    if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && a.n > since)) return this.workerAttempts(batch);
+    const backs = batch.backList.filter((f) => f.n > since);
+    const tips = new Set();
+    let free = 0;
+    backs.forEach((f, i) => {
+      if (f.kind !== 'conflict') return;
+      const seen = !f.commit || tips.has(f.commit);
+      if (f.commit) tips.add(f.commit);
+      if (!seen && i < backs.length - 1) free++;
+    });
+    return backs.length - free;
+  }
+
   targetWait(repo) {
     for (const x of this.batches.values()) {
       if ((x.repo ?? null) !== (repo ?? null)) continue;
@@ -711,7 +726,7 @@ const HANDLERS = {
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null,
-      state: 'open', reports: [], fails: [], backs: 0, lastBack: null, reviews: [], landed: null, reverted: null, cancelled: null, busy: null,
+      state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, reviews: [], landed: null, reverted: null, cancelled: null, busy: null,
       tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
     });
     for (const id of cards) {
@@ -759,6 +774,7 @@ const HANDLERS = {
     batch.busy = null;
     batch.state = 'back';
     batch.backs++;
+    batch.backList.push(f);
     batch.lastBack = f;
   },
   'batch.land'(b, e) {
@@ -863,6 +879,7 @@ const HANDLERS = {
         batch.state = 'back';
         batch.backs++;
         batch.lastBack = { kind: 'changes', review: r.id, n: e.n, at: e.at };
+        batch.backList.push(batch.lastBack);
       }
       if (batch) touch(batch, e);
     } else {
