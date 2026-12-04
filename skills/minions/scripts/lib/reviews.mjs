@@ -137,16 +137,17 @@ export function verdict(ctx, review, data, code) {
   for (const raw of Array.isArray(data.findings) ? data.findings : []) {
     if (!raw || !raw.title) continue;
     const about = aboutCard(b, raw, review);
-    const f = { title: String(raw.title), why: raw.why ?? null, where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about?.id ?? null, kind: raw.kind ?? 'defect', card: null, cmd: raw.probe ?? null };
+    const f = { title: String(raw.title), why: raw.why ?? null, where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about?.id ?? null, kind: raw.kind ?? 'defect', card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false };
     const missing = raw.probe ? missingProbeFiles(ctx.root, raw.probe) : [];
-    if (f.blocks && raw.probe && missing.length) {
+    if (raw.probe && missing.length) {
       f.cmd = null;
-      lines.push(`"${cut(f.title, 60)}": ${probeMissingText(missing)}: it becomes a card, not a blocker`);
-    } else if (f.blocks && raw.probe) {
+      lines.push(`"${cut(f.title, 60)}": ${probeMissingText(missing)}: it becomes a card${f.blocks ? ', not a blocker' : ' without it'}`);
+    } else if (raw.probe) {
       const run = runCommand(ctx, { check: 'probe', cmd: raw.probe, repo: review.repo ?? null, where: review.kind === 'batch' ? 'batch' : 'review', batch: batch?.id, review: review.id, cwd: dir, timeout: PROBE_TIMEOUT, expect: 'fail' });
       f.run = run.id;
-      if (run.exit !== 0) f.confirmed = true;
-      else lines.push(`"${cut(f.title, 60)}": its probe passes (R${run.no}): it becomes a card, not a blocker`);
+      f.failed = run.exit !== 0;
+      if (f.blocks) f.confirmed = f.failed;
+      if (!f.failed) lines.push(`"${cut(f.title, 60)}": its probe passes (R${run.no}): it becomes a card${f.blocks ? ', not a blocker' : ' without it'}`);
     } else if (f.blocks) {
       if (review.kind === 'batch' && critical) f.confirmed = true;
       else lines.push(`"${cut(f.title, 60)}": a blocking finding without a probe ${review.kind === 'batch' ? 'blocks only in a batch with a critical card' : 'cannot hold a debt review'}: it becomes a card`);
@@ -162,13 +163,14 @@ export function verdict(ctx, review, data, code) {
       continue;
     }
     const blocker = f.confirmed && review.kind === 'debt';
+    const guarded = f.failed && !!f.cmd;
     const res = fileCards(ctx, [{
-      title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, criteria: [], probe: null,
+      title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, criteria: f.done, fallback: !guarded, probe: null,
       class: null, kind: blocker ? 'defect' : ['defect', 'idea', 'task'].includes(f.kind) ? f.kind : 'defect', area: null, tags: blocker ? ['blocker'] : [],
       after: [], caused_by: f.about ? [String(b.cards.get(f.about).no)] : [], from: `V${review.no}`, repo: review.repo ?? null, top: blocker, done: false, by,
     }], { silent: true });
     f.card = res[0].card.id;
-    if (blocker && f.cmd) {
+    if (guarded) {
       const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: f.card, cmd: f.cmd, files: probeFiles(ctx.root, f.cmd), run: f.run, review: review.id }], who);
       f.probe = p.id;
     }

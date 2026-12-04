@@ -22,7 +22,7 @@ In Claude Code the tool is `minions`. Elsewhere the session start printed its fu
 3. **Class is the risk.** `routine` when a check catches a mistake, `critical` for security, a record format, a contract, anything that protects or cannot be undone, `standard` for the rest.
 4. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
 5. **Tags are series.** Use them the way the owner does: a release, a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`series <t> --park --words "<his words>"`).
-6. **Only accepted cards are worked.** His cards, defects found in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas for his yes: `minions accept <cards> --words "<his words>"`.
+6. **Only accepted cards are worked.** His cards, defects that a failing command showed in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas for his yes: `minions accept <cards> --words "<his words>"`.
 7. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`.
 8. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request.
 

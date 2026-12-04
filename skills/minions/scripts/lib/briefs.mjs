@@ -90,7 +90,7 @@ export function workerBrief(ctx, batch) {
     `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>".`,
     `2. Prove through the tool. \`${m} run ${b.config.landCheck() ?? 'fast'}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.`,
     '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.',
-    '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe`.',
+    '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
     '5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.',
     '6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:',
     inboxFile(ctx, `B${batch.no}`),
@@ -184,7 +184,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
       '2. Look first at what was only said: the proof lines and the [see] criteria.',
       `3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under ${path.join(probesDir(ctx.root), lbl)}${path.sep} and name them in the command as {probes}/${lbl}/<file>, so the fix is checked by running them again on any machine.`,
       rule4,
-      '5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false.',
+      '5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. With a probe that fails now it goes straight to Ready; without one it waits for the owner\'s word.',
     );
   }
   let k = 6;

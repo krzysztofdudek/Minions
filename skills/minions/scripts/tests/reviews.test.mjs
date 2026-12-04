@@ -51,7 +51,7 @@ test('a critical batch waits for a review; a failing probe sends it back; the fi
   assert.match(v, /^V1 changes: B1 back to w1 · 1 confirmed finding \(P1\) · 2 cards filed \(2 3\)$/m);
   assert.match(v, /"already fine": its probe passes \(R\d+\): it becomes a card, not a blocker/);
   assert.equal(e.events().filter((x) => x.do === 'review.verdict')[0].by, 'r1');
-  assert.equal(e.json(['show', '2']).column, 'ready');
+  assert.equal(e.json(['show', '2']).column, 'ideas');
   assert.equal(e.json(['show', '3']).column, 'ideas');
   const wb = e.ok(['brief', 'B1'], { cwd: wt });
   assert.match(wb, /- V1 finding: auth stays open: anyone gets in \(auth.txt:1\)\. Its probe P1 must pass\./);
@@ -220,7 +220,9 @@ test('a finding filed from a review before its verdict is not accepted; after th
   assert.match(e.ok(['add', 'early', '--kind', 'defect', '--from', 'V1']), /^2 ideas/m);
   inbox(e, 'V1', { findings: [{ title: 'a small defect', why: 'users see it', blocks: false }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /1 card filed \(3\)/);
-  assert.equal(e.json(['show', '3']).column, 'ready');
-  assert.match(e.ok(['add', 'late', '--kind', 'defect', '--from', 'V1']), /^4 ready \(defect from V1\)/m);
+  assert.equal(e.json(['show', '3']).column, 'ideas');
+  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  assert.match(e.ok(['add', 'late', '--kind', 'defect', '--from', 'V1', '--probe', fail]), /^4 ready \(defect from V1\)/m);
+  assert.match(e.ok(['add', 'late and unshown', '--kind', 'defect', '--from', 'V1']), /^5 ideas/m);
   assert.equal(e.json(['show', '2']).column, 'ideas');
 }));
