@@ -109,6 +109,12 @@ export class Ctx {
     if (!this.json) this.lines.push(line);
   }
 
+  shortName() {
+    if (this.json || this.m === 'minions') return;
+    this.out(`minions below is: ${this.m}`);
+    this.m = 'minions';
+  }
+
   next(cmd) {
     this.out(`next: ${cmd}`);
   }

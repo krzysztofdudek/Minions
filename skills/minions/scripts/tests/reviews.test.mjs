@@ -55,9 +55,8 @@ test('a critical batch waits for a review; a failing probe sends it back; the fi
   assert.match(wb, /- V1 finding: auth stays open: anyone gets in \(auth.txt:1\)\. Its probe P1 must pass\./);
   commitFile(wt, 'auth.txt', 'closed\n', '1: close it');
   const r2 = e.ok(['report', 'B1', '--done', 'all', '--note', 'auth.txt'], { cwd: wt });
-  assert.match(r2, /B1 landed at .* · probes 1\/1 · 1 checking/);
-  assert.match(e.ok(["show", "1"]), /said: \[see\] reads well: said "auth.txt"/);
-  assert.equal(e.run(['see', '1', '--note', 'x', '--by', 'r1']).code, 0);
+  assert.match(r2, /B1 landed at .* · probes 1\/1 · cards 1 done/);
+  assert.match(e.ok(['show', '1']), /said: \[see\] reads well: V1 by r1/);
   assert.equal(e.json(['show', '1']).column, 'done');
   e.ok(['set', 'land.auto', 'false']);
   e.ok(['set', 'rounds', '2']);

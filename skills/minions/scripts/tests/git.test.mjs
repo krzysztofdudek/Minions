@@ -77,7 +77,9 @@ test('run records commit, exit, tail and log; dirty is flagged; detached runs fi
   assert.match(ev.tail, /all good/);
   assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'runs', 'R1.log'), 'utf8'), /checking/);
   fs.writeFileSync(path.join(e.dir, 'BROKEN'), 'x');
-  const red = e.ok(['run', 'fast']);
+  const redRun = e.run(['run', 'fast']);
+  assert.equal(redRun.code, 1);
+  const red = redRun.out;
   assert.match(red, /^R2 fast RED \(exit 1\) · \d+ s · [0-9a-f]{7} · dirty$/m);
   assert.match(red, /BROKEN found/);
   assert.match(red, /full output: minions log R2/);
@@ -125,7 +127,7 @@ test('report auto-lands: merge with trailers, landing check recorded, worktree a
   fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { 1: { state: 'done', proof: 'a.txt' }, 2: 'done' }, not_covered: 'nothing', notes: { ui: 'x'.repeat(700) } }));
   const out = e.ok(['report', 'B1'], { cwd: wt });
   assert.match(out, /the note for ui is 700 characters: cut to 600/);
-  assert.match(out, /^B1 landed at [0-9a-f]{7} · fast green in \d+ s \(R1\) · probes 0\/0 · cards 1 2 done$/m);
+  assert.match(out, /^B1 landed at [0-9a-f]{7} · fast green in \d+ s \(R1\) · cards 1 2 done$/m);
   assert.ok(!fs.existsSync(path.join(inbox, 'B1.json')));
   const msg = git(e.dir, 'log', '-1', '--format=%B', 'main');
   assert.match(msg, /^Land B1: 1 make a, 2 make b/);
@@ -247,7 +249,7 @@ test('--here batches and land --here attach existing commits; side work is count
   assert.match(e.ok(['report', 'B2', '--done', 'all']), /B2 landed at/);
   assert.match(e.ok(['health']), /side work: 0 commits/);
   commitFile(e.dir, 'h4.txt', '4\n', 'more by hand');
-  assert.match(e.ok(['health']), /side work: 1 commits/);
+  assert.match(e.ok(['health']), /side work: 1 commit\b/);
 }));
 
 test('the protection heuristic flags a deleted test and an added .skip(', withEnv({}, (e) => {

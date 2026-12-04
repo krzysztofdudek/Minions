@@ -5,7 +5,7 @@ import { git, head, revParse, topLevel, commonDir, writeRootPointer, dirtyFiles,
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { fileCards, addExhibit, cardLine } from './cmd-board.mjs';
-import { Refusal, dirLock, slug, cut, short, secs, realpath } from './util.mjs';
+import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}. Do what it prints. End with the one line the tool gives you.`;
@@ -58,7 +58,7 @@ export function dispatch(ctx, cards, { worker, model, here, force } = {}) {
       if (holder) throw new Refusal(`area ${c.area} is held by B${holder.no}: two batches never share an area`, retryForce());
       if (b.debtOver(b.debt(repo, c.area), 2)) throw new Refusal(`the review debt of area ${c.area} is over twice the threshold`, ctx.cmd(`review --debt --area ${c.area}`));
     }
-    if (open.length >= b.config.get('wip')) throw new Refusal(`${open.length} batches are open and wip is ${b.config.get('wip')}`, retryForce());
+    if (open.length >= b.config.get('wip')) throw new Refusal(`${plural(open.length, 'batch', 'batches')} ${open.length === 1 ? 'is' : 'are'} open and wip is ${b.config.get('wip')}`, retryForce());
   }
   const repoDir = ctx.repoDir(repo, { quiet: true });
   if (!here && !repoDir) throw new Refusal('a batch on its own branch needs a git repository; this record is in a plain folder', ctx.retry('--here'));
@@ -91,6 +91,7 @@ export function dispatch(ctx, cards, { worker, model, here, force } = {}) {
     }
     return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here };
   }]);
+  ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
   for (const c of cards) {
     for (const pid of c.probes) {
@@ -324,7 +325,7 @@ function debtLine(ctx, repo) {
   const b = ctx.board();
   const d = b.debt(repo);
   if (!b.debtOver(d)) return null;
-  return `debt ${d.cards} cards, ${d.lines} lines: review due (${ctx.m} review --debt${repo ? ` --repo ${repo}` : ''})`;
+  return `debt ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}: review due (${ctx.m} review --debt${repo ? ` --repo ${repo}` : ''})`;
 }
 
 function finishGreen(ctx, batch, { commit, pre, v, auto, dir, repoDir, prot }) {
@@ -336,7 +337,7 @@ function finishGreen(ctx, batch, { commit, pre, v, auto, dir, repoDir, prot }) {
   }
   const nb = ctx.board().batches.get(batch.id);
   const lc = v.check ? `${v.check.check} green in ${secs(v.check.secs)} (R${v.check.no})` : 'no landing check';
-  lines.unshift(`B${batch.no} landed at ${short(commit)} · ${lc} · probes ${v.probes.green}/${v.probes.total} · ${doneLine(ctx, nb)}`);
+  lines.unshift(`B${batch.no} landed at ${short(commit)} · ${lc}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`);
   if (prot.items.length) lines.push(`protection changes: ${prot.items.join('; ')}`);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);

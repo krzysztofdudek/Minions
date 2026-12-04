@@ -6,7 +6,7 @@ import { runCommand } from './runs.mjs';
 import { probeFiles, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { spawnLines, modelFor, worktreePath, land } from './batches.mjs';
-import { Refusal, realpath, cut } from './util.mjs';
+import { Refusal, realpath, cut, ensureDir, plural } from './util.mjs';
 
 export function openReview(ctx, batch, { reviewer, model } = {}) {
   const b = ctx.board();
@@ -15,7 +15,7 @@ export function openReview(ctx, batch, { reviewer, model } = {}) {
   if (open) throw new Refusal(`V${open.no} is open on B${batch.no} already`, ctx.cmd(`brief V${open.no}`));
   const reviews = b.batchReviews(batch);
   const rounds = b.config.get('rounds');
-  if (reviews.length >= rounds) throw new Refusal(`B${batch.no} has had ${reviews.length} rounds: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
+  if (reviews.length >= rounds) throw new Refusal(`B${batch.no} has had ${plural(reviews.length, 'round')}: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
   const prev = reviews[reviews.length - 1];
   const from = prev?.to ?? batch.base;
   const [ev] = ctx.append([(written, nextNo) => {
@@ -24,6 +24,7 @@ export function openReview(ctx, batch, { reviewer, model } = {}) {
     if (batch.workers.includes(name)) throw new Refusal(`${name} worked B${batch.no}: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
     return { do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from, to: batch.tip, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: reviews.length + 1 };
   }]);
+  ensureDir(ctx.local('inbox'));
   const r = ctx.board().reviews.get(ev.id);
   return spawnLines(ctx, {
     head: `V${r.no} open: batch B${batch.no}${r.round > 1 ? ` (round ${r.round} of ${rounds})` : ''} · reviewer ${r.reviewer} · ${r.worktree}`,
@@ -56,10 +57,11 @@ export function openDebtReview(ctx, { area, repo, reviewer, model } = {}) {
     }
     return { do: 'review.open', no: NEXT, kind: 'debt', repo: repo ?? undefined, from, to, area: area ?? undefined, reviewer: name, model: model ?? undefined, worktree: wt, round: 1 };
   }]);
+  ensureDir(ctx.local('inbox'));
   const r = ctx.board().reviews.get(ev.id);
   const cards = d.batches.flatMap((x) => b.cardsOf(x.active));
   return spawnLines(ctx, {
-    head: `V${r.no} open: the debt of ${d.batches.length} batch${d.batches.length > 1 ? 'es' : ''} (${d.cards} cards, ${d.lines} lines) · reviewer ${r.reviewer} · ${r.worktree}`,
+    head: `V${r.no} open: the debt of ${d.batches.length} batch${d.batches.length > 1 ? 'es' : ''} (${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}) · reviewer ${r.reviewer} · ${r.worktree}`,
     model: model ?? modelFor(b, 'reviewer', cards), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree,
   });
 }

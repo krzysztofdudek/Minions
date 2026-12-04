@@ -1,5 +1,5 @@
 import { byRank } from './state.mjs';
-import { pidAlive, cut } from './util.mjs';
+import { pidAlive, cut, plural } from './util.mjs';
 import { commitInfo } from './git.mjs';
 
 export function proposals(b) {
@@ -80,7 +80,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const x of b.openBatches()) {
     if (x.state !== 'back') continue;
     const attempts = b.config.get('attempts');
-    if (x.backs >= attempts) add(`B${x.no} came back ${x.backs} times: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
+    if (x.backs >= attempts) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
     else add(`B${x.no} came back: ${backReason(b, x)}`, `${m} show B${x.no}`, { engine: true });
   }
   for (const x of b.openBatches()) {
@@ -102,7 +102,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const repo of repos) {
     const d = b.debt(repo);
     const open = [...b.reviews.values()].some((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
-    if (b.debtOver(d) && !open) add(`review debt is over the threshold${repo ? ` in ${repo}` : ''}: ${d.cards} cards, ${d.lines} lines`, `${m} review --debt${repo ? ` --repo ${repo}` : ''}`, { engine: true });
+    if (b.debtOver(d) && !open) add(`review debt is over the threshold${repo ? ` in ${repo}` : ''}: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, `${m} review --debt${repo ? ` --repo ${repo}` : ''}`, { engine: true });
   }
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });

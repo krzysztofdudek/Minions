@@ -4,7 +4,7 @@ import { git } from './git.mjs';
 import { probesDir, runLine } from './runs.mjs';
 import { backReason } from './moves.mjs';
 import { decisionLine } from './views.mjs';
-import { cut, short, Refusal } from './util.mjs';
+import { cut, short, plural, Refusal } from './util.mjs';
 
 function section(out, title, lines) {
   if (!lines.length) return;
@@ -237,7 +237,7 @@ export function leadSituation(ctx, lead) {
     if (usedRounds) text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}) has used its ${rounds} review rounds.`;
     else {
       const run = batch?.lastBack?.run ? b.runs.get(batch.lastBack.run) : null;
-      text = `Batch B${batch?.no} (cards ${cards.map((c) => c.no).join(' ')}) has come back ${batch?.backs ?? 0} times. Last: ${batch ? backReason(b, batch) : '?'}${run?.tail ? `: ${cut(run.tail, 600)}` : ''}.`;
+      text = `Batch B${batch?.no} (cards ${cards.map((c) => c.no).join(' ')}) has come back ${plural(batch?.backs ?? 0, 'time')}. Last: ${batch ? backReason(b, batch) : '?'}${run?.tail ? `: ${cut(run.tail, 600)}` : ''}.`;
     }
     return {
       cards,
