@@ -58,7 +58,6 @@ q { quotes: "\201C" "\201D" "\2018" "\2019"; }
 q::before { content: open-quote; color: var(--gold); font-style: normal; }
 q::after { content: close-quote; color: var(--gold); font-style: normal; }
 
-/* rail */
 .rail { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 18px 12px 12px; border-right: 1px solid var(--border); background: linear-gradient(180deg, rgba(22,21,26,.82), rgba(11,11,13,.9)); }
 .brand { display: flex; align-items: center; gap: 10px; padding: 2px 10px 16px; }
 .brand i { width: 9px; height: 18px; background: var(--gold); box-shadow: 0 0 18px rgba(248,215,148,.55); flex: none; }
@@ -118,7 +117,6 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 #app[data-mode="narrow"] .eng .btn { width: 34px; padding: 0; }
 #app[data-mode="narrow"] .conn { padding: 4px 0 0; justify-content: center; }
 
-/* phone bar */
 .tabbar { display: none; }
 #app[data-mode="phone"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
 #app[data-mode="phone"] .rail { display: none; }
@@ -130,7 +128,6 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .tabbar .badge { min-width: 17px; height: 16px; font-size: 10px; padding: 0 4px; }
 .tabbar .cnt { font-size: 10px; }
 
-/* main column */
 .main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-width: 0; min-height: 0; }
 .hdr { display: flex; align-items: flex-end; gap: 16px; padding: 18px 24px 14px; min-width: 0; }
 .hdr .ht { min-width: 0; flex: 1 1 auto; }
@@ -148,7 +145,6 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .posn b { color: var(--bone); font-weight: 500; padding: 0 6px; }
 .body { min-height: 0; min-width: 0; padding: 0 20px 18px; display: grid; gap: 14px; }
 
-/* buttons */
 .btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--lit); background: var(--panel2); font-weight: 500; font-size: 13px; white-space: nowrap; transition: border-color .15s var(--ease), background .15s var(--ease); flex: none; }
 .btn:hover { border-color: var(--gold-dim); }
 .btn.primary { background: var(--gold); color: var(--ink); border-color: var(--gold); font-weight: 600; }
@@ -170,7 +166,6 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .lnk { color: var(--bone); border-bottom: 1px solid var(--lit); cursor: pointer; }
 .lnk:hover { color: var(--gold); border-color: var(--gold-dim); }
 
-/* panes */
 .pane { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
 .pane-h { display: flex; align-items: center; gap: 8px; padding: 12px 14px 10px; flex: none; min-height: 46px; }
 .pane-h .n { font: 500 11.5px var(--mono); color: var(--gray); }
@@ -189,7 +184,6 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .pill { position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); top: 10px; display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 12px; border-radius: 20px; background: var(--gold); color: var(--ink); font-weight: 600; font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.5); white-space: nowrap; }
 .pill.in-h { position: static; transform: none; height: 24px; padding: 0 10px; font-size: 11.5px; box-shadow: none; }
 
-/* evidence */
 .ev { display: inline-flex; align-items: center; gap: 6px; font: 500 11px/1.35 var(--mono); color: var(--gray); white-space: nowrap; min-width: 0; letter-spacing: 0; }
 .ev > i { position: relative; width: 9px; height: 9px; flex: none; display: inline-block; }
 .ev > b { font-weight: 600; }
@@ -207,7 +201,6 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .crit-l::before { content: ""; width: 7px; height: 7px; background: var(--amber); transform: rotate(45deg); flex: none; }
 .tag { font: 500 11px var(--mono); color: var(--gray); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
-/* your turn */
 .body.turn { grid-template-columns: 280px minmax(0, 1fr) 320px; }
 .body.turn.two { grid-template-columns: 260px minmax(0, 1fr); }
 .body.turn.one { grid-template-columns: minmax(0, 1fr); }
@@ -308,7 +301,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .empty-turn p { color: var(--gray); font-size: 14px; margin-bottom: 22px; }
 .foldtabs { display: flex; align-items: center; gap: 8px; flex: none; }
 
-/* board */
 .body.board { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
 .toolbar { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .chips { display: flex; gap: 6px; overflow-x: auto; min-width: 0; flex: 0 1 auto; scrollbar-width: none; padding: 2px; }
@@ -392,7 +384,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .ghost { background: var(--panel2) !important; border-style: solid !important; position: fixed; z-index: 80; pointer-events: none; width: 220px; transform-origin: 0 0; box-shadow: 0 18px 40px rgba(0,0,0,.6); border-color: var(--gold-dim) !important; rotate: 1.5deg; opacity: .96; }
 .col.droptarget { border-color: rgba(248,215,148,.45); }
 
-/* inspector */
 .insp { width: 400px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--lit); border-radius: 14px; overflow: hidden; animation: slidein .2s var(--ease); }
 @keyframes slidein { from { opacity: 0; transform: translateX(14px); } }
 .insp.over { position: absolute; top: 0; right: 0; bottom: 0; z-index: 8; box-shadow: -24px 0 60px rgba(0,0,0,.55); }
@@ -427,7 +418,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .runs li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; flex-wrap: wrap; }
 .runs li:first-child { border-top: 0; }
 
-/* live */
 .body.live { grid-template-columns: 320px minmax(0, 1fr) 320px; }
 .body.live.two { grid-template-columns: 280px minmax(0, 1fr); }
 .body.live.one { grid-template-columns: minmax(0, 1fr); }
@@ -492,7 +482,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .lands .ev { justify-content: center; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
-/* series */
 .body.series { grid-template-columns: 300px minmax(0, 1fr); }
 .body.series.one { grid-template-columns: minmax(0, 1fr); }
 .sel-list { padding: 0 8px 10px; display: flex; flex-direction: column; gap: 2px; }
@@ -530,7 +519,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .sbody > .pane { flex: 1 1 auto; }
 .close-why { font-size: 12px; color: var(--gray); max-width: 260px; text-align: right; line-height: 1.35; }
 
-/* rules */
 .body.rules { grid-template-columns: minmax(0, 1fr) 360px; }
 .body.rules.one { grid-template-columns: minmax(0, 1fr); }
 .rules-b { padding: 0 18px 18px; }
@@ -561,7 +549,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .disc { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 0; color: var(--gray); font-size: 12.5px; border-top: 1px solid var(--border); }
 .disc:hover { color: var(--bone); }
 
-/* health */
 .body.health { grid-template-columns: minmax(0, 1fr) 420px; }
 .body.health.two { grid-template-columns: minmax(0, 1fr) 340px; }
 .body.health.one { grid-template-columns: minmax(0, 1fr); }
@@ -607,7 +594,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .hlist li { display: flex; gap: 10px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; }
 .hlist li:first-child { border-top: 0; }
 
-/* overlays */
 .toast { position: absolute; z-index: 60; left: 50%; bottom: 20px; transform: translate(-50%, 10px); opacity: 0; pointer-events: none; display: flex; align-items: center; gap: 14px; max-width: min(620px, calc(100% - 32px)); padding: 10px 10px 10px 16px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--lit); box-shadow: 0 18px 50px rgba(0,0,0,.6); overflow: hidden; transition: opacity .18s var(--ease), transform .18s var(--ease); font-size: 13.5px; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .toast .tt { min-width: 0; }
@@ -669,7 +655,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 @keyframes shimmer { to { background-position: -200% 0; } }
 .backbar { display: flex; align-items: center; gap: 8px; flex: none; }
 
-/* phone */
 #app[data-mode="phone"] .hdr { padding: 12px 14px 10px; gap: 10px; align-items: center; }
 #app[data-mode="phone"] .hdr h1 { font-size: 18px; line-height: 24px; }
 #app[data-mode="phone"] .kicker { margin-bottom: 3px; font-size: 10.5px; }
@@ -719,7 +704,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 @media (prefers-reduced-motion: reduce) {
   #app *, #app *::before, #app *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
-/* board page additions */
 .exh-v { background: #fff; }
 .exh-v iframe { display: block; width: 100%; height: min(56vh, 520px); border: 0; background: #fff; }
 .exh-v img { display: block; max-width: 100%; margin: 0 auto; background: #0E1217; }
@@ -808,7 +792,6 @@ const IC = {
 };
 const ic = (n) => '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (IC[n] || '') + '</svg>';
 
-/* ---------- time and words ---------- */
 const pad = (n) => (n < 10 ? '0' : '') + n;
 const ms = (iso) => (iso ? Date.parse(iso) : NaN);
 const now = () => Date.now();
@@ -852,7 +835,6 @@ function splitCrit(text) {
 }
 const MARK_WORD = (m) => (/^run/.test(m) ? (m === 'run' ? 'test' : m.replace('run:', 'test:')) : m);
 
-/* ---------- state ---------- */
 const SCREENS = [
   { id: 'turn', label: 'Your turn', key: 't' },
   { id: 'board', label: 'Board', key: 'b' },
@@ -872,7 +854,6 @@ const S = {
   card: {}, series: {}, health: {}, logs: {}, briefs: {}
 };
 
-/* ---------- the model built from the state ---------- */
 const COLS = [
   { id: 'ideas', name: 'Ideas', sub: 'waiting for your word' },
   { id: 'ready', name: 'Ready', sub: 'your order, top first' },
@@ -976,11 +957,10 @@ function healthLook(M) { return healthTiles(M).filter((x) => x.level === 'warn' 
 function loopName(st) { const r = (st.board && st.board.root) || ''; const parts = r.split(/[\\/]/).filter(Boolean); return parts[parts.length - 1] || 'Minions'; }
 function shortPath(p) { p = String(p || ''); if (p.length <= 34) return p; return p.slice(0, 14) + '…' + p.slice(-18); }
 
-/* ---------- loading ---------- */
 let loading = null, loadAgain = false;
 async function getJson(url) {
   const r = await fetch(url, { cache: 'no-store' });
-  if (!r.ok) { const t = await r.text(); let msg = t; try { msg = JSON.parse(t).error || t; } catch (e) { /* text */ } throw new Error(msg || ('the server answered ' + r.status)); }
+  if (!r.ok) { const t = await r.text(); let msg = t; try { msg = JSON.parse(t).error || t; } catch (e) {} throw new Error(msg || ('the server answered ' + r.status)); }
   return r.json();
 }
 async function getText(url) {
@@ -1100,7 +1080,6 @@ function loadBrief(ref) {
   getText('/brief/' + ref).then((t) => { rec.text = t; }).catch((e) => { rec.err = e.message; }).finally(() => { rec.busy = false; if (S.screen === 'live' && S.liveTab === 'brief') renderBodyKeep(); });
 }
 
-/* ---------- the live connection ---------- */
 let source = null, retry = null;
 function connect() {
   try { source = new EventSource('/events'); } catch (e) { disconnected(); return; }
@@ -1115,7 +1094,6 @@ function disconnected() {
   if (source && source.readyState === 2) { clearTimeout(retry); retry = setTimeout(connect, 3000); }
 }
 
-/* ---------- routing ---------- */
 function go(path, replace) {
   const h = '#/' + path;
   if (location.hash === h) { route(); return; }
@@ -1174,7 +1152,6 @@ function route() {
 }
 window.addEventListener('hashchange', route);
 
-/* ---------- render core ---------- */
 function snapshotView() {
   const a = document.activeElement;
   const v = { k: null, sel: null, scroll: {} };
@@ -1191,7 +1168,7 @@ function restoreView(v) {
     const el = v.k.charAt(0) === '#' ? document.getElementById(v.k.slice(1)) : app.querySelector('[data-k="' + CSS.escape(v.k) + '"]');
     if (el && document.activeElement !== el && !el.closest('[inert]')) {
       el.focus({ preventScroll: true });
-      if (v.sel && typeof el.setSelectionRange === 'function') { try { el.setSelectionRange(v.sel[0], v.sel[1]); } catch (e) { /* not a text field */ } }
+      if (v.sel && typeof el.setSelectionRange === 'function') { try { el.setSelectionRange(v.sel[0], v.sel[1]); } catch (e) {} }
     }
   }
 }
@@ -1204,7 +1181,6 @@ function render() {
 }
 function renderBodyKeep() { if (!S.ready || layerOpen()) return; const v = snapshotView(); renderBody(); restoreView(v); }
 
-/* ---------- rail ---------- */
 function navInd(id) {
   const L = S.M;
   if (id === 'turn') { const n = L.queue.length; return n ? '<span class="ind"><span class="badge">' + n + '</span><span class="sr"> waiting</span></span>' : ''; }
@@ -1262,7 +1238,6 @@ function renderTabbar() {
     '<button type="button" data-act="more" data-k="tb-more"' + (S.screen === 'rules' || S.screen === 'health' ? ' aria-current="page"' : '') + ' aria-haspopup="dialog">' + ic('more') + 'More' + (hl ? '<i class="hdot ' + hl + '"></i>' : '') + '</button>';
 }
 
-/* ---------- header ---------- */
 function hdr(kicker, title, sub, tools) {
   $('#hdr').innerHTML = '<div class="ht"><div class="kicker">' + kicker + (S.connected || !S.asOf ? '' : ' <span class="asof">· as of ' + clock(S.asOf) + '</span>') + '</div><h1 id="h1" tabindex="-1">' + title + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div><div class="tools">' + (tools || '') + globalTools() + '</div>';
 }
@@ -1329,7 +1304,6 @@ function renderHeader() {
   }
 }
 
-/* ----- your turn ----- */
 const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'] };
 function itemTitle(w) {
   if (w.kind === 'ideas' && !w.release) { const n = (w.cards || []).length; return plural(n, 'idea') + ' wait' + (n === 1 ? 's' : '') + ' for your word'; }
@@ -1497,7 +1471,6 @@ function stIdeas(it) {
     '<footer class="st-acts"><button type="button" class="btn primary" data-act="ideasaccept" data-k="act-accept"' + (chosen.length ? '' : ' aria-disabled="true"') + '>' + ic('check') + 'Accept selected (' + chosen.length + ') <kbd>↵</kbd></button><button type="button" class="btn" data-act="ideaspark" data-k="act-park"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Put away <kbd>P</kbd></button><button type="button" class="btn quiet" data-act="ideasdrop" data-k="act-drop"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Drop <kbd>D</kbd></button><span class="hint">' + chosen.length + ' of ' + cards.length + ' selected · Space toggles</span></footer></article>';
 }
 
-/* ----- board ----- */
 function filtered(list) {
   const f = S.f;
   const q = f.q.trim().toLowerCase();
@@ -1598,7 +1571,6 @@ function vBoard() {
   return tb + '<div class="boardmain" id="boardmain" data-hold="board">' + pill + colsHtml + insp + '</div>';
 }
 
-/* ----- inspector ----- */
 const COLNAME = { ideas: 'Idea', ready: 'Ready', doing: 'Doing', checking: 'Checking', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
 function inspector(no, how) {
   const rec = S.card[no];
@@ -1656,7 +1628,6 @@ function inspBody(c) {
   return h;
 }
 
-/* ----- live ----- */
 const OUTCOME = { landed: 'seen', approve: 'seen', findings: 'said', reported: 'said', decided: 'said', 'came back': 'failed', changes: 'failed', escalated: 'you', failed: 'failed', lost: 'failed', timeout: 'failed', ended: 'plain' };
 function liveList(L) { return L.running.concat(L.agents.filter((a) => !a.alive)); }
 function vLive() {
@@ -1757,7 +1728,6 @@ function briefHtml(text) {
   }).join('\n');
 }
 
-/* ----- series ----- */
 function seriesInfo(tag) {
   const L = M();
   const s = L.series.find((x) => x.tag === tag) || L.tags.find((x) => x.tag === tag) || {};
@@ -1815,7 +1785,6 @@ function vSeries() {
   return list + '<div class="sbody">' + reg + insp + '</div>';
 }
 
-/* ----- rules ----- */
 function isOnce(r) { return (r.scope || []).includes('once'); }
 function ruleGroup(r) {
   if (r.boundary) return 'Boundaries';
@@ -1869,7 +1838,6 @@ function vRules() {
   return '<div class="stage-col">' + tabs + (S.fold.rules === 'words' ? yours : main) + '</div>';
 }
 
-/* ----- health ----- */
 function vHealth() {
   const L = M();
   const tiles = healthTiles(L);
@@ -1912,7 +1880,6 @@ function healthDetail(t) {
   return '';
 }
 
-/* ---------- acts, toasts and undo ---------- */
 let undoFn = null, toastTimer = null;
 const PENDING = [];
 function pendingHides() { return new Set(PENDING.map((p) => p.hide).filter(Boolean)); }
@@ -2147,7 +2114,6 @@ function stepTurn(d) {
   go('turn/' + encodeURIComponent(q[i].id), true);
 }
 
-/* ---------- dialogs ---------- */
 let dlgReturn = null, dlgOnKey = null;
 function openLayer(html, opts) {
   opts = opts || {};
@@ -2351,7 +2317,6 @@ function openMore() {
 }
 DLG.eng = () => { closeLayer(true); toggleEngine(); };
 
-/* ---------- palette ---------- */
 const PAL = { items: [], idx: 0 };
 function palItems(q) {
   q = q.trim().toLowerCase();
@@ -2401,7 +2366,6 @@ function palKey(e) {
   return false;
 }
 
-/* ---------- keyboard ---------- */
 let gPending = false, gTimer = null;
 function showG(on) {
   const g = $('#gseq');
@@ -2582,7 +2546,6 @@ function boardColMove(d, a) {
   return true;
 }
 
-/* ---------- pointer and inputs ---------- */
 let suppressClick = false;
 app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
@@ -2640,7 +2603,6 @@ function updatePill() {
   if (S.screen === 'live') mk($('[data-hold="agents"] .pane-h'), 'pill in-h', 'applyb', 'pill-a', S.held.agents);
 }
 
-/* drag and drop */
 let drag = null;
 app.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
@@ -2726,7 +2688,6 @@ function endDrag() {
   }
 }
 
-/* ---------- layout ---------- */
 function fitFacts() {
   $$('.card .f', app).forEach((f) => { const t = f.querySelector('.tag'); if (!t) return; t.style.display = ''; if (t.scrollWidth > t.clientWidth + 1 || f.scrollWidth > f.clientWidth + 1) t.style.display = 'none'; });
 }
@@ -2768,7 +2729,6 @@ new ResizeObserver(() => {
   if (m !== S.mode) { S.mode = m; app.dataset.mode = m; if (S.ready) render(); else skeleton(); } else if (S.ready) { fitFacts(); updatePeek(); }
 }).observe(app);
 
-/* ---------- clock ---------- */
 setInterval(() => {
   if (!S.ready) return;
   $$('[data-since]', app).forEach((el) => { el.textContent = dur((now() - (+el.getAttribute('data-since'))) / 1000); });
@@ -2785,7 +2745,6 @@ app.addEventListener('scroll', (e) => {
   }
 }, true);
 
-/* ---------- start ---------- */
 function skeleton(err) {
   $('#rail').innerHTML = '<div class="brand"><i aria-hidden="true"></i><b>MINIONS</b></div><div class="loop"><b>&nbsp;</b><small>&nbsp;</small></div><nav class="nav" aria-label="Screens">' + SCREENS.map((s) => '<a href="#/' + s.id + '">' + ic(s.id) + '<span class="nl">' + s.label + '</span></a>').join('') + '</nav><div class="railfoot">' + connHtml() + '</div>';
   $('#hdr').innerHTML = '<div class="ht"><div class="kicker">Minions</div><h1 id="h1" tabindex="-1">' + (err ? 'The board cannot be loaded' : 'Loading the board…') + '</h1><div class="sub">' + (err ? esc(err) + ' · it tries again when the server answers' : '&nbsp;') + '</div></div>';
