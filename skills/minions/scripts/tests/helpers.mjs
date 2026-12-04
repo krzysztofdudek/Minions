@@ -9,7 +9,7 @@ export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
 export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 
 export function tmpDir(prefix = 'minions-test-') {
-  return fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 }
 
 export function git(cwd, ...args) {

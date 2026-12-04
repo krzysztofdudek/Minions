@@ -94,7 +94,7 @@ export function writeJson(file, value) {
 
 export function realpath(p) {
   try {
-    return fs.realpathSync(p);
+    return fs.realpathSync.native(p);
   } catch {
     return path.resolve(p);
   }
