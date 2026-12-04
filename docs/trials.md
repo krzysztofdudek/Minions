@@ -12,13 +12,19 @@ Seven trials with real agents, all on 4 December 2026, on Linux, with Claude Cod
 | 6 | The engine as a service of the host's user, outside any agent session, with the installed plugin | 6 cards, 10 agent runs | The service had what the agents need, the board ended by itself and the service stayed up. |
 | 7 | The same service, starting T3 threads through the `t3` runner, on this repository | 2 cards, 4 threads | The engine handed out both cards, a reviewer thread handed in its verdict, a proven defect was fixed by a third thread, and the board ended by itself. |
 
+## After the trials
+
+- **macOS.** One more trial ran on macOS 27 with Claude Code: a board led from a session, then the engine with a budget of three agents. Six cards were done and the board page answered. It showed no fault of macOS and six faults of the tool, all fixed since.
+- **The tool on its own repository.** On the same day a board in this repository carried the fixes that followed: 76 cards done by threads in T3 Code, each batch landed by the tool, the risky ones after a review. Reviews sent six batches back before they landed, each time with a failing test.
+- **What the owner says.** A session was given seven things at once, among them a question, a duplicate and something that looked like a new line of work. It filed each where it belonged, answered the question without filing it, did not file the duplicate, and asked before it made a new series.
+
 ## What the trials did not cover
 
 - Work longer than minutes. The longest trial took 6 minutes from the first agent to the last.
 - A batch of more than four cards.
 - A restart of the machine while a board runs, and sign-ins that expire over days.
 - Agents other than Claude Code. The runners for Codex, GitHub Copilot CLI and Cursor were never run.
-- A live agent on Windows or macOS. The tool's own tests pass there.
+- A live agent on Windows. The tool's own tests pass there.
 - Anyone but the author at the board.
 
 ## The rule the third trial led to
