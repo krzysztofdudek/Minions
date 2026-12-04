@@ -16,7 +16,7 @@ The first version. There is no earlier one to compare with, so this section list
 - Review by risk: `minions mode fast|balanced|strict`, `minions review <batch>` before a landing, and `minions review --debt` over everything landed since the last review.
 - Acceptance: cards you file, defects that a failing probe shows in work you asked for, and cards your rules let in go to Ready. Every other card waits for `minions accept`, a defect found in the fix of a defect included.
 - Decisions with a scope (`minions decide`) and questions that carry a default (`minions ask`).
-- Series: a tag with a progress line, a shelf (`minions series <tag> --park`) and a register (`minions add … --done`).
+- Series: a tag with a progress line, a shelf (`minions series <tag> --park`) and a register (`minions add … --done`). A new series needs your words: without them an agent can use only the series that exist.
 - What exists: `minions list series` and `minions list areas` show each series and area with its cards per column, so a new card can be filed beside its neighbours.
 - The board page: `minions serve` starts a local server for one board.
 - The engine: `minions serve --drive` runs a board without a session, within a daily budget. It needs a runner, the command that starts an agent: `minions runner preset <platform>` writes one and `minions runner test <role>` tries it.

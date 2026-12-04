@@ -6,7 +6,7 @@ import { NEXT, readEvents } from './store.mjs';
 import { git, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
-import { fileCards, addExhibit, cardLine } from './cmd-board.mjs';
+import { fileCards, addExhibit, cardLine, refuseNewSeries } from './cmd-board.mjs';
 import { fold } from './state.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath } from './util.mjs';
 
@@ -268,6 +268,7 @@ export function report(ctx, batch, data) {
       throw new Refusal(`B${batch.no} has uncommitted changes: ${dirty.slice(0, 8).join(', ')}${dirty.length > 8 ? ' …' : ''}`, `do: commit them in ${wt} (each message starts with the card number), then ${ctx.retry()}`);
     }
   }
+  if (Array.isArray(data.found)) refuseNewSeries(ctx, data.found.flatMap((f) => f?.tags ?? []), 'report again');
   const cards = normReport(ctx, batch, data);
   const notes = {};
   for (const [area, text] of Object.entries(data.notes ?? {})) {

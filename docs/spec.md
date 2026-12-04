@@ -215,6 +215,7 @@ Agents cannot change what protects. These always need the owner's words:
 - a decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of the owner;
 - accepting a card; dropping, putting away or reopening an accepted card; declaring, closing, reopening, putting away or bringing back a series;
 - on an accepted card: lowering its class, changing its kind, changing or removing a `[see]` or `[owner]` criterion, removing any criterion, changing its tags (a tag can put a card away), and making it wait `after` a card that is not accepted;
+- a new series: giving a card a tag that no series has yet (6.5);
 - retiring a probe; `stop`; `fine`; `close`.
 
 `seen` is not a command: only the board page records it, when the owner presses "I have seen these". The list of what was recorded in his name ends at the last `seen` that came from the board, so an agent cannot hide an invented act behind an invented `seen`.
@@ -302,7 +303,9 @@ A probe is one shell command that exits non-zero while the thing its card descri
 
 ### 6.5 Series
 
-A series is a tag. Any card can carry any tags; a tag needs no declaration.
+A series is a tag. It exists when it is declared or when a card carries it. A card can carry any number of the series that exist.
+
+A new series is the owner's. `add`, bulk `add`, `edit` and the `found` entries of a report refuse a tag that no series has yet unless the call carries his words. The refusal lists the series that exist and says to ask him. A refused list or report records nothing. With his words a new tag starts a series and needs no declaration. The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's words.
 
 - `series <tag> [--title "…"] [--c "<criterion>"]… --words "…"` declares a series the owner cares about as a whole: it gets a title, criteria of its own, a progress line on the board, and it is closed by the owner (`series <tag> --close --words "…"`). Agents cannot close one.
 - `series <tag> --park [--why "…"]` puts the whole series away: its cards that are not done show as parked and nobody works them. `--unpark` brings it back.
@@ -444,7 +447,7 @@ Some platforms give every agent a checkout of its own: a new worktree on a new b
 ```
 
   Short form: `report <B> --done all [--note "…"]`.
-  The tool: refuses when the worktree has uncommitted changes (`try:` names them); records the report; files each `found` entry as a card `from` this batch (with its probe, when given and red); copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns `stuck` and missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card. A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free. Then:
+  The tool: refuses when the worktree has uncommitted changes (`try:` names them); refuses when a `found` entry carries a series that does not exist (6.5); records the report; files each `found` entry as a card `from` this batch (with its probe, when given and red); copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns `stuck` and missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card. A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free. Then:
   - runs every probe of the batch's cards in the worktree; a probe that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail;
   - when a review before landing is required and none has passed: `B3 reported: waits for a review. Your part is done.` The console sees the review among its moves; the worker is not told how to open one;
   - otherwise, when `land.auto` is on, lands (7.7) and prints the result;

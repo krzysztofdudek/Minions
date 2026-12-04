@@ -294,6 +294,16 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
   return results;
 }
 
+export function refuseNewSeries(ctx, tags, how = 'run the command again') {
+  if (ctx.isOwner) return;
+  const have = ctx.board().seriesTags();
+  const fresh = [...new Set(tags.filter(Boolean).map(String))].filter((t) => !have.includes(t));
+  if (!fresh.length) return;
+  const exist = have.length ? `the series that exist: ${have.join(', ')}` : 'no series exists yet';
+  throw new Refusal(`there is no series ${fresh.join(', ')}, and a new series is the owner's; ${exist}`,
+    `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a series that exists, or none`);
+}
+
 export function cmdAdd(ctx) {
   const a = ctx.args;
   let inputs;
@@ -310,6 +320,7 @@ export function cmdAdd(ctx) {
       note: a.get('note'), top: a.bool('top'),
     }, {})];
   }
+  refuseNewSeries(ctx, inputs.flatMap((i) => i.tags));
   const res = fileCards(ctx, inputs);
   if (res.length) ctx.out(classesText(res.map((r) => r.card)));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {
@@ -379,6 +390,7 @@ export function cmdEdit(ctx) {
   }
   const owners = editNeedsOwner(b, card, set);
   if (owners) ctx.requireOwner(`on an accepted card, ${owners}`);
+  if (set.tags) refuseNewSeries(ctx, set.tags);
   let probeLine = null;
   if (a.has('probe')) {
     const r = registerProbe(ctx, card, a.get('probe'));

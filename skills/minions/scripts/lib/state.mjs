@@ -491,6 +491,10 @@ export class Board {
     return out;
   }
 
+  seriesTags() {
+    return [...new Set([...this.series.keys(), ...[...this.cards.values()].flatMap((c) => c.tags)])].sort();
+  }
+
   seriesProgress(tag) {
     const cards = [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped');
     return { done: cards.filter((c) => this.column(c) === 'done').length, total: cards.length };
