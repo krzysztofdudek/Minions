@@ -165,6 +165,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const cards = batches.flatMap((x) => b.cardsOf(x.active));
   const out = [debt ? `# Reviewer brief · review V${review.no} of everything landed since ${short(review.from)}` : `# Reviewer brief · review V${review.no} of batch B${batch.no}`];
   out.push(`You judge work you did not write. Scope: ${short(review.from)}..${short(review.to)} in ${reviewCheckout(ctx, review)} (\`git diff ${review.from}..${review.to}\`). Change no file there.`);
+  if (review.merged) out.push(`The batch merged ${b.target} at ${short(review.merged)}. The scope leaves out what ${b.target} brought: it starts from ${review.merged === review.from ? 'that commit' : `the judged work with that commit merged in by git, conflicts left as markers, so the diff shows how the worker resolved them`}.`);
   const dec = decisions(b, 'reviewer', cards);
   section(out, 'Boundaries', dec.boundaries);
   const cl = [];
@@ -183,7 +184,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   }
   section(out, 'What the tool saw', saw);
   const prev = debt ? null : b.batchReviews(batch).filter((r) => r.id !== review.id && r.verdict && r.n < review.n).pop();
-  const delta = !debt && review.round > 1 && prev?.verdict.verdict === 'changes';
+  const delta = !debt && review.round > 1 && prev?.verdict.verdict === 'changes' && !review.passed;
   if (delta) {
     section(out, 'Open findings', (prev?.verdict.findings ?? []).filter((f) => f.confirmed).map((f) => `- V${prev.no} finding: ${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}`));
   }
@@ -202,7 +203,10 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (delta) {
     how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only the changes since ${short(review.from)} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`);
   } else {
-    if (prev?.verdict.verdict === 'approve') how.push(`V${prev.no} approved this batch at ${short(prev.to)}; it came back and its worker committed again. Judge the commits since ${short(review.from)} in full: anything in them may block.`);
+    const passed = review.passed ? b.reviews.get(review.passed.review) : prev?.verdict.verdict === 'approve' ? prev : null;
+    const at = review.passed?.tip ?? passed?.to;
+    if (passed && review.passed?.probes) how.push(`V${passed.no} asked for changes, every confirmed finding had a probe, and the batch passed them at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
+    else if (passed) how.push(`V${passed.no} approved this batch at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       '2. Look first at what was only said: the proof lines and the [see] criteria.',

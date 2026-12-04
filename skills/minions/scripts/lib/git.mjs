@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { realpath } from './util.mjs';
+import { realpath, short } from './util.mjs';
 
 export function git(cwd, args, { allowFail = false, input } = {}) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024 });
@@ -145,4 +145,21 @@ export function numstat(dir, from, to) {
 export function gitVersion() {
   const r = spawnSync('git', ['--version'], { encoding: 'utf8' });
   return r.status === 0 ? r.stdout.trim().replace(/^git version /, '') : null;
+}
+
+export function mergeBase(dir, a, b) {
+  const r = git(dir, ['merge-base', a, b], { allowFail: true });
+  return r.ok && r.out ? r.out : null;
+}
+
+export function scopeFrom(dir, from, to, target) {
+  const tip = dir && target ? revParse(dir, `refs/heads/${target}`) : null;
+  const met = tip && from && to ? mergeBase(dir, to, tip) : null;
+  if (!met || isAncestor(dir, met, from)) return { from, merged: null };
+  if (isAncestor(dir, from, met)) return { from: met, merged: met };
+  const tree = git(dir, ['merge-tree', '--write-tree', from, met], { allowFail: true });
+  const oid = [0, 1].includes(tree.code) ? tree.out.split('\n')[0].trim() : '';
+  if (!/^[0-9a-f]{40,64}$/.test(oid)) return { from, merged: null };
+  const c = git(dir, ['-c', 'user.name=minions', '-c', 'user.email=minions@localhost', 'commit-tree', oid, '-p', from, '-p', met, '-m', `the reviewed ${short(from)} with ${target} at ${short(met)} merged in, conflicts left as markers`], { allowFail: true });
+  return c.ok ? { from: c.out, merged: met, made: true } : { from, merged: null };
 }

@@ -543,10 +543,16 @@ function keptRef(b, batch) {
   return `refs/minions/${b.loop}/B${batch.no}`;
 }
 
+function dropScopeRefs(b, batch, repoDir) {
+  if (!repoDir) return;
+  for (const r of b.batchReviews(batch)) if (r.merged && r.from) git(repoDir, ['update-ref', '-d', `refs/minions/${b.loop}/V${r.no}-from`], { allowFail: true });
+}
+
 function finishGreen(ctx, batch, { commit, v, auto, repoDir, prot, keep = false }) {
   ctx.append([{ do: 'batch.land', batch: batch.id, commit, run: v.check?.id, auto: !!auto, protect: prot.items, lines: prot.lines }]);
   const lines = [];
   if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(ctx.board(), batch)], { allowFail: true });
+  dropScopeRefs(ctx.board(), batch, repoDir);
   if (keep && batch.worktree) backToBranch(batch.worktree, batch.branch);
   else if (!batch.here && repoDir && batch.worktree) {
     const warn = removeWorktree(ctx, repoDir, batch.worktree, batch.branch);
@@ -902,6 +908,7 @@ export function cancel(ctx, batch, why) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
+  dropScopeRefs(b, batch, ctx.repoDir(batch.repo ?? null, { quiet: true }));
   if (batch.busy) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
     if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(b, batch)], { allowFail: true });
