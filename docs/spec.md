@@ -363,7 +363,7 @@ boundaries and rules for you:
 ```
 
   Moves, in this order: answers of the owner not yet acted on; batches that came back (conflict, red, probe still failing, escalated); reported batches that wait for a review or a manual landing; finished detached runs; stale batches (`minions takeover …`); debt over a threshold; unshaped cards in Ready; ready cards grouped into proposed batches; duplicates to renumber. Proposed batches: ready, unblocked, shaped cards grouped by (`repo`, `area`), in rank order, at most `batch.max` each, critical cards apart from the others, no group for an area that an open batch already holds, at most `wip` minus open batches groups. Cards with no area form one group and the line says `no area: collisions are not checked`.
-  When no card is ready or doing and the debt holds a card, the debt review is proposed even under the threshold, so a board can finish; the engine does the same.
+  When no batch is open, no card can be dispatched (ready, shaped and not blocked) and the debt holds a card, the debt review is proposed even under the threshold, so a board can finish and work that waits on the owner holds nothing else; the engine does the same.
   With the engine on, the digest says so and lists only the moves the engine does not make itself.
   At most five decision lines; `list decisions` prints all.
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none. It prints nothing.
@@ -453,7 +453,7 @@ The reviewer does not choose a verdict word. The tool computes it:
 2. A finding with `blocks: true` and no probe is confirmed only when the scope is one batch that holds a critical card. Elsewhere it becomes an ordinary finding and the answer says so.
 3. Batch scope: confirmed findings → verdict `changes`: the batch goes back to its worker, the probes attach to the card in `about` (the first card of the batch when none is named), and the worker's brief lists the findings. No confirmed finding → `approve`: the batch lands if `land.auto` is on.
 4. Debt scope: verdict `findings`. Nothing goes back. The covered batches leave the debt.
-5. Every finding that is not a confirmed blocker of a batch becomes a card (under `closed` intake it waits in `ideas`, 6.2): `kind` as given (`defect` by default, `idea` for suggestions), `from` this review, `caused_by` the card in `about`. A confirmed blocking finding of a debt review becomes a defect card with the tag `blocker`, at the top of Ready, carrying its probe.
+5. Every finding that is not a confirmed blocker of a batch becomes a card (under `closed` intake it waits in `ideas`, 6.2). A finding may carry its own `done` lines (criteria); one that carries neither such a line nor a probe gets the criterion `[see] resolved: <the finding's title>`, so the card is shaped and can be worked without anyone shaping it first. The same holds for the `found` entries of a worker's report. The card is filed like this: `kind` as given (`defect` by default, `idea` for suggestions), `from` this review, `caused_by` the card in `about`. A confirmed blocking finding of a debt review becomes a defect card with the tag `blocker`, at the top of Ready, carrying its probe.
 6. Each entry of `drift` becomes a question to the owner with the default "leave it".
 7. `[see]` criteria of the cards in scope are satisfied, except on cards that a confirmed blocking finding is about. Such a card's `[see]` criteria are satisfied when the batch lands after every confirmed finding about it had a probe and those probes pass, or after a delta round with no confirmed finding. After a debt review, they are satisfied when the blocker card filed for that finding is done.
 
@@ -687,7 +687,7 @@ The server acts for the owner, so it makes sure a request comes from its own pag
 ```
 { "n": <highest n>, "at": "<time>",
   "board": { "goal", "root", "loop", "mode", "intake", "target", "landCheck",
-             "engine": { "on", "idle", "why" }, "budget": { "agents", "tokens", "usd", each as { "used", "limit" } } },
+             "engine": { "on", "idle", "why", "waitsOnOwner": <how many things that wait on the owner hold work> }, "budget": { "agents", "tokens", "usd", each as { "used", "limit" } } },
   "series": [ { "tag", "title", "done", "total", "state", "notes": ["1 rule pinned", …] } ],
   "columns": { "ideas": [card…], "ready": [card…], "doing": [ { "batch", "worker", "model", "secs", "line", "alive", "cards": [card…] } ],
                "checking": [card…], "done": { "count", "latest": [card…30] }, "parked": { "count", "latest": [card…10] } },
@@ -725,7 +725,7 @@ The engine makes the moves that need no judgement and raises agents for the rest
 7. **Debt.** Over a threshold and no open debt review for that repository and area: open one and start a reviewer.
 8. **Shaping.** Accepted, unshaped cards and no open `shape` call: open one.
 9. **Dispatch.** While open batches are fewer than `wip`: take the first proposed batch of `next`, dispatch it, start a worker.
-10. **Idle.** Nothing started, nothing running, nothing ready: the engine records nothing and waits. It never invents work.
+10. **Idle.** Nothing started, nothing running, nothing ready: the engine records nothing and waits. It never invents work. When what is left waits on the owner, its state says so (`why`: `waits on the owner: 1 question`), and the page shows that on every screen, in the rail and where the agents would be.
 
 A lead call starts a `lead` runner. Without a `lead` runner, a situation becomes a question to the owner, once.
 
