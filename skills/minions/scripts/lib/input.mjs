@@ -105,8 +105,7 @@ export function readJsonInput(ctx, lbl) {
   } else if (a.pos.includes('-')) {
     text = ctx.stdin();
   } else if (lbl) {
-    const own = ctx.local('inbox', `${lbl}.json`);
-    inbox = [own, spareInbox(ctx, lbl)].find((f) => fs.existsSync(f)) ?? inboxPath(ctx, lbl);
+    inbox = inboxPath(ctx, lbl);
     try {
       text = fs.readFileSync(inbox, 'utf8');
     } catch {
