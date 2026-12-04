@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, SCRIPT } from './helpers.mjs';
+import { withEnv, script, SCRIPT, stopServer } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const S = JSON.stringify(SCRIPT);
@@ -56,14 +56,6 @@ function setup(e, { worker = WORKER, check = true } = {}) {
 const tick = (e) => e.ok(['_engine', '--once']);
 const of = (e, kind) => e.events().filter((x) => x.do === kind);
 
-export async function stopChild(child) {
-  const closed = new Promise((r) => child.on('close', r));
-  child.kill();
-  const t = setTimeout(() => child.kill('SIGKILL'), 5000);
-  await closed;
-  clearTimeout(t);
-}
-
 async function settle(e, ms = 30000) {
   const end = Date.now() + ms;
   for (;;) {
@@ -87,7 +79,7 @@ test('engine: a ready card is dispatched, worked, reported and landed by the run
       await new Promise((r) => setTimeout(r, 200));
     }
   } finally {
-    await stopChild(srv);
+    await stopServer(e, srv);
   }
   const start = of(e, 'agent.start')[0];
   assert.deepEqual([start.by, start.role, start.attempt], ['engine', 'worker', 1]);

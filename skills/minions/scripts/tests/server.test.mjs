@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer } from './helpers.mjs';
 
 function startServer(e) {
   const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() });
@@ -17,14 +17,6 @@ function startServer(e) {
     });
     child.on('close', (code) => reject(new Error(`serve ended with ${code}: ${out}`)));
   });
-}
-
-async function stop(child) {
-  const closed = new Promise((r) => child.on('close', r));
-  child.kill();
-  const t = setTimeout(() => child.kill('SIGKILL'), 5000);
-  await closed;
-  clearTimeout(t);
 }
 
 function events(url) {
@@ -127,7 +119,7 @@ test('server: /state matches board --json; /events emits a change after an appen
     assert.match(e.ok(['serve', '--stop']), new RegExp(`stopped the server at ${url}`));
     await closed;
   } finally {
-    if (child.exitCode == null && child.signalCode == null) await stop(child);
+    if (child.exitCode == null && child.signalCode == null) await stopServer(e, child);
   }
   assert.equal(e.ok(['serve', '--status']).trim(), 'not running');
   assert.ok(!fs.existsSync(path.join(e.dir, '.minions', 'local', 'server.json')));
@@ -193,7 +185,7 @@ test('server: each action records the owner\'s act with via board and his words'
     const rules = (await (await fetch(new URL('state', url))).json()).rules;
     assert.ok(rules.some((d) => d.text === 'keep it small' && d.words === 'keep it small' && d.via === 'board'));
   } finally {
-    await stop(child);
+    await stopServer(e, child);
   }
 }));
 
@@ -297,6 +289,6 @@ test('server checks: Host, token, JSON and Origin on /act; a sandboxed exhibit; 
     assert.deepEqual(JSON.parse((await raw(url, { path: '/ping' })).body), { id: rec.id });
     assert.equal(e.ok(['serve', '--status']).trim(), url);
   } finally {
-    await stop(child);
+    await stopServer(e, child);
   }
 }));

@@ -362,8 +362,10 @@ export async function listenFree(server, host, wanted) {
   return listen(server, 0, host);
 }
 
-function stopPid(pid) {
+function stopPid(pid, { grace = 0 } = {}) {
   if (!pid || !pidAlive(pid)) return;
+  for (let i = 0; i < grace / 100 && pidAlive(pid); i++) sleepSync(100);
+  if (!pidAlive(pid)) return;
   try { process.kill(pid, 'SIGTERM'); } catch {}
   for (let i = 0; i < 50 && pidAlive(pid); i++) sleepSync(100);
   if (!pidAlive(pid)) return;
@@ -414,7 +416,7 @@ export async function cmdServe(ctx) {
       return { running: false };
     }
     stopPid(running.pid);
-    stopPid(running.engine);
+    stopPid(running.engine, { grace: 5000 });
     fs.rmSync(file, { force: true });
     ctx.out(`stopped the server at ${running.url}`);
     return { stopped: running.url };

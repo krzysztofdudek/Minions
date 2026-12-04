@@ -80,7 +80,7 @@ export class Env {
     return fs.readdirSync(dir).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
   }
   cleanup() {
-    fs.rmSync(this.base, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    fs.rmSync(this.base, { recursive: true, force: true });
   }
 }
 
@@ -104,4 +104,14 @@ export function script(env, name, code) {
 
 export function codeOf(out) {
   return out.match(/--code ([a-z0-9]+)/)?.[1];
+}
+
+export async function stopServer(e, child) {
+  if (child.exitCode != null || child.signalCode != null) return;
+  const closed = new Promise((r) => child.once('close', r));
+  const r = e.run(['serve', '--stop']);
+  const late = setTimeout(() => child.kill('SIGKILL'), 15000);
+  await closed;
+  clearTimeout(late);
+  if (r.code !== 0) throw new Error(`serve --stop exited ${r.code}: ${r.all}`);
 }

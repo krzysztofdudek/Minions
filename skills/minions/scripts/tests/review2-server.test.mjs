@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, SCRIPT } from './helpers.mjs';
+import { withEnv, SCRIPT, stopServer } from './helpers.mjs';
 
 function startServer(e, extra = []) {
   const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() });
@@ -17,14 +17,6 @@ function startServer(e, extra = []) {
     });
     child.on('close', (code) => reject(new Error(`serve ended with ${code}: ${out}`)));
   });
-}
-
-async function stop(child) {
-  const closed = new Promise((r) => child.on('close', r));
-  child.kill();
-  const t = setTimeout(() => child.kill('SIGKILL'), 5000);
-  await closed;
-  clearTimeout(t);
 }
 
 function request(url, { method = 'GET', headers = {}, body } = {}) {
@@ -51,7 +43,7 @@ test('the board page cannot be framed by a page of another site', withEnv({ git:
     const csp = String(res.headers['content-security-policy'] ?? '').toLowerCase();
     assert.ok(xfo === 'deny' || xfo === 'sameorigin' || /frame-ancestors/.test(csp), JSON.stringify(res.headers));
   } finally {
-    await stop(child);
+    await stopServer(e, child);
   }
 }));
 
@@ -90,7 +82,7 @@ test('host forms, cross-site reads and exhibits: what the server refuses and how
     const foreign = await request(new URL('act', url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token, origin: 'null' }, body: JSON.stringify({ do: 'seen' }) });
     assert.equal(foreign.status, 403);
   } finally {
-    await stop(child);
+    await stopServer(e, child);
   }
   assert.ok(!e.events().some((x) => x.do === 'seen' && x.via === 'board'));
 }));

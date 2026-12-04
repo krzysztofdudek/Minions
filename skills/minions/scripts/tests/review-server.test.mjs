@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, SCRIPT } from './helpers.mjs';
+import { withEnv, script, SCRIPT, stopServer } from './helpers.mjs';
 
 
 function startServer(e) {
@@ -18,14 +18,6 @@ function startServer(e) {
     });
     child.on('close', (code) => reject(new Error(`serve ended with ${code}: ${out}`)));
   });
-}
-
-async function stop(child) {
-  const closed = new Promise((r) => child.on('close', r));
-  child.kill();
-  const t = setTimeout(() => child.kill('SIGKILL'), 5000);
-  await closed;
-  clearTimeout(t);
 }
 
 function request(url, { method = 'GET', headers = {}, body } = {}) {
@@ -54,7 +46,7 @@ test('a page of another site cannot act as the owner through /act', withEnv({ gi
     });
     assert.notEqual(res.status, 200, res.body);
   } finally {
-    await stop(child);
+    await stopServer(e, child);
   }
   assert.ok(!fs.existsSync(marker), 'the probe command ran on the owner\'s machine');
   assert.ok(!e.events().some((x) => x.do === 'card.add'));
@@ -71,7 +63,7 @@ test('an HTML exhibit is not served as a live page on the board\'s own origin', 
   try {
     res = await request(new URL('exhibit/1/pricing.html', url));
   } finally {
-    await stop(child);
+    await stopServer(e, child);
   }
   assert.equal(res.status, 200);
   const type = String(res.headers['content-type'] ?? '');
