@@ -194,6 +194,7 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `models.<role>.<class>` | none | text passed to runners as `{model}` and printed with spawn prompts |
 | `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`, `lead` |
 | `runner.<role>.usage` | `none` | how usage is read from the agent's output: `claude-json`, `codex-jsonl`, `copilot-file`, `none` |
+| `runner.<role>.output` | `text` | how the agent's output is read for people: `claude-stream`, `codex-jsonl`, `copilot-jsonl`, `text` (11.2) |
 | `runner.<role>.timeout` | `7200` | seconds |
 | `budget.agents.day`, `budget.tokens.day`, `budget.usd.day` | none | ceilings per calendar day; the engine stops starting agents at the first one reached |
 | `shell` | the system's | shell that runs checks and probes, when the system's own is not wanted (for example a path to bash on Windows) |
@@ -664,6 +665,7 @@ Nothing runs in the background unless someone starts `serve`.
 | `GET /state` | the JSON of 10.2 |
 | `GET /events` | a server-sent event stream; one `change` event whenever the record's event files or a run's or agent's log change (file watching with a 2 s polling fallback), carrying the highest `n` |
 | `GET /log/<R or A>?tail=<n>` | the tail of a run's or an agent's output as text |
+| `GET /log/<A>?as=messages&after=<line>` | an agent's output as messages, from the line after `after`: `{ "next": <last line read>, "items": [ { "line", "kind", "title", "text", "raw" } ] }` (11.2) |
 | `GET /exhibit/<card>/<file>` | an exhibit file |
 | `POST /act` | one owner action as JSON `{ "do": "<action>", … }`; the answer is `{ "ok": true, "said": "<the tool's answer line>" }` or `{ "ok": false, "said": "<refusal>" }` |
 
@@ -735,7 +737,9 @@ The engine starts at most one agent per batch, review or lead call at a time, an
 
 A runner is a command template in `runner.<role>.cmd`. The tool splits it into arguments (at spaces; double quotes keep an argument together), replaces the placeholders inside each argument and starts the program with that argument list, in the agent's directory (the batch or review worktree; the record's root for a lead), without a shell. On Windows a program that resolves to a `.cmd` or `.bat` file is started through `cmd.exe /d /s /c` with each argument quoted by the tool. Placeholders: `{prompt}` (the spawn prompt, which by 2.1 needs no quoting), `{dir}`, `{root}`, `{model}` (from `models.<role>.<class>`, else empty), `{log}`, `{usage}` (a file path the runner may write usage to). The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name) and a `PATH` that starts with the tool's `bin` directory, so the agent's `minions` is this installation. Output goes to `local/agents/<A>.log`. An agent that runs longer than `runner.<role>.timeout` is stopped and recorded as `timeout`. Before the engine starts an agent again for the same batch, review or lead call, it stops what is left of the earlier one's process tree. On Windows, where a `.cmd` or `.bat` program goes through `cmd.exe`, a value that holds `"`, `%`, `^`, `&`, `|`, `<`, `>`, `!` or a line break is refused with the key it came from: no escaping of those is safe there.
 
-`runner preset <claude|codex|copilot|cursor> [--role <role>] --words "…"` writes a known template for that platform's headless mode and its `usage` reader. The preset table lives in one module; each entry is verified by the platform work item and marked unverified until then. `runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back and the usage it read.
+**What an agent's output is.** It is whatever the agent's program printed, kept in `local/agents/<A>.log`. It is not the record's events. A platform asked for machine output prints one JSON object per line as it works: what the agent says, each tool it calls, what came back, and a last line with the result and the usage. `runner.<role>.output` names the reader that turns those lines into messages for people; each message keeps its raw line. The kinds are: `says` (the agent's own words), `does` (a tool call: the tool and the command or the file), `gets` (what came back, its first line), `ends` (the result, with time and usage), `other` (a line the reader does not know, or plain text). `minions log <A>` prints the messages, `minions log <A> --raw` the lines as they came. The page's Output tab shows the messages, lets each one open to its raw line, and asks only for what came after the last line it has.
+
+`runner preset <claude|codex|copilot|cursor> [--role <role>] --words "…"` writes a known template for that platform's headless mode and its `usage` and `output` readers. The claude preset asks for the stream (`--output-format stream-json --verbose`), so the output arrives while the agent works. The preset table lives in one module; each entry is verified by the platform work item and marked unverified until then. `runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back and the usage it read.
 
 Choosing a runner decides what an unattended agent may do on the machine, so every `runner.*` key is the owner's.
 
