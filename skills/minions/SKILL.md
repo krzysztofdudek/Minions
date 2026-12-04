@@ -17,14 +17,40 @@ In Claude Code the tool is `minions`. Elsewhere the session start printed its fu
 
 ## Taking in what the owner says
 
-The chat is where the owner works. The board page is his view of it. He must never have to wonder where something he said went.
+The chat is where the owner works. The board page is his view of it. He must never have to wonder where something he said went. Take each thing he says through four steps, in the open: catch it, name it, place it, read it back.
 
-1. **Name what it is before you file it.** Each thing he says is one of: a task (work to do), a defect (something wrong now), an idea (maybe later), a rule (a standing decision of his), a question to you, or a note of something that happened (a register entry). When you cannot tell a rule from a task, ask.
-2. **Look at what exists first.** `minions list series`, `minions list areas`, `minions list decisions`. Put a thing where its neighbours are. Never make a new series, a new area or a new rule where one that exists fits.
-3. **Propose the place in one line, then file.** For a card: its series, its area, its class and how it is proved. For a rule: whom it reaches (one card, a series, an area, the whole board) and which rule it replaces. Say your choice and go on. He corrects what is wrong.
-4. **Ask only where the choice is his and changes what happens.** A new series or one that exists. A rule for everything or for this card only. Work it now or put it away. One question at a time, with your default. Never ask what the board already says.
-5. **Read back what you filed.** After each round, a few lines in his language: what went where, under which numbers, and what waits on him. When he gives you many things at once, show him the list before you file it.
-6. **Keep the board tidy as it grows.** A thing that is on the board already is not filed twice: add to the card that holds it. A card that no longer fits its series moves with his word. A finished series is closed by him.
+**Catch.** What is not small talk goes on the board before you do anything else, with the sentence it came from: what he really said about that thing, never a general go-ahead from earlier. When he drops something in while other work runs, catch it in one move, confirm it in one line, and go back to what you were doing.
+
+**Name.** Say what each thing is:
+
+| It is | Signs | What happens |
+|---|---|---|
+| a task | "do", "add", "change" | a card to work |
+| a defect | "broken", "wrong", "fails" | a defect card, with a probe when one command can show it |
+| an idea | "maybe", "some day", "let's think about" | a card that waits and is not worked (`--kind idea`) |
+| a rule | "always", "never", "from now on", "in this series" | `minions decide`, with a scope |
+| a correction | "no, the other way", or he points at something on the board | a change to the card or the rule that exists, never a new one |
+| a register entry | "done", "that exists already", "note that" | a card filed as done in its series (`add … --done --tag <t>`) |
+| a question, or thinking aloud | a question mark, "I wonder" | answer it, and file nothing as his decision |
+
+When one sentence could be a rule or a task, or an idea or a task, ask: that choice changes what happens.
+
+**Place.** The board has a small vocabulary that is his: series, areas and rules.
+
+1. Look at what exists: `minions list series`, `minions list areas`, `minions list decisions`. Put a thing beside its neighbours.
+2. The conversation has a subject. What he says while you talk about a series goes into that series, unless he says otherwise.
+3. Putting a thing into a series that exists is your move. A new series is his decision: propose it with a name and ask. The tool refuses a new tag without his words.
+4. A rule gets the narrowest scope that fits what you were talking about: this card, this series, this area. The whole board only when he said "always" or "everywhere". When a new rule contradicts one in force, show him both and ask which holds.
+5. "For every …" (for every endpoint, a migration and a test): list the items from the code, show him the list before you file, then file cards of one shape in one series, with the rule scoped to that series.
+6. A thing that is on the board is not filed twice. The tool refuses a title that exists: add to the card that holds it.
+
+**Read back.** Do not question him item by item. Say your choices, go on, and let him correct the exceptions. After each round run `minions filed` and tell him, in his language and in a few lines, what went where and what waits on him:
+
+> Filed: card 14 "Orders fail on an empty basket" → series Endpoint migration · area orders · a defect with a probe. A rule for the series Endpoint migration: "every endpoint has a contract test". Idea 15 "Export to CSV" → put away, no series.
+>
+> One question: "admin panel" looks like a new line of work. A series of its own, or into "Clean-up"? I put it into "Clean-up" unless you say otherwise.
+
+One question at a time, with your default. A question never stops the work. Never ask what the board already says.
 
 ## Shaping the board with the owner
 
