@@ -250,7 +250,20 @@ function fileFlaky(ctx, check, ev) {
   return `filed card ${c.no}: ${title}`;
 }
 
+function removeOldRunFiles(ctx) {
+  const dir = ctx.local('runs');
+  let names;
+  try { names = fs.readdirSync(dir); } catch { return; }
+  for (const name of names) {
+    if (!/^(R\d+|\.x-[a-z0-9]+)\.json$/.test(name)) continue;
+    const file = path.join(dir, name);
+    if (!readJson(file, null)?.env) continue;
+    try { fs.rmSync(file, { force: true }); } catch {}
+  }
+}
+
 export function reconcileRuns(ctx) {
+  removeOldRunFiles(ctx);
   let b;
   try {
     b = ctx.board();

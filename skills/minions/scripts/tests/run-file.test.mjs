@@ -44,3 +44,14 @@ fs.writeFileSync(path.join(${JSON.stringify(seenDir)}, process.argv[2] + '.json'
     }
   }
 }));
+
+test('a run file an older version left with the whole environment is removed by the next command', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const runs = path.join(e.dir, '.minions', 'local', 'runs');
+  fs.mkdirSync(runs, { recursive: true });
+  const old = ['.x-0ldversion1.json', 'R7.json'];
+  for (const f of old) fs.writeFileSync(path.join(runs, f), JSON.stringify({ cmd: 'true', env: { MINIONS_TEST_TOKEN: TOKEN } }));
+  fs.writeFileSync(path.join(runs, 'R8.json'), JSON.stringify({ cmd: 'true', set: {} }));
+  e.ok(['runs']);
+  assert.deepEqual(fs.readdirSync(runs).filter((f) => f.endsWith('.json')), ['R8.json']);
+}));
