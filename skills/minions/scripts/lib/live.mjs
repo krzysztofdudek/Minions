@@ -16,7 +16,7 @@ function workerTries(b, batch) {
   return [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since).length;
 }
 
-export function enginePlan(ctx) {
+export function enginePlan(ctx, { gated = true } = {}) {
   const b = ctx.board();
   const out = [];
   const attempts = b.config.get('attempts');
@@ -59,7 +59,7 @@ export function enginePlan(ctx) {
     add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, i < slots ? null : 'a free slot');
   });
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
-  if (gate) for (const x of out) x.waits = gate;
+  if (gated && gate) for (const x of out) x.waits = gate;
   return out;
 }
 

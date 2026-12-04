@@ -1069,9 +1069,9 @@ function applyUpdate(reason) {
 function sig(st, which) {
   const cards = (list) => (list || []).map((c) => c.no + ':' + (c.evidence || []).map((e) => e.level).join('') + (c.blocked ? 'b' : ''));
   const cols = st.columns || {};
-  if (which === 'board') return JSON.stringify([cards(cols.ideas), cards(cols.ready), (cols.doing || []).map((b) => [b.batch, b.state, b.alive, cards(b.cards)]), cards(cols.checking), cards((cols.done || {}).latest), (cols.parked || {}).count]);
+  if (which === 'board') return JSON.stringify([(st.reviews || []).map((r) => r.label), cards(cols.ideas), cards(cols.ready), (cols.doing || []).map((b) => [b.batch, b.state, b.alive, cards(b.cards)]), cards(cols.checking), cards((cols.done || {}).latest), (cols.parked || {}).count]);
   if (which === 'queue') return JSON.stringify((st.waiting || []).map((w) => [w.kind, w.label, w.holds, (w.cards || []).join(',')]));
-  return JSON.stringify([(st.agents || []).map((a) => [a.label, a.alive, a.state]), (st.next || []).map((x) => [x.kind, x.label, x.waits, (x.cards || []).join(',')])]);
+  return JSON.stringify([(st.reviews || []).map((r) => r.label), (st.agents || []).map((a) => [a.label, a.alive, a.state]), (st.next || []).map((x) => [x.kind, x.label, x.waits, (x.cards || []).join(',')])]);
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function refreshDetails() {
@@ -1349,7 +1349,7 @@ function renderHeader() {
     hdr('Your turn', n ? plural(n, 'thing') + ' wait' + (n === 1 ? 's' : '') + ' on you' : 'Nothing waits on you', sinceLine(L), tools);
   } else if (s === 'board') {
     const doing = L.doing.reduce((k, x) => k + x.cards.length, 0);
-    hdr('Board', '<span title="' + esc(b.goal || '') + '">' + esc(loopName(st)) + '</span>', L.ready.length + ' ready' + SEP + doing + ' doing' + SEP + L.checking.length + ' checking' + SEP + L.doneCount + ' done', primaryBtn('New card', 'newcard', 'N', { icon: 'plus' }));
+    hdr('Board', '<span title="' + esc(b.goal || '') + '">' + esc(loopName(st)) + '</span>', L.ready.length + ' ready' + SEP + doing + ' doing' + SEP + L.checking.length + ' checking' + SEP + L.doneCount + ' done' + ((st.reviews || []).length ? SEP + plural(st.reviews.length, 'review') + ' open' : ''), primaryBtn('New card', 'newcard', 'N', { icon: 'plus' }));
   } else if (s === 'live') {
     const r = L.running;
     const rv = r.filter((a) => a.role === 'reviewer').length;
@@ -1727,6 +1727,7 @@ function vLive() {
   const fin = L.agents.filter((a) => !a.alive);
   const agents = '<section class="pane" aria-label="Agents" data-hold="agents"><div class="pane-b" data-scroll="agents" data-list="agents">' +
     '<div class="pane-h"><h2 class="lbl">Running</h2><span class="n">' + L.running.length + '</span><span class="grow"></span>' + pillA + '</div>' + (L.running.length ? '<ul class="agl">' + L.running.map(agRow).join('') + '</ul>' : nobody) +
+    ((st) => st.length ? '<div class="pane-h"><h2 class="lbl">Open reviews</h2><span class="n">' + st.length + '</span></div>' + st.map((r) => '<div class="upn"><b>' + esc(r.label + (r.kind === 'batch' ? ' of ' + r.batches.join(' ') : ' of the debt')) + ' <span class="nm">· cards ' + r.cards.join(' ') + '</span></b><span>' + esc((r.kind === 'batch' ? '' : 'covers ' + r.batches.join(' ') + ' · ') + 'reviewer ' + r.reviewer) + '</span></div>').join('') : '')(L.st.reviews || []) +
     '<div class="pane-h"><h2 class="lbl">Up next</h2><span class="n">' + next.length + '</span></div>' + (next.length ? next.slice(0, 8).map((u) => '<div class="upn"><b>' + esc(cap(u.text)) + (u.cards && u.cards.length ? ' <span class="nm">· cards ' + u.cards.join(' ') + '</span>' : '') + '</b><span>' + esc(u.waits ? 'waits for ' + u.waits : 'the engine starts it next') + '</span></div>').join('') + (next.length > 8 ? '<p class="muted" style="padding:6px 18px;font-size:12px">and ' + (next.length - 8) + ' more</p>' : '') : '<p class="muted" style="padding:0 18px;font-size:13px">Nothing for the engine to start.</p>') +
     '<div class="pane-h" style="margin-top:6px"><h2 class="lbl">Finished</h2><span class="n">' + fin.length + '</span></div>' + (fin.length ? '<ul class="agl">' + fin.map(agRow).join('') + '</ul>' : '<p class="muted" style="padding:0 18px 12px;font-size:13px">No agent has finished yet.</p>') + '</div></section>';
   const tabs = [['output', 'Output'], ['brief', 'Brief'], ['events', 'Events']];

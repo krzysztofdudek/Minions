@@ -40,6 +40,25 @@ export function ownerCounts(b) {
   return { questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length };
 }
 
+export function openReviewList(b) {
+  return b.openReviews().map((r) => {
+    const batches = (r.kind === 'batch' ? [r.batch] : r.covered).map((id) => b.batches.get(id)).filter(Boolean);
+    return {
+      label: b.label(r), kind: r.kind, repo: r.repo, area: r.area ?? null, reviewer: r.reviewer, since: r.at,
+      batches: batches.map((x) => b.label(x)), cards: batches.flatMap((x) => b.cardsOf(x.active).map((c) => c.no)),
+    };
+  });
+}
+
+function first(list, n) {
+  return list.length > n ? `${list.slice(0, n).join(' ')} and ${list.length - n} more` : list.join(' ');
+}
+
+export function openReviewText(r) {
+  const what = r.kind === 'batch' ? `of ${r.batches[0]}` : `of the debt${r.repo ? ` in ${r.repo}` : ''} · covers ${first(r.batches, 8)}`;
+  return `${r.label} ${what} · cards ${first(r.cards, 12)} · reviewer ${r.reviewer}`;
+}
+
 export function digest(ctx, { withRules = true } = {}) {
   const b = ctx.board();
   const cfg = b.config;
@@ -52,6 +71,8 @@ export function digest(ctx, { withRules = true } = {}) {
   lines.push(`cards: ${k.ideas} ideas · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
   const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
   if (series.length) lines.push(`series: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`; }).join(' · ')}`);
+  const reviews = openReviewList(b);
+  for (const r of reviews) lines.push(`review open: ${openReviewText(r)}`);
   const o = ownerCounts(b);
   const op = [];
   if (o.questions) op.push(`${o.questions} question${o.questions > 1 ? 's' : ''}${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`);
@@ -77,7 +98,7 @@ export function digest(ctx, { withRules = true } = {}) {
     const { boundaries, rules } = consoleRules(b);
     if (boundaries.length || rules.length) lines.push('boundaries and rules for you:', ...boundaries, ...rules);
   }
-  return { lines, moves, counts: k, owner: o, health: h };
+  return { lines, moves, counts: k, owner: o, health: h, reviews };
 }
 
 export function evidence(ctx, card) {
@@ -137,7 +158,7 @@ export function cmdNext(ctx) {
     ctx.quiet = true;
     return;
   }
-  if (ctx.json) return { lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner };
+  if (ctx.json) return { lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews };
   d.lines.forEach((l) => ctx.out(l));
 }
 
@@ -355,9 +376,14 @@ export function cmdOwner(ctx) {
   const words = b.ownerWords(since);
   const landed = [...b.batches.values()].filter((x) => x.landed && x.landed.n > since);
   const h = health(ctx);
-  if (ctx.json) return { waiting: items, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  const reviews = openReviewList(b);
+  if (ctx.json) return { waiting: items, reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
   ctx.out(`waiting on you${items.length ? '' : ': nothing'}`);
   items.forEach((it, i) => ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`));
+  if (reviews.length) {
+    ctx.out('reviews open:');
+    for (const r of reviews) ctx.out(`- ${openReviewText(r)}`);
+  }
   if (words.length) {
     ctx.out(`recorded in your name since ${b.seen ? b.seen.at : 'the start'}:`);
     for (const g of words.slice(-15)) ctx.out(`- ${g.at} ${actsText(g.what)} via ${g.via}: "${cut(g.words ?? '', 100)}"`);
@@ -521,6 +547,7 @@ export function boardJson(ctx) {
         tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: (alive && lastLine(ctx.local('agents', `A${a.no}.log`), cfg.get(`runner.${a.role}.output`))) || a.state, alive, state: a.state, at: a.at,
       };
     }),
+    reviews: openReviewList(b),
     health: Object.fromEntries(Object.entries(h).map(([k, { cmd, ...v }]) => [k, v])),
     words,
     feed: b.events.slice(-50).reverse().map((e) => feedLine(b, e)),
