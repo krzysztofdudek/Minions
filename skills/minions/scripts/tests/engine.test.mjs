@@ -519,3 +519,48 @@ test('engine: a worker over the limit of workers is coming only when a slot is f
   e.ok(['set', 'wip', '1', '--words', 'w']);
   assert.deepEqual(coming(e), [['worker', 'B1', null], ['worker', 'B2', 'a free slot']]);
 }));
+
+function serveUntilUrl(e, extra = []) {
+  const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() });
+  return new Promise((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', (d) => {
+      out += d;
+      if (/^http:\/\/\S+\n/m.test(out)) resolve(child);
+    });
+    child.on('close', (code) => reject(new Error(`serve ended with ${code}: ${out}`)));
+  });
+}
+
+test('engine: serve --stop turns the engine off, a plain serve then starts no agent, and serve --drive turns it on again', withEnv({}, async (e) => {
+  setup(e);
+  let child = await serveUntilUrl(e);
+  const closed = new Promise((r) => child.once('close', r));
+  assert.match(e.ok(['serve', '--stop']), /^stopped the server at \S+; the engine is off$/m);
+  await closed;
+  assert.equal(e.json(['board']).board.engine.on, false);
+  assert.equal(of(e, 'engine').pop().on, false);
+  assert.equal(e.ok(['serve', '--stop']).trim(), 'not running');
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  child = await serveUntilUrl(e);
+  try {
+    await new Promise((r) => setTimeout(r, 2000));
+    assert.deepEqual(of(e, 'agent.start'), []);
+    assert.deepEqual(of(e, 'batch.open'), []);
+  } finally {
+    await stopServer(e, child);
+  }
+  child = await serveUntilUrl(e, ['--drive', '--words', 'drive it again']);
+  try {
+    const end = Date.now() + 30000;
+    while (!of(e, 'agent.start').length) {
+      if (Date.now() > end) throw new Error(`no agent started: ${e.ok(['next'])}`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(of(e, 'agent.start')[0].role, 'worker');
+    await settle(e);
+  } finally {
+    await stopServer(e, child);
+  }
+  assert.equal(e.json(['board']).board.engine.on, false);
+}));
