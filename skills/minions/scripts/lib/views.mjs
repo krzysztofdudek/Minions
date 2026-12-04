@@ -1,5 +1,4 @@
-import fs from 'node:fs';
-import { computeMoves, proposals, backReason, liveAgent } from './moves.mjs';
+import { computeMoves,proposals, backReason, liveAgent } from './moves.mjs';
 import { liveState, engineStatus, budgetUse } from './live.mjs';
 import { health, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
@@ -8,6 +7,7 @@ import { runProbe } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural } from './util.mjs';
 import { byRank } from './state.mjs';
 import { reachText } from './cmd-board.mjs';
+import { lastLine } from './agentlog.mjs';
 
 export function decisionLine(b, d) {
   const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
@@ -475,7 +475,7 @@ export function boardJson(ctx) {
     const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : 'ready to land') : 'working';
     return {
       batch: `B${x.no}`, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((Date.now() - Date.parse(x.at)) / 1000),
-      line: (alive && x.state === 'open' && lastLine(ctx.local('agents', `A${agent.no}.log`))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
+      line: (alive && x.state === 'open' && lastLine(ctx.local('agents', `A${agent.no}.log`), cfg.get(`runner.${agent.role}.output`))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
       alive, cards: b.cardsOf(x.active).map((c) => cardJson(ctx, c)),
     };
   });
@@ -506,7 +506,7 @@ export function boardJson(ctx) {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
         label: `A${a.no}`, role: a.role, on: b.label(a.ref), model: a.model, secs: a.secs ?? Math.round((Date.now() - Date.parse(a.at)) / 1000),
-        tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: (alive && lastLine(ctx.local('agents', `A${a.no}.log`))) || a.state, alive, state: a.state, at: a.at,
+        tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: (alive && lastLine(ctx.local('agents', `A${a.no}.log`), cfg.get(`runner.${a.role}.output`))) || a.state, alive, state: a.state, at: a.at,
       };
     }),
     health: Object.fromEntries(Object.entries(h).map(([k, { cmd, ...v }]) => [k, v])),
@@ -514,23 +514,6 @@ export function boardJson(ctx) {
     feed: b.events.slice(-50).reverse().map((e) => feedLine(b, e)),
     ...liveState(ctx),
   };
-}
-
-export function lastLine(file) {
-  let fd;
-  try {
-    fd = fs.openSync(file, 'r');
-    const size = fs.fstatSync(fd).size;
-    const len = Math.min(size, 4096);
-    const buf = Buffer.alloc(len);
-    fs.readSync(fd, buf, 0, len, size - len);
-    const lines = buf.toString('utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    return lines.length ? cut(lines[lines.length - 1], 160) : null;
-  } catch {
-    return null;
-  } finally {
-    if (fd != null) fs.closeSync(fd);
-  }
 }
 
 export function feedLine(b, e) {

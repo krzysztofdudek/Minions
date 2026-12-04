@@ -6,9 +6,10 @@ import { SCRIPT, BIN } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { killTree, withoutCode } from './runs.mjs';
 import { PRESETS } from './presets.mjs';
+import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { splitId } from './ids.mjs';
-import { ensureDir, pidAlive, readJson, writeJson, readText, tailLines, Refusal, UsageError, nowIso } from './util.mjs';
+import { ensureDir, pidAlive, readJson, writeJson, readText, cutTail, Refusal, UsageError, nowIso } from './util.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
 
@@ -101,7 +102,7 @@ export function cmdUnsafe(role, tmpl, vars, keys) {
 export function runnerOf(b, role) {
   const cmd = b.config.get(`runner.${role}.cmd`);
   if (!cmd) return null;
-  return { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200 };
+  return { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200 };
 }
 
 export function agentPidFile(ctx, a) {
@@ -236,7 +237,7 @@ export function cmdRunner(ctx) {
   if (!sub) {
     for (const role of ROLES) {
       const r = runnerOf(b, role);
-      ctx.out(`${role}: ${r ? `${r.cmd} · usage ${r.usage} · timeout ${r.timeout} s` : 'none'}`);
+      ctx.out(`${role}: ${r ? `${r.cmd} · usage ${r.usage} · output ${r.output} · timeout ${r.timeout} s` : 'none'}`);
     }
     return { runners: Object.fromEntries(ROLES.map((r) => [r, runnerOf(b, r)])) };
   }
@@ -255,9 +256,10 @@ function preset(ctx, name) {
     const save = ctx.lines.length;
     setConfig(ctx, `runner.${r}.cmd`, p.cmd);
     setConfig(ctx, `runner.${r}.usage`, p.usage);
+    setConfig(ctx, `runner.${r}.output`, p.output);
     quiet.push(...ctx.lines.splice(save));
   }
-  ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · usage ${p.usage}${p.verified ? '' : ' · not yet verified on the platform'}`);
+  ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · usage ${p.usage} · output ${p.output}${p.verified ? '' : ' · not yet verified on the platform'}`);
   if (p.note) ctx.out(p.note);
   ctx.next(ctx.cmd(`runner test ${roles[0]}`));
 }
@@ -285,10 +287,12 @@ function runnerTest(ctx, role) {
     const u = readUsage(runner.usage, { log, usage });
     ctx.out(`${role} runner: ${argv.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}`);
     ctx.out(`exit ${res.exit}${res.timedOut ? ' (timeout)' : ''} · ${Math.round(res.secs ?? 0)} s`);
-    ctx.out(out.trim() ? tailLines(out, 20, 1500) : '(no output)');
+    const messages = readMessages(runner.output, out).items;
+    const printed = messages.slice(-20).flatMap(printMessage).join('\n');
+    ctx.out(printed.trim() ? cutTail(printed, 1500) : '(no output)');
     ctx.out(`usage (${runner.usage}): ${u ? `${u.input} in, ${u.output} out${u.cost != null ? `, $${u.cost}` : ''}` : 'none read'}`);
     if (res.exit !== 0) ctx.exitCode = 1;
-    return { exit: res.exit, output: out, usage: u, at: nowIso() };
+    return { exit: res.exit, output: out, messages, usage: u, at: nowIso() };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

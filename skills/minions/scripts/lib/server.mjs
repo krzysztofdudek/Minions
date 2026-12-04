@@ -11,6 +11,7 @@ import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
 import { brief } from './briefs.mjs';
 import { runnerOf } from './runners.mjs';
+import { readMessages, LIMIT } from './agentlog.mjs';
 import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync, randomBase36 } from './util.mjs';
 
 export const PAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'page');
@@ -328,6 +329,21 @@ function readBody(req) {
   });
 }
 
+function agentMessages(root, label, text, after) {
+  const ctx = rootCtx(root);
+  let agent = null;
+  try {
+    agent = ctx.resolve(label, ['agent']);
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e;
+  }
+  const reader = (agent && ctx.board().config.get(`runner.${agent.role}.output`)) || 'text';
+  const open = !!agent && agent.state === 'running' && pidAlive(agent.pid);
+  const from = Number(after);
+  const read = readMessages(reader, text, { after: Number.isInteger(from) && from > 0 ? from : 0, limit: LIMIT, open });
+  return { next: read.next, items: read.items, more: read.more, reader };
+}
+
 export function makeServer(root, { token = randomBase36(24), id = randomBase36(16), allowHosts = [] } = {}) {
   const changes = new Changes(root);
   const server = http.createServer(async (req, res) => {
@@ -357,6 +373,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         const file = path.join(root, '.minions', 'local', kind === 'R' ? 'runs' : 'agents', `${kind}${m[2]}.log`);
         let text;
         try { text = readText(file); } catch { return send(res, 404, 'no log'); }
+        if (kind === 'A' && url.searchParams.get('as') === 'messages') return sendJson(res, 200, agentMessages(root, `A${m[2]}`, text, url.searchParams.get('after')));
         const tail = Number(url.searchParams.get('tail') ?? 200);
         const lines = text.replace(/\n$/, '').split('\n');
         return send(res, 200, (Number.isFinite(tail) && tail > 0 ? lines.slice(-tail) : lines).join('\n') + '\n');
