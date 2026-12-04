@@ -686,6 +686,7 @@ Nothing runs in the background unless someone starts `serve`.
 | Route | Answer |
 |---|---|
 | `GET /` | the page |
+| `GET /icon.svg` | the page's icon, `image/svg+xml` |
 | `GET /state` | the JSON of 10.2 |
 | `GET /events` | a server-sent event stream; one `change` event whenever the record's event files or a run's or agent's log change (file watching with a 2 s polling fallback), carrying the highest `n` |
 | `GET /log/<R or A>?tail=<n>` | the tail of a run's or an agent's output as text |

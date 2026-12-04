@@ -9,6 +9,7 @@
   "license": "MIT",
   "homepage": "https://github.com/krzysztofdudek/Minions",
   "repository": "https://github.com/krzysztofdudek/Minions",
+  "logo": "yggdrasil.svg",
   "skills": "./skills/",
   "agents": "./agents/",
   "hooks": "./hooks/cursor-hooks.json"

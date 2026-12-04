@@ -353,6 +353,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
       const p = url.pathname;
       if (req.method === 'GET' && p === '/ping') return sendJson(res, 200, { id });
       if (req.method === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, pageWithToken(token), TYPES['.html']);
+      if (req.method === 'GET' && p === '/icon.svg') return sendFileUnder(res, PAGE_DIR, 'yggdrasil.svg');
       if (req.method === 'GET' && p.startsWith('/fonts/')) return sendFileUnder(res, FONTS_DIR, p.slice(7));
       if (req.method === 'GET' && p === '/state') {
         const ctx = rootCtx(root);
