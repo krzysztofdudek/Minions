@@ -66,6 +66,10 @@ test('a target red by itself charges the batch nothing, files a defect from the 
   commitFile(wt2, 'footer.txt', 'footer\n', '2: footer');
   const held = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
   assert.match(held, /^B2 reported, not landed: main is red by itself \(R2\); landings in this repository wait until card 3 is fixed$/m);
+  const waits = 'reported, waits: main is red by itself; card 3 fixes it';
+  assert.equal(e.ok(['show', 'B2']).split('\n')[0], `B2 ${waits} · cards 2 · worker w2 · area web`);
+  assert.deepEqual(e.ok(['list', 'batches']).split('\n').filter((l) => /^B[12] /.test(l)).map((l) => l.split(' · ')[0]), [`B1 ${waits}`, `B2 ${waits}`]);
+  assert.deepEqual(e.json(['board']).columns.doing.map((x) => [x.batch, x.line]), [['B1', 'waits: main is red by itself; card 3 fixes it'], ['B2', 'waits: main is red by itself; card 3 fixes it']]);
   const runs = e.events().filter((x) => x.do === 'run').length;
   assert.equal(e.run(['land', 'B1']).code, 1);
   assert.equal(e.events().filter((x) => x.do === 'run').length, runs);

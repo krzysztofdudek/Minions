@@ -59,6 +59,11 @@ export function backReason(b, batch) {
   return f.kind;
 }
 
+export function heldText(b, batch) {
+  if (!b.heldByTarget(batch)) return null;
+  return `waits: ${b.target} is red by itself; card ${b.targetWait(batch.repo ?? null).card.no} fixes it`;
+}
+
 function changedAt(root, file) {
   for (let p = path.join(root, file); ; p = path.dirname(p)) {
     try {
@@ -115,8 +120,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
       if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
     } else if (b.heldByTarget(x)) {
-      const wait = b.targetWait(x.repo ?? null);
-      add(`B${x.no} waits: ${b.target} is red by itself; card ${wait.card.no} fixes it`, `${m} show ${wait.card.no}`, { engine: true });
+      add(`B${x.no} ${heldText(b, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
   }
   for (const r of b.runs.values()) {

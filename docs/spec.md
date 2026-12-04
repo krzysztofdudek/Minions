@@ -382,7 +382,7 @@ boundaries and rules for you:
   With the engine on, the digest says so and lists only the moves the engine does not make itself.
   Every rule in force for the console is printed, one line each: the boundaries first, then the other rules, the newest first in each group.
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none. It prints nothing.
-- `show <label>`: everything about one entity, compact.
+- `show <label>`: everything about one entity, compact. A reported batch that a target red by itself holds (7.7) is not `reported, ready to land` but `reported, waits: main is red by itself; card 40 fixes it`; `list batches` and the batch's line in the Doing column of the page say the same.
 - `list [cards|batches|runs|probes|reviews|decisions|questions|agents|series|areas] [--column <c>] [--area <a>] [--tag <t>]`: one line each. A card's line names its class, with `(default)` when nobody gave one. The three filters narrow `list cards` only.
   `list series` prints every series, declared or only carried as a tag, by name: its title, its state (`open`, `put away`, `closed`), how many of its cards stand in each column, and under it each rule in force that is scoped to it. `--json` gives the state as the record holds it (`open`, `parked`, `closed`).
   `list areas` prints every area a card names, once for each repository: how many of its cards stand in each column, and the open batch in it or `no batch open`. A batch is in the area of its first card.
