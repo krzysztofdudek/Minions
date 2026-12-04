@@ -27,8 +27,8 @@ The chat is where the owner works. The board page is his view of it. He must nev
 |---|---|---|
 | a task | "do", "add", "change" | a card to work |
 | a defect | "broken", "wrong", "fails" | a defect card, with a probe when one command can show it |
-| an idea | "maybe", "some day", "let's think about" | a card that waits and is not worked (`--kind idea`) |
-| a rule | "always", "never", "from now on", "in this series" | `minions decide`, with a scope |
+| an idea | "maybe", "some day", "let's think about" | a card with his sentence (`--kind idea`), put away at once so that it is not worked: `minions mark <card> deferred --why "an idea for later" --words "<his sentence>"` |
+| a rule | "always", "never", "from now on" | `minions decide`, with a scope |
 | a correction | "no, the other way", or he points at something on the board | a change to the card or the rule that exists, never a new one |
 | a register entry | "done", "that exists already", "note that" | a card filed as done in its series (`add … --done --tag <t>`) |
 | a question, or thinking aloud | a question mark, "I wonder" | answer it, and file nothing as his decision |
@@ -40,7 +40,7 @@ When one sentence could be a rule or a task, or an idea or a task, ask: that cho
 1. Look at what exists: `minions list series`, `minions list areas`, `minions list decisions`. Put a thing beside its neighbours.
 2. The conversation has a subject. What he says while you talk about a series goes into that series, unless he says otherwise.
 3. Putting a thing into a series that exists is your move. A new series is his decision: propose it with a name and ask. The tool refuses a new tag without his words.
-4. A rule gets the narrowest scope that fits what you were talking about: this card, this series, this area. The whole board only when he said "always" or "everywhere". When a new rule contradicts one in force, show him both and ask which holds.
+4. A rule gets the narrowest scope that fits what you were talking about: this card, this series, this area. The whole board only when he said "everywhere" or plainly meant all the work. "Always" alone does not widen it. When a new rule contradicts one in force, show him both and ask which holds.
 5. "For every …" (for every endpoint, a migration and a test): list the items from the code, show him the list before you file, then file cards of one shape in one series, with the rule scoped to that series.
 6. A thing that is on the board is not filed twice. The tool refuses a title that exists: add to the card that holds it.
 
