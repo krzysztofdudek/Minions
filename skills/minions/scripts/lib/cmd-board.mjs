@@ -480,14 +480,22 @@ export function addExhibit(ctx, card, src, caption, extra = {}) {
   return rel;
 }
 
+const SCOPE_WORDS = ['lead', 'all', 'worker', 'reviewer', 'once'];
+
 function parseScopes(ctx, list) {
   const out = [];
   for (const s of list) {
     for (const part of String(s).split(/\s+/).filter(Boolean)) {
-      if (['lead', 'all', 'worker', 'reviewer', 'once'].includes(part)) out.push(part);
+      if (SCOPE_WORDS.includes(part)) out.push(part);
       else if (/^(area|tag):.+/.test(part)) out.push(part);
       else if (/^card:.+/.test(part)) out.push('card:' + parseCards(ctx, [part.slice(5)]).map((c) => c.id).join(','));
-      else throw new Refusal(`scope ${part} means nothing: use lead, all, worker, reviewer, once, area:<a>, tag:<t> or card:<cards>`, ctx.retry());
+      else {
+        const fix = part.startsWith('role:') && SCOPE_WORDS.includes(part.slice(5)) ? part.slice(5) : null;
+        const msg = `scope ${part} means nothing: use lead, all, worker, reviewer, once, area:<a>, tag:<t> or card:<cards>`;
+        if (!fix) throw new Refusal(msg, ctx.retry());
+        const map = { scope: (v) => v.split(/\s+/).filter(Boolean).map((p) => (p === part ? fix : p)).join(' ') };
+        throw new Refusal(msg, ctx.retry('', { map }));
+      }
     }
   }
   return out;

@@ -144,7 +144,7 @@ export class Ctx {
     return `${this.m} ${rest}${root != null ? ` --root ${quote(root)}` : ''}`;
   }
 
-  retry(extra = '', { drop = [] } = {}) {
+  retry(extra = '', { drop = [], map = {} } = {}) {
     const parts = [];
     const raw = this.args.raw;
     for (let i = 0; i < raw.length; i++) {
@@ -152,6 +152,13 @@ export class Ctx {
       const name = a.startsWith('--') ? a.slice(2).split('=')[0] : null;
       if (name && drop.includes(name)) {
         if (!a.includes('=') && !BOOL_FLAGS.has(name)) i++;
+        continue;
+      }
+      if (name && map[name]) {
+        const inline = a.includes('=');
+        const value = inline ? a.slice(a.indexOf('=') + 1) : (raw[i + 1] ?? '');
+        if (!inline) i++;
+        parts.push(`--${name}`, quote(map[name](value)));
         continue;
       }
       parts.push(quote(a));
