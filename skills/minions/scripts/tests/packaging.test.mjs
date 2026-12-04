@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tmpDir } from './helpers.mjs';
@@ -109,6 +110,14 @@ test('packaging: the name, version and description are the same everywhere', () 
 test('packaging: every manifest names the MIT licence and the licence file is there', () => {
   for (const rel of Object.values(MANIFESTS)) assert.equal(json(rel).license, 'MIT', rel);
   assert.match(read('LICENSE'), /^MIT License/);
+});
+
+test('packaging: the icon at the root is the Yggdrasil icon, the page copy is identical and Cursor names it as logo', () => {
+  const bytes = (rel) => fs.readFileSync(path.join(REPO, rel));
+  const root = bytes('yggdrasil.svg');
+  assert.equal(createHash('sha256').update(root).digest('hex'), '4ad480da8bdcbeff35b7e9d24893f42166d4edc973ca16b13a2157e34261059a');
+  assert.ok(bytes('skills/minions/scripts/page/yggdrasil.svg').equals(root), 'the page copy differs');
+  assert.equal(json(MANIFESTS.cursor).logo, 'yggdrasil.svg');
 });
 
 test('packaging: every path a manifest or marketplace names exists', () => {

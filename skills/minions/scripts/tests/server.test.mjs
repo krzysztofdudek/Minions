@@ -292,3 +292,27 @@ test('server checks: Host, token, JSON and Origin on /act; a sandboxed exhibit; 
     await stopServer(e, child);
   }
 }));
+
+test('server icon: /icon.svg answers the bytes of yggdrasil.svg under the Host and frame rules of the page, and the page links it', withEnv({}, async (e) => {
+  e.ok(['init', 'show the icon', '--words', 'go']);
+  const { child, url } = await startServer(e);
+  try {
+    const port = new URL(url).port;
+    const icon = await fetch(new URL('/icon.svg', url));
+    assert.equal(icon.status, 200);
+    assert.equal(icon.headers.get('content-type'), 'image/svg+xml');
+    const file = fs.readFileSync(new URL('../../../../yggdrasil.svg', import.meta.url));
+    assert.ok(Buffer.from(await icon.arrayBuffer()).equals(file), 'the bytes differ from yggdrasil.svg');
+    const home = await raw(url);
+    for (const name of ['x-frame-options', 'content-security-policy', 'x-content-type-options', 'cache-control']) {
+      assert.ok(home.headers[name], name);
+      assert.equal(icon.headers.get(name), home.headers[name], name);
+    }
+    assert.equal((await raw(url, { path: '/icon.svg', headers: { host: `pages.example:${port}` } })).status, 403);
+    assert.equal((await raw(url, { path: '/icon.svg', headers: { host: `localhost:${port}` } })).status, 200);
+    const head = home.body.slice(0, home.body.indexOf('</head>'));
+    assert.match(head, /<link rel="icon" type="image\/svg\+xml" href="\/icon\.svg">/);
+  } finally {
+    await stopServer(e, child);
+  }
+}));
