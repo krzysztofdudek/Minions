@@ -1,4 +1,4 @@
-import { computeMoves,proposals, backReason, liveAgent, checkoutWait } from './moves.mjs';
+import { computeMoves,proposals, backReason, heldText, liveAgent, checkoutWait } from './moves.mjs';
 import { liveState, engineStatus, budgetUse } from './live.mjs';
 import { health, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
@@ -167,7 +167,7 @@ export function batchLine(ctx, x) {
   const cards = x.cards.map((id) => b.cards.get(id)?.no).join(' ');
   let state = x.state;
   if (x.state === 'back') state = `back: ${backReason(b, x)}`;
-  if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : 'reported, ready to land';
+  if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : `reported, ${heldText(b, x) ?? 'ready to land'}`;
   if (x.state === 'landed') state = `landed at ${short(x.landed.commit)}`;
   if (x.state === 'open' && checkoutWait(x)) state = `open, ${checkoutWait(x)}`;
   return `B${x.no} ${state} · cards ${cards} · worker ${x.worker}${x.area ? ` · area ${x.area}` : ''}`;
@@ -563,7 +563,7 @@ export function boardJson(ctx) {
   const doing = b.openBatches().map((x) => {
     const agent = liveAgent(b, x.id) ?? [...b.agents.values()].filter((a) => a.ref === x.id).pop() ?? null;
     const alive = !!(agent && agent.state === 'running' && pidAlive(agent.pid));
-    const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : 'ready to land') : checkoutWait(x) ?? 'working';
+    const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : heldText(b, x) ?? 'ready to land') : checkoutWait(x) ?? 'working';
     return {
       batch: `B${x.no}`, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((Date.now() - Date.parse(x.at)) / 1000),
       line: (alive && x.state === 'open' && !checkoutWait(x) && lastLine(ctx.local('agents', `A${agent.no}.log`), cfg.get(`runner.${agent.role}.output`))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
