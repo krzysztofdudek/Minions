@@ -462,9 +462,9 @@ Some platforms give every agent a checkout of its own: a new worktree on a new b
 `review <B> [--reviewer <name>] [--model "<text>"]` reviews one batch before it lands. `review --debt [--area <a>] [--repo <name>] …` reviews the debt: the batches that landed since the last debt review of that repository (and area) and still need a review (6.6).
 
 - The reviewer's name must differ from the worker of every batch in scope. Default `r<no>`. `review` is refused when the call comes from the worktree of a batch in scope, or from a caller that is the worker of one: a worker does not open the review of its own work, by batch or by debt.
-- Batch scope: `from` the batch base, `to` the reported tip, in the batch worktree. A second or later review of the same batch is a **delta round**: `from` is the tip the previous review judged.
+- Batch scope: `from` the batch base, `to` the reported tip, in the batch worktree. A second or later review of the same batch starts where the previous one ended: `from` is the tip the previous review judged. After `changes` it is a **delta round**; after an `approve` it is a full review of the new commits (below).
 - Debt scope: `from` the `to` of the last debt review (else the commit the first batch started from), `to` the target's tip. The tool creates a detached worktree at `to` for the reviewer and removes it after the verdict.
-- A review beyond `rounds` on one batch is refused: `B3 has had 2 rounds: hand it to another worker (minions takeover B3 …) or ask the owner`.
+- Only a review that did not approve spends a round: an open one and one that asked for changes. A review beyond `rounds` spent rounds on one batch is refused: `B3 has had 2 rounds: hand it to another worker (minions takeover B3 …) or ask the owner`. A review's number of round is the rounds spent before it, plus one.
 - Prints a spawn prompt in the same form as `dispatch`, with a one-time code of twelve characters: `… run: minions brief V2 --code k3f9qa7m2x1d. …`. The record keeps only a hash of the code, salted with the review's id. The brief prints the verdict command with the code, and `verdict` is refused without it. A worker shares the worktree and can read the record; the code is what keeps it from handing in the verdict on its own work.
 - The engine hands the code to the process that starts the reviewer, never to a file of the record: the agent's file under `local/agents/` holds the prompt with a stand-in where the code goes, and that process puts the code in when it starts the agent. It also passes it in the environment variable `MINIONS_REVIEW_CODE`, which `brief` and `verdict` read when no `--code` is given. With the default `runner.reviewer.session` (`local`) the prompt carries neither `--code` nor `--root`: the code then appears in no file of the record, in no stored command line and in no log. The engine makes a new code only when it starts a reviewer process, and it never replaces the code of a review that was opened by hand.
 - The code keeps a worker from handing in the verdict on its own work in the ordinary course. It is not a defence against sabotage: agents and the owner are one user of the machine, and a worker that plants code to read a reviewer's environment, the process list or a shared temporary directory can get it. The tool keeps the code out of the record's files and out of the commands it runs itself, and goes no further.
@@ -492,7 +492,7 @@ The reviewer does not choose a verdict word. The tool computes it:
 
 After `changes`, the worker fixes and reports again (7.5). When every confirmed finding had a probe and every probe passes, the batch needs no further review. A confirmed finding without a probe needs a delta round.
 
-An `approve` covers the tip it judged, and nothing after it. When the batch comes back after an approval (a red landing, a conflict) and its worker reports again with new commits, the approval no longer holds: the batch waits for a delta round on those commits before it lands. A report again on the same tip keeps the approval.
+An `approve` covers the tip it judged, and nothing after it. When the batch comes back after an approval (a red landing, a conflict) and its worker reports again with new commits, the approval no longer holds: the batch waits for a review of those commits before it lands. That review spends no round, so a batch that keeps coming back for conflicts while the target moves is never stuck behind `rounds`. It is not a delta round either, since no finding is open: its brief says `V2 approved this batch at <commit>; it came back and its worker committed again. Judge the commits since <commit> in full: anything in them may block.` and keeps rules 1 to 5 (8.2). A report again on the same tip keeps the approval.
 
 ### 7.7 Landing
 
@@ -637,7 +637,7 @@ When the batch holds a critical card, rule 4 gains one sentence: `This batch hol
 
 `Known already` lists the cards that are not done, not dropped and not in scope, and that came from a review, from a worker's report or are charged to a card in scope, the last filed first, 30 at most, each with its column. When the section is there, rule 5 gains one sentence: `Do not report again what stands under Known already.` A delta round gains the same sentence at its end. Two reviews of the fourth trial filed the same remark as two cards.
 
-A delta round replaces rules 1 to 5 with: `Round <n> of <rounds>. Read only the changes since <commit> and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.` and lists the open findings.
+A delta round (the review after one that asked for changes) replaces rules 1 to 5 with: `Round <n> of <rounds>. Read only the changes since <commit> and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.` and lists the open findings.
 
 ### 8.3 Reviewer, debt scope
 
