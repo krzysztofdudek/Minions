@@ -221,3 +221,11 @@ test('three systems: no shell in the code, a root with a space, placeholders, ru
   commitFile(wt, 'f.txt', 'f\n', '1: f');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at .* · probes 1\/1 · cards 1 done/);
 }));
+
+test('a decision with a scope the tool does not know prints a try line that corrects it', withEnv({}, (e) => {
+  setup(e);
+  const r = e.run(['decide', 'ui reviewers', '--scope', 'role:reviewer', '--scope', 'area:ui']);
+  assert.equal(r.code, 1);
+  assert.equal(r.err, 'minions: scope role:reviewer means nothing: use lead, all, worker, reviewer, once, area:<a>, tag:<t> or card:<cards>\ntry: minions decide "ui reviewers" --scope reviewer --scope area:ui\n');
+  assert.match(e.ok(['decide', 'ui reviewers', '--scope', 'reviewer', '--scope', 'area:ui']), /D1 recorded: reaches reviewers holding area ui/);
+}));
