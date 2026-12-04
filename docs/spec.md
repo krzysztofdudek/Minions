@@ -348,7 +348,7 @@ A batch takes the strictest requirement among its cards. While the debt of an ar
 
 ### 7.3 Views
 
-- `next` (also the bare `minions`): the digest, at most about 30 lines:
+- `next` (also the bare `minions`): the digest, at most about 30 lines before the rules:
 
 ```
 Minions · <goal, cut to 90 characters>
@@ -370,7 +370,7 @@ boundaries and rules for you:
   Moves, in this order: answers of the owner not yet acted on; batches that came back (conflict, red, probe still failing, escalated); reported batches that wait for a review or a manual landing; finished detached runs; stale batches (`minions takeover …`); debt over a threshold; unshaped cards in Ready; ready cards grouped into proposed batches; duplicates to renumber. Proposed batches: ready, unblocked, shaped cards grouped by (`repo`, `area`), in rank order, at most `batch.max` each, critical cards apart from the others, no group for an area that an open batch already holds, at most `wip` minus open batches groups. Cards with no area form one group and the line says `no area: collisions are not checked`.
   When no batch is open, no card can be dispatched (ready, shaped and not blocked) and the debt holds a card, the debt review is proposed even under the threshold, so a board can finish and work that waits on the owner holds nothing else; the engine does the same.
   With the engine on, the digest says so and lists only the moves the engine does not make itself.
-  At most five decision lines; `list decisions` prints all.
+  Every rule in force for the console is printed, one line each: the boundaries first, then the other rules, the newest first in each group.
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none. It prints nothing.
 - `show <label>`: everything about one entity, compact.
 - `list [cards|batches|runs|probes|reviews|decisions|questions|agents] [--column <c>] [--area <a>] [--tag <t>]`: one line each.
@@ -775,7 +775,7 @@ Without a `worker` runner, `serve --drive` and `engine on` are refused with the 
 
 `minions hook session-start --platform <claude|codex|copilot|cursor>` reads the platform's hook JSON on stdin and prints that platform's hook JSON on stdout. A platform's hook file calls it as one `node` command with the script's path, with no shell syntax around it; where a platform takes separate commands for bash and PowerShell, both are given. It must never fail a session: on any error it prints nothing and exits 0. It finds the record from the `cwd` in the hook input.
 
-No record: prints nothing. A record: prints the context below, cut to 6000 characters, in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor).
+No record: prints nothing. A record: prints the context below, cut to 6000 characters, in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor). Each group of rules is the newest first. When the context is too long, rule lines are left out, the oldest first, the rules before the boundaries, and a line says how many more `list decisions` prints.
 
 ```
 Minions board at <root>. This is the state from the record, not a summary: act on it.
@@ -784,7 +784,9 @@ Goal: <goal, whole>
 Series: <tag> <done>/<total> · …
 Boundaries:
 - D1 (owner: "<words>"): <text>
-<the digest of `next` from the line "cards:" on>
+<the digest of `next` from the line "cards:" on, without its rules>
+rules for you:
+- D2 (lead): <text>
 Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner's words.
 The tool: <the tool's own name, as in section 5>
 ```

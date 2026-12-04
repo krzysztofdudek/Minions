@@ -14,6 +14,12 @@ export function decisionLine(b, d) {
   return `D${d.no} (${who}): ${d.text}`;
 }
 
+export function consoleRules(b) {
+  const d = b.decisionsFor('lead', []);
+  const lines = (list) => list.sort((x, y) => y.n - x.n).map((x) => `- ${cut(decisionLine(b, x).replace(/\s+/g, ' '), 200)}`);
+  return { boundaries: lines(d.boundaries), rules: lines(d.rules) };
+}
+
 export function columnCounts(b) {
   const c = { ideas: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dropped: 0 };
   let blocked = 0;
@@ -34,7 +40,7 @@ export function ownerCounts(b) {
   return { questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length };
 }
 
-export function digest(ctx) {
+export function digest(ctx, { withRules = true } = {}) {
   const b = ctx.board();
   const cfg = b.config;
   const lines = [];
@@ -67,12 +73,9 @@ export function digest(ctx) {
     });
     if (moves.length > shown.length) lines.push(`… ${moves.length - shown.length} more`);
   } else lines.push('moves: none: nothing needs a move');
-  const dec = b.decisionsFor('lead', []);
-  const ds = [...dec.boundaries, ...dec.rules.filter((d) => !b.decisionReach(d).filters.length)];
-  if (ds.length) {
-    lines.push('boundaries and rules for you:');
-    for (const d of ds.slice(0, 5)) lines.push(`- ${cut(decisionLine(b, d), 200)}`);
-    if (ds.length > 5) lines.push(`… ${ds.length - 5} more: ${ctx.m} list decisions`);
+  if (withRules) {
+    const { boundaries, rules } = consoleRules(b);
+    if (boundaries.length || rules.length) lines.push('boundaries and rules for you:', ...boundaries, ...rules);
   }
   return { lines, moves, counts: k, owner: o, health: h };
 }
