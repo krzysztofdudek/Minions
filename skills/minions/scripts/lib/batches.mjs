@@ -281,9 +281,11 @@ export function report(ctx, batch, data) {
   const missing = batch.cards.filter((id) => !cards[id] && !batch.active.includes(id) && b.cards.get(id)?.stuck?.state === 'missing');
   if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);
   if (Array.isArray(data.found) && data.found.length) {
+    const areas = new Set(b.cardsOf(batch.cards).map((c) => c.area ?? null));
+    const shared = areas.size === 1 ? [...areas][0] : null;
     const inputs = data.found.map((f) => ({
       title: f.title, why: f.why ?? null, criteria: [f.criteria ?? f.c ?? []].flat(), fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
-      area: f.area ?? null, tags: f.tags ?? [], after: [], caused_by: [], from: `B${batch.no}`, repo: batch.repo ?? null, top: false, done: false,
+      area: f.area ?? shared, tags: f.tags ?? [], after: [], caused_by: [], from: `B${batch.no}`, repo: batch.repo ?? null, top: false, done: false,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));
     const res = fileCards(ctx, inputs, { silent: true });

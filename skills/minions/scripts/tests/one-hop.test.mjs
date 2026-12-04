@@ -234,3 +234,13 @@ test('one hop with the engine: a debt review finds two proven defects, both land
   assert.match(e.ok(['health']), /debt: 0 cards/);
   assert.doesNotMatch(e.ok(['next']), /review --debt/);
 }));
+
+test('a remark is filed in the territory it was found in: a finding in the area of its card, a found entry in the area of its batch', withEnv({}, (e) => {
+  ownerCardFixed(e);
+  assert.equal(e.json(['show', '2']).area, 'a');
+  e.ok(['add', 'another card', '--c', 'works', '--area', 'b', '--words', 'w']);
+  work(e, 3, 'B2', { cards: { 3: { done: true, proof: ['card-3.txt'] } }, found: [{ title: 'seen on the way', why: 'it is odd' }, { title: 'seen elsewhere', why: 'it is odd', area: 'c' }] });
+  const byTitle = (t) => e.events().find((x) => x.do === 'card.add' && x.title === t);
+  assert.equal(byTitle('seen on the way').area, 'b');
+  assert.equal(byTitle('seen elsewhere').area, 'c');
+}));

@@ -186,7 +186,7 @@ export function verdict(ctx, review, data, code) {
     const guarded = f.failed && !!f.cmd;
     const res = fileCards(ctx, [{
       title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, criteria: f.done, fallback: !guarded, probe: null,
-      class: null, kind: blocker ? 'defect' : ['defect', 'idea', 'task'].includes(f.kind) ? f.kind : 'defect', area: null, tags: blocker ? ['blocker'] : [],
+      class: null, kind: blocker ? 'defect' : ['defect', 'idea', 'task'].includes(f.kind) ? f.kind : 'defect', area: f.about ? b.cards.get(f.about).area ?? null : null, tags: blocker ? ['blocker'] : [],
       after: [], caused_by: f.about ? [String(b.cards.get(f.about).no)] : [], from: `V${review.no}`, repo: review.repo ?? null, top: blocker, done: false, by,
     }], { silent: true });
     f.card = res[0].card.id;
