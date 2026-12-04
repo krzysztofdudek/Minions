@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { git, head, dirtyFiles, topLevel } from './git.mjs';
-import { dirLock, ensureDir, pidAlive, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText } from './util.mjs';
+import { dirLock, ownerOnlyDir, pidAlive, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText } from './util.mjs';
 import { splitId } from './ids.mjs';
 
 export function probesDir(root) {
@@ -69,7 +69,7 @@ export async function execMain(arg) {
     try {
       const code = spec.code ? process.env.MINIONS_REVIEW_CODE : null;
       const fill = (s) => (code ? String(s).split(CODE_MARK).join(code) : s);
-      const own = spec.set ? withAgentEnv(withoutCode(process.env), spec.set, spec.bin) : spec.env;
+      const own = withAgentEnv(withoutCode(process.env), spec.set, spec.bin);
       const env = code ? { ...own, MINIONS_REVIEW_CODE: code } : own;
       const input = spec.input != null ? fill(spec.input) : null;
       const opts = { cwd: spec.cwd, env, stdio: [input != null ? 'pipe' : 'ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
@@ -129,8 +129,12 @@ export function withAgentEnv(base, set, bin) {
   return env;
 }
 
-function baseEnv(ctx, dir) {
-  return withoutCode({ ...process.env, ...ctx.env, MINIONS_DIR: dir, MINIONS_ROOT: ctx.root, MINIONS_PROBES: probesDir(ctx.root) });
+function runSet(ctx, dir) {
+  return { MINIONS_DIR: dir, MINIONS_ROOT: ctx.root, MINIONS_PROBES: probesDir(ctx.root) };
+}
+
+function inherited(ctx) {
+  return withoutCode({ ...process.env, ...ctx.env });
 }
 
 function untracked(top) {
@@ -154,11 +158,11 @@ function removeNew(top, before) {
 
 function execOnce(ctx, { cmd, cwd, timeout, lock, check, log }) {
   const token = randomBase36(10);
-  const dir = ensureDir(ctx.local('runs'));
+  const dir = ownerOnlyDir(ctx.local('runs'));
   const specFile = path.join(dir, `.x-${token}.json`);
   const resultFile = path.join(dir, `.x-${token}.result.json`);
-  writeJson(specFile, { cmd, cwd, env: baseEnv(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, lock, check });
-  spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: withoutCode(process.env) });
+  writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, lock, check }, { mode: 0o600 });
+  spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   const r = readJson(resultFile, { exit: 127, secs: 0 });
   fs.rmSync(specFile, { force: true });
   fs.rmSync(resultFile, { force: true });
@@ -190,7 +194,7 @@ export function runCommand(ctx, o) {
   const before = tidy ? untracked(top) : null;
   const vars = { probes: probesDir(ctx.root), dir: cwd, root: ctx.root };
   const cmd = substitute(o.cmd, vars);
-  const runsDir = ensureDir(ctx.local('runs'));
+  const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
   const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
 
@@ -199,8 +203,8 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = path.join(runsDir, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, env: baseEnv(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top });
-      const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...withoutCode(process.env), MINIONS_ROOT: ctx.root } });
+      writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top }, { mode: 0o600 });
+      const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
         do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, review: o.review ?? undefined,
