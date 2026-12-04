@@ -2,7 +2,7 @@
 
 **A board of cards you shape with your coding agents, and a tool that runs a crew of agents over it for days without drifting from what you asked.**
 
-Version 0.1.0-alpha.1. It changes daily, and three small trials with real agents are all the real work it has seen. The section [Where it stands](#where-it-stands) says what was checked and how.
+Version 0.1.0-alpha.2. It changes daily, and three small trials with real agents are all the real work it has seen. The section [Where it stands](#where-it-stands) says what was checked and how.
 
 ## Why
 
