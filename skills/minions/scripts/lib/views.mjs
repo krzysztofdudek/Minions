@@ -328,6 +328,18 @@ export function ownerItems(ctx) {
   return [...first, ...items];
 }
 
+const COUNTED = {
+  config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
+  'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], tick: ['tick'],
+  series: ['series change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'],
+};
+
+export function actsText(what) {
+  const counts = new Map();
+  for (const x of what) counts.set(x, (counts.get(x) ?? 0) + 1);
+  return [...counts].map(([x, n]) => (n === 1 ? x : plural(n, ...(COUNTED[x] ?? [`${x} act`])))).join(', ');
+}
+
 export function cmdOwner(ctx) {
   ctx.shortName();
   const b = ctx.board();
@@ -336,12 +348,12 @@ export function cmdOwner(ctx) {
   const words = b.ownerWords(since);
   const landed = [...b.batches.values()].filter((x) => x.landed && x.landed.n > since);
   const h = health(ctx);
-  if (ctx.json) return { waiting: items, words: words.map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  if (ctx.json) return { waiting: items, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
   ctx.out(`waiting on you${items.length ? '' : ': nothing'}`);
   items.forEach((it, i) => ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`));
   if (words.length) {
     ctx.out(`recorded in your name since ${b.seen ? b.seen.at : 'the start'}:`);
-    for (const g of words.slice(-15)) ctx.out(`- ${g.at} ${g.what.join(', ')} via ${g.via}: "${cut(g.words ?? '', 100)}"`);
+    for (const g of words.slice(-15)) ctx.out(`- ${g.at} ${actsText(g.what)} via ${g.via}: "${cut(g.words ?? '', 100)}"`);
   }
   if (landed.length) {
     ctx.out('landed since then:');
@@ -364,18 +376,20 @@ export function cmdStats(ctx) {
   printStats(ctx, s);
 }
 
+const num = (v) => (typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 4 }) : v ?? '-');
+
 export function printStats(ctx, s) {
-  const kv = (o) => Object.entries(o).map(([k, v]) => `${k} ${v ?? '-'}`).join(' · ');
+  const kv = (o) => Object.entries(o).map(([k, v]) => `${k} ${num(v)}`).join(' · ');
   ctx.out(`cards: ${kv(s.cards.columns)} | ${kv(s.cards.kinds)}`);
-  ctx.out(`batches: ${s.batches.count} · cards per batch ${s.batches.cardsPerBatch ?? '-'} · open→report ${s.batches.openToReport != null ? secs(s.batches.openToReport) : '-'} · report→land ${s.batches.reportToLand != null ? secs(s.batches.reportToLand) : '-'} · came back ${s.batches.cameBack}`);
-  for (const [k, v] of Object.entries(s.runs)) ctx.out(`runs ${k}: green ${v.green} · red ${v.red} · flaky ${v.flaky} · median ${v.medianSecs != null ? secs(v.medianSecs) : '-'}`);
+  ctx.out(`batches: ${num(s.batches.count)} · cards per batch ${num(s.batches.cardsPerBatch)} · open→report ${s.batches.openToReport != null ? secs(s.batches.openToReport) : '-'} · report→land ${s.batches.reportToLand != null ? secs(s.batches.reportToLand) : '-'} · came back ${num(s.batches.cameBack)}`);
+  for (const [k, v] of Object.entries(s.runs)) ctx.out(`runs ${k}: green ${num(v.green)} · red ${num(v.red)} · flaky ${num(v.flaky)} · median ${v.medianSecs != null ? secs(v.medianSecs) : '-'}`);
   ctx.out(`landings: ${kv(s.landings)}`);
-  ctx.out(`probes: registered ${s.probes.registered} · red then green ${s.probes.redThenGreen} · standing ${s.probes.standing}`);
-  for (const [k, v] of Object.entries(s.reviews)) ctx.out(`reviews ${k}: ${v.count} · findings ${v.findings} · confirmed blockers ${v.confirmed} · most rounds ${v.maxRound}`);
-  ctx.out(`defects that escaped (caused_by): ${s.escaped}`);
-  ctx.out(`questions: answered ${s.questions.answered} · on a default ${s.questions.onDefault} · open ${s.questions.open}`);
-  for (const [k, v] of Object.entries(s.agents)) ctx.out(`agents ${k}: ${v.count} · ${secs(v.secs)} · tokens ${v.tokens} · cost ${v.cost}`);
-  ctx.out(`writes: ${kv(s.writes)} · per done card ${s.writesPerDoneCard ?? '-'}`);
+  ctx.out(`probes: registered ${num(s.probes.registered)} · red then green ${num(s.probes.redThenGreen)} · standing ${num(s.probes.standing)}`);
+  for (const [k, v] of Object.entries(s.reviews)) ctx.out(`reviews ${k}: ${num(v.count)} · findings ${num(v.findings)} · confirmed blockers ${num(v.confirmed)} · most rounds ${num(v.maxRound)}`);
+  ctx.out(`defects that escaped (caused_by): ${num(s.escaped)}`);
+  ctx.out(`questions: answered ${num(s.questions.answered)} · on a default ${num(s.questions.onDefault)} · open ${num(s.questions.open)}`);
+  for (const [k, v] of Object.entries(s.agents)) ctx.out(`agents ${k}: ${num(v.count)} · ${secs(v.secs)} · tokens ${num(v.tokens)} · cost ${num(v.cost)}`);
+  ctx.out(`writes: ${kv(s.writes)} · per done card ${num(s.writesPerDoneCard)}`);
 }
 
 export function gate(ctx, tag) {
@@ -468,7 +482,7 @@ export function boardJson(ctx) {
   const done = b.cardsIn('done').sort((x, y) => (y.landed?.n ?? y.done?.n ?? 0) - (x.landed?.n ?? x.done?.n ?? 0));
   const parked = b.cardsIn('parked');
   const h = health(ctx);
-  const words = b.ownerWords(b.seen?.n ?? 0).slice(-30).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
+  const words = b.ownerWords(b.seen?.n ?? 0).slice(-30).reverse().map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at }));
   return {
     n: b.n, at: nowIso(),
     board: {
