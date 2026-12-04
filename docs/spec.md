@@ -39,7 +39,6 @@ skills/minions/scripts/lib/*.mjs          modules
 skills/minions/scripts/page/              the board page (one HTML file with inline CSS and JS)
 skills/minions/scripts/tests/*.test.mjs   node:test suites
 docs/spec.md                              this file
-docs/board-prototype.html                 the visual reference of the board page (Golden Dusk)
 .devcontainer/                            Dockerfile + devcontainer.json (node 22, git)
 scripts/test.sh                           runs the suite inside the dev container
 ```
@@ -729,7 +728,7 @@ A card in the JSON: `{ "no", "title", "class", "kind", "area", "tags", "by", "bl
 
 ### 10.3 The page
 
-The page is an application of six screens, designed in `docs/board-interface.md`, which is part of this contract: Your turn, Board, Live, Series, Rules, Health, in a fixed shell that never scrolls as a whole. `docs/board-prototype.html` is its visual and behavioural reference; the page is that prototype with the sample data and the script replaced by the server.
+The page is an application of six screens, designed in `docs/board-interface.md`, which is part of this contract: Your turn, Board, Live, Series, Rules, Health, in a fixed shell that never scrolls as a whole.
 
 - One HTML file with inline CSS and JS, served by the server, with no request to another host. The two fonts (Inter and JetBrains Mono, both under the SIL Open Font License) ship in `page/fonts/` with their licence files and are served from `/fonts/`.
 - It loads `/state`, renders, listens on `/events` and loads `/state` again on every `change`. Timers of running agents tick locally between changes. A list the owner is pointing at or has a selection in does not reorder under him: changes wait behind the "updates" pill of the design.

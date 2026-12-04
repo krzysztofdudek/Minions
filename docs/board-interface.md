@@ -1,6 +1,6 @@
 # The Minions board: interface design
 
-This design starts from who opens the board and why. It is the contract for the prototype (`docs/board-prototype.html`) and for the page the plugin ships.
+This design starts from who opens the board and why. It is the contract for the page the plugin ships.
 
 ## 1. Who opens it and why
 
@@ -184,11 +184,3 @@ Motion: 150 to 250 ms, ease-out, for entering and leaving; none for data that on
 ## 8. Reach
 
 Contrast of text on its ground is 4.5:1 or more; gray2 is used only for text of 12 px and larger that is not needed to act. Every control has a visible focus ring in gold-dim and a name a screen reader can say. Lists are lists, tables are tables, the rail is a navigation landmark, dialogs are dialogs. The live feed is a polite live region; the count of Your turn announces when it grows.
-
-## 9. What the prototype must show
-
-Sample data in English about an invented product: about 190 cards, of which each column shows a handful and the counts tell the rest; four series (one release, two lines of work, one put away); two batches in work and one debt review; three items waiting on the owner (a question on its default, a tick with an HTML exhibit, four ideas). The owner's quoted words are invented too and are shown verbatim, in quotes, because the board never rewrites them.
-
-A script plays events for about forty seconds and then rests: a batch finishes its checks, reports and lands; the debt review confirms one finding with a failing probe; the finding becomes the first card in Ready; the engine dispatches it in a new batch; an exhibit arrives. The output of the selected agent in Live streams line by line.
-
-Everything on every screen works on the sample data: the keys, the palette, the inspector, drag and drop in Ideas and Ready, the dialog for a new card, the acts in Your turn with Undo, pausing the engine, the filters, the addresses.
