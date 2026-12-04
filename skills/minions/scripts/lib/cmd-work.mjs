@@ -11,6 +11,7 @@ import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { stopAgentTree, reconcileAgents } from './runners.mjs';
+import { readMessages, printMessage } from './agentlog.mjs';
 
 function batchArg(ctx) {
   const t = ctx.args.pos[0];
@@ -105,12 +106,22 @@ export function cmdLog(ctx) {
   } catch {
     throw new Refusal(`no log for ${ctx.board().label(ent)} on this machine`, ctx.cmd(`show ${ctx.board().label(ent)}`));
   }
-  let lines = text.replace(/\n$/, '').split('\n');
-  if (a.has('grep')) {
-    const re = new RegExp(a.get('grep'));
-    lines = lines.filter((l) => re.test(l));
+  const narrow = (list, textOf) => {
+    let out = list;
+    if (a.has('grep')) {
+      const re = new RegExp(a.get('grep'));
+      out = out.filter((x) => re.test(textOf(x)));
+    }
+    return a.has('tail') ? out.slice(-Number(a.get('tail'))) : out;
+  };
+  if (ent.kind_ === 'agent' && !a.bool('raw')) {
+    const reader = ctx.board().config.get(`runner.${ent.role}.output`) ?? 'text';
+    const items = narrow(readMessages(reader, text).items, (m) => printMessage(m).join('\n'));
+    if (ctx.json) return { label: ctx.board().label(ent), items };
+    items.forEach((m) => printMessage(m).forEach((l) => ctx.out(l)));
+    return;
   }
-  if (a.has('tail')) lines = lines.slice(-Number(a.get('tail')));
+  const lines = narrow(text.replace(/\n$/, '').split('\n'), (l) => l);
   if (ctx.json) return { label: ctx.board().label(ent), lines };
   lines.forEach((l) => ctx.out(l));
 }

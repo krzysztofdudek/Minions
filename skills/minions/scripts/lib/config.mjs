@@ -1,3 +1,5 @@
+import { OUTPUTS } from './agentlog.mjs';
+
 export const PRESETS = {
   fast: { routine: 'none', standard: 'none', critical: 'before' },
   balanced: { routine: 'none', standard: 'checkpoint', critical: 'before' },
@@ -45,6 +47,7 @@ const PATTERNS = [
   [/^models\.(worker|reviewer|lead)\.(routine|standard|critical)$/, {}],
   [/^runner\.(worker|reviewer|lead)\.cmd$/, {}],
   [/^runner\.(worker|reviewer|lead)\.usage$/, { def: 'none', values: ['claude-json', 'codex-jsonl', 'copilot-file', 'none'] }],
+  [/^runner\.(worker|reviewer|lead)\.output$/, { def: 'text', values: OUTPUTS }],
   [/^runner\.(worker|reviewer|lead)\.timeout$/, { def: 7200, type: 'int' }],
 ];
 

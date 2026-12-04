@@ -193,7 +193,7 @@ test('runner: preset is the owner\'s and writes the template; runner test starts
   e.ok(['init', 'g', '--words', 'go']);
   assert.equal(e.run(['runner', 'preset', 'claude']).code, 1);
   const out = e.ok(['runner', 'preset', 'copilot', '--role', 'lead', '--words', 'use copilot']);
-  assert.match(out, /runner copilot set for lead: copilot -p \{prompt\} .*--add-dir \{root\}.* · usage copilot-file · not yet verified/);
+  assert.match(out, /runner copilot set for lead: copilot -p \{prompt\} .*--add-dir \{root\}.* · usage copilot-file · output copilot-jsonl · not yet verified/);
   assert.equal(e.json(['config'])['runner.lead.usage'], 'copilot-file');
   e.ok(['runner', 'preset', 'codex', '--words', 'codex for all']);
   assert.equal(e.json(['config'])['runner.reviewer.usage'], 'codex-jsonl');

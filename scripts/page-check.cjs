@@ -51,6 +51,8 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   const logs = [];
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') logs.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => logs.push('pageerror: ' + e.message));
+  const asked = [];
+  page.on('request', (r) => { if (/\/log\//.test(r.url())) asked.push(new URL(r.url())); });
   await page.goto(BASE);
   await page.waitForSelector('html[data-ready]', { timeout: 20000 });
   await page.evaluate(() => document.fonts.ready);
@@ -241,10 +243,23 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   if (running.length) {
     await page.evaluate((l) => { location.hash = '#/live/' + l; }, running[0]);
     await settle(page, 1500);
-    const n0 = await page.$$eval('#term .ln .tx', (x) => x.length);
+    const rows = () => page.$$eval('#term details.msg', (x) => x.map((e) => ({ key: e.dataset.msg, kind: e.classList[1], word: e.querySelector('.mk2').textContent, title: (e.querySelector('.mt') || {}).textContent || '', text: e.querySelector('.mx').textContent, font: getComputedStyle(e.querySelector('.mb')).fontFamily, mark: getComputedStyle(e.querySelector('.mk2 i')).clipPath + ' ' + getComputedStyle(e.querySelector('.mk2 i')).borderRadius + ' ' + getComputedStyle(e.querySelector('.mk2 i')).height })));
+    const first = await rows();
+    ok(first.length > 10, 'the output of ' + running[0] + ' is a list of messages: ' + first.length);
+    ok(['says', 'does', 'gets', 'other'].every((k) => first.some((m) => m.kind === k && m.word === k)), 'each row says its kind in a word');
+    ok(new Set(['says', 'does', 'gets', 'other'].map((k) => (first.find((m) => m.kind === k) || {}).mark)).size === 4, 'each kind has its own shape');
+    const does = first.find((m) => m.kind === 'does' && m.title === 'Bash');
+    ok(!!does && /JetBrains Mono/.test(does.font) && does.text === 'minions brief B2', 'a does row shows the tool and its command in mono: ' + JSON.stringify(does));
+    const lines = first.map((m) => m.key.split('-').slice(1).map(Number));
+    ok(lines.every((l, i) => !i || l[0] > lines[i - 1][0] || (l[0] === lines[i - 1][0] && l[1] > lines[i - 1][1])), 'the messages come in the order they were printed');
     await sleep(7000);
-    const n1 = await page.$$eval('#term .ln .tx', (x) => x.length);
-    ok(n1 > n0, 'the output of ' + running[0] + ' streams (' + n0 + ' then ' + n1 + ' lines)');
+    const later = await rows();
+    ok(later.length > first.length, 'the output of ' + running[0] + ' streams (' + first.length + ' then ' + later.length + ' messages)');
+    ok(new Set(later.map((m) => m.key)).size === later.length, 'no message shows twice');
+    const mine = asked.filter((u) => u.pathname === '/log/' + running[0]);
+    const after = mine.map((u) => Number(u.searchParams.get('after')));
+    ok(mine.every((u) => u.searchParams.get('as') === 'messages' && !u.searchParams.has('tail')), 'the page asks for messages, never for the tail');
+    ok(after[0] === 0 && after.length > 1 && after.slice(1).every((n, i) => n > 0 && n >= after[i]), 'after the first load it asks only for what came after its last line: ' + after.join(' '));
     const tall = await page.$eval('#term', (t) => t.scrollHeight > t.clientHeight + 30);
     ok(tall, 'the output is long enough to scroll');
     if (tall) {
@@ -255,7 +270,51 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
       await key(page, 'End');
       ok(!(await page.$('[data-act="jump"]')), 'End jumps back to the live end');
     }
+    await settle(page, 400);
     await shot(page, 'live-output');
+    const target = '#term details[data-msg="' + does.key + '"]';
+    ok(await page.$eval(target, (d) => !d.open && d.querySelector('.raw').textContent === ''), 'a row starts closed');
+    await page.focus(target + ' summary');
+    await key(page, 'Enter');
+    const raw = await page.$eval(target + ' .raw', (p) => p.textContent);
+    ok(await page.$eval(target, (d) => d.open) && /^\{\n  "type": "assistant"/.test(raw) && JSON.parse(raw).message.content[0].input.command === does.text, 'Enter on a row opens its raw line, pretty-printed');
+    ok(!!(await page.$('[data-act="jump"]')), 'opening a row away from the end stops following, so it stays in view');
+    const count = (await rows()).length;
+    await until(async () => (await rows()).length > count, 12000);
+    ok(await page.$eval(target, (d) => d.open && d.querySelector('.raw').textContent.length > 0), 'the row stays open while new messages come');
+    ok(await page.evaluate((q) => document.activeElement === document.querySelector(q), target + ' summary'), 'and keeps the focus');
+    await settle(page, 300);
+    ok(/new message/.test(await page.textContent('[data-act="jump"]')), 'Jump to live counts the new messages');
+    await shot(page, 'live-raw');
+    await noScroll(page, 'a row open');
+    ok(await page.$eval('#term', (t) => t.scrollWidth <= t.clientWidth), 'the output does not scroll sideways');
+    await key(page, 'Space');
+    ok(await page.$eval(target, (d) => !d.open), 'Space closes the row');
+    await page.click('[data-act="jump"]');
+    const end = { line: 100000, kind: 'ends', title: '41 s · 15 in, 4 out · $0.0123', text: 'The search finds a client by any part of the name.', raw: '{"type":"result"}' };
+    let sent = false;
+    await page.route('**/log/**', async (route) => {
+      const res = await route.fetch();
+      const body = await res.json();
+      if (!sent) { body.items.push(end); sent = true; }
+      await route.fulfill({ response: res, json: body });
+    });
+    ok(!!(await until(() => page.$('#term details.ends'), 12000)), 'a result shows as an ends row');
+    await settle(page, 400);
+    ok(await page.$eval('#term details.ends', (d) => d.querySelector('.mt').textContent.startsWith('41 s') && d.querySelector('.mk2').textContent === 'ends'), 'with its time, tokens and cost');
+    await page.$eval('#term', (t) => { t.scrollTop = t.scrollHeight; });
+    await settle(page, 300);
+    await shot(page, 'live-ends');
+    await page.unroute('**/log/**');
+    const as = await page.context().newPage();
+    await ask('set', 'runner.worker.output', 'text', '--words', 'plain lines');
+    await as.goto(BASE + '#/live/' + running[0]);
+    await as.waitForSelector('#term .ln .tx', { timeout: 20000 });
+    ok(!!(await until(() => as.$$eval('#term .ln[data-seq] .tx', (x) => x.length > 10 && x.every((e) => e.textContent === '' || e.textContent.startsWith('{'))))) && !(await as.$('#term details.msg')), 'an agent with a text reader shows its lines as they are');
+    await ask('set', 'runner.worker.output', 'claude-stream', '--words', 'a stream again');
+    await as.close();
+    await page.bringToFront();
+    await settle(page, 600);
     await page.click('[data-k="lt-brief"]');
     await until(() => page.$eval('.brief', (b) => /# Worker brief/.test(b.textContent)));
     ok(await page.$eval('.brief', (b) => /# Worker brief/.test(b.textContent)), 'the Brief tab shows the worker brief');
