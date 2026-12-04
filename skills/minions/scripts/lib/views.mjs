@@ -304,6 +304,10 @@ export function cmdProbes(ctx) {
   rows.forEach((r) => ctx.out(r.line));
 }
 
+function heldBlockers(b) {
+  return b.cardsIn('ideas').filter((c) => c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review');
+}
+
 export function ownerItems(ctx) {
   const b = ctx.board();
   const items = [];
@@ -319,9 +323,8 @@ export function ownerItems(ctx) {
       items.push({ kind: 'tick', label: s.tag, title: s.title ?? s.tag, default: null, options: [], since: s.at, holds: b.seriesProgress(s.tag).total, exhibits: [], ref: s.tag, cards: [], by: null, card: null, series: s.tag, pending: t.pending.map((x) => ({ index: x.i, text: x.c.text })), line: `tick series ${s.tag}: ${t.pending.map((x) => x.c.text).join('; ')}`, cmd: `${ctx.m} tick ${s.tag} --words "…"` });
     }
   }
-  const all = b.cardsIn('ideas');
-  const blockers = all.filter((c) => c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review');
-  const ideas = all.filter((c) => !blockers.includes(c));
+  const blockers = heldBlockers(b);
+  const ideas = b.cardsIn('ideas').filter((c) => !blockers.includes(c));
   const first = blockers.map((c) => ({ kind: 'ideas', label: String(c.no), title: c.title, default: null, options: [], since: c.at, holds: 1, exhibits: [], ref: c.id, release: true, cards: [c.no], whys: { [c.no]: c.why ?? null }, by: c.by, card: c.no, line: `card ${c.no} holds the release: a confirmed blocker of ${b.label(c.from)} waits in ideas: ${cut(c.title, 60)}`, cmd: `${ctx.m} accept ${c.no} --words "…"` }));
   if (ideas.length) items.push({ kind: 'ideas', label: 'ideas', title: `${ideas.length} idea${ideas.length > 1 ? 's' : ''}: ${ideas.slice(0, 8).map((c) => c.no).join(' ')}`, default: null, options: [], since: ideas[0].at, holds: ideas.length, exhibits: [], ref: null, cards: ideas.map((c) => c.no), whys: Object.fromEntries(ideas.map((c) => [c.no, c.why ?? null])), by: null, card: null, line: `${ideas.length} card${ideas.length > 1 ? 's wait' : ' waits'} in ideas: ${ideas.slice(0, 12).map((c) => `${c.no} ${cut(c.title, 30)}`).join(' · ')}`, cmd: `${ctx.m} accept <cards> --words "…"` });
   items.sort((x, y) => y.holds - x.holds);
@@ -403,6 +406,11 @@ export function gate(ctx, tag) {
   if (open.length) {
     reasons.push(`${open.length} open card${open.length > 1 ? 's' : ''}${blockers.length ? ` (${blockers.length} blocker${blockers.length > 1 ? 's' : ''})` : ''}`);
     lines.push(`open: ${open.slice(0, 12).map((c) => `${c.no}${c.tags.includes('blocker') ? ' (blocker)' : ''} ${b.column(c)}`).join(' · ')}`);
+  }
+  const held = heldBlockers(b).filter(inScope);
+  if (held.length) {
+    reasons.push(`${plural(held.length, 'blocker')} waiting in ideas`);
+    lines.push(`held in ideas: ${held.map((c) => `${c.no} (blocker of ${b.label(c.from)})`).join(' · ')} (${ctx.m} accept <card> --words "…")`);
   }
   const owed = b.debt(null);
   const debt = tag ? { cards: 0, lines: 0 } : owed;
