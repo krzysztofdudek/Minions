@@ -5,7 +5,8 @@ import { reviewCheckout } from './reviews.mjs';
 import { probesDir, runLine } from './runs.mjs';
 import { backReason } from './moves.mjs';
 import { decisionLine } from './views.mjs';
-import { cut, short, plural, quote, Refusal } from './util.mjs';
+import { cut, short, plural, Refusal } from './util.mjs';
+import { inboxPath } from './input.mjs';
 
 function section(out, title, lines) {
   if (!lines.length) return;
@@ -28,12 +29,11 @@ function decisions(b, role, cards) {
 }
 
 export function inboxFile(ctx, lbl) {
-  return path.join(ctx.local('inbox'), `${lbl}.json`);
+  return inboxPath(ctx, lbl);
 }
 
 export function workerBrief(ctx, batch) {
   const b = ctx.board();
-  const m = ctx.m;
   const cards = b.cardsOf(batch.active);
   const goal = cut(b.goal ?? '', 120);
   const out = [`# Worker brief · batch B${batch.no}`];
@@ -90,7 +90,7 @@ export function workerBrief(ctx, batch) {
   const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"}}`;
   out.push('', '## How you work',
     `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>".`,
-    `2. Prove through the tool. \`${m} run ${b.config.landCheck() ?? 'fast'}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.`,
+    `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.`,
     '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.',
     '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
     '5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.',
@@ -103,7 +103,7 @@ export function workerBrief(ctx, batch) {
     ` "exhibits": [{"card": ${n1}, "path": "…", "caption": "…"}],`,
     ' "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}',
     '',
-    `Then run: ${m} report B${batch.no}`,
+    `Then run: ${ctx.cmd(`report B${batch.no}`)}`,
     '',
     '7. The tool answers what happened: landed, back to you with the reason, or waiting for a review. If it came back, fix and report again. Your last message is the tool\'s last answer line and nothing else.');
   return out.join('\n');
@@ -157,7 +157,6 @@ function knownAlready(b, cards) {
 
 export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const b = ctx.board();
-  const m = ctx.m;
   const debt = review.kind === 'debt';
   const batch = debt ? null : b.batches.get(review.batch);
   const batches = debt ? review.covered.map((id) => b.batches.get(id)) : [batch];
@@ -189,7 +188,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}]`));
   section(out, 'Rules in force for you', dec.rules);
   const green = runs.filter((r) => r.exit === 0).pop() ?? runs.pop();
-  const logRef = green ? `\`${m} log R${green.no}\` shows its output.` : `\`${m} runs\` lists what ran.`;
+  const logRef = green ? `\`${ctx.cmd(`log R${green.no}`)}\` shows its output.` : `\`${ctx.cmd('runs')}\` lists what ran.`;
   const critical = !debt && cards.some((c) => c.class === 'critical');
   const lbl = `V${review.no}`;
   let rule4 = '4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. The tool runs your probe; if it passes, the finding becomes an ordinary card.';
@@ -218,7 +217,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     `               "probe": "<command>", "about": ${aboutNo}, "kind": "defect"}],`,
     ` "covered": "what you read and probed", "not_covered": "what you did not look at"${debt ? ',\n "drift": ["…"]}' : '}'}`,
     '',
-    `Then run: ${m} verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}${ctx.args.get('root') != null ? ` --root ${quote(ctx.args.get('root'))}` : ''}`,
+    `Then run: ${ctx.cmd(`verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`)}`,
     '',
     `${k}. Your last message is the tool's answer line and nothing else.`,
   );
@@ -233,7 +232,6 @@ export function openLead(ctx, situation, ref) {
 
 export function leadSituation(ctx, lead) {
   const b = ctx.board();
-  const m = ctx.m;
   if (lead.situation === 'stuck') {
     const q = b.questions.get(lead.ref);
     const card = q ? b.cards.get(q.card ?? q.blocks[0]) : null;
@@ -242,8 +240,8 @@ export function leadSituation(ctx, lead) {
       cards: card ? [card] : [],
       text: `Worker ${batch?.worker ?? '?'} of batch B${batch?.no ?? '?'} stopped on card ${card?.no ?? '?'}: "${q?.text ?? ''}".`,
       moves: [
-        `answer it yourself when it is yours to decide: ${m} answer Q${q?.no} "…"`,
-        `pass it to the owner when it is his: ${m} ask "…" --default "…" --blocks ${card?.no}, then ${m} answer Q${q?.no} "asked the owner: <Q2>"`,
+        `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}`,
+        `pass it to the owner when it is his: ${ctx.cmd(`ask "…" --default "…" --blocks ${card?.no}`)}, then ${ctx.cmd(`answer Q${q?.no} "asked the owner: <Q2>"`)}`,
       ],
     };
   }
@@ -267,9 +265,9 @@ export function leadSituation(ctx, lead) {
       cards,
       text,
       moves: [
-        `hand it to a fresh worker with a changed approach: ${m} takeover B${batch?.no} --why "…"`,
-        `propose smaller cards and ask the owner to swap them in: ${m} add … --kind idea --from ${cards[0]?.no ?? '<card>'}, then ${m} ask "replace card ${cards[0]?.no ?? '<n>'} by <m>, <k>?" --default "keep card ${cards[0]?.no ?? '<n>'} as it is" --blocks ${cards[0]?.no ?? '<n>'}`,
-        `ask the owner: ${m} ask "…" --default "…"`,
+        `hand it to a fresh worker with a changed approach: ${ctx.cmd(`takeover B${batch?.no} --why "…"`)}`,
+        `propose smaller cards and ask the owner to swap them in: ${ctx.cmd(`add … --kind idea --from ${cards[0]?.no ?? '<card>'}`)}, then ${ctx.cmd(`ask "replace card ${cards[0]?.no ?? '<n>'} by <m>, <k>?" --default "keep card ${cards[0]?.no ?? '<n>'} as it is" --blocks ${cards[0]?.no ?? '<n>'}`)}`,
+        `ask the owner: ${ctx.cmd('ask "…" --default "…"')}`,
       ],
     };
   }
@@ -278,8 +276,8 @@ export function leadSituation(ctx, lead) {
     cards,
     text: `${cards.length} accepted cards have no criterion: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.`,
     moves: [
-      `give each card criteria, a class and an area: ${m} edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --area …`,
-      `ask the owner where his intent is not clear from his words: ${m} ask "…" --default "…"`,
+      `give each card criteria, a class and an area: ${ctx.cmd(`edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --area …`)}`,
+      `ask the owner where his intent is not clear from his words: ${ctx.cmd('ask "…" --default "…"')}`,
     ],
   };
 }
@@ -293,7 +291,7 @@ export function leadBrief(ctx, lead) {
   section(out, 'Situation', [s.text]);
   section(out, 'What you may do', [...s.moves.map((x) => `- ${x}`), "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
   section(out, 'Rules in force for you', dec.rules);
-  out.push('', '## Finish', `${ctx.m} lead L${lead.no} --note "<what you decided and why, one line>"`, "Your last message is the tool's answer line and nothing else.");
+  out.push('', '## Finish', ctx.cmd(`lead L${lead.no} --note "<what you decided and why, one line>"`), "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');
 }
 
