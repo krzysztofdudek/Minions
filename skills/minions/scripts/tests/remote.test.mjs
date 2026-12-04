@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { quote } from '../lib/util.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -136,8 +137,9 @@ test('remote: a worker brief read with --root prints its run and report commands
   const elsewhere = path.join(e.base, 'elsewhere');
   fs.mkdirSync(elsewhere);
   const brief = e.ok(['brief', 'B1', '--root', e.dir], { cwd: elsewhere });
-  assert.match(brief, new RegExp(`\`minions run fast --root ${e.dir}\``));
-  assert.match(brief, new RegExp(`^Then run: minions report B1 --root ${e.dir}$`, 'm'));
+  const root = quote(e.dir);
+  assert.ok(brief.includes(`\`minions run fast --root ${root}\``), brief);
+  assert.ok(brief.split(/\r?\n/).includes(`Then run: minions report B1 --root ${root}`), brief);
   const plain = e.ok(['brief', 'B1']);
   assert.match(plain, /^Then run: minions report B1$/m);
 }));
