@@ -1,0 +1,115 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { withEnv, git, SCRIPT } from './helpers.mjs';
+
+test('appends carry ids, a logical clock and proposed numbers; one file per writer', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'first', '--words', 'yes']);
+  e.ok(['add', 'second', '--words', 'yes']);
+  const evs = e.events();
+  const writer = fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim();
+  assert.match(writer, /^[a-z0-9]{8}$/);
+  assert.deepEqual(evs.map((x) => x.id), evs.map((x, i) => `${writer}.${i + 1}`));
+  assert.deepEqual(evs.map((x) => x.n), evs.map((x, i) => i + 1));
+  const adds = evs.filter((x) => x.do === 'card.add');
+  assert.deepEqual(adds.map((x) => x.no), [1, 2]);
+  assert.equal(adds[0].by, 'owner');
+  assert.equal(adds[0].words, 'yes');
+  assert.match(adds[0].at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+  assert.equal(fs.readFileSync(path.join(e.dir, '.minions', '.gitignore'), 'utf8'), '*\n');
+  assert.equal(fs.readFileSync(path.join(e.dir, '.minions', '.gitattributes'), 'utf8'), '* -text\n');
+}));
+
+test('event files with CRLF endings are read and appended to; unknown events and fields are ignored', withEnv({}, (e) => {
+  e.ok(['init', 'g']);
+  const dir = path.join(e.dir, '.minions', 'events');
+  const other = { id: 'zzzzzzzz.1', n: 2, at: '2026-01-01T00:00:00Z', by: 'owner', via: 'x', words: 'w', do: 'card.add', no: 1, title: 'from windows', criteria: [], future: 1 };
+  const odd = { id: 'zzzzzzzz.2', n: 3, at: '2026-01-01T00:00:00Z', by: 'lead', do: 'something.new', x: 1 };
+  fs.writeFileSync(path.join(dir, 'zzzzzzzz.jsonl'), JSON.stringify(other) + '\r\n' + JSON.stringify(odd) + '\r\n');
+  e.ok(['add', 'mine', '--words', 'w']);
+  const j = e.json(['list', 'cards']);
+  assert.deepEqual(j.cards.map((c) => [c.no, c.title]), [[1, 'from windows'], [2, 'mine']]);
+  const mine = e.events().find((x) => x.title === 'mine');
+  assert.equal(mine.n, 4);
+}));
+
+test('a stale lock is taken over; a held lock is waited for', withEnv({}, async (e) => {
+  e.ok(['init', 'g']);
+  const lock = path.join(e.dir, '.minions', 'local', 'lock');
+  fs.mkdirSync(lock);
+  const old = new Date(Date.now() - 120000);
+  fs.utimesSync(lock, old, old);
+  e.ok(['add', 'after a stale lock', '--words', 'w']);
+  assert.ok(!fs.existsSync(lock));
+  fs.mkdirSync(lock);
+  const started = Date.now();
+  const child = spawn(process.execPath, [SCRIPT, 'add', 'waits', '--words', 'w'], { cwd: e.dir, env: e.env() });
+  setTimeout(() => fs.rmSync(lock, { recursive: true, force: true }), 400);
+  const code = await new Promise((r) => child.on('close', r));
+  assert.equal(code, 0);
+  assert.ok(Date.now() - started >= 350);
+  assert.equal(e.json(['list', 'cards']).cards.length, 2);
+}));
+
+test('two writers: event files merge, the duplicate number is reported and renumbered, references resolve', withEnv({}, (e) => {
+  e.ok(['init', 'shared goal', '--shared', '--words', 'go']);
+  e.ok(['add', 'base card', '--words', 'w']);
+  git(e.dir, 'add', '-A');
+  git(e.dir, 'commit', '-q', '-m', 'record');
+  const b = path.join(e.base, 'clone');
+  git(e.base, 'clone', '-q', e.dir, b);
+  git(b, 'config', 'user.name', 'B');
+  git(b, 'config', 'user.email', 'b@example.com');
+  e.ok(['add', 'card of A', '--words', 'w']);
+  e.ok(['add', 'card of B', '--words', 'w'], { cwd: b });
+  e.ok(['add', 'needs B', '--after', '2', '--words', 'w'], { cwd: b });
+  git(e.dir, 'add', '-A');
+  git(e.dir, 'commit', '-q', '-m', 'A cards');
+  git(b, 'add', '-A');
+  git(b, 'commit', '-q', '-m', 'B cards');
+  git(e.dir, 'pull', '-q', '--no-rebase', '--no-edit', b, 'main');
+  const out = e.ok(['next']);
+  assert.match(out, /^warning: duplicate numbers 2 from two writers: minions renumber/);
+  const cards = e.json(['list', 'cards']).cards;
+  assert.equal(cards.filter((c) => c.no === 2).length, 2);
+  const r = e.ok(['renumber']);
+  assert.match(r, /renumbered: 2 → 4/);
+  assert.doesNotMatch(e.ok(['next']), /warning/);
+  const after = e.json(['list', 'cards']).cards.map((c) => [c.no, c.title]).sort((x, y) => x[0] - y[0]);
+  const nB = after.find((x) => x[1] === 'card of B')[0];
+  const dep = after.find((x) => x[1] === 'needs B')[0];
+  assert.match(e.ok(['show', String(dep)]), new RegExp(`after: ${nB}\\b`));
+}));
+
+test('configuration folds over the defaults; owner-only keys and loosening need words', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--check', 'fast=node -v']);
+  const c = e.json(['config']);
+  assert.equal(c.intake, 'guarded');
+  assert.equal(c.mode, 'balanced');
+  assert.equal(c['land.check'], 'fast');
+  assert.equal(c['review.standard'], 'checkpoint');
+  assert.equal(c.wip, 3);
+  e.ok(['set', 'wip', '5']);
+  assert.equal(e.json(['config']).wip, 5);
+  assert.equal(e.run(['set', 'nonsense', '1']).code, 1);
+  assert.equal(e.run(['set', 'wip', 'many']).code, 1);
+  e.ok(['mode', 'strict']);
+  const r = e.run(['mode', 'fast']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /try: minions mode fast --words/);
+  e.ok(['mode', 'fast', '--words', 'fast is fine']);
+  assert.equal(e.json(['config'])['review.standard'], 'none');
+  assert.equal(e.run(['set', 'review.critical', 'checkpoint']).code, 1);
+  assert.equal(e.run(['set', 'intake', 'open']).code, 1);
+  e.ok(['set', 'intake', 'closed']);
+  assert.equal(e.run(['set', 'runner.worker.cmd', 'x']).code, 1);
+  assert.equal(e.run(['set', 'budget.usd.day', '3']).code, 1);
+  e.ok(['set', 'budget.usd.day', '3', '--words', 'three dollars']);
+  const ev = e.events().filter((x) => x.do === 'config' && x.key === 'budget.usd.day')[0];
+  assert.equal(ev.by, 'owner');
+  assert.equal(ev.words, 'three dollars');
+  assert.equal(ev.value, 3);
+}));
