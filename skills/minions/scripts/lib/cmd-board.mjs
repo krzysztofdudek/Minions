@@ -197,6 +197,14 @@ export function acceptReason(ctx, card) {
   return `accepted by ${a.by}`;
 }
 
+export function classText(card) {
+  return card.classGiven ? card.class : `${card.class} (default)`;
+}
+
+export function classesText(cards) {
+  return [...new Set(cards.map(classText))].map((cls) => `class ${cls}: ${cards.filter((c) => classText(c) === cls).map((c) => c.no).join(' ')}`).join(' · ');
+}
+
 export function cardLine(ctx, card) {
   const b = ctx.board();
   const col = b.column(card);
@@ -300,6 +308,7 @@ export function cmdAdd(ctx) {
     }, {})];
   }
   const res = fileCards(ctx, inputs);
+  if (res.length) ctx.out(classesText(res.map((r) => r.card)));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {
     ctx.next(ctx.cmd(`edit ${res[0].card.no} --c "<criterion>"`));
   }
@@ -386,7 +395,8 @@ export function cmdAccept(ctx) {
   if (!todo.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
   ctx.append([{ do: 'card.accept', cards: todo.map((c) => c.id) }]);
   const nb = ctx.board();
-  ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(todo.map((c) => nb.column(nb.cards.get(c.id))))].join(', ')}`);
+  const now = todo.map((c) => nb.cards.get(c.id));
+  ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classesText(now)}`);
 }
 
 export function cmdMark(ctx, forced) {

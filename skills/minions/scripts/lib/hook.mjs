@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { locateRoot, isRecord } from './root.mjs';
-import { digest, decisionLine } from './views.mjs';
+import { digest, consoleRules } from './views.mjs';
 import { Ctx } from './context.mjs';
 import { parseArgs } from './args.mjs';
 
@@ -10,6 +10,8 @@ const ENVELOPES = {
   copilot: (t) => ({ additionalContext: t }),
   cursor: (t) => ({ additional_context: t }),
 };
+
+const LIMIT = 6000;
 
 export function sessionContext(ctx) {
   const b = ctx.board();
@@ -25,18 +27,27 @@ export function sessionContext(ctx) {
   );
   const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
   if (series.length) lines.push(`Series: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}`; }).join(' · ')}`);
-  const bounds = b.decisionsFor('lead', []).boundaries;
-  if (bounds.length) {
-    lines.push('Boundaries:');
-    for (const d of bounds) lines.push(`- ${decisionLine(b, d)}`);
-  }
-  const d = digest(ctx);
-  const i = d.lines.findIndex((l) => l.startsWith('cards:'));
-  lines.push(...d.lines.slice(i));
-  lines.push('Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner\'s words.');
-  lines.push(`The tool: ${ctx.m}`);
-  const text = lines.join('\n');
-  return text.length > 6000 ? text.slice(0, 5999) + '…' : text;
+  const d = digest(ctx, { withRules: false });
+  const { boundaries, rules } = consoleRules(b);
+  const section = (title, list, kept) => {
+    if (!list.length) return [];
+    const more = list.length - kept;
+    return [title, ...list.slice(0, kept), ...(more ? [`… ${more} more: ${ctx.m} list decisions`] : [])];
+  };
+  const text = (keptBoundaries, keptRules) => [
+    ...lines,
+    ...section('Boundaries:', boundaries, keptBoundaries),
+    ...d.lines.slice(d.lines.findIndex((l) => l.startsWith('cards:'))),
+    ...section('rules for you:', rules, keptRules),
+    'Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner\'s words.',
+    `The tool: ${ctx.m}`,
+  ].join('\n');
+  let keptBoundaries = boundaries.length;
+  let keptRules = rules.length;
+  while (text(keptBoundaries, keptRules).length > LIMIT && keptRules) keptRules--;
+  while (text(keptBoundaries, keptRules).length > LIMIT && keptBoundaries) keptBoundaries--;
+  const out = text(keptBoundaries, keptRules);
+  return out.length > LIMIT ? out.slice(0, LIMIT - 1) + '…' : out;
 }
 
 export async function cmdHook(ctx) {

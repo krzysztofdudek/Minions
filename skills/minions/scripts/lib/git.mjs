@@ -84,6 +84,18 @@ export function dirtyFiles(dir, exclude = [], { tracked = false } = {}) {
   return r.out.split('\n').map((l) => l.slice(3)).filter(Boolean);
 }
 
+export function uncommittedPaths(dir) {
+  const r = git(dir, ['--no-optional-locks', 'status', '--porcelain', '-z', '--untracked-files=all'], { allowFail: true });
+  if (!r.ok || !r.out) return [];
+  const entries = r.out.split('\0').filter(Boolean);
+  const out = [];
+  for (let i = 0; i < entries.length; i++) {
+    out.push(entries[i].slice(3));
+    if (/[RC]/.test(entries[i].slice(0, 2))) i++;
+  }
+  return out;
+}
+
 const ancestry = new Map();
 export function isAncestor(dir, a, b) {
   if (!a || !b) return false;

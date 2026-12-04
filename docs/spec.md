@@ -189,7 +189,7 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `attempts` | `3` | most times one batch comes back to its worker before the lead is called |
 | `batch.max` | `8` | most cards the tool proposes for one batch |
 | `wip` | `3` | most open batches at once |
-| `stale` | `30` | minutes without a commit or an event before a batch with no known process shows as stale |
+| `stale` | `30` | minutes without a commit, an uncommitted change or an event before a batch with no known process shows as stale |
 | `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted and a leading `~` is the user's home folder; the environment variable `MINIONS_WORKTREES` overrides it |
 | `dispatch.bring` | `false` | batches are opened for a checkout the platform makes (7.4.1) |
 | `models.<role>.<class>` | none | text passed to runners as `{model}` and printed with spawn prompts |
@@ -333,9 +333,9 @@ A batch takes the strictest requirement among its cards. While the debt of an ar
 ### 7.2 Filing and shaping
 
 - `add "<title>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <label>] [--repo <name>] [--top] [--done [--note "…"]]`
-- `add -` or `add --file <path>`: bulk. The input is a JSON array of cards, or an object `{ "defaults": {…}, "cards": [...] }`. Card keys are the flag names (`title`, `why`, `c` or `criteria` as an array of strings, `probe`, `class`, `kind`, `area`, `tags`, `after`, `caused_by`, `from`, `repo`, `done`, `note`). One call files any number of cards and prints one line per card: number, column, and why it is in that column (`12 ready (owner)`, `13 ideas (waits for the owner: minions accept 13 --words "…")`).
+- `add -` or `add --file <path>`: bulk. The input is a JSON array of cards, or an object `{ "defaults": {…}, "cards": [...] }`. Card keys are the flag names (`title`, `why`, `c` or `criteria` as an array of strings, `probe`, `class`, `kind`, `area`, `tags`, `after`, `caused_by`, `from`, `repo`, `done`, `note`). One call files any number of cards and prints one line per card: number, column, and why it is in that column (`12 ready (owner)`, `13 ideas (waits for the owner: minions accept 13 --words "…")`). After the lines of the cards one line names their classes, the cards of one class together, with `(default)` when nobody gave one: `class standard (default): 12 14 · class critical: 13`.
 - `edit <card> [the add flags] [--title "…"]`: all of it or none: when one part is refused, nothing is recorded. 4.1 says which edits are the owner's.
-- `accept <cards|all> --words "…"`
+- `accept <cards|all> --words "…"`: its line names the class of every accepted card, as `add` does (`accepted 12 13 14: ready · class standard (default): 12 14 · class critical: 13`).
 - `mark <cards> dropped|deferred|open --why "…"` (also `drop`, `defer`, `reopen`)
 - `move <card> --top | --bottom | --before <card> | --after <card>`
 - `probe <card> "<command>"`; `probe retire <P> …`; `probes` (lists them with their last result)
@@ -349,7 +349,7 @@ A batch takes the strictest requirement among its cards. While the debt of an ar
 
 ### 7.3 Views
 
-- `next` (also the bare `minions`): the digest, at most about 30 lines:
+- `next` (also the bare `minions`): the digest, at most about 30 lines before the rules:
 
 ```
 Minions · <goal, cut to 90 characters>
@@ -371,10 +371,10 @@ boundaries and rules for you:
   Moves, in this order: answers of the owner not yet acted on; batches that came back (conflict, red, probe still failing, escalated); reported batches that wait for a review or a manual landing; finished detached runs; stale batches (`minions takeover …`); debt over a threshold; unshaped cards in Ready; ready cards grouped into proposed batches; duplicates to renumber. Proposed batches: ready, unblocked, shaped cards grouped by (`repo`, `area`), in rank order, at most `batch.max` each, critical cards apart from the others, no group for an area that an open batch already holds, at most `wip` minus open batches groups. Cards with no area form one group and the line says `no area: collisions are not checked`.
   When no batch is open, no card can be dispatched (ready, shaped and not blocked) and the debt holds a card, the debt review is proposed even under the threshold, so a board can finish and work that waits on the owner holds nothing else; the engine does the same.
   With the engine on, the digest says so and lists only the moves the engine does not make itself.
-  At most five decision lines; `list decisions` prints all.
+  Every rule in force for the console is printed, one line each: the boundaries first, then the other rules, the newest first in each group.
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none. It prints nothing.
 - `show <label>`: everything about one entity, compact.
-- `list [cards|batches|runs|probes|reviews|decisions|questions|agents] [--column <c>] [--area <a>] [--tag <t>]`: one line each.
+- `list [cards|batches|runs|probes|reviews|decisions|questions|agents] [--column <c>] [--area <a>] [--tag <t>]`: one line each. A card's line names its class, with `(default)` when nobody gave one.
 - `owner`: the owner's digest: what waits on him, ordered by how many cards each item holds (questions with defaults and since when, ticks with their exhibits, ideas), what was recorded in his name since the last `seen` with the quoted words (acts that follow one another under the same words, through the same way, are one line with a count: `24 settings via lead: "trial setup"`), what landed since the last `seen`, Health.
 - `health`: the drift indicators (9). `stats`: the numbers (9).
 - `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions. Ends with `ready` or `not ready: <reasons>`. Exit code 0 or 1.
@@ -672,7 +672,7 @@ The static text of a brief stays under 2500 characters. A test asserts it. The d
 | review debt | cards and changed lines landed and not yet covered by a review the policy requires |
 | standing probes | their number and how many are green at the target's tip |
 | red landings, conflicts, reverts | counts |
-| stalled | open batches with no live agent process, no commit on their branch and no event for `stale` minutes |
+| stalled | open batches with no live agent process, no commit on their branch, no uncommitted change in their own worktree and no event for `stale` minutes |
 | owner's words | acts recorded as the owner's since the last `seen`, by `via` |
 
 `stats` prints counts and medians from the events: cards by column and kind; batches (cards per batch, time from open to report and from report to landing, times it came back); runs by check (green, red, flaky, seconds); landings (auto, manual, red, guard, conflict, reverted); probes (registered, red then green, standing); reviews by scope (findings, confirmed blockers, rounds); cards filed with `caused_by` (defects that escaped); questions (answered, running on a default); agents by role and model (count, seconds, tokens and cost where known); writes per role and writes per done card.
@@ -778,7 +778,7 @@ Without a `worker` runner, `serve --drive` and `engine on` are refused with the 
 
 `minions hook session-start --platform <claude|codex|copilot|cursor>` reads the platform's hook JSON on stdin and prints that platform's hook JSON on stdout. A platform's hook file calls it as one `node` command with the script's path, with no shell syntax around it; where a platform takes separate commands for bash and PowerShell, both are given. It must never fail a session: on any error it prints nothing and exits 0. It finds the record from the `cwd` in the hook input.
 
-No record: prints nothing. A record: prints the context below, cut to 6000 characters, in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor).
+No record: prints nothing. A record: prints the context below, cut to 6000 characters, in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor). Each group of rules is the newest first. When the context is too long, rule lines are left out, the oldest first, the rules before the boundaries, and a line says how many more `list decisions` prints.
 
 ```
 Minions board at <root>. This is the state from the record, not a summary: act on it.
@@ -787,7 +787,9 @@ Goal: <goal, whole>
 Series: <tag> <done>/<total> · …
 Boundaries:
 - D1 (owner: "<words>"): <text>
-<the digest of `next` from the line "cards:" on>
+<the digest of `next` from the line "cards:" on, without its rules>
+rules for you:
+- D2 (lead): <text>
 Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner's words.
 The tool: <the tool's own name, as in section 5>
 ```
