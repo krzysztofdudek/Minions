@@ -18,6 +18,6 @@ The first version. There is no earlier one to compare with, so this section list
 - Decisions with a scope (`minions decide`) and questions that carry a default (`minions ask`).
 - Series: a tag with a progress line, a shelf (`minions series <tag> --park`) and a register (`minions add … --done`).
 - The board page: `minions serve` starts a local server for one board.
-- The engine: `minions serve --drive` runs a board without a session, within a daily budget.
+- The engine: `minions serve --drive` runs a board without a session, within a daily budget. It needs a runner, the command that starts an agent: `minions runner preset <platform>` writes one and `minions runner test <role>` tries it.
 - A plugin for Claude Code, Codex, GitHub Copilot CLI and Cursor: the skill, a session-start hook that prints the board's state, and three agent definitions.
 - Windows, Linux and macOS.
