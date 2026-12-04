@@ -448,7 +448,7 @@ The reviewer does not choose a verdict word. The tool computes it:
 4. Debt scope: verdict `findings`. Nothing goes back. The covered batches leave the debt.
 5. Every finding that is not a confirmed blocker of a batch becomes a card (under `closed` intake it waits in `ideas`, 6.2): `kind` as given (`defect` by default, `idea` for suggestions), `from` this review, `caused_by` the card in `about`. A confirmed blocking finding of a debt review becomes a defect card with the tag `blocker`, at the top of Ready, carrying its probe.
 6. Each entry of `drift` becomes a question to the owner with the default "leave it".
-7. `[see]` criteria of the cards in scope are satisfied, except on cards that a confirmed blocking finding is about. Such a card's `[see]` criteria are satisfied when the batch lands after every confirmed finding about it had a probe and those probes pass, or after a delta round with no confirmed finding.
+7. `[see]` criteria of the cards in scope are satisfied, except on cards that a confirmed blocking finding is about. Such a card's `[see]` criteria are satisfied when the batch lands after every confirmed finding about it had a probe and those probes pass, or after a delta round with no confirmed finding. After a debt review, they are satisfied when the blocker card filed for that finding is done.
 
 After `changes`, the worker fixes and reports again (7.5). When every confirmed finding had a probe and every probe passes, the batch needs no further review. A confirmed finding without a probe needs a delta round.
 
