@@ -187,6 +187,7 @@ export function stats(ctx) {
       s.cost += a.usage.cost ?? 0;
     }
   }
+  for (const s of Object.values(agents)) s.cost = Math.round(s.cost * 10000) / 10000;
   const writes = {};
   for (const e of b.events) {
     const role = e.by === 'owner' ? 'owner' : e.by === 'engine' ? 'engine' : e.by === 'lead' ? 'lead' : /^w/.test(e.by) ? 'worker' : /^r/.test(e.by) ? 'reviewer' : e.by;

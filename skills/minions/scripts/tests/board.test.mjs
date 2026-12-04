@@ -28,12 +28,12 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   const start = git(e.dir, 'rev-parse', 'HEAD');
   commitFile(e.dir, 'five.txt', '5\n', '5: five');
   e.ok(['land', '--here', '5', '--since', start]);
-  assert.match(e.ok(['add', 'caused by a landed card', '--kind', 'defect', '--caused-by', '5']), /^6 ready \(defect caused by 5\)/m);
+  assert.match(e.ok(['add', 'caused by a landed card', '--kind', 'defect', '--caused-by', '5', '--probe', fail]), /^6 ready \(defect caused by 5\)/m);
   assert.equal(e.run(['run', 'smoke', '--cmd', fail]).code, 1);
-  assert.match(e.ok(['add', 'from an ad hoc run', '--kind', 'defect', '--from', 'R2']), /^7 ideas/m);
+  assert.match(e.ok(['add', 'from an ad hoc run', '--kind', 'defect', '--from', 'R3']), /^7 ideas/m);
   e.ok(['set', 'checks.smoke.cmd', fail, '--words', 'smoke is a check']);
   assert.equal(e.run(['run', 'smoke']).code, 1);
-  assert.match(e.ok(['add', 'from a run', '--kind', 'defect', '--from', 'R3']), /^8 ready \(defect from R3\)/m);
+  assert.match(e.ok(['add', 'from a run', '--kind', 'defect', '--from', 'R4']), /^8 ready \(defect from R4\)/m);
   e.ok(['drop', '6', '7', '8', '--why', 'done with them', '--words', 'drop them']);
   assert.equal(e.run(['decide', 'ui tasks go', '--accepts', 'kind:task area:ui']).code, 1);
   e.ok(['decide', 'ui tasks go', '--accepts', 'kind:task area:ui', '--words', 'ui tasks are fine']);

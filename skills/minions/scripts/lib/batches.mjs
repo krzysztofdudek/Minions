@@ -200,7 +200,7 @@ export function report(ctx, batch, data) {
   if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);
   if (Array.isArray(data.found) && data.found.length) {
     const inputs = data.found.map((f) => ({
-      title: f.title, why: f.why ?? null, criteria: f.criteria ?? f.c ?? [], probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
+      title: f.title, why: f.why ?? null, criteria: [f.criteria ?? f.c ?? []].flat(), fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
       area: f.area ?? null, tags: f.tags ?? [], after: [], caused_by: [], from: `B${batch.no}`, repo: batch.repo ?? null, top: false, done: false,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));

@@ -502,11 +502,16 @@ function foundInAskedWork(b, card) {
   });
 }
 
+function toolSawIt(b, card) {
+  const src = card.from ? b.entity(card.from) : null;
+  return card.probes.length > 0 || (src?.kind_ === 'run' && redOnTarget(b, src));
+}
+
 function acceptAtAdd(b, card, e) {
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n };
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
-  if (card.kind === 'defect' && foundInAskedWork(b, card)) return { rule: 'defect', by: e.by, n: e.n };
+  if (card.kind === 'defect' && foundInAskedWork(b, card) && toolSawIt(b, card)) return { rule: 'defect', by: e.by, n: e.n };
   for (const d of b.decisions.values()) {
     if (d.accepts && b.decisionInForce(d) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
   }
@@ -623,7 +628,9 @@ const HANDLERS = {
   'probe.add'(b, e) {
     const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null });
     const c = b.cards.get(e.card);
-    if (c) c.probes.push(p.id);
+    if (!c) return;
+    c.probes.push(p.id);
+    if (e.filed && !c.accepted) c.accepted = acceptAtAdd(b, c, { by: c.by, n: e.n });
   },
   'probe.retire'(b, e) {
     const p = b.probes.get(e.probe);

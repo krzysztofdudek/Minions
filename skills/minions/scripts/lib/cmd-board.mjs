@@ -231,6 +231,10 @@ export function missingText(ctx, card) {
   return parts.join(', ') || 'nothing';
 }
 
+export function resolvedCriterion(title) {
+  return { text: `resolved: ${String(title).trim()}`, by: 'see' };
+}
+
 export function fileCards(ctx, inputs, { silent = false } = {}) {
   const results = [];
   for (const inp of inputs) {
@@ -256,14 +260,18 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
         probe = null;
       }
     }
+    const shapeless = inp.fallback && !criteria.length;
+    if (shapeless && !probe) ev.criteria = [resolvedCriterion(ev.title)];
     const items = [ev];
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
     const [added] = ctx.append(items);
     let card = ctx.board().cards.get(added.id);
     if (probe) {
-      const r = registerProbe(ctx, card, probe, inp.probeOpts ?? {});
-      if (r.passes) probeNote = `the probe passes already: it shows nothing (R${r.run.no}); card ${card.no} filed without it`;
-      else probeNote = `P${r.probe.no} registered: red now (R${r.run.no})`;
+      const r = registerProbe(ctx, card, probe, { ...(inp.probeOpts ?? {}), filed: true });
+      if (r.passes) {
+        probeNote = `the probe passes already: it shows nothing (R${r.run.no}); card ${card.no} filed without it`;
+        if (shapeless) ctx.append([{ do: 'card.edit', card: card.id, set: { criteria: [resolvedCriterion(ev.title)] }, ...(inp.by ? { by: inp.by } : {}) }]);
+      } else probeNote = `P${r.probe.no} registered: red now (R${r.run.no})`;
       card = ctx.board().cards.get(added.id);
     }
     results.push({ card, probeNote });

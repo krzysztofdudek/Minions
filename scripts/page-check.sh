@@ -60,5 +60,29 @@ for size in ${EMPTY_SIZES:-1440x900 390x844}; do
     -v "$shots:/shots" -v "$PWD/scripts:/check:ro" -v "$modules:/pw:ro" "$image" node /check/page-check.cjs || status=1
 done
 stop_board
+sleep 1
+port=$((port + 2))
+in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
+  d=\$(mktemp -d)
+  git -C \"\$d\" init -q -b main && git -C \"\$d\" -c user.name=Demo -c user.email=demo@example.com commit -q --allow-empty -m start
+  m() { node skills/minions/scripts/minions.mjs \"\$@\" --root \"\$d\" >/dev/null; }
+  m init 'A board that waits' --words 'start'
+  m set runner.worker.cmd 'node -e 0 {prompt}' --words 'a stand-in worker'
+  m add 'Send the invoice by e-mail' --c '[see] it arrives' --words 'send it'
+  m ask 'Which mail service sends the invoices?' --blocks 1
+  m add 'The header reads like paper' --c '[owner] the header is right' --done --words 'check the header'
+  m add 'A dark theme' --kind idea
+  m add 'A log of exports' --kind idea
+  node skills/minions/scripts/minions.mjs serve --port $port --host 0.0.0.0 --allow-host $ip --drive --words 'drive' --root \"\$d\" & p=\$!
+  trap 'kill \$p; wait \$p; exit 0' TERM INT
+  wait \$p" > "$work/waits.log" 2>&1 &
+i=0
+until grep -q "^http://" "$work/waits.log" || [ $i -ge 60 ]; do i=$((i + 1)); sleep 1; done
+for size in $sizes; do
+  echo "== $size: a board that waits on the owner"
+  docker run --rm --ipc=host -e NODE_PATH=/pw -e WAITS=1 -e BASE="http://$ip:$port/" -e SIZE="$size" -e SHOTS=/shots \
+    -v "$shots:/shots" -v "$PWD/scripts:/check:ro" -v "$modules:/pw:ro" "$image" node /check/page-check.cjs || status=1
+done
+stop_board
 echo "screenshots: $shots"
 exit $status

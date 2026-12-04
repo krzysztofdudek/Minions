@@ -20,6 +20,7 @@ export function enginePlan(ctx) {
   const b = ctx.board();
   const out = [];
   const attempts = b.config.get('attempts');
+  const reviewerWait = runnerOf(b, 'reviewer') ? null : 'a reviewer runner';
   const add = (kind, label, text, cards = [], waits = null) => out.push({ kind, label, text, cards: cards.map((c) => c.no), waits });
   for (const x of b.openBatches()) {
     if (liveAgent(b, x.id)) continue;
@@ -29,7 +30,7 @@ export function enginePlan(ctx) {
       const r = b.openReview(x);
       if (r) {
         if (!liveAgent(b, r.id)) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards);
-      } else add('review', `B${x.no}`, `a review of B${x.no}`, cards);
+      } else add('review', `B${x.no}`, `a review of B${x.no}`, cards, reviewerWait);
       continue;
     }
     if (workerTries(b, x) >= attempts) {
@@ -49,7 +50,7 @@ export function enginePlan(ctx) {
       if (!liveAgent(b, open.id)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`);
     } else {
       const d = b.debt(repo);
-      if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`);
+      if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, [], reviewerWait);
     }
   }
   const slots = Math.max(0, b.config.get('wip') - b.openBatches().length);
@@ -60,6 +61,16 @@ export function enginePlan(ctx) {
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
   if (gate) for (const x of out) x.waits = gate;
   return out;
+}
+
+export function heldByOwner(b) {
+  const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.cardsOf(q.blocks).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
+  const parts = [
+    [b.questionsOpen().filter((q) => q.to === 'owner' && holds(q)).length, 'question'],
+    [b.ownerTicksWaiting().length, 'tick'],
+    [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
+  ].filter(([n]) => n);
+  return { total: parts.reduce((s, [n]) => s + n, 0), text: parts.map(([n, one]) => plural(n, one)).join(', ') };
 }
 
 export function engineStatus(ctx) {
@@ -76,11 +87,13 @@ export function engineStatus(ctx) {
   else if (live.length) why = `${plural(live.length, 'agent')} at work`;
   else if (plan.some((p) => !p.waits)) why = 'starting work';
   const idle = on && !live.length && !plan.some((p) => !p.waits);
+  const held = heldByOwner(b);
+  if (idle && !why && held.total) why = `waits on the owner: ${held.text}`;
   if (idle && !why) {
     const waiting = ownerItems(ctx).length;
     why = waiting ? `nothing to start: ${plural(waiting, 'thing')} ${waiting === 1 ? 'waits' : 'wait'} on the owner` : 'nothing to start';
   }
-  return { on, idle, why };
+  return { on, idle, why, waitsOnOwner: held.total };
 }
 
 function outcome(b, a) {

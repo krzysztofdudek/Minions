@@ -90,7 +90,7 @@ test('server: /state matches board --json; /events emits a change after an appen
     const state = await (await fetch(new URL('state', url))).json();
     assert.deepEqual(strip(state), strip(e.json(['board'])));
     for (const k of ['next', 'finished', 'landings', 'rules']) assert.ok(Array.isArray(state[k]), k);
-    assert.deepEqual(Object.keys(state.board.engine), ['on', 'idle', 'why']);
+    assert.deepEqual(Object.keys(state.board.engine), ['on', 'idle', 'why', 'waitsOnOwner']);
     assert.equal(state.board.engine.why, 'the engine is off');
     const series = await (await fetch(new URL('state?series=rel', url))).json();
     assert.equal(series.series.title, 'Release');

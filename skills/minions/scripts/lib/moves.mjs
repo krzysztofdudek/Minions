@@ -33,7 +33,7 @@ export function proposals(b, { every = false } = {}) {
 
 export function boardStill(b) {
   if (b.openBatches().length) return false;
-  return !b.cardsIn('ready').length;
+  return !b.cardsIn('ready').some((c) => !b.blocked(c) && !b.unshaped(c));
 }
 
 export function liveAgent(b, ref) {
