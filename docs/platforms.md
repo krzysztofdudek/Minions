@@ -1,0 +1,117 @@
+# Minions on four agent platforms
+
+This repository is one plugin for Claude Code, OpenAI Codex, GitHub Copilot CLI and Cursor. Each platform reads its own manifest and ignores the others. On every platform you get the same skill, the same tool and the same session-start hook. The only difference is how you reach the tool.
+
+The status lines below say how each part was checked on 4 December 2026, on Linux:
+
+- **verified live**: a session of that platform ran with the plugin and showed the part working.
+- **verified by structure**: the files match the platform's documentation and a working plugin, but no session of that platform ran.
+- **unverified**: the documentation does not settle it.
+
+Nothing was run on Windows or macOS.
+
+## What every platform gets
+
+- **The skill** `skills/minions/SKILL.md`, which turns the session into the board's console.
+- **The session-start hook.** It runs `minions hook session-start --platform <name>` through `node`. When the folder holds a Minions record, the agent's first context is the board's state, beginning with `Minions board at <path>`. Without a record it prints nothing. When the tool fails, it prints nothing and exits 0. If the script itself is missing, `node` exits with an error. Claude Code and Cursor document that a failed session-start hook does not stop the session; the Copilot and Codex documentation does not say.
+- **The tool.** The last line of the session-start context gives its full command, `node "<plugin folder>/skills/minions/scripts/minions.mjs"`. In Claude Code you can also run it as plain `minions`.
+- **Three agents**, `worker`, `reviewer` and `lead`, on the platforms that take agents from a plugin. Each one tells the agent to run the brief command named in its prompt and follow only the brief. They name no model: whoever raises the agent picks it.
+
+## Claude Code
+
+Install from this repository:
+
+```
+claude plugin marketplace add krzysztofdudek/Minions
+claude plugin install minions@minions-marketplace
+```
+
+To load it for one session without installing, start Claude Code with `claude --plugin-dir <path to a clone of this repository>`.
+
+| Part | Where it comes from | Status |
+|---|---|---|
+| manifest | `.claude-plugin/plugin.json`, marketplace `.claude-plugin/marketplace.json` | verified live; `claude plugin validate` passes |
+| hook | `hooks/claude-hooks.json`, with `${CLAUDE_PLUGIN_ROOT}` in the path | verified live: the context began `Minions board at <the test folder>` |
+| skill | `skills/minions` | verified live: listed as `minions:minions` |
+| agents | `agents/worker.md`, `agents/reviewer.md`, `agents/lead.md` | verified live: listed as `minions:worker`, `minions:reviewer`, `minions:lead` |
+| tool | `bin/minions` joins the PATH of the Bash tool | verified live: `command -v minions` found `bin/minions` and `minions next` printed the board |
+
+Checked with Claude Code 2.1.333, `--plugin-dir` and `-p`. The install commands were not run.
+
+## OpenAI Codex
+
+Install from this repository:
+
+```
+codex plugin marketplace add krzysztofdudek/Minions
+codex plugin add minions@minions-marketplace
+```
+
+To turn it on for one project only, add this to the project's `.codex/config.toml` (the project must be trusted):
+
+```
+[plugins."minions@minions-marketplace"]
+enabled = true
+```
+
+A flag that loads a plugin for one session is not documented. Without the plugin, you can copy `skills/minions` to `.agents/skills/minions` in the project. That gives you the skill and the tool (`node .agents/skills/minions/scripts/minions.mjs`), but no session-start hook.
+
+Codex runs plugin hooks only after you trust them.
+
+| Part | Where it comes from | Status |
+|---|---|---|
+| manifest | `plugin.json` at the root, marketplace `.agents/plugins/marketplace.json` | verified by structure |
+| hook | `hooks/codex-hooks.json`, named in `extensions."com.openai".hooks`, with `${PLUGIN_ROOT}` in the path | verified by structure |
+| skill | `skills/minions`, found without a listing | verified by structure |
+| agents | none: Codex takes no agents from a plugin, so the prompt that raises an agent carries the brief command alone | not possible on this platform |
+| tool | by its full path, from the session-start context | verified by structure |
+
+Codex is not installed on the test machine, so none of this was run. On Windows, it is unverified whether Codex runs hook commands through PowerShell and whether `${PLUGIN_ROOT}` works there.
+
+## GitHub Copilot CLI
+
+Install from this repository:
+
+```
+copilot plugin marketplace add krzysztofdudek/Minions
+copilot plugin install minions@minions-marketplace
+```
+
+To load it for one session without installing, start Copilot with `copilot --plugin-dir <path to a clone of this repository>`.
+
+| Part | Where it comes from | Status |
+|---|---|---|
+| manifest | `plugin.json` at the root, marketplace `.github/plugin/marketplace.json` | verified live |
+| hook | `com.github.copilot/hooks/hooks.json`, a relative path for bash and for PowerShell | verified live: the hook printed `Minions board at <the test folder>` and the model quoted it |
+| skill | `skills/minions` | verified live: listed and loaded as `minions` |
+| agents | `com.github.copilot/agents/*.agent.md` | verified live: listed as `minions:worker`, `minions:reviewer`, `minions:lead` |
+| tool | by its full path, from the session-start context | the model took the command from the context; running it was refused, see below |
+
+Copilot runs a plugin's hook from the plugin's own folder. That is why the hook names the script by a relative path, which works the same in bash and PowerShell.
+
+`minions` is not on Copilot's PATH. The model takes the full command from the session-start context. In a `-p` run with `--allow-all-tools` alone, Copilot refused that command, because the script lives outside the project folder. In an interactive session you approve it once. For unattended runs the path needs a permission (`--add-dir <plugin folder>` or `--allow-all-paths`); I did not try either.
+
+Checked with Copilot CLI 1.0.114, `--plugin-dir` and `-p`, on its default model: an explicit `--model` was refused for the test account. The install commands were not run. On Windows, it is unverified which PowerShell runs the hook.
+
+## Cursor
+
+Install from a clone:
+
+```
+git clone https://github.com/krzysztofdudek/Minions.git
+ln -s "$(pwd)/Minions" ~/.cursor/plugins/local/minions
+```
+
+Then run **Developer: Reload Window**. The repository also holds `.cursor-plugin/marketplace.json`, but how Cursor adds a repository as a marketplace was not checked.
+
+To use Minions in one project without installing, copy `skills/minions` to `.cursor/skills/minions` and `agents/*.md` to `.cursor/agents/`. A project hook in `.cursor/hooks.json` runs from the project folder, so its command would be `node .cursor/skills/minions/scripts/minions.mjs hook session-start --platform cursor`. That project setup is unverified.
+
+| Part | Where it comes from | Status |
+|---|---|---|
+| manifest | `.cursor-plugin/plugin.json`, marketplace `.cursor-plugin/marketplace.json` | verified by structure, against Cursor's published schema |
+| hook | `hooks/cursor-hooks.json`, a relative path | verified by structure |
+| skill | `skills/minions` | verified by structure |
+| agents | `agents/*.md`, the same files Claude Code reads | verified by structure |
+| tool | by its full path, from the session-start context | verified by structure |
+
+Cursor's documentation says a plugin's hooks run from the plugin's folder and, in the desktop app on Windows, through PowerShell. That is why the hook names the script by a relative path. Cursor is not installed on the test machine, so none of this was run. Whether hooks run in Cursor's command-line agent is unverified.

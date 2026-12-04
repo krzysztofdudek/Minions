@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "type": "command",
+        "bash": "node skills/minions/scripts/minions.mjs hook session-start --platform copilot",
+        "powershell": "node skills/minions/scripts/minions.mjs hook session-start --platform copilot",
+        "timeoutSec": 10
+      }
+    ]
+  }
+}
