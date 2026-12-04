@@ -120,6 +120,35 @@ export class Board {
     return [...this.batches.values()].filter((b) => OPEN_BATCH.has(b.state));
   }
 
+  workerAttempts(batch) {
+    const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
+    const workers = [...this.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since).sort((x, y) => x.n - y.n);
+    const free = new Set();
+    const tips = new Set();
+    for (const f of batch.fails) {
+      if (f.kind !== 'conflict' || f.n <= since) continue;
+      const seen = !f.commit || tips.has(f.commit);
+      if (f.commit) tips.add(f.commit);
+      if (seen) continue;
+      const next = workers.find((a) => a.n > f.n);
+      if (next) free.add(next.id);
+    }
+    return workers.length - free.size;
+  }
+
+  targetWait(repo) {
+    for (const x of this.batches.values()) {
+      if ((x.repo ?? null) !== (repo ?? null)) continue;
+      for (const f of x.fails) {
+        if (f.kind !== 'waits' || !f.card) continue;
+        const c = this.cards.get(f.card);
+        if (!c || c.landed || c.done || ['dropped', 'parked'].includes(this.column(c))) continue;
+        return { ...f, batch: x.id, card: c };
+      }
+    }
+    return null;
+  }
+
   workersOf(card) {
     const b = this.batchOf(card);
     return b ? b.workers : [];
@@ -702,11 +731,12 @@ const HANDLERS = {
   'batch.fail'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, n: e.n, at: e.at };
+    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, n: e.n, at: e.at };
     batch.fails.push(f);
     touch(batch, e);
     const run = e.run ? b.runs.get(e.run) : null;
-    if (run && e.kind !== 'busy') run.failedLanding = true;
+    if (run && e.kind !== 'busy' && e.kind !== 'waits') run.failedLanding = true;
+    if (e.kind === 'waits') return;
     if (e.kind === 'busy') {
       batch.busy = f;
       return;

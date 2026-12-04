@@ -53,6 +53,7 @@ export function backReason(b, batch) {
   if (f.kind === 'conflict') return `conflict with ${b.target}${f.detail ? ` in ${f.detail}` : ''}`;
   if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${b.label(f.run)})` : ''}`;
   if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
+  if (f.kind === 'markers') return `conflict markers in ${f.detail}`;
   return f.kind;
 }
 
@@ -89,7 +90,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const x of b.openBatches()) {
     if (x.state !== 'back') continue;
     const attempts = b.config.get('attempts');
-    if (x.backs >= attempts) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
+    if (x.backs >= attempts && x.takeovers.length >= b.config.get('takeovers')) add(`B${x.no} came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: ${backReason(b, x)}; the owner decides`, `${m} cancel B${x.no} --why "…"`, { owner: true, engine: false });
+    else if (x.backs >= attempts) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
     else add(`B${x.no} came back: ${backReason(b, x)}`, `${m} show B${x.no}`, { engine: true });
   }
   const reviewer = !!b.config.get('runner.reviewer.cmd');

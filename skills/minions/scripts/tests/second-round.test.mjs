@@ -77,7 +77,7 @@ test('a busy landing keeps the merge under a ref, puts the worktree back on its 
 }));
 
 test('after a red landing the files the check made are gone, and the next report lands', withEnv({}, (e) => {
-  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nfs.writeFileSync('check-output.txt', 'ran\\n');\nprocess.exit(fs.existsSync('ok.txt') ? 0 : 1);\n");
+  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nfs.writeFileSync('check-output.txt', 'ran\\n');\nprocess.exit(!fs.existsSync('work.txt') || fs.existsSync('ok.txt') ? 0 : 1);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
   const wt = wtOf(e.ok(['dispatch', '1']));

@@ -135,6 +135,27 @@ test('engine: a worker that dies is started again, then the batch escalates; wit
   assert.equal(e.json(['show', 'L1']).state, 'closed');
 }));
 
+test('engine: a batch that comes back after its last allowed takeover goes to the owner, not to a lead', withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['set', 'attempts', '1', '--words', 'w']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD), '--words', 'use the script']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  e.ok(['takeover', 'B1', '--why', 'one']);
+  e.ok(['takeover', 'B1', '--why', 'two']);
+  assert.match(tick(e), /A2 worker w1-3 started on B1/);
+  await settle(e);
+  const t = tick(e);
+  assert.match(t, /Q1 to the owner: B1 \(cards 1\) came back after 2 takeovers/);
+  assert.equal(of(e, 'lead.open').length, 0);
+  const q = of(e, 'question')[0];
+  assert.equal(q.to, 'owner');
+  tick(e);
+  assert.equal(of(e, 'question').length, 1);
+  assert.equal(of(e, 'agent.start').length, 2);
+}));
+
 test('engine: a critical batch gets a reviewer; a confirmed finding goes back to a new worker; the fix lands', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'reviewer.mjs', REVIEWER), '--words', 'use the script']);

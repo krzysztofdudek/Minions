@@ -6,7 +6,7 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill } from './moves.mjs';
-import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, modelFor, newCode, hashCode } from './batches.mjs';
+import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, modelFor, newCode, hashCode, takeoverQuestion } from './batches.mjs';
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
@@ -139,7 +139,7 @@ export class Tick {
   startWorker(batch) {
     const b = this.b;
     if (liveWorkers(b) >= b.config.get('wip')) return null;
-    const tries = agentsOn(b, batch.id, 'worker', lastTakeoverN(batch)).length;
+    const tries = b.workerAttempts(batch);
     return this.start('worker', batch.id, {
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: tries + 1,
       repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, bring: batch.bring, prompt: batch.bring ? () => bringPrompt(this.ctx, batch, { runner: true }) : undefined,
@@ -185,6 +185,10 @@ export class Tick {
 
   escalate(batch) {
     const b = this.b;
+    if (batch.takeovers.length >= b.config.get('takeovers')) {
+      this.askOnce(takeoverQuestion(b, batch), { blocks: [...batch.active] });
+      return;
+    }
     const since = lastTakeoverN(batch);
     if ([...b.leads.values()].some((l) => l.ref === batch.id && l.situation === 'escalated' && l.n > since)) return;
     this.openLeadCall('escalated', batch.id);
@@ -251,12 +255,11 @@ export class Tick {
     for (const batch of b.openBatches()) {
       if (batch.state === 'reported') continue;
       if (liveAgent(b, batch.id)) continue;
-      const tries = agentsOn(b, batch.id, 'worker', lastTakeoverN(batch));
       if (batch.state === 'back' && roundsUsed(b, batch)) {
         this.escalate(batch);
         continue;
       }
-      if (tries.length >= attempts) {
+      if (b.workerAttempts(batch) >= attempts) {
         this.escalate(batch);
         continue;
       }

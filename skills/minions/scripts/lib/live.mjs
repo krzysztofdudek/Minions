@@ -11,11 +11,6 @@ function running(b) {
   return [...b.agents.values()].filter((a) => a.state === 'running' && pidAlive(a.pid));
 }
 
-function workerTries(b, batch) {
-  const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-  return [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since).length;
-}
-
 export function enginePlan(ctx) {
   const b = ctx.board();
   const out = [];
@@ -33,7 +28,7 @@ export function enginePlan(ctx) {
       } else add('review', `B${x.no}`, `a review of B${x.no}`, cards, reviewerWait);
       continue;
     }
-    if (workerTries(b, x) >= attempts) {
+    if (b.workerAttempts(x) >= attempts) {
       if (![...b.leads.values()].some((l) => l.ref === x.id && l.situation === 'escalated')) add('lead', `B${x.no}`, `a lead call on B${x.no}: it came back ${plural(x.backs, 'time')}`, cards);
     } else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards);
   }
