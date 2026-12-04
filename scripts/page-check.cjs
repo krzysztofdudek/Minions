@@ -125,6 +125,39 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await browser.close();
     process.exit(fail ? 1 : 0);
   }
+  if (process.env.BRING) {
+    const WAIT = "waits for its worker's checkout";
+    await goScreen(page, 'b');
+    if (phone) await page.click('[data-k="pc-doing"]');
+    await settle(page, 900);
+    const doing = await page.textContent('#cols .col[data-colid="doing"]');
+    ok(doing.includes('B1') && doing.includes(WAIT), 'the Doing column says the batch waits for its worker\'s checkout: ' + doing);
+    await noScroll(page, 'bring board');
+    await shot(page, 'bring-board');
+    await page.evaluate(() => { location.hash = '#/board/1/batch'; });
+    const co = await until(() => page.$('[data-k="batch-checkout"]'));
+    ok(!!co && (await co.textContent()) === WAIT, 'the Batch tab says what its checkout waits for');
+    const tab = await page.textContent('#insp-b');
+    ok(tab.includes('B1') && !/null|undefined/.test(tab), 'the Batch tab shows no empty value: ' + tab);
+    await noScroll(page, 'bring batch tab');
+    await shot(page, 'bring-batch');
+    await key(page, 'Escape');
+    await goScreen(page, 'l');
+    await settle(page, 900);
+    const live = await page.textContent('#body');
+    ok(live.includes('B1') && live.includes(WAIT), 'Live lists the batch with what it waits for');
+    ok(!/null|undefined/.test(live), 'Live shows no empty value');
+    await noScroll(page, 'bring live');
+    await shot(page, 'bring-live');
+    const st = await page.evaluate(() => fetch('/state').then((r) => r.json()));
+    const d = st.columns.doing[0] || {};
+    ok(d.line === WAIT && d.worktree === null && d.bring === true, 'the state object says so: ' + JSON.stringify({ line: d.line, worktree: d.worktree, bring: d.bring }));
+    const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
+    ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
+    console.log(tag + ' bring: ' + pass + ' passed, ' + fail + ' failed');
+    await browser.close();
+    process.exit(fail ? 1 : 0);
+  }
   ok(/#\/turn/.test(await hash(page)), 'the board opens on Your turn when something waits');
   ok(await page.evaluate(() => document.fonts.check('14px Inter') && document.fonts.check('12px "JetBrains Mono"')), 'both fonts load from the server');
 

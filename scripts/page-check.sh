@@ -84,5 +84,25 @@ for size in $sizes; do
     -v "$shots:/shots" -v "$PWD/scripts:/check:ro" -v "$modules:/pw:ro" "$image" node /check/page-check.cjs || status=1
 done
 stop_board
+sleep 1
+port=$((port + 2))
+in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
+  d=\$(mktemp -d)
+  git -C \"\$d\" init -q -b main && git -C \"\$d\" -c user.name=Demo -c user.email=demo@example.com commit -q --allow-empty -m start
+  m() { node skills/minions/scripts/minions.mjs \"\$@\" --root \"\$d\" >/dev/null; }
+  m init 'A board whose worker brings its checkout' --words 'start'
+  m add 'Send the invoice by e-mail' --c '[see] it arrives' --area mail --words 'send it'
+  m dispatch 1 --bring
+  node skills/minions/scripts/minions.mjs serve --port $port --host 0.0.0.0 --allow-host $ip --root \"\$d\" & p=\$!
+  trap 'kill \$p; wait \$p; rm -rf \"\$d\"; exit 0' TERM INT
+  wait \$p" > "$work/bring.log" 2>&1 &
+i=0
+until grep -q "^http://" "$work/bring.log" || [ $i -ge 60 ]; do i=$((i + 1)); sleep 1; done
+for size in $sizes; do
+  echo "== $size: a batch that waits for its worker's checkout"
+  docker run --rm --ipc=host -e NODE_PATH=/pw -e BRING=1 -e BASE="http://$ip:$port/" -e SIZE="$size" -e SHOTS=/shots \
+    -v "$shots:/shots" -v "$PWD/scripts:/check:ro" -v "$modules:/pw:ro" "$image" node /check/page-check.cjs || status=1
+done
+stop_board
 echo "screenshots: $shots"
 exit $status
