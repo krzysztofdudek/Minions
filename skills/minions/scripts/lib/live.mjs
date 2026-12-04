@@ -262,7 +262,7 @@ export function cardState(ctx, no) {
   }));
   return {
     card: {
-      ...cardJson(ctx, card), column: b.column(card), why: card.why, words: card.words ?? null, via: card.via ?? null, at: card.at, accepted: acceptReason(ctx, card),
+      ...cardJson(ctx, card), column: b.column(card), plain: card.plain ?? null, why: card.why, words: card.words ?? null, via: card.via ?? null, at: card.at, accepted: acceptReason(ctx, card),
       rank: card.rank, after: b.cardsOf(card.after).map((c) => c.no), caused_by: b.cardsOf(card.caused_by).map((c) => c.no), from: card.from ? b.label(card.from) : null,
       criteria: card.criteria.map((c, i) => ({ index: i, text: c.text, by: c.by, check: c.check ?? null, evidence: evidence(ctx, card)[i] ?? null })),
       probes,

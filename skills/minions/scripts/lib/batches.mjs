@@ -6,7 +6,8 @@ import { NEXT, readEvents } from './store.mjs';
 import { git, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
-import { fileCards, addExhibit, cardLine, refuseNewSeries, CLASSES, KINDS } from './cmd-board.mjs';
+import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS } from './cmd-board.mjs';
+import { plainProblem } from './plain.mjs';
 import { fold, MARKERS_ITEM } from './state.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath } from './util.mjs';
 
@@ -263,7 +264,9 @@ function foundEntries(ctx, found) {
     const at = `found entry ${i + 1}`;
     if (!f || typeof f !== 'object' || Array.isArray(f)) refuse(`${at} is not an object`);
     if (typeof f.title !== 'string' || !f.title.trim()) refuse(`${at} has no title`);
-    for (const key of ['why', 'area', 'probe']) if (f[key] != null && typeof f[key] !== 'string') refuse(`${at}: ${key} is one string`);
+    for (const key of ['why', 'plain', 'area', 'probe']) if (f[key] != null && typeof f[key] !== 'string') refuse(`${at}: ${key} is one string`);
+    const problem = plainProblem(f.plain);
+    if (problem) throw plainRefusal(`${at} ("${cut(f.title, 50)}")`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the report, then ${ctx.retry()}`);
     if (f.class && !CLASSES.includes(f.class)) refuse(`${at}: class is routine, standard or critical`);
     if (f.kind && !KINDS.includes(f.kind)) refuse(`${at}: kind is task, defect or idea`);
     const tags = [f.tags ?? []].flat();
@@ -326,7 +329,7 @@ export function report(ctx, batch, data) {
     const areas = new Set(b.cardsOf(batch.cards).map((c) => c.area ?? null));
     const shared = areas.size === 1 ? [...areas][0] : null;
     const inputs = found.map((f) => ({
-      title: f.title, why: f.why ?? null, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
+      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
       area: f.area ?? shared, tags: f.tags, after: [], caused_by: [], from: `B${batch.no}`, repo: batch.repo ?? null, top: false, done: false,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));
@@ -658,6 +661,7 @@ function redAlone(ctx, batch, wt, tip) {
   if (run.exit === 0) return null;
   const [res] = fileCards(ctx, [{
     title: `${b.target} is red by itself: ${lc} fails on ${short(tip)}`,
+    plain: 'The main line of work fails its own tests before anything new is added to it. Until that is fixed, no finished work can be taken in, so everything waits.',
     why: `the landing check ${lc} is red on ${b.target} with no batch merged (R${run.no}, seen while landing B${batch.no}); every landing in this repository waits until it is fixed`,
     criteria: [`[run:${lc}] ${lc} is green on ${b.target}`], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [],
     from: `R${run.no}`, repo: batch.repo ?? null, top: true, done: false,
