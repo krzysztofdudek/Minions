@@ -2,7 +2,7 @@
 
 **A board of cards you shape with your coding agents, and a tool that runs a crew of agents over it for days without drifting from what you asked.**
 
-Version 0.1.0-alpha.4. It changes daily, and four small trials with real agents are all the real work it has seen. The section [Where it stands](#where-it-stands) says what was checked and how.
+Version 0.1.0-alpha.4. It changes daily, and five trials with real agents are all the real work it has seen. The section [Where it stands](#where-it-stands) says what was checked and how.
 
 ## Why
 
@@ -97,7 +97,8 @@ Start it where it outlives your agent's session: a terminal of your own, tmux, a
 | Part | State on 4 December 2026 |
 |---|---|
 | The tool, the server, the engine | Their tests pass on Windows, Linux and macOS, with Node 20 and 22. Agents in those tests are small scripts. |
-| A real agent working a board | Four trials on 4 December, each on a small project of three to six cards: an engine with Claude Code agents (Haiku workers, Sonnet reviewers and lead), 34 agent runs in all. Batches landed with no hand on them, and a batch that hit a conflict went back to its worker and landed on the second try. The first three trials each showed defects of the tool. In the third, reviews kept finding defects in the fixes of defects and a board of 5 cards grew to 16. With the rule that stops this, the fourth ended by itself: 6 cards and 2 proven defects done after 9 agent runs, 4 remarks left waiting for the owner. Nothing larger was tried: no batch of more than three cards, no work longer than minutes. |
+| A real agent working a board | Five trials on 4 December. Four ran an engine with Claude Code agents (Haiku workers, Sonnet reviewers and lead) on a small project of three to six cards, 34 agent runs in all. Batches landed with no hand on them, and a batch that hit a conflict went back to its worker and landed on the second try. The first three trials each showed defects of the tool. In the third, reviews kept finding defects in the fixes of defects and a board of 5 cards grew to 16. With the rule that stops this, the fourth ended by itself after 9 agent runs. The fifth is the next row. Nothing larger was tried: no batch of more than four cards, no work longer than minutes. |
+| T3 Code | Tried live on this repository: a thread led the board, and its child threads were the workers and the reviewers, each worker in a checkout T3 made (`minions dispatch --bring`). Five workers and five reviewers did 16 cards. The workers' batches landed by themselves, three of them after a review. The trial found 9 defects of the tool, all fixed in it. The `t3` runner, with which the engine starts threads by itself, was never run. |
 | Claude Code, Copilot CLI | Plugin, hook, skill and agents checked in a live session each. The two install commands for Claude Code were run in a container. |
 | Codex, Cursor | Files checked against the documentation. No session was run. |
 | Runners for unattended agents | The Claude Code runner ran in the four trials. Those for Codex, Copilot CLI, Cursor and T3 Code are written from each platform's documentation and were never run. |

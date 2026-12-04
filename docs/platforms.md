@@ -1,6 +1,6 @@
 # Minions on four agent platforms
 
-This repository is one plugin for Claude Code, OpenAI Codex, GitHub Copilot CLI and Cursor. Each platform reads its own manifest and ignores the others. On every platform you get the same skill, the same tool and the same session-start hook. The only difference is how you reach the tool.
+This repository is one plugin for Claude Code, OpenAI Codex, GitHub Copilot CLI and Cursor. Each platform reads its own manifest and ignores the others. On every platform you get the same skill, the same tool and the same session-start hook. The only difference is how you reach the tool. T3 Code, which runs these agents in threads, has a section of its own at the end.
 
 The status lines below say how each part was checked on 4 December 2026, on Linux:
 
@@ -115,3 +115,24 @@ To use Minions in one project without installing, copy `skills/minions` to `.cur
 | tool | by its full path, from the session-start context | verified by structure |
 
 Cursor's documentation says a plugin's hooks run from the plugin's folder and, in the desktop app on Windows, through PowerShell. That is why the hook names the script by a relative path. Cursor is not installed on the test machine, so none of this was run. Whether hooks run in Cursor's command-line agent is unverified.
+
+## T3 Code
+
+T3 Code is not a fifth platform: it runs the agents above in threads, and it gives a thread a checkout of its own, a new worktree on a new branch. Minions needs nothing installed in T3 itself. The plugin of the agent that the thread runs is enough.
+
+A thread as the console, its child threads as the crew:
+
+1. In the thread that leads the board, make a platform's checkout the default once: `minions set dispatch.bring true --words "<your words>"`. Or pass `--bring` to each `minions dispatch`.
+2. `minions dispatch <cards>` then makes no branch and no worktree. Start a child thread in a worktree of its own with exactly the prompt it prints. The child's first `minions brief` takes that checkout for the batch, and `minions report` lands the batch from there and removes the checkout with its branch.
+3. `minions review <batch>` prints the reviewer's prompt with the folder to go to and the one-time code. Start a child thread with it in the project folder, not in a new worktree.
+
+| Part | Status |
+|---|---|
+| a child thread takes its own checkout for a batch, and the batch lands from it | verified live, on Linux, with Claude Code threads |
+| a reviewer thread hands in its verdict with the code from its prompt, and the batch lands | verified live |
+| a remark from a worker or a reviewer arrives on the board of the thread that leads | verified live |
+| `minions runner preset t3`, with which the engine starts threads by itself | unverified: written from `t3 thread start --help`, never run |
+
+The engine in T3. T3 on Linux keeps every process a thread starts in that thread's own group and ends them when the thread goes quiet. An engine started from a thread's shell with `minions serve --drive` stops there. Start it outside the thread: in a terminal of your own, or as a service of your user.
+
+A thread's agent runs the version of the plugin that was installed when its session began. A board led by one thread and worked by others can therefore be read by two versions of the tool at once. Update the plugin between pieces of work, not in the middle of one.
