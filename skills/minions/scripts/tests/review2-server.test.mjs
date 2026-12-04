@@ -41,7 +41,7 @@ function request(url, { method = 'GET', headers = {}, body } = {}) {
   });
 }
 
-test('the board page cannot be framed by a page of another site', { todo: 'GET / sends neither X-Frame-Options nor a frame-ancestors policy, so a foreign page can frame the board and turn the owner\'s clicks into acts in his name' }, withEnv({ git: false }, async (e) => {
+test('the board page cannot be framed by a page of another site', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   const { child, url } = await startServer(e);
   try {

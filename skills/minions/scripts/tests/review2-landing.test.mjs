@@ -10,7 +10,7 @@ function probeFile(e, rel, code) {
   fs.writeFileSync(f, code);
 }
 
-test('a probe that writes an output file into the working folder does not leave a landed card in checking', { todo: 'the batch worktree is not clean at M when an earlier probe run left an untracked file there, so the landing check run is dirty and proves no [run] criterion' }, withEnv({}, (e) => {
+test('a probe that writes an output file into the working folder does not leave a landed card in checking', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['add', 'export button', '--c', '[run] green', '--words', 'add an export button']);
   probeFile(e, 'p/export.mjs', "import fs from 'node:fs';\nfs.writeFileSync('probe-output.txt', 'ran\\n');\nprocess.exit(fs.existsSync('export.txt') ? 0 : 1);\n");
@@ -57,7 +57,7 @@ test('a landing whose target moved under it merges again on the new tip and neve
   assert.equal(git(e.dir, 'show', '-s', '--format=%P', land.commit).split(' ')[0], other);
 }));
 
-test('land --here while the owner has an untracked file in his checkout leaves the card done, not stuck in checking', { todo: 'a landing in place runs its check with the owner\'s untracked files present, so the run is dirty and proves no [run] criterion; only tracked changes are turned away as busy' }, withEnv({}, (e) => {
+test('land --here while the owner has an untracked file in his checkout leaves the card done, not stuck in checking', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   const start = git(e.dir, 'rev-parse', 'HEAD');
   commitFile(e.dir, 'fix.txt', 'fixed\n', 'fix the footer');

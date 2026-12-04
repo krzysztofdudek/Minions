@@ -53,9 +53,11 @@ export class Env {
   }
   env(extra = {}) {
     const PATH = [BIN, process.env.PATH].join(path.delimiter);
-    const e = { ...process.env, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), ...extra };
-    delete e.MINIONS_ROOT;
-    delete e.MINIONS_BY;
+    const base = { ...process.env };
+    delete base.MINIONS_ROOT;
+    delete base.MINIONS_BY;
+    delete base.MINIONS_REVIEW_CODE;
+    const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
     return e;
   }

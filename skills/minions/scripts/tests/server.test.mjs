@@ -87,7 +87,7 @@ test('server: /state matches board --json; /events emits a change after an appen
   fs.writeFileSync(shot, 'the picture');
   e.ok(['exhibit', '1', shot, '--caption', 'look']);
   e.ok(['series', 'rel', '--title', 'Release', '--words', 'track it']);
-  e.ok(['edit', '1', '--tag', 'rel']);
+  e.ok(['edit', '1', '--tag', 'rel', '--words', 'put it in the release']);
   const { child, url } = await startServer(e);
   try {
     assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
@@ -290,7 +290,7 @@ test('server checks: Host, token, JSON and Origin on /act; a sandboxed exhibit; 
     assert.ok(!e.events().some((x) => x.do === 'card.add' && x.title === 'nice'));
     const ex = await raw(url, { path: '/exhibit/1/pricing.html' });
     assert.equal(ex.status, 200);
-    assert.equal(ex.headers['content-security-policy'], 'sandbox allow-scripts');
+    assert.equal(ex.headers['content-security-policy'], "sandbox allow-scripts; frame-ancestors 'self'");
     assert.equal(ex.headers['x-content-type-options'], 'nosniff');
     const rec = JSON.parse(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), 'utf8'));
     assert.match(rec.id, /^[a-z0-9]{16}$/);

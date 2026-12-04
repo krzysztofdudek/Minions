@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
-import { head, dirtyFiles, topLevel } from './git.mjs';
+import { git, head, dirtyFiles, topLevel } from './git.mjs';
 import { dirLock, ensureDir, pidAlive, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText } from './util.mjs';
 import { splitId } from './ids.mjs';
 
@@ -67,7 +67,8 @@ export async function execMain(arg) {
       }
     };
     try {
-      const opts = { cwd: spec.cwd, env: spec.env, stdio: ['ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
+      const env = process.env.MINIONS_REVIEW_CODE ? { ...spec.env, MINIONS_REVIEW_CODE: process.env.MINIONS_REVIEW_CODE } : spec.env;
+      const opts = { cwd: spec.cwd, env, stdio: ['ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
       child = Array.isArray(spec.argv) ? spawn(spec.argv[0], spec.argv.slice(1), opts) : spawn(spec.cmd, { ...opts, shell: spec.shell || true });
       if (spec.pidFile) fs.writeFileSync(spec.pidFile, String(child.pid));
     } catch (e) {
@@ -101,8 +102,33 @@ export async function execMain(arg) {
   return 0;
 }
 
+export function withoutCode(env) {
+  const out = { ...env };
+  delete out.MINIONS_REVIEW_CODE;
+  return out;
+}
+
 function baseEnv(ctx, dir) {
-  return { ...process.env, ...ctx.env, MINIONS_DIR: dir, MINIONS_ROOT: ctx.root, MINIONS_PROBES: probesDir(ctx.root) };
+  return withoutCode({ ...process.env, ...ctx.env, MINIONS_DIR: dir, MINIONS_ROOT: ctx.root, MINIONS_PROBES: probesDir(ctx.root) });
+}
+
+function untracked(top) {
+  const r = git(top, ['ls-files', '--others', '--exclude-standard', '-z'], { allowFail: true });
+  return r.ok ? r.out.split('\0').filter(Boolean) : [];
+}
+
+function batchWorktree(ctx, o, top) {
+  if (!top || !o.batch) return false;
+  const x = ctx.board().batches.get(o.batch);
+  return !!x && !x.here && !!x.worktree && samePath(x.worktree, top);
+}
+
+function removeNew(top, before) {
+  const had = new Set(before);
+  for (const f of untracked(top)) {
+    if (had.has(f)) continue;
+    try { fs.rmSync(path.join(top, ...f.split('/')), { force: true, recursive: true }); } catch {}
+  }
 }
 
 function execOnce(ctx, { cmd, cwd, timeout, lock, check, log }) {
@@ -138,7 +164,9 @@ export function runCommand(ctx, o) {
   const cwd = o.cwd;
   const top = topLevel(cwd);
   const commit = top ? head(top) : null;
-  const dirty = top ? dirtyFiles(top, [ctx.rec]).length > 0 : false;
+  const dirty = top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false;
+  const tidy = !o.detach && batchWorktree(ctx, o, top);
+  const before = tidy ? untracked(top) : null;
   const vars = { probes: probesDir(ctx.root), dir: cwd, root: ctx.root };
   const cmd = substitute(o.cmd, vars);
   const runsDir = ensureDir(ctx.local('runs'));
@@ -175,6 +203,7 @@ export function runCommand(ctx, o) {
     }
     sawRed = true;
   }
+  if (tidy) removeNew(top, before);
   const output = readText(tmpLog);
   const tail = tailLines(output);
   const [ev] = ctx.append([(prev, nextNo) => ({

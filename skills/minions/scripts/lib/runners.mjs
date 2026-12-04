@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT, BIN } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
-import { killTree } from './runs.mjs';
+import { killTree, withoutCode } from './runs.mjs';
 import { PRESETS } from './presets.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { splitId } from './ids.mjs';
@@ -52,7 +52,7 @@ function pathKey(env) {
 }
 
 export function agentEnv(root, name, base = process.env) {
-  const env = { ...base };
+  const env = withoutCode(base);
   const key = pathKey(env);
   env[key] = [BIN, env[key]].filter(Boolean).join(path.delimiter);
   env.MINIONS_ROOT = root;
@@ -117,13 +117,13 @@ export function stopAgentTree(ctx, a) {
   if (child && pidAlive(child)) killTree(child);
 }
 
-export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, modelKey }) {
+export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, modelKey, code, before = [] }) {
   const b = ctx.board();
   const runner = runnerOf(b, role);
   if (!runner) return null;
   const dir = ensureDir(ctx.local('agents'));
   for (const old of b.agents.values()) if (ref && old.ref === ref && old.state === 'running') stopAgentTree(ctx, old);
-  const [ev] = ctx.append([(written, nextNo) => {
+  const written = ctx.append([...before, (prev, nextNo) => {
     const no = nextNo('agent');
     const log = path.join(dir, `A${no}.log`);
     const usage = path.join(dir, `A${no}.usage.json`);
@@ -139,11 +139,13 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, 
       argv: launch.argv, verbatim: launch.verbatim, cwd, env, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
       pidFile: path.join(dir, `A${no}.pid`),
     });
-    const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, MINIONS_ROOT: ctx.root } });
+    const childEnv = { ...withoutCode(process.env), MINIONS_ROOT: ctx.root };
+    if (code) childEnv.MINIONS_REVIEW_CODE = code;
+    const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { cwd, detached: true, stdio: 'ignore', windowsHide: true, env: childEnv });
     child.unref();
     return { do: 'agent.start', no: NEXT, role, ref, runner: runner.cmd, model: model || undefined, pid: child.pid, attempt: attempt ?? 1 };
   }]);
-  return ctx.board().agents.get(ev.id);
+  return ctx.board().agents.get(written[written.length - 1].id);
 }
 
 function num(...xs) {

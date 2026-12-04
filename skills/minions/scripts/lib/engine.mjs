@@ -6,7 +6,7 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill } from './moves.mjs';
-import { dispatch, recoverLanding, runnerPrompt, modelFor, newCode } from './batches.mjs';
+import { dispatch, recoverLanding, runnerPrompt, modelFor, newCode, hashCode } from './batches.mjs';
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
@@ -110,13 +110,13 @@ export class Tick {
     return q;
   }
 
-  start(role, ref, { name, cwd, cards, attempt, code }) {
+  start(role, ref, { name, cwd, cards, attempt, code, before }) {
     if (!this.canStart()) return null;
     const b = this.b;
     const lbl = b.label(ref);
     let a;
     try {
-      a = startAgent(this.ctx, { role, ref, name, cwd, prompt: runnerPrompt(role, lbl, code), model: modelFor(b, role, cards) ?? '', attempt, modelKey: modelKey(role, cards) });
+      a = startAgent(this.ctx, { role, ref, name, cwd, prompt: runnerPrompt(role, lbl), model: modelFor(b, role, cards) ?? '', attempt, modelKey: modelKey(role, cards), code, before });
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       this.askOnce(`the ${role} runner cannot start on ${lbl}: ${e.message}`);
@@ -137,18 +137,14 @@ export class Tick {
     return this.start('worker', batch.id, { name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: tries + 1 });
   }
 
-  startReviewer(review, code) {
+  startReviewer(review) {
     const b = this.b;
     const batch = review.batch ? b.batches.get(review.batch) : null;
     const cards = batch ? b.cardsOf(batch.active) : review.covered.flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? []));
     const tries = agentsOn(b, review.id, 'reviewer').length;
-    if (!this.canStart()) return null;
-    if (!code) {
-      const key = newCode();
-      this.ctx.append([{ do: 'review.code', review: review.id, code: key.hash }]);
-      code = key.code;
-    }
-    return this.start('reviewer', review.id, { name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1, code });
+    const code = newCode();
+    const before = [{ do: 'review.code', review: review.id, code: hashCode(code, review.id) }];
+    return this.start('reviewer', review.id, { name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1, code, before });
   }
 
   raiseLead(lead) {
@@ -214,22 +210,24 @@ export class Tick {
           this.escalate(batch);
           continue;
         }
+        if (!runnerOf(b, 'reviewer')) continue;
         if (!this.canStart()) return;
-        const opened = openReview(this.ctx, batch, {});
+        const opened = openReview(this.ctx, batch, { engine: true });
         review = this.b.reviews.get(opened.review.id);
         this.say(`V${review.no} opened on B${batch.no}`);
-        this.reviewer(review, opened.code);
+        this.reviewer(review);
         continue;
       }
       this.reviewer(review);
     }
   }
 
-  reviewer(review, code) {
+  reviewer(review) {
     const b = this.b;
+    if (review.opener !== 'engine' || !runnerOf(b, 'reviewer')) return;
     if (liveAgent(b, review.id)) return;
     if (agentsOn(b, review.id, 'reviewer').length >= b.config.get('attempts')) return;
-    this.startReviewer(review, code);
+    this.startReviewer(review);
   }
 
   backs() {
@@ -275,11 +273,12 @@ export class Tick {
       }
       const d = b.debt(repo);
       if (!b.debtOver(d) && !(d.cards && boardStill(b))) continue;
+      if (!runnerOf(b, 'reviewer')) continue;
       if (!this.canStart()) return;
-      const opened = openDebtReview(this.ctx, { repo: repo ?? undefined });
+      const opened = openDebtReview(this.ctx, { repo: repo ?? undefined, engine: true });
       const r = this.b.reviews.get(opened.review.id);
       this.say(`V${r.no} opened on the debt`);
-      this.reviewer(r, opened.code);
+      this.reviewer(r);
     }
   }
 

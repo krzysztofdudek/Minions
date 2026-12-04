@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, tmpDir } from './helpers.mjs';
 import { dirLock } from '../lib/util.mjs';
+import { act } from '../lib/server.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -111,13 +112,15 @@ test('a refusal with no single command that sets it right says what to do with a
   assert.doesNotMatch(r.err, /^try: /m);
 }));
 
-test('an act of the owner needs words with a letter or a digit; the board lists acts in his name until he has seen them', withEnv({ git: false }, (e) => {
+test('an act of the owner needs words with a letter or a digit; the board lists acts in his name until he has seen them on the board', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   const r = e.run(['add', 'x', '--words', '...']);
   assert.equal(r.code, 1);
   assert.match(r.err, /--words holds no letter or digit/);
   e.ok(['add', 'a card', '--words', '1']);
   assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
-  e.ok(['seen', '--words', 'seen it']);
+  assert.equal(e.run(['seen', '--words', 'seen it']).code, 2);
+  assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
+  assert.equal((await act(e.dir, { do: 'seen' })).ok, true);
   assert.ok(!e.json(['owner']).words.some((w) => w.words === '1'));
 }));

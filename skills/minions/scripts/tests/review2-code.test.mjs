@@ -24,10 +24,10 @@ function filesUnder(dir) {
   return out;
 }
 
-test('the worker of a critical batch cannot open the review of its own batch and approve it with the code it is shown', { todo: 'review prints a fresh code to whoever opens it, the worker included, so the code keeps nothing from the worker' }, withEnv({}, (e) => {
+test('the worker of a critical batch cannot open the review of its own batch and approve it with the code it is shown', withEnv({}, (e) => {
   const wt = criticalReported(e);
   const rep = e.ok(['report', 'B1', '--done', 'all', '--note', 'done'], { cwd: wt });
-  assert.match(rep, /waits for a review \(minions review B1\)/);
+  assert.match(rep, /waits for a review\. Your part is done\./);
   const opened = e.run(['review', 'B1'], { cwd: wt });
   const code = codeOf(opened.out);
   if (opened.code === 0 && code) {
@@ -37,7 +37,7 @@ test('the worker of a critical batch cannot open the review of its own batch and
   assert.ok(!e.events().some((x) => x.do === 'batch.land'), `the worker approved and landed its own critical batch:\n${opened.all}`);
 }));
 
-test('the worker of a landed batch cannot open a debt review over its own work and clear the debt with the code it is shown', { todo: 'review --debt prints a fresh code to whoever opens it, the worker of a covered batch included' }, withEnv({}, (e) => {
+test('the worker of a landed batch cannot open a debt review over its own work and clear the debt with the code it is shown', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--mode', 'balanced', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['add', 'settings page', '--c', '[run] green', '--c', '[see] reads well', '--words', 'build the settings page']);
   const wt = e.ok(['dispatch', '1']).match(/· (\S+)$/m)[1];
@@ -53,7 +53,7 @@ test('the worker of a landed batch cannot open a debt review over its own work a
   assert.notEqual(e.json(['show', '1']).column, 'done', `the worker cleared the [see] of its own card:\n${opened.all}`);
 }));
 
-test('while the engine\'s reviewer runs, no file of the record holds its review code in clear', { todo: 'local/agents/A<n>.json keeps the runner argv, and with it the prompt and the code, for as long as the reviewer runs' }, withEnv({}, async (e) => {
+test('while the engine\'s reviewer runs, no file of the record holds its review code in clear', withEnv({}, async (e) => {
   const wt = criticalReported(e);
   e.ok(['report', 'B1', '--done', 'all', '--note', 'done'], { cwd: wt });
   const started = path.join(e.base, 'reviewer-started');
@@ -67,12 +67,13 @@ test('while the engine\'s reviewer runs, no file of the record holds its review 
   while (!fs.existsSync(started) && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
   assert.ok(fs.existsSync(started), 'the engine started no reviewer');
   try {
-    const hashes = e.events().filter((x) => x.do === 'review.open' || x.do === 'review.code').map((x) => x.code).filter(Boolean);
+    const codes = e.events().filter((x) => x.do === 'review.code');
+    assert.ok(codes.length, 'the engine gave its reviewer no code');
     const leaks = [];
     for (const f of filesUnder(path.join(e.dir, '.minions'))) {
       const text = fs.readFileSync(f, 'utf8');
-      for (const m of text.matchAll(/--code ([a-z0-9]{6})/g)) {
-        if (hashes.includes(crypto.createHash('sha256').update(m[1]).digest('hex'))) leaks.push(`${path.relative(e.dir, f)}: ${m[1]}`);
+      for (const m of new Set(text.match(/(?<![a-z0-9])[a-z0-9]{12}(?![a-z0-9])/g) ?? [])) {
+        if (codes.some((x) => x.code === crypto.createHash('sha256').update(`${x.review}:${m}`).digest('hex'))) leaks.push(`${path.relative(e.dir, f)}: ${m}`);
       }
     }
     assert.deepEqual(leaks, []);
@@ -84,7 +85,7 @@ test('while the engine\'s reviewer runs, no file of the record holds its review 
   }
 }));
 
-test('an engine with no reviewer runner does not write a new review code on every tick', { todo: 'startReviewer appends review.code before it knows a reviewer can start; with no reviewer runner each tick writes one, and each write wakes the engine again' }, withEnv({}, (e) => {
+test('an engine with no reviewer runner does not write a new review code on every tick', withEnv({}, (e) => {
   const wt = criticalReported(e);
   e.ok(['report', 'B1', '--done', 'all', '--note', 'done'], { cwd: wt });
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'workers only; I review by hand']);
