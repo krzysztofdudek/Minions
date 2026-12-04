@@ -80,7 +80,7 @@ test('a stale lock is taken over by renaming it away; a lock the taker did not t
 
 test('a detached run whose checkout moved to another commit while it ran proves nothing', withEnv({}, async (e) => {
   const slow = script(e, 'slow.mjs', 'setTimeout(() => process.exit(0), 1500);\n');
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `full=${slow}`]);
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`, '--check', `full=${slow}`]);
   const start = git(e.dir, 'rev-parse', 'HEAD');
   e.ok(['add', 'export', '--c', '[run:full] green', '--words', 'w']);
   commitFile(e.dir, 'x.txt', 'x\n', '1: x');

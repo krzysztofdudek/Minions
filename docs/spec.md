@@ -179,7 +179,7 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `checks.<name>.exclusive` | `false` | the check runs alone on this machine: the tool takes a machine-wide lock for it |
 | `checks.<name>.retries` | `0` | reruns after a red result; red then green on one commit marks the run flaky |
 | `checks.<name>.timeout` | `1800` | seconds |
-| `land.check` | `fast` when `checks.fast` exists | check run on the merged result |
+| `land.check` | the first check the board was given, whatever its name | check run on the merged result |
 | `land.probes` | `all` | probes run on the merged result: `all` standing probes, or `batch` (only the batch's own) |
 | `land.auto` | `true` | land at report time when the gate allows |
 | `checkpoint.cards` | `15` | review debt threshold in cards |
@@ -326,7 +326,7 @@ A batch takes the strictest requirement among its cards. While the debt of an ar
 ### 7.1 Setting up
 
 - `init "<goal>" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…`
-  Creates the record. Prints the effective configuration in four lines and says, when no landing check exists: `no landing check: work will land unverified by a machine (minions set checks.fast.cmd "<command>")`.
+  Creates the record. Prints the effective configuration in four lines, where the list of checks marks the landing check with `(landing)`: the first `--check`, unless `land.check` is set. When no landing check exists it says: `no landing check: work will land unverified by a machine (minions set checks.fast.cmd "<command>")`.
 - `series …` (6.5); `set <key> <value>`; `mode <fast|balanced|strict>`; `config`.
 - `repo add <name> <path>`: records the path in `local/repos.json`.
 

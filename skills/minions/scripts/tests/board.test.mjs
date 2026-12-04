@@ -131,3 +131,21 @@ test('the interface has no language setting: config lists none, set refuses it, 
   assert.equal('lang' in e.json(['config']), false);
   assert.equal('lang' in e.json(['board']).board, false);
 }));
+
+test('with no land.check set, the first check a board was given is the landing check, and init names it', withEnv({}, (e) => {
+  const out = e.ok(['init', 'g', '--words', 'go', '--check', 'test=node -e 0', '--check', 'fast=node -e 0']);
+  assert.match(out, /^checks test \(landing\), fast · /m);
+  assert.doesNotMatch(out, /no landing check/);
+  assert.equal(e.json(['config'])['land.check'], 'test');
+  e.ok(['set', 'land.check', 'fast', '--words', 'w']);
+  assert.equal(e.json(['config'])['land.check'], 'fast');
+}));
+
+test('a check set after init becomes the landing check when the board had none, and a later one does not take over', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  assert.equal(e.json(['config'])['land.check'], null);
+  e.ok(['set', 'checks.unit.cmd', 'node -e 0', '--words', 'w']);
+  e.ok(['set', 'checks.fast.cmd', 'node -e 0', '--words', 'w']);
+  e.ok(['set', 'checks.unit.cmd', 'node -v', '--words', 'w']);
+  assert.equal(e.json(['config'])['land.check'], 'unit');
+}));
