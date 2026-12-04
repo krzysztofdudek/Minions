@@ -180,8 +180,9 @@ export class Ctx {
       return top;
     }
     const repos = readJson(this.local('repos.json'), {});
-    if (repos[name]) return realpath(repos[name]);
+    if (repos[name] && fs.existsSync(repos[name])) return realpath(repos[name]);
     if (quiet) return null;
+    if (repos[name]) throw new Refusal(`no checkout of ${name} here: its folder ${repos[name]} is gone`, `do: tell the record where ${name} is checked out now: ${this.cmd(`repo add ${name} <its folder>`)}`);
     throw new Refusal(`no repository named ${name} on this machine`, `do: tell the record where ${name} is checked out: ${this.cmd(`repo add ${name} <its folder>`)}`);
   }
 

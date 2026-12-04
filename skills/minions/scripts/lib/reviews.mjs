@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
-import { git, revParse, writeRootPointer, topLevel, head, gitDir, commonDir } from './git.mjs';
+import { git, revParse, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
@@ -57,20 +57,26 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   if (open) throw new Refusal(`V${open.no} is open on B${batch.no} already`, ctx.cmd(`brief V${open.no}`));
   const reviews = b.batchReviews(batch);
   const spent = b.roundsSpent(batch);
-  if (spent >= rounds) throw new Refusal(`B${batch.no} has had ${plural(spent, 'round')}: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
+  const pass = b.afterPass(batch) ? b.passedAt(batch) : null;
+  if (spent >= rounds && !pass) throw new Refusal(`B${batch.no} has had ${plural(spent, 'round')}: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
   const prev = reviews[reviews.length - 1];
-  const from = prev?.to ?? batch.base;
+  const dir = ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? batch.worktree;
+  const scope = scopeFrom(dir, pass?.tip ?? prev?.to ?? batch.base, batch.tip, b.target);
   const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
     const no = nextNo('review');
     const name = reviewer ?? `r${no}`;
     if (batch.workers.includes(name)) throw new Refusal(`${name} worked B${batch.no}: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
-    return { do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from, to: batch.tip, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: spent + 1 };
+    if (scope.made) git(dir, ['update-ref', `refs/minions/${b.loop}/V${no}-from`, scope.from]);
+    return {
+      do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from: scope.from, to: batch.tip, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: spent + 1,
+      passed: pass ? { review: pass.review.id, tip: pass.tip, probes: pass.probes || undefined } : undefined, merged: scope.merged ?? undefined,
+    };
   }, ...(code ? [codeEvent(code)] : [])]);
   ensureDir(ctx.local('inbox'));
   const r = ctx.board().reviews.get(ev.id);
   const lines = spawnLines(ctx, {
-    head: `V${r.no} open: batch B${batch.no}${r.round > 1 ? ` (round ${r.round} of ${rounds})` : ''} · reviewer ${r.reviewer} · ${r.worktree}`,
+    head: `V${r.no} open: batch B${batch.no}${r.round > 1 && r.round <= rounds ? ` (round ${r.round} of ${rounds})` : ''} · reviewer ${r.reviewer} · ${r.worktree}`,
     model: model ?? modelFor(b, 'reviewer', b.cardsOf(batch.active)), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
   });
   return Object.assign(lines, { review: r, code });

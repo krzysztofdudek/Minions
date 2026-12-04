@@ -221,12 +221,34 @@ export class Board {
     return done.length ? done[done.length - 1] : null;
   }
 
-  reviewPassed(b) {
+  probedTip(b, v) {
+    const after = b.reports.filter((r) => r.n > v.verdict.n);
+    for (const [i, rep] of after.entries()) {
+      const next = after[i + 1]?.n ?? Infinity;
+      const sentBack = b.fails.some((f) => f.n > rep.n && f.n < next && f.kind === 'probe' && this.runs.get(f.run)?.where === 'batch');
+      if (!sentBack) return rep.tip ?? null;
+    }
+    return null;
+  }
+
+  passedAt(b) {
     const v = this.lastVerdict(b);
-    if (!v) return false;
-    if (v.verdict.verdict === 'approve') return (b.tip ?? null) === (v.to ?? null);
-    const confirmed = v.verdict.findings.filter((f) => f.confirmed);
-    return confirmed.every((f) => f.probe);
+    if (!v) return null;
+    if (v.verdict.verdict === 'approve') return { review: v, tip: v.to ?? null };
+    if (!v.verdict.findings.filter((f) => f.confirmed).every((f) => f.probe)) return null;
+    return { review: v, tip: this.probedTip(b, v), probes: true };
+  }
+
+  reviewPassed(b) {
+    const p = this.passedAt(b);
+    if (!p) return false;
+    if (p.probes && p.tip == null) return true;
+    return (b.tip ?? null) === p.tip;
+  }
+
+  afterPass(b) {
+    const p = this.passedAt(b);
+    return !!p && p.tip != null && (b.tip ?? null) !== p.tip;
   }
 
   needsReview(b) {
@@ -876,7 +898,7 @@ const HANDLERS = {
   'review.open'(b, e) {
     const r = b.create('review', e, {
       kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, area: e.area ?? null,
-      reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, borrowed: !!e.borrowed, round: e.round ?? 1, verdict: null, covered: [], code: e.code ?? null,
+      reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, borrowed: !!e.borrowed, round: e.round ?? 1, passed: e.passed ?? null, merged: e.merged ?? null, verdict: null, covered: [], code: e.code ?? null,
       opener: e.by,
     });
     if (r.kind === 'batch') {

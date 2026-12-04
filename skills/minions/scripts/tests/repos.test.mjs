@@ -90,3 +90,47 @@ test('a card whose repository has no checkout on this machine stays in Ready: th
   e.ok(['repo', 'add', 'other', other]);
   assert.match(e.ok(['dispatch', '1']), /^B2 open: cards 1 /m);
 }));
+
+test('a registered repository whose folder is gone has no checkout here: its card stays in Ready with that reason and the cards of the record\'s own repository still dispatch', withEnv({}, (e) => {
+  const other = makeRepo(path.join(e.base, 'other'));
+  e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['repo', 'add', 'other', other]);
+  e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
+  e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
+  fs.rmSync(other, { recursive: true, force: true });
+  const r = e.run(['dispatch', '1']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /^minions: no checkout of other here: card 1 stays in Ready$/m);
+  assert.match(e.ok(['show', '1']), /^no checkout of other here: it stays in Ready/m);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const tick = e.ok(['_engine', '--once']);
+  assert.doesNotMatch(tick, /could not dispatch/);
+  assert.match(tick, / B1 dispatched: 1 card$/m);
+  assert.deepEqual(e.events().filter((x) => x.do === 'batch.open').map((x) => x.cards), [[e.events().filter((x) => x.do === 'card.add')[1].id]]);
+}));
+
+test('an open batch of a repository with no checkout here gets no worker and no reviewer from the engine; next says what it waits for', withEnv({}, (e) => {
+  const other = makeRepo(path.join(e.base, 'other'));
+  e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['repo', 'add', 'other', other]);
+  e.ok(['add', 'theirs', '--c', '[see] looks right', '--class', 'critical', '--area', 'b', '--repo', 'other', '--words', 'w']);
+  e.ok(['add', 'theirs too', '--c', '[see] looks right', '--class', 'critical', '--area', 'c', '--repo', 'other', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt2, 'two.txt', 'two\n', '2: two');
+  assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 }), /B2 reported: waits for a review/);
+  fs.rmSync(path.join(e.dir, '.minions', 'local', 'repos.json'));
+  const run = script(e, 'agent.mjs', 'process.exit(0)\n');
+  e.ok(['set', 'runner.worker.cmd', `${run} {prompt}`, '--words', 'use the script']);
+  e.ok(['set', 'runner.reviewer.cmd', `${run} {prompt}`, '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const tick = e.ok(['_engine', '--once']);
+  assert.doesNotMatch(tick, /started|opened/);
+  assert.equal(e.events().filter((x) => x.do === 'agent.start' || x.do === 'review.open').length, 0);
+  assert.deepEqual(e.json(['board']).next.map((x) => [x.label, x.waits]), [['B1', 'a checkout of other here'], ['B2', 'a checkout of other here']]);
+  e.ok(['repo', 'add', 'other', other]);
+  const back = e.ok(['_engine', '--once']);
+  assert.match(back, /started on B1/);
+  assert.match(back, /V1 opened on B2/);
+}));
