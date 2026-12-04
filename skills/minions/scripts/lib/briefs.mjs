@@ -182,8 +182,9 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     if (nc) saw.push(`Not covered, as the worker said: ${nc}`);
   }
   section(out, 'What the tool saw', saw);
-  if (!debt && review.round > 1) {
-    const prev = b.batchReviews(batch).filter((r) => r.id !== review.id && r.verdict).pop();
+  const prev = debt ? null : b.batchReviews(batch).filter((r) => r.id !== review.id && r.verdict && r.n < review.n).pop();
+  const delta = !debt && review.round > 1 && prev?.verdict.verdict === 'changes';
+  if (delta) {
     section(out, 'Open findings', (prev?.verdict.findings ?? []).filter((f) => f.confirmed).map((f) => `- V${prev.no} finding: ${f.title}: ${f.why ?? ''}${f.where ? ` (${f.where})` : ''}`));
   }
   const known = knownAlready(b, cards);
@@ -198,9 +199,10 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.';
   if (debt) rule4 += ' A confirmed blocking finding becomes the first card in Ready and holds the release.';
   const how = ['', '## How you review'];
-  if (!debt && review.round > 1) {
+  if (delta) {
     how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only the changes since ${short(review.from)} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`);
   } else {
+    if (prev?.verdict.verdict === 'approve') how.push(`V${prev.no} approved this batch at ${short(prev.to)}; it came back and its worker committed again. Judge the commits since ${short(review.from)} in full: anything in them may block.`);
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       '2. Look first at what was only said: the proof lines and the [see] criteria.',
@@ -251,9 +253,8 @@ export function leadSituation(ctx, lead) {
   if (lead.situation === 'escalated') {
     const batch = b.batches.get(lead.ref);
     const cards = b.cardsOf(batch?.cards ?? []);
-    const reviews = batch ? b.batchReviews(batch) : [];
     const rounds = b.config.get('rounds');
-    const usedRounds = reviews.length >= rounds && batch?.lastBack?.kind === 'changes';
+    const usedRounds = !!batch && b.roundsSpent(batch) >= rounds && batch.lastBack?.kind === 'changes';
     let text;
     const since = batch?.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
     const died = batch ? [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since && a.state !== 'running') : [];

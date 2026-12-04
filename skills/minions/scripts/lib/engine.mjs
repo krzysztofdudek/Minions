@@ -86,8 +86,7 @@ export function liveWorkers(b) {
 }
 
 export function roundsUsed(b, batch) {
-  const reviews = b.batchReviews(batch);
-  if (reviews.length < b.config.get('rounds')) return false;
+  if (b.roundsSpent(batch) < b.config.get('rounds')) return false;
   if (batch.state === 'reported') return b.needsReview(batch) && !b.openReview(batch);
   if (batch.lastBack?.kind !== 'changes') return false;
   const v = b.lastVerdict(batch);

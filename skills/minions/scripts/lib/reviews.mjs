@@ -56,7 +56,8 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   }
   if (open) throw new Refusal(`V${open.no} is open on B${batch.no} already`, ctx.cmd(`brief V${open.no}`));
   const reviews = b.batchReviews(batch);
-  if (reviews.length >= rounds) throw new Refusal(`B${batch.no} has had ${plural(reviews.length, 'round')}: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
+  const spent = b.roundsSpent(batch);
+  if (spent >= rounds) throw new Refusal(`B${batch.no} has had ${plural(spent, 'round')}: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
   const prev = reviews[reviews.length - 1];
   const from = prev?.to ?? batch.base;
   const code = engine ? null : newCode();
@@ -64,7 +65,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
     const no = nextNo('review');
     const name = reviewer ?? `r${no}`;
     if (batch.workers.includes(name)) throw new Refusal(`${name} worked B${batch.no}: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
-    return { do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from, to: batch.tip, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: reviews.length + 1 };
+    return { do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from, to: batch.tip, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: spent + 1 };
   }, ...(code ? [codeEvent(code)] : [])]);
   ensureDir(ctx.local('inbox'));
   const r = ctx.board().reviews.get(ev.id);
