@@ -250,20 +250,24 @@ function fileFlaky(ctx, check, ev) {
   return `filed card ${c.no}: ${title}`;
 }
 
-function removeOldRunFiles(ctx) {
-  const dir = ctx.local('runs');
+function removeOldStartFiles(dir, pattern, keep = new Set()) {
   let names;
   try { names = fs.readdirSync(dir); } catch { return; }
   for (const name of names) {
-    if (!/^(R\d+|\.x-[a-z0-9]+)\.json$/.test(name)) continue;
+    if (!pattern.test(name) || keep.has(name)) continue;
     const file = path.join(dir, name);
     if (!readJson(file, null)?.env) continue;
     try { fs.rmSync(file, { force: true }); } catch {}
   }
 }
 
+function runningAgentFiles(b, writer) {
+  const running = [...b.agents.values()].filter((a) => a.state === 'running' && splitId(a.id)[0] === writer && pidAlive(a.pid));
+  return new Set(running.map((a) => `A${a.no}.json`));
+}
+
 export function reconcileRuns(ctx) {
-  removeOldRunFiles(ctx);
+  removeOldStartFiles(ctx.local('runs'), /^(R\d+|\.x-[a-z0-9]+)\.json$/);
   let b;
   try {
     b = ctx.board();
@@ -271,6 +275,7 @@ export function reconcileRuns(ctx) {
     return;
   }
   const writer = writerId(ctx.root);
+  removeOldStartFiles(ctx.local('agents'), /^A\d+\.json$/, runningAgentFiles(b, writer));
   const ends = [];
   for (const r of b.runs.values()) {
     if (r.state !== 'running' || splitId(r.id)[0] !== writer) continue;
