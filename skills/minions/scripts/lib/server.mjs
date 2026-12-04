@@ -9,7 +9,7 @@ import { readEvents } from './store.mjs';
 import { boardJson } from './views.mjs';
 import { seriesState, cardState } from './live.mjs';
 import { runnerOf } from './runners.mjs';
-import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync } from './util.mjs';
+import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync, randomBase36 } from './util.mjs';
 
 export const PAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'page');
 export const PAGE_FILE = path.join(PAGE_DIR, 'index.html');
@@ -27,8 +27,8 @@ function typeOf(file) {
   return TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
 }
 
-function send(res, status, body, type = 'text/plain; charset=utf-8') {
-  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' });
+function send(res, status, body, type = 'text/plain; charset=utf-8', extra = {}) {
+  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra });
   res.end(body);
 }
 
@@ -36,7 +36,7 @@ function sendJson(res, status, obj) {
   send(res, status, JSON.stringify(obj), 'application/json; charset=utf-8');
 }
 
-function sendFileUnder(res, dir, rel) {
+function sendFileUnder(res, dir, rel, extra = {}) {
   const base = path.resolve(dir);
   const file = path.resolve(base, ...rel.split('/').filter(Boolean).map((p) => decodeURIComponent(p)));
   if (file !== base && !file.startsWith(base + path.sep)) return send(res, 404, 'not found');
@@ -46,7 +46,43 @@ function sendFileUnder(res, dir, rel) {
   } catch {
     return send(res, 404, 'not found');
   }
-  send(res, 200, data, typeOf(file));
+  send(res, 200, data, typeOf(file), extra);
+}
+
+const EXHIBIT_HEADERS = { 'content-security-policy': 'sandbox allow-scripts' };
+const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
+
+export function hostOf(header) {
+  const h = String(header ?? '').trim().toLowerCase();
+  if (!h) return '';
+  if (h.startsWith('[')) return h.slice(0, h.indexOf(']') + 1);
+  return h.replace(/:\d*$/, '');
+}
+
+export function hostAllowed(header, allow = []) {
+  const h = hostOf(header);
+  return !!h && (LOOPBACK.has(h) || allow.some((a) => hostOf(a) === h));
+}
+
+function actAllowed(req, token) {
+  if (req.headers['x-minions-token'] !== token) return 'the request does not carry the token of this server';
+  const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  if (type !== 'application/json') return 'the request is not JSON';
+  const origin = req.headers.origin;
+  if (origin != null) {
+    let o;
+    try {
+      o = new URL(origin);
+    } catch {
+      return 'the request comes from another site';
+    }
+    if (o.host.toLowerCase() !== String(req.headers.host ?? '').toLowerCase()) return 'the request comes from another site';
+  }
+  return null;
+}
+
+export function pageWithToken(token) {
+  return fs.readFileSync(PAGE_FILE, 'utf8').split('__MINIONS_TOKEN__').join(token);
 }
 
 export function rootCtx(root, command = 'board', argv = [], stdin = '') {
@@ -69,8 +105,12 @@ function need(v, what) {
 
 const LABELS = {
   keep: 'Keep the default', tick: 'This is it', accept: 'Accept selected', drop: 'Drop', park: 'Put away', unpark: 'Bring back',
-  move: 'Move', seen: 'I have seen these', engineOn: 'Resume', engineOff: 'Pause',
+  move: 'Move', seen: 'I have seen these', engineOn: 'Resume', engineOff: 'Pause', stop: 'Stop', fine: 'It is fine',
 };
+
+function ctx0(root) {
+  return rootCtx(root);
+}
 
 async function runAct(root, act) {
   const typed = act.words != null && String(act.words).trim() !== '' ? String(act.words) : null;
@@ -120,6 +160,7 @@ async function runAct(root, act) {
       const fields = { ...(act.card ?? act) };
       for (const k of ['do', 'words']) delete fields[k];
       need(fields.title, 'title');
+      if (fields.probe != null && fields.probe !== '') throw new Refusal('the board files no probe: a probe is registered from the command line', `${ctx0(root).m} probe <card> "<command>"`);
       return call('add', B.cmdAdd, ['-', ...w(String(fields.title))], JSON.stringify([fields]));
     }
     case 'decide': {
@@ -131,8 +172,14 @@ async function runAct(root, act) {
       return call('engine', B.cmdEngine, [act.on ? 'on' : 'off', ...w(act.on ? LABELS.engineOn : LABELS.engineOff)]);
     case 'seen':
       return call('seen', B.cmdSeen, w(LABELS.seen));
+    case 'stop': {
+      const W = await import('./cmd-work.mjs');
+      return call('stop', W.cmdStop, [String(need(act.agent, 'agent')), ...w(LABELS.stop)]);
+    }
+    case 'fine':
+      return call('fine', B.cmdFine, [String(need(act.label, 'label')), ...w(LABELS.fine)]);
     default:
-      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|tick|return|accept|drop|park|unpark|move|add|decide|engine|seen", …}');
+      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|tick|return|accept|drop|park|unpark|move|add|decide|engine|stop|fine|seen", …}');
   }
 }
 
@@ -229,13 +276,15 @@ function readBody(req) {
   });
 }
 
-export function makeServer(root) {
+export function makeServer(root, { token = randomBase36(24), id = randomBase36(16), allowHosts = [] } = {}) {
   const changes = new Changes(root);
   const server = http.createServer(async (req, res) => {
     try {
+      if (!hostAllowed(req.headers.host, allowHosts)) return send(res, 403, 'this server answers only on the loopback address');
       const url = new URL(req.url, 'http://localhost');
       const p = url.pathname;
-      if (req.method === 'GET' && (p === '/' || p === '/index.html')) return sendFileUnder(res, PAGE_DIR, 'index.html');
+      if (req.method === 'GET' && p === '/ping') return sendJson(res, 200, { id });
+      if (req.method === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, pageWithToken(token), TYPES['.html']);
       if (req.method === 'GET' && p.startsWith('/fonts/')) return sendFileUnder(res, FONTS_DIR, p.slice(7));
       if (req.method === 'GET' && p === '/state') {
         const ctx = rootCtx(root);
@@ -259,8 +308,10 @@ export function makeServer(root) {
         const lines = text.replace(/\n$/, '').split('\n');
         return send(res, 200, (Number.isFinite(tail) && tail > 0 ? lines.slice(-tail) : lines).join('\n') + '\n');
       }
-      if (req.method === 'GET' && p.startsWith('/exhibit/')) return sendFileUnder(res, path.join(root, '.minions', 'local', 'exhibits'), p.slice(9));
+      if (req.method === 'GET' && p.startsWith('/exhibit/')) return sendFileUnder(res, path.join(root, '.minions', 'local', 'exhibits'), p.slice(9), EXHIBIT_HEADERS);
       if (req.method === 'POST' && p === '/act') {
+        const why = actAllowed(req, token);
+        if (why) return sendJson(res, 403, { ok: false, said: why });
         let body;
         try {
           body = JSON.parse((await readBody(req)) || '{}');
@@ -278,7 +329,7 @@ export function makeServer(root) {
     }
   });
   server.on('close', () => changes.close());
-  return { server, changes };
+  return { server, changes, token, id };
 }
 
 function listen(server, port, host) {
@@ -320,14 +371,38 @@ function stopPid(pid) {
   }
 }
 
+export function ping(rec, ms = 1500) {
+  return new Promise((resolve) => {
+    if (!rec?.port || !rec.id) return resolve(false);
+    const req = http.get({ host: '127.0.0.1', port: rec.port, path: '/ping', headers: { host: `127.0.0.1:${rec.port}` }, timeout: ms }, (res) => {
+      let data = '';
+      res.on('data', (d) => (data += d));
+      res.on('end', () => {
+        try {
+          resolve(JSON.parse(data).id === rec.id);
+        } catch {
+          resolve(false);
+        }
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(false));
+  });
+}
+
+export async function runningServer(file) {
+  const rec = readJson(file, null);
+  if (!rec || !pidAlive(rec.pid)) return null;
+  return (await ping(rec)) ? rec : null;
+}
+
 export async function cmdServe(ctx) {
   const a = ctx.args;
   const file = ctx.local('server.json');
-  const rec = readJson(file, null);
-  const running = rec && pidAlive(rec.pid) ? rec : null;
+  const running = await runningServer(file);
   if (a.bool('status')) {
     ctx.out(running ? running.url : 'not running');
-    return running ?? { running: false };
+    return running ? { url: running.url, pid: running.pid, port: running.port, started: running.started } : { running: false };
   }
   if (a.bool('stop')) {
     if (!running) {
@@ -342,7 +417,7 @@ export async function cmdServe(ctx) {
   }
   if (running) {
     ctx.out(`a server runs already for this record: ${running.url}`);
-    return running;
+    return { url: running.url, pid: running.pid, port: running.port, started: running.started };
   }
   const b = ctx.board();
   if (a.bool('drive')) {
@@ -357,7 +432,8 @@ export async function cmdServe(ctx) {
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError(`--port is a number, got ${a.get('port')}`, ctx.retry('--port 4517', { drop: ['port'] }));
   }
   const root = ctx.root;
-  const { server } = makeServer(root);
+  const allowHosts = a.all('allow-host').map(String).filter(Boolean);
+  const { server, id } = makeServer(root, { allowHosts });
   try {
     port = await listenFree(server, host, port);
   } catch (e) {
@@ -365,7 +441,7 @@ export async function cmdServe(ctx) {
   }
   const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
   const url = `http://${shown}:${port}/`;
-  writeJson(file, { pid: process.pid, port, url, started: nowIso() });
+  writeJson(file, { pid: process.pid, port, url, started: nowIso(), id });
   const engine = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid)], { stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true, env: process.env });
   process.stdout.write(`${url}\n`);
   ctx.quiet = true;

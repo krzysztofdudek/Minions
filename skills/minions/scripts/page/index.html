@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="minions-token" content="__MINIONS_TOKEN__">
 <title>Minions</title>
 <style>
   :root { --ink: #0B0B0D; --panel: #16151A; --border: #211F1A; --gold: #F8D794; --bone: #E7DECB; --gray: #8C8678; }
@@ -14,6 +15,7 @@
   td { padding: 8px 12px; border-top: 1px solid var(--border); }
   td:last-child { text-align: right; font-family: ui-monospace, monospace; }
   #status { color: var(--gray); font-size: 12px; margin-top: 12px; }
+  button { background: var(--panel); color: var(--gold); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -22,9 +24,15 @@
   <p class="sub" id="root"></p>
   <table><tbody id="counts"></tbody></table>
   <p id="status">loading…</p>
+  <button id="seen" type="button">I have seen these</button>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
+const TOKEN = document.querySelector('meta[name="minions-token"]').content;
+async function act(body) {
+  const res = await fetch('/act', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Minions-Token': TOKEN }, body: JSON.stringify(body) });
+  return res.json();
+}
 function row(name, value) {
   const tr = document.createElement('tr');
   for (const v of [name, value]) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }
@@ -43,6 +51,10 @@ async function load() {
   );
   $('status').textContent = 'as of ' + new Date().toLocaleTimeString() + ' · n ' + s.n;
 }
+$('seen').addEventListener('click', async () => {
+  const r = await act({ do: 'seen' }).catch((e) => ({ said: e.message }));
+  $('status').textContent = r.said;
+});
 load().catch((e) => { $('status').textContent = 'cannot load the state: ' + e.message; });
 const events = new EventSource('/events');
 events.addEventListener('change', () => load().catch(() => {}));
