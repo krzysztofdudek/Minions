@@ -89,7 +89,7 @@ export class Config {
   }
   get(key) {
     if (key in this.raw) return this.raw[key].value;
-    if (key === 'land.check') return this.has('checks.fast.cmd') ? 'fast' : null;
+    if (key === 'land.check') return this.checks()[0]?.name ?? null;
     if (key === 'checkpoint.check') return this.has('checks.full.cmd') ? 'full' : null;
     if (/^review\.(routine|standard|critical)$/.test(key)) return PRESETS[this.get('mode')]?.[key.slice(7)] ?? 'none';
     const spec = keySpec(key);

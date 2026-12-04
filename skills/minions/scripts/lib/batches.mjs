@@ -75,8 +75,13 @@ export function expandHome(p) {
   return p;
 }
 
+export function worktreePattern(ctx) {
+  const env = ctx.env.MINIONS_WORKTREES;
+  return env ? { pattern: env, fromEnv: true } : { pattern: ctx.board().config.get('worktrees'), fromEnv: false };
+}
+
 export function worktreePath(ctx, repoDir, name) {
-  const pattern = expandHome(ctx.env.MINIONS_WORKTREES || ctx.board().config.get('worktrees'));
+  const pattern = expandHome(worktreePattern(ctx).pattern);
   const p = pattern.split('{repo}').join(path.basename(repoDir)).split('{name}').join(name);
   return path.resolve(path.dirname(repoDir), p);
 }

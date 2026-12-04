@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, git, SCRIPT } from './helpers.mjs';
+import { withEnv, git, script, commitFile, codeOf, SCRIPT } from './helpers.mjs';
+import { tamperedFile } from '../lib/probes.mjs';
 
 test('appends carry ids, a logical clock and proposed numbers; one file per writer', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
@@ -82,6 +83,47 @@ test('two writers: event files merge, the duplicate number is reported and renum
   const nB = after.find((x) => x[1] === 'card of B')[0];
   const dep = after.find((x) => x[1] === 'needs B')[0];
   assert.match(e.ok(['show', String(dep)]), new RegExp(`after: ${nB}\\b`));
+}));
+
+test("two writers each open a review with the same number: their probe folders differ and both probes stay intact after the records meet", withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'shared goal', '--shared', '--words', 'go', '--check', `fast=${check}`]);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  e.ok(['add', 'export', '--c', 'works', '--words', 'w']);
+  commitFile(e.dir, 'csv.txt', 'csv\n', '1: csv');
+  e.ok(['land', '--here', '1', '--since', start, '--by', 'w1']);
+  git(e.dir, 'add', '-A');
+  git(e.dir, 'commit', '-q', '-m', 'record');
+  const b = path.join(e.base, 'clone');
+  git(e.base, 'clone', '-q', e.dir, b);
+  git(b, 'config', 'user.name', 'B');
+  git(b, 'config', 'user.email', 'b@example.com');
+
+  const review = (cwd, who) => {
+    const opened = e.ok(['review', '--debt'], { cwd });
+    assert.match(opened, /^V1 open: /m);
+    const brief = e.ok(['brief', 'V1'], { cwd });
+    const folder = brief.match(/\{probes\}\/(V1-[a-z0-9]{8})\/<file>/)?.[1];
+    assert.ok(folder, brief);
+    const dir = path.join(cwd, '.minions', 'probes', folder);
+    assert.ok(brief.includes(`${dir}${path.sep}`), brief);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'pin.mjs'), `// ${who}\nprocess.exit(1);\n`);
+    const findings = [{ title: `found by ${who}`, why: 'x', blocks: true, about: 1, probe: `node {probes}/${folder}/pin.mjs` }];
+    e.ok(['verdict', 'V1', '-', '--code', codeOf(opened)], { cwd, input: JSON.stringify({ findings, covered: 'csv.txt' }) });
+    git(cwd, 'add', '-A');
+    git(cwd, 'commit', '-q', '-m', `review of ${who}`);
+    return folder;
+  };
+
+  const folderA = review(e.dir, 'A');
+  const folderB = review(b, 'B');
+  assert.notEqual(folderA, folderB);
+  git(e.dir, 'pull', '-q', '--no-rebase', '--no-edit', b, 'main');
+  assert.match(e.ok(['next']), /warning: duplicate numbers .*V1.* from two writers/);
+  const probes = e.events().filter((x) => x.do === 'probe.add');
+  assert.deepEqual(probes.map((p) => p.files[0].path).sort(), [`${folderA}/pin.mjs`, `${folderB}/pin.mjs`].sort());
+  for (const p of probes) assert.equal(tamperedFile(e.dir, p), null);
 }));
 
 test('configuration folds over the defaults; owner-only keys and loosening need words', withEnv({}, (e) => {

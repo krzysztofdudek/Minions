@@ -3,6 +3,7 @@ import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { probesDir, runLine } from './runs.mjs';
+import { reviewProbeFolder } from './probes.mjs';
 import { backReason } from './moves.mjs';
 import { decisionLine } from './views.mjs';
 import { cut, short, plural, Refusal } from './util.mjs';
@@ -89,7 +90,7 @@ export function workerBrief(ctx, batch) {
   const n1 = cards[0]?.no ?? 1;
   const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"}}`;
   out.push('', '## How you work',
-    `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>".`,
+    `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use \`git stash\`: every worktree shares one list, so you can apply another worker\'s entry. To set work aside, commit it.`,
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.`,
     '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.',
     '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
@@ -191,6 +192,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const logRef = green ? `\`${ctx.cmd(`log R${green.no}`)}\` shows its output.` : `\`${ctx.cmd('runs')}\` lists what ran.`;
   const critical = !debt && cards.some((c) => c.class === 'critical');
   const lbl = `V${review.no}`;
+  const folder = reviewProbeFolder(review);
   let rule4 = '4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. The tool runs your probe; if it passes, the finding becomes an ordinary card.';
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.';
   if (debt) rule4 += ' A confirmed blocking finding becomes the first card in Ready and holds the release.';
@@ -201,7 +203,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       '2. Look first at what was only said: the proof lines and the [see] criteria.',
-      `3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under ${path.join(probesDir(ctx.root), lbl)}${path.sep} and name them in the command as {probes}/${lbl}/<file>, so the fix is checked by running them again on any machine.`,
+      `3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>, so the fix is checked by running them again on any machine.`,
       rule4,
       `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. With a probe that fails now it goes straight to Ready; without one it waits for the owner's word.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
     );

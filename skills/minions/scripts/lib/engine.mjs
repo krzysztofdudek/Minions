@@ -10,6 +10,7 @@ import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitl
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
+import { enginePlan } from './live.mjs';
 import { dirLock, pidAlive, readJson, cut, plural, Refusal } from './util.mjs';
 
 export const TICK_SECS = 15;
@@ -42,14 +43,34 @@ export function budgetUse(b, now = new Date()) {
   };
 }
 
+const BUDGETS = ['agents', 'tokens', 'usd'];
+
+function usedUp(u, k) {
+  return u[k].limit != null && u[k].used >= u[k].limit;
+}
+
 export function budgetReached(b) {
   const u = budgetUse(b);
-  for (const k of ['agents', 'tokens', 'usd']) if (u[k].limit != null && u[k].used >= u[k].limit) return k;
-  return null;
+  return BUDGETS.find((k) => usedUp(u, k)) ?? null;
 }
 
 export function budgetQuestion(x) {
   return `the daily budget of ${x} is used: raise it or wait for tomorrow`;
+}
+
+function shapingDue(b) {
+  const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
+  if (!unshaped.length) return false;
+  const shapes = [...b.leads.values()].filter((l) => l.situation === 'shape');
+  if (shapes.some((l) => l.state === 'open')) return false;
+  const last = shapes[shapes.length - 1];
+  return !last || unshaped.some((c) => c.n > last.n);
+}
+
+function leftToStart(ctx) {
+  if (enginePlan(ctx, { gated: false }).some((p) => !p.waits || p.waits === 'a free slot')) return true;
+  const b = ctx.board();
+  return !!runnerOf(b, 'lead') && shapingDue(b);
 }
 
 function agentsOn(b, ref, role, sinceN = 0) {
@@ -60,17 +81,34 @@ function lastTakeoverN(batch) {
   return batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
 }
 
-function liveWorkers(b) {
+export function liveWorkers(b) {
   return [...b.agents.values()].filter((a) => a.role === 'worker' && a.state === 'running' && pidAlive(a.pid)).length;
 }
 
-function roundsUsed(b, batch) {
+export function roundsUsed(b, batch) {
   const reviews = b.batchReviews(batch);
   if (reviews.length < b.config.get('rounds')) return false;
   if (batch.state === 'reported') return b.needsReview(batch) && !b.openReview(batch);
   if (batch.lastBack?.kind !== 'changes') return false;
   const v = b.lastVerdict(batch);
   return !!v && v.verdict.findings.some((f) => f.confirmed && !f.probe);
+}
+
+export function workerTries(b, batch) {
+  return b.workerAttempts(batch);
+}
+
+export function escalated(b, batch) {
+  const since = lastTakeoverN(batch);
+  return [...b.leads.values()].some((l) => l.ref === batch.id && l.situation === 'escalated' && l.n > since);
+}
+
+export function reviewerDue(b, review) {
+  return review.opener === 'engine' && !liveAgent(b, review.id) && agentsOn(b, review.id, 'reviewer').length < b.config.get('attempts');
+}
+
+export function leadStarts(b, ref) {
+  return !!runnerOf(b, 'lead') && agentsOn(b, ref, 'lead').length < b.config.get('attempts');
 }
 
 export class Tick {
@@ -94,7 +132,7 @@ export class Tick {
     const x = budgetReached(this.b);
     if (x) {
       this.stopped = x;
-      this.askOnce(budgetQuestion(x), { day: true });
+      if (leftToStart(this.ctx)) this.askOnce(budgetQuestion(x), { day: true });
       return false;
     }
     return true;
@@ -103,11 +141,26 @@ export class Tick {
   askOnce(text, { lead, blocks = [], day = false } = {}) {
     const b = this.b;
     const today = localDay(new Date());
-    const asked = [...b.questions.values()].some((q) => (lead ? q.lead === lead : q.text === text) && (!day || localDay(q.at) === today));
+    const asked = [...b.questions.values()].some((q) => (lead ? q.lead === lead : q.text === text) && (!day || (localDay(q.at) === today && q.answer?.by !== 'engine')));
     if (asked) return null;
     const [q] = this.ctx.append([{ do: 'question', no: NEXT, text, blocks, to: 'owner', lead: lead ?? undefined }]);
     this.say(`Q${q.no} to the owner: ${cut(text, 80)}`);
     return q;
+  }
+
+  withdrawBudgetQuestions() {
+    const kinds = new Map(BUDGETS.map((k) => [budgetQuestion(k), k]));
+    const today = localDay(new Date());
+    for (const q of this.b.questionsOpen()) {
+      if (q.by !== 'engine' || !kinds.has(q.text)) continue;
+      const kind = kinds.get(q.text);
+      const why = localDay(q.at) !== today ? 'a new day began'
+        : !usedUp(budgetUse(this.b), kind) ? `the daily budget of ${kind} is no longer used up`
+        : leftToStart(this.ctx) ? null : 'nothing is left to start';
+      if (!why) continue;
+      this.ctx.append([{ do: 'answer', question: q.id, text: `withdrawn: ${why}` }]);
+      this.say(`Q${q.no} withdrawn: ${why}`);
+    }
   }
 
   start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt }) {
@@ -139,9 +192,8 @@ export class Tick {
   startWorker(batch) {
     const b = this.b;
     if (liveWorkers(b) >= b.config.get('wip')) return null;
-    const tries = b.workerAttempts(batch);
     return this.start('worker', batch.id, {
-      name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: tries + 1,
+      name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
       repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, bring: batch.bring, prompt: batch.bring ? () => bringPrompt(this.ctx, batch, { runner: true }) : undefined,
     });
   }
@@ -166,7 +218,7 @@ export class Tick {
     const b = this.b;
     if (liveAgent(b, lead.id)) return;
     const tries = agentsOn(b, lead.id, 'lead').length;
-    if (runnerOf(b, 'lead') && tries < b.config.get('attempts')) {
+    if (leadStarts(b, lead.id)) {
       const s = leadSituation(this.ctx, lead);
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1 });
       return;
@@ -189,8 +241,7 @@ export class Tick {
       this.askOnce(takeoverQuestion(b, batch), { blocks: [...batch.active] });
       return;
     }
-    const since = lastTakeoverN(batch);
-    if ([...b.leads.values()].some((l) => l.ref === batch.id && l.situation === 'escalated' && l.n > since)) return;
+    if (escalated(b, batch)) return;
     this.openLeadCall('escalated', batch.id);
   }
 
@@ -243,9 +294,7 @@ export class Tick {
 
   reviewer(review) {
     const b = this.b;
-    if (review.opener !== 'engine' || !runnerOf(b, 'reviewer')) return;
-    if (liveAgent(b, review.id)) return;
-    if (agentsOn(b, review.id, 'reviewer').length >= b.config.get('attempts')) return;
+    if (!runnerOf(b, 'reviewer') || !reviewerDue(b, review)) return;
     this.startReviewer(review);
   }
 
@@ -259,7 +308,7 @@ export class Tick {
         this.escalate(batch);
         continue;
       }
-      if (b.workerAttempts(batch) >= attempts) {
+      if (workerTries(b, batch) >= attempts) {
         this.escalate(batch);
         continue;
       }
@@ -301,14 +350,7 @@ export class Tick {
   }
 
   shaping() {
-    const b = this.b;
-    const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
-    if (!unshaped.length) return;
-    const shapes = [...b.leads.values()].filter((l) => l.situation === 'shape');
-    if (shapes.some((l) => l.state === 'open')) return;
-    const last = shapes[shapes.length - 1];
-    if (last && !unshaped.some((c) => c.n > last.n)) return;
-    this.openLeadCall('shape', null);
+    if (shapingDue(this.b)) this.openLeadCall('shape', null);
   }
 
   dispatches() {
@@ -335,6 +377,7 @@ export class Tick {
 
   run() {
     this.reconcile();
+    this.withdrawBudgetQuestions();
     const b = this.b;
     if (!b.engine.on) return this.result('off');
     if (!runnerOf(b, 'worker')) return this.result('no worker runner');

@@ -201,6 +201,11 @@ export class Board {
     return this.batchReviews(b).find((r) => !r.verdict) ?? null;
   }
 
+  openReviews() {
+    const open = new Set(this.openBatches().map((x) => x.id));
+    return [...this.reviews.values()].filter((r) => !r.verdict && (r.kind !== 'batch' || open.has(r.batch)));
+  }
+
   landCheckName() {
     return this.config.landCheck();
   }

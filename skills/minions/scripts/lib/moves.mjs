@@ -1,6 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { byRank } from './state.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
-import { commitInfo } from './git.mjs';
+import { commitInfo, uncommittedPaths } from './git.mjs';
 
 export function proposals(b, { every = false } = {}) {
   const open = b.openBatches();
@@ -57,6 +59,16 @@ export function backReason(b, batch) {
   return f.kind;
 }
 
+function changedAt(root, file) {
+  for (let p = path.join(root, file); ; p = path.dirname(p)) {
+    try {
+      return fs.lstatSync(p).mtimeMs;
+    } catch {
+      if (p === path.dirname(p)) return 0;
+    }
+  }
+}
+
 export function staleBatches(b, repoDirOf, nowMs = Date.now()) {
   const limit = b.config.get('stale') * 60 * 1000;
   const out = [];
@@ -70,6 +82,7 @@ export function staleBatches(b, repoDirOf, nowMs = Date.now()) {
       if (info) lastCommit = info.time * 1000;
     }
     if (lastCommit && nowMs - lastCommit < limit && lastCommit > Date.parse(x.at)) continue;
+    if (x.worktree && !x.here && uncommittedPaths(x.worktree).some((f) => nowMs - changedAt(x.worktree, f) < limit)) continue;
     out.push(x);
   }
   return out;

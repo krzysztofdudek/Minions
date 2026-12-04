@@ -1,6 +1,6 @@
 import { proposals, liveAgent, boardStill, checkoutWait } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
-import { budgetUse, budgetReached, serverRecord } from './engine.mjs';
+import { budgetUse, budgetReached, serverRecord, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts } from './engine.mjs';
 import { cardJson, evidence, feedLine, ownerItems } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { criterionText } from './input.mjs';
@@ -11,12 +11,17 @@ function running(b) {
   return [...b.agents.values()].filter((a) => a.state === 'running' && pidAlive(a.pid));
 }
 
-export function enginePlan(ctx) {
+export function enginePlan(ctx, { gated = true } = {}) {
   const b = ctx.board();
   const out = [];
   const attempts = b.config.get('attempts');
   const reviewerWait = runnerOf(b, 'reviewer') ? null : 'a reviewer runner';
   const add = (kind, label, text, cards = [], waits = null) => out.push({ kind, label, text, cards: cards.map((c) => c.no), waits });
+  const leadWait = (ref) => (leadStarts(b, ref) ? null : 'an answer from the owner');
+  const escalation = (x, cards, why) => {
+    if (!escalated(b, x)) add('lead', `B${x.no}`, `a lead call on B${x.no}: ${why}`, cards, leadWait(x.id));
+  };
+  let workerSlots = b.config.get('wip') - liveWorkers(b);
   for (const x of b.openBatches()) {
     if (liveAgent(b, x.id)) continue;
     const cards = b.cardsOf(x.active);
@@ -24,25 +29,26 @@ export function enginePlan(ctx) {
       if (!b.needsReview(x)) continue;
       const r = b.openReview(x);
       if (r) {
-        if (!liveAgent(b, r.id)) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards);
-      } else add('review', `B${x.no}`, `a review of B${x.no}`, cards, reviewerWait);
+        if (reviewerDue(b, r)) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards, reviewerWait);
+      } else if (roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
+      else add('review', `B${x.no}`, `a review of B${x.no}`, cards, reviewerWait);
       continue;
     }
-    if (b.workerAttempts(x) >= attempts) {
-      if (![...b.leads.values()].some((l) => l.ref === x.id && l.situation === 'escalated')) add('lead', `B${x.no}`, `a lead call on B${x.no}: it came back ${plural(x.backs, 'time')}`, cards);
-    } else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards);
+    if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
+    else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);
+    else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, workerSlots-- > 0 ? null : 'a free slot');
   }
   for (const q of b.questionsOpen()) {
-    if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`);
+    if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, [], leadWait(q.id));
   }
   for (const l of b.leads.values()) {
-    if (l.state === 'open' && !liveAgent(b, l.id)) add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, [], runnerOf(b, 'lead') ? null : 'an answer from the owner');
+    if (l.state === 'open' && !liveAgent(b, l.id)) add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, [], leadWait(l.id));
   }
   const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
   for (const repo of repos) {
     const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
     if (open) {
-      if (!liveAgent(b, open.id)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`);
+      if (reviewerDue(b, open)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`, [], reviewerWait);
     } else {
       const d = b.debt(repo);
       if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, [], reviewerWait);
@@ -54,7 +60,7 @@ export function enginePlan(ctx) {
     add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, i < slots ? null : 'a free slot');
   });
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
-  if (gate) for (const x of out) x.waits = gate;
+  if (gated && gate) for (const x of out) x.waits = gate;
   return out;
 }
 
