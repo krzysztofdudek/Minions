@@ -147,7 +147,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `review.open` | `no`, `kind` (`batch`, `debt`), `batch`, `repo`, `from`, `to`, `area`, `reviewer`, `model`, `worktree`, `round` |
 | `review.verdict` | `review`, `verdict` (`approve`, `changes`, `findings`), `findings[]` (`{title, why, where, blocks, confirmed, probe, about, kind, card}`), `covered`, `not_covered`, `drift[]` |
 | `decision` | `no`, `text`, `scope[]`, `replaces[]`, `accepts`, `until`, `boundary`, `answers` |
-| `question` | `no`, `text`, `default`, `blocks[]`, `to` (`owner`, `lead`), `card` |
+| `question` | `no`, `text`, `default`, `options[]`, `blocks[]`, `to` (`owner`, `lead`), `card` |
 | `answer` | `question`, `text`, `scope[]` |
 | `config` | `key`, `value` |
 | `note` | `area`, `text` |
@@ -310,7 +310,8 @@ A batch takes the strictest requirement among its cards. While the debt of an ar
 - `exhibit <card> <file> [--caption "…"]`: copies the file into `local/exhibits/<card>/` and records it.
 - `decide "<text>" [--scope <s>]… [--replaces <D>] [--accepts "<selector>"] [--until <card or tag>] [--boundary]`
   Scopes: `lead` (default), `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`. Several scopes mean "and". A decision with `--until` ends when that card is done or that series is closed. `--boundary` marks a "do not" that every brief and the session digest print first. The tool prints which roles the decision now reaches.
-- `ask "<question>" [--default "<what happens meanwhile>"] [--blocks <cards>] [--to owner|lead] [--card <card>]`
+- `ask "<question>" [--default "<what happens meanwhile>"] [--option "<a choice>"]… [--blocks <cards>] [--to owner|lead] [--card <card>]`
+  The options are the choices the asker sees; the board offers them as buttons and the owner may still answer in his own words.
   A question with a default does not hold anything. A question holds exactly the cards in `--blocks`.
 - `answer <Q> "<text>" [--scope <s>]`: closes the question and records the answer as a decision (scope `once` unless given). When the question had a default and the answer does not start with yes, ok or tak, the tool prints: `the default was in force since <time>: file what must be undone (minions add … --kind defect --from <Q>)`.
 
