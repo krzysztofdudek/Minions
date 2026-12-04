@@ -21,7 +21,7 @@ In Claude Code the tool is `minions`. Elsewhere the session start printed its fu
 2. **A card says how it is proved.** `[run]` a check the tool runs, `[see]` someone who is not the author looks, `[owner]` he ticks. A defect comes with a probe when one command can show it: `--probe "<command that fails now>"`.
 3. **Class is the risk.** `routine` when a check catches a mistake, `critical` for security, a record format, a contract, anything that protects or cannot be undone, `standard` for the rest.
 4. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
-5. **Tags are series.** Use them the way the owner does: a release, a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`series <t> --park`).
+5. **Tags are series.** Use them the way the owner does: a release, a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`series <t> --park --words "<his words>"`).
 6. **Only accepted cards are worked.** His cards, defects found in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas for his yes: `minions accept <cards> --words "<his words>"`.
 7. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`.
 8. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request.
@@ -32,7 +32,7 @@ With the engine off, one turn of yours is: `minions next`, make the first move, 
 
 - `minions dispatch <cards>` opens a batch and prints a two-line prompt. Raise a fresh agent with exactly that prompt, by your platform's own means (a subagent, a background agent, a new session). Name its model the way your rules say and pass it with `--model`.
 - The worker hands in with one `minions report`. The tool lands the batch itself when the checks and probes are green, or sends it back with the reason.
-- `minions review <B>` (a batch that must be reviewed before it lands) and `minions review --debt` (everything landed since the last review) print the prompt for a fresh reviewer. Never review what you wrote.
+- `minions review <B>` (a batch that must be reviewed before it lands) and `minions review --debt` (everything landed since the last review) print the prompt for a fresh reviewer. The prompt carries the review's one-time code: pass it on unchanged, and never to the worker. Never review what you wrote.
 - Work you did yourself goes on the board the same way: `minions dispatch <cards> --here`, or after the fact `minions land --here <cards>`.
 
 ## Leaving it to the engine
@@ -42,7 +42,7 @@ With the engine off, one turn of yours is: `minions next`, make the first move, 
 ## What never bends
 
 - **Nothing is worked that is not in Ready.**
-- **The goal, the intake, a looser review mode, a check's command, a probe taken off guard, a runner, a budget: only with the owner's quoted words.** Never weaken a test or a check to get green.
+- **Agents cannot change what protects.** The goal, every setting except `wip`, `batch.max` and `stale`, accepting a card or putting an accepted one away, any change of a series, a boundary, a probe taken off guard, `seen`, `stop`, `fine`, `close`: only with the owner's quoted words. When you need one of these, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.
 - **The author never judges his own work.**
 - **Pushing, releasing, spending money, anything that leaves the machine: the owner's word.**
@@ -58,7 +58,7 @@ With the engine off, one turn of yours is: `minions next`, make the first move, 
 | decide and ask | `decide` · `ask` · `answer` |
 | work | `dispatch` · `brief` · `run` · `report` · `land` · `revert` · `takeover` · `cancel` |
 | review | `review` · `verdict` · `see` · `tick` · `return` |
-| watch | `owner` · `health` · `stats` · `gate` · `serve` |
+| watch | `owner` · `health` · `stats` · `gate` · `serve` · `seen` · `fine` · `stop` |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |
 
-`minions help <command>` prints one command's usage. A refusal ends with `try:` and the corrected command.
+`minions help <command>` prints one command's usage. A refusal ends with `try:` and the corrected command, or with `do:` and what to do when no single command sets it right.

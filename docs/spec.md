@@ -147,6 +147,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `run` | `no`, `check`, `cmd`, `repo`, `where` (`batch`, `target`, `review`, `other`), `batch`, `review`, `probe`, `commit`, `dirty`, `state` (`done`, `running`), `exit`, `secs`, `tail`, `not_covered`, `pid`, `expect` (`pass`, `fail`), `flaky`, `tampered` |
 | `run.end` | `run`, `state` (`done`, `lost`), `exit`, `secs`, `tail` |
 | `review.open` | `no`, `kind` (`batch`, `debt`), `batch`, `repo`, `from`, `to`, `area`, `reviewer`, `model`, `worktree`, `round`, `code` (sha256 of the one-time code) |
+| `review.code` | `review`, `code` (a new hash, when the engine starts a reviewer again) |
 | `review.verdict` | `review`, `verdict` (`approve`, `changes`, `findings`), `findings[]` (`{title, why, where, blocks, confirmed, probe, about, kind, card}`), `covered`, `not_covered`, `drift[]` |
 | `decision` | `no`, `text`, `scope[]`, `replaces[]`, `accepts`, `until`, `boundary`, `answers` |
 | `question` | `no`, `text`, `default`, `options[]`, `blocks[]`, `to` (`owner`, `lead`), `card` |
@@ -155,6 +156,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `note` | `area`, `text` |
 | `renumber` | `target`, `no` |
 | `seen` | (the owner looked at the board) |
+| `fine` | `label` (the owner looked at a protection change and it is fine) |
 | `engine` | `on` |
 | `agent.start` | `no`, `role`, `ref` (batch, review or lead call), `runner`, `model`, `pid`, `attempt` |
 | `agent.end` | `agent`, `state` (`done`, `failed`, `lost`, `timeout`), `exit`, `secs`, `usage` (`{input, output, cost}` when the runner reports it) |
