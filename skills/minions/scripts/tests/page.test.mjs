@@ -1,0 +1,142 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, commitFile } from './helpers.mjs';
+import { makeServer, listenFree, PAGE_FILE, FONTS_DIR } from '../lib/server.mjs';
+
+async function serve(e, fn) {
+  const { server, token } = makeServer(e.dir);
+  const port = await listenFree(server, '127.0.0.1', 0);
+  const base = `http://127.0.0.1:${port}/`;
+  const get = async (p) => {
+    const r = await fetch(new URL(p, base));
+    return { status: r.status, text: await r.text() };
+  };
+  const json = async (p) => JSON.parse((await get(p)).text);
+  const act = async (body) => (await fetch(new URL('act', base), {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(body),
+  })).json();
+  try {
+    await fn({ get, json, act });
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
+  }
+}
+
+function strip(state) {
+  const s = JSON.parse(JSON.stringify(state));
+  delete s.at;
+  for (const b of s.columns.doing) delete b.secs;
+  for (const a of s.agents) delete a.secs;
+  return s;
+}
+
+function worktreeOf(out) {
+  return out.match(/^B\d+ open: .* · (.+)$/m)[1];
+}
+
+test('page: one file holds the six screens, the token meta and the event stream, and asks no other host; its fonts are served with their licences', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(html, /<meta name="minions-token" content="__MINIONS_TOKEN__">/);
+  for (const screen of ['Your turn', 'Board', 'Live', 'Series', 'Rules', 'Health']) assert.ok(html.includes(`'${screen}'`), `no screen ${screen}`);
+  assert.match(html, /EventSource\('\/events'\)/);
+  const outside = html.match(/\b(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"')]*/gi) ?? [];
+  assert.deepEqual(outside.filter((u) => !/^\/\/www\.w3\.org\/2000\/svg$/.test(u.replace(/^https?:/, ''))), []);
+  assert.doesNotMatch(html, /<(?:script|link|img|iframe)[^>]+(?:src|href)="(?:https?:)?\/\//i);
+  for (const m of html.matchAll(/url\('\/fonts\/([^']+)'\)/g)) assert.ok(fs.existsSync(path.join(FONTS_DIR, m[1])), `missing font ${m[1]}`);
+  assert.ok(/url\('\/fonts\/inter/.test(html) && /url\('\/fonts\/jetbrains/.test(html), 'the page loads both fonts');
+});
+
+test('page data: since the last seen, today, the debt limits, the health details, a brief without its code; board --json stays equal to /state', withEnv({}, async (e) => {
+  e.ok(['init', 'show it', '--words', 'go']);
+  commitFile(e.dir, 'tests/a.test.js', 'test(1)\ntest(2)\ntest(3)\n', 'tests');
+  e.ok(['add', 'loosen', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', 'later', '--c', '[see] ok', '--area', 'api', '--words', 'w']);
+  e.ok(['ask', 'which colour?', '--default', 'gold']);
+  e.ok(['seen', '--words', 'looked']);
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'tests/a.test.js', 'test(1)\n', '1: fewer tests');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['dispatch', '2']);
+  e.ok(['review', '--debt']);
+  await serve(e, async ({ get, json }) => {
+    const state = await json('state');
+    assert.deepEqual(strip(state), strip(e.json(['board'])));
+    assert.equal(state.since.cards, 1);
+    assert.equal(state.since.batches, 1);
+    assert.equal(state.since.words, 0);
+    assert.ok(state.since.at);
+    assert.equal(state.board.seen, state.since.at);
+    assert.equal(state.today.landed, 1);
+    assert.deepEqual(state.health.debt.limit, { cards: 15, lines: 2000 });
+    assert.equal(state.health.protection.value, 1);
+    const prot = await json('state?health=protection');
+    assert.equal(prot.items[0].label, 'B1');
+    assert.equal(prot.items[0].fine, false);
+    assert.deepEqual(prot.items[0].files[0].lines, ['test(2)', 'test(3)']);
+    assert.equal(prot.items[0].files[0].path, 'tests/a.test.js');
+    const defaults = await json('state?health=defaults');
+    assert.equal(defaults.items[0].label, 'Q1');
+    assert.equal(defaults.items[0].default, 'gold');
+    const debt = await json('state?health=debt');
+    assert.equal(debt.indicator.value, 1);
+    assert.deepEqual(debt.items.map((x) => x.label), ['B1']);
+    assert.equal((await get('state?health=nothing')).status, 404);
+    const b = await get('brief/B2');
+    assert.equal(b.status, 200);
+    assert.match(b.text, /# Worker brief · batch B2/);
+    const v = await get('brief/V1');
+    assert.match(v.text, /<the code from your prompt>/);
+    assert.equal((await get('brief/B9')).status, 404);
+  });
+}));
+
+test('page acts: replace and end a rule, close and reopen a series, edit a card, add with criteria picked by who proves them; each is the owner\'s with his words', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'act', '--words', 'go']);
+  e.ok(['add', 'one', '--c', '[see] ok', '--tag', 'rel', '--words', 'w']);
+  e.ok(['done', '1', '--note', 'made']);
+  e.ok(['see', '1', '--note', 'looked', '--by', 'r1']);
+  e.ok(['series', 'rel', '--title', 'Release', '--words', 'track it']);
+  e.ok(['decide', 'keep it small', '--scope', 'worker', '--words', 'small']);
+  await serve(e, async ({ json, act }) => {
+    const last = () => e.events().at(-1);
+    let r = await act({ do: 'decide', text: 'keep it tiny', scope: 'worker', replaces: 'D1', words: 'tiny, I said' });
+    assert.equal(r.ok, true, r.said);
+    assert.equal(last().words, 'tiny, I said');
+    let rules = (await json('state')).rules;
+    assert.deepEqual(rules.map((d) => d.text), ['keep it tiny']);
+    r = await act({ do: 'end', rule: 'D2' });
+    assert.equal(r.ok, true, r.said);
+    assert.equal(last().by, 'owner');
+    assert.equal(last().words, 'End');
+    rules = (await json('state')).rules;
+    assert.ok(!rules.some((d) => d.text === 'keep it tiny'));
+    assert.ok(rules.some((d) => d.text === 'Ended D2: keep it tiny' && d.scope.includes('once')));
+    r = await act({ do: 'series', tag: 'rel', state: 'closed', words: 'ship it' });
+    assert.equal(r.ok, true, r.said);
+    assert.equal(last().words, 'ship it');
+    assert.equal((await json('state?series=rel')).series.state, 'closed');
+    r = await act({ do: 'series', tag: 'rel', state: 'open' });
+    assert.equal(r.ok, true, r.said);
+    assert.equal(last().words, 'Reopen series');
+    assert.equal((await json('state?series=rel')).series.state, 'open');
+    r = await act({ do: 'add', title: 'two', why: 'because', c: [{ text: 'it runs', by: 'test' }, { text: 'it reads well', by: 'see' }, { text: 'I like it', by: 'owner' }], class: 'critical', area: 'ui', tags: ['rel'], words: 'because' });
+    assert.equal(r.ok, true, r.said);
+    const added = last();
+    assert.equal(added.words, 'because');
+    assert.deepEqual(added.criteria.map((c) => c.by), ['run', 'see', 'owner']);
+    r = await act({ do: 'edit', card: 2, title: 'two, sharper', c: [{ text: 'it runs', by: 'test' }, { text: 'it reads well', by: 'see' }, { text: 'I like it', by: 'owner' }, { text: 'it is fast', by: 'test' }], area: 'ui/x', tags: [], words: 'sharper' });
+    assert.equal(r.ok, true, r.said);
+    assert.equal(last().do, 'card.edit');
+    assert.equal(last().words, 'sharper');
+    const card = (await json('state?card=2')).card;
+    assert.equal(card.title, 'two, sharper');
+    assert.equal(card.area, 'ui/x');
+    assert.deepEqual(card.tags, []);
+    assert.equal(card.criteria.length, 4);
+    assert.equal((await act({ do: 'series', tag: 'rel', state: 'gone' })).ok, false);
+    assert.equal((await act({ do: 'end', rule: 'D99' })).ok, false);
+  });
+}));

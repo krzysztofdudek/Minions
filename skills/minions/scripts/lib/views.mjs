@@ -473,7 +473,7 @@ export function boardJson(ctx) {
     n: b.n, at: nowIso(),
     board: {
       goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), lang: cfg.get('lang'), target: b.target, landCheck: cfg.landCheck(),
-      engine: engineStatus(ctx), wip: cfg.get('wip'), attempts: cfg.get('attempts'),
+      engine: engineStatus(ctx), engineAt: b.engine.at ?? null, wip: cfg.get('wip'), attempts: cfg.get('attempts'), seen: b.seen ? b.seen.at : null,
       budget: budgetUse(b),
     },
     series: [...b.series.values()].map((s) => {
@@ -494,7 +494,7 @@ export function boardJson(ctx) {
         tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: (alive && lastLine(ctx.local('agents', `A${a.no}.log`))) || a.state, alive, state: a.state, at: a.at,
       };
     }),
-    health: Object.fromEntries(Object.entries(h).map(([k, v]) => [k, { value: v.value, level: v.level, detail: v.detail }])),
+    health: Object.fromEntries(Object.entries(h).map(([k, { cmd, ...v }]) => [k, v])),
     words,
     feed: b.events.slice(-50).reverse().map((e) => feedLine(b, e)),
     ...liveState(ctx),

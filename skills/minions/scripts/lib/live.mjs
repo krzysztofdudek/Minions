@@ -139,9 +139,51 @@ function rules(b) {
   });
 }
 
+function isFail(b, e) {
+  if (e.do !== 'batch.fail' || !['red', 'probe', 'guard', 'conflict'].includes(e.kind)) return false;
+  if (e.kind !== 'probe') return true;
+  return b.runs.get(e.run)?.where === 'target';
+}
+
+function sinceSeen(b) {
+  const from = b.seen?.n ?? 0;
+  const landedCards = new Set();
+  const batches = new Set();
+  const red = new Set();
+  let reverts = 0;
+  for (const e of b.events) {
+    if (e.n <= from) continue;
+    if (e.do === 'batch.land') {
+      const x = b.batches.get(e.batch);
+      batches.add(e.batch);
+      for (const id of x?.active ?? []) landedCards.add(id);
+    } else if (isFail(b, e)) red.add(e.batch);
+    else if (e.do === 'batch.revert') reverts++;
+  }
+  const fixed = [...red].filter((id) => b.batches.get(id)?.state === 'landed').length;
+  return { at: b.seen?.at ?? null, cards: landedCards.size, batches: batches.size, red: red.size, fixed, reverts, words: b.ownerWords(from).length };
+}
+
+function today(b) {
+  const day = new Date().toDateString();
+  const isToday = (at) => at && new Date(at).toDateString() === day;
+  let landed = 0;
+  let red = 0;
+  const cards = new Set();
+  for (const e of b.events) {
+    if (!isToday(e.at)) continue;
+    if (e.do === 'batch.land') {
+      landed++;
+      for (const id of b.batches.get(e.batch)?.active ?? []) cards.add(id);
+    } else if (e.do === 'card.done') for (const id of e.cards ?? []) cards.add(id);
+    else if (isFail(b, e)) red++;
+  }
+  return { landed, cards: [...cards].filter((id) => { const c = b.cards.get(id); return c && b.column(c) === 'done'; }).length, red };
+}
+
 export function liveState(ctx) {
   const b = ctx.board();
-  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), rules: rules(b) };
+  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), rules: rules(b), since: sinceSeen(b), today: today(b) };
 }
 
 export { budgetUse };
