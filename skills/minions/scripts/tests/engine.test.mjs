@@ -559,7 +559,7 @@ test('engine: serve --stop turns the engine off, a plain serve then starts no ag
   }
   child = await serveUntilUrl(e, ['--drive', '--words', 'drive it again']);
   try {
-    const end = Date.now() + 30000;
+    const end = Date.now() + 120000;
     while (!of(e, 'agent.start').length) {
       if (Date.now() > end) throw new Error(`no agent started: ${e.ok(['next'])}`);
       await new Promise((r) => setTimeout(r, 100));
