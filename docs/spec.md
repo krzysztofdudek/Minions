@@ -75,7 +75,7 @@ Suggested modules: `store` (events, lock, fold order), `state` (the fold into a 
 .minions/
   .gitignore            local mode: "*"      shared mode: "local/"
   events/<writer>.jsonl append-only event log of one clone
-  probes/<P>/           probe files
+  probes/<folder>/      probe files; a review's folder is V<n>-<writer> (6.4)
   local/                never committed
     writer              this clone's writer id (8 lowercase base36 chars, random)
     lock/               directory lock for appends
@@ -291,7 +291,8 @@ A probe is one shell command that exits non-zero while the thing its card descri
 
 - `probe <card> "<command>"` registers one. The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires a non-zero exit. A probe that passes is refused: `the probe passes already: it shows nothing`. Timeout 300 s.
 - The worker of the open batch that holds the card cannot register a probe for it.
-- A probe command names its files with the placeholder `{probes}` (`node {probes}/V2/back-pin.mjs`), which the tool replaces with the record's `probes` directory on the machine that runs it. Those files are hashed (sha256) at registration. A file the command names there must exist at registration; a missing one is refused. Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+- A probe command names its files with the placeholder `{probes}` (`node {probes}/V2-k3f9a0qz/back-pin.mjs`), which the tool replaces with the record's `probes` directory on the machine that runs it. Those files are hashed (sha256) at registration. A file the command names there must exist at registration; a missing one is refused. Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+- A review keeps its probe files in `probes/V<n>-<writer>/`: its number, then the writer id of the clone that opened it, taken from the id of its `review.open` event. Two clones of a shared record can each open a review V2 before their records meet; their folders differ, so neither writes over the other's files. The reviewer brief names the folder.
 - A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
 - A probe of a done card is **standing**. Standing probes run at every landing (`land.probes: all`). A standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`.
 - `probe retire <P> --why "…" --words "…"` takes one off guard. Owner only.
@@ -462,7 +463,7 @@ Some platforms give every agent a checkout of its own: a new worktree on a new b
 ```json
 { "findings": [ { "title": "Back loses the pin", "why": "a user who goes back sees the wrong part selected",
                   "where": "src/board/history.js:88", "blocks": true,
-                  "probe": "node {probes}/V2/back-pin.mjs", "about": 21, "kind": "defect" } ],
+                  "probe": "node {probes}/V2-k3f9a0qz/back-pin.mjs", "about": 21, "kind": "defect" } ],
   "covered": "what was read and probed", "not_covered": "what was not looked at", "drift": [] }
 ```
 
@@ -598,7 +599,7 @@ Not covered, as the worker said: <text>
 ## How you review
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
 2. Look first at what was only said: the proof lines and the [see] criteria.
-3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under <probes path>/V2/ and name them in the command as {probes}/V2/<file>, so the fix is checked by running them again on any machine.
+3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under <probes path>/V2-k3f9a0qz/ and name them in the command as {probes}/V2-k3f9a0qz/<file>, so the fix is checked by running them again on any machine.
 4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. The tool runs your probe; if it passes, the finding becomes an ordinary card.
 5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. With a probe that fails now it goes straight to Ready; without one it waits for the owner's word.
 6. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:
@@ -612,6 +613,8 @@ Then run: minions verdict V2
 
 7. Your last message is the tool's answer line and nothing else.
 ```
+
+The probe folder in rule 3 is the review's number and the writer id of the clone that opened it, `V<n>-<writer>` (6.4), so two clones that each open a review V2 keep their probe files apart.
 
 When the batch holds a critical card, rule 4 gains one sentence: `This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.`
 

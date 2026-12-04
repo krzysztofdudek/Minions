@@ -1,11 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
+import { splitId } from './ids.mjs';
 import { runCommand, probesDir } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, sha256File, samePath } from './util.mjs';
 
 export const PROBE_TIMEOUT = 300;
+
+export function reviewProbeFolder(review) {
+  return `V${review.no}-${splitId(review.id)[0]}`;
+}
 
 export function probeFiles(root, cmd) {
   const out = [];
