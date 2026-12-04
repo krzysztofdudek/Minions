@@ -3,10 +3,10 @@ import path from 'node:path';
 import { Ctx } from './context.mjs';
 import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
-import { reconcileRuns } from './runs.mjs';
+import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill } from './moves.mjs';
-import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, runnerRoot, agentTitle, modelFor, newCode, hashCode } from './batches.mjs';
+import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, modelFor, newCode, hashCode } from './batches.mjs';
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
@@ -115,10 +115,12 @@ export class Tick {
     const b = this.b;
     const lbl = b.label(ref);
     const repoDir = repo ?? this.ctx.repoDir(null, { quiet: true }) ?? this.ctx.root;
+    const remote = runnerOf(b, role)?.session === 'remote';
     let a;
     try {
+      const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : '');
       a = startAgent(this.ctx, {
-        role, ref, name, cwd: bring ? repoDir : cwd, prompt: prompt ?? runnerPrompt(role, lbl, bring ? rootArg(this.ctx, repoDir, { runner: true }) : ''),
+        role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
         model: modelFor(b, role, cards) ?? '', attempt, modelKey: modelKey(role, cards), code, before, repo: repoDir, gitRef: gitRef ?? b.target ?? '', title: agentTitle(lbl, role, name),
       });
     } catch (e) {
@@ -140,7 +142,7 @@ export class Tick {
     const tries = agentsOn(b, batch.id, 'worker', lastTakeoverN(batch)).length;
     return this.start('worker', batch.id, {
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: tries + 1,
-      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, bring: batch.bring, prompt: batch.bring ? bringPrompt(this.ctx, batch, { runner: true }) : undefined,
+      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, bring: batch.bring, prompt: batch.bring ? () => bringPrompt(this.ctx, batch, { runner: true }) : undefined,
     });
   }
 
@@ -155,7 +157,7 @@ export class Tick {
     const remote = runnerOf(b, 'reviewer')?.session === 'remote';
     return this.start('reviewer', review.id, {
       name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1, code, before, bring,
-      prompt: remote ? runnerPrompt('reviewer', b.label(review.id), ` --code ${code} --root ${runnerRoot(this.ctx)}`) : undefined,
+      prompt: remote ? (repoDir) => runnerPrompt('reviewer', b.label(review.id), ` --code ${CODE_MARK}${rootArg(this.ctx, repoDir, { runner: true, always: true })}`) : undefined,
       repo: this.ctx.repoDir(review.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch ? batch.branch : review.to,
     });
   }

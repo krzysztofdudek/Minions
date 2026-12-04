@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Refusal, UsageError } from './util.mjs';
 import { parseLabel } from './ids.mjs';
@@ -103,7 +105,8 @@ export function readJsonInput(ctx, lbl) {
   } else if (a.pos.includes('-')) {
     text = ctx.stdin();
   } else if (lbl) {
-    inbox = ctx.local('inbox', `${lbl}.json`);
+    const own = ctx.local('inbox', `${lbl}.json`);
+    inbox = [own, spareInbox(ctx, lbl)].find((f) => fs.existsSync(f)) ?? inboxPath(ctx, lbl);
     try {
       text = fs.readFileSync(inbox, 'utf8');
     } catch {
@@ -117,6 +120,18 @@ export function readJsonInput(ctx, lbl) {
   } catch (e) {
     throw new Refusal(`the input is not JSON: ${e.message}`, inbox ? `do: fix ${inbox}, then ${ctx.retry()}` : `do: fix the JSON, then ${ctx.retry()}`);
   }
+}
+
+function spareInbox(ctx, lbl) {
+  const tag = crypto.createHash('sha256').update(ctx.root).digest('hex').slice(0, 10);
+  return path.join(os.tmpdir(), `minions-inbox-${tag}-${lbl}.json`);
+}
+
+export function inboxPath(ctx, lbl) {
+  const own = ctx.local('inbox', `${lbl}.json`);
+  if (!/\s/.test(own)) return own;
+  const spare = spareInbox(ctx, lbl);
+  return /\s/.test(spare) ? own : spare;
 }
 
 export function removeInbox(file) {
