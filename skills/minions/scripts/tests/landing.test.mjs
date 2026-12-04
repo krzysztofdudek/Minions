@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile } from './helpers.mjs';
+import { engineCtx } from '../lib/engine.mjs';
+import { landLock } from '../lib/batches.mjs';
 
 function initWithCheck(e) {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
@@ -129,4 +131,18 @@ test('a batch opened with --here does not land over uncommitted changes of track
   assert.equal(e.json(['show', 'B1']).state, 'reported');
   git(e.dir, 'checkout', '--', 'README.md');
   assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
+}));
+
+test('a landing reads the record again once it holds the lock, so what landed while it waited is seen', withEnv({}, (e) => {
+  initWithCheck(e);
+  const ctx = engineCtx(e.dir, e.env());
+  assert.equal(ctx.board().cards.size, 0);
+  e.ok(['add', 'filed while this one waited', '--c', 'works', '--words', 'w']);
+  assert.equal(ctx.board().cards.size, 0);
+  const release = landLock(ctx, e.dir);
+  try {
+    assert.equal(ctx.board().cards.size, 1);
+  } finally {
+    release();
+  }
 }));

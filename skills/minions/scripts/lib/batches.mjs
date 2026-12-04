@@ -73,7 +73,9 @@ export function worktreePath(ctx, repoDir, name) {
 
 export function landLock(ctx, repoDir) {
   const dir = path.join(commonDir(repoDir), 'minions-land.lock');
-  return dirLock(dir, { waitMs: 4 * 3600 * 1000, staleMs: null, pidCheck: true, onWait: (pid) => process.stderr.write(`waiting for the landing lock of ${repoDir}${pid ? ` (pid ${pid})` : ''}\n`) });
+  const release = dirLock(dir, { waitMs: 4 * 3600 * 1000, staleMs: null, pidCheck: true, onWait: (pid) => process.stderr.write(`waiting for the landing lock of ${repoDir}${pid ? ` (pid ${pid})` : ''}\n`) });
+  ctx.invalidate();
+  return release;
 }
 
 function cardsNos(cards) {
