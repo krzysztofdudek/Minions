@@ -11,8 +11,8 @@ import { probesDir } from './runs.mjs';
 import { parseLabel } from './ids.mjs';
 import { Refusal, UsageError, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
-const CLASSES = ['routine', 'standard', 'critical'];
-const KINDS = ['task', 'defect', 'idea'];
+export const CLASSES = ['routine', 'standard', 'critical'];
+export const KINDS = ['task', 'defect', 'idea'];
 
 export function cmdInit(ctx) {
   const a = ctx.args;
