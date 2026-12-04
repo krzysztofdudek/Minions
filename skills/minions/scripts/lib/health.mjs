@@ -1,5 +1,6 @@
 import { git, revParse, commitInfo } from './git.mjs';
 import { staleBatches } from './moves.mjs';
+import { MARKERS_ITEM } from './state.mjs';
 import { median, plural, short, Refusal } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
@@ -47,8 +48,9 @@ function recordRel(ctx) {
 export function protectionChanges(b) {
   const items = [];
   for (const x of b.batches.values()) {
+    if (b.markersWaiting(x) && b.isOpenBatch(x)) items.push({ text: `B${x.no}: conflict markers in ${x.lastBack.detail}, sent back; fine B${x.no} lets them land`, batch: x.id });
     if (x.state !== 'landed' || b.fine.has(x.id)) continue;
-    for (const p of x.landed.protect ?? []) items.push({ text: `B${x.no}: ${p}`, batch: x.id });
+    for (const p of x.landed.protect ?? []) if (!p.startsWith(MARKERS_ITEM)) items.push({ text: `B${x.no}: ${p}`, batch: x.id });
   }
   for (const p of b.probes.values()) if (p.retired && !b.fine.has(p.id)) items.push({ text: `P${p.no} retired: ${p.retired.why ?? ''}`.trim(), probe: p.id });
   return items;
@@ -209,9 +211,15 @@ function protectionItems(ctx) {
   const b = ctx.board();
   const out = [];
   for (const x of b.batches.values()) {
-    if (x.state !== 'landed' || !x.landed.protect?.length) continue;
+    if (b.markersWaiting(x) && b.isOpenBatch(x)) {
+      const files = [{ text: `conflict markers in ${x.lastBack.detail}`, path: (x.lastBack.files ?? []).join(', ') || null, markers: true, lines: [] }];
+      out.push({ label: `B${x.no}`, kind: 'batch', fine: false, commit: null, at: x.lastBack.at, worker: x.worker, cards: b.cardsOf(x.active).map((c) => ({ no: c.no, title: c.title })), files });
+      continue;
+    }
+    const protect = x.state === 'landed' ? (x.landed.protect ?? []).filter((p) => !p.startsWith(MARKERS_ITEM)) : [];
+    if (!protect.length) continue;
     const dir = ctx.repoDir(x.repo ?? null, { quiet: true });
-    const files = x.landed.protect.map((p) => {
+    const files = protect.map((p) => {
       const del = p.match(/^deleted test lines: (.+) \(-(\d+) \+(\d+)\)$/);
       if (del) return { text: p, path: del[1], removed: Number(del[2]), added: Number(del[3]), lines: dir && x.landed.commit ? removedLines(dir, x.landed.commit, del[1]) : [] };
       const skip = p.match(/^added skip: ([^:]+): (.*)$/);

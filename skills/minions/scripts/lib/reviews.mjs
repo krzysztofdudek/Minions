@@ -226,9 +226,16 @@ export function verdict(ctx, review, data, code) {
     return { lines, verdict: word };
   }
   lines.unshift(`V${review.no} approve: B${batch.no}${filedText}`);
-  if (b.config.get('land.auto') && nb.state === 'reported') {
-    const r = land(ctx, nb, { auto: true });
-    lines.push(...r.lines);
+  if (nb.state === 'reported' && b.config.get('land.auto')) {
+    try {
+      lines.push(...land(ctx, nb, { auto: true }).lines);
+    } catch (e) {
+      if (!(e instanceof Refusal)) throw e;
+      lines.push(`B${batch.no} approved, not landed: ${e.message.replace(/^B\d+ not landed: /, '')}`, /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
+    }
+  } else if (nb.state === 'reported' && b.heldByTarget(nb)) {
+    const wait = b.targetWait(nb.repo ?? null);
+    lines.push(`B${batch.no} waits: ${b.target} is red by itself; card ${wait.card.no} fixes it (${ctx.cmd(`show ${wait.card.no}`)})`);
   } else if (nb.state === 'reported') lines.push(`B${batch.no} ready to land (${ctx.m} land B${batch.no})`);
   return { lines, verdict: word };
 }
