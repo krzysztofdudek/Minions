@@ -130,3 +130,18 @@ test('a card from a worker\'s report, or one charged to a card in scope, is list
   e.ok(['review', batchOf(out)]);
   assert.deepEqual(knownLines(e.ok(['brief', 'V1'])), ['4 · charged remark   [ideas]', '3 · the report found this   [ideas]']);
 }));
+
+test('a delta round keeps the list and ends with the same sentence', withEnv({}, (e) => {
+  firstReview(e, [FILED]);
+  e.ok(['add', 'critical card', '--c', '[see] safe', '--class', 'critical', '--area', 'c', '--words', 'w']);
+  const { batch, wt } = reported(e, 3, 'three');
+  const first = e.ok(['review', batch]);
+  inbox(e, 'V2', { findings: [{ title: 'it leaks', why: 'anyone reads it', blocks: true, about: 3 }], covered: 'the diff', not_covered: 'nothing else' });
+  e.ok(['verdict', 'V2', '--code', codeOf(first)], { cwd: wt });
+  commitFile(wt, 'fix.txt', 'fix\n', '3: fix');
+  e.ok(['report', batch, '--done', 'all'], { cwd: wt });
+  const second = e.ok(['review', batch]);
+  const brief = e.ok(['brief', 'V3', '--code', codeOf(second)], { cwd: wt });
+  assert.match(brief, /^Round 2 of 2\..* Do not report again what stands under Known already\.$/m);
+  assert.match(brief, /^2 · the list misses a case {3}\[ideas\]$/m);
+}));

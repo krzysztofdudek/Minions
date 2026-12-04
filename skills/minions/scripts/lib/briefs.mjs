@@ -197,7 +197,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (debt) rule4 += ' A confirmed blocking finding becomes the first card in Ready and holds the release.';
   const how = ['', '## How you review'];
   if (!debt && review.round > 1) {
-    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only the changes since ${short(review.from)} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.`);
+    how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only the changes since ${short(review.from)} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`);
   } else {
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,

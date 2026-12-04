@@ -614,7 +614,7 @@ Then run: minions verdict V2
 
 When the batch holds a critical card, rule 4 gains one sentence: `This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.`
 
-`Known already` lists the cards that are not done and not dropped and that came from a review, from a worker's report or are charged to a card in scope, the newest first, 30 at most, each with its column. When the section is there, rule 5 gains one sentence: `Do not report again what stands under Known already.` Two reviews of the fourth trial filed the same remark as two cards.
+`Known already` lists the cards that are not done, not dropped and not in scope, and that came from a review, from a worker's report or are charged to a card in scope, the last filed first, 30 at most, each with its column. When the section is there, rule 5 gains one sentence: `Do not report again what stands under Known already.` A delta round gains the same sentence at its end. Two reviews of the fourth trial filed the same remark as two cards.
 
 A delta round replaces rules 1 to 5 with: `Round <n> of <rounds>. Read only the changes since <commit> and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.` and lists the open findings.
 
