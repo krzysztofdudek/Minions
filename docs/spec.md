@@ -142,6 +142,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `batch.fail` | `batch`, `kind` (`conflict`, `red`, `busy`, `probe`, `guard`), `detail`, `run`, `commit` (the kept merge commit, for `busy`) |
 | `batch.land` | `batch`, `commit`, `run`, `auto`, `protect[]`, `lines` |
 | `batch.revert` | `batch`, `commit`, `why` |
+| `batch.adopt` | `batch`, `worktree`, `branch` (a checkout the platform made becomes the batch's, 7.4.1) |
 | `batch.takeover` | `batch`, `worker`, `model`, `why` |
 | `batch.cancel` | `batch`, `why` |
 | `run` | `no`, `check`, `cmd`, `repo`, `where` (`batch`, `target`, `review`, `other`), `batch`, `review`, `probe`, `commit`, `dirty`, `state` (`done`, `running`), `exit`, `secs`, `tail`, `not_covered`, `pid`, `expect` (`pass`, `fail`), `flaky`, `tampered` |
@@ -190,7 +191,8 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `batch.max` | `8` | most cards the tool proposes for one batch |
 | `wip` | `3` | most open batches at once |
 | `stale` | `30` | minutes without a commit or an event before a batch with no known process shows as stale |
-| `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted; the environment variable `MINIONS_WORKTREES` overrides it |
+| `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted and a leading `~` is the user's home folder; the environment variable `MINIONS_WORKTREES` overrides it |
+| `dispatch.bring` | `false` | batches are opened for a checkout the platform makes (7.4.1) |
 | `models.<role>.<class>` | none | text passed to runners as `{model}` and printed with spawn prompts |
 | `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`, `lead` |
 | `runner.<role>.usage` | `none` | how usage is read from the agent's output: `claude-json`, `codex-jsonl`, `copilot-file`, `none` |
@@ -397,6 +399,18 @@ A runner (11.2) gets the same prompt without the path, because it starts the age
 `brief <B|V|L>` prints the brief of that batch's worker, that review's reviewer or that lead call (8).
 
 `takeover <B> --worker <name> [--model "<text>"] --why "…"`: a new worker continues in the same worktree; prints a spawn prompt. `cancel <B> --why "…"`: cards return to Ready; the worktree and the branch are removed when they hold no commit beyond the base, else the tool names them and leaves them.
+
+### 7.4.1 A checkout the platform made
+
+Some platforms give every agent a checkout of its own: a new worktree on a new branch (a T3 thread, a subagent with its own isolation). They cannot be sent into a worktree the tool made. A batch can live in theirs.
+
+- `dispatch <cards> --bring` opens the batch with no branch and no worktree of the tool's. The spawn prompt reads: `You are a Minions worker. In your own checkout of <repository>, on a branch of your own from <target>, run: minions brief B3. Do what it prints. End with the one line the tool gives you.` When the record is not at the top of that repository's main checkout, the command in the prompt carries `--root <root>`.
+- The first `brief B3` that runs inside a checkout of the batch's repository **adopts** it, when that checkout is a linked worktree, is on a branch other than the target, and its HEAD contains the batch's base. The tool records `batch.adopt` with the worktree and the branch and writes `minions-root` into its git directory. From then on that checkout is the batch's worktree in every sense of this specification: runs, the report, the review, the landing, and its removal with the branch after the landing.
+- A checkout that does not fit is refused with what is wrong (`this checkout is on <target> itself`, `this checkout does not contain the batch's base <commit>`). A batch that already has a worktree is not adopted again: `brief` from another checkout prints the brief and says where the batch lives.
+- The configuration key `dispatch.bring` (default `false`; the owner's, like every key) makes `--bring` the default, for a board whose agents are always started that way. The engine then dispatches with it.
+- A reviewer of such a batch may work in a checkout of its own as well: `brief V2` and `verdict V2` are accepted from any checkout of the repository whose HEAD is the commit under review, and the reviewer's probes are registered and run there. A debt review's own detached worktree is still made by the tool unless the caller already stands in a checkout at the reviewed commit.
+- Runner templates gain three placeholders for platforms that make the checkout: `{repo}` (the main checkout of the batch's repository; with `dispatch.bring` the agent is started there, not in a worktree), `{ref}` (the ref the agent's checkout starts from: the target for a worker, the batch's branch for its reviewer, the reviewed commit for a debt review) and `{title}` (`B3 · worker w3`, with only the characters section 2.1 allows).
+- `runner preset t3` writes the template for T3 Code's command line, which starts a thread in a new worktree and waits for it: `t3 thread start {repo} {prompt} --provider claudeAgent --model {model} --worktree {ref} --title {title} --wait --json`, with `dispatch.bring` on, no usage reader, and an output reader that takes the reply from the one JSON object it prints. An exit code other than 0 is a failed attempt like any other; the thread stays in T3 for the owner to look at.
 
 ### 7.5 Running checks and reporting
 
@@ -796,3 +810,4 @@ Scenarios the suite must hold, each as its own test:
 25. The review of 4 December: every test in `review-*.test.mjs` runs as an ordinary test and passes. Together they hold section 4.1 (no act of the owner without words; agents cannot change what protects), acceptance by 6.2, proof by 6.3 and 7.5, the landing of 7.7 (the target untouched by a red result, the owner's uncommitted work untouched, a stop at any point), the record's tolerance of a damaged line, and the server's checks of 10.1.
 26. The review code: `verdict` without the code or with a wrong one is refused; the worker of the batch cannot hand in a verdict it has no code for.
 27. The second review round of 4 December: every test in `review2-*.test.mjs` runs as an ordinary test and passes.
+28. A checkout the platform made: `dispatch --bring` makes no branch and no worktree; `brief` from a fitting worktree adopts it and a later `report` lands from there and removes it; a checkout on the target, or one that does not contain the base, is refused; a second checkout is not adopted; a reviewer hands in its verdict from a checkout of its own at the reviewed commit; `dispatch.bring` makes it the default and the engine starts the runner in `{repo}` with `{ref}` and `{title}` filled in; a leading `~` in the worktrees pattern is the home folder.
