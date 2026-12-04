@@ -1,7 +1,7 @@
 {
   "name": "minions",
   "displayName": "Minions",
-  "version": "0.1.0",
+  "version": "0.1.0-alpha",
   "description": "A board of cards you shape with your coding agents, and a tool that runs a crew of agents over it for days without drifting from what you asked.",
   "author": {
     "name": "Krzysztof Dudek"

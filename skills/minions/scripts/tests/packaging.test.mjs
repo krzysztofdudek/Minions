@@ -93,7 +93,7 @@ test('packaging: the name, version and description are the same everywhere', () 
   for (const [rel, m] of [...manifests, ...entries]) assert.ok(m, `${rel} has no plugin named minions`);
   const [, first] = manifests[0];
   assert.equal(first.name, 'minions');
-  assert.match(first.version, /^\d+\.\d+\.\d+$/);
+  assert.match(first.version, /^\d+\.\d+\.\d+(-[a-z0-9.]+)?$/);
   assert.ok(first.description.length > 0);
   for (const [rel, m] of manifests) {
     assert.equal(m.name, first.name, rel);
