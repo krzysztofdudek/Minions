@@ -220,6 +220,7 @@ export function cardLine(ctx, card) {
     const bl = b.blockers(card);
     if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'after' ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
+    if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     return `${card.no} ready (${why})${extra.length ? ' · ' + extra.join(' · ') : ''}`;
   }
   if (col === 'done' && card.done && !card.landed) return `${card.no} done (register entry)`;

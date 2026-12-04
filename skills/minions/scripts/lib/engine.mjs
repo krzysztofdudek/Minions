@@ -357,7 +357,7 @@ export class Tick {
     for (;;) {
       const b = this.b;
       if (b.slotBatches().length >= b.config.get('wip')) return;
-      const p = proposals(b)[0];
+      const p = proposals(b, { every: true }).find((x) => !this.ctx.noCheckout(x.repo));
       if (!p) return;
       if (!this.canStart()) return;
       const here = !this.ctx.repoDir(p.repo, { quiet: true });

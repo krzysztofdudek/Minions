@@ -184,6 +184,10 @@ export class Ctx {
     throw new Refusal(`no repository named ${name} on this machine`, `do: tell the record where ${name} is checked out: ${this.cmd(`repo add ${name} <its folder>`)}`);
   }
 
+  noCheckout(repo) {
+    return !!repo && !this.repoDir(repo, { quiet: true });
+  }
+
   targetCheckout(repo) {
     const dir = this.repoDir(repo);
     const target = this.board().target;

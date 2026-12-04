@@ -54,11 +54,12 @@ export function enginePlan(ctx, { gated = true } = {}) {
       if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, [], reviewerWait);
     }
   }
-  const slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
-  proposals(b, { every: true }).forEach((p, i) => {
+  let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
+  for (const p of proposals(b, { every: true })) {
     const where = p.area ? ` in ${p.area}` : ', no area';
-    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, i < slots ? null : 'a free slot');
-  });
+    const away = ctx.noCheckout(p.repo);
+    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : slots-- > 0 ? null : 'a free slot');
+  }
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
   if (gated && gate) for (const x of out) x.waits = gate;
   return out;

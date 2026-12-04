@@ -390,7 +390,7 @@ boundaries and rules for you:
 
 `dispatch <cards> [--worker <name>] [--model "<text>"] [--here | --bring] [--force]`
 
-1. Every card must be `ready`, shaped and not blocked, all in one repository. A card in `ideas` is refused with the acceptance move. An area that an open batch already holds is refused unless `--force`.
+1. Every card must be `ready`, shaped and not blocked, all in one repository. A card in `ideas` is refused with the acceptance move. An area that an open batch already holds is refused unless `--force`. A card of a named repository that has no checkout on this machine (no `repo add` here: the record is shared and the repository lives on another machine) is refused with any flag: `no checkout of <name> here: card 21 stays in Ready`, with the move `repo add <name> <its folder>`. The card stays in Ready; `show`, `board` and `next` say `no checkout of <name> here`, and `owner` lists it with that move.
 2. Without `--here`: creates branch `minions/<loop>/B<no>-<slug>` from the target's tip and a worktree at the configured path (`{name}` is `<loop>-B<no>-<slug>`), and writes `minions-root` into the worktree's git directory. `dispatch` and `review` also make sure the directory `local/inbox/` exists, because the brief sends the agent there. With `--here`: no branch; the base is the current HEAD of the target checkout; the work happens in that checkout.
 3. Runs every probe of the cards in the new worktree and records the runs (`expect: fail`). A probe that passes here is reported: `P4 passes before any work: card 21 may be done already`.
 4. Default worker name: `w<no>`.
@@ -764,7 +764,7 @@ The engine makes the moves that need no judgement and raises agents for the rest
 6. **Stuck cards.** For each open question `--to lead`: open a lead call `stuck`.
 7. **Debt.** Over a threshold, or under it when nothing else can move and the debt holds a card (7.3), and no open debt review for that repository and area: open one and start a reviewer.
 8. **Shaping.** Accepted, unshaped cards and no open `shape` call: open one.
-9. **Dispatch.** While open batches are fewer than `wip` (a batch held by a target that is red by itself does not count, so the defect that frees it can start): take the first proposed batch of `next`, dispatch it, start a worker.
+9. **Dispatch.** While open batches are fewer than `wip` (a batch held by a target that is red by itself does not count, so the defect that frees it can start): take the first proposed batch of `next` whose repository has a checkout on this machine, dispatch it, start a worker. A card whose repository has none here is never dispatched, neither in place nor in the record's own checkout: it stays in Ready (7.4), and what is coming next shows it waiting for `a checkout of <name> here`.
 10. **Idle.** Nothing started, nothing running, nothing ready: the engine records nothing and waits. It never invents work. When what is left waits on the owner, its state says so (`why`: `waits on the owner: 1 question`), and the page shows that on every screen, in the rail and where the agents would be.
 
 A lead call starts a `lead` runner. Without a `lead` runner, a situation becomes a question to the owner, once.

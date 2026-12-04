@@ -55,3 +55,38 @@ test('a card names a repository that is not registered: refused with the move; a
   assert.match(mixed.err, /^try: minions dispatch 1$/m);
   assert.equal(e.events().filter((x) => x.do === 'batch.open').length, 0);
 }));
+
+test('a card whose repository has no checkout on this machine stays in Ready: the engine dispatches nothing for it, dispatch refuses, owner lists it', withEnv({}, (e) => {
+  const other = makeRepo(path.join(e.base, 'other'));
+  e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['repo', 'add', 'other', other]);
+  e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
+  fs.rmSync(path.join(e.dir, '.minions', 'local', 'repos.json'));
+  const worker = script(e, 'worker.mjs', 'process.exit(0)\n');
+  e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const tick = e.ok(['_engine', '--once']);
+  assert.doesNotMatch(tick, /dispatched|started/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.open' || x.do === 'agent.start').length, 0);
+  assert.equal(e.json(['show', '1']).column, 'ready');
+  assert.match(e.ok(['show', '1']), /^no checkout of other here: it stays in Ready \(minions repo add other <its folder>\)$/m);
+  assert.match(e.ok(['next']), /card 1 stays in Ready: no checkout of other here\s+→ minions repo add other <its folder>/);
+  assert.equal(e.run(['next', '--check']).code, 3);
+  assert.deepEqual(e.json(['board']).next.map((x) => [x.kind, x.waits]), [['dispatch', 'a checkout of other here']]);
+  const owner = e.ok(['owner']);
+  assert.match(owner, /^card 1 stays in Ready: no checkout of other here {3}→ minions repo add other <its folder>$/m);
+  assert.doesNotMatch(owner, /waiting on you: nothing/);
+  assert.deepEqual(e.json(['owner']).away, [{ repo: 'other', cards: [1] }]);
+  e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
+  assert.match(e.ok(['_engine', '--once']), / B1 dispatched: 1 card$/m);
+  assert.deepEqual(e.events().filter((x) => x.do === 'batch.open').map((x) => x.cards), [[e.events().filter((x) => x.do === 'card.add')[1].id]]);
+  e.ok(['engine', 'off', '--words', 'stop']);
+  const r = e.run(['dispatch', '1']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /^minions: no checkout of other here: card 1 stays in Ready$/m);
+  assert.match(r.err, /^do: .*minions repo add other <its folder>$/m);
+  assert.equal(e.run(['dispatch', '1', '--here']).code, 1);
+  assert.equal(e.events().filter((x) => x.do === 'batch.open').length, 1);
+  e.ok(['repo', 'add', 'other', other]);
+  assert.match(e.ok(['dispatch', '1']), /^B2 open: cards 1 /m);
+}));
