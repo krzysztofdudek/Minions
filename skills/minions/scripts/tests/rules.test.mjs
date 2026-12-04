@@ -26,7 +26,7 @@ test('the worker of an open batch edits none of its cards; on an accepted card o
   assert.equal(e.json(['show', '1']).class, 'critical');
   e.ok(['edit', '1', '--c', '[see] it reads well', '--words', 'only the reading matters']);
   assert.equal(e.events().filter((x) => x.do === 'card.edit').pop().by, 'owner');
-  e.ok(['add', 'an idea of an agent']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'an idea of an agent']);
   e.ok(['edit', '2', '--kind', 'defect', '--c', '[see] x']);
   e.ok(['drop', '2', '--why', 'not needed']);
   assert.equal(e.json(['show', '2']).column, 'dropped');

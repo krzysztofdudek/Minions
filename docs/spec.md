@@ -247,7 +247,7 @@ minions <command> [arguments] [--root <dir>] [--by <name>] [--words "<owner's ex
 
 Fields: `title`, `why`, `plain`, `criteria`, `class` (`routine`, `standard`, `critical`; default `standard`), `kind` (`task`, `defect`, `idea`; default `task`), `area` (free text, the territory key), `tags` (the series it belongs to), `after` (cards that must be done first), `caused_by` (cards whose work caused this defect), `from` (the decision, review, batch or run it comes from), `repo` (name; default the record's own repository), `rank` (order inside a column; lower is earlier).
 
-`plain` is the line for the owner; `title` and `why` are for agents. It is one to three sentences in the language of the owner's own words on this board: what goes wrong or what he gains, when he would meet it, and what he loses if it is not done; no file, function or setting names, no card or batch numbers, none of the tool's own terms. A card filed without the owner's words needs one (`add --plain`, key `plain` in a list), and so does every `found` entry of a report (7.5) and every finding of a verdict (7.6), since any of them can become a card. Without it, or with one that holds what the owner does not read (a backtick, a card or batch number, a label such as `B12`, a file name, a command flag, a function call), or longer than 500 characters, the call is refused, records nothing, and prints the corrected command or what to add to the file. The owner's own cards need none. Anybody may set `--plain` alone on a card that exists, without the owner's words, even the worker of the card's open batch. The cards the tool files by itself (a flaky check, a target red by itself) carry a plain line the tool writes. A card without one is shown as before. The worker's, the reviewer's and the lead's briefs say how to write it and quote the owner's latest words of four words or more, typed rather than pressed on the page, so the agent sees his language.
+`plain` is the line for the owner; `title` and `why` are for agents. It is one to three sentences in the language of the owner's own words on this board: what goes wrong or what he gains, when he would meet it, and what he loses if it is not done; no file, function or setting names, no card or batch numbers, none of the tool's own terms. A card filed without the owner's words needs one (`add --plain`, key `plain` in a list), and so does every `found` entry of a report (7.5) and every finding of a verdict (7.6), since any of them can become a card. Without it, or with one that holds what the owner does not read (a backtick, a card or batch number, a label such as `B12`, a file name, a command flag, a function call), or longer than 500 characters, the call is refused, records nothing, and prints the corrected command or what to add to the file. The owner's own cards need none. Anybody may set `--plain` alone on a card that exists, without the owner's words, even the worker of the card's open batch. The cards the tool files by itself (a flaky check, a target red by itself) carry a plain line the tool writes. A card without one is shown as before. The worker's, the reviewer's and the lead's briefs say how to write it and quote the owner's latest words of four words or more (`His words: "…"`, cut to 140 characters; words that did not come from the page's buttons first), so the agent sees his language; with no such words the quote is left out.
 
 Column of a card, derived:
 
@@ -582,6 +582,7 @@ full: <command> (heavy: do not run it)
 2. Prove through the tool. `minions run fast` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.
 3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.
 4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner's word.
+   Each found entry carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool. His words: "<the owner's latest words>".
 5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.
 6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:
 <inbox path>/B3.json
@@ -627,7 +628,8 @@ Not covered, as the worker said: <text>
 3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under <probes path>/V2-k3f9a0qz/ and name them in the command as {probes}/V2-k3f9a0qz/<file>, so the fix is checked by running them again on any machine.
 4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. The tool runs your probe; if it passes, the finding becomes an ordinary card.
 5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. With a probe that fails now it goes straight to Ready; without one it waits for the owner's word.
-6. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:
+6. Every finding, since any can become a card, carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool. His words: "<the owner's latest words>". "title" and "why" are for agents.
+7. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:
 <inbox path>/V2.json
 
 {"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,
@@ -636,7 +638,7 @@ Not covered, as the worker said: <text>
 
 Then run: minions verdict V2
 
-7. Your last message is the tool's answer line and nothing else.
+8. Your last message is the tool's answer line and nothing else.
 ```
 
 The probe folder in rule 3 is the review's number and the writer id of the clone that opened it, `V<n>-<writer>` (6.4), so two clones that each open a review V2 keep their probe files apart.
@@ -665,6 +667,7 @@ You decide one thing on the board "<goal, cut to 120 characters>" and then stop.
 
 ## What you may do                      (make the moves this needs, then finish)
 - <move>: <command>
+A card you file carries "plain": <the same rule and the owner's words as in 8.1> (--plain). A card without one may get it: minions edit <card> --plain "…".
 
 ## Rules in force for you
 ## Finish

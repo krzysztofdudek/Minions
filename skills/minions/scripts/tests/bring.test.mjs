@@ -149,7 +149,7 @@ test('bring: a reviewer hands in its verdict from a checkout of its own at the r
   const probe = path.join(e.dir, '.minions', 'probes', 'V1', 'mark.mjs');
   fs.mkdirSync(path.dirname(probe), { recursive: true });
   fs.writeFileSync(probe, "import fs from 'node:fs';\nprocess.exit(fs.existsSync('MARK') ? 1 : 0);\n");
-  inbox(e, 'V1', { findings: [{ title: 'the mark is there', why: 'a user sees it', blocks: true, probe: 'node {probes}/V1/mark.mjs', about: 1 }], covered: 'auth.txt' });
+  inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'the mark is there', why: 'a user sees it', blocks: true, probe: 'node {probes}/V1/mark.mjs', about: 1 }], covered: 'auth.txt' });
   const v = e.ok(['verdict', 'V1', '--code', code], { cwd: rdir });
   assert.match(v, /^V1 changes: B1 back to w1 · 1 confirmed finding \(P1\)$/m);
   const run = of(e, 'run').filter((r) => r.review).pop();

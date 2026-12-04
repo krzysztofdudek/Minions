@@ -23,7 +23,7 @@ test('an agent cannot bring back an accepted card of a parked series by taking i
 test('a seen recorded with words an agent wrote does not hide the earlier acts recorded in the owner\'s name from his digest', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.run(['seen', '--words', 'I looked']);
-  e.ok(['add', 'delete old accounts', '--c', '[see] they are gone']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'delete old accounts', '--c', '[see] they are gone']);
   e.ok(['accept', '1', '--words', 'yes, delete them']);
   assert.equal(e.run(['seen', '--words', 'seen']).code, 2);
   const digest = e.json(['owner']);

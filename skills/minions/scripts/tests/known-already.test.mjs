@@ -7,7 +7,7 @@ import { withEnv, commitFile, codeOf } from './helpers.mjs';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const batchOf = (out) => out.match(/^(B\d+) open: /m)[1];
 
-const FILED = { title: 'the list misses a case', why: 'users hit it', blocks: false, kind: 'idea' };
+const FILED = { plain: 'The owner would lose time.', title: 'the list misses a case', why: 'users hit it', blocks: false, kind: 'idea' };
 
 function inbox(e, label, data) {
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
@@ -90,7 +90,7 @@ test('a done or dropped card is not listed under Known already', withEnv({}, (e)
 }));
 
 test('the list under Known already stops at 30 cards, the newest first', withEnv({}, (e) => {
-  const findings = Array.from({ length: 31 }, (_, i) => ({ title: `remark ${i + 1}`, why: 'users hit it', blocks: false, kind: 'idea' }));
+  const findings = Array.from({ length: 31 }, (_, i) => ({ plain: 'The owner would lose time.', title: `remark ${i + 1}`, why: 'users hit it', blocks: false, kind: 'idea' }));
   firstReview(e, findings);
   const brief = secondBrief(e, 33);
   const known = knownLines(brief);
@@ -121,8 +121,8 @@ test('a card from a worker\'s report, or one charged to a card in scope, is list
   e.ok(['add', 'scope card', '--c', 'works', '--area', 'b', '--words', 'w']);
   const first = wtOf(e.ok(['dispatch', '1']));
   commitFile(first, 'one.txt', 'one\n', '1: one');
-  e.ok(['report', 'B1', '-'], { cwd: first, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'the report found this', kind: 'idea' }] }) });
-  e.ok(['add', 'charged remark', '--caused-by', '2', '--kind', 'idea']);
+  e.ok(['report', 'B1', '-'], { cwd: first, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ plain: 'The owner would lose time.', title: 'the report found this', kind: 'idea' }] }) });
+  e.ok(['add', '--plain', 'The owner would lose time.', 'charged remark', '--caused-by', '2', '--kind', 'idea']);
   const out = e.ok(['dispatch', '2']);
   const wt = wtOf(out);
   commitFile(wt, 'two.txt', 'two\n', '2: two');
@@ -136,7 +136,7 @@ test('a delta round keeps the list and ends with the same sentence', withEnv({},
   e.ok(['add', 'critical card', '--c', '[see] safe', '--class', 'critical', '--area', 'c', '--words', 'w']);
   const { batch, wt } = reported(e, 3, 'three');
   const first = e.ok(['review', batch]);
-  inbox(e, 'V2', { findings: [{ title: 'it leaks', why: 'anyone reads it', blocks: true, about: 3 }], covered: 'the diff', not_covered: 'nothing else' });
+  inbox(e, 'V2', { findings: [{ plain: 'The owner would lose time.', title: 'it leaks', why: 'anyone reads it', blocks: true, about: 3 }], covered: 'the diff', not_covered: 'nothing else' });
   e.ok(['verdict', 'V2', '--code', codeOf(first)], { cwd: wt });
   commitFile(wt, 'fix.txt', 'fix\n', '3: fix');
   e.ok(['report', batch, '--done', 'all'], { cwd: wt });

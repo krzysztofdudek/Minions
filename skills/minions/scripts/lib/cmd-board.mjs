@@ -369,8 +369,8 @@ export function cmdAdd(ctx) {
     }, {})];
   }
   refuseNewSeries(ctx, inputs.flatMap((i) => i.tags));
-  refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
   if (!a.bool('again')) refuseDuplicates(ctx, inputs);
+  refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
   const res = fileCards(ctx, inputs);
   if (res.length) ctx.out(classesText(res.map((r) => r.card)));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {

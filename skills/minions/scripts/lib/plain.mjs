@@ -1,6 +1,6 @@
 import { hasWords, cut } from './util.mjs';
 
-export const PLAIN_HOW = 'one to three sentences for the owner, in the language of his own words on this board: what goes wrong or what he gains, when he would meet it, and what he loses if it is not done; no file, function or setting names, no card or batch numbers, none of the tool\'s own terms';
+export const PLAIN_HOW = '1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool';
 
 const JARGON = [
   [/`/, 'a backtick'],
@@ -28,7 +28,7 @@ export function ownerSample(b) {
   return e ? cut(e.words.replace(/\s+/g, ' ').trim(), 140) : null;
 }
 
-export function plainHowLine(b) {
+export function plainHowLine(b, what = 'A card you file') {
   const s = ownerSample(b);
-  return `The plain line ("plain") is ${PLAIN_HOW}.${s ? ` His words here, for the language: "${s}".` : ''}`;
+  return `${what} carries "plain": ${PLAIN_HOW}.${s ? ` His words: "${s}".` : ''}`;
 }
