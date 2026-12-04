@@ -122,8 +122,9 @@ test('a batch opened with --here does not land over uncommitted changes of track
   commitFile(e.dir, 'here.txt', 'h\n', '1: here');
   assert.match(e.ok(['report', 'B1', '--done', 'all']), /B1 reported: ready to land/);
   fs.appendFileSync(path.join(e.dir, 'README.md'), 'unsaved\n');
-  const out = e.ok(['land', 'B1']);
-  assert.match(out, /B1 not landed: .* has uncommitted changes in README.md/);
+  const busy = e.run(['land', 'B1']);
+  assert.equal(busy.code, 1, busy.all);
+  assert.match(busy.out, /B1 not landed: .* has uncommitted changes in README.md/);
   assert.equal(e.events().filter((x) => x.do === 'batch.fail').pop().kind, 'busy');
   assert.equal(e.json(['show', 'B1']).state, 'reported');
   git(e.dir, 'checkout', '--', 'README.md');

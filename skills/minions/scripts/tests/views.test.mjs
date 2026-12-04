@@ -115,7 +115,6 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   assert.equal(bj.waiting[0].kind, 'ideas');
   assert.match(e.ok(['board']), /READY \(3\)/);
   assert.match(e.ok(['owner']), /1 card waits in ideas/);
-  e.ok(['seen', '--words', 'seen']);
   assert.match(e.ok(['health']), /side work: 0 commits/);
   assert.ok(e.json(['stats']).cards.columns.ready === 3);
   assert.match(e.ok(['list', 'decisions']), /no decisions/);

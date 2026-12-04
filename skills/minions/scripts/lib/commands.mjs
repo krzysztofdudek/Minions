@@ -31,7 +31,6 @@ export const COMMANDS = {
   tick: { usage: 'tick <card or tag> [<n>] --words "…"', run: lazy(B, 'cmdTick') },
   return: { usage: 'return <card> --words "…"', run: lazy(B, 'cmdReturn') },
   renumber: { usage: 'renumber', run: lazy(B, 'cmdRenumber') },
-  seen: { usage: 'seen --words "…"', run: lazy(B, 'cmdSeen') },
   fine: { usage: 'fine <B|P> --words "…"', run: lazy(B, 'cmdFine') },
   stop: { usage: 'stop <A> --words "…"', run: lazy(W, 'cmdStop') },
   next: { usage: 'next [--check]', booleans: ['check'], read: true, run: lazy(V, 'cmdNext') },

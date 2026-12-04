@@ -348,7 +348,7 @@ export function cmdOwner(ctx) {
     for (const x of landed) ctx.out(`- B${x.no}: ${b.cardsOf(x.active).map((c) => `${c.no} ${cut(c.title, 40)}`).join(', ')}`);
   }
   ctx.out(`health: ${Object.values(h).map((x) => `${x.label} ${x.text}`).join(' · ')}`);
-  ctx.next(`${ctx.m} seen`);
+  if (words.length) ctx.out('when you have read these, press "I have seen these" on the board page');
 }
 
 export function cmdHealth(ctx) {

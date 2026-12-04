@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { dispatch, dispatchLines, report, land, landHere, revert, takeover, cancel } from './batches.mjs';
-import { openReview, openDebtReview, verdict, checkCode } from './reviews.mjs';
+import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
 import { brief } from './briefs.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
@@ -31,10 +31,10 @@ export function cmdBrief(ctx) {
   const t = ctx.args.pos[0];
   if (!t) throw new UsageError('which brief?', ctx.retry('B<n>'));
   const ent = ctx.resolve(t, ['batch', 'review', 'lead']);
-  const code = ctx.args.get('code');
-  if (ent.kind_ === 'review' && code != null) checkCode(ctx, ent, code, 'the brief');
+  const code = ent.kind_ === 'review' ? reviewCode(ctx) : null;
+  if (code != null) checkCode(ctx, ent, code, 'the brief');
   ctx.shortName();
-  const text = brief(ctx, ent, { code });
+  const text = brief(ctx, ent, { code: ctx.args.get('code') ?? null, fromEnv: code != null && !ctx.args.has('code') });
   if (ctx.json) return { label: ctx.board().label(ent), brief: text };
   ctx.out(text);
 }
@@ -144,6 +144,7 @@ export function cmdLand(ctx) {
   const batch = batchArg(ctx);
   const r = land(ctx, batch, { auto: false });
   r.lines.forEach((l) => ctx.out(l));
+  if (r.busy) ctx.exitCode = 1;
 }
 
 export function cmdRevert(ctx) {
@@ -163,9 +164,10 @@ export function cmdVerdict(ctx) {
   const t = ctx.args.pos[0];
   if (!t) throw new UsageError('which review?', ctx.retry('V<n>'));
   const review = ctx.resolve(t, ['review']);
-  checkCode(ctx, review, ctx.args.get('code'));
+  const code = reviewCode(ctx);
+  checkCode(ctx, review, code);
   const { data, inbox } = readJsonInput(ctx, `V${review.no}`);
-  const r = verdict(ctx, review, data ?? {}, ctx.args.get('code'));
+  const r = verdict(ctx, review, data ?? {}, code);
   removeInbox(inbox);
   r.lines.forEach((l) => ctx.out(l));
 }

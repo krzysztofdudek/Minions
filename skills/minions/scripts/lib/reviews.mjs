@@ -1,50 +1,81 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
-import { git, revParse, writeRootPointer } from './git.mjs';
+import { git, revParse, writeRootPointer, topLevel } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
-import { spawnLines, modelFor, worktreePath, land, newCode, hashCode } from './batches.mjs';
-import { Refusal, realpath, cut, ensureDir, plural } from './util.mjs';
+import { spawnLines, modelFor, worktreePath, land, newCode, hashCode, refuseOwnerName } from './batches.mjs';
+import { Refusal, realpath, cut, ensureDir, plural, insidePath } from './util.mjs';
 
-export function openReview(ctx, batch, { reviewer, model } = {}) {
+function refuseWorker(ctx, batches) {
+  const by = ctx.who.by;
+  const top = topLevel(ctx.cwd);
+  for (const x of batches) {
+    const own = x.workers.includes(by);
+    const here = !x.here && x.worktree && (insidePath(ctx.cwd, x.worktree) || (top && insidePath(top, x.worktree)));
+    if (own || here) throw new Refusal(`B${x.no} is ${own ? `${by}'s` : 'the work of this worktree'}: a worker does not open the review of its own work`, 'do: nothing more: your part is done; the console opens the review');
+  }
+}
+
+function codeEvent(code) {
+  return (written) => ({ do: 'review.code', review: written[0].id, code: hashCode(code, written[0].id) });
+}
+
+function reissue(ctx, r, head, model) {
+  const code = newCode();
+  ctx.append([{ do: 'review.code', review: r.id, code: hashCode(code, r.id) }]);
+  ensureDir(ctx.local('inbox'));
+  const lines = spawnLines(ctx, { head, model, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code });
+  return Object.assign(lines, { review: ctx.board().reviews.get(r.id), code });
+}
+
+export function openReview(ctx, batch, { reviewer, model, engine = false } = {}) {
   const b = ctx.board();
+  if (!engine) refuseWorker(ctx, [batch]);
+  if (reviewer != null) refuseOwnerName(ctx, reviewer, 'reviewer', ctx.retry('--reviewer r<n>', { drop: ['reviewer'] }));
   if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is ${batch.state}: a review before landing needs a reported batch`, ctx.cmd(`show B${batch.no}`));
+  const rounds = b.config.get('rounds');
   const open = b.openReview(batch);
+  if (open && !open.code && !engine) {
+    return reissue(ctx, open, `V${open.no} open: batch B${batch.no} · reviewer ${open.reviewer} · ${open.worktree} · a new code`, model ?? modelFor(b, 'reviewer', b.cardsOf(batch.active)));
+  }
   if (open) throw new Refusal(`V${open.no} is open on B${batch.no} already`, ctx.cmd(`brief V${open.no}`));
   const reviews = b.batchReviews(batch);
-  const rounds = b.config.get('rounds');
   if (reviews.length >= rounds) throw new Refusal(`B${batch.no} has had ${plural(reviews.length, 'round')}: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
   const prev = reviews[reviews.length - 1];
   const from = prev?.to ?? batch.base;
-  const key = newCode();
+  const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
     const no = nextNo('review');
     const name = reviewer ?? `r${no}`;
     if (batch.workers.includes(name)) throw new Refusal(`${name} worked B${batch.no}: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
-    return { do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from, to: batch.tip, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: reviews.length + 1, code: key.hash };
-  }]);
+    return { do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from, to: batch.tip, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: reviews.length + 1 };
+  }, ...(code ? [codeEvent(code)] : [])]);
   ensureDir(ctx.local('inbox'));
   const r = ctx.board().reviews.get(ev.id);
   const lines = spawnLines(ctx, {
     head: `V${r.no} open: batch B${batch.no}${r.round > 1 ? ` (round ${r.round} of ${rounds})` : ''} · reviewer ${r.reviewer} · ${r.worktree}`,
-    model: model ?? modelFor(b, 'reviewer', b.cardsOf(batch.active)), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code: key.code,
+    model: model ?? modelFor(b, 'reviewer', b.cardsOf(batch.active)), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
   });
-  return Object.assign(lines, { review: r, code: key.code });
+  return Object.assign(lines, { review: r, code });
 }
 
-export function openDebtReview(ctx, { area, repo, reviewer, model } = {}) {
+export function openDebtReview(ctx, { area, repo, reviewer, model, engine = false } = {}) {
   const b = ctx.board();
   const d = b.debt(repo ?? null, area);
+  if (!engine) refuseWorker(ctx, d.batches);
+  if (reviewer != null) refuseOwnerName(ctx, reviewer, 'reviewer', ctx.retry('--reviewer r<n>', { drop: ['reviewer'] }));
+  const stale = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && !r.code && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null));
+  if (stale && !engine) return reissue(ctx, stale, `V${stale.no} open: the debt · reviewer ${stale.reviewer} · ${stale.worktree} · a new code`, model ?? null);
   if (!d.batches.length) throw new Refusal(`nothing landed${area ? ` in area ${area}` : ''} is waiting for a debt review`, ctx.cmd('next'));
   const repoDir = ctx.repoDir(repo ?? null, { quiet: true });
   const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null)).pop();
   const first = [...d.batches].sort((x, y) => x.landed.n - y.landed.n)[0];
-  const from = last?.to ?? first.base;
+  const from = last?.to ?? ((repo ?? null) === null ? b.init?.commit : null) ?? first.base;
   const to = repoDir ? revParse(repoDir, `refs/heads/${b.target}`) : null;
   const workers = new Set(d.batches.flatMap((x) => x.workers));
-  const key = newCode();
+  const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
     const no = nextNo('review');
     const name = reviewer ?? `r${no}`;
@@ -58,16 +89,16 @@ export function openDebtReview(ctx, { area, repo, reviewer, model } = {}) {
       wt = realpath(wt);
       writeRootPointer(wt, ctx.root);
     }
-    return { do: 'review.open', no: NEXT, kind: 'debt', repo: repo ?? undefined, from, to, area: area ?? undefined, reviewer: name, model: model ?? undefined, worktree: wt, round: 1, code: key.hash };
-  }]);
+    return { do: 'review.open', no: NEXT, kind: 'debt', repo: repo ?? undefined, from, to, area: area ?? undefined, reviewer: name, model: model ?? undefined, worktree: wt, round: 1 };
+  }, ...(code ? [codeEvent(code)] : [])]);
   ensureDir(ctx.local('inbox'));
   const r = ctx.board().reviews.get(ev.id);
   const cards = d.batches.flatMap((x) => b.cardsOf(x.active));
   const lines = spawnLines(ctx, {
     head: `V${r.no} open: the debt of ${plural(d.batches.length, 'batch', 'batches')} (${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}) · reviewer ${r.reviewer} · ${r.worktree}`,
-    model: model ?? modelFor(b, 'reviewer', cards), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code: key.code,
+    model: model ?? modelFor(b, 'reviewer', cards), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
   });
-  return Object.assign(lines, { review: r, code: key.code });
+  return Object.assign(lines, { review: r, code });
 }
 
 function aboutCard(b, f, review) {
@@ -79,10 +110,17 @@ function aboutCard(b, f, review) {
   return null;
 }
 
+export function reviewCode(ctx) {
+  return ctx.args.get('code') ?? (ctx.env.MINIONS_REVIEW_CODE || null);
+}
+
 export function checkCode(ctx, review, code, what = 'the verdict') {
-  if (!review.code) return;
+  if (!review.code) {
+    const again = review.kind === 'debt' ? `review --debt${review.area ? ` --area ${review.area}` : ''}${review.repo ? ` --repo ${review.repo}` : ''}` : `review ${ctx.board().label(review.batch)}`;
+    throw new Refusal(`V${review.no} has no code, so nobody can hand in its verdict`, `do: open the review again (${ctx.cmd(again)}); it gives V${review.no} a code`);
+  }
   if (code == null || code === '') throw new Refusal(`${what} of V${review.no} needs the review's code: the reviewer's prompt has it`, ctx.retry('--code "<the code from your prompt>"', { drop: ['code'] }));
-  if (hashCode(code) !== review.code) throw new Refusal(`that is not the code of V${review.no}`, ctx.retry('--code "<the code from your prompt>"', { drop: ['code'] }));
+  if (hashCode(code, review.id) !== review.code && hashCode(code) !== review.code) throw new Refusal(`that is not the code of V${review.no}`, ctx.retry('--code "<the code from your prompt>"', { drop: ['code'] }));
 }
 
 export function verdict(ctx, review, data, code) {

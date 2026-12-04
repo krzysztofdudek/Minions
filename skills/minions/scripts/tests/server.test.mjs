@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer } from './helpers.mjs';
 
 function startServer(e) {
   const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() });
@@ -17,14 +17,6 @@ function startServer(e) {
     });
     child.on('close', (code) => reject(new Error(`serve ended with ${code}: ${out}`)));
   });
-}
-
-async function stop(child) {
-  const closed = new Promise((r) => child.on('close', r));
-  child.kill();
-  const t = setTimeout(() => child.kill('SIGKILL'), 5000);
-  await closed;
-  clearTimeout(t);
 }
 
 function events(url) {
@@ -87,7 +79,7 @@ test('server: /state matches board --json; /events emits a change after an appen
   fs.writeFileSync(shot, 'the picture');
   e.ok(['exhibit', '1', shot, '--caption', 'look']);
   e.ok(['series', 'rel', '--title', 'Release', '--words', 'track it']);
-  e.ok(['edit', '1', '--tag', 'rel']);
+  e.ok(['edit', '1', '--tag', 'rel', '--words', 'put it in the release']);
   const { child, url } = await startServer(e);
   try {
     assert.match(url, /^http:\/\/127\.0\.0\.1:\d+\/$/);
@@ -127,7 +119,7 @@ test('server: /state matches board --json; /events emits a change after an appen
     assert.match(e.ok(['serve', '--stop']), new RegExp(`stopped the server at ${url}`));
     await closed;
   } finally {
-    if (child.exitCode == null && child.signalCode == null) await stop(child);
+    if (child.exitCode == null && child.signalCode == null) await stopServer(e, child);
   }
   assert.equal(e.ok(['serve', '--status']).trim(), 'not running');
   assert.ok(!fs.existsSync(path.join(e.dir, '.minions', 'local', 'server.json')));
@@ -193,7 +185,7 @@ test('server: each action records the owner\'s act with via board and his words'
     const rules = (await (await fetch(new URL('state', url))).json()).rules;
     assert.ok(rules.some((d) => d.text === 'keep it small' && d.words === 'keep it small' && d.via === 'board'));
   } finally {
-    await stop(child);
+    await stopServer(e, child);
   }
 }));
 
@@ -290,13 +282,13 @@ test('server checks: Host, token, JSON and Origin on /act; a sandboxed exhibit; 
     assert.ok(!e.events().some((x) => x.do === 'card.add' && x.title === 'nice'));
     const ex = await raw(url, { path: '/exhibit/1/pricing.html' });
     assert.equal(ex.status, 200);
-    assert.equal(ex.headers['content-security-policy'], 'sandbox allow-scripts');
+    assert.equal(ex.headers['content-security-policy'], "sandbox allow-scripts; frame-ancestors 'self'");
     assert.equal(ex.headers['x-content-type-options'], 'nosniff');
     const rec = JSON.parse(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), 'utf8'));
     assert.match(rec.id, /^[a-z0-9]{16}$/);
     assert.deepEqual(JSON.parse((await raw(url, { path: '/ping' })).body), { id: rec.id });
     assert.equal(e.ok(['serve', '--status']).trim(), url);
   } finally {
-    await stop(child);
+    await stopServer(e, child);
   }
 }));

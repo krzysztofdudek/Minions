@@ -118,7 +118,7 @@ function landings(b) {
       out.push({ batch: b.label(e.batch), commit: short(e.commit), ok: true, kind: 'landed', check: r ? { run: `R${r.no}`, name: r.check, green: r.exit === 0, secs: r.secs } : null, at: e.at });
     } else if (e.do === 'batch.fail' && ['red', 'probe', 'guard', 'conflict'].includes(e.kind)) {
       const r = e.run ? b.runs.get(e.run) : null;
-      if (e.kind === 'probe' && r?.where !== 'target') continue;
+      if (e.kind === 'probe' && r?.where !== 'target' && r?.where !== 'landing') continue;
       out.push({ batch: b.label(e.batch), commit: null, ok: false, kind: e.kind, detail: e.detail ?? null, check: r ? { run: `R${r.no}`, name: r.probe ? b.label(r.probe) : r.check, green: false, secs: r.secs } : null, at: e.at });
     }
   }

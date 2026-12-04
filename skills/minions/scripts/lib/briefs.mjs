@@ -138,7 +138,7 @@ function reviewCardLines(ctx, c, review, batch) {
   return lines;
 }
 
-export function reviewerBrief(ctx, review, { code } = {}) {
+export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const b = ctx.board();
   const m = ctx.m;
   const debt = review.kind === 'debt';
@@ -198,7 +198,7 @@ export function reviewerBrief(ctx, review, { code } = {}) {
     `               "probe": "<command>", "about": ${aboutNo}, "kind": "defect"}],`,
     ` "covered": "what you read and probed", "not_covered": "what you did not look at"${debt ? ',\n "drift": ["…"]}' : '}'}`,
     '',
-    `Then run: ${m} verdict ${lbl} --code ${code || '<the code from your prompt>'}`,
+    `Then run: ${m} verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`,
     '',
     `${k}. Your last message is the tool's answer line and nothing else.`,
   );
@@ -248,7 +248,7 @@ export function leadSituation(ctx, lead) {
       text,
       moves: [
         `hand it to a fresh worker with a changed approach: ${m} takeover B${batch?.no} --why "…"`,
-        `cut the cards smaller: ${m} cancel B${batch?.no} --why "…", ${m} add …, ${m} drop …`,
+        `propose smaller cards and ask the owner to swap them in: ${m} add … --kind idea --from ${cards[0]?.no ?? '<card>'}, then ${m} ask "replace card ${cards[0]?.no ?? '<n>'} by <m>, <k>?" --default "keep card ${cards[0]?.no ?? '<n>'} as it is" --blocks ${cards[0]?.no ?? '<n>'}`,
         `ask the owner: ${m} ask "…" --default "…"`,
       ],
     };

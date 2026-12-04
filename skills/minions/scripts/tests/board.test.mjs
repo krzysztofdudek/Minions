@@ -75,7 +75,6 @@ test('owner-only changes are refused without words and recorded with them', with
     [['set', 'models.worker.standard', 'any']],
     [['decide', 'never push', '--boundary']],
     [['series', 'rel', '--park']],
-    [['seen']],
     [['close']],
   ];
   for (const [args] of cases) {
@@ -83,6 +82,7 @@ test('owner-only changes are refused without words and recorded with them', with
     assert.equal(r.code, 1, args.join(' '));
     assert.match(r.err, /it needs his exact words\ntry: .*--words "<the owner's exact words>"/, args.join(' '));
   }
+  assert.equal(e.run(['seen', '--words', 'seen']).code, 2);
   const other = path.join(e.base, 'other');
   fs.mkdirSync(other);
   const init = e.run(['init', 'a goal of an agent'], { cwd: other });

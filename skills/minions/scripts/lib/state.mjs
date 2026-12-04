@@ -173,6 +173,13 @@ export class Board {
     return this.greenAt(card, ok);
   }
 
+  onTarget(r) {
+    if (r.where === 'target') return true;
+    if (r.where !== 'landing' || !r.commit) return false;
+    const x = r.batch ? this.batches.get(r.batch) : null;
+    return !!x && (x.landed?.commit === r.commit || x.reverted?.commit === r.commit);
+  }
+
   greenAt(card, pred) {
     if (card.landed) {
       const commit = card.landed.commit;
@@ -183,15 +190,15 @@ export class Board {
       }
       if (!commit) return null;
       for (const r of this.runs.values()) {
-        if (!pred(r) || r.where !== 'target' || r.n < card.landed.n) continue;
+        if (!pred(r) || r.n < card.landed.n || !this.onTarget(r)) continue;
         if ((r.repo ?? null) === (card.repo ?? null) && this.contains(card.repo, commit, r.commit)) return r;
       }
       return null;
     }
     if (card.done) {
       for (const r of this.runs.values()) {
-        if (!pred(r) || r.n <= card.done.n || r.n < card.resetN) continue;
-        if (r.probe || r.commit == null || (r.where === 'target' && (r.repo ?? null) === (card.repo ?? null))) return r;
+        if (!pred(r) || r.n <= card.done.n || r.n < card.resetN || r.commit == null) continue;
+        if (r.probe || (this.onTarget(r) && (r.repo ?? null) === (card.repo ?? null))) return r;
       }
     }
     return null;
@@ -219,7 +226,7 @@ export class Board {
 
   seeOk(card) {
     const workers = this.workersOf(card);
-    const s = card.sees.find((x) => x.n > card.resetN && !workers.includes(x.by));
+    const s = card.sees.find((x) => x.n > card.resetN && !workers.includes(x.by) && x.by !== card.done?.by);
     if (s) return { by: s.by, note: s.note, how: 'see' };
     const r = this.reviewsCovering(card).find((x) => !x.blocked);
     return r ? { by: r.review.reviewer, how: 'review', review: r.review } : null;
@@ -444,7 +451,7 @@ export class Board {
     const out = [];
     let last = null;
     for (const e of this.ownerActs) {
-      if (e.n <= sinceN || e.do === 'seen') continue;
+      if (e.n <= sinceN || (e.do === 'seen' && e.via === 'board')) continue;
       if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && last.at === e.at && e.n === last.lastN + 1) {
         last.what.push(e.do);
         last.lastN = e.n;
@@ -744,6 +751,7 @@ const HANDLERS = {
     const r = b.create('review', e, {
       kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, area: e.area ?? null,
       reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, round: e.round ?? 1, verdict: null, covered: [], code: e.code ?? null,
+      opener: e.by,
     });
     if (r.kind === 'batch') {
       const batch = b.batches.get(r.batch);
@@ -824,14 +832,16 @@ const HANDLERS = {
     }
   },
   seen(b, e) {
-    if (e.by === 'owner') b.seen = { n: e.n, at: e.at };
+    if (e.by === 'owner' && e.via === 'board') b.seen = { n: e.n, at: e.at };
   },
   fine(b, e) {
     if (e.by === 'owner' && e.ref) b.fine.add(e.ref);
   },
   'review.code'(b, e) {
     const r = b.reviews.get(e.review);
-    if (r && !r.verdict) r.code = e.code ?? null;
+    if (!r || r.verdict) return;
+    r.code = e.code ?? null;
+    if (e.by !== 'engine') r.opener = e.by;
   },
   engine(b, e) {
     b.engine = { on: !!e.on, at: e.at, n: e.n };

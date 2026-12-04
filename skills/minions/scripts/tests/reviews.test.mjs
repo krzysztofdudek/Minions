@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, codeOf } from './helpers.mjs';
@@ -29,11 +30,11 @@ test('a critical batch waits for a review; a failing probe sends it back; the fi
   e.ok(['add', 'auth check', '--c', 'works', '--c', '[see] reads well', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'auth.txt', 'open\n', '1: auth');
-  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'auth.txt'], { cwd: wt }), /B1 reported: waits for a review \(minions review B1\)/);
+  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'auth.txt'], { cwd: wt }), /B1 reported: waits for a review\. Your part is done\./);
   assert.equal(e.run(['land', 'B1']).code, 1);
   const rv = e.ok(['review', 'B1']);
   assert.match(rv, /^V1 open: batch B1 · reviewer r1 · /m);
-  assert.match(rv, /You are a Minions reviewer\. Go to .* and run: minions brief V1 --code [a-z0-9]{6}\./);
+  assert.match(rv, /You are a Minions reviewer\. Go to .* and run: minions brief V1 --code [a-z0-9]{12}\./);
   assert.equal(e.run(['review', 'B1']).code, 1);
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^# Reviewer brief · review V1 of batch B1$/m);
@@ -145,9 +146,11 @@ test('the review code: verdict and brief need the code of the review; the worker
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const rv = e.ok(['review', 'B1']);
   const code = codeOf(rv);
-  assert.match(code, /^[a-z0-9]{6}$/);
+  assert.match(code, /^[a-z0-9]{12}$/);
   const open = e.events().find((x) => x.do === 'review.open');
-  assert.match(open.code, /^[0-9a-f]{64}$/);
+  assert.equal(open.code, undefined);
+  const stored = e.events().find((x) => x.do === 'review.code' && x.review === open.id);
+  assert.equal(stored.code, crypto.createHash('sha256').update(`${open.id}:${code}`).digest('hex'));
   assert.ok(!JSON.stringify(e.events()).includes(`"${code}"`));
   inbox(e, 'V1', { findings: [], covered: 'everything' });
   const none = e.run(['verdict', 'V1'], { cwd: wt });

@@ -42,7 +42,7 @@ With the engine off, one turn of yours is: `minions next`, make the first move, 
 ## What never bends
 
 - **Nothing is worked that is not in Ready.**
-- **Agents cannot change what protects.** The goal, every setting except `wip`, `batch.max` and `stale`, accepting a card or putting an accepted one away, any change of a series, a boundary, a probe taken off guard, `seen`, `stop`, `fine`, `close`: only with the owner's quoted words. When you need one of these, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
+- **Agents cannot change what protects.** The goal, every setting except `wip`, `batch.max` and `stale`, accepting a card or putting an accepted one away, any change of a series, a boundary, a probe taken off guard, `stop`, `fine`, `close`: only with the owner's quoted words. When you need one of these, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.
 - **The author never judges his own work.**
 - **Pushing, releasing, spending money, anything that leaves the machine: the owner's word.**
@@ -58,7 +58,7 @@ With the engine off, one turn of yours is: `minions next`, make the first move, 
 | decide and ask | `decide` · `ask` · `answer` |
 | work | `dispatch` · `brief` · `run` · `report` · `land` · `revert` · `takeover` · `cancel` |
 | review | `review` · `verdict` · `see` · `tick` · `return` |
-| watch | `owner` · `health` · `stats` · `gate` · `serve` · `seen` · `fine` · `stop` |
+| watch | `owner` · `health` · `stats` · `gate` · `serve` · `fine` · `stop` |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |
 
 `minions help <command>` prints one command's usage. A refusal ends with `try:` and the corrected command, or with `do:` and what to do when no single command sets it right.

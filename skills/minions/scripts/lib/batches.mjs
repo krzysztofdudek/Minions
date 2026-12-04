@@ -12,17 +12,20 @@ export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
 }
 
-export function runnerPrompt(role, lbl, code) {
-  return `You are a Minions ${role}. Run: minions brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
+export function runnerPrompt(role, lbl) {
+  return `You are a Minions ${role}. Run: minions brief ${lbl}. Do what it prints. End with the one line the tool gives you.`;
 }
 
 export function newCode() {
-  const code = randomBase36(6);
-  return { code, hash: hashCode(code) };
+  return randomBase36(12);
 }
 
-export function hashCode(code) {
-  return crypto.createHash('sha256').update(String(code)).digest('hex');
+export function hashCode(code, salt) {
+  return crypto.createHash('sha256').update(salt == null ? String(code) : `${salt}:${code}`).digest('hex');
+}
+
+export function refuseOwnerName(ctx, name, role, tryLine) {
+  if (name === 'owner') throw new Refusal(`owner is the owner's name: a ${role} needs another`, tryLine);
 }
 
 export function modelFor(b, role, cards) {
@@ -51,7 +54,7 @@ export function dispatch(ctx, cards, { worker, model, here, force } = {}) {
   const retryForce = () => ctx.retry('--force', { drop: ['force'] });
   for (const c of cards) {
     const col = b.column(c);
-    if (col === 'ideas') throw new Refusal(`card ${c.no} waits in ideas: only accepted cards are worked`, ctx.cmd(`accept ${c.no}${b.config.get('intake') === 'open' ? '' : ' --words "…"'}`));
+    if (col === 'ideas') throw new Refusal(`card ${c.no} waits in ideas: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     const bl = b.blockers(c);
     if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => (x.kind === 'after' ? `card ${x.card.no}` : `Q${x.question.no}`)).join(', ')}`, ctx.cmd(`show ${bl[0].kind === 'after' ? bl[0].card.no : 'Q' + bl[0].question.no}`));
@@ -70,6 +73,7 @@ export function dispatch(ctx, cards, { worker, model, here, force } = {}) {
     }
     if (open.length >= b.config.get('wip')) throw new Refusal(`${plural(open.length, 'batch', 'batches')} ${open.length === 1 ? 'is' : 'are'} open and wip is ${b.config.get('wip')}`, retryForce());
   }
+  if (worker != null) refuseOwnerName(ctx, worker, 'worker', ctx.retry('--worker w<n>', { drop: ['worker'] }));
   const repoDir = ctx.repoDir(repo, { quiet: true });
   if (!here && !repoDir) throw new Refusal('a batch on its own branch needs a git repository; this record is in a plain folder', ctx.retry('--here'));
   let base = null;
@@ -158,7 +162,10 @@ function normReport(ctx, batch, data) {
 export function report(ctx, batch, data) {
   let b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to report`, ctx.cmd(`show B${batch.no}`));
-  if (batch.state === 'reported') throw new Refusal(`B${batch.no} is reported already`, ctx.cmd(b.needsReview(batch) ? `review B${batch.no}` : `land B${batch.no}`));
+  if (batch.state === 'reported') {
+    if (b.needsReview(batch)) throw new Refusal(`B${batch.no} is reported already and waits for a review`, 'do: nothing more: your part is done');
+    throw new Refusal(`B${batch.no} is reported already`, ctx.cmd(`land B${batch.no}`));
+  }
   const wt = batch.worktree;
   const inGit = !!topLevel(wt);
   if (inGit) {
@@ -234,7 +241,7 @@ export function report(ctx, batch, data) {
   b = ctx.board();
   batch = b.batches.get(batch.id);
   if (b.needsReview(batch)) {
-    lines.push(`B${batch.no} reported: waits for a review (${ctx.m} review B${batch.no})`);
+    lines.push(`B${batch.no} reported: waits for a review. Your part is done.`);
     return { lines, batch };
   }
   if (b.config.get('land.auto')) {
@@ -251,7 +258,7 @@ export function report(ctx, batch, data) {
   return { lines, batch };
 }
 
-function verifyLanding(ctx, batch, dir, { where = 'target', skipOwn = false } = {}) {
+function verifyLanding(ctx, batch, dir, { where = 'landing', skipOwn = false } = {}) {
   const b = ctx.board();
   const out = { runs: [], probes: { total: 0, green: 0 } };
   const lc = b.config.landCheck();
@@ -350,9 +357,14 @@ function debtLine(ctx, repo) {
   return `debt ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}: review due (${ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`)})`;
 }
 
+function keptRef(b, batch) {
+  return `refs/minions/${b.loop}/B${batch.no}`;
+}
+
 function finishGreen(ctx, batch, { commit, v, auto, repoDir, prot }) {
   ctx.append([{ do: 'batch.land', batch: batch.id, commit, run: v.check?.id, auto: !!auto, protect: prot.items, lines: prot.lines }]);
   const lines = [];
+  if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(ctx.board(), batch)], { allowFail: true });
   if (!batch.here && repoDir && batch.worktree) {
     const warn = removeWorktree(ctx, repoDir, batch.worktree, batch.branch);
     if (warn) lines.push(warn);
@@ -405,8 +417,10 @@ function backToBranch(wt, branch) {
   git(wt, ['checkout', '-q', '-f', branch], { allowFail: true });
 }
 
-function busyAnswer(ctx, batch, move, commit) {
+function busyAnswer(ctx, batch, move, commit, repoDir) {
   const b = ctx.board();
+  git(repoDir, ['update-ref', keptRef(b, batch), commit], { allowFail: true });
+  backToBranch(batch.worktree, batch.branch);
   ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'busy', detail: cut(move.err ?? 'the target checkout has changes that overlap the landing', 300), commit }]);
   return {
     lines: [`B${batch.no} green, not landed: uncommitted changes in ${move.checkout} overlap the landing (${short(commit)} is kept); when they are committed or put aside: ${ctx.cmd(`land B${batch.no}`)}`],
@@ -415,10 +429,24 @@ function busyAnswer(ctx, batch, move, commit) {
   };
 }
 
+function remakeWorktree(ctx, batch, repoDir) {
+  const wt = batch.worktree;
+  if (fs.existsSync(wt)) return null;
+  if (!revParse(repoDir, `refs/heads/${batch.branch}`)) throw new Refusal(`B${batch.no} not landed: its worktree ${wt} and its branch ${batch.branch} are gone`, ctx.cmd(`cancel B${batch.no} --why "its work is gone"`));
+  git(repoDir, ['worktree', 'prune'], { allowFail: true });
+  fs.mkdirSync(path.dirname(wt), { recursive: true });
+  const r = git(repoDir, ['worktree', 'add', '-q', wt, batch.branch], { allowFail: true });
+  if (!r.ok) throw new Refusal(`B${batch.no} not landed: git could not make its worktree again at ${wt}: ${cut(r.err.split('\n')[0], 200)}`, `do: look at ${repoDir} (git worktree list), then ${ctx.cmd(`land B${batch.no}`)}`);
+  writeRootPointer(wt, ctx.root);
+  return `the worktree of B${batch.no} was gone: made it again at ${wt}`;
+}
+
 function landInWorktree(ctx, batch, { repoDir, auto }) {
   const b = ctx.board();
   const wt = batch.worktree;
   const lines = [];
+  const remade = remakeWorktree(ctx, batch, repoDir);
+  if (remade) lines.push(remade);
   for (let attempt = 0; attempt < 3; attempt++) {
     const tip = revParse(repoDir, targetRef(b));
     if (!tip) throw new Refusal(`the target branch ${b.target} does not exist in ${repoDir}`, ctx.cmd('set target <branch> --words "<the owner\'s exact words>"'));
@@ -460,7 +488,7 @@ function landInWorktree(ctx, batch, { repoDir, auto }) {
       const res = finishGreen(ctx, batch, { commit, v, auto, repoDir, prot });
       return { ...res, lines: [...lines, ...res.lines] };
     }
-    if (!move.moved) return busyAnswer(ctx, batch, move, commit);
+    if (!move.moved) return busyAnswer(ctx, batch, move, commit, repoDir);
     lines.push(`${b.target} moved while B${batch.no} was checked: merging again`);
     batch = ctx.board().batches.get(batch.id);
   }
@@ -562,6 +590,7 @@ export function revert(ctx, batch, why) {
   }
   const release = landLock(ctx, repoDir);
   let wt = null;
+  let made = false;
   try {
     recoverLanding(ctx, repoDir);
     const tip = revParse(repoDir, targetRef(b));
@@ -569,6 +598,7 @@ export function revert(ctx, batch, why) {
     if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt}, then ${ctx.cmd(`revert B${batch.no} --why "…"`)}`);
     fs.mkdirSync(path.dirname(wt), { recursive: true });
     git(repoDir, ['worktree', 'add', '-q', '--detach', wt, tip]);
+    made = true;
     const info = commitInfo(wt, batch.landed.commit);
     const args = info.parents.length > 1 ? ['revert', '--no-commit', '-m', '1', batch.landed.commit] : ['revert', '--no-commit', `${batch.base}..${batch.landed.commit}`];
     const r = git(wt, args, { allowFail: true });
@@ -586,7 +616,7 @@ export function revert(ctx, batch, why) {
     const runText = v.check ? `${v.check.check} green (R${v.check.no})` : 'no landing check';
     return [`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   } finally {
-    if (wt && fs.existsSync(wt)) removeWorktree(ctx, repoDir, wt, null);
+    if (made && fs.existsSync(wt)) removeWorktree(ctx, repoDir, wt, null);
     release();
   }
 }
@@ -595,6 +625,7 @@ export function takeover(ctx, batch, { worker, model, why }) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to take over`, ctx.cmd(`show B${batch.no}`));
   const w = worker ?? `w${batch.no}-${batch.workers.length + 1}`;
+  refuseOwnerName(ctx, w, 'worker', ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
   if (batch.workers.includes(w)) throw new Refusal(`${w} worked B${batch.no} already: name a fresh worker`, ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
   ctx.append([{ do: 'batch.takeover', batch: batch.id, worker: w, model: model ?? undefined, why }]);
   const nb = ctx.board().batches.get(batch.id);
@@ -608,6 +639,10 @@ export function cancel(ctx, batch, why) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
+  if (batch.busy) {
+    const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+    if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(b, batch)], { allowFail: true });
+  }
   const lines = [`B${batch.no} cancelled: cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   if (!batch.here && batch.worktree && batch.branch) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });

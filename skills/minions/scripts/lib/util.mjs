@@ -203,11 +203,11 @@ function takeStale(dir, seen) {
   try {
     moved = fs.readFileSync(path.join(away, 'owner'), 'utf8');
   } catch {}
-  if (seen != null && moved !== seen) {
+  if (moved !== seen) {
     try {
       fs.renameSync(away, dir);
-      return;
     } catch {}
+    return;
   }
   fs.rmSync(away, { recursive: true, force: true });
 }

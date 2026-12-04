@@ -27,7 +27,9 @@ function typeOf(file) {
   return TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
 }
 
-function send(res, status, body, type = 'text/plain; charset=utf-8', extra = {}) {
+const NO_FRAMES = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" };
+
+function send(res, status, body, type = 'text/plain; charset=utf-8', extra = NO_FRAMES) {
   res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra });
   res.end(body);
 }
@@ -36,7 +38,7 @@ function sendJson(res, status, obj) {
   send(res, status, JSON.stringify(obj), 'application/json; charset=utf-8');
 }
 
-function sendFileUnder(res, dir, rel, extra = {}) {
+function sendFileUnder(res, dir, rel, extra = NO_FRAMES) {
   const base = path.resolve(dir);
   const file = path.resolve(base, ...rel.split('/').filter(Boolean).map((p) => decodeURIComponent(p)));
   if (file !== base && !file.startsWith(base + path.sep)) return send(res, 404, 'not found');
@@ -49,7 +51,7 @@ function sendFileUnder(res, dir, rel, extra = {}) {
   send(res, 200, data, typeOf(file), extra);
 }
 
-const EXHIBIT_HEADERS = { 'content-security-policy': 'sandbox allow-scripts' };
+const EXHIBIT_HEADERS = { 'content-security-policy': "sandbox allow-scripts; frame-ancestors 'self'" };
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '[::1]', '::1']);
 
 export function hostOf(header) {
@@ -246,7 +248,7 @@ export class Changes {
     for (const res of this.clients) res.write(text);
   }
   add(res) {
-    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', ...NO_FRAMES });
     res.write(`event: hello\ndata: ${JSON.stringify({ n: highestN(this.root) })}\n\n`);
     this.clients.add(res);
     res.on('close', () => this.clients.delete(res));
@@ -360,15 +362,18 @@ export async function listenFree(server, host, wanted) {
   return listen(server, 0, host);
 }
 
-function stopPid(pid) {
-  if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore' });
-  else {
-    try { process.kill(pid, 'SIGTERM'); } catch {}
-  }
+function stopPid(pid, { grace = 0 } = {}) {
+  if (!pid || !pidAlive(pid)) return;
+  for (let i = 0; i < grace / 100 && pidAlive(pid); i++) sleepSync(100);
+  if (!pidAlive(pid)) return;
+  try { process.kill(pid, 'SIGTERM'); } catch {}
   for (let i = 0; i < 50 && pidAlive(pid); i++) sleepSync(100);
-  if (pidAlive(pid)) {
+  if (!pidAlive(pid)) return;
+  if (process.platform === 'win32') spawnSync('taskkill', ['/F', '/PID', String(pid)], { stdio: 'ignore', windowsHide: true });
+  else {
     try { process.kill(pid, 'SIGKILL'); } catch {}
   }
+  for (let i = 0; i < 50 && pidAlive(pid); i++) sleepSync(100);
 }
 
 export function ping(rec, ms = 1500) {
@@ -411,6 +416,7 @@ export async function cmdServe(ctx) {
       return { running: false };
     }
     stopPid(running.pid);
+    stopPid(running.engine, { grace: 5000 });
     fs.rmSync(file, { force: true });
     ctx.out(`stopped the server at ${running.url}`);
     return { stopped: running.url };
@@ -432,17 +438,18 @@ export async function cmdServe(ctx) {
     if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError(`--port is a number, got ${a.get('port')}`, ctx.retry('--port 4517', { drop: ['port'] }));
   }
   const root = ctx.root;
-  const allowHosts = a.all('allow-host').map(String).filter(Boolean);
+  const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
+  const allowHosts = [...a.all('allow-host').map(String).filter(Boolean), shown];
   const { server, id } = makeServer(root, { allowHosts });
   try {
     port = await listenFree(server, host, port);
   } catch (e) {
     throw new Refusal(`cannot listen on ${host}:${port ?? FIRST_PORT}: ${e.code ?? e.message}`, ctx.retry('--port <another port>', { drop: ['port'] }));
   }
-  const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
   const url = `http://${shown}:${port}/`;
-  writeJson(file, { pid: process.pid, port, url, started: nowIso(), id });
-  const engine = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid)], { stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true, env: process.env });
+  const engine = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid)], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true, env: process.env });
+  const engineGone = new Promise((r) => engine.once('exit', r));
+  writeJson(file, { pid: process.pid, engine: engine.pid, port, url, started: nowIso(), id });
   process.stdout.write(`${url}\n`);
   ctx.quiet = true;
   await new Promise((resolve) => {
@@ -451,8 +458,9 @@ export async function cmdServe(ctx) {
       const cur = readJson(file, null);
       if (cur?.pid === process.pid) fs.rmSync(file, { force: true });
       server.closeAllConnections?.();
-      server.close(() => resolve());
-      setTimeout(resolve, 2000).unref();
+      const closed = new Promise((r) => server.close(r));
+      Promise.all([closed, engineGone]).then(() => resolve());
+      setTimeout(resolve, 5000).unref();
     };
     process.once('SIGINT', stop);
     process.once('SIGTERM', stop);

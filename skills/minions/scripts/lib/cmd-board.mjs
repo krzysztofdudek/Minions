@@ -201,8 +201,7 @@ export function cardLine(ctx, card) {
   const b = ctx.board();
   const col = b.column(card);
   if (col === 'ideas') {
-    const ownerOnly = b.config.get('intake') !== 'open';
-    return `${card.no} ideas (waits for the owner: ${ctx.m} accept ${card.no}${ownerOnly ? ' --words "…"' : ''})`;
+    return `${card.no} ideas (waits for the owner: ${ctx.m} accept ${card.no} --words "…")`;
   }
   if (col === 'ready') {
     const why = acceptReason(ctx, card);
@@ -305,8 +304,17 @@ function sameCriterion(x, y) {
   return !!x && !!y && x.by === y.by && x.text === y.text && (x.check ?? null) === (y.check ?? null);
 }
 
-function editNeedsOwner(card, set) {
+function editNeedsOwner(b, card, set) {
   if (!card.accepted) return null;
+  if (set.tags) {
+    const was = [...new Set(card.tags)].sort().join('\0');
+    const now = [...new Set(set.tags)].sort().join('\0');
+    if (was !== now) return `changing the tags of card ${card.no}`;
+  }
+  if (set.after) {
+    const waits = b.cardsOf(set.after.filter((id) => !card.after.includes(id))).filter((c) => !c.accepted);
+    if (waits.length) return `making card ${card.no} wait after card${waits.length > 1 ? 's' : ''} ${waits.map((c) => c.no).join(' ')}, which ${waits.length > 1 ? 'are' : 'is'} not accepted`;
+  }
   if (set.class && CLASS_RANK[set.class] < CLASS_RANK[card.class]) return `lowering the class of card ${card.no} from ${card.class} to ${set.class}`;
   if (set.kind && set.kind !== card.kind) return `changing the kind of card ${card.no}`;
   if (set.criteria) {
@@ -349,7 +357,7 @@ export function cmdEdit(ctx) {
     const ob = b.batchOf(card);
     if (ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
   }
-  const owners = editNeedsOwner(card, set);
+  const owners = editNeedsOwner(b, card, set);
   if (owners) ctx.requireOwner(`on an accepted card, ${owners}`);
   let probeLine = null;
   if (a.has('probe')) {
@@ -566,7 +574,8 @@ export function cmdSee(ctx) {
   const cards = parseCards(ctx, a.pos);
   const who = ctx.who.by === 'owner' ? 'owner' : ctx.who.by;
   for (const c of cards) {
-    if (b.workersOf(c).includes(who)) throw new Refusal(`${who} worked card ${c.no}: someone else looks`, ctx.cmd(`review B${b.batchOf(c).no}`));
+    if (b.workersOf(c).includes(who)) throw new Refusal(`${who} worked card ${c.no}: someone else looks`, 'do: leave it to someone who did not work it');
+    if (c.done && c.done.by === who) throw new Refusal(`${who} declared card ${c.no} done: someone else looks`, 'do: leave it to someone who did not declare it');
   }
   ctx.append([{ do: 'card.see', cards: cards.map((c) => c.id), note: a.get('note') }]);
   for (const c of cards) ctx.out(cardLine(ctx, ctx.board().cards.get(c.id)));

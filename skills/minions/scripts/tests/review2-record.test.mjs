@@ -5,7 +5,7 @@ import path from 'node:path';
 import { tmpDir } from './helpers.mjs';
 import { dirLock } from '../lib/util.mjs';
 
-test('a taker that moved away a fresh lock and cannot put it back does not delete it', { todo: 'takeStale removes the moved lock when the rename back fails, so a fresh holder loses its lock while a third process holds the place: two holders at once' }, () => {
+test('a taker that moved away a fresh lock and cannot put it back does not delete it', () => {
   const base = tmpDir();
   const realRename = fs.renameSync;
   try {

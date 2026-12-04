@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, SCRIPT } from './helpers.mjs';
+import { withEnv, script, SCRIPT, stopServer } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const S = JSON.stringify(SCRIPT);
-const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst code = (process.argv[2].match(/--code ([a-z0-9]+)/) || [])[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
+const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
 
 const WORKER = `${HEAD}const f = 'work-' + label + '.txt';
 fs.writeFileSync(fs.existsSync(f) ? 'fixed-' + label + '.txt' : f, 'x\\n');
@@ -30,10 +30,10 @@ const dir = path.join(root, '.minions', 'probes', label);
 fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, 'fixed.mjs'), "import fs from 'node:fs';\\nprocess.exit(fs.readdirSync('.').some((f) => f.startsWith('fixed-')) ? 0 : 1);\\n");
 fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [{ title: 'the fix is missing', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/fixed.mjs', about: 1 }], covered: 'all' }));
-m('verdict', label, '--code', code);
+m('verdict', label);
 `;
 const APPROVE = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [], covered: 'everything' }));
-m('verdict', label, '--code', code);
+m('verdict', label);
 `;
 const LEAD = `${HEAD}const brief = m('brief', label).stdout;
 const q = brief.match(/answer (Q\\d+)/)[1];
@@ -55,14 +55,6 @@ function setup(e, { worker = WORKER, check = true } = {}) {
 
 const tick = (e) => e.ok(['_engine', '--once']);
 const of = (e, kind) => e.events().filter((x) => x.do === kind);
-
-export async function stopChild(child) {
-  const closed = new Promise((r) => child.on('close', r));
-  child.kill();
-  const t = setTimeout(() => child.kill('SIGKILL'), 5000);
-  await closed;
-  clearTimeout(t);
-}
 
 async function settle(e, ms = 30000) {
   const end = Date.now() + ms;
@@ -87,7 +79,7 @@ test('engine: a ready card is dispatched, worked, reported and landed by the run
       await new Promise((r) => setTimeout(r, 200));
     }
   } finally {
-    await stopChild(srv);
+    await stopServer(e, srv);
   }
   const start = of(e, 'agent.start')[0];
   assert.deepEqual([start.by, start.role, start.attempt], ['engine', 'worker', 1]);

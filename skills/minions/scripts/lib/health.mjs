@@ -67,7 +67,7 @@ export function letIn(b) {
 export function landingFail(b, f) {
   if (f.kind !== 'probe') return true;
   const r = f.run ? b.runs.get(f.run) : null;
-  return !!r && r.where === 'target';
+  return !!r && (r.where === 'target' || r.where === 'landing');
 }
 
 export function probesAtTip(ctx, tip) {

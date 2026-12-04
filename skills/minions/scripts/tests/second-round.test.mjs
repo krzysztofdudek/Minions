@@ -1,0 +1,293 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer } from './helpers.mjs';
+import { append } from '../lib/store.mjs';
+import { pidAlive } from '../lib/util.mjs';
+
+const wtOf = (out) => out.match(/· (\S+)$/m)[1];
+
+function okCheck(e) {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+}
+
+function inbox(e, lbl, data) {
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', `${lbl}.json`), JSON.stringify(data));
+}
+
+function loopOf(e) {
+  return e.events().find((x) => x.do === 'init').loop;
+}
+
+test('the name owner is refused for a worker and a reviewer', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'login', '--c', '[run] green', '--class', 'critical', '--words', 'make login']);
+  const named = e.run(['dispatch', '1', '--worker', 'owner']);
+  assert.equal(named.code, 1, named.all);
+  assert.match(named.err, /owner is the owner's name/);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  assert.equal(e.run(['takeover', 'B1', '--worker', 'owner', '--why', 'fresh eyes']).code, 1);
+  commitFile(wt, 'login.txt', 'login\n', '1: login');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.run(['review', 'B1', '--reviewer', 'owner']).code, 1);
+  assert.ok(!e.events().some((x) => x.worker === 'owner' || x.reviewer === 'owner'));
+  assert.match(e.ok(['next']), /B1/);
+}));
+
+test('every hint to accept a card carries the owner\'s words, under any intake', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--intake', 'open']);
+  assert.match(e.ok(['add', 'a dark mode', '--kind', 'idea', '--c', '[see] dark']), /^1 ideas \(waits for the owner: minions accept 1 --words "…"\)$/m);
+  const r = e.run(['dispatch', '1', '--here']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /^try: minions accept 1 --words "/m);
+}));
+
+test('the lead brief of an escalated batch offers smaller cards for the owner to swap in, not a drop', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'search', '--c', '[run] green', '--words', 'add search']);
+  e.ok(['dispatch', '1']);
+  const batch = e.events().find((x) => x.do === 'batch.open').id;
+  append(e.dir, { by: 'engine' }, [{ do: 'lead.open', no: '+', situation: 'escalated', ref: batch }]);
+  const brief = e.ok(['brief', 'L1']);
+  assert.match(brief, /propose smaller cards and ask the owner to swap them in: minions add … --kind idea --from 1, then minions ask "replace card 1 by <m>, <k>\?" --default "keep card 1 as it is" --blocks 1/);
+  assert.doesNotMatch(brief, /minions drop/);
+}));
+
+test('a busy landing keeps the merge under a ref, puts the worktree back on its branch and exits 1', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'readme', '--c', '[run] green', '--words', 'fix the readme']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const branch = git(wt, 'rev-parse', '--abbrev-ref', 'HEAD');
+  commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
+  fs.writeFileSync(path.join(e.dir, 'README.md'), 'the owner types here\n');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 green, not landed/);
+  const busy = e.events().filter((x) => x.do === 'batch.fail').pop();
+  assert.equal(git(wt, 'rev-parse', '--abbrev-ref', 'HEAD'), branch);
+  assert.equal(git(e.dir, 'rev-parse', `refs/minions/${loopOf(e)}/B1`), busy.commit);
+  const again = e.run(['land', 'B1']);
+  assert.equal(again.code, 1, again.all);
+  assert.match(again.out, /B1 green, not landed/);
+  git(e.dir, 'checkout', '--', 'README.md');
+  assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), busy.commit);
+  assert.equal(git(e.dir, 'for-each-ref', `refs/minions/${loopOf(e)}`), '');
+}));
+
+test('after a red landing the files the check made are gone, and the next report lands', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nfs.writeFileSync('check-output.txt', 'ran\\n');\nprocess.exit(fs.existsSync('ok.txt') ? 0 : 1);\n");
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'work.txt', 'work\n', '1: work');
+  assert.match(e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all, /B1 back to you: landing check fast RED/);
+  assert.ok(!fs.existsSync(path.join(wt, 'check-output.txt')));
+  commitFile(wt, 'ok.txt', 'ok\n', '1: ok');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at/);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('a batch whose worktree folder was deleted lands from its branch', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
+  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'work.txt', 'work\n', '1: work');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  fs.rmSync(wt, { recursive: true, force: true });
+  const out = e.ok(['land', 'B1']);
+  assert.match(out, /the worktree of B1 was gone: made it again/);
+  assert.match(out, /B1 landed at/);
+  assert.ok(fs.existsSync(path.join(e.dir, 'work.txt')));
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('revert leaves a worktree that stands where its own would go, and says to remove it', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'work.txt', 'work\n', '1: work');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const there = path.join(e.wt, `${loopOf(e)}-B1-revert`);
+  git(e.dir, 'worktree', 'add', '-q', '--detach', there, 'main');
+  fs.writeFileSync(path.join(there, 'mine.txt'), 'mine\n');
+  const r = e.run(['revert', 'B1', '--why', 'wrong']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /exists already/);
+  assert.ok(fs.existsSync(path.join(there, 'mine.txt')));
+}));
+
+test('a red landing check on a revert is not a red run on the target, so a defect from it waits for the owner', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('work.txt') ? 0 : 1);\n");
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'work.txt', 'work\n', '1: work');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.run(['revert', 'B1', '--why', 'wrong']).code, 1);
+  const red = e.events().filter((x) => x.do === 'run' && x.check === 'fast' && x.exit !== 0).pop();
+  assert.equal(red.where, 'landing');
+  e.ok(['add', 'the revert breaks the check', '--kind', 'defect', '--from', `R${red.no}`]);
+  assert.equal(e.json(['show', '2']).column, 'ideas');
+}));
+
+test('a green landing check on a merge that never reached the target proves nothing for a card landed before', withEnv({}, (e) => {
+  const ok = script(e, 'ok.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${ok}`, '--check', `full=${ok}`]);
+  e.ok(['add', 'one', '--c', '[run:full] the full suite', '--area', 'a', '--words', 'one']);
+  e.ok(['add', 'readme', '--c', '[run] green', '--area', 'b', '--words', 'two']);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt1, 'one.txt', 'one\n', '1: one');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 }), /B1 landed at/);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  e.ok(['set', 'land.check', 'full', '--words', 'land on the full suite']);
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt2, 'README.md', 'from the batch\n', '2: readme');
+  fs.writeFileSync(path.join(e.dir, 'README.md'), 'the owner types here\n');
+  assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 }), /B2 green, not landed/);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  git(e.dir, 'checkout', '--', 'README.md');
+  e.ok(['land', 'B2']);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('on a declared card, a run with no commit proves nothing', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'docs', '--c', '[run] green', '--words', 'write the docs']);
+  e.ok(['done', '1', '--note', 'written']);
+  const outside = path.join(e.base, 'outside');
+  fs.mkdirSync(outside);
+  e.ok(['run', 'fast', '--root', e.dir], { cwd: outside });
+  assert.equal(e.events().filter((x) => x.do === 'run').pop().commit, null);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  e.ok(['run', 'fast']);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('whoever declared a card done cannot see it', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'copy', '--c', '[see] it reads well', '--words', 'write the copy']);
+  e.ok(['done', '1', '--note', 'written', '--by', 'w7']);
+  const r = e.run(['see', '1', '--note', 'fine', '--by', 'w7']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /w7 declared card 1 done/);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  e.ok(['see', '1', '--note', 'fine', '--by', 'r2']);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('an agent cannot make an accepted card wait after a card in ideas', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'checkout', '--c', '[see] it pays', '--words', 'build the checkout']);
+  e.ok(['add', 'a wish', '--c', '[see] it is there']);
+  assert.equal(e.json(['show', '2']).column, 'ideas');
+  assert.equal(e.run(['edit', '1', '--after', '2']).code, 1);
+  assert.equal(e.json(['show', '1']).column, 'ready');
+  e.ok(['edit', '1', '--after', '2', '--words', 'wait for the wish']);
+}));
+
+test('a review that has no code refuses a verdict until it is opened again', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'login', '--c', '[run] green', '--class', 'critical', '--words', 'make login']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'login.txt', 'login\n', '1: login');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['review', 'B1']);
+  const dir = path.join(e.dir, '.minions', 'events');
+  for (const f of fs.readdirSync(dir)) {
+    const file = path.join(dir, f);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').filter((l) => !l.includes('"review.code"')).join('\n'));
+  }
+  inbox(e, 'V1', { findings: [], covered: 'everything' });
+  const none = e.run(['verdict', 'V1']);
+  assert.equal(none.code, 1);
+  assert.match(none.err, /V1 has no code/);
+  assert.match(none.err, /open the review again \(minions review B1\)/);
+  const again = e.ok(['review', 'B1']);
+  assert.match(again, /^V1 open: batch B1/m);
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(again)]), /^V1 approve: B1/m);
+}));
+
+test('the engine starts no reviewer on a review opened by hand and keeps its code', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'login', '--c', '[run] green', '--class', 'critical', '--words', 'make login']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'login.txt', 'login\n', '1: login');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const code = codeOf(e.ok(['review', 'B1']));
+  const idle = `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`;
+  e.ok(['set', 'runner.worker.cmd', idle, '--words', 'use it']);
+  e.ok(['set', 'runner.reviewer.cmd', idle, '--words', 'use it']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['_engine', '--once']);
+  assert.equal(e.events().filter((x) => x.do === 'review.code').length, 1);
+  assert.ok(!e.events().some((x) => x.do === 'agent.start' && x.role === 'reviewer'));
+  inbox(e, 'V1', { findings: [], covered: 'everything' });
+  assert.match(e.ok(['verdict', 'V1', '--code', code]), /^V1 approve: B1/m);
+}));
+
+test('with the engine on and no reviewer runner, a review the policy needs stays among the console\'s moves', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'login', '--c', '[run] green', '--class', 'critical', '--words', 'make login']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'login.txt', 'login\n', '1: login');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'workers only']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['_engine', '--once']);
+  assert.ok(!e.events().some((x) => x.do === 'review.open'));
+  assert.match(e.ok(['next']), /B1 is reported and needs a review before it lands +→ minions review B1/);
+}));
+
+test('the first debt review starts at the commit of init', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--mode', 'balanced', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'side.txt', 'side\n', 'side work');
+  e.ok(['add', 'settings', '--c', '[run] green', '--c', '[see] reads well', '--words', 'settings page']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'settings.txt', 'settings\n', '1: settings');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['review', '--debt']);
+  assert.equal(e.events().find((x) => x.do === 'review.open').from, start);
+}));
+
+function startServer(e, extra = []) {
+  const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() });
+  return new Promise((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', (d) => {
+      out += d;
+      const m = out.match(/^(http:\/\/\S+)\n/m);
+      if (m) resolve({ child, url: m[1] });
+    });
+    child.on('close', (code) => reject(new Error(`serve ended with ${code}: ${out}`)));
+  });
+}
+
+test('serve --stop returns when the server and its engine are both gone', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const { child } = await startServer(e);
+  const rec = JSON.parse(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), 'utf8'));
+  assert.ok(rec.engine && pidAlive(rec.engine));
+  const closed = new Promise((r) => child.once('close', r));
+  assert.match(e.ok(['serve', '--stop']), /stopped the server/);
+  assert.ok(!pidAlive(rec.engine), 'the engine still runs');
+  await closed;
+  fs.rmSync(e.dir, { recursive: true });
+}));
+
+test('serve --host with an address of this machine answers on the URL it prints', withEnv({ git: false }, async (e, t) => {
+  const address = Object.values(os.networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address;
+  if (!address) return t.skip('this machine has no address outside the loopback');
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const { child, url } = await startServer(e, ['--host', address]);
+  try {
+    assert.equal(new URL(url).hostname, address);
+    const res = await fetch(new URL('state', url));
+    assert.equal(res.status, 200);
+  } finally {
+    await stopServer(e, child);
+  }
+}));
