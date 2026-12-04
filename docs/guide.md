@@ -42,7 +42,7 @@ Some things on a board are yours alone: its goal, its test command, how much is 
 
 ## Checks
 
-- A board has at least one check. The one named first is the landing check: it runs in the batch's own copy before every landing.
+- A board has at least one check. The first one the board was given is the landing check, whatever its name: it runs in the batch's own copy before every landing, and `init` marks it `(landing)`. `minions set land.check <name> --words "…"` picks another.
 - A slow suite: give the board a fast check for landings and a full one for the end, `--check "fast=…" --check "full=…"`. `minions run full` runs the full one, and `minions gate` says whether the board is ready to release.
 - A check that needs a database or a network runs like any other command of yours. The tool starts it in the batch's copy of the repository.
 - A check that goes red and then green on the same commit is recorded as flaky and gets a card of its own.
