@@ -485,13 +485,15 @@ The reviewer does not choose a verdict word. The tool computes it:
 
 After `changes`, the worker fixes and reports again (7.5). When every confirmed finding had a probe and every probe passes, the batch needs no further review. A confirmed finding without a probe needs a delta round.
 
+An `approve` covers the tip it judged, and nothing after it. When the batch comes back after an approval (a red landing, a conflict) and its worker reports again with new commits, the approval no longer holds: the batch waits for a delta round on those commits before it lands. A report again on the same tip keeps the approval.
+
 ### 7.7 Landing
 
 `land <B>`; `land --here <cards> [--since <commit>]`; `revert <B> --why "…"`.
 
 A batch that has a worktree lands in that worktree, so the target is never touched by work that has not passed:
 
-1. Refused when the batch is not reported, or a required review has not passed; the refusal names the move.
+1. Refused when the batch is not reported, or a required review has not passed on the reported tip (7.6); the refusal names the move.
 2. Takes the landing lock of the repository: a lock directory `minions-land.lock` in its common git directory, so loops that share a repository land one at a time.
 3. In the batch's worktree: checks out the target's tip detached and merges the batch's reported tip into it (the commit its last report recorded, not whatever the branch holds now) with `git merge --no-ff -m "Land B3: <card numbers and titles, cut to 72 characters>"` and the trailers `Minions-Batch: B3` and `Minions-Loop: <loop>`. The result is the merge commit `M`; the target's branch has not moved. On a conflict the merge is abandoned, the worktree goes back to the batch's branch, a `batch.fail` of kind `conflict` names the files and the target's tip, and the answer is `B3 back to you: conflict with <target> in <files>: merge <target> into your branch, resolve, commit, report again`. When `M` adds lines that `git diff --check` calls leftover conflict markers, it goes back the same way with kind `markers`, before any check runs. A `<<<<<<<` or `>>>>>>>` line always counts; a `=======` line counts only between the two, so a title underlined with seven `=` signs is not a marker: `B3 back to you: conflict markers in <file:line, …>: resolve them, commit, report again; <target> was not touched`.
 4. Runs the landing check, when one is configured, and the probes (`land.probes`) there, on `M`, and records the runs. The tree is clean by construction, so what they prove is exact. These runs are recorded with `where: landing` and count as proof only once the batch has landed at that commit. Any red: the worktree goes back to the batch's branch (what the check changed in tracked files is discarded), a `batch.fail` of kind `red` (the check), `probe` (a probe of the batch's own cards) or `guard` (a standing probe) is recorded, and the answer carries the tail. Nothing has to be undone on the target.
