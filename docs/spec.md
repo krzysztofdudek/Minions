@@ -1,0 +1,721 @@
+# Minions: build specification
+
+This file is the contract the tool is built and tested against. It describes behaviour, the record format and the texts the tool prints. Where the code and this file disagree, one of them has a defect.
+
+## 1. What Minions is
+
+A board of cards that an owner and agents shape together, and a program that runs a crew of agents over that board for days without drifting from what the owner asked.
+
+Jarl, its predecessor, fuses three things in one agent session: the conversation with the owner, the control of the flow, and judgement. Minions separates them:
+
+| Part | Who does it |
+|---|---|
+| Conversation with the owner | any agent session on any platform, and the board page: the **console** |
+| Control of the flow | the **engine**: a program, not an agent. It dispatches batches, starts agents as processes, lands work, runs checks, keeps limits and budgets |
+| Judgement | a **lead** agent raised for one decision, with a brief about that one situation |
+
+An agent session can still drive the board by hand (attended mode): it makes the same moves through the same commands and raises helpers with its platform's own means.
+
+Seven ideas carry the design:
+
+1. **Work moves in batches.** A card is a short record. Neighbouring cards go to one worker on one branch and are checked together. One fact is recorded once.
+2. **The tool observes the proof.** Checks and probes run through the tool, which records the command, the commit, the exit code and the tail of the output. Agents do not type evidence.
+3. **The tool lands the work.** Merge, check on the merged result, record. A red result is undone.
+4. **The probe is the currency of verification.** A probe is one command that fails while a thing is wrong. Someone other than the author writes it, the tool sees it red before the change and green after, and it stays on guard for every later landing.
+5. **Only accepted cards are worked.** The owner's word, directly or through a standing rule, lets a card into Ready. The goal, the intake and anything that loosens a protection change only with the owner's quoted words.
+6. **Every loop has a bound in the tool:** review rounds, attempts, budget, and the board itself, which ends when its cards are done.
+7. **The record is the only state.** Any process can die at any time; starting again is the ordinary start.
+
+Roles: **owner** (the person), **lead** (judgement), **worker** (carries one batch), **reviewer** (judges work it did not write).
+
+## 2. Repository layout
+
+```
+bin/minions                               POSIX sh shim: exec node <repo>/skills/minions/scripts/minions.mjs "$@"
+skills/minions/SKILL.md                   the console's skill (written by the designer, not generated)
+skills/minions/scripts/minions.mjs        CLI entry
+skills/minions/scripts/lib/*.mjs          modules
+skills/minions/scripts/page/              the board page (one HTML file with inline CSS and JS)
+skills/minions/scripts/tests/*.test.mjs   node:test suites
+docs/spec.md                              this file
+docs/board-prototype.html                 the visual reference of the board page (Golden Dusk)
+.devcontainer/                            Dockerfile + devcontainer.json (node 22, git)
+scripts/test.sh                           runs the suite inside the dev container
+```
+
+Platform files (manifests, hooks, agent definitions), `bench/`, `README.md` and `CHANGELOG.md` are separate work items.
+
+Constraints: Node.js 20 or newer, ESM (`.mjs`), no dependencies, no build step. git 2.30 or newer. POSIX shells first; path handling must not assume `/` (`path.join`), but Windows is not tested in this version.
+
+Code comments follow the repository owner's rule: none, unless the comment says what the code cannot (a constraint from outside, a trap someone would "fix", where a value comes from).
+
+Suggested modules: `store` (events, lock, fold order), `state` (the fold into a board), `ids` (labels and resolution), `config`, `git`, `runs`, `probes`, `batches` (dispatch, report, land), `reviews`, `briefs`, `views` (next, show, list, owner, health, stats, gate, board), `hook`, `server` (HTTP, SSE, actions), `engine`, `runners`, `i18n`, `cli` (argument parsing, refusals).
+
+## 3. The record
+
+### 3.1 Files
+
+```
+.minions/
+  .gitignore            local mode: "*"      shared mode: "local/"
+  events/<writer>.jsonl append-only event log of one clone
+  probes/<P>/           probe files
+  local/                never committed
+    writer              this clone's writer id (8 lowercase base36 chars, random)
+    lock/               directory lock for appends
+    runs/<R>.log        full output of each run
+    agents/<A>.log      output of each agent the engine started
+    exhibits/<card>/    files shown to the owner
+    repos.json          { "<name>": "<absolute path>" } for repositories other than the record's own
+    server.json         { "pid", "port", "url", "started" } while a server runs
+```
+
+`init` creates the directory in **local** mode (out of git) unless `--shared` is given. The mode is read back from `.gitignore`. A repository may hold several records in different directories; each is its own loop.
+
+### 3.2 Events
+
+One JSON object per line. Common fields:
+
+| Field | Meaning |
+|---|---|
+| `id` | `"<writer>.<seq>"`, unique; `seq` counts from 1 per writer |
+| `n` | logical clock: 1 + the highest `n` in any event file at the time of writing |
+| `at` | UTC time, ISO 8601, seconds precision |
+| `by` | who acted: `owner`, `lead`, `engine`, a worker name, a reviewer name |
+| `via` | only for `by: "owner"`: who relayed it (`board`, `lead`, a name) |
+| `words` | only for `by: "owner"`: the owner's exact words |
+| `do` | event type |
+
+The state of the board is the fold of all events of all files in `events/`, ordered by (`n`, `id`). Nothing else is state. Unknown event types and unknown fields are ignored by the fold, so a newer writer never breaks an older reader.
+
+Appends take the directory lock `local/lock` (mkdir; retry with backoff up to 10 s; a lock older than 60 s is stale and is taken over). The append computes `n` and `seq` under the lock.
+
+### 3.3 Entities and numbers
+
+Every entity is identified inside events by the `id` of the event that created it. People and agents use short labels: cards `12`, batches `B3`, runs `R7`, probes `P4`, reviews `V2`, decisions `D4`, questions `Q1`, agents `A9`, lead calls `L2`.
+
+The creating event carries the proposed number (`no`): the highest number of that kind in the fold plus one. The CLI resolves labels to event ids when it writes, so events never reference labels.
+
+Two clones can propose the same number. The fold keeps the number for the entity that comes first in fold order and marks the other as a duplicate. While a duplicate exists every command prints one warning line, a label resolves to the first entity, and `minions renumber` appends `renumber` events that give each later entity the next free number.
+
+### 3.4 Event types
+
+Payload fields beyond the common ones. Fields named `card`, `batch`, `review` and the like hold event ids.
+
+| `do` | Payload |
+|---|---|
+| `init` | `goal`, `target`, `mode` (`local`/`shared`), `loop` (6 lowercase base36 chars, random: the loop's id in branch and worktree names) |
+| `goal` | `goal` (owner only) |
+| `series` | `tag`, `title`, `criteria[]`, `state` (`open`, `closed`, `parked`) (declaring, closing, parking a series) |
+| `card.add` | `no`, `title`, `why`, `criteria[]` (`{text, by, check?}`), `class`, `kind`, `area`, `tags[]`, `after[]`, `caused_by[]`, `from`, `repo`, `rank` |
+| `card.edit` | `card`, `set{}` (any `card.add` field) |
+| `card.accept` | `cards[]` |
+| `card.mark` | `cards[]`, `state` (`dropped`, `deferred`, `open`), `why` |
+| `card.rank` | `card`, `rank` |
+| `card.done` | `cards[]`, `note` (declared done, for work with no commits) |
+| `card.see` | `cards[]`, `note` (someone other than the author accepts the `see` criteria) |
+| `card.return` | `card`, `why` (the owner says "not this": the card goes back to Ready with his words) |
+| `tick` | `card` or `series`, `index` (criterion index, or null for all `owner` criteria) |
+| `exhibit` | `card`, `file` (path under `local/exhibits/`), `caption`, `batch` |
+| `probe.add` | `no`, `card`, `cmd`, `files[]` (`{path, sha256}`), `run` |
+| `probe.retire` | `probe`, `why` (owner only) |
+| `batch.open` | `no`, `cards[]`, `worker`, `model`, `repo`, `branch`, `base`, `worktree`, `here` |
+| `batch.report` | `batch`, `tip`, `cards{<card id>: {state, note, proof}}`, `not_covered`, `notes{<area>: text}` |
+| `batch.fail` | `batch`, `kind` (`conflict`, `red`, `busy`, `probe`, `guard`), `detail`, `run` |
+| `batch.land` | `batch`, `commit`, `pre`, `run`, `auto`, `protect[]`, `lines` |
+| `batch.revert` | `batch`, `commit`, `why` |
+| `batch.takeover` | `batch`, `worker`, `model`, `why` |
+| `batch.cancel` | `batch`, `why` |
+| `run` | `no`, `check`, `cmd`, `repo`, `where` (`batch`, `target`, `review`, `other`), `batch`, `review`, `probe`, `commit`, `dirty`, `state` (`done`, `running`), `exit`, `secs`, `tail`, `not_covered`, `pid`, `expect` (`pass`, `fail`), `flaky`, `tampered` |
+| `run.end` | `run`, `state` (`done`, `lost`), `exit`, `secs`, `tail` |
+| `review.open` | `no`, `kind` (`batch`, `debt`), `batch`, `repo`, `from`, `to`, `area`, `reviewer`, `model`, `worktree`, `round` |
+| `review.verdict` | `review`, `verdict` (`approve`, `changes`, `findings`), `findings[]` (`{title, why, where, blocks, confirmed, probe, about, kind, card}`), `covered`, `not_covered`, `drift[]` |
+| `decision` | `no`, `text`, `scope[]`, `replaces[]`, `accepts`, `until`, `boundary`, `answers` |
+| `question` | `no`, `text`, `default`, `blocks[]`, `to` (`owner`, `lead`), `card` |
+| `answer` | `question`, `text`, `scope[]` |
+| `config` | `key`, `value` |
+| `note` | `area`, `text` |
+| `renumber` | `target`, `no` |
+| `seen` | (the owner looked at the board) |
+| `engine` | `on` |
+| `agent.start` | `no`, `role`, `ref` (batch, review or lead call), `runner`, `model`, `pid`, `attempt` |
+| `agent.end` | `agent`, `state` (`done`, `failed`, `lost`, `timeout`), `exit`, `secs`, `usage` (`{input, output, cost}` when the runner reports it) |
+| `lead.open` | `no`, `situation` (`stuck`, `escalated`, `shape`), `ref` |
+| `lead.close` | `lead`, `note` |
+| `close` | `summary` |
+
+## 4. Configuration
+
+Configuration is the fold of `config` events over these defaults. `minions config` prints the effective values.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `target` | branch checked out at `init` | branch that work lands on |
+| `intake` | `guarded` | who may put cards into Ready: `open`, `guarded`, `closed` (6.2) |
+| `mode` | `balanced` | review policy preset: `fast`, `balanced`, `strict` (6.6) |
+| `review.routine`, `review.standard`, `review.critical` | from `mode` | `none`, `checkpoint`, `before`; an explicit key overrides the preset |
+| `checks.<name>.cmd` | none | shell command of a named check |
+| `checks.<name>.heavy` | `false` | a heavy check is never repeated by a reviewer and may run detached |
+| `checks.<name>.exclusive` | `false` | the check runs alone on this machine: the tool takes a machine-wide lock for it |
+| `checks.<name>.retries` | `0` | reruns after a red result; red then green on one commit marks the run flaky |
+| `checks.<name>.timeout` | `1800` | seconds |
+| `land.check` | `fast` when `checks.fast` exists | check run on the merged result |
+| `land.probes` | `all` | probes run on the merged result: `all` standing probes, or `batch` (only the batch's own) |
+| `land.auto` | `true` | land at report time when the gate allows |
+| `checkpoint.cards` | `15` | review debt threshold in cards |
+| `checkpoint.lines` | `2000` | review debt threshold in changed lines |
+| `checkpoint.check` | `full` when `checks.full` exists | check expected green at the tip for the release gate |
+| `rounds` | `2` | most review rounds on one batch |
+| `attempts` | `3` | most times one batch comes back to its worker before the lead is called |
+| `batch.max` | `8` | most cards the tool proposes for one batch |
+| `wip` | `3` | most open batches at once |
+| `stale` | `30` | minutes without a commit or an event before a batch with no known process shows as stale |
+| `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted; the environment variable `MINIONS_WORKTREES` overrides it |
+| `models.<role>.<class>` | none | text passed to runners as `{model}` and printed with spawn prompts |
+| `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`, `lead` |
+| `runner.<role>.usage` | `none` | how usage is read from the agent's output: `claude-json`, `copilot-file`, `none` |
+| `runner.<role>.timeout` | `7200` | seconds |
+| `budget.agents.day`, `budget.tokens.day`, `budget.usd.day` | none | ceilings per calendar day; the engine stops starting agents at the first one reached |
+| `lang` | `en` | language of the board page: `en`, `pl` |
+
+Owner-only changes (the command is refused without `--words`): `goal`; `intake` to a looser value; `mode` or `review.*` to a looser value; declaring, closing and reopening a series that has criteria; replacing or ending a decision the owner made; `accept` under guarded or closed intake; `probe retire`; every `runner.*` and `budget.*` key; `engine on`. Looser means: `strict` → `balanced` → `fast`; `before` → `checkpoint` → `none`; `closed` → `guarded` → `open`.
+
+A change by anyone else to the command of an existing check is allowed, and the tool then asks the owner on its own: it appends a `question` with the default "keep the new command" and both commands in the text. The change shows under Health until the owner answers.
+
+## 5. Calling the tool
+
+```
+minions <command> [arguments] [--root <dir>] [--by <name>] [--words "<owner's exact words>"] [--json]
+```
+
+- **Root.** The record is found, in order: `--root`; `MINIONS_ROOT`; the file `minions-root` in the git directory of the current checkout (`git rev-parse --git-dir`), which `dispatch` and `review` write into the worktrees they create; `.minions/` in the current directory or a parent; `.minions/` at the top of the main checkout when the current directory is a linked worktree. When none is found and records exist below the current directory (searched four levels deep), the refusal lists them.
+- **Who.** `--words` marks the act as the owner's (`by: "owner"`, `via` the caller). Otherwise `--by`, else `MINIONS_BY`, else the worker of the batch whose worktree the call runs in, else `lead`. `verdict` is always by the reviewer named in the review.
+- **Structured input.** Commands that take JSON read it from `--file <path>` or from stdin when the argument `-` is given. The tool never reads stdin without `-`.
+- **Loose input.** Card lists accept `12`, `#12`, `12,13`, `12 13`, `12-15`, `tag:<t>`, `all`. Labels are case-insensitive. A criterion without a marker is accepted (6.3). When the tool had to interpret something it prints one line starting `read as:`.
+- **Refusals.** The tool refuses for meaning, never for form. A refusal prints `minions: <what is wrong>` and a line `try: <the corrected command with the caller's values filled in>`. Exit codes: 0 done, 1 refused, 2 unknown command or missing argument.
+- **Output.** Short. A command that changes the board prints one line of what happened and, where there is an obvious next move, a line `next: <command>`. `--json` prints the result as one JSON object for the read commands.
+- **Own name.** When the tool prints a command for an agent to run, it prints `minions …` if a `minions` on `PATH` resolves to this installation, and `node "<absolute path>/minions.mjs" …` otherwise.
+
+## 6. The board
+
+### 6.1 Cards
+
+Fields: `title`, `why`, `criteria`, `class` (`routine`, `standard`, `critical`; default `standard`), `kind` (`task`, `defect`, `idea`; default `task`), `area` (free text, the territory key), `tags` (the series it belongs to), `after` (cards that must be done first), `caused_by` (cards whose work caused this defect), `from` (the decision, review, batch or run it comes from), `repo` (name; default the record's own repository), `rank` (order inside a column; lower is earlier).
+
+Column of a card, derived:
+
+| Column | When |
+|---|---|
+| `ideas` | not accepted |
+| `ready` | accepted, in no open batch, not landed, not declared done. It is **blocked** while a card in `after` is not done or an open question names it in `blocks`. It is **unshaped** while it has no criterion and no probe |
+| `doing` | in an open batch that has not landed |
+| `checking` | landed or declared done, and something is still missing: a criterion, a probe, or a review the policy requires before the card counts |
+| `done` | landed or declared done, and every criterion and probe is satisfied |
+| `parked` | marked deferred, or in a parked series |
+| `dropped` | marked so |
+
+### 6.2 Acceptance: what lets a card into Ready
+
+A card is accepted at `card.add` when one of these holds:
+
+1. the owner filed it (`--words`, or the board page);
+2. its kind is `defect` and it names where it was found: `from` a review, a batch or a run, or `caused_by` a card, or it carries a probe that the tool saw fail;
+3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, joined by spaces meaning "and");
+4. intake is `open` and its kind is not `idea`.
+
+Otherwise it waits in `ideas` until `minions accept`. Under `closed` intake rules 2 and 3 do not apply either.
+
+### 6.3 Criteria
+
+A criterion is one line with a marker that says who or what proves it:
+
+| Marker | Proved by | Satisfied when |
+|---|---|---|
+| `[run]`, `[run:<check>]` (aliases `[test]`, `[check]`) | an observed run | a run of that check (the landing check when none is named) with exit 0, `expect: pass`, on a clean tree, at the landing commit of the card or at a later commit of the target that contains it |
+| `[see]` (aliases `[read]`, `[review]`) | judgement by someone who is not the author | a review whose scope contains the card's landing ended with no confirmed blocking finding about the card, or a `card.see` by someone other than the worker of its batch |
+| `[owner]` | the owner | a `tick` |
+
+A line with no marker reads as `[run]` when a landing check is configured and as `[see]` otherwise, and the tool says so (`read as:`).
+
+### 6.4 Probes
+
+A probe is one shell command that exits non-zero while the thing its card describes is wrong.
+
+- `probe <card> "<command>"` registers one. The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires a non-zero exit. A probe that passes is refused: `the probe passes already: it shows nothing`. Timeout 300 s.
+- The worker of the open batch that holds the card cannot register a probe for it.
+- Files the command names under `$MINIONS_PROBES` are hashed (sha256) at registration. Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+- A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
+- A probe of a done card is **standing**. Standing probes run at every landing (`land.probes: all`). A standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`.
+- `probe retire <P> --why "…" --words "…"` takes one off guard. Owner only.
+- `add … --probe "<command>"` files a card and registers its probe in one call. Finders of defects (testers, reviewers) are expected to file that way.
+
+### 6.5 Series
+
+A series is a tag. Any card can carry any tags; a tag needs no declaration.
+
+- `series <tag> [--title "…"] [--c "<criterion>"]… --words "…"` declares a series the owner cares about as a whole: it gets a title, criteria of its own, a progress line on the board, and it is closed by the owner (`series <tag> --close --words "…"`). Agents cannot close one.
+- `series <tag> --park [--why "…"]` puts the whole series away: its cards that are not done show as parked and nobody works them. `--unpark` brings it back.
+- A decision can be scoped to a series (`--scope tag:<t>`): it reaches every brief that holds a card of the series.
+- A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`.
+
+### 6.6 Review policy
+
+| Mode | routine | standard | critical |
+|---|---|---|---|
+| `fast` | none | none | before |
+| `balanced` | none | checkpoint | before |
+| `strict` | checkpoint | before | before |
+
+- `before`: the batch does not land until a review of it has ended with no confirmed blocking finding, or every blocking finding had a probe and every probe now passes.
+- `checkpoint`: the batch lands at once and joins the **review debt**. A debt review (7.6) pays the debt.
+- `none`: no review. A `[see]` criterion on such a card still needs a `card.see` or a review, so a landed batch that holds an unsatisfied `[see]` criterion is in the debt too.
+
+A batch takes the strictest requirement among its cards. While the debt of an area is over twice a threshold, no new batch is proposed or dispatched in that area.
+
+## 7. Commands
+
+### 7.1 Setting up
+
+- `init "<goal>" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…`
+  Creates the record. Prints the effective configuration in four lines and says, when no landing check exists: `no landing check: work will land unverified by a machine (minions set checks.fast.cmd "<command>")`.
+- `series …` (6.5); `set <key> <value>`; `mode <fast|balanced|strict>`; `config`.
+- `repo add <name> <path>`: records the path in `local/repos.json`.
+
+### 7.2 Filing and shaping
+
+- `add "<title>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <label>] [--repo <name>] [--top] [--done [--note "…"]]`
+- `add -` or `add --file <path>`: bulk. The input is a JSON array of cards, or an object `{ "defaults": {…}, "cards": [...] }`. Card keys are the flag names (`title`, `why`, `c` or `criteria` as an array of strings, `probe`, `class`, `kind`, `area`, `tags`, `after`, `caused_by`, `from`, `repo`, `done`, `note`). One call files any number of cards and prints one line per card: number, column, and why it is in that column (`12 ready (owner)`, `13 ideas (waits for the owner: minions accept 13 --words "…")`).
+- `edit <card> [the add flags] [--title "…"]`
+- `accept <cards|all> --words "…"`
+- `mark <cards> dropped|deferred|open --why "…"` (also `drop`, `defer`, `reopen`)
+- `move <card> --top | --bottom | --before <card> | --after <card>`
+- `probe <card> "<command>"`; `probe retire <P> …`; `probes` (lists them with their last result)
+- `exhibit <card> <file> [--caption "…"]`: copies the file into `local/exhibits/<card>/` and records it.
+- `decide "<text>" [--scope <s>]… [--replaces <D>] [--accepts "<selector>"] [--until <card or tag>] [--boundary]`
+  Scopes: `lead` (default), `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`. Several scopes mean "and". A decision with `--until` ends when that card is done or that series is closed. `--boundary` marks a "do not" that every brief and the session digest print first. The tool prints which roles the decision now reaches.
+- `ask "<question>" [--default "<what happens meanwhile>"] [--blocks <cards>] [--to owner|lead] [--card <card>]`
+  A question with a default does not hold anything. A question holds exactly the cards in `--blocks`.
+- `answer <Q> "<text>" [--scope <s>]`: closes the question and records the answer as a decision (scope `once` unless given). When the question had a default and the answer does not start with yes, ok or tak, the tool prints: `the default was in force since <time>: file what must be undone (minions add … --kind defect --from <Q>)`.
+
+### 7.3 Views
+
+- `next` (also the bare `minions`): the digest, at most about 30 lines:
+
+```
+Minions · <goal, cut to 90 characters>
+<mode> · intake <intake> · target <branch> · landing check <name or "none"> · engine <on|off>
+cards: 4 ideas · 12 ready (2 blocked, 1 unshaped) · 6 doing in 2 batches · 3 checking · 41 done · 6 parked
+series: 1.0.0-alpha.1 151/188 · ux-fixes 22/28
+on the owner: 2 questions (1 running on its default) · 1 tick · 4 ideas     → minions owner
+health: side work 0 commits · debt 9 cards, 1240 lines · red landings 1 · stale 0 · protection changes 0 · probes 63 standing
+
+moves:
+1. B4 came back: landing check red (R31)                → minions show B4
+2. B5 is reported and needs a review before it lands    → minions review B5
+3. 3 ready cards in area ui/board                       → minions dispatch 21 22 25
+4. review debt is over the threshold                    → minions review --debt
+boundaries and rules for you:
+- D2 (owner: "do not wait for me"): …
+```
+
+  Moves, in this order: answers of the owner not yet acted on; batches that came back (conflict, red, probe still failing, escalated); reported batches that wait for a review or a manual landing; finished detached runs; stale batches (`minions takeover …`); debt over a threshold; unshaped cards in Ready; ready cards grouped into proposed batches; duplicates to renumber. Proposed batches: ready, unblocked, shaped cards grouped by (`repo`, `area`), in rank order, at most `batch.max` each, critical cards apart from the others, no group for an area that an open batch already holds, at most `wip` minus open batches groups. Cards with no area form one group and the line says `no area: collisions are not checked`.
+  With the engine on, the digest says so and lists only the moves the engine does not make itself.
+  At most five decision lines; `list decisions` prints all.
+  Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none. It prints nothing.
+- `show <label>`: everything about one entity, compact.
+- `list [cards|batches|runs|probes|reviews|decisions|questions|agents] [--column <c>] [--area <a>] [--tag <t>]`: one line each.
+- `owner`: the owner's digest: what waits on him, ordered by how many cards each item holds (questions with defaults and since when, ticks with their exhibits, ideas), what was recorded in his name since the last `seen` with the quoted words, what landed since the last `seen`, Health.
+- `health`: the drift indicators (9). `stats`: the numbers (9).
+- `gate [--tag <t>]`: release readiness: open cards (blockers first), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions. Ends with `ready` or `not ready: <reasons>`. Exit code 0 or 1.
+- `board [--json]`: the board as text, or the JSON the page reads (10.2).
+
+### 7.4 Dispatching
+
+`dispatch <cards> [--worker <name>] [--model "<text>"] [--here] [--force]`
+
+1. Every card must be `ready`, shaped and not blocked, all in one repository. A card in `ideas` is refused with the acceptance move. An area that an open batch already holds is refused unless `--force`.
+2. Without `--here`: creates branch `minions/<loop>/B<no>-<slug>` from the target's tip and a worktree at the configured path (`{name}` is `<loop>-B<no>-<slug>`), and writes `minions-root` into the worktree's git directory. With `--here`: no branch; the base is the current HEAD of the target checkout; the work happens in that checkout.
+3. Runs every probe of the cards in the new worktree and records the runs (`expect: fail`). A probe that passes here is reported: `P4 passes before any work: card 21 may be done already`.
+4. Default worker name: `w<no>`.
+5. Prints:
+
+```
+B3 open: cards 21 22 25 · worker w3 · <worktree path>
+model: <models.worker.<class> or "your choice; record it with --model">
+Raise a fresh agent with exactly this prompt:
+You are a Minions worker. In <worktree path> run `minions brief B3` and do what it says. End with the one line the tool gives you.
+```
+
+`brief <B|V|L>` prints the brief of that batch's worker, that review's reviewer or that lead call (8).
+
+`takeover <B> --worker <name> [--model "<text>"] --why "…"`: a new worker continues in the same worktree; prints a spawn prompt. `cancel <B> --why "…"`: cards return to Ready; the worktree and the branch are removed when they hold no commit beyond the base, else the tool names them and leaves them.
+
+### 7.5 Running checks and reporting
+
+- `run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]`
+  Runs the named check (or the given command under that name) with `sh -c` in the current checkout. Environment: `MINIONS_DIR` (that checkout), `MINIONS_ROOT`, `MINIONS_PROBES` (`<root>/.minions/probes`). Records one `run` event: the commit (`HEAD`), `dirty` (uncommitted changes existed), exit code, seconds, the last 40 lines of output cut to 3000 characters. The full output goes to `local/runs/<R>.log`.
+  An `exclusive` check waits for the machine-wide lock (a lock directory in the system temporary directory) and says while it waits. A check with `retries` reruns after red; red then green on one commit records `flaky: true` and files one defect card with the tag `flaky` for that check, unless one is open.
+  Prints `R12 fast green · 41 s · abc1234` or `R12 fast RED (exit 1) · 41 s · abc1234`, then the tail on red and `full output: minions log R12`.
+  `--detach` starts the command in the background and returns at once; any later command notices the end and records `run.end`. A detached run whose process is gone without a result is recorded as `lost`.
+- `runs`: the runs still going and the last ten. `log <R|A> [--tail <n>] [--grep <pattern>]`.
+- `report <B> -|--file <path>` with
+
+```json
+{ "cards": { "21": { "state": "done", "proof": "tests/board.test.js: 'pin survives Back'" },
+             "22": "done",
+             "25": { "state": "stuck", "note": "needs a decision: …" } },
+  "not_covered": "what the proof does not show",
+  "found": [ { "title": "…", "why": "…", "kind": "defect", "area": "ui/board", "probe": "<command>" } ],
+  "exhibits": [ { "card": 21, "path": "shots/pin.png", "caption": "the pin after Back" } ],
+  "notes": { "ui/board": "3 to 5 lines for the next worker in this area" } }
+```
+
+  Short form: `report <B> --done all [--note "…"]`.
+  The tool: refuses when the worktree has uncommitted changes (`try:` names them); records the report; files each `found` entry as a card `from` this batch (with its probe, when given and red); copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns `stuck` and missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card; then:
+  - runs every probe of the batch's cards in the worktree; a probe that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail;
+  - when a review before landing is required and none has passed: `B3 reported: waits for a review (minions review B3)`;
+  - otherwise, when `land.auto` is on, lands (7.7) and prints the result;
+  - otherwise `B3 reported: ready to land (minions land B3)`.
+
+### 7.6 Reviews
+
+`review <B> [--reviewer <name>] [--model "<text>"]` reviews one batch before it lands. `review --debt [--area <a>] [--repo <name>] …` reviews everything that landed since the last debt review of that repository (and area).
+
+- The reviewer's name must differ from the worker of every batch in scope. Default `r<no>`.
+- Batch scope: `from` the batch base, `to` the reported tip, in the batch worktree. A second or later review of the same batch is a **delta round**: `from` is the tip the previous review judged.
+- Debt scope: `from` the `to` of the last debt review (else the commit the first batch started from), `to` the target's tip. The tool creates a detached worktree at `to` for the reviewer and removes it after the verdict.
+- A review beyond `rounds` on one batch is refused: `B3 has had 2 rounds: hand it to another worker (minions takeover B3 …) or ask the owner`.
+- Prints a spawn prompt in the same form as `dispatch`.
+
+`verdict <V> -|--file <path>` with
+
+```json
+{ "findings": [ { "title": "Back loses the pin", "why": "a user who goes back sees the wrong part selected",
+                  "where": "src/board/history.js:88", "blocks": true,
+                  "probe": "node $MINIONS_PROBES/V2/back-pin.mjs", "about": 21, "kind": "defect" } ],
+  "covered": "what was read and probed", "not_covered": "what was not looked at", "drift": [] }
+```
+
+The reviewer does not choose a verdict word. The tool computes it:
+
+1. For each finding with `blocks: true` and a probe, the tool registers the probe (6.4) in the review worktree. A failing probe confirms the finding. A passing probe turns it into an ordinary finding and the answer says so.
+2. A finding with `blocks: true` and no probe is confirmed only when the scope is one batch that holds a critical card. Elsewhere it becomes an ordinary finding and the answer says so.
+3. Batch scope: confirmed findings → verdict `changes`: the batch goes back to its worker, the probes attach to the card in `about` (the first card of the batch when none is named), and the worker's brief lists the findings. No confirmed finding → `approve`: the batch lands if `land.auto` is on.
+4. Debt scope: verdict `findings`. Nothing goes back. The covered batches leave the debt.
+5. Every finding that is not a confirmed blocker of a batch becomes a card: `kind` as given (`defect` by default, `idea` for suggestions), `from` this review, `caused_by` the card in `about`. A confirmed blocking finding of a debt review becomes a defect card with the tag `blocker`, at the top of Ready, carrying its probe.
+6. Each entry of `drift` becomes a question to the owner with the default "leave it".
+7. `[see]` criteria of the cards in scope are satisfied, except on cards that a confirmed blocking finding is about.
+
+After `changes`, the worker fixes and reports again (7.5). When every confirmed finding had a probe and every probe passes, the batch needs no further review. A confirmed finding without a probe needs a delta round.
+
+### 7.7 Landing
+
+`land <B>`; `land --here <cards> [--since <commit>]`; `revert <B> --why "…"`.
+
+Landing a batch that has a worktree:
+
+1. Refused when the batch is not reported, or a required review has not passed; the refusal names the move.
+2. Takes the landing lock of the repository: a lock directory `minions-land.lock` in its common git directory, so loops that share a repository land one at a time.
+3. Finds the checkout where the target branch is checked out (`git worktree list --porcelain`). Remembers its HEAD as `pre`.
+4. `git merge --no-ff -m "Land B3: <card numbers and titles, cut to 72 characters>"` with the trailers `Minions-Batch: B3` and `Minions-Loop: <loop>`. On a conflict: `git merge --abort`, a `batch.fail` of kind `conflict` with the files, and the answer `B3 back to you: conflict with <target> in <files>: merge <target> into your branch, resolve, commit, report again`. When git refuses because the checkout has local changes: kind `busy`, the batch stays reported, nothing else changes.
+5. Runs the landing check, when one is configured, and the probes (`land.probes`) in that checkout, and records the runs. Any red: `git reset --keep <pre>`, a `batch.fail` of kind `red` (the check) or `guard` (a standing probe), and the answer with the tail.
+6. Green: a `batch.land` with the merge commit, the changed-line count and the protection changes (9). Removes the worktree and the branch. Prints `B3 landed at abc1234 · fast green in 41 s (R14) · probes 63/63 · cards 21 22 done, 25 back in Ready`.
+7. When the debt is now over a threshold, adds `debt 16 cards, 2300 lines: review due (minions review --debt)`.
+
+A crash between the merge and the record leaves a merge commit with the trailers and no `batch.land`. Every command that takes the landing lock looks for that first: it finishes the landing (runs the check and the probes, records) or resets to the merge's first parent when they are red.
+
+A batch opened with `--here` lands by recording the range from its base to the current HEAD and running the landing check and the probes; a red result is recorded and nothing is reset.
+
+`land --here <cards> [--since <commit>]` attaches work that already sits on the target to cards in one move: it opens a batch in place whose base is `--since` (default: the newest commit the board already knows: the last landing, else the commit of `init`) and lands it at once.
+
+`revert <B>` reverts the landing with a new commit (`git revert -m 1` for a merge), runs the landing check, records `batch.revert`, and returns the cards to Ready.
+
+### 7.8 Closing work that has no commits
+
+- `done <cards> --note "…"`: declares cards done. For work that leaves no commit in a repository. The card then follows 6.1: its `[run]` criteria still need a run and its `[see]` criteria still need someone else's `see`.
+- `see <cards> --note "<what you looked at>"`: the caller, who must not be the worker of the card's batch, accepts the `[see]` criteria.
+- `tick <card or tag> [<n>] --words "…"`: the owner's tick, on criterion `n` or on every `[owner]` criterion.
+- `return <card> --words "…"`: the owner says "not this": the card goes back to Ready, at the top, with his words as a decision scoped to that card.
+
+### 7.9 Housekeeping
+
+`renumber`, `seen`, `close [--summary "…"]` (refused while a batch is open; in local mode it prints the final `stats` and removes `.minions/`; in shared mode it appends `close` and every later write is refused), `doctor` (node and git versions, the record's mode, the writer id, the target checkout, stale locks, worktrees and branches of batches that no longer exist, a server or agents recorded as running whose process is gone), `help [<command>]`, `--version`.
+
+## 8. Briefs
+
+A brief is everything its reader needs. It is built from the record at the moment it is printed. Static text is fixed below; the builder must not paraphrase it. Lists that are empty are left out with their heading.
+
+### 8.1 Worker
+
+```
+# Worker brief · batch B3
+You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <worktree>, on branch <branch>. Do what the cards say and nothing else.
+
+## Boundaries
+- D1 (owner: "<words>"): <text>
+
+## Cards
+21 · <title>   [<class> · area <area> · <tags>]
+   why: <why>
+   done when:
+   1. [run:fast] <text>
+   2. [see] <text>
+   3. probe P4 passes: `<command>` (fails now; you cannot change it)
+
+## What came back                       (only when the batch came back)
+- landing check red (R31): <tail, cut to 600 characters>
+- V2 finding: <title>: <why> (<where>). Its probe P9 must pass.
+
+## Rules in force for you
+- D4 (owner: "<words>"): <text>
+
+## What earlier workers left about this area
+ui/board: <note>
+
+## Already done here                    (only when commits exist on the branch)
+<git log --oneline base..HEAD, at most 20 lines>
+
+## Checks
+fast: <command>
+full: <command> (heavy: do not run it)
+
+## How you work
+1. Commit as you go. Start each commit message with the card number: "21: <what changed>".
+2. Prove through the tool. `minions run fast` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.
+3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.
+4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe`.
+5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.
+6. When everything is committed, hand in once:
+
+minions report B3 - <<'EOF'
+{"cards": {"21": {"state": "done", "proof": "…"}, "22": "done"},
+ "not_covered": "what your proof does not show",
+ "found": [{"title": "…", "why": "…", "kind": "defect"}],
+ "exhibits": [{"card": 21, "path": "…", "caption": "…"}],
+ "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}
+EOF
+
+7. The tool answers what happened: landed, back to you with the reason, or waiting for a review. If it came back, fix and report again. Your last message is the tool's last answer line and nothing else.
+```
+
+For a batch opened with `--here`, the first paragraph reads: `Work in <checkout>, on the branch that is checked out. Do what the cards say and nothing else.`
+
+### 8.2 Reviewer, batch scope
+
+```
+# Reviewer brief · review V2 of batch B3
+You judge work you did not write. Scope: <from, 7 characters>..<to, 7 characters> in <worktree> (`git diff <from>..<to>`). Change no file there.
+
+## Boundaries
+## Cards in scope
+21 · <title>   [<class> · area <area>]
+   done when:
+   1. [run:fast] <text>          seen: R12 fast green at <commit>
+   2. [see] <text>               said: "<worker's proof line>"
+   3. probe P4                   seen: red before, green at <commit>
+
+## What the tool saw
+R12 fast green · 41 s · <commit>
+Not covered, as the worker said: <text>
+
+## Rules in force for you
+## How you review
+1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
+2. Look first at what was only said: the proof lines and the [see] criteria.
+3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under <probes path>/V2/ so the fix is checked by running them again.
+4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. The tool runs your probe; if it passes, the finding becomes an ordinary card.
+5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false.
+6. One pass. Hand in once:
+
+minions verdict V2 - <<'EOF'
+{"findings": [{"title": "…", "why": "what a user hits", "where": "file:line", "blocks": true,
+               "probe": "<command>", "about": 21, "kind": "defect"}],
+ "covered": "what you read and probed", "not_covered": "what you did not look at"}
+EOF
+
+7. Your last message is the tool's answer line and nothing else.
+```
+
+When the batch holds a critical card, rule 4 gains one sentence: `This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.`
+
+A delta round replaces rules 1 to 5 with: `Round <n> of <rounds>. Read only the changes since <commit> and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.` and lists the open findings.
+
+### 8.3 Reviewer, debt scope
+
+The same as 8.2 with these differences: the title is `# Reviewer brief · review V4 of everything landed since <from>`; the cards are listed by batch; after rule 5 comes: `6. Drift: does every change serve a card, and every card what the owner asked for in his words? List what does not under "drift", one line each.`; the JSON example has `"drift": ["…"]`; nothing is sent back, so rule 4 ends: `A confirmed blocking finding becomes the first card in Ready and holds the release.`
+
+### 8.4 Lead
+
+```
+# Lead brief · L4
+You decide one thing on the board "<goal, cut to 120 characters>" and then stop. You write no code.
+
+## Boundaries
+## Situation
+<one paragraph, by kind>
+
+## What you may do                      (make the moves this needs, then finish)
+- <move>: <command>
+
+## Rules in force for you
+## Finish
+minions lead L4 --note "<what you decided and why, one line>"
+Your last message is the tool's answer line and nothing else.
+```
+
+Situations and their moves:
+
+| Kind | Situation text | Moves offered |
+|---|---|---|
+| `stuck` | `Worker <w> of batch <B> stopped on card <n>: "<question>".` | answer it yourself when it is yours to decide (`minions answer <Q> "…"`); pass it to the owner when it is his (`minions ask "…" --default "…" --blocks <n>`, then `minions answer <Q> "asked the owner: <Q2>"`) |
+| `escalated` | `Batch <B> (cards …) has come back <k> times. Last: <reason and tail>.` or `… has used its <rounds> review rounds.` | hand it to a fresh worker with a changed approach (`minions takeover <B> --why "…"`); cut the cards smaller (`minions cancel <B> --why "…"`, `minions add …`, `minions drop …`); ask the owner |
+| `shape` | `<k> accepted cards have no criterion: <numbers and titles>.` | give each card criteria, a class and an area (`minions edit <n> --c "…" --class … --area …`); ask the owner where his intent is not clear from his words |
+
+What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money.
+
+### 8.5 Budgets
+
+The static text of a brief stays under 2500 characters. A test asserts it. The digest of `next` for a board of 200 cards stays under 3000 characters. A test asserts it.
+
+## 9. Health and stats
+
+`health` prints, each with its number and the move that shows the detail:
+
+| Indicator | How it is computed |
+|---|---|
+| side work | first-parent commits of the target since the commit of `init` that are neither landings of any loop (trailer `Minions-Batch`) nor inside a `--here` batch range |
+| cards let in without the owner | cards that reached Doing without an owner accept, counted per rule of 6.2 |
+| protection changes | at each landing, from `git diff --numstat` and the diff text: files whose path matches `test`, `spec`, `__tests__`, `.github/workflows` or `e2e` with more deleted than added lines; added lines that match `.skip(`, `xit(`, `xdescribe(`, `@pytest.mark.skip`, `t.Skip(`, `#[ignore]`; changes of a check's command by someone other than the owner; retired probes |
+| defaults in force | questions with a default that the owner has not answered |
+| review debt | cards and changed lines landed and not yet covered by a review the policy requires |
+| standing probes | their number and how many are green at the target's tip |
+| red landings, conflicts, reverts | counts |
+| stalled | open batches with no live agent process, no commit on their branch and no event for `stale` minutes |
+| owner's words | acts recorded as the owner's since the last `seen`, by `via` |
+
+`stats` prints counts and medians from the events: cards by column and kind; batches (cards per batch, time from open to report and from report to landing, times it came back); runs by check (green, red, flaky, seconds); landings (auto, manual, red, guard, conflict, reverted); probes (registered, red then green, standing); reviews by scope (findings, confirmed blockers, rounds); cards filed with `caused_by` (defects that escaped); questions (answered, running on a default); agents by role and model (count, seconds, tokens and cost where known); writes per role and writes per done card.
+
+## 10. The board page and its server
+
+### 10.1 Server
+
+`serve [--port <n>] [--host <h>] [--drive]` starts one process for this record: the HTTP server, and the engine when `--drive` is given or the `engine` event says on. Default host `127.0.0.1`, default port the first free one from 4517. It writes `local/server.json`, prints the URL, and runs until stopped. `serve --stop` stops it; `serve --status` prints the URL or `not running`. A second `serve` for the same record prints the running one's URL and exits.
+
+Nothing runs in the background unless someone starts `serve`.
+
+| Route | Answer |
+|---|---|
+| `GET /` | the page |
+| `GET /state` | the JSON of 10.2 |
+| `GET /events` | a server-sent event stream; one `change` event whenever the record's event files or a run's or agent's log change (file watching with a 2 s polling fallback), carrying the highest `n` |
+| `GET /log/<R or A>?tail=<n>` | the tail of a run's or an agent's output as text |
+| `GET /exhibit/<card>/<file>` | an exhibit file |
+| `POST /act` | one owner action as JSON `{ "do": "<action>", … }`; the answer is `{ "ok": true, "said": "<the tool's answer line>" }` or `{ "ok": false, "said": "<refusal>" }` |
+
+Actions, each recorded `by: "owner"`, `via: "board"`, with `words` the text the owner typed, or the label of the button when he typed none: `answer` (`q`, `text`), `keep` (`q`: the default stays), `tick` (`card`, `index`), `return` (`card`, `text`), `accept` (`cards`), `drop` (`cards`, `text`), `park` and `unpark` (`cards` or `tag`), `move` (`card`, `before` or `top`), `add` (the card fields), `decide` (`text`, `scope`), `engine` (`on`), `seen`.
+
+The server serves one record and treats whoever can reach it as the owner. It binds to the loopback address unless told otherwise.
+
+### 10.2 State JSON
+
+`board --json` and `GET /state` return one object:
+
+```
+{ "n": <highest n>, "at": "<time>",
+  "board": { "goal", "root", "loop", "mode", "intake", "lang", "target", "landCheck",
+             "engine": { "on", "idle", "why" }, "budget": { "agents", "tokens", "usd", each as { "used", "limit" } } },
+  "series": [ { "tag", "title", "done", "total", "state", "notes": ["1 rule pinned", …] } ],
+  "columns": { "ideas": [card…], "ready": [card…], "doing": [ { "batch", "worker", "model", "secs", "line", "alive", "cards": [card…] } ],
+               "checking": [card…], "done": { "count", "latest": [card…30] }, "parked": { "count", "latest": [card…10] } },
+  "waiting": [ { "kind": "question|tick|ideas|return", "label", "title", "default", "since", "holds": <cards held>, "exhibits": […], "ref" } ],
+  "agents": [ { "label", "role", "on", "model", "secs", "tokens", "line", "alive" } ],
+  "health": { each indicator of 9 as { "value", "level": "ok|warn|bad|plain", "detail" } },
+  "words": [ { "words", "what", "via", "at" } ],
+  "feed": [ { "at", "text", "level" } … the last 50 events as lines ] }
+```
+
+A card in the JSON: `{ "no", "title", "class", "kind", "area", "tags", "by", "blocked", "unshaped", "evidence": [ { "level": "seen|said|pending|failed", "text" } ] }`. `seen` is what the tool observed green, `failed` what it observed red, `said` what an agent or the owner stated, `pending` what is still missing. `waiting` is ordered by `holds`, highest first.
+
+### 10.3 The page
+
+One self-contained HTML file with inline CSS and JS and no external request. Its look and its parts follow `docs/board-prototype.html`: the Golden Dusk tokens, the top bar with the engine and live chips, "Waiting on you" first, the series strip, five columns with batches inside Doing, the rail with agents, health, the owner's words and the live feed, the card drawer. Green and red are used only for what the tool observed; gold for what was said and for what waits on the owner.
+
+The page loads `/state`, renders, listens on `/events` and reloads `/state` on every `change`. Timers of running agents tick locally between changes. Every button posts to `/act` and shows the answer line. Clicking a card opens the drawer with `GET /state`'s data for that card plus `show` detail fetched from `GET /state?card=<no>`. The page's texts come from one table with `en` and `pl`; `lang` picks one and `?lang=` overrides it.
+
+## 11. The engine
+
+### 11.1 What it does
+
+The engine makes the moves that need no judgement and raises agents for the rest. It keeps no state of its own: every tick reads the record. A tick runs when the record changes, when a process it started ends, and every 15 s. Each tick, in order:
+
+1. **Reconcile.** Finish detached runs. For every agent recorded as running: when its process has ended, record `agent.end` with its exit, time and usage; when its process is gone with no result, record `lost`. Finish or undo a half-made landing (7.7).
+2. **Stop here** when the engine is off, or a daily budget is reached. A reached budget appends one question to the owner (`the daily budget of <x> is used: raise it or wait for tomorrow`) and nothing more.
+3. **Reviews before landing.** For each reported batch that needs one and has no open review: open it and start a reviewer.
+4. **Batches that came back** (red, guard, conflict, probe, changes) with no live worker: start the worker again on the same batch; its brief shows what came back. After `attempts` returns, or when the review rounds are used up, open a lead call `escalated` instead.
+5. **Dead workers.** An open, unreported batch whose agent ended or was lost: start a worker again (it counts as an attempt).
+6. **Stuck cards.** For each open question `--to lead`: open a lead call `stuck`.
+7. **Debt.** Over a threshold and no open debt review for that repository and area: open one and start a reviewer.
+8. **Shaping.** Accepted, unshaped cards and no open `shape` call: open one.
+9. **Dispatch.** While open batches are fewer than `wip`: take the first proposed batch of `next`, dispatch it, start a worker.
+10. **Idle.** Nothing started, nothing running, nothing ready: the engine records nothing and waits. It never invents work.
+
+A lead call starts a `lead` runner. Without a `lead` runner, a situation becomes a question to the owner, once.
+
+The engine starts at most one agent per batch, review or lead call at a time, and never more than `wip` workers.
+
+### 11.2 Runners
+
+A runner is a command template in `runner.<role>.cmd`, started with `sh -c` in the agent's directory (the batch or review worktree; the record's root for a lead). Placeholders: `{prompt}` (the spawn prompt, shell-quoted by the tool), `{dir}`, `{root}`, `{model}` (from `models.<role>.<class>`, else empty), `{log}`, `{usage}` (a file path the runner may write usage to). The environment carries `MINIONS_ROOT` and `MINIONS_BY` (the agent's name). Output goes to `local/agents/<A>.log`. An agent that runs longer than `runner.<role>.timeout` is stopped and recorded as `timeout`.
+
+`runner preset <claude|codex|copilot|cursor> [--role <role>] --words "…"` writes a known template for that platform's headless mode and its `usage` reader. The preset table lives in one module; each entry is verified by the platform work item and marked unverified until then. `runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back and the usage it read.
+
+Choosing a runner decides what an unattended agent may do on the machine, so every `runner.*` key is the owner's.
+
+Without a `worker` runner, `serve --drive` and `engine on` are refused with the preset command.
+
+## 12. Session hook
+
+`minions hook session-start --platform <claude|codex|copilot|cursor>` reads the platform's hook JSON on stdin and prints that platform's hook JSON on stdout. It must never fail a session: on any error it prints nothing and exits 0. It finds the record from the `cwd` in the hook input.
+
+No record: prints nothing. A record: prints the context below, cut to 6000 characters, in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor).
+
+```
+Minions board at <root>. This is the state from the record, not a summary: act on it.
+You are this board's console: you shape it with the owner and, when the engine is off, you may drive it. If you were raised with a worker, reviewer or lead brief, follow only that brief.
+Goal: <goal, whole>
+Series: <tag> <done>/<total> · …
+Boundaries:
+- D1 (owner: "<words>"): <text>
+<the digest of `next` from the line "cards:" on>
+Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner's words.
+```
+
+## 13. Tests
+
+`scripts/test.sh` runs `node --test skills/minions/scripts/tests/` inside the dev container. The suite builds throwaway git repositories under the system temporary directory (`mkdtemp`) and removes them. Agents are played by small scripts used as runners; no test calls a model.
+
+Scenarios the suite must hold, each as its own test:
+
+1. `init`, bulk `add`, acceptance by each rule of 6.2 and under each intake; `add --done` files a register entry.
+2. Owner-only changes are refused without `--words` and recorded with them.
+3. `dispatch` creates the branch (with the loop id), the worktree and the root pointer; a call from the worktree finds the record with no `--root`; two records in one repository do not collide in branches, worktrees or the landing lock.
+4. `run` records commit, exit, tail and log; a dirty tree is flagged; a detached run is finished by a later command; an exclusive check waits for the lock; red then green with `retries` is flaky and files one card.
+5. `report` auto-lands: merge commit with trailers on the target, landing check recorded, worktree and branch gone, cards done.
+6. A red landing check resets the target to `pre` and sends the batch back; a conflict aborts the merge and names the files; a half-made landing is finished or undone by the next command.
+7. Probes: a passing probe is refused at registration; a card with a probe is done only after the probe is green on the target; the worker of the batch cannot register one; a changed probe file is `tampered`; a standing probe that turns red makes a later landing red and names its card.
+8. A critical batch waits for a review; a verdict with a failing probe sends it back; the fixed report passes the probe and lands without a second review; a blocking finding whose probe passes becomes a card; a probe-less blocking finding outside a critical batch becomes a card; the round limit refuses a third review.
+9. Debt accrues under `balanced`, a debt review clears it, its confirmed blocker becomes the first Ready card carrying the probe, `[see]` criteria of covered cards are satisfied, `drift` entries become questions.
+10. Decisions reach exactly the briefs their scope names, including `tag:`; `--until` ends one; a boundary is printed first.
+11. A question with a default holds nothing; `--blocks` holds exactly those cards; an answer closes it; a `stuck` card becomes a question to the lead.
+12. Series: progress counts; parking hides cards from Ready and from proposals; an agent cannot close a declared series.
+13. Two writers: two clones file cards at once, the event files merge with no conflict, the fold reports the duplicate number, `renumber` repairs it, later references still resolve.
+14. `--here` batches and `land --here` attach existing commits; side work is counted before and is zero after.
+15. The protection heuristic flags a deleted test and an added `.skip(`.
+16. `next` proposes batches by area, respects `after`, `wip`, `batch.max`, unshaped and parked cards; `next --check` exit codes.
+17. The budgets of 8.5.
+18. Loose input: card lists, `tag:` selectors, missing markers, the `read as:` line; a refusal prints `try:` with the caller's values.
+19. A plain folder with no git: cards, decisions, questions, `done`, `see`, `tick` work; `dispatch` without `--here` is refused with the move.
+20. `hook session-start` prints nothing without a record and a valid envelope per platform with one.
+21. `gate` is not ready with open blockers, debt, a red checkpoint check or a red standing probe, and ready without them.
+22. Server: `/state` matches `board --json`; `/events` emits a change after an append; each `/act` action records the owner's act with `via: "board"`; exhibits and logs are served; a second `serve` finds the first.
+23. Engine with scripted runners: a ready card is dispatched, worked, reported and landed with no other command; a worker that dies is started again and then escalates after `attempts`; a critical batch gets a reviewer; debt over the threshold gets a debt review; a `stuck` card raises a lead call; a reached budget stops new agents and asks the owner once; with nothing ready the engine starts nothing; a restart of the engine in the middle picks up from the record.
