@@ -1,6 +1,6 @@
 import { git, revParse, commitInfo } from './git.mjs';
 import { staleBatches } from './moves.mjs';
-import { median } from './util.mjs';
+import { median, plural } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
   const b = ctx.board();
@@ -67,6 +67,12 @@ export function letIn(b) {
   return per;
 }
 
+export function landingFail(b, f) {
+  if (f.kind !== 'probe') return true;
+  const r = f.run ? b.runs.get(f.run) : null;
+  return !!r && r.where === 'target';
+}
+
 export function probesAtTip(ctx, tip) {
   const b = ctx.board();
   const standing = b.standingProbes(null);
@@ -93,24 +99,24 @@ export function health(ctx) {
   const defaults = b.questionsOpen().filter((q) => q.default);
   const debt = b.debt(null);
   const pt = probesAtTip(ctx, tip);
-  const landings = { red: 0, guard: 0, conflict: 0, reverts: 0 };
+  const landings = { red: 0, probe: 0, guard: 0, conflict: 0, reverts: 0 };
   for (const x of b.batches.values()) {
-    for (const f of x.fails) if (f.kind in landings) landings[f.kind]++;
+    for (const f of x.fails) if (f.kind in landings && landingFail(b, f)) landings[f.kind]++;
     if (x.reverted) landings.reverts++;
   }
   const stale = staleBatches(b);
-  const words = b.ownerActs.filter((e) => !b.seen || e.n > b.seen.n);
+  const words = b.ownerWords(b.seen?.n ?? 0);
   const byVia = {};
   for (const e of words) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
   const ov = b.debtOver(debt);
   return {
-    side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: `${side.count} commits`, cmd: `${m} health` },
+    side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
     protection: { value: prot.length, level: prot.length ? 'bad' : 'ok', detail: prot.map((p) => p.text).join('; '), label: 'protection changes', text: `${prot.length}`, cmd: `${m} health` },
     defaults: { value: defaults.length, level: defaults.length ? 'warn' : 'ok', detail: defaults.map((q) => `Q${q.no} since ${q.at}`).join(', '), label: 'defaults in force', text: `${defaults.length}`, cmd: `${m} owner` },
-    debt: { value: debt.cards, lines: debt.lines, level: ov ? 'bad' : debt.cards ? 'warn' : 'ok', detail: `${debt.batches.length} batches`, label: 'debt', text: `${debt.cards} cards, ${debt.lines} lines`, cmd: `${m} review --debt` },
+    debt: { value: debt.cards, lines: debt.lines, level: ov ? 'bad' : debt.cards ? 'warn' : 'ok', detail: plural(debt.batches.length, 'batch', 'batches'), label: 'debt', text: `${plural(debt.cards, 'card')}, ${plural(debt.lines, 'line')}`, cmd: `${m} review --debt` },
     probes: { value: pt.standing, green: pt.green, level: pt.red.length ? 'bad' : pt.unknown.length ? 'warn' : 'ok', detail: pt.red.map((p) => `P${p.no} red`).join(', '), label: 'probes', text: `${pt.standing} standing${pt.standing ? `, ${pt.green} green at the tip` : ''}`, cmd: `${m} probes` },
-    landings: { value: landings.red + landings.guard, conflicts: landings.conflict, reverts: landings.reverts, level: landings.red + landings.guard ? 'warn' : 'ok', detail: `red ${landings.red}, guard ${landings.guard}, conflicts ${landings.conflict}, reverts ${landings.reverts}`, label: 'red landings', text: `${landings.red + landings.guard}`, cmd: `${m} list batches` },
+    landings: { value: landings.red + landings.probe + landings.guard, conflicts: landings.conflict, reverts: landings.reverts, level: landings.red + landings.probe + landings.guard ? 'warn' : 'ok', detail: `red ${landings.red}, probe ${landings.probe}, guard ${landings.guard}, conflicts ${landings.conflict}, reverts ${landings.reverts}`, label: 'red landings', text: `${landings.red + landings.probe + landings.guard}`, cmd: `${m} list batches` },
     stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => `B${x.no}`).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
     words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the last seen`, cmd: `${m} owner` },
   };
@@ -148,10 +154,10 @@ export function stats(ctx) {
     s.medianSecs = median(s.secs);
     delete s.secs;
   }
-  const landings = { auto: 0, manual: 0, red: 0, guard: 0, conflict: 0, reverted: 0 };
+  const landings = { auto: 0, manual: 0, red: 0, probe: 0, guard: 0, conflict: 0, reverted: 0 };
   for (const x of bs) {
     if (x.landed) landings[x.landed.auto ? 'auto' : 'manual']++;
-    for (const f of x.fails) if (f.kind in landings) landings[f.kind]++;
+    for (const f of x.fails) if (f.kind in landings && landingFail(b, f)) landings[f.kind]++;
     if (x.reverted) landings.reverted++;
   }
   const probes = { registered: b.probes.size, redThenGreen: 0, standing: b.standingProbes().length };

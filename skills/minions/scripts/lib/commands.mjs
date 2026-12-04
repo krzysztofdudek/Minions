@@ -24,7 +24,7 @@ export const COMMANDS = {
   probes: { usage: 'probes', read: true, run: lazy(V, 'cmdProbes') },
   exhibit: { usage: 'exhibit <card> <file> [--caption "…"]', run: lazy(B, 'cmdExhibit') },
   decide: { usage: 'decide "<text>" [--scope <s>]… [--replaces <D>] [--accepts "<selector>"] [--until <card or tag>] [--boundary]', booleans: ['boundary'], run: lazy(B, 'cmdDecide') },
-  ask: { usage: 'ask "<question>" [--default "<what happens meanwhile>"] [--blocks <cards>] [--to owner|lead] [--card <card>]', run: lazy(B, 'cmdAsk') },
+  ask: { usage: 'ask "<question>" [--default "<what happens meanwhile>"] [--option "<a choice>"]… [--blocks <cards>] [--to owner|lead] [--card <card>]', run: lazy(B, 'cmdAsk') },
   answer: { usage: 'answer <Q> "<text>" [--scope <s>]', run: lazy(B, 'cmdAnswer') },
   done: { usage: 'done <cards> --note "…"', run: lazy(B, 'cmdDone') },
   see: { usage: 'see <cards> --note "<what you looked at>"', run: lazy(B, 'cmdSee') },
@@ -55,6 +55,9 @@ export const COMMANDS = {
   lead: { usage: 'lead <L> --note "<what you decided and why>"', run: lazy(W, 'cmdLead') },
   close: { usage: 'close [--summary "…"]', run: lazy(W, 'cmdClose') },
   doctor: { usage: 'doctor', read: true, run: lazy(W, 'cmdDoctor') },
+  serve: { usage: 'serve [--port <n>] [--host <h>] [--drive --words "…"]   or   serve --stop | --status', booleans: ['drive', 'stop', 'status'], run: lazy('./server.mjs', 'cmdServe') },
+  runner: { usage: 'runner preset <claude|codex|copilot|cursor> [--role <role>] --words "…"   or   runner test <role>   or   runner', run: lazy('./runners.mjs', 'cmdRunner') },
+  _engine: { usage: '_engine [--once]', booleans: ['once'], hidden: true, run: lazy('./engine.mjs', 'cmdEngineLoop') },
   hook: { usage: 'hook session-start --platform <claude|codex|copilot|cursor>', root: false, run: lazy('./hook.mjs', 'cmdHook') },
   help: { usage: 'help [<command>]', root: false, run: helpCmd },
 };
@@ -67,7 +70,7 @@ async function helpCmd(ctx) {
   }
   ctx.out(`${ctx.m} <command> [arguments] [--root <dir>] [--by <name>] [--words "<owner's exact words>"] [--json]`);
   ctx.out('');
-  for (const [, c] of Object.entries(COMMANDS)) ctx.out(`  ${c.usage}`);
+  for (const [, c] of Object.entries(COMMANDS)) if (!c.hidden) ctx.out(`  ${c.usage}`);
   ctx.out('');
   ctx.out(`${ctx.m} with no command prints the digest (next).`);
 }

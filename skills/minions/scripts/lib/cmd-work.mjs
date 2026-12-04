@@ -30,6 +30,7 @@ export function cmdBrief(ctx) {
   const t = ctx.args.pos[0];
   if (!t) throw new UsageError('which brief?', ctx.retry('B<n>'));
   const ent = ctx.resolve(t, ['batch', 'review', 'lead']);
+  ctx.shortName();
   const text = brief(ctx, ent);
   if (ctx.json) return { label: ctx.board().label(ent), brief: text };
   ctx.out(text);
@@ -69,6 +70,7 @@ export function cmdRun(ctx) {
   ctx.out(runLine(nb, run));
   if (r.flakyCard) ctx.out(r.flakyCard);
   if (run.exit !== 0) {
+    ctx.exitCode = 1;
     if (run.tail) ctx.out(run.tail);
     ctx.out(`full output: ${ctx.m} log R${run.no}`);
   }

@@ -7,7 +7,7 @@ import { parseValue, isOwnerOnlyKey, loosens } from './config.mjs';
 import { parseCards, parseCriteria, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe } from './probes.mjs';
 import { parseLabel } from './ids.mjs';
-import { Refusal, UsageError, ensureDir, randomBase36, readJson, writeJson, cut, realpath } from './util.mjs';
+import { Refusal, UsageError, ensureDir, randomBase36, readJson, writeJson, cut, realpath, plural } from './util.mjs';
 
 const CLASSES = ['routine', 'standard', 'critical'];
 const KINDS = ['task', 'defect', 'idea'];
@@ -36,7 +36,7 @@ export function cmdInit(ctx) {
   const rec = path.join(root, REC);
   ensureDir(path.join(rec, 'events'));
   ensureDir(path.join(rec, 'probes'));
-  ensureDir(path.join(rec, 'local'));
+  ensureDir(path.join(rec, 'local', 'inbox'));
   fs.writeFileSync(path.join(rec, '.gitignore'), shared ? 'local/\n' : '*\n');
   fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
   ctx.root = root;
@@ -130,7 +130,7 @@ export function cmdSeries(ctx) {
   if (a.bool('park')) {
     ctx.append([{ do: 'series', tag, state: 'parked', why: a.get('why') }]);
     const n = [...b.cards.values()].filter((c) => c.tags.includes(tag) && b.column(c) !== 'done').length;
-    ctx.out(`series ${tag} parked: ${n} cards put away`);
+    ctx.out(`series ${tag} parked: ${plural(n, 'card')} put away`);
     return;
   }
   if (a.bool('unpark')) {
@@ -205,9 +205,7 @@ export function acceptReason(ctx, card) {
   if (a.rule === 'owner') return 'owner';
   if (a.rule === 'defect') {
     if (card.from) return `defect from ${b.label(card.from)}`;
-    if (card.caused_by.length) return `defect caused by ${b.cardsOf(card.caused_by).map((c) => c.no).join(' ')}`;
-    const p = b.probes.get(card.probes[0]);
-    return p ? `defect with a failing probe P${p.no}` : 'defect';
+    return `defect caused by ${b.cardsOf(card.caused_by).map((c) => c.no).join(' ')}`;
   }
   if (a.rule === 'decision') return `rule ${b.label(a.decision)}`;
   if (a.rule === 'open') return 'open intake';
@@ -495,7 +493,8 @@ export function cmdAsk(ctx) {
   if (!['owner', 'lead'].includes(to)) throw new Refusal(`--to is owner or lead, got ${to}`, ctx.retry());
   const blocks = a.has('blocks') ? parseCards(ctx, a.all('blocks')) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
-  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), blocks: blocks.map((c) => c.id), to, card: card?.id }]);
+  const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
+  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), to, card: card?.id }]);
   const hold = blocks.length ? `holds card${blocks.length > 1 ? 's' : ''} ${blocks.map((c) => c.no).join(' ')}` : a.has('default') ? `holds nothing; meanwhile: ${a.get('default')}` : 'holds nothing';
   ctx.out(`Q${q.no} asked to the ${to}: ${hold}`);
   return q;

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minions</title>
+<style>
+  :root { --ink: #0B0B0D; --panel: #16151A; --border: #211F1A; --gold: #F8D794; --bone: #E7DECB; --gray: #8C8678; }
+  body { margin: 0; background: var(--ink); color: var(--bone); font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px; }
+  h1 { color: var(--gold); font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--gray); margin: 0 0 20px; font-family: ui-monospace, monospace; font-size: 12px; }
+  table { border-collapse: collapse; width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+  td { padding: 8px 12px; border-top: 1px solid var(--border); }
+  td:last-child { text-align: right; font-family: ui-monospace, monospace; }
+  #status { color: var(--gray); font-size: 12px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="goal">Minions</h1>
+  <p class="sub" id="root"></p>
+  <table><tbody id="counts"></tbody></table>
+  <p id="status">loading…</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+function row(name, value) {
+  const tr = document.createElement('tr');
+  for (const v of [name, value]) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }
+  return tr;
+}
+async function load() {
+  const s = await (await fetch('/state')).json();
+  $('goal').textContent = s.board.goal || 'Minions';
+  $('root').textContent = s.board.root + ' · engine ' + (s.board.engine.on ? 'on' : 'off') + (s.board.engine.why ? ': ' + s.board.engine.why : '');
+  const c = s.columns;
+  const body = $('counts');
+  body.replaceChildren(
+    row('waiting on you', s.waiting.length), row('ideas', c.ideas.length), row('ready', c.ready.length),
+    row('doing', c.doing.reduce((n, b) => n + b.cards.length, 0)), row('checking', c.checking.length),
+    row('done', c.done.count), row('parked', c.parked.count),
+  );
+  $('status').textContent = 'as of ' + new Date().toLocaleTimeString() + ' · n ' + s.n;
+}
+load().catch((e) => { $('status').textContent = 'cannot load the state: ' + e.message; });
+const events = new EventSource('/events');
+events.addEventListener('change', () => load().catch(() => {}));
+events.onerror = () => { $('status').textContent = 'reconnecting…'; };
+</script>
+</body>
+</html>

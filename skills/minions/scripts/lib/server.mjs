@@ -1,0 +1,386 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { Ctx, SCRIPT } from './context.mjs';
+import { parseArgs } from './args.mjs';
+import { readEvents } from './store.mjs';
+import { boardJson } from './views.mjs';
+import { seriesState, cardState } from './live.mjs';
+import { runnerOf } from './runners.mjs';
+import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync } from './util.mjs';
+
+export const PAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'page');
+export const PAGE_FILE = path.join(PAGE_DIR, 'index.html');
+export const FONTS_DIR = path.join(PAGE_DIR, 'fonts');
+export const FIRST_PORT = 4517;
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.log': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.webp': 'image/webp',
+  '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf', '.pdf': 'application/pdf', '.mp4': 'video/mp4', '.webm': 'video/webm',
+};
+
+function typeOf(file) {
+  return TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+}
+
+function send(res, status, body, type = 'text/plain; charset=utf-8') {
+  res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store' });
+  res.end(body);
+}
+
+function sendJson(res, status, obj) {
+  send(res, status, JSON.stringify(obj), 'application/json; charset=utf-8');
+}
+
+function sendFileUnder(res, dir, rel) {
+  const base = path.resolve(dir);
+  const file = path.resolve(base, ...rel.split('/').filter(Boolean).map((p) => decodeURIComponent(p)));
+  if (file !== base && !file.startsWith(base + path.sep)) return send(res, 404, 'not found');
+  let data;
+  try {
+    data = fs.readFileSync(file);
+  } catch {
+    return send(res, 404, 'not found');
+  }
+  send(res, 200, data, typeOf(file));
+}
+
+export function rootCtx(root, command = 'board', argv = [], stdin = '') {
+  const ctx = new Ctx({ args: parseArgs(argv, new Set(BOOLEANS[command] ?? [])), cwd: root, env: process.env, stdin: () => stdin, command });
+  ctx.root = root;
+  return ctx;
+}
+
+const BOOLEANS = { move: ['top', 'bottom'], series: ['close', 'reopen', 'park', 'unpark'], add: ['top', 'done'], decide: ['boundary'] };
+
+function list(v) {
+  if (v == null || v === '') return [];
+  return (Array.isArray(v) ? v : String(v).split(/[\s,]+/)).map(String).filter(Boolean);
+}
+
+function need(v, what) {
+  if (v == null || String(v).trim() === '') throw new Refusal(`the action needs ${what}`, `{"do": "…", "${what}": "…"}`);
+  return String(v);
+}
+
+const LABELS = {
+  keep: 'Keep the default', tick: 'This is it', accept: 'Accept selected', drop: 'Drop', park: 'Put away', unpark: 'Bring back',
+  move: 'Move', seen: 'I have seen these', engineOn: 'Resume', engineOff: 'Pause',
+};
+
+async function runAct(root, act) {
+  const typed = act.words != null && String(act.words).trim() !== '' ? String(act.words) : null;
+  const w = (label) => ['--words', typed ?? label, '--by', 'board'];
+  const call = async (command, fn, argv, stdin) => {
+    const ctx = rootCtx(root, command, argv, stdin);
+    await fn(ctx);
+    return ctx;
+  };
+  const B = await import('./cmd-board.mjs');
+  switch (act.do) {
+    case 'answer': {
+      const text = need(act.text, 'text');
+      return call('answer', B.cmdAnswer, [need(act.q, 'q'), text, ...w(text)]);
+    }
+    case 'keep': {
+      const q = need(act.q, 'q');
+      const probe = rootCtx(root);
+      const ent = probe.resolve(q, ['question']);
+      return call('answer', B.cmdAnswer, [q, `ok, keep the default${ent.default ? `: ${ent.default}` : ''}`, ...w(LABELS.keep)]);
+    }
+    case 'tick': {
+      const pos = [String(need(act.card, 'card'))];
+      if (act.index != null && act.index !== '') pos.push(String(Number(act.index) + 1));
+      return call('tick', B.cmdTick, [...pos, ...w(LABELS.tick)]);
+    }
+    case 'return': {
+      const text = need(act.text ?? act.words, 'text');
+      return call('return', B.cmdReturn, [String(need(act.card, 'card')), '--words', text, '--by', 'board']);
+    }
+    case 'accept':
+      return call('accept', B.cmdAccept, [...list(need(act.cards, 'cards')), ...w(LABELS.accept)]);
+    case 'drop':
+      return call('drop', (c) => B.cmdMark(c, 'dropped'), [...list(need(act.cards, 'cards')), '--why', act.text ?? typed ?? LABELS.drop, ...w(act.text ?? LABELS.drop)]);
+    case 'park':
+    case 'unpark': {
+      const label = LABELS[act.do];
+      if (act.tag) return call('series', B.cmdSeries, [String(act.tag), act.do === 'park' ? '--park' : '--unpark', ...(act.text ? ['--why', act.text] : []), ...w(label)]);
+      return call(act.do === 'park' ? 'defer' : 'reopen', (c) => B.cmdMark(c, act.do === 'park' ? 'deferred' : 'open'), [...list(need(act.cards, 'cards')), '--why', act.text ?? label, ...w(label)]);
+    }
+    case 'move': {
+      const where = act.top ? ['--top'] : act.bottom ? ['--bottom'] : act.before != null ? ['--before', String(act.before)] : act.after != null ? ['--after', String(act.after)] : null;
+      if (!where) throw new Refusal('move needs before, after, top or bottom', '{"do": "move", "card": 12, "before": 9}');
+      return call('move', B.cmdMove, [String(need(act.card, 'card')), ...where, ...w(LABELS.move)]);
+    }
+    case 'add': {
+      const fields = { ...(act.card ?? act) };
+      for (const k of ['do', 'words']) delete fields[k];
+      need(fields.title, 'title');
+      return call('add', B.cmdAdd, ['-', ...w(String(fields.title))], JSON.stringify([fields]));
+    }
+    case 'decide': {
+      const text = need(act.text, 'text');
+      const scopes = list(act.scope).flatMap((s) => ['--scope', s]);
+      return call('decide', B.cmdDecide, [text, ...scopes, ...(act.boundary ? ['--boundary'] : []), ...w(text)]);
+    }
+    case 'engine':
+      return call('engine', B.cmdEngine, [act.on ? 'on' : 'off', ...w(act.on ? LABELS.engineOn : LABELS.engineOff)]);
+    case 'seen':
+      return call('seen', B.cmdSeen, w(LABELS.seen));
+    default:
+      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|tick|return|accept|drop|park|unpark|move|add|decide|engine|seen", …}');
+  }
+}
+
+export async function act(root, body) {
+  try {
+    const ctx = await runAct(root, body ?? {});
+    const said = ctx.lines.find((l) => !l.startsWith('read as:')) ?? ctx.lines[0] ?? 'done';
+    return { ok: true, said };
+  } catch (e) {
+    if (e instanceof Refusal) return { ok: false, said: e.message, try: e.tryLine ?? null };
+    return { ok: false, said: `internal error: ${e.message}` };
+  }
+}
+
+function changeSignature(root) {
+  const parts = [];
+  for (const d of [['events'], ['local', 'runs'], ['local', 'agents']]) {
+    const dir = path.join(root, '.minions', ...d);
+    let names = [];
+    try { names = fs.readdirSync(dir); } catch { continue; }
+    for (const n of names.sort()) {
+      if (!/\.(jsonl|log)$/.test(n)) continue;
+      try {
+        const st = fs.statSync(path.join(dir, n));
+        parts.push(`${n}:${st.size}:${st.mtimeMs}`);
+      } catch {}
+    }
+  }
+  return parts.join('|');
+}
+
+function highestN(root) {
+  return readEvents(root).reduce((m, e) => Math.max(m, e.n), 0);
+}
+
+export class Changes {
+  constructor(root) {
+    this.root = root;
+    this.clients = new Set();
+    this.sig = changeSignature(root);
+    this.watchers = [];
+    this.timer = null;
+    for (const d of [['events'], ['local', 'runs'], ['local', 'agents']]) {
+      const dir = path.join(root, '.minions', ...d);
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        this.watchers.push(fs.watch(dir, () => this.soon()));
+      } catch {}
+    }
+    this.poll = setInterval(() => this.check(), 2000);
+    this.ping = setInterval(() => this.broadcast(': ping\n\n'), 20000);
+  }
+  soon() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.check(), 150);
+  }
+  check() {
+    const sig = changeSignature(this.root);
+    if (sig === this.sig) return;
+    this.sig = sig;
+    this.broadcast(`event: change\ndata: ${JSON.stringify({ n: highestN(this.root) })}\n\n`);
+  }
+  broadcast(text) {
+    for (const res of this.clients) res.write(text);
+  }
+  add(res) {
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
+    res.write(`event: hello\ndata: ${JSON.stringify({ n: highestN(this.root) })}\n\n`);
+    this.clients.add(res);
+    res.on('close', () => this.clients.delete(res));
+  }
+  close() {
+    clearInterval(this.poll);
+    clearInterval(this.ping);
+    clearTimeout(this.timer);
+    for (const w of this.watchers) w.close();
+    for (const res of this.clients) res.end();
+  }
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 1024 * 1024) {
+        reject(new Error('the request is too large'));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+export function makeServer(root) {
+  const changes = new Changes(root);
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url, 'http://localhost');
+      const p = url.pathname;
+      if (req.method === 'GET' && (p === '/' || p === '/index.html')) return sendFileUnder(res, PAGE_DIR, 'index.html');
+      if (req.method === 'GET' && p.startsWith('/fonts/')) return sendFileUnder(res, FONTS_DIR, p.slice(7));
+      if (req.method === 'GET' && p === '/state') {
+        const ctx = rootCtx(root);
+        try {
+          if (url.searchParams.has('series')) return sendJson(res, 200, seriesState(ctx, url.searchParams.get('series')));
+          if (url.searchParams.has('card')) return sendJson(res, 200, cardState(ctx, url.searchParams.get('card')));
+        } catch (e) {
+          if (e instanceof Refusal) return sendJson(res, 404, { error: e.message });
+          throw e;
+        }
+        return sendJson(res, 200, boardJson(ctx));
+      }
+      if (req.method === 'GET' && p === '/events') return changes.add(res);
+      let m;
+      if (req.method === 'GET' && (m = p.match(/^\/log\/([RrAa])(\d+)$/))) {
+        const kind = m[1].toUpperCase();
+        const file = path.join(root, '.minions', 'local', kind === 'R' ? 'runs' : 'agents', `${kind}${m[2]}.log`);
+        let text;
+        try { text = readText(file); } catch { return send(res, 404, 'no log'); }
+        const tail = Number(url.searchParams.get('tail') ?? 200);
+        const lines = text.replace(/\n$/, '').split('\n');
+        return send(res, 200, (Number.isFinite(tail) && tail > 0 ? lines.slice(-tail) : lines).join('\n') + '\n');
+      }
+      if (req.method === 'GET' && p.startsWith('/exhibit/')) return sendFileUnder(res, path.join(root, '.minions', 'local', 'exhibits'), p.slice(9));
+      if (req.method === 'POST' && p === '/act') {
+        let body;
+        try {
+          body = JSON.parse((await readBody(req)) || '{}');
+        } catch (e) {
+          return sendJson(res, 400, { ok: false, said: `the body is not JSON: ${e.message}` });
+        }
+        const r = await act(root, body);
+        changes.soon();
+        return sendJson(res, r.ok ? 200 : 422, r);
+      }
+      send(res, 404, 'not found');
+    } catch (e) {
+      if (!res.headersSent) sendJson(res, 500, { ok: false, said: `internal error: ${e.message}` });
+      else res.end();
+    }
+  });
+  server.on('close', () => changes.close());
+  return { server, changes };
+}
+
+function listen(server, port, host) {
+  return new Promise((resolve, reject) => {
+    const onError = (e) => {
+      server.off('listening', onListen);
+      reject(e);
+    };
+    const onListen = () => {
+      server.off('error', onError);
+      resolve(server.address().port);
+    };
+    server.once('error', onError);
+    server.once('listening', onListen);
+    server.listen(port, host);
+  });
+}
+
+export async function listenFree(server, host, wanted) {
+  if (wanted != null) return listen(server, wanted, host);
+  for (let port = FIRST_PORT; port < FIRST_PORT + 200; port++) {
+    try {
+      return await listen(server, port, host);
+    } catch (e) {
+      if (e.code !== 'EADDRINUSE' && e.code !== 'EACCES') throw e;
+    }
+  }
+  return listen(server, 0, host);
+}
+
+function stopPid(pid) {
+  if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore' });
+  else {
+    try { process.kill(pid, 'SIGTERM'); } catch {}
+  }
+  for (let i = 0; i < 50 && pidAlive(pid); i++) sleepSync(100);
+  if (pidAlive(pid)) {
+    try { process.kill(pid, 'SIGKILL'); } catch {}
+  }
+}
+
+export async function cmdServe(ctx) {
+  const a = ctx.args;
+  const file = ctx.local('server.json');
+  const rec = readJson(file, null);
+  const running = rec && pidAlive(rec.pid) ? rec : null;
+  if (a.bool('status')) {
+    ctx.out(running ? running.url : 'not running');
+    return running ?? { running: false };
+  }
+  if (a.bool('stop')) {
+    if (!running) {
+      fs.rmSync(file, { force: true });
+      ctx.out('not running');
+      return { running: false };
+    }
+    stopPid(running.pid);
+    fs.rmSync(file, { force: true });
+    ctx.out(`stopped the server at ${running.url}`);
+    return { stopped: running.url };
+  }
+  if (running) {
+    ctx.out(`a server runs already for this record: ${running.url}`);
+    return running;
+  }
+  const b = ctx.board();
+  if (a.bool('drive')) {
+    ctx.requireOwner('turning the engine on');
+    if (!runnerOf(b, 'worker')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <claude|codex|copilot|cursor> --words "<the owner's exact words>"`));
+    if (!b.engine.on) ctx.append([{ do: 'engine', on: true }]);
+  }
+  const host = a.get('host') ?? '127.0.0.1';
+  let port = null;
+  if (a.has('port')) {
+    port = Number(a.get('port'));
+    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError(`--port is a number, got ${a.get('port')}`, ctx.retry('--port 4517', { drop: ['port'] }));
+  }
+  const root = ctx.root;
+  const { server } = makeServer(root);
+  try {
+    port = await listenFree(server, host, port);
+  } catch (e) {
+    throw new Refusal(`cannot listen on ${host}:${port ?? FIRST_PORT}: ${e.code ?? e.message}`, ctx.retry('--port <another port>', { drop: ['port'] }));
+  }
+  const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
+  const url = `http://${shown}:${port}/`;
+  writeJson(file, { pid: process.pid, port, url, started: nowIso() });
+  const engine = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid)], { stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true, env: process.env });
+  process.stdout.write(`${url}\n`);
+  ctx.quiet = true;
+  await new Promise((resolve) => {
+    const stop = () => {
+      try { engine.kill(); } catch {}
+      const cur = readJson(file, null);
+      if (cur?.pid === process.pid) fs.rmSync(file, { force: true });
+      server.closeAllConnections?.();
+      server.close(() => resolve());
+      setTimeout(resolve, 2000).unref();
+    };
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    if (process.platform === 'win32') process.once('SIGBREAK', stop);
+  });
+  return null;
+}

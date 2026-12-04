@@ -203,7 +203,9 @@ export class Board {
       if (!r.verdict || r.verdict.n < card.resetN) continue;
       const inScope = (r.kind === 'batch' && r.batch === bid && bid) || (r.kind === 'debt' && bid && r.covered.includes(bid));
       if (!inScope) continue;
-      const blocked = r.verdict.findings.some((f) => f.confirmed && f.about === card.id);
+      const about = r.verdict.findings.filter((f) => f.confirmed && f.about === card.id);
+      let blocked = about.length > 0;
+      if (blocked && r.kind === 'batch' && card.landed?.batch === r.batch && card.landed.n > r.verdict.n && about.every((f) => f.probe)) blocked = false;
       out.push({ review: r, blocked });
     }
     return out;
@@ -432,6 +434,22 @@ export class Board {
     return { done: cards.filter((c) => this.column(c) === 'done').length, total: cards.length };
   }
 
+  ownerWords(sinceN = 0) {
+    const out = [];
+    let last = null;
+    for (const e of this.ownerActs) {
+      if (e.n <= sinceN || e.do === 'seen') continue;
+      if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && last.at === e.at && e.n === last.lastN + 1) {
+        last.what.push(e.do);
+        last.lastN = e.n;
+        continue;
+      }
+      last = { words: e.words ?? null, what: [e.do], via: e.via ?? null, at: e.at, n: e.n, lastN: e.n };
+      out.push(last);
+    }
+    return out;
+  }
+
   minRank() {
     let m = Infinity;
     for (const c of this.cards.values()) m = Math.min(m, c.rank);
@@ -573,10 +591,7 @@ const HANDLERS = {
   'probe.add'(b, e) {
     const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null });
     const c = b.cards.get(e.card);
-    if (c) {
-      c.probes.push(p.id);
-      if (!c.accepted && c.kind === 'defect' && b.config.get('intake') !== 'closed') c.accepted = { rule: 'defect', by: e.by, n: e.n };
-    }
+    if (c) c.probes.push(p.id);
   },
   'probe.retire'(b, e) {
     const p = b.probes.get(e.probe);
@@ -738,11 +753,20 @@ const HANDLERS = {
     }
   },
   question(b, e) {
-    b.create('question', e, { text: e.text, default: e.default ?? null, blocks: e.blocks ?? [], to: e.to ?? 'owner', card: e.card ?? null, answer: null });
+    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', card: e.card ?? null, lead: e.lead ?? null, answer: null });
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
-    if (q && !q.answer) q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, n: e.n, at: e.at, id: e.id };
+    if (!q || q.answer) return;
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, n: e.n, at: e.at, id: e.id };
+    const l = q.lead ? b.leads.get(q.lead) : null;
+    if (l && l.state === 'open') {
+      l.state = 'closed';
+      l.note = `the owner answered Q${q.no}: ${e.text}`;
+      l.closedAt = e.at;
+      const orig = l.situation === 'stuck' ? b.questions.get(l.ref) : null;
+      if (orig && !orig.answer) orig.answer = { ...q.answer, via: q.answer.via, relayed: q.id };
+    }
   },
   note(b, e) {
     b.notes.set(e.area, { text: e.text, by: e.by, at: e.at, n: e.n });

@@ -56,11 +56,18 @@ export async function execMain(arg) {
   }
   const started = Date.now();
   const fd = fs.openSync(spec.log, 'a');
-  const result = await new Promise((resolve) => {
+  const result = await new Promise((done) => {
     let timedOut = false;
     let child;
+    let settled = false;
+    const resolve = (v) => {
+      if (!settled) {
+        settled = true;
+        done(v);
+      }
+    };
     try {
-      const opts = { cwd: spec.cwd, env: spec.env, stdio: ['ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true };
+      const opts = { cwd: spec.cwd, env: spec.env, stdio: ['ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
       child = Array.isArray(spec.argv) ? spawn(spec.argv[0], spec.argv.slice(1), opts) : spawn(spec.cmd, { ...opts, shell: spec.shell || true });
       if (spec.pidFile) fs.writeFileSync(spec.pidFile, String(child.pid));
     } catch (e) {
@@ -74,6 +81,8 @@ export async function execMain(arg) {
     }, spec.timeout * 1000) : null;
     child.on('error', (e) => {
       fs.writeSync(fd, `minions: could not start the command: ${e.message}\n`);
+      if (timer) clearTimeout(timer);
+      if (child.pid == null) resolve({ exit: 127, signal: null, timedOut: false });
     });
     child.on('close', (code, signal) => {
       if (timer) clearTimeout(timer);

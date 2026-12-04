@@ -158,12 +158,12 @@ test('gate: not ready with blockers, debt, a red checkpoint check or a red stand
   const wt = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt, 'd.txt', 'd\n', '2: d');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  assert.match(e.run(['gate']).out, /not ready: .*debt 1 cards/);
+  assert.match(e.run(['gate']).out, /not ready: .*debt 1 card\b/);
   e.ok(['see', '2', '--note', 'ok']);
   e.ok(['run', 'full']);
   assert.equal(e.run(['gate']).code, 0);
   fs.writeFileSync(flag, 'x');
-  e.ok(['run', 'full']);
+  assert.equal(e.run(['run', 'full']).code, 1);
   assert.match(e.run(['gate']).out, /not ready: full red at the tip/);
   fs.rmSync(flag);
   e.ok(['run', 'full']);

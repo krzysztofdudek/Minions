@@ -1,0 +1,261 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { SCRIPT, BIN } from './context.mjs';
+import { NEXT, writerId } from './store.mjs';
+import { PRESETS } from './presets.mjs';
+import { setConfig } from './cmd-board.mjs';
+import { splitId } from './ids.mjs';
+import { ensureDir, pidAlive, readJson, writeJson, readText, tailLines, Refusal, UsageError, nowIso } from './util.mjs';
+
+export const ROLES = ['worker', 'reviewer', 'lead'];
+
+export function splitTemplate(tmpl) {
+  const out = [];
+  let cur = '';
+  let inQuote = false;
+  let has = false;
+  for (const ch of String(tmpl)) {
+    if (ch === '"') {
+      inQuote = !inQuote;
+      has = true;
+    } else if (ch === ' ' && !inQuote) {
+      if (has) out.push(cur);
+      cur = '';
+      has = false;
+    } else {
+      cur += ch;
+      has = true;
+    }
+  }
+  if (has) out.push(cur);
+  return out;
+}
+
+export function buildArgv(tmpl, vars) {
+  const parts = splitTemplate(tmpl);
+  const out = [];
+  for (const part of parts) {
+    if (part.includes('{model}') && !vars.model) {
+      if (part === '{model}' && out.length && out[out.length - 1].startsWith('-')) out.pop();
+      continue;
+    }
+    out.push(part.replace(/\{(prompt|dir|root|model|log|usage)\}/g, (all, k) => (vars[k] ?? '')));
+  }
+  return out;
+}
+
+function pathKey(env) {
+  return Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+}
+
+export function agentEnv(root, name, base = process.env) {
+  const env = { ...base };
+  const key = pathKey(env);
+  env[key] = [BIN, env[key]].filter(Boolean).join(path.delimiter);
+  env.MINIONS_ROOT = root;
+  env.MINIONS_BY = name;
+  return env;
+}
+
+function resolveWindows(program, env) {
+  if (path.isAbsolute(program) || program.includes('\\') || program.includes('/')) return program;
+  const exts = String(env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+  for (const dir of String(env[pathKey(env)] ?? '').split(path.delimiter)) {
+    if (!dir) continue;
+    for (const ext of ['', ...exts]) {
+      const f = path.join(dir, program + ext);
+      try {
+        if (fs.statSync(f).isFile()) return f;
+      } catch {}
+    }
+  }
+  return program;
+}
+
+function winQuote(a) {
+  if (a && !/[\s"]/.test(a)) return a;
+  return '"' + String(a).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
+}
+
+export function launchSpec(argv, env, platform = process.platform) {
+  if (platform !== 'win32' || !argv.length) return { argv, verbatim: false };
+  const prog = resolveWindows(argv[0], env);
+  if (/\.(cmd|bat)$/i.test(prog)) {
+    const line = [prog, ...argv.slice(1)].map(winQuote).join(' ');
+    return { argv: [env.ComSpec || 'cmd.exe', '/d', '/s', '/c', `"${line}"`], verbatim: true };
+  }
+  return { argv: [prog, ...argv.slice(1)], verbatim: false };
+}
+
+export function runnerOf(b, role) {
+  const cmd = b.config.get(`runner.${role}.cmd`);
+  if (!cmd) return null;
+  return { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200 };
+}
+
+export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt }) {
+  const b = ctx.board();
+  const runner = runnerOf(b, role);
+  if (!runner) return null;
+  const dir = ensureDir(ctx.local('agents'));
+  const [ev] = ctx.append([(written, nextNo) => {
+    const no = nextNo('agent');
+    const log = path.join(dir, `A${no}.log`);
+    const usage = path.join(dir, `A${no}.usage.json`);
+    const env = agentEnv(ctx.root, name, { ...process.env, ...ctx.env });
+    const argv = buildArgv(runner.cmd, { prompt, dir: cwd, root: ctx.root, model: model ?? '', log, usage });
+    const launch = launchSpec(argv, env);
+    writeJson(path.join(dir, `A${no}.json`), {
+      argv: launch.argv, verbatim: launch.verbatim, cwd, env, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
+    });
+    const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, MINIONS_ROOT: ctx.root } });
+    child.unref();
+    return { do: 'agent.start', no: NEXT, role, ref, runner: runner.cmd, model: model || undefined, pid: child.pid, attempt: attempt ?? 1 };
+  }]);
+  return ctx.board().agents.get(ev.id);
+}
+
+function num(...xs) {
+  for (const x of xs) if (typeof x === 'number' && Number.isFinite(x)) return x;
+  return 0;
+}
+
+function jsonObjects(text) {
+  const out = [];
+  try {
+    out.push(JSON.parse(text));
+    return out;
+  } catch {}
+  for (const line of text.split('\n')) {
+    const t = line.trim();
+    if (!t.startsWith('{')) continue;
+    try { out.push(JSON.parse(t)); } catch {}
+  }
+  return out;
+}
+
+export function readUsage(kind, { log, usage }) {
+  try {
+    if (kind === 'claude-json') {
+      const objs = jsonObjects(readText(log)).filter((o) => o && (o.usage || o.total_cost_usd != null));
+      const o = objs[objs.length - 1];
+      if (!o) return null;
+      const u = o.usage ?? {};
+      return { input: num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens), output: num(u.output_tokens), cost: o.total_cost_usd ?? null };
+    }
+    if (kind === 'codex-jsonl') {
+      let input = 0;
+      let output = 0;
+      let seen = false;
+      for (const o of jsonObjects(readText(log))) {
+        if (o?.type !== 'turn.completed' || !o.usage) continue;
+        seen = true;
+        input += num(o.usage.input_tokens);
+        output += num(o.usage.output_tokens);
+      }
+      return seen ? { input, output, cost: null } : null;
+    }
+    if (kind === 'copilot-file') {
+      const o = JSON.parse(readText(usage));
+      const u = o.usage ?? o;
+      return {
+        input: num(u.input_tokens, u.inputTokens, u.prompt_tokens, u.promptTokens),
+        output: num(u.output_tokens, u.outputTokens, u.completion_tokens, u.completionTokens),
+        cost: u.cost ?? u.total_cost_usd ?? u.costUsd ?? null,
+      };
+    }
+  } catch {}
+  return null;
+}
+
+export function reconcileAgents(ctx) {
+  const b = ctx.board();
+  const writer = writerId(ctx.root);
+  const ends = [];
+  for (const a of b.agents.values()) {
+    if (a.state !== 'running' || splitId(a.id)[0] !== writer) continue;
+    const specFile = ctx.local('agents', `A${a.no}.json`);
+    const resultFile = ctx.local('agents', `A${a.no}.result.json`);
+    const res = readJson(resultFile, null);
+    const spec = readJson(specFile, null);
+    if (res) {
+      const usage = spec ? readUsage(spec.usageKind, spec) : null;
+      ends.push({ do: 'agent.end', agent: a.id, state: res.timedOut ? 'timeout' : res.exit === 0 ? 'done' : 'failed', exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined });
+      fs.rmSync(resultFile, { force: true });
+      fs.rmSync(specFile, { force: true });
+    } else if (!pidAlive(a.pid)) {
+      ends.push({ do: 'agent.end', agent: a.id, state: 'lost', exit: null, secs: Math.round((Date.now() - Date.parse(a.at)) / 1000) });
+      fs.rmSync(specFile, { force: true });
+    }
+  }
+  if (ends.length) ctx.append(ends);
+  return ends;
+}
+
+export function cmdRunner(ctx) {
+  const [sub, arg] = ctx.args.pos;
+  if (sub === 'preset') return preset(ctx, arg);
+  if (sub === 'test') return runnerTest(ctx, arg);
+  const b = ctx.board();
+  if (!sub) {
+    for (const role of ROLES) {
+      const r = runnerOf(b, role);
+      ctx.out(`${role}: ${r ? `${r.cmd} · usage ${r.usage} · timeout ${r.timeout} s` : 'none'}`);
+    }
+    return { runners: Object.fromEntries(ROLES.map((r) => [r, runnerOf(b, r)])) };
+  }
+  throw new UsageError('runner takes preset or test', `${ctx.m} runner preset <${Object.keys(PRESETS).join('|')}> --words "<the owner's exact words>"`);
+}
+
+function preset(ctx, name) {
+  const p = PRESETS[name];
+  if (!p) throw new UsageError(`runner preset takes ${Object.keys(PRESETS).join(', ')}`, `${ctx.m} runner preset claude --words "<the owner's exact words>"`);
+  const role = ctx.args.get('role');
+  if (role && !ROLES.includes(role)) throw new Refusal(`--role is worker, reviewer or lead, got ${role}`, ctx.retry());
+  ctx.requireOwner('choosing a runner');
+  const roles = role ? [role] : ROLES;
+  const quiet = [];
+  for (const r of roles) {
+    const save = ctx.lines.length;
+    setConfig(ctx, `runner.${r}.cmd`, p.cmd);
+    setConfig(ctx, `runner.${r}.usage`, p.usage);
+    quiet.push(...ctx.lines.splice(save));
+  }
+  ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · usage ${p.usage}${p.verified ? '' : ' · not yet verified on the platform'}`);
+  if (p.note) ctx.out(p.note);
+  ctx.next(ctx.cmd(`runner test ${roles[0]}`));
+}
+
+function runnerTest(ctx, role) {
+  if (!ROLES.includes(role)) throw new UsageError('runner test takes worker, reviewer or lead', `${ctx.m} runner test worker`);
+  const b = ctx.board();
+  const runner = runnerOf(b, role);
+  if (!runner) throw new Refusal(`there is no ${role} runner`, ctx.cmd(`runner preset <${Object.keys(PRESETS).join('|')}> --role ${role} --words "<the owner's exact words>"`));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'minions-runner-'));
+  try {
+    const log = path.join(tmp, 'agent.log');
+    const usage = path.join(tmp, 'usage.json');
+    const result = path.join(tmp, 'result.json');
+    const specFile = path.join(tmp, 'spec.json');
+    const env = agentEnv(ctx.root, `${role}-test`, { ...process.env, ...ctx.env });
+    const model = b.config.get(`models.${role}.standard`) ?? '';
+    const argv = buildArgv(runner.cmd, { prompt: 'Reply with the single word: ready', dir: tmp, root: ctx.root, model, log, usage });
+    const launch = launchSpec(argv, env);
+    writeJson(specFile, { argv: launch.argv, verbatim: launch.verbatim, cwd: tmp, env, log, result, timeout: Math.min(runner.timeout, 600) });
+    spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: 'ignore', windowsHide: true });
+    const res = readJson(result, { exit: 127, secs: 0 });
+    let out = '';
+    try { out = readText(log); } catch {}
+    const u = readUsage(runner.usage, { log, usage });
+    ctx.out(`${role} runner: ${argv.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}`);
+    ctx.out(`exit ${res.exit}${res.timedOut ? ' (timeout)' : ''} · ${Math.round(res.secs ?? 0)} s`);
+    ctx.out(out.trim() ? tailLines(out, 20, 1500) : '(no output)');
+    ctx.out(`usage (${runner.usage}): ${u ? `${u.input} in, ${u.output} out${u.cost != null ? `, $${u.cost}` : ''}` : 'none read'}`);
+    if (res.exit !== 0) ctx.exitCode = 1;
+    return { exit: res.exit, output: out, usage: u, at: nowIso() };
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+}

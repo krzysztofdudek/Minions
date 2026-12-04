@@ -4,7 +4,7 @@ import { git } from './git.mjs';
 import { probesDir, runLine } from './runs.mjs';
 import { backReason } from './moves.mjs';
 import { decisionLine } from './views.mjs';
-import { cut, short, Refusal } from './util.mjs';
+import { cut, short, plural, Refusal } from './util.mjs';
 
 function section(out, title, lines) {
   if (!lines.length) return;
@@ -234,10 +234,14 @@ export function leadSituation(ctx, lead) {
     const rounds = b.config.get('rounds');
     const usedRounds = reviews.length >= rounds && batch?.lastBack?.kind === 'changes';
     let text;
+    const since = batch?.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
+    const died = batch ? [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since && a.state !== 'running') : [];
     if (usedRounds) text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}) has used its ${rounds} review rounds.`;
-    else {
+    else if (batch && batch.state === 'open' && died.length) {
+      text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}): ${plural(died.length, 'worker')} ended without a report (last: ${died[died.length - 1].state}).`;
+    } else {
       const run = batch?.lastBack?.run ? b.runs.get(batch.lastBack.run) : null;
-      text = `Batch B${batch?.no} (cards ${cards.map((c) => c.no).join(' ')}) has come back ${batch?.backs ?? 0} times. Last: ${batch ? backReason(b, batch) : '?'}${run?.tail ? `: ${cut(run.tail, 600)}` : ''}.`;
+      text = `Batch B${batch?.no} (cards ${cards.map((c) => c.no).join(' ')}) has come back ${plural(batch?.backs ?? 0, 'time')}. Last: ${batch ? backReason(b, batch) : '?'}${run?.tail ? `: ${cut(run.tail, 600)}` : ''}.`;
     }
     return {
       cards,

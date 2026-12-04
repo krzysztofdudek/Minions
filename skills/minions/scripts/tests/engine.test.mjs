@@ -1,0 +1,250 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { withEnv, script, SCRIPT } from './helpers.mjs';
+import { pidAlive } from '../lib/util.mjs';
+
+const S = JSON.stringify(SCRIPT);
+const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
+
+const WORKER = `${HEAD}const f = 'work-' + label + '.txt';
+fs.writeFileSync(fs.existsSync(f) ? 'fixed-' + label + '.txt' : f, 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work ' + label);
+m('report', label, '--done', 'all', '--note', 'see ' + f);
+`;
+const SLOW = `${HEAD}await new Promise((r) => setTimeout(r, 3000));\n${WORKER.slice(HEAD.length)}`;
+const DIES = `${HEAD}process.exit(1);\n`;
+const STUCK = `${HEAD}fs.writeFileSync('work.txt', 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work');
+if (label === 'B1') {
+  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done', 2: { state: 'stuck', note: 'which database?' } } }));
+  m('report', 'B1');
+} else m('report', label, '--done', 'all');
+`;
+const REVIEWER = `${HEAD}const root = process.env.MINIONS_ROOT;
+const dir = path.join(root, '.minions', 'probes', label);
+fs.mkdirSync(dir, { recursive: true });
+fs.writeFileSync(path.join(dir, 'fixed.mjs'), "import fs from 'node:fs';\\nprocess.exit(fs.readdirSync('.').some((f) => f.startsWith('fixed-')) ? 0 : 1);\\n");
+fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [{ title: 'the fix is missing', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/fixed.mjs', about: 1 }], covered: 'all' }));
+m('verdict', label);
+`;
+const APPROVE = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [], covered: 'everything' }));
+m('verdict', label);
+`;
+const LEAD = `${HEAD}const brief = m('brief', label).stdout;
+const q = brief.match(/answer (Q\\d+)/)[1];
+m('answer', q, 'use sqlite');
+m('lead', label, '--note', 'answered ' + q);
+`;
+
+function runner(e, name, code) {
+  return `${script(e, name, code)} {prompt}`;
+}
+
+function setup(e, { worker = WORKER, check = true } = {}) {
+  const args = ['init', 'the goal', '--words', 'go'];
+  if (check) args.push('--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`);
+  e.ok(args);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', worker), '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+}
+
+const tick = (e) => e.ok(['_engine', '--once']);
+const of = (e, kind) => e.events().filter((x) => x.do === kind);
+
+export async function stopChild(child) {
+  const closed = new Promise((r) => child.on('close', r));
+  child.kill();
+  const t = setTimeout(() => child.kill('SIGKILL'), 5000);
+  await closed;
+  clearTimeout(t);
+}
+
+async function settle(e, ms = 30000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const alive = of(e, 'agent.start').filter((a) => !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
+    if (!alive.length) return;
+    if (Date.now() > end) throw new Error(`agents still running: ${alive.map((a) => `A${a.no}`).join(' ')}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+test('engine: a ready card is dispatched, worked, reported and landed by the running server with no other command', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const srv = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() });
+  try {
+    const end = Date.now() + 40000;
+    for (;;) {
+      const ends = of(e, 'agent.end');
+      if (ends.length && e.json(['show', '1']).column === 'done') break;
+      if (Date.now() > end) throw new Error(`not landed: ${e.ok(['next'])}`);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  } finally {
+    await stopChild(srv);
+  }
+  const start = of(e, 'agent.start')[0];
+  assert.deepEqual([start.by, start.role, start.attempt], ['engine', 'worker', 1]);
+  assert.equal(of(e, 'batch.open')[0].by, 'engine');
+  assert.equal(of(e, 'batch.report')[0].by, 'w1');
+  assert.equal(of(e, 'batch.land').length, 1);
+  assert.equal(of(e, 'agent.end')[0].state, 'done');
+  assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log'), 'utf8'), /B1 landed at/);
+}));
+
+test('engine: a worker that dies is started again, then the batch escalates; without a lead runner the owner is asked once', withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['set', 'attempts', '2']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /B1 dispatched: 1 card\n.*A1 worker w1 started on B1/);
+  await settle(e);
+  const t2 = tick(e);
+  assert.match(t2, /A1 ended: failed/);
+  assert.match(t2, /A2 worker w1 started on B1/);
+  assert.equal(of(e, 'agent.start')[1].attempt, 2);
+  await settle(e);
+  const t3 = tick(e);
+  assert.match(t3, /L1 escalated on B1/);
+  const qs = of(e, 'question');
+  assert.equal(qs.length, 1);
+  assert.match(qs[0].text, /^L1 needs a decision and no lead runner is set: Batch B1 \(cards 1\): 2 workers ended without a report \(last: failed\)\.$/);
+  tick(e);
+  assert.equal(of(e, 'question').length, 1);
+  assert.equal(of(e, 'agent.start').length, 2);
+  e.ok(['answer', 'Q1', 'cancel it', '--words', 'cancel it']);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+}));
+
+test('engine: a critical batch gets a reviewer; a confirmed finding goes back to a new worker; the fix lands', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'reviewer.mjs', REVIEWER), '--words', 'use the script']);
+  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  const t2 = tick(e);
+  assert.match(t2, /V1 opened on B1/);
+  assert.match(t2, /A2 reviewer r1 started on V1/);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  assert.match(tick(e), /A3 worker w1 started on B1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.deepEqual(of(e, 'agent.start').map((a) => a.role), ['worker', 'reviewer', 'worker']);
+  assert.ok(of(e, 'agent.end').every((a) => a.state === 'done'));
+}));
+
+test('engine: debt over the threshold gets a debt review', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
+  e.ok(['set', 'checkpoint.cards', '0']);
+  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  const t2 = tick(e);
+  assert.match(t2, /V1 opened on the debt/);
+  assert.match(t2, /A2 reviewer r1 started on V1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'V1']).verdict.verdict, 'findings');
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.match(e.ok(['health']), /debt: 0 cards/);
+}));
+
+test('engine: a stuck card raises a lead call, the lead answers it, the card is dispatched again', withEnv({}, async (e) => {
+  setup(e, { worker: STUCK });
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD), '--words', 'use the script']);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  const q = of(e, 'question')[0];
+  assert.equal(q.to, 'lead');
+  const t2 = tick(e);
+  assert.match(t2, /L1 stuck on Q1/);
+  assert.match(t2, /A2 lead lead started on L1/);
+  await settle(e);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.match(e.ok(['show', 'Q1']), /answered by lead: use sqlite/);
+  assert.match(tick(e), /B2 dispatched: 1 card/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', '2']).column, 'done');
+}));
+
+test('engine: a reached daily budget stops new agents and asks the owner once', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'budget.agents.day', '1', '--words', 'one a day']);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  const t1 = tick(e);
+  assert.match(t1, /A1 worker w1 started on B1/);
+  assert.match(t1, /Q1 to the owner: the daily budget of agents is used: raise it or wait for tomorrow/);
+  await settle(e);
+  tick(e);
+  tick(e);
+  assert.equal(of(e, 'agent.start').length, 1);
+  assert.equal(of(e, 'question').length, 1);
+  assert.equal(of(e, 'batch.open').length, 1);
+  const st = e.json(['board']);
+  assert.deepEqual(st.board.budget.agents, { used: 1, limit: 1 });
+  assert.match(st.board.engine.why, /the daily budget of agents is used|no server runs the engine/);
+}));
+
+test('engine: with nothing ready it starts nothing and records nothing; a restart in the middle picks up from the record', withEnv({}, async (e) => {
+  setup(e, { worker: SLOW });
+  e.ok(['add', 'an idea', '--kind', 'idea']);
+  const before = e.events().length;
+  assert.equal(tick(e), '');
+  assert.equal(e.events().length, before);
+  const st = e.json(['board']);
+  assert.equal(st.board.engine.on, true);
+  assert.equal(st.board.engine.idle, true);
+  e.ok(['add', 'slow one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  assert.equal(tick(e), '');
+  assert.equal(e.json(['board']).columns.doing[0].alive, true);
+  assert.equal(e.json(['board']).next.length, 0);
+  await settle(e);
+  assert.match(tick(e), /A1 ended: done/);
+  assert.equal(of(e, 'agent.start').length, 1);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  const live = e.json(['board']);
+  assert.equal(live.finished[0].outcome, 'landed');
+  assert.equal(live.landings[0].batch, 'B1');
+}));
+
+test('engine: an agent that runs past its timeout is stopped and recorded as timeout', withEnv({}, async (e) => {
+  setup(e, { worker: `${HEAD}await new Promise((r) => setTimeout(r, 30000));\n` });
+  e.ok(['set', 'runner.worker.timeout', '1', '--words', 'short']);
+  e.ok(['add', 'slow', '--c', 'works', '--area', 'a', '--words', 'w']);
+  tick(e);
+  await settle(e, 15000);
+  assert.match(tick(e), /A1 ended: timeout/);
+  assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log'), 'utf8'), /stopped after 1 s \(timeout\)/);
+  e.ok(['engine', 'off']);
+  await settle(e, 15000);
+}));
+
+test('engine off: serve --drive needs the owner and a worker runner; engine on is refused without one', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const r = e.run(['engine', 'on', '--words', 'go']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /try: minions runner preset <claude\|codex\|copilot\|cursor>/);
+  const d = e.run(['serve', '--drive', '--words', 'go', '--port', '0']);
+  assert.equal(d.code, 1);
+  assert.match(d.err, /the engine needs a worker runner/);
+  assert.equal(e.run(['serve', '--drive']).code, 1);
+  e.ok(['add', 'a', '--c', 'works', '--area', 'a', '--words', 'w']);
+  assert.equal(tick(e), '');
+  assert.equal(of(e, 'batch.open').length, 0);
+}));

@@ -22,9 +22,10 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   assert.match(r, /^1 ideas \(waits for the owner: minions accept 1 --words "…"\)$/m);
   assert.match(r, /^2 ideas/m);
   assert.match(r, /^3 ready \(defect caused by 1\)/m);
-  assert.match(r, /^4 ready \(defect with a failing probe P1\)/m);
+  assert.match(r, /^4 ideas \(waits for the owner/m);
+  assert.match(r, /^P1 registered: red now/m);
   assert.match(e.ok(['add', 'owner card', '--words', 'please']), /^5 ready \(owner\)/m);
-  e.ok(['run', 'smoke', '--cmd', fail]);
+  assert.equal(e.run(['run', 'smoke', '--cmd', fail]).code, 1);
   assert.match(e.ok(['add', 'from a run', '--kind', 'defect', '--from', 'R2']), /^6 ready \(defect from R2\)/m);
   assert.equal(e.run(['decide', 'ui tasks go', '--accepts', 'kind:task area:ui']).code, 1);
   e.ok(['decide', 'ui tasks go', '--accepts', 'kind:task area:ui', '--words', 'ui tasks are fine']);

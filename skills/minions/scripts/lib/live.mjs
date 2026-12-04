@@ -1,0 +1,208 @@
+import { proposals, liveAgent } from './moves.mjs';
+import { runnerOf } from './runners.mjs';
+import { budgetUse, budgetReached, serverRecord } from './engine.mjs';
+import { cardJson, evidence, feedLine, ownerItems } from './views.mjs';
+import { reachText, acceptReason } from './cmd-board.mjs';
+import { criterionText } from './input.mjs';
+import { runLine } from './runs.mjs';
+import { pidAlive, plural, short, Refusal } from './util.mjs';
+
+function running(b) {
+  return [...b.agents.values()].filter((a) => a.state === 'running' && pidAlive(a.pid));
+}
+
+function workerTries(b, batch) {
+  const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
+  return [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since).length;
+}
+
+export function enginePlan(ctx) {
+  const b = ctx.board();
+  const out = [];
+  const attempts = b.config.get('attempts');
+  const add = (kind, label, text, cards = [], waits = null) => out.push({ kind, label, text, cards: cards.map((c) => c.no), waits });
+  for (const x of b.openBatches()) {
+    if (liveAgent(b, x.id)) continue;
+    const cards = b.cardsOf(x.active);
+    if (x.state === 'reported') {
+      if (!b.needsReview(x)) continue;
+      const r = b.openReview(x);
+      if (r) {
+        if (!liveAgent(b, r.id)) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards);
+      } else add('review', `B${x.no}`, `a review of B${x.no}`, cards);
+      continue;
+    }
+    if (workerTries(b, x) >= attempts) {
+      if (![...b.leads.values()].some((l) => l.ref === x.id && l.situation === 'escalated')) add('lead', `B${x.no}`, `a lead call on B${x.no}: it came back ${plural(x.backs, 'time')}`, cards);
+    } else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}`, cards);
+  }
+  for (const q of b.questionsOpen()) {
+    if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`);
+  }
+  for (const l of b.leads.values()) {
+    if (l.state === 'open' && !liveAgent(b, l.id)) add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, [], runnerOf(b, 'lead') ? null : 'an answer from the owner');
+  }
+  const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
+  for (const repo of repos) {
+    const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
+    if (open) {
+      if (!liveAgent(b, open.id)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`);
+    } else {
+      const d = b.debt(repo);
+      if (b.debtOver(d)) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`);
+    }
+  }
+  const slots = Math.max(0, b.config.get('wip') - b.openBatches().length);
+  proposals(b, { every: true }).forEach((p, i) => {
+    const where = p.area ? ` in ${p.area}` : ', no area';
+    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, i < slots ? null : 'a free slot');
+  });
+  const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
+  if (gate) for (const x of out) x.waits = gate;
+  return out;
+}
+
+export function engineStatus(ctx) {
+  const b = ctx.board();
+  const on = !!b.engine.on;
+  const live = running(b);
+  const plan = enginePlan(ctx);
+  const x = budgetReached(b);
+  let why;
+  if (!on) why = 'the engine is off';
+  else if (!runnerOf(b, 'worker')) why = 'no worker runner';
+  else if (!serverRecord(ctx)) why = `no server runs the engine: ${ctx.m} serve`;
+  else if (x) why = `the daily budget of ${x} is used`;
+  else if (live.length) why = `${plural(live.length, 'agent')} at work`;
+  else if (plan.some((p) => !p.waits)) why = 'starting work';
+  const idle = on && !live.length && !plan.some((p) => !p.waits);
+  if (idle && !why) {
+    const waiting = ownerItems(ctx).length;
+    why = waiting ? `nothing to start: ${plural(waiting, 'thing')} ${waiting === 1 ? 'waits' : 'wait'} on the owner` : 'nothing to start';
+  }
+  return { on, idle, why };
+}
+
+function outcome(b, a) {
+  const after = (n) => n != null && n > a.n;
+  if (a.role === 'worker') {
+    const x = b.batches.get(a.ref);
+    if ([...b.leads.values()].some((l) => l.ref === a.ref && l.situation === 'escalated' && l.n > a.n)) return 'escalated';
+    if (x?.landed && after(x.landed.n)) return 'landed';
+    if (x?.lastBack && after(x.lastBack.n)) return 'came back';
+    if (x?.reports.some((r) => r.n > a.n)) return 'reported';
+  } else if (a.role === 'reviewer') {
+    const r = b.reviews.get(a.ref);
+    if (r?.verdict && after(r.verdict.n)) return r.verdict.verdict;
+  } else if (a.role === 'lead') {
+    const l = b.leads.get(a.ref);
+    if (l?.state === 'closed') return 'decided';
+  }
+  return a.state === 'done' ? 'ended' : a.state;
+}
+
+function finished(b) {
+  const day = new Date().toDateString();
+  return [...b.agents.values()].filter((a) => a.state !== 'running' && a.endAt && new Date(a.endAt).toDateString() === day).reverse().slice(0, 20).map((a) => ({
+    label: `A${a.no}`, role: a.role, on: b.label(a.ref), model: a.model, secs: a.secs, tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null,
+    outcome: outcome(b, a), at: a.endAt,
+  }));
+}
+
+function landings(b) {
+  const out = [];
+  for (let i = b.events.length - 1; i >= 0 && out.length < 10; i--) {
+    const e = b.events[i];
+    if (e.do === 'batch.land') {
+      const r = e.run ? b.runs.get(e.run) : null;
+      out.push({ batch: b.label(e.batch), commit: short(e.commit), ok: true, kind: 'landed', check: r ? { run: `R${r.no}`, name: r.check, green: r.exit === 0, secs: r.secs } : null, at: e.at });
+    } else if (e.do === 'batch.fail' && ['red', 'probe', 'guard', 'conflict'].includes(e.kind)) {
+      const r = e.run ? b.runs.get(e.run) : null;
+      if (e.kind === 'probe' && r?.where !== 'target') continue;
+      out.push({ batch: b.label(e.batch), commit: null, ok: false, kind: e.kind, detail: e.detail ?? null, check: r ? { run: `R${r.no}`, name: r.probe ? b.label(r.probe) : r.check, green: false, secs: r.secs } : null, at: e.at });
+    }
+  }
+  return out;
+}
+
+function rules(b) {
+  const batches = b.openBatches();
+  const reviews = [...b.reviews.values()].filter((r) => !r.verdict);
+  return b.decisionsInForce().map((d) => {
+    const inBatches = batches.filter((x) => b.reaches(d, 'worker', b.cardsOf(x.active))).length;
+    const inReviews = reviews.filter((r) => b.reaches(d, 'reviewer', r.batch ? b.cardsOf(b.batches.get(r.batch)?.active ?? []) : r.covered.flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? [])))).length;
+    return {
+      label: `D${d.no}`, text: d.text, scope: d.scope.map((s) => (s.startsWith('card:') ? `card:${b.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s)),
+      boundary: d.boundary, by: d.by, words: d.words ?? null, via: d.via ?? null, at: d.at, accepts: d.accepts, until: d.until ? b.label(d.until) : null,
+      answers: d.answers ? b.label(d.answers) : null, reach: reachText(b, d), now: { batches: inBatches, reviews: inReviews, lead: b.reaches(d, 'lead', []) },
+    };
+  });
+}
+
+export function liveState(ctx) {
+  const b = ctx.board();
+  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), rules: rules(b) };
+}
+
+export { budgetUse };
+
+function proofOf(b, card) {
+  const st = b.cardStatus(card);
+  const r = st.items.map((x) => x.detail?.run).find(Boolean);
+  return r ? { run: `R${r.no}`, text: runLine(b, r) } : null;
+}
+
+export function seriesState(ctx, tag) {
+  const b = ctx.board();
+  const s = b.series.get(tag);
+  const cards = [...b.cards.values()].filter((c) => c.tags.includes(tag)).sort((x, y) => x.no - y.no);
+  if (!s && !cards.length) throw new Refusal(`there is no series or tag ${tag}`, ctx.cmd('series'));
+  const p = b.seriesProgress(tag);
+  return {
+    series: {
+      tag, title: s?.title ?? null, state: s?.state ?? 'open', declared: !!s?.declared, by: s?.by ?? null, words: s?.words ?? null, done: p.done, total: p.total,
+      criteria: (s?.criteria ?? []).map((c, i) => ({ text: criterionText(c), by: c.by, ok: c.by === 'owner' ? s.ticks.has(i) || s.ticks.has('all') : null })),
+      rules: rules(b).filter((d) => d.scope.includes(`tag:${tag}`)),
+    },
+    rows: cards.map((c) => ({
+      ...cardJson(ctx, c), column: b.column(c),
+      landed: c.landed ? { batch: b.label(c.landed.batch), commit: short(c.landed.commit), at: c.landed.at } : c.done ? { batch: null, commit: null, at: c.done.at, note: c.done.note } : null,
+      proof: proofOf(b, c),
+    })),
+  };
+}
+
+function cardEvents(b, card) {
+  const batches = new Set([...b.batches.values()].filter((x) => x.cards.includes(card.id)).map((x) => x.id));
+  return b.events.filter((e) => e.id === card.id || e.card === card.id || (Array.isArray(e.cards) && e.cards.includes(card.id))
+    || (e.batch && batches.has(e.batch) && ['batch.report', 'batch.fail', 'batch.land', 'batch.revert', 'batch.takeover', 'batch.cancel'].includes(e.do))
+    || (e.do === 'batch.open' && batches.has(e.id)));
+}
+
+export function cardState(ctx, no) {
+  const b = ctx.board();
+  const card = b.find('card', Number(String(no).replace(/^#/, '')));
+  if (!card) throw new Refusal(`there is no card ${no}`, ctx.cmd('list cards'));
+  const batch = card.batch ? b.batches.get(card.batch) : null;
+  const probes = card.probes.map((id) => b.probes.get(id)).filter(Boolean).map((p) => ({
+    label: `P${p.no}`, cmd: p.cmd, retired: !!p.retired,
+    runs: [...b.runs.values()].filter((r) => r.probe === p.id || r.id === p.run).map((r) => ({ label: `R${r.no}`, exit: r.exit, expect: r.expect, commit: short(r.commit), at: r.at, tampered: r.tampered ?? null })),
+  }));
+  return {
+    card: {
+      ...cardJson(ctx, card), column: b.column(card), why: card.why, words: card.words ?? null, via: card.via ?? null, at: card.at, accepted: acceptReason(ctx, card),
+      rank: card.rank, after: b.cardsOf(card.after).map((c) => c.no), caused_by: b.cardsOf(card.caused_by).map((c) => c.no), from: card.from ? b.label(card.from) : null,
+      criteria: card.criteria.map((c, i) => ({ index: i, text: c.text, by: c.by, check: c.check ?? null, evidence: evidence(ctx, card)[i] ?? null })),
+      probes,
+      exhibits: card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: `/exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}`, at: x.at, batch: x.batch ? b.label(x.batch) : null })),
+      returns: card.returns.map((r) => ({ words: r.words ?? r.why, at: r.at })),
+      history: cardEvents(b, card).reverse().map((e) => feedLine(b, e)),
+      batch: batch ? {
+        label: `B${batch.no}`, state: batch.state, worker: batch.worker, model: batch.model, branch: batch.branch, worktree: batch.worktree,
+        runs: [...b.runs.values()].filter((r) => r.batch === batch.id).map((r) => ({ label: `R${r.no}`, text: runLine(b, r) })),
+        reviews: b.batchReviews(batch).map((r) => ({ label: `V${r.no}`, round: r.round, reviewer: r.reviewer, verdict: r.verdict?.verdict ?? null })),
+        agents: [...b.agents.values()].filter((a) => a.ref === batch.id).map((a) => ({ label: `A${a.no}`, role: a.role, state: a.state, alive: a.state === 'running' && pidAlive(a.pid) })),
+      } : null,
+    },
+  };
+}
