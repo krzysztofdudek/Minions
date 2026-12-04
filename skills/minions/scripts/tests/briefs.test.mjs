@@ -1,0 +1,223 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, commitFile, BIN } from './helpers.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
+import { openLead } from '../lib/briefs.mjs';
+import { runnerPrompt } from '../lib/batches.mjs';
+
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+
+function libCtx(e) {
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  return ctx;
+}
+
+function setup(e) {
+  const chk = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `fast=${chk}`]);
+  e.ok(['set', 'land.auto', 'false']);
+}
+
+test('decisions reach exactly the briefs their scope names; --until ends one; a boundary comes first', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'ux card', '--c', 'works', '--area', 'ui', '--tag', 'ux', '--words', 'w']);
+  e.ok(['add', 'api card', '--c', 'works', '--area', 'api', '--words', 'w']);
+  e.ok(['add', 'gate card', '--c', 'works', '--area', 'gate', '--words', 'w']);
+  assert.match(e.ok(['decide', 'workers only', '--scope', 'worker']), /D1 recorded: reaches workers$/m);
+  assert.match(e.ok(['decide', 'ux series rule', '--scope', 'tag:ux']), /D2 recorded: reaches every brief holding tag ux/);
+  e.ok(['decide', 'ui reviewers', '--scope', 'reviewer', '--scope', 'area:ui']);
+  e.ok(['decide', 'until api done', '--scope', 'all', '--until', '2']);
+  e.ok(['decide', 'never push', '--boundary', '--words', 'nie pushuj']);
+  assert.match(e.ok(['decide', 'note to self', '--scope', 'once']), /reaches nobody/);
+  e.ok(['decide', 'lead rule']);
+  const w1 = wtOf(e.ok(['dispatch', '1']));
+  const w2 = wtOf(e.ok(['dispatch', '2']));
+  const b1 = e.ok(['brief', 'B1']);
+  const b2 = e.ok(['brief', 'B2']);
+  const has = (t, n) => t.includes(`D${n} (`);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((n) => has(b1, n)), [true, true, false, true, true, false, false]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((n) => has(b2, n)), [true, false, false, true, true, false, false]);
+  assert.ok(b1.indexOf('## Boundaries') < b1.indexOf('## Cards'));
+  assert.match(b1, /## Boundaries\n- D5 \(owner: "nie pushuj"\): never push/);
+  commitFile(w1, 'u.txt', 'u\n', '1: u');
+  commitFile(w2, 'a.txt', 'a\n', '2: a');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: w1 });
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: w2 });
+  e.ok(['review', 'B1']);
+  e.ok(['review', 'B2']);
+  const v1 = e.ok(['brief', 'V1']);
+  const v2 = e.ok(['brief', 'V2']);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((n) => has(v1, n)), [false, true, true, true, true, false, false]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((n) => has(v2, n)), [false, false, false, true, true, false, false]);
+  e.ok(['land', 'B2']);
+  const w3 = wtOf(e.ok(['dispatch', '3']));
+  assert.ok(fs.existsSync(w3));
+  assert.equal(has(e.ok(['brief', 'B3']), 4), false);
+  assert.match(e.ok(['next']), /boundaries and rules for you:\n- D5 \(owner: "nie pushuj"\): never push\n- D7 \(lead\): lead rule/);
+}));
+
+test('a stuck card becomes a question to the lead; the lead brief states the situation; lead closes the call', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'pick a db', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', 'other', '--c', 'works', '--area', 'db', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1', '2']));
+  commitFile(wt, 'o.txt', 'o\n', '2: other');
+  fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note: 'postgres or sqlite?' }, 2: 'done' } }));
+  const out = e.ok(['report', 'B1'], { cwd: wt });
+  assert.match(out, /card 1 back in Ready, held by a question to the lead/);
+  assert.match(out, /B1 reported: ready to land/);
+  const q = e.json(['show', 'Q1']);
+  assert.equal(q.text, 'postgres or sqlite?');
+  assert.equal(e.json(['show', '1']).blocked, true);
+  const ctx = libCtx(e);
+  const qid = e.events().find((x) => x.do === 'question').id;
+  const lead = openLead(ctx, 'stuck', qid);
+  const brief = e.ok(['brief', `L${lead.no}`]);
+  assert.match(brief, /^# Lead brief · L1\nYou decide one thing on the board "the goal of the board" and then stop\. You write no code\./);
+  assert.match(brief, /## Situation\nWorker w1 of batch B1 stopped on card 1: "postgres or sqlite\?"\./);
+  assert.match(brief, /- answer it yourself when it is yours to decide: minions answer Q1 "…"/);
+  assert.match(brief, /## Finish\nminions lead L1 --note "<what you decided and why, one line>"/);
+  e.ok(['answer', 'Q1', 'sqlite']);
+  assert.match(e.ok(['lead', 'L1', '--note', 'sqlite: one file is enough']), /L1 closed: sqlite/);
+  assert.equal(e.json(['show', '1']).blocked, false);
+  const shape = openLead(ctx, 'escalated', e.events().find((x) => x.do === 'batch.open').id);
+  assert.match(e.ok(['brief', `L${shape.no}`]), /Batch B1 \(cards 1 2\) has come back 0 times/);
+}));
+
+test('the budgets of 8.5: static brief text under 2500 characters, the digest of 200 cards under 3000', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const wb = e.ok(['brief', 'B1']);
+  const dynamic = wt.length * 1 + 40;
+  assert.ok(wb.length - dynamic < 2500, `worker brief ${wb.length}`);
+  commitFile(wt, 'x.txt', 'x\n', '1: x');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['review', 'B1']);
+  const rb = e.ok(['brief', 'V1']);
+  assert.ok(rb.length - wt.length * 2 - 200 < 2500, `reviewer brief ${rb.length}`);
+  const lead = openLead(libCtx(e), 'shape', null);
+  assert.ok(e.ok(['brief', `L${lead.no}`]).length < 2500);
+  const cards = [];
+  for (let i = 0; i < 200; i++) cards.push({ title: `card number ${i} with a reasonably long title`, area: `area${i % 17}`, c: ['[see] ok'], kind: i % 9 === 0 ? 'idea' : 'task' });
+  const f = path.join(e.base, 'many.json');
+  fs.writeFileSync(f, JSON.stringify(cards));
+  e.ok(['add', '--file', f, '--words', 'all']);
+  for (let i = 0; i < 6; i++) e.ok(['decide', `rule number ${i} that is somewhat long to read in the digest of the board`]);
+  e.ok(['ask', 'a question?', '--default', 'yes']);
+  const d = e.ok(['next']);
+  assert.ok(d.length < 3000, `digest ${d.length}`);
+  assert.ok(d.split('\n').length <= 32);
+}));
+
+test('hook session-start: nothing without a record, a valid envelope per platform with one', withEnv({}, (e) => {
+  const empty = e.run(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.base }), cwd: e.base });
+  assert.equal(empty.code, 0);
+  assert.equal(empty.out, '');
+  const broken = e.run(['hook', 'session-start', '--platform', 'claude'], { input: 'not json', cwd: e.base });
+  assert.equal(broken.code, 0);
+  setup(e);
+  e.ok(['decide', 'never push', '--boundary', '--words', 'nie']);
+  e.ok(['series', 'rel', '--title', 'R', '--words', 'w']);
+  const paths = { claude: ['hookSpecificOutput', 'additionalContext'], codex: ['hookSpecificOutput', 'additionalContext'], copilot: ['additionalContext'], cursor: ['additional_context'] };
+  for (const [platform, keys] of Object.entries(paths)) {
+    const r = e.run(['hook', 'session-start', '--platform', platform], { input: JSON.stringify({ cwd: e.dir }), cwd: e.base });
+    assert.equal(r.code, 0);
+    const j = JSON.parse(r.out);
+    const text = keys.reduce((o, k) => o[k], j);
+    assert.match(text, /^Minions board at .*\. This is the state from the record, not a summary: act on it\.\nYou are this board's console/);
+    assert.match(text, /\nGoal: the goal of the board\nSeries: rel 0\/0\nBoundaries:\n- D1 \(owner: "nie"\): never push\ncards: /);
+    assert.match(text, /Use the minions skill for how to work the board\. Never work a card that is not in Ready\. Never change the goal, the intake or a protection without the owner's words\.\nThe tool: minions$/);
+    assert.ok(text.length <= 6000);
+  }
+}));
+
+test('gate: not ready with blockers, debt, a red checkpoint check or a red standing probe; ready without', withEnv({}, async (e) => {
+  const flag = path.join(e.base, 'red.flag');
+  const full = script(e, 'full.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync(${JSON.stringify(flag)}) ? 1 : 0);\n`);
+  setup(e);
+  e.ok(['set', 'land.auto', 'true']);
+  e.ok(['set', 'checks.full.cmd', full]);
+  e.ok(['set', 'checkpoint.cards', '1']);
+  const g0 = e.run(['gate']);
+  assert.equal(g0.code, 1);
+  assert.match(g0.out, /not ready: full not run at the tip/);
+  e.ok(['run', 'full']);
+  assert.equal(e.run(['gate']).code, 0);
+  assert.match(e.ok(['gate']), /^ready$/m);
+  e.ok(['add', 'blocking', '--kind', 'defect', '--tag', 'blocker', '--c', '[see] ok', '--words', 'w']);
+  assert.match(e.run(['gate']).out, /not ready: 1 open card \(1 blocker\)/);
+  e.ok(['drop', '1', '--why', 'x']);
+  e.ok(['mode', 'fast', '--words', 'fast']);
+  e.ok(['add', 'debt card', '--c', '[see] ok', '--area', 'd', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'd.txt', 'd\n', '2: d');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(e.run(['gate']).out, /not ready: .*debt 1 cards/);
+  e.ok(['see', '2', '--note', 'ok']);
+  e.ok(['run', 'full']);
+  assert.equal(e.run(['gate']).code, 0);
+  fs.writeFileSync(flag, 'x');
+  e.ok(['run', 'full']);
+  assert.match(e.run(['gate']).out, /not ready: full red at the tip/);
+  fs.rmSync(flag);
+  e.ok(['run', 'full']);
+  const pr = script(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('g.txt') ? 0 : 1);\n");
+  e.ok(['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', pr, '--words', 'w']);
+  const wt2 = wtOf(e.ok(['dispatch', '3']));
+  commitFile(wt2, 'g.txt', 'g\n', '3: g');
+  assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 }), /landed/);
+  e.ok(['run', 'full']);
+  assert.equal(e.run(['gate']).code, 0);
+  const { git } = await import('./helpers.mjs');
+  git(e.dir, 'rm', '-q', 'g.txt');
+  git(e.dir, 'commit', '-q', '-m', 'side change that breaks the guard');
+  const g = e.run(['gate']);
+  assert.equal(g.code, 1);
+  assert.match(g.out, /1 standing probe red/);
+}));
+
+test('doctor and close', withEnv({}, (e) => {
+  setup(e);
+  const doc = e.ok(['doctor']);
+  assert.match(doc, /^node \d+.* · git /m);
+  assert.match(doc, /target main checked out at /);
+  e.ok(['add', 'x', '--c', 'y', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  assert.equal(e.run(['close']).code, 1);
+  e.ok(['cancel', 'B1', '--why', 'x']);
+  assert.match(e.ok(['close', '--summary', 'done']), /closed: .* removed/);
+  assert.ok(!fs.existsSync(path.join(e.dir, '.minions')));
+}));
+
+test('three systems: no shell in the code, a root with a space, placeholders, runner prompts, the cmd shim', withEnv({ name: 'my repo' }, (e) => {
+  const libDir = path.resolve(BIN, '..', 'skills', 'minions', 'scripts');
+  for (const f of [...fs.readdirSync(path.join(libDir, 'lib')).map((x) => path.join(libDir, 'lib', x)), path.join(libDir, 'minions.mjs')]) {
+    const src = fs.readFileSync(f, 'utf8');
+    assert.doesNotMatch(src, /spawn(Sync)?\(\s*['"`](sh|bash|cmd|cmd\.exe|rm|cp|mv|cat|grep|find|kill|xargs|sed|awk)['"`]/, f);
+    assert.doesNotMatch(src, /(^|[^.\w])exec(Sync|File|FileSync)?\(/, f);
+    assert.doesNotMatch(src, /['"`]sh['"`],\s*\[\s*['"`]-c/, f);
+  }
+  const cmd = fs.readFileSync(path.join(BIN, 'minions.cmd'), 'utf8');
+  assert.match(cmd, /skills\\minions\\scripts\\minions\.mjs/);
+  assert.match(runnerPrompt('worker', 'B12'), /^[A-Za-z0-9 .,:\-_/]+$/);
+  assert.match(runnerPrompt('reviewer', 'V3'), /^[A-Za-z0-9 .,:\-_/]+$/);
+  const show = script(e, 'show.mjs', "console.log('ARGS ' + JSON.stringify(process.argv.slice(2)) + ' ENV ' + process.env.MINIONS_PROBES);\n");
+  e.ok(['init', 'spaces', '--words', 'go', '--check', `fast=${show} {dir} {root} {probes}/x`]);
+  e.ok(['run', 'fast']);
+  const tail = e.events().find((x) => x.do === 'run').tail;
+  const args = JSON.parse(tail.match(/ARGS (\[.*\]) ENV/)[1]);
+  assert.deepEqual(args, [e.dir, e.dir, path.join(e.dir, '.minions', 'probes') + '/x']);
+  const pf = path.join(e.dir, '.minions', 'probes', 'p', 'has.mjs');
+  fs.mkdirSync(path.dirname(pf), { recursive: true });
+  fs.writeFileSync(pf, "import fs from 'node:fs';\nprocess.exit(fs.existsSync('f.txt') ? 0 : 1);\n");
+  e.ok(['add', 'make f', '--c', 'works', '--probe', 'node {probes}/p/has.mjs', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'f.txt', 'f\n', '1: f');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at .* · probes 1\/1 · cards 1 done/);
+}));

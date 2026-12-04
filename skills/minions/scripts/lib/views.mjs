@@ -2,6 +2,7 @@ import { computeMoves, proposals, backReason, liveAgent } from './moves.mjs';
 import { health, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { runLine } from './runs.mjs';
+import { runProbe } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal } from './util.mjs';
 import { byRank } from './state.mjs';
 import { reachText } from './cmd-board.mjs';
@@ -397,7 +398,15 @@ export function gate(ctx, tag) {
       lines.push(`${cc}: RED at ${short(tip)} (R${r.no})`);
     } else lines.push(`${cc}: green at ${short(tip)} (R${r.no})`);
   }
-  const pt = probesAtTip(ctx, tip);
+  let pt = probesAtTip(ctx, tip);
+  if (pt.unknown.length && tip) {
+    let tc = null;
+    try { tc = ctx.targetCheckout(null); } catch {}
+    if (tc) {
+      for (const p of pt.unknown) runProbe(ctx, p, tc, { expect: 'pass', where: 'target' });
+      pt = probesAtTip(ctx, tip);
+    }
+  }
   if (pt.red.length) {
     reasons.push(`${pt.red.length} standing probe${pt.red.length > 1 ? 's' : ''} red`);
     lines.push(`probes red at the tip: ${pt.red.map((p) => `P${p.no}`).join(' ')}`);
