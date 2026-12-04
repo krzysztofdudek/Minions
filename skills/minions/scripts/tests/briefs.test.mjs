@@ -96,6 +96,8 @@ test('the budgets of 8.5: static brief text under 2500 characters, the digest of
   const wb = e.ok(['brief', 'B1']);
   const dynamic = wt.length * 1 + 40;
   assert.ok(wb.length - dynamic < 2500, `worker brief ${wb.length}`);
+  assert.match(wb, /The number goes in the commit subject only, never into a file you commit/);
+  assert.match(wb, /Never use `git stash`/);
   commitFile(wt, 'x.txt', 'x\n', '1: x');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['review', 'B1']);

@@ -89,7 +89,7 @@ export function workerBrief(ctx, batch) {
   const n1 = cards[0]?.no ?? 1;
   const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"}}`;
   out.push('', '## How you work',
-    `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>".`,
+    `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use \`git stash\`: every worktree shares one list, so you can apply another worker\'s entry. To set work aside, commit it.`,
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.`,
     '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.',
     '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
