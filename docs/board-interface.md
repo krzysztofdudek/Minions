@@ -1,0 +1,194 @@
+# The Minions board: interface design
+
+This design starts from who opens the board and why. It is the contract for the prototype (`docs/board-prototype.html`) and for the page the plugin ships.
+
+## 1. Who opens it and why
+
+One person: the owner of the loop. He opens the board between other work, on a wide screen most of the time, sometimes on a phone. He stays for seconds or for a few minutes. Six jobs bring him there, in this order of frequency:
+
+| Job | What he needs | Screen |
+|---|---|---|
+| "Is it working and on track?" | an answer in three seconds, without reading | the rail, on every screen |
+| "What needs me?" | one thing at a time, with everything needed to decide, and one obvious action | Your turn |
+| "What happened while I was away?" | a short account since his last visit | Your turn, header |
+| "Steer the work" | add a card, change the order, accept or put away ideas | Board |
+| "Look closer" | one card, one agent, one run, with the evidence | inspector, Live |
+| "Is it drifting?" | the signals of drift and what was recorded in his name | Health, Rules |
+
+A second reader exists and matters less: an agent session asked "show me the board". It gets the same data as text from the command line, not this page.
+
+## 2. Principles
+
+1. **An application, not a page.** The window never scrolls as a whole. A fixed shell fills the viewport; only panes scroll, each on its own.
+2. **One screen, one job, one primary action.** Each screen has its own composition. One button on it is the primary one, and Enter triggers it.
+3. **Overview first, detail on demand.** A card on the board shows its number, its title and the one fact that matters now. Everything else is one click away in the inspector, which opens beside the list and never hides it on a wide screen.
+4. **Colour carries meaning, never decoration.** Green and red appear only on what the tool observed: a run, a probe, a landing. Gold marks what a person said and what waits on the owner. Everything else is bone and warm gray. No fact is told by colour alone: each state also has a shape (filled dot seen, ring pending, cross failed, quote mark said).
+5. **Live and calm.** The board updates by itself. Nothing moves under the pointer: while the owner hovers or has something selected in a list, new items wait behind a small "2 updates" pill. Timers tick. Nothing flashes.
+6. **Undo beats confirm.** Every act that can be taken back happens at once and offers Undo for six seconds. A confirmation appears only for what cannot be taken back.
+7. **Keyboard first, pointer complete.** Every action has a key, shown next to it. Everything also works with the pointer alone.
+8. **His words, as he typed them.** Wherever the owner decides something, he types or picks his own words, and the board shows them back verbatim, in whatever language he used.
+9. **No estimates.** The board says what is happening and since when. It never says how long something will take.
+10. **Honest empty states.** An empty pane says what its emptiness means: "Nothing waits on you. 3 agents are working."
+
+## 3. The shell
+
+```
+┌────────────┬──────────────────────────────────────────────────────────────┐
+│ rail 232px │ header 60px: kicker · title · sub        [primary]  [⌘K] [?] │
+│            ├──────────────────────────────────────────────────────────────┤
+│  brand     │                                                              │
+│  loop      │  body: the screen's own composition, fills the height,       │
+│  nav       │  panes scroll inside                                         │
+│            │                                                              │
+│  engine    │                                                              │
+│  budget    │                                                              │
+│  live      │                                                              │
+└────────────┴──────────────────────────────────────────────────────────────┘
+```
+
+**Rail, top to bottom**
+
+- Brand: the gold bar and `MINIONS`.
+- Loop: its short name and, under it, its path in small mono type, cut in the middle when long. One server shows one loop, so there is no switcher.
+- Navigation, six items, each with an icon, a label and one indicator:
+  1. **Your turn**: a gold count when something waits.
+  2. **Board**
+  3. **Live**: the number of running agents with a slow pulse.
+  4. **Series**
+  5. **Rules**
+  6. **Health**: an amber dot when an indicator needs a look, a red one when a landing or a standing probe is red right now.
+- Engine: a lamp and one of `Engine driving`, `Engine paused`, `Engine off`; under it `3 agents · 2 of 3 slots`; one button, `Pause` or `Resume`.
+- Budget: `1.9M of 6M tokens today` and a thin meter. Hidden when no budget is set.
+- Connection: a lamp and `Live · updated 2 s ago`, or `Reconnecting…` in amber.
+
+The rail answers "is it working and on track?" on every screen. It is the only place for global state.
+
+**Header**: a kicker with the screen's name, a title that states the situation in words ("3 things wait on you", "Nothing waits on you"), one line of supporting text, the screen's primary action at the right, then the command button and help.
+
+**Command palette** (`⌘K`, `Ctrl K` or `/`): one input over a short list. It finds cards by number or words, series, agents and rules, and runs actions: New card, Pause engine, Go to a screen. Arrow keys move, Enter runs, Esc closes.
+
+**Keys**: `g` then `t`, `b`, `l`, `s`, `r`, `h` go to a screen. `n` new card. `j` and `k` move in the focused list. `Enter` runs the primary action. `Esc` closes the inspector, a dialog, the palette. `?` shows all keys.
+
+**Addresses**: every screen and every selection has a hash address (`#/turn/2`, `#/board/176`, `#/live/A12`, `#/series/ux-fixes`, `#/health/protection`), so a link opens the same view and Back works.
+
+**Toasts** appear at the bottom centre: what happened, and `Undo` where it applies.
+
+## 4. Screens
+
+### 4.1 Your turn
+
+The home screen whenever something waits. One thing in the middle, the queue on the left, its context on the right.
+
+- **Header**: `YOUR TURN` · "3 things wait on you" · "Since your last visit 2 h ago: 9 cards landed · 1 landing came back red and was fixed · 3 acts were recorded in your name (review)". At the right: `1 of 3` with previous and next.
+- **Queue** (280 px): ordered by how many cards each item holds, then by age. Each item: an icon for its kind, the title in two lines, and one line of consequence: `holds 2 cards` in gold, or `holds nothing` in gray, and `on its default for 40 min` where a default is in force.
+- **Stage** (the middle, at most 760 px wide): one item, composed for its kind.
+
+  *Question*: kind, reference, who asks and about what, since when. The question as the title. "Asked because" in one or two lines. A block **Default in force**: what the agents do meanwhile, and since when. The options the asker listed, as large choices with keys `1`, `2`. A text field for the owner's own words. Primary `Answer` (`⌘ Enter`). Secondary `Keep the default` (`K`). Tertiary `Open the card` (`O`).
+
+  *Tick*: the exhibit first and large, with tabs when there are several and `Open in a new tab`. Then "Done when": the card's criteria, each with its evidence. Primary `This is it` (`Enter`). Secondary `Not this` (`X`), which opens a field "What is wrong, in your words" and sends the card back to Ready with them.
+
+  *Ideas*: a table of the proposed cards, each with a checkbox, its title, who proposed it, its series and one line of why. All are selected at the start. Primary `Accept selected` (`Enter`). Secondary `Put away` and `Drop`.
+
+  *Sent back to you by a reviewer or the lead* (a drift note, a budget reached, a protection changed): the fact, the two or three choices as buttons, the first one primary.
+- **Context** (320 px): **Holds**, the cards that wait on this item; **About**, the card, batch and agent involved; **Trace**, the related events in small mono type.
+- After an act the item leaves, the next one takes the stage, the count in the rail drops.
+- **Empty**: "Nothing waits on you." and what is happening instead: "3 agents are working. B7 is running its checks." One button: `Open the board`.
+
+### 4.2 Board
+
+- **Header**: `BOARD` · the loop's name · "12 ready · 4 doing · 3 checking". Primary `New card` (`N`).
+- **Toolbar**: series as toggle chips, an area menu, a search field (`/` focuses it), a control for the label shown on cards (`Series`, `Area`, `None`), and a toggle `Put away (6)` that opens the sixth lane.
+- **Five columns** share the width and fill the height. Each has a fixed head with its name and count, and its own scroll.
+
+| Column | What a card shows | What can be done in place |
+|---|---|---|
+| Ideas | dashed outline, title, who proposed it | accept, put away, drop on hover; drag to Ready accepts |
+| Ready | its place in the order, title, one badge when blocked, unshaped, a blocker, or carrying a red probe | drag to reorder; the order is the owner's and the engine takes from the top |
+| Doing | grouped by batch: batch, worker, model, a ticking timer, the agent's last line; under it the batch's cards with `committed` or `in work` | click the batch head to open its agent in Live |
+| Checking | the one thing it waits for: `your tick`, `review`, `probe still red` | `your tick` opens the item in Your turn |
+| Done | the newest thirty, each with what the tool saw | a link `Open the register (151)` to Series |
+
+- **A card** is two lines of title at most, the number in mono before it, and one line under it. Critical cards carry a small red label; the label is text, not only colour.
+- **Inspector** (400 px): opens at the right when a card is selected. From 1440 px up the columns make room for it; below that it lies over the last columns. `Esc` closes it; `j` and `k` move the selection within the column while it stays open.
+  - Head: number, title, state, class, series, area, and the actions that fit the state (`Move to top`, `Put away`, `Edit`, `Accept`, `Tick`).
+  - `Overview`: Why, with the owner's words where the card came from them. Done when: each criterion with who or what proves it and the evidence. Probes: the command in mono, red before, green after, when. Exhibits as thumbnails.
+  - `History`: the card's events, newest first.
+  - `Batch`: worker, runs and reviews, each a link into Live.
+- **New card** (a dialog, 560 px): Title. Why. Done when, one line per criterion, each with a picker `test`, `see`, `owner`. Class as three choices with one line each of what it means. Series with suggestions. Area. `Add to the top of Ready`. Primary `Add card` (`⌘ Enter`). Under the button: "Filed by you: it goes straight to Ready."
+
+### 4.3 Live
+
+The control room. It answers "what is running right now, and what is it doing?"
+
+- **Header**: `LIVE` · "3 agents at work" · "2 of 3 slots · 1 review". Primary `Pause engine`, or `Resume engine`.
+- **Agents** (320 px), three groups: **Running** (role and name, what it is on, model, a ticking timer, tokens so far, a lamp); **Up next** (what the engine starts next, and what it waits for: "B9 · 2 cards in ui/fields · waits for a free slot"); **Finished today** (the last ones with their outcome: `landed`, `came back`, `escalated`).
+- **Output** (the middle), for the selected agent, with three tabs: `Output` (its lines as they arrive, in mono; it follows the end until the owner scrolls up, then a pill `Jump to live` appears), `Brief` (the brief the agent was given), `Events` (the board-wide feed).
+- **Engine** (320 px): state, slots, the limit of attempts, the three budget meters, today's counts (batches landed, cards done, red landings), and **Landings**: the last ten, each a dot, the batch, the commit, the check result.
+- Stopping one agent is the one act here that asks first: "Stop w7? Its commits stay; the batch goes to the next attempt."
+
+### 4.4 Series
+
+The register. It answers "where does this line of work stand?" and "did this happen?"
+
+- **Header**: `SERIES` · the selected series' title · its own line ("release · closes on your word"). Primary `Close series`, enabled only when its cards are done and its criteria hold; when disabled it says what is missing. Secondary `Put away` or `Bring back`.
+- **List** (300 px): every declared series, then plain tags. Each: name, a meter, `22 of 28`, its state (`open`, `put away`, `closed`), and `1 rule` when a rule is pinned to it.
+- **Register** (the rest): on top, the series' description, its criteria and the rules pinned to it with the owner's words. Under it a table with a fixed head: `#`, `Card`, `State`, `Evidence`, `Landed` (commit and time), `Proof` (the run or probe). A filter `All`, `Open`, `Done`. A row opens the inspector.
+
+### 4.5 Rules
+
+- **Header**: `RULES` · "What you decided" · "7 in force · 2 boundaries". Primary `New rule`.
+- **Rules** (the main pane): **Boundaries** first, then groups by whom the rule reaches: Everyone, Lead, Workers, Reviewers, a series, a card. Each rule: its text; the owner's words under it, in quotes, with the day and how they arrived (`from the board`, `relayed by the lead in chat`); whom it reaches right now ("in the briefs of 2 open batches"). On hover: `Replace`, `End`.
+- **In your name** (360 px): everything recorded as the owner's since his last visit: the words, what they became, how they arrived, when. One button `I have seen these`. This is the audit against invented quotes, so it lists acts from chat and acts from the board alike.
+
+### 4.6 Health
+
+- **Header**: `HEALTH` · "1 thing to look at", or "No signs of drift". No primary action.
+- **Indicators** (the main pane): eight tiles in two rows: work outside the board; changes to what protects; review debt (with its distance to the threshold as a meter); standing probes; cards let in without the owner; defaults in force; red landings, conflicts and reverts; stalled work. A tile shows the number, one line, and a level. A tile that needs a look is outlined in amber.
+- **Detail** (420 px): the selected tile's items. For "changes to what protects": the batch, the file, the lines removed, shown in mono, and two buttons: `Open the card`, `It is fine` (which records the owner's word and clears the flag).
+
+## 5. Shared parts
+
+- **Evidence vocabulary**, the same everywhere: `seen` (a filled green dot: the tool observed it), `failed` (a red cross: the tool observed it fail), `said` (a gold quote mark: someone stated it), `pending` (a ring: still missing). Each chip has its word next to the shape.
+- **Times** are relative ("40 min ago") with the exact time on hover.
+- **Numbers of things** are mono: card numbers, batches, runs, commits.
+- **Dialogs** trap focus and return it to what opened them.
+- **Loading** shows the shell at once and skeleton lines in panes; the shell never jumps.
+- **Disconnected**: the rail's lamp turns amber, the data stays on screen and is marked as "as of 12:41".
+
+## 6. Sizes
+
+| Width | Layout |
+|---|---|
+| 1440 px and more | full rail; three panes where a screen has three; the inspector beside the columns |
+| 1100 to 1439 px | full rail; the third pane of a screen folds into a tab of the second; the inspector lies over the last columns |
+| 760 to 1099 px | the rail narrows to icons (64 px) with the lamp and counts kept; two panes at most; board columns keep a minimum of 232 px and the board pane scrolls sideways, snapping to columns |
+| below 760 px | the rail becomes a bar at the bottom with five icons (Rules and Health share "More"); one pane at a time with a back arrow; the inspector is a full sheet |
+
+At every size the window itself does not scroll.
+
+## 7. Look
+
+Golden Dusk:
+
+```
+--ink #0B0B0D   --panel #16151A   --panel2 #1B1A1F   --border #211F1A   --lit #332F26
+--gold #F8D794  --gold-dim #C9A95F  --bone #E7DECB   --gray #8C8678    --gray2 #6B665C
+--proof #45D483 --fail #E5675C     --amber #E6A15C
+sans: Inter      mono: JetBrains Mono
+```
+
+A kicker in gold mono capitals with a short gold rule before it. Titles in Inter 700 with tight tracking. Labels in mono capitals with wide tracking, in gray. Panels on ink with a one-pixel warm border and 14 px corners. The primary button is gold with ink text; there is one per screen. The stage of Your turn carries a soft shadow and a gold rule on its left edge. Two faint radial glows in the corners of the window, nothing else decorative.
+
+Motion: 150 to 250 ms, ease-out, for entering and leaving; none for data that only changes value. `prefers-reduced-motion` turns all of it off.
+
+## 8. Reach
+
+Contrast of text on its ground is 4.5:1 or more; gray2 is used only for text of 12 px and larger that is not needed to act. Every control has a visible focus ring in gold-dim and a name a screen reader can say. Lists are lists, tables are tables, the rail is a navigation landmark, dialogs are dialogs. The live feed is a polite live region; the count of Your turn announces when it grows.
+
+## 9. What the prototype must show
+
+Sample data in English about an invented product: about 190 cards, of which each column shows a handful and the counts tell the rest; four series (one release, two lines of work, one put away); two batches in work and one debt review; three items waiting on the owner (a question on its default, a tick with an HTML exhibit, four ideas). The owner's quoted words are invented too and are shown verbatim, in quotes, because the board never rewrites them.
+
+A script plays events for about forty seconds and then rests: a batch finishes its checks, reports and lands; the debt review confirms one finding with a failing probe; the finding becomes the first card in Ready; the engine dispatches it in a new batch; an exhibit arrives. The output of the selected agent in Live streams line by line.
+
+Everything on every screen works on the sample data: the keys, the palette, the inspector, drag and drop in Ideas and Ready, the dialog for a new card, the acts in Your turn with Undo, pausing the engine, the filters, the addresses.

@@ -64,7 +64,7 @@ Minions works on Windows, Linux and macOS: the same commands, the same record, t
 
 Code comments follow the repository owner's rule: none, unless the comment says what the code cannot (a constraint from outside, a trap someone would "fix", where a value comes from).
 
-Suggested modules: `store` (events, lock, fold order), `state` (the fold into a board), `ids` (labels and resolution), `config`, `git`, `runs`, `probes`, `batches` (dispatch, report, land), `reviews`, `briefs`, `views` (next, show, list, owner, health, stats, gate, board), `hook`, `server` (HTTP, SSE, actions), `engine`, `runners`, `i18n`, `cli` (argument parsing, refusals).
+Suggested modules: `store` (events, lock, fold order), `state` (the fold into a board), `ids` (labels and resolution), `config`, `git`, `runs`, `probes`, `batches` (dispatch, report, land), `reviews`, `briefs`, `views` (next, show, list, owner, health, stats, gate, board), `hook`, `server` (HTTP, SSE, actions), `engine`, `runners`, `cli` (argument parsing, refusals).
 
 ## 3. The record
 
@@ -120,7 +120,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 
 | `do` | Payload |
 |---|---|
-| `init` | `goal`, `target`, `mode` (`local`/`shared`), `loop` (6 lowercase base36 chars, random: the loop's id in branch and worktree names) |
+| `init` | `goal`, `target`, `mode` (`local`/`shared`), `loop` (6 lowercase base36 chars, random: the loop's id in branch and worktree names), `commit` (HEAD of the repository at that moment) |
 | `goal` | `goal` (owner only) |
 | `series` | `tag`, `title`, `criteria[]`, `state` (`open`, `closed`, `parked`) (declaring, closing, parking a series) |
 | `card.add` | `no`, `title`, `why`, `criteria[]` (`{text, by, check?}`), `class`, `kind`, `area`, `tags[]`, `after[]`, `caused_by[]`, `from`, `repo`, `rank` |
@@ -193,9 +193,8 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `runner.<role>.timeout` | `7200` | seconds |
 | `budget.agents.day`, `budget.tokens.day`, `budget.usd.day` | none | ceilings per calendar day; the engine stops starting agents at the first one reached |
 | `shell` | the system's | shell that runs checks and probes, when the system's own is not wanted (for example a path to bash on Windows) |
-| `lang` | `en` | language of the board page: `en`, `pl` |
 
-Owner-only changes (the command is refused without `--words`): `goal`; `intake` to a looser value; `mode` or `review.*` to a looser value; declaring, closing and reopening a series that has criteria; replacing or ending a decision the owner made; `accept` under guarded or closed intake; `probe retire`; every `runner.*` and `budget.*` key; `engine on`. Looser means: `strict` → `balanced` → `fast`; `before` → `checkpoint` → `none`; `closed` → `guarded` → `open`.
+Owner-only changes (the command is refused without `--words`): `goal`; `intake` to a looser value; `mode` or `review.*` to a looser value; declaring a series with criteria, and closing or reopening any declared series; a decision with `--accepts`, unless intake is `open`; replacing or ending a decision the owner made; `accept` under guarded or closed intake; `probe retire`; every `runner.*` and `budget.*` key; `engine on`. Looser means: `strict` → `balanced` → `fast`; `before` → `checkpoint` → `none`; `closed` → `guarded` → `open`.
 
 A change by anyone else to the command of an existing check is allowed, and the tool then asks the owner on its own: it appends a `question` with the default "keep the new command" and both commands in the text. The change shows under Health until the owner answers.
 
@@ -209,9 +208,10 @@ minions <command> [arguments] [--root <dir>] [--by <name>] [--words "<owner's ex
 - **Who.** `--words` marks the act as the owner's (`by: "owner"`, `via` the caller). Otherwise `--by`, else `MINIONS_BY`, else the worker of the batch whose worktree the call runs in, else `lead`. `verdict` is always by the reviewer named in the review.
 - **Structured input.** Commands that take JSON read it from `--file <path>`, from stdin when the argument `-` is given, and otherwise from the inbox: `report B3` reads `<root>/.minions/local/inbox/B3.json`, `verdict V2` reads `…/inbox/V2.json`. The tool never reads stdin without `-`. A read inbox file is removed after the command succeeded.
 - **Loose input.** Card lists accept `12`, `#12`, `12,13`, `12 13`, `12-15`, `tag:<t>`, `all`. Labels are case-insensitive. A criterion without a marker is accepted (6.3). When the tool had to interpret something it prints one line starting `read as:`.
-- **Refusals.** The tool refuses for meaning, never for form. A refusal prints `minions: <what is wrong>` and a line `try: <the corrected command with the caller's values filled in>`. Exit codes: 0 done, 1 refused, 2 unknown command or missing argument.
+- **Refusals.** The tool refuses for meaning, never for form. A refusal prints `minions: <what is wrong>` and a line `try: <the corrected command with the caller's values filled in>`, on stderr. Exit codes: 0 done, 1 refused, 2 unknown command or missing argument. `run` also exits 1 when the check it ran was red, and `gate` when the board is not ready.
 - **Output.** Short. A command that changes the board prints one line of what happened and, where there is an obvious next move, a line `next: <command>`. `--json` prints the result as one JSON object for the read commands.
-- **Own name.** When the tool prints a command for an agent to run, it prints `minions …` if a `minions` on `PATH` resolves to this installation, and `node "<absolute path>/minions.mjs" …` otherwise.
+- **Own name.** When the tool prints a command for an agent to run, it prints `minions …` if a `minions` on `PATH` resolves to this installation, and `node "<absolute path>/minions.mjs" …` otherwise. An output of several lines (a digest, a brief, `owner`, `health`) says the long form once, in a first line `minions below is: node "<absolute path>/minions.mjs"`, and writes `minions` in the rest.
+- **Small things.** Counts are worded in the singular and the plural (`1 card`, `2 cards`). A part that would read `0 of 0` is left out.
 
 ## 6. The board
 
@@ -236,7 +236,7 @@ Column of a card, derived:
 A card is accepted at `card.add` when one of these holds:
 
 1. the owner filed it (`--words`, or the board page);
-2. its kind is `defect` and it names where it was found: `from` a review, a batch or a run, or `caused_by` a card, or it carries a probe that the tool saw fail;
+2. its kind is `defect` and it names where it was found in work the owner asked for: `from` a review, a batch or a run, or `caused_by` a card. A failing probe alone does not accept a card: anything that does not exist yet fails a probe;
 3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, joined by spaces meaning "and");
 4. intake is `open` and its kind is not `idea`.
 
@@ -351,7 +351,7 @@ boundaries and rules for you:
 `dispatch <cards> [--worker <name>] [--model "<text>"] [--here] [--force]`
 
 1. Every card must be `ready`, shaped and not blocked, all in one repository. A card in `ideas` is refused with the acceptance move. An area that an open batch already holds is refused unless `--force`.
-2. Without `--here`: creates branch `minions/<loop>/B<no>-<slug>` from the target's tip and a worktree at the configured path (`{name}` is `<loop>-B<no>-<slug>`), and writes `minions-root` into the worktree's git directory. With `--here`: no branch; the base is the current HEAD of the target checkout; the work happens in that checkout.
+2. Without `--here`: creates branch `minions/<loop>/B<no>-<slug>` from the target's tip and a worktree at the configured path (`{name}` is `<loop>-B<no>-<slug>`), and writes `minions-root` into the worktree's git directory. `dispatch` and `review` also make sure the directory `local/inbox/` exists, because the brief sends the agent there. With `--here`: no branch; the base is the current HEAD of the target checkout; the work happens in that checkout.
 3. Runs every probe of the cards in the new worktree and records the runs (`expect: fail`). A probe that passes here is reported: `P4 passes before any work: card 21 may be done already`.
 4. Default worker name: `w<no>`.
 5. Prints:
@@ -423,7 +423,7 @@ The reviewer does not choose a verdict word. The tool computes it:
 4. Debt scope: verdict `findings`. Nothing goes back. The covered batches leave the debt.
 5. Every finding that is not a confirmed blocker of a batch becomes a card: `kind` as given (`defect` by default, `idea` for suggestions), `from` this review, `caused_by` the card in `about`. A confirmed blocking finding of a debt review becomes a defect card with the tag `blocker`, at the top of Ready, carrying its probe.
 6. Each entry of `drift` becomes a question to the owner with the default "leave it".
-7. `[see]` criteria of the cards in scope are satisfied, except on cards that a confirmed blocking finding is about.
+7. `[see]` criteria of the cards in scope are satisfied, except on cards that a confirmed blocking finding is about. Such a card's `[see]` criteria are satisfied when the batch lands after every confirmed finding about it had a probe and those probes pass, or after a delta round with no confirmed finding.
 
 After `changes`, the worker fixes and reports again (7.5). When every confirmed finding had a probe and every probe passes, the batch needs no further review. A confirmed finding without a probe needs a delta round.
 
@@ -437,7 +437,7 @@ Landing a batch that has a worktree:
 2. Takes the landing lock of the repository: a lock directory `minions-land.lock` in its common git directory, so loops that share a repository land one at a time.
 3. Finds the checkout where the target branch is checked out (`git worktree list --porcelain`). Remembers its HEAD as `pre`.
 4. `git merge --no-ff -m "Land B3: <card numbers and titles, cut to 72 characters>"` with the trailers `Minions-Batch: B3` and `Minions-Loop: <loop>`. On a conflict: `git merge --abort`, a `batch.fail` of kind `conflict` with the files, and the answer `B3 back to you: conflict with <target> in <files>: merge <target> into your branch, resolve, commit, report again`. When git refuses because the checkout has local changes: kind `busy`, the batch stays reported, nothing else changes.
-5. Runs the landing check, when one is configured, and the probes (`land.probes`) in that checkout, and records the runs. Any red: `git reset --keep <pre>`, a `batch.fail` of kind `red` (the check) or `guard` (a standing probe), and the answer with the tail.
+5. Runs the landing check, when one is configured, and the probes (`land.probes`) in that checkout, and records the runs. Any red: `git reset --keep <pre>`, a `batch.fail` of kind `red` (the check), `probe` (a probe of the batch's own cards) or `guard` (a standing probe), and the answer with the tail.
 6. Green: a `batch.land` with the merge commit, the changed-line count and the protection changes (9). Removes the worktree and the branch. Prints `B3 landed at abc1234 · fast green in 41 s (R14) · probes 63/63 · cards 21 22 done, 25 back in Ready`.
 7. When the debt is now over a threshold, adds `debt 16 cards, 2300 lines: review due (minions review --debt)`.
 
@@ -643,12 +643,12 @@ The server serves one record and treats whoever can reach it as the owner. It bi
 
 ```
 { "n": <highest n>, "at": "<time>",
-  "board": { "goal", "root", "loop", "mode", "intake", "lang", "target", "landCheck",
+  "board": { "goal", "root", "loop", "mode", "intake", "target", "landCheck",
              "engine": { "on", "idle", "why" }, "budget": { "agents", "tokens", "usd", each as { "used", "limit" } } },
   "series": [ { "tag", "title", "done", "total", "state", "notes": ["1 rule pinned", …] } ],
   "columns": { "ideas": [card…], "ready": [card…], "doing": [ { "batch", "worker", "model", "secs", "line", "alive", "cards": [card…] } ],
                "checking": [card…], "done": { "count", "latest": [card…30] }, "parked": { "count", "latest": [card…10] } },
-  "waiting": [ { "kind": "question|tick|ideas|return", "label", "title", "default", "since", "holds": <cards held>, "exhibits": […], "ref" } ],
+  "waiting": [ { "kind": "question|tick|ideas", "label", "title", "default", "options", "since", "holds": <cards held>, "exhibits": […], "ref" } ],
   "agents": [ { "label", "role", "on", "model", "secs", "tokens", "line", "alive" } ],
   "health": { each indicator of 9 as { "value", "level": "ok|warn|bad|plain", "detail" } },
   "words": [ { "words", "what", "via", "at" } ],
@@ -659,9 +659,13 @@ A card in the JSON: `{ "no", "title", "class", "kind", "area", "tags", "by", "bl
 
 ### 10.3 The page
 
-One self-contained HTML file with inline CSS and JS and no external request. Its look and its parts follow `docs/board-prototype.html`: the Golden Dusk tokens, the top bar with the engine and live chips, "Waiting on you" first, the series strip, five columns with batches inside Doing, the rail with agents, health, the owner's words and the live feed, the card drawer. Green and red are used only for what the tool observed; gold for what was said and for what waits on the owner.
+The page is an application of six screens, designed in `docs/board-interface.md`, which is part of this contract: Your turn, Board, Live, Series, Rules, Health, in a fixed shell that never scrolls as a whole. `docs/board-prototype.html` is its visual and behavioural reference; the page is that prototype with the sample data and the script replaced by the server.
 
-The page loads `/state`, renders, listens on `/events` and reloads `/state` on every `change`. Timers of running agents tick locally between changes. Every button posts to `/act` and shows the answer line. Clicking a card opens the drawer with `GET /state`'s data for that card plus `show` detail fetched from `GET /state?card=<no>`. The page's texts come from one table with `en` and `pl`; `lang` picks one and `?lang=` overrides it.
+- One HTML file with inline CSS and JS, served by the server, with no request to another host. The two fonts (Inter and JetBrains Mono, both under the SIL Open Font License) ship in `page/fonts/` with their licence files and are served from `/fonts/`.
+- It loads `/state`, renders, listens on `/events` and loads `/state` again on every `change`. Timers of running agents tick locally between changes. A list the owner is pointing at or has a selection in does not reorder under him: changes wait behind the "updates" pill of the design.
+- Every act posts to `/act` and shows the tool's answer line as a toast. Undo, where the design offers it, posts the act that takes it back (`accept` → `mark … open` as an idea is not possible, so accept offers no undo; `park` ↔ `unpark`, `move` ↔ the earlier place, `tick` and `return` within the same six seconds are held back by the page and sent only when the time is over).
+- The state object of 10.2 grows by what the six screens need, and `board --json` stays equal to `/state`: for Live, `next` (what the engine would start and what each waits for) and `finished` (agents ended today with their outcome) and `landings` (the last ten); for Rules, `rules` (every decision in force: text, scope, the owner's words, `via`, when, whom it reaches now) ; for Series, `GET /state?series=<tag>` returns the register rows of one series; for the inspector, `GET /state?card=<no>` returns one card with its criteria and evidence, probes, exhibits, history and batch.
+- The page's texts are English.
 
 ## 11. The engine
 
@@ -714,7 +718,7 @@ The tool: <the tool's own name, as in section 5>
 
 ## 13. Tests
 
-`scripts/test.sh` runs `node --test skills/minions/scripts/tests/` inside the dev container. The suite builds throwaway git repositories under the system temporary directory (`mkdtemp`) and removes them. Agents are played by small node scripts used as runners; no test calls a model. The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
+`scripts/test.sh` runs `node --test` from the repository root inside the dev container (Node 22 takes no directory there and finds `*.test.mjs` itself). The suite builds throwaway git repositories under the system temporary directory (`mkdtemp`) and removes them. Agents are played by small node scripts used as runners; no test calls a model. The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
 
 Scenarios the suite must hold, each as its own test:
 
