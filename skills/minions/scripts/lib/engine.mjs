@@ -87,7 +87,7 @@ export function liveWorkers(b) {
 
 export function roundsUsed(b, batch) {
   if (b.roundsSpent(batch) < b.config.get('rounds')) return false;
-  if (batch.state === 'reported') return b.needsReview(batch) && !b.openReview(batch);
+  if (batch.state === 'reported') return b.needsReview(batch) && !b.openReview(batch) && !b.afterPass(batch);
   if (batch.lastBack?.kind !== 'changes') return false;
   const v = b.lastVerdict(batch);
   return !!v && v.verdict.findings.some((f) => f.confirmed && !f.probe);
@@ -291,7 +291,7 @@ export class Tick {
   reviews() {
     const b = this.b;
     for (const batch of b.openBatches()) {
-      if (batch.state !== 'reported' || !b.needsReview(batch)) continue;
+      if (batch.state !== 'reported' || !b.needsReview(batch) || this.ctx.noCheckout(batch.repo)) continue;
       let review = b.openReview(batch);
       if (!review) {
         if (roundsUsed(b, batch)) {
@@ -312,6 +312,7 @@ export class Tick {
 
   reviewer(review) {
     const b = this.b;
+    if (this.ctx.noCheckout(review.repo)) return;
     if (reviewStalled(b, review)) {
       if (!stallCalled(b, review)) this.openLeadCall('stalled', review.id);
       return;
@@ -324,7 +325,7 @@ export class Tick {
     const b = this.b;
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
-      if (batch.state === 'reported') continue;
+      if (batch.state === 'reported' || this.ctx.noCheckout(batch.repo)) continue;
       if (liveAgent(b, batch.id)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
@@ -356,6 +357,7 @@ export class Tick {
     const b = this.b;
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
     for (const repo of repos) {
+      if (this.ctx.noCheckout(repo)) continue;
       const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
       if (open) {
         this.reviewer(open);

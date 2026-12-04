@@ -28,6 +28,13 @@ export function enginePlan(ctx, { gated = true } = {}) {
   for (const x of b.openBatches()) {
     if (liveAgent(b, x.id)) continue;
     const cards = b.cardsOf(x.active);
+    if (ctx.noCheckout(x.repo)) {
+      const r = x.state === 'reported' && b.needsReview(x) ? b.openReview(x) : null;
+      if (x.state !== 'reported') add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}`, cards, `a checkout of ${x.repo} here`);
+      else if (r) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards, `a checkout of ${x.repo} here`);
+      else if (b.needsReview(x)) add('review', `B${x.no}`, `a review of B${x.no}`, cards, `a checkout of ${x.repo} here`);
+      continue;
+    }
     if (x.state === 'reported') {
       if (!b.needsReview(x)) continue;
       const r = b.openReview(x);
@@ -51,6 +58,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
   }
   const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
   for (const repo of repos) {
+    if (ctx.noCheckout(repo)) continue;
     const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
     if (open) {
       if (reviewerDue(b, open)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`, [], reviewerWait);
