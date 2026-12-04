@@ -44,7 +44,9 @@ docs/board-prototype.html                 the visual reference of the board page
 scripts/test.sh                           runs the suite inside the dev container
 ```
 
-Platform files (manifests, hooks, agent definitions), `bench/`, `README.md` and `CHANGELOG.md` are separate work items.
+The plugin's files for the four platforms sit beside this: `plugin.json` (Codex and Copilot CLI), `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`, `.agents/plugins/` and `.github/plugin/` (marketplace files), `hooks/` (one hook file per platform, none named `hooks.json`, because two platforms would read that name by default with the wrong platform argument), `agents/` and `com.github.copilot/` (the three role definitions and Copilot's hook). `docs/platforms.md` says how each platform installs and loads the plugin and what was checked there.
+
+`bench/`, `README.md` and `CHANGELOG.md` are separate work items.
 
 Constraints: Node.js 20 or newer, ESM (`.mjs`), no dependencies, no build step. git 2.30 or newer.
 
@@ -59,7 +61,7 @@ Minions works on Windows, Linux and macOS: the same commands, the same record, t
 5. **Paths** are built with `path.join` and compared after `path.resolve`, without regard to case where the file system has none. What git prints with forward slashes is normalised before it is compared or shown.
 6. **Line endings.** The tool writes `\n` and reads `\n` and `\r\n`. `init` writes `.minions/.gitattributes` with `* -text`, so git converts nothing in the record and a probe file has the same hash on every system.
 7. **Processes.** A detached run and an agent are started by Node as a child `node minions.mjs _exec <id>`, which runs the command and writes the result file; no shell wrapper carries the exit code. Stopping one stops its whole tree (`taskkill /T /F` on Windows, the process group elsewhere).
-8. **Texts handed to another program** (spawn prompts for runners, hook commands) hold only letters, digits, spaces and `. , : - _ /`, so they need no quoting in sh, cmd or PowerShell.
+8. **Texts handed to another program.** A spawn prompt for a runner holds only letters, digits, spaces and `. , : - _ /`, so it needs no quoting in sh, cmd or PowerShell. A hook command is one `node` call of the script with its arguments; it may hold double quotes around the path and the platform's own variable for the plugin's root, or a relative path where the platform runs hooks from the plugin's folder, and nothing else that belongs to one shell.
 9. **The suite runs on all three.** Tests use Node's functions for files and `node -e` or small node scripts as check and probe commands. `.github/workflows/ci.yml` runs the suite on Ubuntu, macOS and Windows with Node 20 and 22.
 
 Code comments follow the repository owner's rule: none, unless the comment says what the code cannot (a constraint from outside, a trap someone would "fix", where a value comes from).

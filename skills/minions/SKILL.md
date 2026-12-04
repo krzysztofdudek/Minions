@@ -13,7 +13,7 @@ A board of cards, a tool that keeps its record, and an engine that runs agents o
 - **A board exists** (the session start printed it, or `.minions/` is in the checkout): run `minions next`. It prints the state and the moves, each with its command. After a compaction run it again before anything else: the record is the state, your summary is not.
 - **No board yet:** `minions init "<the goal in the owner's words>" --words "<his words>"`, then shape it with him (below).
 
-The tool is `minions` on your PATH. If it is not, the session start printed its full command; otherwise it is `node <this skill's folder>/scripts/minions.mjs`.
+In Claude Code the tool is `minions`. Elsewhere the session start printed its full command; without one it is `node <this skill's folder>/scripts/minions.mjs`.
 
 ## Shaping the board with the owner
 

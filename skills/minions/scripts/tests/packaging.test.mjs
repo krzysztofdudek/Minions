@@ -12,6 +12,7 @@ const SCRIPT = 'skills/minions/scripts/minions.mjs';
 const MANIFESTS = {
   claude: '.claude-plugin/plugin.json',
   codexCopilot: 'plugin.json',
+  codexFallback: '.codex-plugin/plugin.json',
   cursor: '.cursor-plugin/plugin.json',
 };
 const MARKETPLACES = {
