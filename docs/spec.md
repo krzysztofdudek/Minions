@@ -106,7 +106,7 @@ One JSON object per line. Common fields:
 
 The state of the board is the fold of all events of all files in `events/`, ordered by (`n`, `id`). Nothing else is state. Unknown event types and unknown fields are ignored by the fold, so a newer writer never breaks an older reader.
 
-Appends take the directory lock `local/lock` (mkdir; retry with backoff up to 10 s; a lock older than 60 s is stale and is taken over). The append computes `n` and `seq` under the lock.
+Appends take the directory lock `local/lock` (mkdir; retry with backoff up to 10 s; a lock older than 60 s is stale and is taken over by renaming it away, so two takers cannot both win). The append computes `n` and `seq` under the lock. When a file's last byte is not a line end, the append writes one first. A line that does not parse is skipped by the fold and named by `doctor`; it never stops a command.
 
 ### 3.3 Entities and numbers
 
@@ -139,14 +139,14 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `probe.retire` | `probe`, `why` (owner only) |
 | `batch.open` | `no`, `cards[]`, `worker`, `model`, `repo`, `branch`, `base`, `worktree`, `here` |
 | `batch.report` | `batch`, `tip`, `cards{<card id>: {state, note, proof}}`, `not_covered`, `notes{<area>: text}` |
-| `batch.fail` | `batch`, `kind` (`conflict`, `red`, `busy`, `probe`, `guard`), `detail`, `run` |
-| `batch.land` | `batch`, `commit`, `pre`, `run`, `auto`, `protect[]`, `lines` |
+| `batch.fail` | `batch`, `kind` (`conflict`, `red`, `busy`, `probe`, `guard`), `detail`, `run`, `commit` (the kept merge commit, for `busy`) |
+| `batch.land` | `batch`, `commit`, `run`, `auto`, `protect[]`, `lines` |
 | `batch.revert` | `batch`, `commit`, `why` |
 | `batch.takeover` | `batch`, `worker`, `model`, `why` |
 | `batch.cancel` | `batch`, `why` |
 | `run` | `no`, `check`, `cmd`, `repo`, `where` (`batch`, `target`, `review`, `other`), `batch`, `review`, `probe`, `commit`, `dirty`, `state` (`done`, `running`), `exit`, `secs`, `tail`, `not_covered`, `pid`, `expect` (`pass`, `fail`), `flaky`, `tampered` |
 | `run.end` | `run`, `state` (`done`, `lost`), `exit`, `secs`, `tail` |
-| `review.open` | `no`, `kind` (`batch`, `debt`), `batch`, `repo`, `from`, `to`, `area`, `reviewer`, `model`, `worktree`, `round` |
+| `review.open` | `no`, `kind` (`batch`, `debt`), `batch`, `repo`, `from`, `to`, `area`, `reviewer`, `model`, `worktree`, `round`, `code` (sha256 of the one-time code) |
 | `review.verdict` | `review`, `verdict` (`approve`, `changes`, `findings`), `findings[]` (`{title, why, where, blocks, confirmed, probe, about, kind, card}`), `covered`, `not_covered`, `drift[]` |
 | `decision` | `no`, `text`, `scope[]`, `replaces[]`, `accepts`, `until`, `boundary`, `answers` |
 | `question` | `no`, `text`, `default`, `options[]`, `blocks[]`, `to` (`owner`, `lead`), `card` |
@@ -191,14 +191,30 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted; the environment variable `MINIONS_WORKTREES` overrides it |
 | `models.<role>.<class>` | none | text passed to runners as `{model}` and printed with spawn prompts |
 | `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`, `lead` |
-| `runner.<role>.usage` | `none` | how usage is read from the agent's output: `claude-json`, `copilot-file`, `none` |
+| `runner.<role>.usage` | `none` | how usage is read from the agent's output: `claude-json`, `codex-jsonl`, `copilot-file`, `none` |
 | `runner.<role>.timeout` | `7200` | seconds |
 | `budget.agents.day`, `budget.tokens.day`, `budget.usd.day` | none | ceilings per calendar day; the engine stops starting agents at the first one reached |
 | `shell` | the system's | shell that runs checks and probes, when the system's own is not wanted (for example a path to bash on Windows) |
 
-Owner-only changes (the command is refused without `--words`): `goal`; `intake` to a looser value; `mode` or `review.*` to a looser value; declaring a series with criteria, and closing or reopening any declared series; a decision with `--accepts`, unless intake is `open`; replacing or ending a decision the owner made; `accept` under guarded or closed intake; `probe retire`; every `runner.*` and `budget.*` key; `engine on`. Looser means: `strict` → `balanced` → `fast`; `before` → `checkpoint` → `none`; `closed` → `guarded` → `open`.
+### 4.1 What only the owner changes
 
-A change by anyone else to the command of an existing check is allowed, and the tool then asks the owner on its own: it appends a `question` with the default "keep the new command" and both commands in the text. The change shows under Health until the owner answers.
+An act of the owner is a command with `--words "<his exact words>"`, or an act on the board page. The words must hold at least one letter or digit. `--by owner` and `MINIONS_BY=owner` do not make an act his: without words they are refused.
+
+Agents cannot change what protects. These always need the owner's words:
+
+- `init` and the goal;
+- every configuration key except `wip`, `batch.max` and `stale`. That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, the models, the runners, the budgets and the shell;
+- turning the engine on;
+- a decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of the owner;
+- accepting a card; dropping, putting away or reopening an accepted card; declaring, closing, reopening, putting away or bringing back a series;
+- on an accepted card: lowering its class, changing its kind, changing or removing a `[see]` or `[owner]` criterion, removing any criterion;
+- retiring a probe; `seen`; `stop`; `fine`; `close`.
+
+The worker of an open batch cannot edit the cards of that batch at all: it reports, and the report is the record.
+
+An agent that needs one of these asks: `minions ask "<question>" --blocks <cards>`. Work that does not depend on the answer goes on.
+
+Nothing here proves who is typing: agents and the owner are the same user of the machine. What the tool guarantees is narrower and checkable: nothing of the owner's is recorded without words, and the board lists everything recorded in his name since his last visit, so an invented quote is seen.
 
 ## 5. Calling the tool
 
@@ -207,10 +223,10 @@ minions <command> [arguments] [--root <dir>] [--by <name>] [--words "<owner's ex
 ```
 
 - **Root.** The record is found, in order: `--root`; `MINIONS_ROOT`; the file `minions-root` in the git directory of the current checkout (`git rev-parse --git-dir`), which `dispatch` and `review` write into the worktrees they create; `.minions/` in the current directory or a parent; `.minions/` at the top of the main checkout when the current directory is a linked worktree. When none is found and records exist below the current directory (searched four levels deep), the refusal lists them.
-- **Who.** `--words` marks the act as the owner's (`by: "owner"`, `via` the caller). Otherwise `--by`, else `MINIONS_BY`, else the worker of the batch whose worktree the call runs in, else `lead`. `verdict` is always by the reviewer named in the review.
+- **Who.** `--words` with at least one letter or digit marks the act as the owner's (`by: "owner"`, `via` the caller). Otherwise `--by`, else `MINIONS_BY`, else the worker of the batch whose worktree the call runs in, else `lead`; the name `owner` is refused there. `verdict` is by the reviewer named in the review and needs the review's code (7.6).
 - **Structured input.** Commands that take JSON read it from `--file <path>`, from stdin when the argument `-` is given, and otherwise from the inbox: `report B3` reads `<root>/.minions/local/inbox/B3.json`, `verdict V2` reads `…/inbox/V2.json`. The tool never reads stdin without `-`. A read inbox file is removed after the command succeeded.
 - **Loose input.** Card lists accept `12`, `#12`, `12,13`, `12 13`, `12-15`, `tag:<t>`, `all`. Labels are case-insensitive. A criterion without a marker is accepted (6.3). When the tool had to interpret something it prints one line starting `read as:`.
-- **Refusals.** The tool refuses for meaning, never for form. A refusal prints `minions: <what is wrong>` and a line `try: <the corrected command with the caller's values filled in>`, on stderr. Exit codes: 0 done, 1 refused, 2 unknown command or missing argument. `run` also exits 1 when the check it ran was red, and `gate` when the board is not ready.
+- **Refusals.** The tool refuses for meaning, never for form. A refusal prints `minions: <what is wrong>` and a line `try: <the corrected command with the caller's values filled in>`, on stderr. The `try:` line is a command that works as printed from where the caller stands, so it carries `--root` when the caller gave one. When no single command sets it right, the line starts with `do:` and says what to do in words. Exit codes: 0 done, 1 refused, 2 unknown command or missing argument. `run` also exits 1 when the check it ran was red, and `gate` when the board is not ready.
 - **Output.** Short. A command that changes the board prints one line of what happened and, where there is an obvious next move, a line `next: <command>`. `--json` prints the result as one JSON object for the read commands.
 - **Own name.** When the tool prints a command for an agent to run, it prints `minions …` if a `minions` on `PATH` resolves to this installation, and `node "<absolute path>/minions.mjs" …` otherwise. An output of several lines (a digest, a brief, `owner`, `health`) says the long form once, in a first line `minions below is: node "<absolute path>/minions.mjs"`, and writes `minions` in the rest.
 - **Small things.** Counts are worded in the singular and the plural (`1 card`, `2 cards`). A part that would read `0 of 0` is left out.
@@ -238,11 +254,13 @@ Column of a card, derived:
 A card is accepted at `card.add` when one of these holds:
 
 1. the owner filed it (`--words`, or the board page);
-2. its kind is `defect` and it names where it was found in work the owner asked for: `from` a review, a batch or a run, or `caused_by` a card. A failing probe alone does not accept a card: anything that does not exist yet fails a probe;
+2. its kind is `defect` and it names where it was found in work the owner asked for: `from` a review that has handed in its verdict; `from` a batch that holds an accepted card and has reported; `from` a red run of a configured check or of a standing probe on the target; or `caused_by` a card that is accepted and has landed. Nothing else a defect names accepts it, and a failing probe alone does not: anything that does not exist yet fails a probe;
 3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, joined by spaces meaning "and");
 4. intake is `open` and its kind is not `idea`.
 
-Otherwise it waits in `ideas` until `minions accept`. Under `closed` intake rules 2 and 3 do not apply either.
+Otherwise it waits in `ideas` until `minions accept`. Under `closed` intake rules 2 and 3 do not apply either; a confirmed blocker of a debt review then waits in `ideas` too, first in what waits on the owner, marked as holding the release.
+
+Acceptance is decided when the card is filed. A later `edit` of its kind, `from` or `caused_by` does not accept it.
 
 ### 6.3 Criteria
 
@@ -256,13 +274,15 @@ A criterion is one line with a marker that says who or what proves it:
 
 A line with no marker reads as `[run]` when a landing check is configured and as `[see]` otherwise, and the tool says so (`read as:`).
 
+`[run:<check>]` names a configured check. On a card declared done with `done`, which has no landing commit, `[run]` is satisfied by a green run of that check on a clean tree at the tip of the target of the card's repository, made after the declaration.
+
 ### 6.4 Probes
 
 A probe is one shell command that exits non-zero while the thing its card describes is wrong.
 
 - `probe <card> "<command>"` registers one. The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires a non-zero exit. A probe that passes is refused: `the probe passes already: it shows nothing`. Timeout 300 s.
 - The worker of the open batch that holds the card cannot register a probe for it.
-- A probe command names its files with the placeholder `{probes}` (`node {probes}/V2/back-pin.mjs`), which the tool replaces with the record's `probes` directory on the machine that runs it. Those files are hashed (sha256) at registration. Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+- A probe command names its files with the placeholder `{probes}` (`node {probes}/V2/back-pin.mjs`), which the tool replaces with the record's `probes` directory on the machine that runs it. Those files are hashed (sha256) at registration. A file the command names there must exist at registration; a missing one is refused. Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
 - A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
 - A probe of a done card is **standing**. Standing probes run at every landing (`land.probes: all`). A standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`.
 - `probe retire <P> --why "…" --words "…"` takes one off guard. Owner only.
@@ -304,7 +324,7 @@ A batch takes the strictest requirement among its cards. While the debt of an ar
 
 - `add "<title>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <label>] [--repo <name>] [--top] [--done [--note "…"]]`
 - `add -` or `add --file <path>`: bulk. The input is a JSON array of cards, or an object `{ "defaults": {…}, "cards": [...] }`. Card keys are the flag names (`title`, `why`, `c` or `criteria` as an array of strings, `probe`, `class`, `kind`, `area`, `tags`, `after`, `caused_by`, `from`, `repo`, `done`, `note`). One call files any number of cards and prints one line per card: number, column, and why it is in that column (`12 ready (owner)`, `13 ideas (waits for the owner: minions accept 13 --words "…")`).
-- `edit <card> [the add flags] [--title "…"]`
+- `edit <card> [the add flags] [--title "…"]`: all of it or none: when one part is refused, nothing is recorded. 4.1 says which edits are the owner's.
 - `accept <cards|all> --words "…"`
 - `mark <cards> dropped|deferred|open --why "…"` (also `drop`, `defer`, `reopen`)
 - `move <card> --top | --bottom | --before <card> | --after <card>`
@@ -339,6 +359,7 @@ boundaries and rules for you:
 ```
 
   Moves, in this order: answers of the owner not yet acted on; batches that came back (conflict, red, probe still failing, escalated); reported batches that wait for a review or a manual landing; finished detached runs; stale batches (`minions takeover …`); debt over a threshold; unshaped cards in Ready; ready cards grouped into proposed batches; duplicates to renumber. Proposed batches: ready, unblocked, shaped cards grouped by (`repo`, `area`), in rank order, at most `batch.max` each, critical cards apart from the others, no group for an area that an open batch already holds, at most `wip` minus open batches groups. Cards with no area form one group and the line says `no area: collisions are not checked`.
+  When no card is ready or doing and the debt holds a card, the debt review is proposed even under the threshold, so a board can finish; the engine does the same.
   With the engine on, the digest says so and lists only the moves the engine does not make itself.
   At most five decision lines; `list decisions` prints all.
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none. It prints nothing.
@@ -377,8 +398,9 @@ A runner (11.2) gets the same prompt without the path, because it starts the age
 - `run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]`
   Runs the named check (or the given command under that name) through the system's shell (2.1) in the current checkout, after replacing `{dir}`, `{root}` and `{probes}`. Environment: `MINIONS_DIR` (that checkout), `MINIONS_ROOT`, `MINIONS_PROBES` (`<root>/.minions/probes`). Records one `run` event: the commit (`HEAD`), `dirty` (uncommitted changes existed), exit code, seconds, the last 40 lines of output cut to 3000 characters. The full output goes to `local/runs/<R>.log`.
   An `exclusive` check waits for the machine-wide lock (a lock directory in the system temporary directory) and says while it waits. A check with `retries` reruns after red; red then green on one commit records `flaky: true` and files one defect card with the tag `flaky` for that check, unless one is open.
+  With `--cmd` the name must not be the name of a configured check: such a run is ad hoc, it is recorded and it satisfies no criterion.
   Prints `R12 fast green · 41 s · abc1234` or `R12 fast RED (exit 1) · 41 s · abc1234`, then the tail on red and `full output: minions log R12`.
-  `--detach` starts the command in the background and returns at once; any later command notices the end and records `run.end`. A detached run whose process is gone without a result is recorded as `lost`.
+  `--detach` starts the command in the background and returns at once; any later command notices the end and records `run.end`. A detached run whose process is gone without a result is recorded as `lost`. A detached run records the commit at its start and at its end; when they differ it proves nothing.
 - `runs`: the runs still going and the last ten. `log <R|A> [--tail <n>] [--grep <pattern>]`.
 - `report <B> [-|--file <path>]` (the inbox when neither is given) with
 
@@ -393,7 +415,7 @@ A runner (11.2) gets the same prompt without the path, because it starts the age
 ```
 
   Short form: `report <B> --done all [--note "…"]`.
-  The tool: refuses when the worktree has uncommitted changes (`try:` names them); records the report; files each `found` entry as a card `from` this batch (with its probe, when given and red); copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns `stuck` and missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card; then:
+  The tool: refuses when the worktree has uncommitted changes (`try:` names them); records the report; files each `found` entry as a card `from` this batch (with its probe, when given and red); copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns `stuck` and missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card. A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free. Then:
   - runs every probe of the batch's cards in the worktree; a probe that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail;
   - when a review before landing is required and none has passed: `B3 reported: waits for a review (minions review B3)`;
   - otherwise, when `land.auto` is on, lands (7.7) and prints the result;
@@ -407,7 +429,7 @@ A runner (11.2) gets the same prompt without the path, because it starts the age
 - Batch scope: `from` the batch base, `to` the reported tip, in the batch worktree. A second or later review of the same batch is a **delta round**: `from` is the tip the previous review judged.
 - Debt scope: `from` the `to` of the last debt review (else the commit the first batch started from), `to` the target's tip. The tool creates a detached worktree at `to` for the reviewer and removes it after the verdict.
 - A review beyond `rounds` on one batch is refused: `B3 has had 2 rounds: hand it to another worker (minions takeover B3 …) or ask the owner`.
-- Prints a spawn prompt in the same form as `dispatch`.
+- Prints a spawn prompt in the same form as `dispatch`, with a one-time code: `… run: minions brief V2 --code k3f9qa. …`. The record keeps only the code's hash. The brief prints the verdict command with the code, and `verdict` is refused without it. A worker shares the worktree and can read the record; the code is what keeps it from handing in the verdict on its own work.
 
 `verdict <V> [-|--file <path>]` (the inbox when neither is given) with
 
@@ -424,7 +446,7 @@ The reviewer does not choose a verdict word. The tool computes it:
 2. A finding with `blocks: true` and no probe is confirmed only when the scope is one batch that holds a critical card. Elsewhere it becomes an ordinary finding and the answer says so.
 3. Batch scope: confirmed findings → verdict `changes`: the batch goes back to its worker, the probes attach to the card in `about` (the first card of the batch when none is named), and the worker's brief lists the findings. No confirmed finding → `approve`: the batch lands if `land.auto` is on.
 4. Debt scope: verdict `findings`. Nothing goes back. The covered batches leave the debt.
-5. Every finding that is not a confirmed blocker of a batch becomes a card: `kind` as given (`defect` by default, `idea` for suggestions), `from` this review, `caused_by` the card in `about`. A confirmed blocking finding of a debt review becomes a defect card with the tag `blocker`, at the top of Ready, carrying its probe.
+5. Every finding that is not a confirmed blocker of a batch becomes a card (under `closed` intake it waits in `ideas`, 6.2): `kind` as given (`defect` by default, `idea` for suggestions), `from` this review, `caused_by` the card in `about`. A confirmed blocking finding of a debt review becomes a defect card with the tag `blocker`, at the top of Ready, carrying its probe.
 6. Each entry of `drift` becomes a question to the owner with the default "leave it".
 7. `[see]` criteria of the cards in scope are satisfied, except on cards that a confirmed blocking finding is about. Such a card's `[see]` criteria are satisfied when the batch lands after every confirmed finding about it had a probe and those probes pass, or after a delta round with no confirmed finding.
 
@@ -434,23 +456,23 @@ After `changes`, the worker fixes and reports again (7.5). When every confirmed 
 
 `land <B>`; `land --here <cards> [--since <commit>]`; `revert <B> --why "…"`.
 
-Landing a batch that has a worktree:
+A batch that has a worktree lands in that worktree, so the target is never touched by work that has not passed:
 
 1. Refused when the batch is not reported, or a required review has not passed; the refusal names the move.
 2. Takes the landing lock of the repository: a lock directory `minions-land.lock` in its common git directory, so loops that share a repository land one at a time.
-3. Finds the checkout where the target branch is checked out (`git worktree list --porcelain`). Remembers its HEAD as `pre`.
-4. `git merge --no-ff -m "Land B3: <card numbers and titles, cut to 72 characters>"` with the trailers `Minions-Batch: B3` and `Minions-Loop: <loop>`. On a conflict: `git merge --abort`, a `batch.fail` of kind `conflict` with the files, and the answer `B3 back to you: conflict with <target> in <files>: merge <target> into your branch, resolve, commit, report again`. When git refuses because the checkout has local changes: kind `busy`, the batch stays reported, nothing else changes.
-5. Runs the landing check, when one is configured, and the probes (`land.probes`) in that checkout, and records the runs. Any red: `git reset --keep <pre>`, a `batch.fail` of kind `red` (the check), `probe` (a probe of the batch's own cards) or `guard` (a standing probe), and the answer with the tail.
-6. Green: a `batch.land` with the merge commit, the changed-line count and the protection changes (9). Removes the worktree and the branch. Prints `B3 landed at abc1234 · fast green in 41 s (R14) · probes 63/63 · cards 21 22 done, 25 back in Ready`.
+3. In the batch's worktree: checks out the target's tip detached and merges the batch's branch into it with `git merge --no-ff -m "Land B3: <card numbers and titles, cut to 72 characters>"` and the trailers `Minions-Batch: B3` and `Minions-Loop: <loop>`. The result is the merge commit `M`; the target's branch has not moved. On a conflict the merge is abandoned, the worktree goes back to the batch's branch, a `batch.fail` of kind `conflict` names the files, and the answer is `B3 back to you: conflict with <target> in <files>: merge <target> into your branch, resolve, commit, report again`.
+4. Runs the landing check, when one is configured, and the probes (`land.probes`) there, on `M`, and records the runs. The tree is clean by construction, so what they prove is exact. Any red: the worktree goes back to the batch's branch (what the check changed in tracked files is discarded), a `batch.fail` of kind `red` (the check), `probe` (a probe of the batch's own cards) or `guard` (a standing probe) is recorded, and the answer carries the tail. Nothing has to be undone on the target.
+5. Green: the target moves to `M`. Where the target's branch is checked out, by `git merge --ff-only M` in that checkout; that leaves the owner's uncommitted work alone and fails only when it overlaps the landing. Then the batch stays reported with kind `busy`, `M` is kept, and the next `land` repeats only this step when the target has not moved. Where the branch is checked out nowhere, the tool moves it.
+6. Records `batch.land` with `M`, the changed-line count and the protection changes (9). Removes the worktree and the branch. Prints `B3 landed at abc1234 · fast green in 41 s (R14) · probes 63/63 · cards 21 22 done, 25 back in Ready`.
 7. When the debt is now over a threshold, adds `debt 16 cards, 2300 lines: review due (minions review --debt)`.
 
-A crash between the merge and the record leaves a merge commit with the trailers and no `batch.land`. Every command that takes the landing lock looks for that first: it finishes the landing (runs the check and the probes, records) or resets to the merge's first parent when they are red.
+A stop at any point leaves the target either before the landing, or at `M` with green runs recorded. Every command that takes the landing lock first looks at the target's tip for a merge commit with this loop's trailers and no `batch.land`, and records it. A merge commit of another loop is that loop's to record.
 
-A batch opened with `--here` lands by recording the range from its base to the current HEAD and running the landing check and the probes; a red result is recorded and nothing is reset.
+A batch opened with `--here` has no worktree: it lands by recording the range from its base to the current HEAD and running the landing check and the probes in place. The tracked files must have no uncommitted change; otherwise the batch stays reported with kind `busy`. A red result is recorded and nothing is reset.
 
-`land --here <cards> [--since <commit>]` attaches work that already sits on the target to cards in one move: it opens a batch in place whose base is `--since` (default: the newest commit the board already knows: the last landing, else the commit of `init`) and lands it at once.
+`land --here <cards> [--since <commit>]` attaches work that already sits on the target to cards in one move: it opens a batch in place whose base is `--since` (default: the newest commit the board already knows: the last landing, else the commit of `init`) and lands it at once. It refuses a card that an open question holds.
 
-`revert <B>` reverts the landing with a new commit (`git revert -m 1` for a merge), runs the landing check, records `batch.revert`, and returns the cards to Ready.
+`revert <B>` is built the same way as a landing, in a detached worktree the tool makes for it and removes after: the revert commit (`git revert -m 1` for a merge), the landing check and the probes on it, then the target moves to it as in step 5. It records `batch.revert` and returns the cards to Ready. The owner's staged and unstaged work is never part of it.
 
 ### 7.8 Closing work that has no commits
 
@@ -461,7 +483,7 @@ A batch opened with `--here` lands by recording the range from its base to the c
 
 ### 7.9 Housekeeping
 
-`renumber`, `seen`, `close [--summary "…"]` (refused while a batch is open; in local mode it prints the final `stats` and removes `.minions/`; in shared mode it appends `close` and every later write is refused), `doctor` (node and git versions, the record's mode, the writer id, the target checkout, stale locks, worktrees and branches of batches that no longer exist, a server or agents recorded as running whose process is gone), `help [<command>]`, `--version`.
+`renumber`, `seen` (the owner's: it needs his words or comes from the board page), `stop <A>` (stops one agent's process tree; its commits stay and the batch goes to its next attempt), `fine <label>` (the owner looked at a protection change of that batch or key and it is fine; the flag clears), `close [--summary "…"]` (refused while a batch is open; in local mode it prints the final `stats` and removes `.minions/`; in shared mode it appends `close` and every later write is refused), `doctor` (node and git versions, the record's mode, the writer id, the target checkout, stale locks, worktrees and branches of batches that no longer exist, a server or agents recorded as running whose process is gone), `help [<command>]`, `--version`.
 
 ## 8. Briefs
 
@@ -521,7 +543,7 @@ Then run: minions report B3
 7. The tool answers what happened: landed, back to you with the reason, or waiting for a review. If it came back, fix and report again. Your last message is the tool's last answer line and nothing else.
 ```
 
-For a batch opened with `--here`, the first paragraph reads: `Work in <checkout>, on the branch that is checked out. Do what the cards say and nothing else.`
+For a batch opened with `--here`, the second sentence of the first paragraph reads: `Work in <checkout>, on the branch that is checked out.` The rest of the paragraph stays.
 
 ### 8.2 Reviewer, batch scope
 
@@ -636,9 +658,15 @@ Nothing runs in the background unless someone starts `serve`.
 | `GET /exhibit/<card>/<file>` | an exhibit file |
 | `POST /act` | one owner action as JSON `{ "do": "<action>", … }`; the answer is `{ "ok": true, "said": "<the tool's answer line>" }` or `{ "ok": false, "said": "<refusal>" }` |
 
-Actions, each recorded `by: "owner"`, `via: "board"`, with `words` the text the owner typed, or the label of the button when he typed none: `answer` (`q`, `text`), `keep` (`q`: the default stays), `tick` (`card`, `index`), `return` (`card`, `text`), `accept` (`cards`), `drop` (`cards`, `text`), `park` and `unpark` (`cards` or `tag`), `move` (`card`, `before` or `top`), `add` (the card fields), `decide` (`text`, `scope`), `engine` (`on`), `seen`.
+Actions, each recorded `by: "owner"`, `via: "board"`, with `words` the text the owner typed, or the label of the button when he typed none: `answer` (`q`, `text`), `keep` (`q`: the default stays), `tick` (`card`, `index`), `return` (`card`, `text`), `accept` (`cards`), `drop` (`cards`, `text`), `park` and `unpark` (`cards` or `tag`), `move` (`card`, `before` or `top`), `add` (the card fields), `decide` (`text`, `scope`), `engine` (`on`), `stop` (`agent`), `fine` (`label`), `seen`.
 
-The server serves one record and treats whoever can reach it as the owner. It binds to the loopback address unless told otherwise.
+The server acts for the owner, so it makes sure a request comes from its own page:
+
+- It binds to the loopback address unless told otherwise, and answers only requests whose `Host` header names the loopback (`127.0.0.1`, `localhost`, `[::1]`) or a name given with `--allow-host <name>` (for a share under another name). Others get 403. This also stops a foreign site that points its own name at the loopback address.
+- The server makes a token at start and writes it into the page it serves. `POST /act` needs the token in the header `X-Minions-Token`, a JSON content type, and, when the browser sends an `Origin`, an origin whose host is the request's `Host`. The server sends no CORS headers, so a page of another site can neither read the token nor send the header.
+- An exhibit is served with `Content-Security-Policy: sandbox allow-scripts` and `X-Content-Type-Options: nosniff`: a page an agent attached runs apart from the board and cannot act on it. The page shows exhibits in a sandboxed frame.
+- The `add` action takes no probe. Probes are registered from the command line.
+- `serve --status` and `serve --stop` do not trust a recorded process number alone: `server.json` also holds a random id that `GET /ping` returns, and they ask it first.
 
 ### 10.2 State JSON
 
@@ -693,7 +721,7 @@ The engine starts at most one agent per batch, review or lead call at a time, an
 
 ### 11.2 Runners
 
-A runner is a command template in `runner.<role>.cmd`. The tool splits it into arguments (at spaces; double quotes keep an argument together), replaces the placeholders inside each argument and starts the program with that argument list, in the agent's directory (the batch or review worktree; the record's root for a lead), without a shell. On Windows a program that resolves to a `.cmd` or `.bat` file is started through `cmd.exe /d /s /c` with each argument quoted by the tool. Placeholders: `{prompt}` (the spawn prompt, which by 2.1 needs no quoting), `{dir}`, `{root}`, `{model}` (from `models.<role>.<class>`, else empty), `{log}`, `{usage}` (a file path the runner may write usage to). The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name) and a `PATH` that starts with the tool's `bin` directory, so the agent's `minions` is this installation. Output goes to `local/agents/<A>.log`. An agent that runs longer than `runner.<role>.timeout` is stopped and recorded as `timeout`.
+A runner is a command template in `runner.<role>.cmd`. The tool splits it into arguments (at spaces; double quotes keep an argument together), replaces the placeholders inside each argument and starts the program with that argument list, in the agent's directory (the batch or review worktree; the record's root for a lead), without a shell. On Windows a program that resolves to a `.cmd` or `.bat` file is started through `cmd.exe /d /s /c` with each argument quoted by the tool. Placeholders: `{prompt}` (the spawn prompt, which by 2.1 needs no quoting), `{dir}`, `{root}`, `{model}` (from `models.<role>.<class>`, else empty), `{log}`, `{usage}` (a file path the runner may write usage to). The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name) and a `PATH` that starts with the tool's `bin` directory, so the agent's `minions` is this installation. Output goes to `local/agents/<A>.log`. An agent that runs longer than `runner.<role>.timeout` is stopped and recorded as `timeout`. Before the engine starts an agent again for the same batch, review or lead call, it stops what is left of the earlier one's process tree. On Windows, where a `.cmd` or `.bat` program goes through `cmd.exe`, a value that holds `"`, `%`, `^`, `&`, `|`, `<`, `>`, `!` or a line break is refused with the key it came from: no escaping of those is safe there.
 
 `runner preset <claude|codex|copilot|cursor> [--role <role>] --words "…"` writes a known template for that platform's headless mode and its `usage` reader. The preset table lives in one module; each entry is verified by the platform work item and marked unverified until then. `runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back and the usage it read.
 
@@ -749,3 +777,5 @@ Scenarios the suite must hold, each as its own test:
 22. Server: `/state` matches `board --json`; `/events` emits a change after an append; each `/act` action records the owner's act with `via: "board"`; exhibits and logs are served; a second `serve` finds the first.
 23. Engine with scripted runners: a ready card is dispatched, worked, reported and landed with no other command; a worker that dies is started again and then escalates after `attempts`; a critical batch gets a reviewer; debt over the threshold gets a debt review; a `stuck` card raises a lead call; a reached budget stops new agents and asks the owner once; with nothing ready the engine starts nothing; a restart of the engine in the middle picks up from the record.
 24. Three systems: no source file starts `sh`, `bash` or a Unix utility; a record whose root path holds a space works end to end; an event file with `\r\n` endings is read and appended to; `report` and `verdict` read the inbox; `{probes}`, `{dir}` and `{root}` are replaced before a command runs; a spawn prompt for a runner holds only the characters 2.1 allows; `bin/minions.cmd` exists and names the same script.
+25. The review of 4 December: every test in `review-*.test.mjs` runs as an ordinary test and passes. Together they hold section 4.1 (no act of the owner without words; agents cannot change what protects), acceptance by 6.2, proof by 6.3 and 7.5, the landing of 7.7 (the target untouched by a red result, the owner's uncommitted work untouched, a stop at any point), the record's tolerance of a damaged line, and the server's checks of 10.1.
+26. The review code: `verdict` without the code or with a wrong one is refused; the worker of the batch cannot hand in a verdict it has no code for.
