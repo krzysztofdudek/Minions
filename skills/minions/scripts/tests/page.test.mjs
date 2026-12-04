@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, commitFile } from './helpers.mjs';
-import { makeServer, listenFree, act, PAGE_FILE, FONTS_DIR } from '../lib/server.mjs';
+import { makeServer, listenFree, act, Changes, PAGE_FILE, FONTS_DIR } from '../lib/server.mjs';
 
 async function serve(e, fn) {
   const { server, token } = makeServer(e.dir);
@@ -139,4 +139,21 @@ test('page acts: replace and end a rule, close and reopen a series, edit a card,
     assert.equal((await act({ do: 'series', tag: 'rel', state: 'gone' })).ok, false);
     assert.equal((await act({ do: 'end', rule: 'D99' })).ok, false);
   });
+}));
+
+test('page: telling the board where a repository is checked out reaches an open page, which then drops the card from what waits', withEnv({}, (e) => {
+  e.ok(['init', 'two repositories', '--words', 'go']);
+  const changes = new Changes(e.dir);
+  const sent = [];
+  changes.broadcast = (text) => sent.push(text);
+  try {
+    changes.check();
+    assert.deepEqual(sent, []);
+    e.ok(['repo', 'add', 'other', e.dir]);
+    changes.check();
+    assert.equal(sent.length, 1);
+    assert.match(sent[0], /^event: change\n/);
+  } finally {
+    changes.close();
+  }
 }));

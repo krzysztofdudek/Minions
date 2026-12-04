@@ -261,6 +261,10 @@ function changeSignature(root) {
       } catch {}
     }
   }
+  try {
+    const st = fs.statSync(path.join(root, '.minions', 'local', 'repos.json'));
+    parts.push(`repos:${st.size}:${st.mtimeMs}`);
+  } catch {}
   return parts.join('|');
 }
 

@@ -77,6 +77,7 @@ test('a card whose repository has no checkout on this machine stays in Ready: th
   assert.match(owner, /^card 1 stays in Ready: no checkout of other here {3}→ minions repo add other <its folder>$/m);
   assert.doesNotMatch(owner, /waiting on you: nothing/);
   assert.deepEqual(e.json(['owner']).away, [{ repo: 'other', cards: [1] }]);
+  assert.deepEqual(e.json(['board']).away.map(({ repo, cards }) => ({ repo, cards })), [{ repo: 'other', cards: [1] }]);
   e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
   assert.match(e.ok(['_engine', '--once']), / B1 dispatched: 1 card$/m);
   assert.deepEqual(e.events().filter((x) => x.do === 'batch.open').map((x) => x.cards), [[e.events().filter((x) => x.do === 'card.add')[1].id]]);
@@ -88,5 +89,6 @@ test('a card whose repository has no checkout on this machine stays in Ready: th
   assert.equal(e.run(['dispatch', '1', '--here']).code, 1);
   assert.equal(e.events().filter((x) => x.do === 'batch.open').length, 1);
   e.ok(['repo', 'add', 'other', other]);
+  assert.deepEqual(e.json(['board']).away, []);
   assert.match(e.ok(['dispatch', '1']), /^B2 open: cards 1 /m);
 }));

@@ -104,5 +104,37 @@ for size in $sizes; do
     -v "$shots:/shots" -v "$PWD/scripts:/check:ro" -v "$modules:/pw:ro" "$image" node /check/page-check.cjs || status=1
 done
 stop_board
+sleep 1
+port=$((port + 2))
+in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
+  t=\$(mktemp -d); d=\$t/shop; mkdir \$d
+  export MINIONS_WORKTREES=\"\$t/wt/{name}\"
+  export GIT_AUTHOR_NAME=Demo GIT_AUTHOR_EMAIL=demo@example.com GIT_COMMITTER_NAME=Demo GIT_COMMITTER_EMAIL=demo@example.com
+  git -C \$d init -q -b main && git -C \$d commit -q --allow-empty -m start
+  cli=\$PWD/skills/minions/scripts/minions.mjs
+  m() { node \$cli \"\$@\" --root \$d; }
+  m init 'A board with a stalled review' --words 'start' >/dev/null
+  m set runner.worker.cmd 'node -e 0 {prompt}' --words 'a stand-in worker' >/dev/null
+  m set runner.reviewer.cmd 'node -e 0 {prompt}' --words 'a reviewer that never answers' >/dev/null
+  m set attempts 1 --words 'once' >/dev/null
+  m add 'Lock the account after five wrong passwords' --c '[see] the sixth try is refused' --class critical --area auth --words 'lock it' >/dev/null
+  wt=\$(m dispatch 1 | sed -n 's/^B1 open: .* · //p')
+  echo locked > \$wt/lock.txt && git -C \$wt add -A && git -C \$wt commit -q -m '1: lock'
+  (cd \$wt && m report B1 --done all --note 'locked' >/dev/null)
+  m repo add shop-app \$d >/dev/null
+  m add 'Print the receipt in the shop app' --c '[see] it prints' --repo shop-app --words 'print it' >/dev/null
+  rm \$d/.minions/local/repos.json
+  node \$cli serve --port $port --host 0.0.0.0 --allow-host $ip --drive --words 'drive' --root \$d & p=\$!
+  trap 'kill \$p; wait \$p; rm -rf \$t; exit 0' TERM INT
+  wait \$p" > "$work/stalled.log" 2>&1 &
+i=0
+until grep -q "^http://" "$work/stalled.log" || [ $i -ge 60 ]; do i=$((i + 1)); sleep 1; done
+if ! grep -q "^http://" "$work/stalled.log"; then echo "the board with a stalled review did not start:"; cat "$work/stalled.log"; exit 1; fi
+for size in $sizes; do
+  echo "== $size: a stalled review and a card with no checkout"
+  docker run --rm --ipc=host -e NODE_PATH=/pw -e STALLED=1 -e BASE="http://$ip:$port/" -e SIZE="$size" -e SHOTS=/shots \
+    -v "$shots:/shots" -v "$PWD/scripts:/check:ro" -v "$modules:/pw:ro" "$image" node /check/page-check.cjs || status=1
+done
+stop_board
 echo "screenshots: $shots"
 exit $status
