@@ -6,8 +6,8 @@ import { NEXT, readEvents } from './store.mjs';
 import { git, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
-import { fileCards, addExhibit, cardLine } from './cmd-board.mjs';
-import { fold } from './state.mjs';
+import { fileCards, addExhibit, cardLine, refuseNewSeries } from './cmd-board.mjs';
+import { fold, MARKERS_ITEM } from './state.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
@@ -263,12 +263,19 @@ export function report(ctx, batch, data) {
   if (waitsForCheckout(batch)) throw new Refusal(`B${batch.no} has no checkout yet: its worker's first brief takes one`, `do: run ${ctx.cmd(`brief B${batch.no}`)} in a worktree of your own on a new branch from ${b.target}, work and commit there, then report`);
   const wt = batch.worktree;
   const inGit = !!topLevel(wt);
+  const top = topLevel(ctx.cwd);
+  const fromThere = inGit ? !!top && samePath(top, wt) : ctx.inside(wt);
+  if (!fromThere) {
+    const lives = batch.here ? `is worked in place, in ${wt}` : `lives in ${wt}, on branch ${batch.branch}`;
+    throw new Refusal(`B${batch.no} ${lives}: its report is taken only from there`, `do: run ${ctx.retry()} in ${wt}`);
+  }
   if (inGit) {
     const dirty = dirtyFiles(wt, [ctx.rec]);
     if (dirty.length) {
       throw new Refusal(`B${batch.no} has uncommitted changes: ${dirty.slice(0, 8).join(', ')}${dirty.length > 8 ? ' …' : ''}`, `do: commit them in ${wt} (each message starts with the card number), then ${ctx.retry()}`);
     }
   }
+  if (Array.isArray(data.found)) refuseNewSeries(ctx, data.found.flatMap((f) => f?.tags ?? []), 'report again');
   const cards = normReport(ctx, batch, data);
   const notes = {};
   for (const [area, text] of Object.entries(data.notes ?? {})) {
@@ -481,6 +488,11 @@ function removeWorktree(ctx, repoDir, wt, branch) {
   return r.ok ? null : `the worktree ${wt} stays: ${r.err}`;
 }
 
+function withMarkers(prot, markers) {
+  if (markers.length) prot.items.push(`${MARKERS_ITEM}${markersShown(markers)}`);
+  return prot;
+}
+
 function landMessage(b, batch) {
   const subject = cut(`Land B${batch.no}: ${b.cardsOf(batch.active).map((c) => `${c.no} ${c.title}`).join(', ')}`, 72);
   return [subject, `Minions-Batch: B${batch.no}\nMinions-Loop: ${b.loop}`];
@@ -557,8 +569,10 @@ export function recoverLanding(ctx, repoDir) {
   if (!batch || batch.state !== 'reported' || [...b.batches.values()].some((x) => x.landed?.commit === info.hash)) return [];
   const v = greenAtCommit(ctx, batch, info.hash);
   if (!v) return [`${b.target} is at ${short(info.hash)}, a merge of B${batch.no} with no green landing check recorded: not recorded`];
-  const prot = protection(repoDir, info.parents[0], info.hash, b.config.get('land.size'));
-  const r = finishGreen(ctx, batch, { commit: info.hash, v, auto: false, repoDir, prot });
+  const prot = withMarkers(protection(repoDir, info.parents[0], info.hash, b.config.get('land.size')), conflictMarkers(repoDir, info.parents[0], info.hash));
+  const later = afterReport(repoDir, batch);
+  const r = finishGreen(ctx, batch, { commit: info.hash, v, auto: false, repoDir, prot, keep: later > 0 });
+  if (later) r.lines.push(laterLine(batch, later));
   return [`found a landing of B${batch.no} that was not recorded: recorded it`, ...r.lines];
 }
 
@@ -590,15 +604,19 @@ function remakeWorktree(ctx, batch, repoDir) {
   return `the worktree of B${batch.no} was gone: made it again at ${wt}`;
 }
 
-function sendBack(ctx, batch, wt, kind, detail, text) {
-  if (wt) backToBranch(wt, batch.branch);
-  ctx.append([{ do: 'batch.fail', batch: batch.id, kind, detail }]);
-  return { lines: [`B${batch.no} back to you: ${text}`], batch: ctx.board().batches.get(batch.id), back: true };
+function markersShown(found) {
+  return `${found.slice(0, 5).join(', ')}${found.length > 5 ? ' …' : ''}`;
 }
 
 function markersBack(ctx, batch, wt, found, where) {
-  const shown = `${found.slice(0, 5).join(', ')}${found.length > 5 ? ' …' : ''}`;
-  return sendBack(ctx, batch, wt, 'markers', shown, `conflict markers in ${shown}: resolve them, commit, report again; ${where}`);
+  if (wt) backToBranch(wt, batch.branch);
+  const shown = markersShown(found);
+  ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'markers', detail: shown, files: [...new Set(found.map((m) => m.replace(/:\d+$/, '')))] }]);
+  return {
+    lines: [`B${batch.no} back to you: conflict markers in ${shown}: resolve them, commit, report again; ${where}`, `when the markers are meant to be there, the owner decides: ${ctx.cmd(`fine B${batch.no}`)} --words "…" lets them land`],
+    batch: ctx.board().batches.get(batch.id),
+    back: true,
+  };
 }
 
 function redAlone(ctx, batch, wt, tip) {
@@ -633,6 +651,10 @@ function afterReport(repoDir, batch) {
   return Number(git(repoDir, ['rev-list', '--count', `${batch.tip}..${now}`], { allowFail: true }).out || 0);
 }
 
+function laterLine(batch, later) {
+  return `${plural(later, 'commit')} on ${batch.branch} came after the report and did not land; the branch and ${batch.worktree} stay`;
+}
+
 function landInWorktree(ctx, batch, { repoDir, auto }) {
   const b = ctx.board();
   const wt = batch.worktree;
@@ -646,9 +668,13 @@ function landInWorktree(ctx, batch, { repoDir, auto }) {
     const kept = batch.busy?.commit;
     let commit = null;
     let v = null;
+    let markers = [];
     if (kept && commitInfo(repoDir, kept)?.parents[0] === tip) {
       v = greenAtCommit(ctx, batch, kept);
-      if (v) commit = kept;
+      if (v) {
+        commit = kept;
+        markers = conflictMarkers(repoDir, tip, commit);
+      }
     }
     if (!commit) {
       const co = git(wt, ['checkout', '-q', '--detach', tip], { allowFail: true });
@@ -665,8 +691,8 @@ function landInWorktree(ctx, batch, { repoDir, auto }) {
         return { lines: [...lines, `B${batch.no} back to you: conflict with ${b.target} in ${files.join(', ')}: merge ${b.target} into your branch, resolve, commit, report again`], batch: ctx.board().batches.get(batch.id), back: true };
       }
       commit = head(wt);
-      const markers = conflictMarkers(wt, tip, commit);
-      if (markers.length) {
+      markers = conflictMarkers(wt, tip, commit);
+      if (markers.length && !b.markersCleared(batch, markers)) {
         const res = markersBack(ctx, batch, wt, markers, `${b.target} was not touched`);
         return { ...res, lines: [...lines, ...res.lines] };
       }
@@ -686,10 +712,10 @@ function landInWorktree(ctx, batch, { repoDir, auto }) {
     }
     const move = moveTarget(ctx, repoDir, commit, tip);
     if (move.ok) {
-      const prot = protection(repoDir, tip, commit, b.config.get('land.size'));
+      const prot = withMarkers(protection(repoDir, tip, commit, b.config.get('land.size')), markers);
       const later = afterReport(repoDir, batch);
       const res = finishGreen(ctx, batch, { commit, v, auto, repoDir, prot, keep: later > 0 });
-      if (later) res.lines.push(`${plural(later, 'commit')} on ${batch.branch} came after the report and did not land; the branch and ${wt} stay`);
+      if (later) res.lines.push(laterLine(batch, later));
       return { ...res, lines: [...lines, ...res.lines] };
     }
     if (!move.moved) return busyAnswer(ctx, batch, move, commit, repoDir);
@@ -734,7 +760,7 @@ function landHereBatch(ctx, batch, { repoDir, auto }) {
   }
   const commit = head(tc);
   const markers = batch.base ? conflictMarkers(tc, batch.base, commit) : [];
-  if (markers.length) return markersBack(ctx, batch, null, markers, 'nothing was reset (the work is in place)');
+  if (markers.length && !ctx.board().markersCleared(batch, markers)) return markersBack(ctx, batch, null, markers, 'nothing was reset (the work is in place)');
   const v = verifyLanding(ctx, batch, tc);
   if (v.red) {
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
@@ -742,7 +768,7 @@ function landHereBatch(ctx, batch, { repoDir, auto }) {
     if (v.red.run.tail) lines.push(cut(v.red.run.tail, 1500));
     return { lines, batch: ctx.board().batches.get(batch.id), back: true };
   }
-  const prot = batch.base ? protection(tc, batch.base, commit, ctx.board().config.get('land.size')) : { items: [], lines: 0 };
+  const prot = withMarkers(batch.base ? protection(tc, batch.base, commit, ctx.board().config.get('land.size')) : { items: [], lines: 0 }, markers);
   return finishGreen(ctx, batch, { commit, v, auto, repoDir, prot });
 }
 

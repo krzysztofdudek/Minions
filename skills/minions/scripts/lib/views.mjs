@@ -295,7 +295,7 @@ function columnsText(columns) {
 
 function seriesRows(b) {
   const cards = [...b.cards.values()];
-  const tags = [...new Set([...b.series.keys(), ...cards.flatMap((c) => c.tags)])].sort();
+  const tags = b.seriesTags();
   const inForce = b.decisionsInForce().filter((d) => !b.decisionReach(d).once);
   return tags.map((tag) => {
     const s = b.series.get(tag);

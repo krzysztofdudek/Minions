@@ -4,12 +4,12 @@ import { NEXT, writerId } from './store.mjs';
 import { REC, isRecord } from './root.mjs';
 import { currentBranch, head, topLevel } from './git.mjs';
 import { parseValue, isOwnerOnlyKey } from './config.mjs';
-import { parseCards, parseCriteria, readJsonInput, splitTokens } from './input.mjs';
+import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
 import { worktreePattern } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel } from './ids.mjs';
-import { Refusal, UsageError, ensureDir, randomBase36, readJson, writeJson, cut, realpath, plural } from './util.mjs';
+import { Refusal, UsageError, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
 const CLASSES = ['routine', 'standard', 'critical'];
 const KINDS = ['task', 'defect', 'idea'];
@@ -295,6 +295,48 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
   return results;
 }
 
+export function refuseNewSeries(ctx, tags, how = 'run the command again') {
+  if (ctx.isOwner) return;
+  const have = ctx.board().seriesTags();
+  const fresh = [...new Set(tags.filter(Boolean).map(String))].filter((t) => !have.includes(t));
+  if (!fresh.length) return;
+  const exist = have.length ? `the series that exist: ${have.join(', ')}` : 'no series exists yet';
+  throw new Refusal(`there is no series ${fresh.join(', ')}, and a new series is the owner's; ${exist}`,
+    `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a series that exists, or none`);
+}
+
+const titleKey = (title) => String(title).normalize('NFKC').toLowerCase().replace(/[\p{P}\s`]+/gu, '') || String(title).trim();
+
+function addToCard(ctx, card, inp) {
+  const b = ctx.board();
+  const given = [inp.criteria].flat().filter((t) => t != null && String(t).trim() !== '')
+    .map((t) => (typeof t === 'object' ? { by: b.config.landCheck() ? 'run' : 'see', ...t } : parseCriterion(t, b.config.landCheck()).c));
+  const criteria = given.filter((c) => !card.criteria.some((old) => sameCriterion(old, c))).map(criterionText);
+  const flags = [];
+  if (inp.why && !(card.why ?? '').includes(inp.why)) flags.push('--why', card.why ? `${card.why} · ${inp.why}` : inp.why);
+  const tags = inp.tags.filter(Boolean).map(String).filter((t) => !card.tags.includes(t));
+  if (tags.length && (!card.accepted || ctx.isOwner)) for (const t of new Set([...card.tags, ...tags])) flags.push('--tag', t);
+  if (inp.probe) flags.push('--probe', inp.probe);
+  if (!criteria.length && !flags.length) criteria.push('<criterion>');
+  if (criteria.length) for (const c of [...card.criteria.map(criterionText), ...criteria]) flags.push('--c', c);
+  for (const name of ['words', 'by']) if (ctx.args.has(name)) flags.push(`--${name}`, ctx.args.get(name));
+  return ctx.cmd(`edit ${card.no} ${flags.map(quote).join(' ')}`);
+}
+
+function refuseDuplicates(ctx, inputs) {
+  const b = ctx.board();
+  const open = [...b.cards.values()].filter((c) => !['done', 'dropped'].includes(b.column(c))).sort((x, y) => x.no - y.no);
+  const listed = new Set();
+  for (const inp of inputs) {
+    if (!inp.title || !String(inp.title).trim()) continue;
+    const key = titleKey(inp.title);
+    const card = open.find((c) => titleKey(c.title) === key);
+    if (card) throw new Refusal(`card ${card.no} (${b.column(card)}) has this title already: "${cut(card.title, 80)}". Add to it, or file a second card with --again`, addToCard(ctx, card, inp));
+    if (listed.has(key)) throw new Refusal(`the list holds the title "${cut(String(inp.title).trim(), 80)}" twice`, 'do: leave one of the two in the list, or file both with --again');
+    listed.add(key);
+  }
+}
+
 export function cmdAdd(ctx) {
   const a = ctx.args;
   let inputs;
@@ -311,6 +353,8 @@ export function cmdAdd(ctx) {
       note: a.get('note'), top: a.bool('top'),
     }, {})];
   }
+  refuseNewSeries(ctx, inputs.flatMap((i) => i.tags));
+  if (!a.bool('again')) refuseDuplicates(ctx, inputs);
   const res = fileCards(ctx, inputs);
   if (res.length) ctx.out(classesText(res.map((r) => r.card)));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {
@@ -380,6 +424,7 @@ export function cmdEdit(ctx) {
   }
   const owners = editNeedsOwner(b, card, set);
   if (owners) ctx.requireOwner(`on an accepted card, ${owners}`);
+  if (set.tags) refuseNewSeries(ctx, set.tags);
   let probeLine = null;
   if (a.has('probe')) {
     const r = registerProbe(ctx, card, a.get('probe'));
@@ -679,6 +724,12 @@ export function cmdFine(ctx) {
   const ent = ctx.resolve(t, ['batch', 'probe']);
   ctx.requireOwner(`marking the protection change of ${ctx.board().label(ent)} as fine`);
   const b = ctx.board();
+  if (ent.kind_ === 'batch' && b.isOpenBatch(ent)) {
+    if (!b.markersWaiting(ent)) throw new Refusal(`${b.label(ent)} has no protection change${ent.markersFine ? ': its conflict markers are marked fine already' : ''}`, ctx.cmd('health'));
+    ctx.append([{ do: 'fine', ref: ent.id }]);
+    ctx.out(`${b.label(ent)}: the conflict markers in ${ent.lastBack.detail} are fine; the next landing of ${b.label(ent)} takes them as they are`);
+    return;
+  }
   const flagged = ent.kind_ === 'batch' ? !!ent.landed?.protect?.length : !!ent.retired;
   if (!flagged) throw new Refusal(`${b.label(ent)} has no protection change`, ctx.cmd('health'));
   if (b.fine.has(ent.id)) throw new Refusal(`${b.label(ent)} is marked fine already`, ctx.cmd('health'));

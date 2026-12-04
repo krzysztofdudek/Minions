@@ -3,6 +3,13 @@ import { Config, strictest } from './config.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 
+export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
+
+function markerFiles(f) {
+  const found = f.files ?? String(f.detail ?? '').replace(/ …$/, '').split(', ').filter(Boolean);
+  return [...new Set(found.map((m) => m.replace(/:\d+$/, '')))];
+}
+
 export function fold(events) {
   const b = new Board();
   for (const e of events) b.apply(e);
@@ -144,6 +151,31 @@ export class Board {
       if (next) free.add(next.id);
     }
     return workers.length - free.size;
+  }
+
+  attemptsUsed(batch) {
+    const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
+    if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && a.n > since)) return this.workerAttempts(batch);
+    const backs = batch.backList.filter((f) => f.n > since);
+    const tips = new Set();
+    let free = 0;
+    backs.forEach((f, i) => {
+      if (f.kind !== 'conflict') return;
+      const seen = !f.commit || tips.has(f.commit);
+      if (f.commit) tips.add(f.commit);
+      if (!seen && i < backs.length - 1) free++;
+    });
+    return backs.length - free;
+  }
+
+  markersWaiting(batch) {
+    const f = batch.lastBack;
+    return batch.state !== 'landed' && f?.kind === 'markers' && !(batch.markersFine && batch.markersFine.n > f.n);
+  }
+
+  markersCleared(batch, found) {
+    const ok = batch.markersFine;
+    return !!ok && found.every((m) => ok.files.includes(m.replace(/:\d+$/, '')));
   }
 
   targetWait(repo) {
@@ -491,6 +523,10 @@ export class Board {
     return out;
   }
 
+  seriesTags() {
+    return [...new Set([...this.series.keys(), ...[...this.cards.values()].flatMap((c) => c.tags)])].sort();
+  }
+
   seriesProgress(tag) {
     const cards = [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped');
     return { done: cards.filter((c) => this.column(c) === 'done').length, total: cards.length };
@@ -711,7 +747,7 @@ const HANDLERS = {
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null,
-      state: 'open', reports: [], fails: [], backs: 0, lastBack: null, reviews: [], landed: null, reverted: null, cancelled: null, busy: null,
+      state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, cancelled: null, busy: null,
       tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
     });
     for (const id of cards) {
@@ -746,7 +782,7 @@ const HANDLERS = {
   'batch.fail'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, n: e.n, at: e.at };
+    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, files: e.files ?? null, n: e.n, at: e.at };
     batch.fails.push(f);
     touch(batch, e);
     const run = e.run ? b.runs.get(e.run) : null;
@@ -759,6 +795,7 @@ const HANDLERS = {
     batch.busy = null;
     batch.state = 'back';
     batch.backs++;
+    batch.backList.push(f);
     batch.lastBack = f;
   },
   'batch.land'(b, e) {
@@ -863,6 +900,7 @@ const HANDLERS = {
         batch.state = 'back';
         batch.backs++;
         batch.lastBack = { kind: 'changes', review: r.id, n: e.n, at: e.at };
+        batch.backList.push(batch.lastBack);
       }
       if (batch) touch(batch, e);
     } else {
@@ -919,7 +957,13 @@ const HANDLERS = {
     if (e.by === 'owner' && e.via === 'board') b.seen = { n: e.n, at: e.at };
   },
   fine(b, e) {
-    if (e.by === 'owner' && e.ref) b.fine.add(e.ref);
+    if (e.by !== 'owner' || !e.ref) return;
+    const x = b.batches.get(e.ref);
+    if (x && x.state !== 'landed') {
+      if (b.markersWaiting(x)) x.markersFine = { files: markerFiles(x.lastBack), n: e.n };
+      return;
+    }
+    b.fine.add(e.ref);
   },
   'review.code'(b, e) {
     const r = b.reviews.get(e.review);
