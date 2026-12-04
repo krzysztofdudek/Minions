@@ -22,7 +22,7 @@ test('a check that runs past its timeout is recorded red, and the process it sta
   assert.equal(fs.statSync(beat).size, seen, 'nothing was written after the stop');
 }));
 
-test('a check run that is red exits 1', { todo: 'a red check run exits 0; section 5 says it exits 1' }, withEnv({}, (e) => {
+test('a check run that is red exits 1', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'checks.red.cmd', script(e, 'red.mjs', 'process.exit(1)\n')]);
   const r = e.run(['run', 'red']);
