@@ -264,6 +264,8 @@ textarea.field { min-height: 66px; resize: vertical; }
 .st-acts { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 20px -24px 0; padding: 14px 24px 16px; background: var(--panel); border-top: 1px solid var(--border); border-radius: 0 0 14px 14px; }
 .st-acts .hint { font-size: 12px; line-height: 1.35; color: var(--gray); margin-left: auto; text-align: right; flex: 1 1 120px; min-width: 0; }
 .st-acts .hint.warn { color: var(--amber); }
+.stage .cmdl { display: block; margin-top: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--ink); font: 12px/1.6 var(--mono); color: var(--bone); white-space: pre-wrap; overflow-wrap: anywhere; }
+.upn .stall { display: block; font-style: normal; color: var(--amber); }
 .crits { display: grid; gap: 0; border: 1px solid var(--border); border-radius: 11px; overflow: hidden; }
 .crits li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: start; padding: 10px 12px; border-top: 1px solid var(--border); }
 .crits li:first-child { border-top: 0; }
@@ -954,18 +956,24 @@ function buildModel(st) {
   M.finished = (st.finished || []).map((a) => Object.assign({}, a, { end: ms(a.at) }));
   M.series = (st.series || []).filter((s) => s.declared || s.title);
   M.tags = (st.tags || []).concat((st.series || []).filter((s) => !(s.declared || s.title)).map((s) => ({ tag: s.tag, done: s.done, total: s.total, state: s.state })));
-  M.queue = (st.waiting || []).map(queueItem).filter((w) => !S.hide.has(w.id));
+  M.queue = waitingOf(st).map(queueItem).filter((w) => !S.hide.has(w.id));
   M.queue.sort((a, b) => (b.held.length - a.held.length) || (a.since - b.since));
   M.rules = st.rules || [];
   M.words = S.hideWords ? [] : (st.words || []);
   return M;
 }
+function waitingOf(st) {
+  const stalled = (st.reviews || []).filter((r) => r.stalled).map((r) => ({ kind: 'stalled', label: r.label, since: r.since, cards: r.cards, review: r, title: r.label + (r.kind === 'batch' ? ', the review of ' + r.batches[0] + ',' : ', a review of the debt,') + ' is stalled' }));
+  const away = (st.away || []).map((a) => ({ kind: 'away', label: null, repo: a.repo, since: a.since, cards: a.cards, title: 'No checkout of ' + a.repo + ' here: ' + (a.cards.length > 4 ? a.cards.length + ' cards stay' : (a.cards.length === 1 ? 'card ' + a.cards[0] + ' stays' : 'cards ' + a.cards.join(' ') + ' stay')) + ' in Ready' }));
+  return (st.waiting || []).concat(stalled, away);
+}
 function queueItem(w) {
   let id;
-  if (w.kind === 'question') id = w.label;
+  if (w.kind === 'question' || w.kind === 'stalled') id = w.label;
+  else if (w.kind === 'away') id = 'away-' + w.repo;
   else if (w.kind === 'tick') id = w.series ? 'S-' + w.series : 'T' + w.label;
   else id = w.release ? 'B' + w.label : 'ideas';
-  const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release ? (w.cards || []) : [];
+  const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   return Object.assign({}, w, { id, held, since: ms(w.since) });
 }
 function healthTiles(M) {
@@ -1070,8 +1078,8 @@ function sig(st, which) {
   const cards = (list) => (list || []).map((c) => c.no + ':' + (c.evidence || []).map((e) => e.level).join('') + (c.blocked ? 'b' : ''));
   const cols = st.columns || {};
   if (which === 'board') return JSON.stringify([(st.reviews || []).map((r) => r.label), cards(cols.ideas), cards(cols.ready), (cols.doing || []).map((b) => [b.batch, b.state, b.alive, cards(b.cards)]), cards(cols.checking), cards((cols.done || {}).latest), (cols.parked || {}).count]);
-  if (which === 'queue') return JSON.stringify((st.waiting || []).map((w) => [w.kind, w.label, w.holds, (w.cards || []).join(',')]));
-  return JSON.stringify([(st.reviews || []).map((r) => r.label), (st.agents || []).map((a) => [a.label, a.alive, a.state]), (st.next || []).map((x) => [x.kind, x.label, x.waits, (x.cards || []).join(',')])]);
+  if (which === 'queue') return JSON.stringify(waitingOf(st).map((w) => [w.kind, w.label, w.holds, (w.cards || []).join(','), w.title]));
+  return JSON.stringify([(st.reviews || []).map((r) => [r.label, r.stalled]), (st.agents || []).map((a) => [a.label, a.alive, a.state]), (st.next || []).map((x) => [x.kind, x.label, x.waits, (x.cards || []).join(',')])]);
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function refreshDetails() {
@@ -1379,7 +1387,7 @@ function renderHeader() {
   }
 }
 
-const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'] };
+const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'] };
 function itemTitle(w) {
   if (w.kind === 'ideas' && !w.release) { const n = (w.cards || []).length; return plural(n, 'idea') + ' wait' + (n === 1 ? 's' : '') + ' for your word'; }
   if (w.kind === 'ideas' && w.release) return w.title;
@@ -1389,6 +1397,8 @@ function itemTitle(w) {
 function consequence(w) {
   const h = w.held.length;
   let s = h ? '<b>holds ' + plural(h, 'card') + '</b>' : '<span>holds nothing</span>';
+  if (w.kind === 'stalled') s += ' · no verdict';
+  if (w.kind === 'away') s += ' · stays in Ready';
   if (w.kind === 'question') s += w.default ? ' · on its default for ' + sinceText(w.since) : ' · no default';
   if (w.kind === 'tick') s += w.series ? ' · ' + plural((w.pending || []).length, 'criterion', 'criteria') + ' of yours' : (w.exhibits || []).length ? ' · ' + plural(w.exhibits.length, 'exhibit') + (w.by ? ' from ' + esc(w.by) : '') : ' · no exhibit';
   if (w.kind === 'ideas') s += w.release ? ' · holds the release' : ' · ' + plural((w.cards || []).length, 'proposed card');
@@ -1428,7 +1438,7 @@ function vTurn() {
   $('#body').classList.add('two');
   return list + main;
 }
-function stageKey(it) { if (!it) return ''; const c = it.card && S.card[it.card]; return it.id + '|' + (c && c.data ? 'd' : '') + '|' + (it.cards || []).join(','); }
+function stageKey(it) { if (!it) return ''; const c = it.card && S.card[it.card]; return it.id + '|' + (c && c.data ? 'd' : '') + '|' + (it.cards || []).join(',') + (it.review ? '|' + it.review.stalled : ''); }
 function renderTurnSides() {
   const b = $('#body');
   const html = vTurn();
@@ -1459,6 +1469,8 @@ function ctxHtml(it) {
   }
   if (it.kind === 'question') about += '<dt>Asked by</dt><dd>' + esc(it.by || 'unknown') + '</dd>';
   if (it.kind === 'ideas') about += '<dt>Ideas</dt><dd>' + (it.cards || []).map((n) => '<a href="#/board/' + n + '">' + n + '</a>').join(', ') + '</dd>';
+  if (it.kind === 'stalled') about += '<dt>Review</dt><dd><span class="mono">' + esc(it.label) + '</span> <span class="muted">· ' + (it.review.kind === 'batch' ? 'of ' : 'of the debt, ') + esc(it.review.batches.join(' ')) + '</span></dd><dt>Reviewer</dt><dd>' + esc(it.review.reviewer) + '</dd>';
+  if (it.kind === 'away') about += '<dt>Repository</dt><dd>' + esc(it.repo) + '</dd>';
   if (it.series) about += '<dt>Series</dt><dd><a href="#/series/' + encodeURIComponent(it.series) + '">' + esc(it.series) + '</a></dd>';
   about += '<dt>Waiting</dt><dd>' + tm(new Date(it.since).toISOString()) + '</dd>';
   let trace = [];
@@ -1476,7 +1488,33 @@ function stageHead(it, meta) {
 function stageHtml(it) {
   if (it.kind === 'question') return stQuestion(it);
   if (it.kind === 'tick') return it.series ? stSeriesTick(it) : stTick(it);
+  if (it.kind === 'stalled') return stStalled(it);
+  if (it.kind === 'away') return stAway(it);
   return stIdeas(it);
+}
+function stTerminal(it, meta, happened, todo, commands, open) {
+  return '<article class="stage" aria-labelledby="stage-title">' + stageHead(it, meta) +
+    '<section class="sec"><h3 class="lbl">What happened</h3><p>' + happened + '</p></section>' +
+    '<section class="sec"><h3 class="lbl">In a terminal</h3><p>' + todo + '</p>' + commands.map((c) => '<code class="cmdl">' + esc(c) + '</code>').join('') + '</section>' +
+    '<footer class="st-acts"><button type="button" class="btn primary" data-act="opencard" data-k="act-opencard">' + open + ' <kbd>↵</kbd></button></footer></article>';
+}
+function stStalled(it) {
+  const r = it.review;
+  const batch = r.kind === 'batch';
+  return stTerminal(it,
+    '<span class="ref">' + esc(it.label) + '</span><span>reviewer ' + esc(r.reviewer) + '</span><span>· open since ' + tm(new Date(it.since).toISOString()) + '</span>',
+    esc(cap(r.stalled)) + '. The engine starts it no more. ' + (batch ? esc(r.batches[0]) + ' does not land without a verdict.' : 'It covers ' + esc(r.batches.join(' ')) + '.'),
+    'Look at the review. Then raise the number of attempts, which starts the reviewer again, change the reviewer runner' + (batch ? ' or cancel the batch' : '') + '.',
+    ['minions show ' + it.label, 'minions set attempts <n> --words "…"'],
+    batch ? 'Open the batch' : 'Open the card');
+}
+function stAway(it) {
+  return stTerminal(it,
+    '<span>' + (it.cards.length === 1 ? 'card ' : 'cards ') + it.cards.join(' ') + '</span><span>· filed ' + tm(new Date(it.since).toISOString()) + '</span>',
+    'This machine has no checkout of ' + esc(it.repo) + ', so no worker starts on ' + (it.cards.length === 1 ? 'the card' : 'these cards') + ' from here.',
+    'Tell the board where ' + esc(it.repo) + ' is checked out.',
+    ['minions repo add ' + it.repo + ' <its folder>'],
+    'Open the card');
 }
 function cardsWord(list) { return (list.length === 1 ? 'Card ' : 'Cards ') + list.join(list.length === 2 ? ' and ' : ', '); }
 function stQuestion(it) {
@@ -1727,7 +1765,7 @@ function vLive() {
   const fin = L.agents.filter((a) => !a.alive);
   const agents = '<section class="pane" aria-label="Agents" data-hold="agents"><div class="pane-b" data-scroll="agents" data-list="agents">' +
     '<div class="pane-h"><h2 class="lbl">Running</h2><span class="n">' + L.running.length + '</span><span class="grow"></span>' + pillA + '</div>' + (L.running.length ? '<ul class="agl">' + L.running.map(agRow).join('') + '</ul>' : nobody) +
-    ((st) => st.length ? '<div class="pane-h"><h2 class="lbl">Open reviews</h2><span class="n">' + st.length + '</span></div>' + st.map((r) => '<div class="upn"><b>' + esc(r.label + (r.kind === 'batch' ? ' of ' + r.batches.join(' ') : ' of the debt')) + ' <span class="nm">· cards ' + r.cards.join(' ') + '</span></b><span>' + esc((r.kind === 'batch' ? '' : 'covers ' + r.batches.join(' ') + ' · ') + 'reviewer ' + r.reviewer) + '</span></div>').join('') : '')(L.st.reviews || []) +
+    ((st) => st.length ? '<div class="pane-h"><h2 class="lbl">Open reviews</h2><span class="n">' + st.length + '</span></div>' + st.map((r) => '<div class="upn"><b>' + esc(r.label + (r.kind === 'batch' ? ' of ' + r.batches.join(' ') : ' of the debt')) + ' <span class="nm">· cards ' + r.cards.join(' ') + '</span></b><span>' + esc((r.kind === 'batch' ? '' : 'covers ' + r.batches.join(' ') + ' · ') + 'reviewer ' + r.reviewer) + (r.stalled ? '<i class="stall">' + esc('stalled: ' + r.stalled) + '</i>' : '') + '</span></div>').join('') : '')(L.st.reviews || []) +
     '<div class="pane-h"><h2 class="lbl">Up next</h2><span class="n">' + next.length + '</span></div>' + (next.length ? next.slice(0, 8).map((u) => '<div class="upn"><b>' + esc(cap(u.text)) + (u.cards && u.cards.length ? ' <span class="nm">· cards ' + u.cards.join(' ') + '</span>' : '') + '</b><span>' + esc(u.waits ? 'waits for ' + u.waits : 'the engine starts it next') + '</span></div>').join('') + (next.length > 8 ? '<p class="muted" style="padding:6px 18px;font-size:12px">and ' + (next.length - 8) + ' more</p>' : '') : '<p class="muted" style="padding:0 18px;font-size:13px">Nothing for the engine to start.</p>') +
     '<div class="pane-h" style="margin-top:6px"><h2 class="lbl">Finished</h2><span class="n">' + fin.length + '</span></div>' + (fin.length ? '<ul class="agl">' + fin.map(agRow).join('') + '</ul>' : '<p class="muted" style="padding:0 18px 12px;font-size:13px">No agent has finished yet.</p>') + '</div></section>';
   const tabs = [['output', 'Output'], ['brief', 'Brief'], ['events', 'Events']];
@@ -2143,7 +2181,7 @@ const ACT = {
     holdAct({ do: 'keep', q: id }, 'The default of ' + id + ' stays: ' + it.default, { hide: id, restore: restoreTurn(id) });
     focusStage();
   },
-  opencard: () => { const it = curItem(); if (!it) return; if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
+  opencard: () => { const it = curItem(); if (!it) return; if (it.kind === 'stalled' && it.review.kind === 'batch' && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
   extab: (a) => { const it = curItem(); S.exIdx[it.id] = +a; render(); },
   tickyes: () => {
     const it = curItem(); if (!it || it.kind !== 'tick') return;
@@ -2559,6 +2597,7 @@ function turnPrimary() {
   if (it.kind === 'question') ACT.answer();
   else if (it.kind === 'tick') { if (S.nothis[it.id]) ACT.sendback(); else ACT.tickyes(); }
   else if (it.kind === 'ideas') ACT.ideasaccept();
+  else ACT.opencard();
 }
 const SCREEN_KEYS = {
   turn: (e, k, a) => {
@@ -2577,6 +2616,7 @@ const SCREEN_KEYS = {
       if (lk === 'p') { ACT.ideaspark(); return true; }
       if (lk === 'd') { ACT.ideasdrop(); return true; }
     }
+    if ((it.kind === 'stalled' || it.kind === 'away') && lk === 'o') { ACT.opencard(); return true; }
     return false;
   },
   board: (e, k, a) => {

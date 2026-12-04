@@ -89,6 +89,10 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 
   *Ideas*: a table of the proposed cards, each with a checkbox, its title, who proposed it, its series and one line of why. All are selected at the start. Primary `Accept selected` (`Enter`). Secondary `Put away` and `Drop`.
 
+  *Stalled review* (the engine's reviewer ended as often as `attempts` allows without a verdict): who reviews and since when. What happened, and which batch cannot land without a verdict. The commands to type in a terminal; the page cannot restart a reviewer. Primary `Open the batch` (`Enter` or `O`), `Open the card` for a debt review.
+
+  *No checkout* (cards in Ready whose repository has no checkout on this machine, one item per repository): the cards, the repository, and the command that tells the board where it is checked out. Primary `Open the card` (`Enter` or `O`).
+
   *Sent back to you by a reviewer or the lead* (a drift note, a budget reached, a protection changed): the fact, the two or three choices as buttons, the first one primary.
 - **Context** (320 px): **Holds**, the cards that wait on this item; **About**, the card, batch and agent involved; **Trace**, the related events in small mono type.
 - After an act the item leaves, the next one takes the stage, the count in the rail drops.
@@ -121,7 +125,7 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 The control room. It answers "what is running right now, and what is it doing?"
 
 - **Header**: `LIVE` · "3 agents at work" · "2 of 3 slots · 1 review". Primary `Pause engine`, or `Resume engine`.
-- **Agents** (320 px), three groups: **Running** (role and name, what it is on, model, a ticking timer, tokens so far, a lamp); **Up next** (what the engine starts next, and what it waits for: "B9 · 2 cards in ui/fields · waits for a free slot"); **Finished today** (the last ones with their outcome: `landed`, `came back`, `escalated`).
+- **Agents** (320 px), these groups: **Running** (role and name, what it is on, model, a ticking timer, tokens so far, a lamp); **Open reviews** (each with its cards and reviewer, and `stalled:` with the reason in amber when the engine has stopped starting its reviewer); **Up next** (what the engine starts next, and what it waits for: "B9 · 2 cards in ui/fields · waits for a free slot"); **Finished today** (the last ones with their outcome: `landed`, `came back`, `escalated`).
 - **Output** (the middle), for the selected agent, with three tabs: `Output` (its lines as they arrive, in mono; it follows the end until the owner scrolls up, then a pill `Jump to live` appears; rows that carry no message, such as the start of a session or a rate-limit event, are hidden, and a quiet control at the right of the tabs, `3 service rows hidden`, shows them and then reads `Hide 3 service rows`), `Brief` (the brief the agent was given), `Events` (the board-wide feed).
 - **Engine** (320 px): state, slots, the limit of attempts, the three budget meters, today's counts (batches landed, cards done, red landings), and **Landings**: the last ten, each a dot, the batch, the commit, the check result.
 - Stopping one agent is the one act here that asks first: "Stop w7? Its commits stay; the batch goes to the next attempt."

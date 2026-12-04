@@ -616,6 +616,7 @@ export function boardJson(ctx) {
       };
     }),
     reviews: openReviewList(b),
+    away: awayCards(ctx).map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no), since: x.cards.map((c) => c.at).sort()[0] })),
     health: Object.fromEntries(Object.entries(h).map(([k, { cmd, ...v }]) => [k, v])),
     words,
     feed: b.events.slice(-50).reverse().map((e) => feedLine(b, e)),

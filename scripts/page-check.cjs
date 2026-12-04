@@ -125,6 +125,50 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await browser.close();
     process.exit(fail ? 1 : 0);
   }
+  if (process.env.STALLED) {
+    ok(!!(await until(() => page.evaluate(() => window.__minions.queue().some((w) => w.id === 'V1')), 30000)), 'the stalled review waits in Your turn');
+    const ids = await queueIds(page);
+    ok(ids.includes('away-shop-app'), 'so does the card with no checkout here: ' + ids.join(' '));
+    await goScreen(page, 't');
+    if (phone) await page.click('[data-k="ph-queue"]');
+    await settle(page, 400);
+    const list = await page.textContent('.qlist');
+    ok(list.includes('V1, the review of B1, is stalled') && list.includes('No checkout of shop-app here: card 2 stays in Ready'), 'the queue names both: ' + list);
+    ok((await page.textContent('#hdr h1')).startsWith(ids.length + ' things wait'), 'the header counts them');
+    await noScroll(page, 'stalled queue');
+    await shot(page, 'stalled-queue');
+    if (phone) await page.click('[data-k="ph-back"]');
+    const item = async (id, name) => {
+      await page.evaluate((h) => { location.hash = h; }, '#/turn/' + id);
+      await settle(page, 700);
+      await noScroll(page, name);
+      ok(await page.evaluate(() => [...document.querySelectorAll('.stage, .stage .cmdl')].every((e) => e.scrollWidth <= e.clientWidth)), name + ': nothing scrolls sideways');
+      await shot(page, name);
+      return page.textContent('.stage');
+    };
+    const rv = await item('V1', 'stalled-turn');
+    ok(rv.includes('Its reviewer ended 1 time without a verdict') && rv.includes('B1 does not land without a verdict') && rv.includes('minions set attempts <n>'), 'the item says what happened and what to type: ' + rv);
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await key(page, 'Enter');
+    await settle(page, 600);
+    ok(/#\/board\/1\/batch$/.test(await hash(page)), 'Enter opens the batch (' + (await hash(page)) + ')');
+    const away = await item('away-shop-app', 'away-turn');
+    ok(away.includes('no checkout of shop-app') && away.includes('minions repo add shop-app <its folder>'), 'the item says which repository and what to type: ' + away);
+    await page.click('[data-k="act-opencard"]');
+    await settle(page, 600);
+    ok(/#\/board\/2$/.test(await hash(page)), 'its button opens the card (' + (await hash(page)) + ')');
+    await key(page, 'Escape');
+    await goScreen(page, 'l');
+    await settle(page, 900);
+    ok((await page.textContent('#body')).includes('stalled: its reviewer ended 1 time without a verdict'), 'Live marks the open review as stalled');
+    await noScroll(page, 'stalled live');
+    await shot(page, 'stalled-live');
+    const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
+    ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
+    console.log(tag + ' stalled: ' + pass + ' passed, ' + fail + ' failed');
+    await browser.close();
+    process.exit(fail ? 1 : 0);
+  }
   if (process.env.BRING) {
     const WAIT = "waits for its worker's checkout";
     await goScreen(page, 'b');
