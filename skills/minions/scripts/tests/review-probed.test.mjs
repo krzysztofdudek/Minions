@@ -105,3 +105,16 @@ test('the first review of a batch that merged the target leaves out what the tar
   assert.deepEqual(git(wt, 'diff', '--name-only', `${opened.from}..${opened.to}`).split('\n').filter(Boolean), ['login.txt']);
   assert.match(e.ok(['brief', 'V1', '--code', codeOf(v1)]), new RegExp(`^The batch merged main at ${main.slice(0, 7)}\\. The scope leaves out what main brought: it starts from that commit\\.$`, 'm'));
 }));
+
+test('the review of a batch worked in place judges its own commits: its tip is already the target\'s, which is no merge to leave out', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'login', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
+  e.ok(['dispatch', '1', '--here']);
+  const base = git(e.dir, 'rev-parse', 'HEAD');
+  const tip = commitFile(e.dir, 'login.txt', 'login\n', '1: login');
+  e.ok(['report', 'B1', '--done', 'all']);
+  const v1 = e.ok(['review', 'B1']);
+  const opened = e.events().find((x) => x.do === 'review.open');
+  assert.deepEqual([opened.from, opened.to, opened.merged], [base, tip, undefined]);
+  assert.doesNotMatch(e.ok(['brief', 'V1', '--code', codeOf(v1)]), /The batch merged main/);
+}));

@@ -155,7 +155,7 @@ export function mergeBase(dir, a, b) {
 export function scopeFrom(dir, from, to, target) {
   const tip = dir && target ? revParse(dir, `refs/heads/${target}`) : null;
   const met = tip && from && to ? mergeBase(dir, to, tip) : null;
-  if (!met || isAncestor(dir, met, from)) return { from, merged: null };
+  if (!met || met === to || isAncestor(dir, met, from)) return { from, merged: null };
   if (isAncestor(dir, from, met)) return { from: met, merged: met };
   const tree = git(dir, ['merge-tree', '--write-tree', from, met], { allowFail: true });
   const oid = [0, 1].includes(tree.code) ? tree.out.split('\n')[0].trim() : '';
