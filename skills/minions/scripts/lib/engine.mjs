@@ -6,7 +6,7 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill } from './moves.mjs';
-import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, modelFor, newCode, hashCode } from './batches.mjs';
+import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, runnerRoot, agentTitle, modelFor, newCode, hashCode } from './batches.mjs';
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
@@ -152,8 +152,10 @@ export class Tick {
     const code = newCode();
     const before = [{ do: 'review.code', review: review.id, code: hashCode(code, review.id) }];
     const bring = !!batch?.bring || !!b.config.get('dispatch.bring');
+    const remote = runnerOf(b, 'reviewer')?.session === 'remote';
     return this.start('reviewer', review.id, {
       name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1, code, before, bring,
+      prompt: remote ? runnerPrompt('reviewer', b.label(review.id), ` --code ${code} --root ${runnerRoot(this.ctx)}`) : undefined,
       repo: this.ctx.repoDir(review.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch ? batch.branch : review.to,
     });
   }

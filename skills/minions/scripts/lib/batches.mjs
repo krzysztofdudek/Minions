@@ -20,9 +20,13 @@ export function runnerPrompt(role, lbl, root = '') {
 
 const PROMPT_SAFE = /[^A-Za-z0-9 .,:_/-]/g;
 
+export function runnerRoot(ctx) {
+  return ctx.root.split(path.sep).join('/');
+}
+
 export function rootArg(ctx, repoDir, { runner = false } = {}) {
   if (repoDir && samePath(mainCheckout(repoDir) ?? repoDir, ctx.root)) return '';
-  return ` --root ${runner ? ctx.root.split(path.sep).join('/') : quote(ctx.root)}`;
+  return ` --root ${runner ? runnerRoot(ctx) : quote(ctx.root)}`;
 }
 
 export function bringPrompt(ctx, batch, { runner = false } = {}) {

@@ -49,6 +49,7 @@ const PATTERNS = [
   [/^runner\.(worker|reviewer|lead)\.usage$/, { def: 'none', values: ['claude-json', 'codex-jsonl', 'copilot-file', 'none'] }],
   [/^runner\.(worker|reviewer|lead)\.output$/, { def: 'text', values: OUTPUTS }],
   [/^runner\.(worker|reviewer|lead)\.timeout$/, { def: 7200, type: 'int' }],
+  [/^runner\.(worker|reviewer|lead)\.session$/, { def: 'local', values: ['local', 'remote'] }],
 ];
 
 export function keySpec(key) {
