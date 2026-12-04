@@ -175,7 +175,7 @@ export function stats(ctx) {
   }
   const escaped = [...b.cards.values()].filter((c) => c.caused_by.length).length;
   const qs = [...b.questions.values()];
-  const questions = { answered: qs.filter((q) => q.answer).length, onDefault: qs.filter((q) => !q.answer && q.default).length, open: qs.filter((q) => !q.answer).length };
+  const questions = { answered: qs.filter((q) => q.answer && q.answer.by !== 'engine').length, onDefault: qs.filter((q) => !q.answer && q.default).length, open: qs.filter((q) => !q.answer).length };
   const agents = {};
   for (const a of b.agents.values()) {
     const k = `${a.role} ${a.model ?? '?'}`;

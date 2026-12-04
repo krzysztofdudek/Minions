@@ -354,3 +354,60 @@ test('engine: when the wrapper around an agent dies, what is left of the agent i
     assert.ok(!pidAlive(p), `agent ${p} still runs`);
   }
 }));
+
+const budgetOfOne = (e) => {
+  setup(e);
+  e.ok(['set', 'budget.agents.day', '1', '--words', 'one a day']);
+};
+const openQuestions = (e) => e.json(['list', 'questions']).questions.filter((q) => !q.answered).map((q) => q.label);
+
+test('engine: the budget question is withdrawn when nothing is left to start, and asked again when something is', withEnv({}, async (e) => {
+  budgetOfOne(e);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  tick(e);
+  assert.deepEqual(openQuestions(e), ['Q1']);
+  await settle(e);
+  tick(e);
+  assert.deepEqual(openQuestions(e), ['Q1']);
+  e.ok(['set', 'checkpoint.cards', '100', '--words', 'w']);
+  e.ok(['mark', '2', 'dropped', '--why', 'not needed', '--words', 'drop it']);
+  e.ok(['set', 'runner.reviewer.cmd', '', '--words', 'no reviewer']);
+  assert.match(tick(e), /Q1 withdrawn: nothing is left to start/);
+  assert.deepEqual(openQuestions(e), []);
+  const before = e.events().length;
+  assert.equal(tick(e), '');
+  assert.equal(e.events().length, before);
+  e.ok(['add', 'three', '--c', 'works', '--area', 'c', '--words', 'w']);
+  assert.match(tick(e), /Q2 to the owner: the daily budget of agents is used/);
+  assert.deepEqual(openQuestions(e), ['Q2']);
+}));
+
+test('engine: a used budget on a board with nothing to start asks nothing', withEnv({}, async (e) => {
+  budgetOfOne(e);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  tick(e);
+  assert.deepEqual(openQuestions(e), []);
+}));
+
+test('engine: the budget question is withdrawn when a new day begins', withEnv({}, async (e) => {
+  budgetOfOne(e);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  assert.deepEqual(openQuestions(e), ['Q1']);
+  e.ok(['engine', 'off', '--words', 'stop']);
+  const dir = path.join(e.dir, '.minions', 'events');
+  const old = new Date(Date.now() - 2 * 86400000).toISOString();
+  for (const f of fs.readdirSync(dir)) {
+    const file = path.join(dir, f);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/"at":"[^"]*"/g, `"at":"${old}"`));
+  }
+  assert.match(tick(e), /Q1 withdrawn: a new day began/);
+  assert.deepEqual(openQuestions(e), []);
+}));
