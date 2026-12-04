@@ -67,7 +67,7 @@ export async function execMain(arg) {
       }
     };
     try {
-      const code = process.env.MINIONS_REVIEW_CODE;
+      const code = spec.code ? process.env.MINIONS_REVIEW_CODE : null;
       const fill = (s) => (code ? String(s).split(CODE_MARK).join(code) : s);
       const env = code ? { ...spec.env, MINIONS_REVIEW_CODE: code } : spec.env;
       const input = spec.input != null ? fill(spec.input) : null;
@@ -146,7 +146,7 @@ function execOnce(ctx, { cmd, cwd, timeout, lock, check, log }) {
   const specFile = path.join(dir, `.x-${token}.json`);
   const resultFile = path.join(dir, `.x-${token}.result.json`);
   writeJson(specFile, { cmd, cwd, env: baseEnv(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, lock, check });
-  spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true });
+  spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: withoutCode(process.env) });
   const r = readJson(resultFile, { exit: 127, secs: 0 });
   fs.rmSync(specFile, { force: true });
   fs.rmSync(resultFile, { force: true });
@@ -188,7 +188,7 @@ export function runCommand(ctx, o) {
       const log = path.join(runsDir, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
       writeJson(specFile, { cmd, cwd, env: baseEnv(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top });
-      const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, MINIONS_ROOT: ctx.root } });
+      const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...withoutCode(process.env), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
         do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, review: o.review ?? undefined,
