@@ -1,0 +1,232 @@
+#!/bin/sh
+set -eu
+
+case "${1:-}" in
+  ''|*[!0-9]*) echo "usage: scripts/demo.sh <port> [<allow-host>]" >&2; exit 2 ;;
+esac
+port=$1
+allow=${2:-}
+
+here=$(cd "$(dirname "$0")/.." && pwd)
+cli="$here/skills/minions/scripts/minions.mjs"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+repo="$tmp/brindle"
+wts="$tmp/worktrees"
+mkdir -p "$repo" "$wts"
+export MINIONS_WORKTREES="$wts/{name}"
+
+git -C "$repo" init -q -b main
+git -C "$repo" config user.name Demo
+git -C "$repo" config user.email demo@example.com
+git -C "$repo" config commit.gpgsign false
+cd "$repo"
+
+commit() {
+  git -C "$1" add -A
+  git -C "$1" commit -q -m "$2"
+}
+
+work() {
+  mkdir -p "$(dirname "$1/$2")"
+  printf '%s\n' "$3" > "$1/$2"
+  git -C "$1" add -A
+  git -C "$1" commit -q -m "$4"
+}
+
+m() {
+  node "$cli" "$@" --root "$repo"
+}
+
+NO=
+card() {
+  out=$(m add "$@")
+  NO=$(printf '%s\n' "$out" | awk '/^[0-9]+ /{ print $1; exit }')
+  case "$NO" in ''|*[!0-9]*) echo "no card number in: $out" >&2; exit 1 ;; esac
+}
+
+printf '# Brindle\n\nAn invoicing desktop app for small firms.\n' > README.md
+printf '{ "name": "brindle", "version": "0.1.0" }\n' > package.json
+commit "$repo" "Start Brindle"
+mkdir -p src
+printf 'export const sample = { lines: [{ qty: 2, price: 40 }], vat: 0.23 };\n' > src/invoice.js
+commit "$repo" "Add the invoice model"
+printf 'export const clients = [];\n' > src/clients.js
+commit "$repo" "Add the client list"
+mkdir -p tests
+printf "test('a line adds up', () => {})\ntest('tax is added once', () => {})\ntest('rounding keeps two decimals', () => {})\n" > tests/totals.test.js
+commit "$repo" "Add tests for the totals"
+
+m init "Brindle is an invoicing desktop app for small firms. It has to send its first invoice to a paying client this quarter." --words "Brindle has to send its first invoice to a paying client this quarter." --check "fast=node -e 0" --mode balanced >/dev/null
+
+m series invoicing --title "Invoice numbers and totals" --c "[run] a two-line invoice adds up with its tax" --words "The totals come first: a wrong total costs a client." >/dev/null
+m series preview --title "The invoice preview" --c "[see] the preview reads like a paper invoice" --words "The preview is what the client sees." >/dev/null
+m series clients --title "Client records" --c "[see] a client can be found in under ten seconds" --words "Clients are the firm's whole book." >/dev/null
+m series ux-later --title "Later: export polish" --c "[see] an exported spreadsheet opens with clean columns" --words "Not before the first paying client." >/dev/null
+m series ux-later --park --why "after the first paying client" --words "Park it until the first paying client." >/dev/null
+
+m decide "Amounts show two decimals and the currency code, never a bare sign" --scope worker --words "Two decimals, and the code next to every amount." >/dev/null
+m decide "Do not change the tax rules without asking me first" --boundary --words "Ask me before any change to the tax rules." >/dev/null
+
+card "Totals live in one module" --why "The preview and the PDF must agree on every total." --probe "test -f src/totals.js" --area invoices --tag invoicing --words "The totals come from one module."
+A=$NO
+card "Invoice numbers run in order" --c "[run] the second invoice gets the number after the first" --area invoices --tag invoicing --words "No gaps in the numbers."
+B=$NO
+card "The preview shows the invoice header" --c "[owner] the owner signs off the layout of the header" --area preview --tag preview --words "The header is the first thing the client reads."
+C=$NO
+card "Clients can be searched by name" --c "[see] search finds a client by part of the name" --area clients --tag clients --words "Search by any part of the name."
+D=$NO
+card "Export an invoice as PDF" --c "[run] the export writes a PDF that opens" --area export --tag reports --words "A PDF the client can open."
+card "VAT numbers are checked" --c "[run] an invalid VAT number is refused" --area clients --tag clients --words "No invoice goes to a wrong VAT number."
+card "Overdue reminders" --c "[see] the reminder reads like a plain letter" --area reminders --tag reports --words "Plain words, no threats."
+card "Currency shows next to every amount" --c "[see] each amount in the preview shows its currency code" --area preview --tag preview --words "Never a bare number."
+card "Tax rate per product" --c "[run] a product at 5 percent tax adds 5 percent to its line" --area invoices --tag invoicing --words "Each product has its own rate."
+card "Onboarding asks for the company name" --c "[see] the first screen asks for the company name" --area onboarding --tag onboarding --words "The company name comes first."
+card "Send the invoice by e-mail" --c "[see] the e-mail carries the PDF" --area mail --tag reports --words "The invoice goes out from Brindle itself."
+J=$NO
+card "Bank details in the footer" --area invoices --tag invoicing --words "The bank account is printed on every invoice."
+card "The invoice date defaults to today" --c "[run] a new invoice is dated today" --area invoices --tag invoicing --words "Today, unless I change it."
+card "The client summary lists unpaid invoices first" --c "[see] unpaid invoices come first in the summary" --area clients --tag clients --words "Unpaid first."
+
+card "Offer a dark theme for the preview" --kind idea --by w2 --why "The preview is bright at night."
+card "Show the tax split on the client summary" --kind idea --by r1
+card "Let the firm pick its invoice number format" --kind idea --by w2
+card "Keep a log of every exported PDF" --kind idea --by r1
+
+card "Brindle has a name and an icon" --done --note "agreed at the first meeting" --tag onboarding --words "Brindle it is."
+card "The invoice model keeps net and gross apart" --done --note "src/invoice.js since the first commit" --tag invoicing --words "Net and gross are two numbers."
+
+card "Export the clients as a spreadsheet" --c "[see] an exported spreadsheet opens with clean columns" --tag ux-later --words "Later."
+card "Pretty print the export log" --tag ux-later --words "Later."
+
+card "Import clients from a spreadsheet" --c "[run] an import of ten clients lists ten clients" --area clients --tag clients --words "Import later."
+P1=$NO
+card "Several users on one firm account" --c "[see] two users see their own drafts" --area accounts --tag onboarding --words "One user for now."
+P2=$NO
+m defer "$P1" "$P2" --why "not before the first paying client" --words "Not now." >/dev/null
+
+card "Multi-currency invoices" --c "[run] an invoice in euros and dollars" --area invoices --tag invoicing --words "One currency first."
+X=$NO
+m drop "$X" --why "Brindle bills in one currency at first" --words "One currency, for now." >/dev/null
+
+m ask "Which mail service sends the invoices: the built-in one, or the firm's own SMTP server?" --blocks "$J" --to owner >/dev/null
+m ask "Should a credit note keep the number of the invoice it corrects?" --default "credit notes get their own number" --option "keep the original number" --option "give the credit note a new number" --to owner >/dev/null
+
+out=$(m dispatch "$A" "$B" "$C" --json)
+wt=$(printf '%s\n' "$out" | sed -n 's/.*"worktree":"\([^"]*\)".*/\1/p')
+work "$wt" src/totals.js 'export const total = (lines, vat) => lines.reduce((sum, l) => sum + l.qty * l.price, 0) * (1 + vat);' "$A: the totals come from one module"
+work "$wt" tests/totals.test.js "test('a line adds up', () => {})" "$A: one test covers the totals module"
+work "$wt" src/numbering.js 'export const next = (last) => last + 1;' "$B: invoice numbers run in order"
+(cd "$wt" && m report B1 --done all --note "totals and numbering are in src/" >/dev/null)
+
+cat > "$tmp/invoice-preview.html" <<'HTML'
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Brindle: invoice preview</title>
+<style>
+  body { margin: 0; padding: 32px; background: #f4f1ea; font-family: system-ui, sans-serif; color: #1d1b16; }
+  .page { max-width: 720px; margin: 0 auto; background: #fff; padding: 40px 48px; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 2px solid #1d1b16; padding-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: .02em; }
+  .meta { font-size: 13px; color: #5b564c; text-align: right; line-height: 1.6; }
+  .bill { font-size: 14px; margin: 20px 0 0; }
+  table { width: 100%; border-collapse: collapse; margin-top: 24px; font-size: 14px; }
+  th, td { padding: 8px 6px; border-bottom: 1px solid #e3ded2; text-align: left; }
+  th:not(:first-child), td:not(:first-child) { text-align: right; }
+  .totals { margin-top: 20px; margin-left: auto; width: 260px; font-size: 14px; }
+  .totals div { display: flex; justify-content: space-between; padding: 4px 0; }
+  .totals .due { font-weight: 600; border-top: 2px solid #1d1b16; margin-top: 6px; padding-top: 8px; }
+  footer { margin-top: 40px; font-size: 12px; color: #5b564c; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Invoice 2026-014</h1>
+    <div class="meta">Alder Street Demo Ltd<br>Issued 4 Dec 2026<br>Due 18 Dec 2026</div>
+  </header>
+  <p class="bill">Bill to: Birch Joinery, 12 Mill Lane</p>
+  <table>
+    <thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead>
+    <tbody>
+      <tr><td>Oak door, 80 cm</td><td>2</td><td>EUR 240.00</td><td>EUR 480.00</td></tr>
+      <tr><td>Fitting and delivery</td><td>1</td><td>EUR 60.00</td><td>EUR 60.00</td></tr>
+    </tbody>
+  </table>
+  <div class="totals">
+    <div><span>Net</span><span>EUR 540.00</span></div>
+    <div><span>VAT 23%</span><span>EUR 124.20</span></div>
+    <div class="due"><span>Total due</span><span>EUR 664.20</span></div>
+  </div>
+  <footer>Bank: 00 0000 0000 0000 0000 0000 0000 · Thank you for the order.</footer>
+</div>
+</body>
+</html>
+HTML
+m exhibit "$C" "$tmp/invoice-preview.html" --caption "The invoice header and totals at their real size" --by w1 >/dev/null
+
+out=$(m dispatch "$D" --json)
+wt=$(printf '%s\n' "$out" | sed -n 's/.*"worktree":"\([^"]*\)".*/\1/p')
+work "$wt" src/clients-search.js 'export const search = (clients, text) => clients.filter((c) => c.name.toLowerCase().includes(text.toLowerCase()));' "$D: search finds clients by part of the name"
+
+cat > "$tmp/agent.mjs" <<'JS'
+const lines = [
+  'read the brief: 1 card in clients',
+  '$ git log --oneline -3',
+  'search goes through src/clients-search.js',
+  'editing src/clients-search.js: match any part of the name',
+  '$ node --test',
+  'tests 12 of 12 passed',
+  'checking a name with an accent: Łódź Joinery',
+  '$ minions run fast',
+  'minions · R7 fast green · 1 s',
+  'writing the report for the batch',
+];
+const start = [
+  'minions below is: node /workspaces/minions/skills/minions/scripts/minions.mjs',
+  '# Worker brief',
+  'reading the cards of the batch and their criteria',
+  'reading the notes earlier workers left about this area',
+  '$ git status --short',
+  '$ ls src',
+  'clients.js  clients-search.js  invoice.js  numbering.js  totals.js',
+  '$ cat src/clients.js',
+  'export const clients = [];',
+  'the search has to match any part of the name, in any case',
+  '$ node --test',
+  'tests 10 of 12 passed',
+  'not ok 11 - search finds Joinery from "join"',
+  'not ok 12 - search ignores the case of the name',
+  'lower-casing both sides before the match',
+  '$ node --test',
+  'tests 12 of 12 passed',
+  '$ git add -A',
+  '$ git commit -m "search by any part of the name"',
+  'checking the empty list: no client, no match, no error',
+  'checking a name with a hyphen: Birch-Oak Joinery',
+  'checking a name with spaces around it',
+];
+for (const l of start) console.log(l);
+let i = 0;
+const tick = () => {
+  console.log(lines[i % lines.length]);
+  i += 1;
+  if (i < 400) setTimeout(tick, 2500 + Math.floor(Math.random() * 2500));
+};
+tick();
+JS
+m set wip 2 >/dev/null
+m set runner.worker.cmd "node $tmp/agent.mjs {prompt}" --words "A stand-in worker for the demo: it only prints lines." >/dev/null
+
+echo "board: $repo"
+if [ -n "$allow" ]; then
+  set -- --allow-host "$allow"
+else
+  set --
+fi
+node "$cli" serve --port "$port" --host 0.0.0.0 --root "$repo" --drive --words "Drive the demo board." "$@" &
+pid=$!
+trap 'kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; exit 0' INT TERM
+wait "$pid"

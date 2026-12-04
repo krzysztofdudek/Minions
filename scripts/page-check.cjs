@@ -1,0 +1,414 @@
+const { chromium } = require('playwright');
+
+const BASE = process.env.BASE;
+const ORACLE = process.env.ORACLE;
+const [W, H] = (process.env.SIZE || '1440x900').split('x').map(Number);
+const SHOTS = (process.env.SHOTS || '/tmp') + '/';
+const tag = W + 'x' + H;
+const phone = W < 760;
+const desktop = W >= 760;
+
+let pass = 0;
+let fail = 0;
+const fails = [];
+function ok(cond, msg) {
+  if (cond) pass++;
+  else { fail++; fails.push(msg); console.log('FAIL', tag, msg); }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function ask(...args) {
+  const u = new URL(ORACLE);
+  for (const a of args) u.searchParams.append('a', String(a));
+  return (await (await fetch(u)).json()).json;
+}
+async function until(fn, ms = 12000, step = 300) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try { last = await fn(); if (last) return last; } catch (e) { last = null; }
+    await sleep(step);
+  }
+  return last;
+}
+const hash = (page) => page.evaluate(() => location.hash);
+async function noScroll(page, label) {
+  const r = await page.evaluate(() => ({ sh: document.scrollingElement.scrollHeight, ih: innerHeight, sw: document.scrollingElement.scrollWidth, iw: innerWidth }));
+  ok(r.sh <= r.ih && r.sw <= r.iw, label + ': the window scrolls ' + JSON.stringify(r));
+}
+async function shot(page, name) { await page.screenshot({ path: SHOTS + tag + '-' + name + '.png' }); }
+async function key(page, k) { await page.keyboard.press(k); await sleep(160); }
+async function goScreen(page, letter) { await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur()); await key(page, 'g'); await key(page, letter); await sleep(500); }
+async function toast(page) { return page.evaluate(() => { const t = document.getElementById('toast'); return t.classList.contains('on') ? t.textContent : ''; }); }
+async function settle(page, ms = 600) { await sleep(ms); }
+async function queueIds(page) { return page.evaluate(() => window.__minions.queue().map((w) => w.id)); }
+
+const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], ['rules', 'r'], ['health', 'h']];
+
+(async () => {
+  const browser = await chromium.launch();
+  const ctx = await browser.newContext({ viewport: { width: W, height: H } });
+  const page = await ctx.newPage();
+  const logs = [];
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') logs.push(m.type() + ': ' + m.text()); });
+  page.on('pageerror', (e) => logs.push('pageerror: ' + e.message));
+  await page.goto(BASE);
+  await page.waitForSelector('html[data-ready]', { timeout: 20000 });
+  await page.evaluate(() => document.fonts.ready);
+  await settle(page, 1500);
+  if (process.env.EMPTY) {
+    ok(/#\/board/.test(await hash(page)), 'an empty board opens on the Board');
+    for (const [s, k] of SCREENS) {
+      await goScreen(page, k);
+      await settle(page, 900);
+      await noScroll(page, 'empty ' + s);
+      await shot(page, 'empty-' + s);
+    }
+    await goScreen(page, 't');
+    ok(/Nothing waits on you/.test(await page.textContent('#body')), 'Your turn says that nothing waits');
+    await goScreen(page, 'l');
+    ok(/engine is off/i.test(await page.textContent('#body')), 'Live says the engine is off and nothing is watched');
+    const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
+    ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
+    console.log(tag + ' empty: ' + pass + ' passed, ' + fail + ' failed');
+    await browser.close();
+    process.exit(fail ? 1 : 0);
+  }
+  ok(/#\/turn/.test(await hash(page)), 'the board opens on Your turn when something waits');
+  ok(await page.evaluate(() => document.fonts.check('14px Inter') && document.fonts.check('12px "JetBrains Mono"')), 'both fonts load from the server');
+
+  for (const [s, k] of SCREENS) {
+    await goScreen(page, k);
+    ok((await hash(page)).startsWith('#/' + s), 'G ' + k.toUpperCase() + ' goes to ' + s + ' (' + (await hash(page)) + ')');
+    await settle(page, 900);
+    await noScroll(page, s);
+    await shot(page, s);
+  }
+
+  await goScreen(page, 'b');
+  await key(page, '?');
+  ok(!!(await page.$('#layer.on [role="dialog"]')), '? opens the keys');
+  await key(page, 'Escape');
+  ok(!(await page.$('#layer.on')), 'Esc closes the keys');
+  await key(page, 'Control+k');
+  ok(!!(await page.$('#pal-q')), 'Ctrl K opens the palette');
+  await page.keyboard.type('6');
+  await sleep(200);
+  await key(page, 'Enter');
+  await settle(page);
+  ok(/#\/board\/6$/.test(await hash(page)), 'the palette opens card 6 (' + (await hash(page)) + ')');
+  await until(() => page.$('#insp .facts'));
+  ok(!!(await page.$('#insp .facts')), 'the inspector shows card 6');
+  await shot(page, 'inspector');
+  await key(page, 'Escape');
+  await settle(page, 300);
+  ok(/#\/board$/.test(await hash(page)), 'Esc closes the inspector');
+  await page.goBack();
+  await settle(page);
+  ok(/#\/board\/6$/.test(await hash(page)), 'Back reopens the card');
+  await key(page, 'Escape');
+  await key(page, 'n');
+  ok(!!(await page.$('#nc-title')), 'N opens the new card dialog');
+  for (let i = 0; i < 30; i++) await page.keyboard.press('Tab');
+  ok(await page.evaluate(() => document.getElementById('layer').contains(document.activeElement)), 'focus stays in the dialog');
+  await key(page, 'Escape');
+  ok(!(await page.$('#layer.on')), 'Esc closes the dialog');
+
+  await goScreen(page, 't');
+  const ids = await queueIds(page);
+  ok(ids.length >= 4, 'the queue holds the demo items: ' + ids.join(' '));
+  if (ids.length > 1) {
+    await page.evaluate(() => document.activeElement.blur());
+    await key(page, 'j');
+    ok((await hash(page)) === '#/turn/' + encodeURIComponent(ids[1]), 'J moves to the next item');
+    await key(page, 'k');
+    ok((await hash(page)) === '#/turn/' + encodeURIComponent(ids[0]), 'K moves back');
+  }
+
+  await page.evaluate(() => { location.hash = '#/turn/Q2'; });
+  await settle(page);
+  await shot(page, 'turn-question');
+  await key(page, '2');
+  ok(await page.$eval('[data-k="choice-1"]', (e) => e.getAttribute('aria-checked')) === 'true', '2 picks the second option');
+  await key(page, 'Control+Enter');
+  ok(!(await queueIds(page)).includes('Q2'), 'Answer takes Q2 off the queue at once');
+  ok(/Q2/.test(await toast(page)), 'a toast offers Undo for the answer');
+  await key(page, 'u');
+  await settle(page, 300);
+  ok((await queueIds(page)).includes('Q2'), 'U brings Q2 back');
+  await sleep(500);
+  ok(!(await ask('show', 'Q2')).answer, 'Undo sent nothing: Q2 has no answer in the record');
+  await page.evaluate(() => { location.hash = '#/turn/Q2'; });
+  await settle(page, 300);
+  await key(page, '1');
+  await key(page, 'Control+Enter');
+  const q2 = await until(async () => { const q = await ask('show', 'Q2'); return q.answer ? q : null; }, 15000);
+  ok(q2 && q2.answer && q2.answer.text === 'keep the original number', 'the answer reaches the record after the undo window: ' + JSON.stringify(q2 && q2.answer));
+  const words1 = await ask('owner');
+  ok(words1.words.some((w) => w.words === 'keep the original number' && w.via === 'board'), 'the answer is recorded in the owner\'s words, via the board');
+  ok(await until(async () => !(await page.evaluate(() => window.__minions.S.data.waiting.some((w) => w.label === 'Q2')))), 'the page drops Q2 after the record changed');
+
+  await page.evaluate(() => { location.hash = '#/turn/Q1'; });
+  await settle(page);
+  const typed = 'Our own SMTP server, the one at mail.example — not the built-in one';
+  await page.fill('#ans-text', typed);
+  await key(page, 'Control+Enter');
+  const q1 = await until(async () => { const q = await ask('show', 'Q1'); return q.answer ? q : null; }, 15000);
+  ok(q1 && q1.answer && q1.answer.text === typed, 'a typed answer is recorded as typed');
+
+  await page.evaluate(() => { location.hash = '#/turn/T3'; });
+  await settle(page, 1200);
+  ok(!!(await page.$('.exh-v iframe[sandbox="allow-scripts"]')), 'the exhibit shows in a sandboxed frame');
+  ok(!(await page.$eval('.exh-v iframe', (f) => f.getAttribute('sandbox').includes('allow-same-origin'))), 'the frame has no same-origin');
+  await shot(page, 'turn-tick');
+  await key(page, 'x');
+  ok(!!(await page.$('#nothis-text')), 'X opens the field for what is wrong');
+  const back = 'The header must show our VAT number under the name';
+  await page.fill('#nothis-text', back);
+  await key(page, 'Control+Enter');
+  const c3 = await until(async () => { const c = await ask('show', '3'); return c.column === 'ready' ? c : null; }, 15000);
+  ok(!!c3, 'Not this sends card 3 back to Ready');
+  const w2 = await ask('owner');
+  ok(w2.words.some((w) => w.words === back), 'the words of Not this are recorded as typed');
+
+  await page.evaluate(() => { location.hash = '#/turn/ideas'; });
+  await settle(page);
+  await shot(page, 'turn-ideas');
+  const ideaNos = await page.evaluate(() => (window.__minions.queue().find((w) => w.id === 'ideas') || {}).cards || []);
+  ok(ideaNos.length === 4, 'four ideas wait: ' + ideaNos.join(' '));
+  if (ideaNos.length) {
+    for (const n of ideaNos.slice(1)) await page.click('[data-k="isel-' + n + '"]');
+    await page.evaluate(() => document.activeElement.blur());
+    await key(page, 'Enter');
+    const acc = await until(async () => { const c = await ask('show', ideaNos[0]); return c.column === 'ready' ? c : null; });
+    ok(!!acc, 'Accept selected puts idea ' + ideaNos[0] + ' into Ready');
+    ok((await ask('show', ideaNos[1])).column === 'ideas', 'the unselected ideas stay ideas');
+  }
+
+  await goScreen(page, 'l');
+  await settle(page, 1200);
+  const running = await page.evaluate(() => window.__minions.M().running.map((a) => a.label));
+  ok(running.length > 0, 'Live shows running agents: ' + running.join(' '));
+  if (running.length) {
+    await page.evaluate((l) => { location.hash = '#/live/' + l; }, running[0]);
+    await settle(page, 1500);
+    const n0 = await page.$$eval('#term .ln .tx', (x) => x.length);
+    await sleep(7000);
+    const n1 = await page.$$eval('#term .ln .tx', (x) => x.length);
+    ok(n1 > n0, 'the output of ' + running[0] + ' streams (' + n0 + ' then ' + n1 + ' lines)');
+    const tall = await page.$eval('#term', (t) => t.scrollHeight > t.clientHeight + 30);
+    ok(tall, 'the output is long enough to scroll');
+    if (tall) {
+      await page.$eval('#term', (t) => { t.scrollTop = 0; });
+      await settle(page, 400);
+      ok(!!(await page.$('[data-act="jump"]')), 'scrolling up shows Jump to live');
+      await page.evaluate(() => document.activeElement.blur());
+      await key(page, 'End');
+      ok(!(await page.$('[data-act="jump"]')), 'End jumps back to the live end');
+    }
+    await shot(page, 'live-output');
+    await page.click('[data-k="lt-brief"]');
+    await until(() => page.$eval('.brief', (b) => /# Worker brief/.test(b.textContent)));
+    ok(await page.$eval('.brief', (b) => /# Worker brief/.test(b.textContent)), 'the Brief tab shows the worker brief');
+    await page.click('[data-k="lt-output"]');
+    await page.evaluate(() => document.activeElement.blur());
+    await key(page, 's');
+    ok(!!(await page.$('[data-dlg="stopyes"]')), 'S asks before it stops an agent');
+    await page.click('[data-dlg="stopyes"]');
+    ok(!!(await until(async () => (await ask('show', running[0])).state !== 'running')), 'stopping ' + running[0] + ' ends it in the record');
+  }
+
+  await page.evaluate(() => document.activeElement.blur());
+  await key(page, 'Shift+P');
+  ok(!!(await until(async () => (await ask('board')).board.engine.on === false)), 'Shift P pauses the engine');
+  ok(await until(() => page.evaluate(() => /Engine off/.test((document.querySelector('.eng') || document.body).textContent) || window.__minions.S.data.board.engine.on === false)), 'the page shows the engine off');
+  await settle(page, 800);
+  await shot(page, 'live-paused');
+  await goScreen(page, 'b');
+  await settle(page, 800);
+  const ready = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no);
+  const third = ready[2];
+  await page.evaluate((n) => { location.hash = '#/board/' + n; }, third);
+  await until(() => page.$('#insp .facts'));
+  await key(page, 't');
+  const top = await until(async () => { const r = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no); return r[0] === third ? r : null; });
+  ok(!!top, 'T moves card ' + third + ' to the top of Ready');
+  ok(await until(() => page.evaluate((n) => { const el = document.querySelector('#cols .col[data-colid="ready"] [data-card]'); return el && +el.dataset.card === n; }, third)), 'the page shows card ' + third + ' first in Ready');
+  await key(page, 'u');
+  const undone = await until(async () => { const r = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no); return r.indexOf(third) === 2 ? r : null; });
+  ok(!!undone, 'U puts card ' + third + ' back at place 3');
+
+  const parkNo = ready[1];
+  await page.evaluate((n) => { location.hash = '#/board/' + n; }, parkNo);
+  await until(() => page.$('#insp .facts'));
+  await key(page, 'p');
+  ok(!!(await until(async () => (await ask('show', parkNo)).column === 'parked')), 'P puts card ' + parkNo + ' away');
+  await key(page, 'Escape');
+
+  if (desktop) {
+    const list = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no);
+    const mover = list[3];
+    await page.evaluate(() => { location.hash = '#/board'; });
+    await settle(page, 800);
+    await page.$eval('#cols .col[data-colid="ready"] .col-b', (b) => { b.scrollTop = 0; });
+    const src = await page.$('#cols [data-card="' + mover + '"]');
+    const dst = await page.$('#cols .col[data-colid="ready"] li.ci');
+    if (src && dst) {
+      await src.scrollIntoViewIfNeeded();
+      const a = await src.boundingBox();
+      const b = await dst.boundingBox();
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 - 20, { steps: 4 });
+      await page.mouse.move(b.x + b.width / 2, b.y + 6, { steps: 12 });
+      await page.mouse.up();
+      ok(!!(await until(async () => (await ask('list', 'cards', '--column', 'ready')).cards[0].no === mover)), 'dragging card ' + mover + ' to the top of Ready reorders the record');
+    } else ok(false, 'the card to drag is on the page');
+    const idea = ideaNos[1];
+    await settle(page, 800);
+    await page.$eval('#cols .col[data-colid="ready"] .col-b', (b) => { b.scrollTop = 0; });
+    const isrc = idea && await page.$('#cols [data-card="' + idea + '"]');
+    const idst = await page.$('#cols .col[data-colid="ready"] li.ci');
+    if (isrc && idst) {
+      const a = await isrc.boundingBox();
+      const b = await idst.boundingBox();
+      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(a.x + a.width / 2 + 20, a.y + a.height / 2, { steps: 4 });
+      await page.mouse.move(b.x + b.width / 2, b.y + 6, { steps: 12 });
+      await page.mouse.up();
+      ok(!!(await until(async () => (await ask('show', idea)).column === 'ready')), 'dragging idea ' + idea + ' to Ready accepts it');
+    } else ok(false, 'the idea to drag is on the page');
+  }
+
+  await goScreen(page, 'b');
+  await settle(page, 600);
+  const word = await page.$eval('#cols .col[data-colid="ready"] [data-card] .t', (t) => t.textContent.replace(/^\d+/, '').trim());
+  await page.fill('#bsearch', word);
+  await settle(page, 300);
+  const found = await page.$$eval('#cols [data-card]', (x) => x.map((e) => e.textContent));
+  ok(found.length >= 1 && found.every((t) => word.toLowerCase().split(/\s+/).every((w) => t.toLowerCase().includes(w))), 'the search for "' + word + '" keeps only matching cards: ' + found.length);
+  await page.fill('#bsearch', '');
+  await page.evaluate(() => document.activeElement.blur());
+  if (desktop) {
+    const col = await page.$('#cols .col[data-colid="ready"]');
+    const box = await col.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await settle(page, 300);
+    await ask('add', 'A card filed from the console', '--c', '[see] it shows', '--words', 'from chat');
+    ok(!!(await until(() => page.$('[data-k="pill-b"]'), 10000)), 'a change while the pointer is on the board waits behind the updates pill');
+    ok(!(await page.evaluate(() => [...document.querySelectorAll('#cols [data-card]')].some((e) => /filed from the console/.test(e.textContent)))), 'the board does not move under the pointer');
+    await page.mouse.move(5, H - 5);
+    await settle(page, 600);
+    ok(await until(() => page.evaluate(() => [...document.querySelectorAll('#cols [data-card]')].some((e) => /filed from the console/.test(e.textContent)))), 'leaving the board applies the update');
+  }
+  await key(page, 'n');
+  await page.fill('#nc-title', 'Credit notes print in red');
+  await page.fill('#nc-why', 'Mój księgowy chce, żeby korekty było widać od razu');
+  await page.fill('#nc-crit input[data-ci="0"]', 'a credit note prints its total in red');
+  await page.click('#nc-cls [data-v="critical"]');
+  await page.fill('#nc-series', 'invoicing');
+  await key(page, 'Control+Enter');
+  const added = await until(async () => { const l = (await ask('list', 'cards')).cards; return l.find((c) => c.title === 'Credit notes print in red'); });
+  ok(!!added && added.column === 'ready' && added.class === 'critical', 'the new card goes straight to Ready as critical: ' + JSON.stringify(added && [added.column, added.class]));
+  const w3 = await ask('owner');
+  ok(w3.words.some((w) => w.words === 'Mój księgowy chce, żeby korekty było widać od razu'), 'the new card carries the owner\'s words as typed');
+  if (added) ok(await until(async () => (await hash(page)) === '#/board/' + added.no), 'the page opens the new card');
+  await shot(page, 'board-after');
+
+  const unshaped = (await ask('list', 'cards', '--column', 'ready')).cards.find((c) => c.unshaped);
+  if (unshaped) {
+    await page.evaluate((n) => { location.hash = '#/board/' + n; }, unshaped.no);
+    await until(() => page.$('#insp .facts'));
+    await key(page, 'e');
+    await until(() => page.$('#nc-crit input'));
+    await page.fill('#nc-crit input[data-ci="0"]', 'the footer shows the bank account');
+    await key(page, 'Control+Enter');
+    ok(!!(await until(async () => !(await ask('show', unshaped.no)).unshaped)), 'Edit gives card ' + unshaped.no + ' its criterion');
+    await key(page, 'Escape');
+  }
+
+  await goScreen(page, 's');
+  await page.evaluate(() => { location.hash = '#/series/clients'; });
+  await settle(page, 1200);
+  await page.click('[data-k="h-park"]');
+  ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the series');
+  await key(page, 'u');
+  ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'open')), 'U brings the series back');
+  await page.evaluate(() => { location.hash = '#/series/invoicing'; });
+  await settle(page, 1200);
+  ok(await page.$eval('[data-k="h-primary"]', (b) => b.getAttribute('aria-disabled') === 'true'), 'Close series is disabled while cards are open');
+  await shot(page, 'series-invoicing');
+
+  await goScreen(page, 'r');
+  await key(page, 'Enter');
+  await until(() => page.$('#nr-text'));
+  await page.fill('#nr-text', 'Every amount on a PDF uses the firm\'s locale');
+  await page.selectOption('#nr-reach', 'worker');
+  await page.fill('#nr-words', 'liczby po polsku na PDF-ach');
+  await key(page, 'Control+Enter');
+  const dec = await until(async () => (await ask('list', 'decisions')).decisions.find((d) => d.text === 'Every amount on a PDF uses the firm\'s locale'));
+  ok(!!dec, 'New rule records the decision');
+  const w4 = await ask('owner');
+  ok(w4.words.some((w) => w.words === 'liczby po polsku na PDF-ach'), 'the rule carries the owner\'s words as typed');
+  if (dec) {
+    await settle(page, 800);
+    await page.focus('[data-k="rule-' + dec.label + '"]');
+    await key(page, 'e');
+    ok(await page.$eval('[data-k="rule-' + dec.label + '"]', (e) => e.classList.contains('ended')), 'E marks the rule as ending');
+    ok(!!(await until(async () => !(await ask('list', 'decisions')).decisions.find((d) => d.label === dec.label).inForce, 15000)), 'the rule ends in the record after the undo window');
+  }
+  await settle(page, 800);
+  await shot(page, 'rules');
+  if (phone) { await page.click('[data-k="fr-words"]'); await settle(page, 300); }
+  const seenBtn = await page.$('[data-k="seen-words"]');
+  ok(!!seenBtn, 'In your name offers I have seen these');
+  if (seenBtn) {
+    await seenBtn.click();
+    ok(!!(await until(async () => (await ask('owner')).words.length === 0, 15000)), 'I have seen these records seen');
+  }
+
+  await goScreen(page, 'h');
+  await page.evaluate(() => { location.hash = '#/health/protection'; });
+  await settle(page, 1200);
+  await shot(page, 'health-protection');
+  ok(await page.$$eval('.hdet .diff .rm', (x) => x.length) >= 2, 'the protection detail shows the removed test lines');
+  await page.evaluate(() => document.activeElement.blur());
+  await key(page, 'f');
+  ok(!!(await until(async () => (await ask('health')).protection.value === 0, 15000)), 'F records that the change is fine');
+
+  await page.evaluate(() => { location.hash = '#/health/debt'; });
+  await settle(page, 1000);
+  await shot(page, 'health-debt');
+
+  await page.evaluate(() => document.activeElement.blur());
+  await key(page, 'Shift+P');
+  ok(!!(await until(async () => (await ask('board')).board.engine.on === true)), 'Shift P resumes the engine');
+
+  for (const [s, k] of SCREENS) {
+    await goScreen(page, k);
+    await settle(page, 900);
+    await noScroll(page, s + ' after the acts');
+    await shot(page, s + '-after');
+  }
+
+  await page.route('**/events', (r) => r.abort());
+  await page.evaluate(() => { location.hash = '#/board'; });
+  await page.reload();
+  await page.waitForSelector('html[data-ready]', { timeout: 20000 });
+  ok(await until(() => page.evaluate(() => /Reconnecting/.test(document.getElementById('rail').textContent + document.getElementById('tabbar').textContent) || !window.__minions.S.connected)), 'without the event stream the page says it reconnects');
+  await shot(page, 'disconnected');
+
+  const reduced = await browser.newContext({ viewport: { width: W, height: H }, reducedMotion: 'reduce' });
+  const rp = await reduced.newPage();
+  await rp.goto(BASE + '#/board');
+  await rp.waitForSelector('html[data-ready]', { timeout: 20000 });
+  ok(await rp.evaluate(() => getComputedStyle(document.querySelector('.pulse, .lamp') || document.body).animationName === 'none'), 'reduced motion stops the animations');
+  await reduced.close();
+
+  const clean = logs.filter((l) => !/ERR_FAILED|net::|events/.test(l));
+  ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
+  console.log(tag + ': ' + pass + ' passed, ' + fail + ' failed');
+  if (fails.length) console.log(fails.map((f) => '  - ' + f).join('\n'));
+  await browser.close();
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(tag, e); process.exit(2); });
