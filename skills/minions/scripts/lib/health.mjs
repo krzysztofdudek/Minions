@@ -211,9 +211,15 @@ function protectionItems(ctx) {
   const b = ctx.board();
   const out = [];
   for (const x of b.batches.values()) {
-    if (x.state !== 'landed' || !x.landed.protect?.length) continue;
+    if (b.markersWaiting(x) && b.isOpenBatch(x)) {
+      const files = [{ text: `conflict markers in ${x.lastBack.detail}`, path: (x.lastBack.files ?? []).join(', ') || null, markers: true, lines: [] }];
+      out.push({ label: `B${x.no}`, kind: 'batch', fine: false, commit: null, at: x.lastBack.at, worker: x.worker, cards: b.cardsOf(x.active).map((c) => ({ no: c.no, title: c.title })), files });
+      continue;
+    }
+    const protect = x.state === 'landed' ? (x.landed.protect ?? []).filter((p) => !p.startsWith(MARKERS_ITEM)) : [];
+    if (!protect.length) continue;
     const dir = ctx.repoDir(x.repo ?? null, { quiet: true });
-    const files = x.landed.protect.map((p) => {
+    const files = protect.map((p) => {
       const del = p.match(/^deleted test lines: (.+) \(-(\d+) \+(\d+)\)$/);
       if (del) return { text: p, path: del[1], removed: Number(del[2]), added: Number(del[3]), lines: dir && x.landed.commit ? removedLines(dir, x.landed.commit, del[1]) : [] };
       const skip = p.match(/^added skip: ([^:]+): (.*)$/);

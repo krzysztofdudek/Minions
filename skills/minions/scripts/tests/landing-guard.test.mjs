@@ -5,6 +5,7 @@ import path from 'node:path';
 import { withEnv, script, git, commitFile } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { NEXT } from '../lib/store.mjs';
+import { healthDetail } from '../lib/health.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -294,6 +295,10 @@ test('conflict markers that are meant to be there are a protection change: the o
   assert.match(back, /^B1 back to you: conflict markers in fixtures\/conflict\.txt:2, fixtures\/conflict\.txt:4, fixtures\/conflict\.txt:6: /m);
   assert.match(back, /^when the markers are meant to be there, the owner decides: minions fine B1 --words "…" lets them land$/m);
   assert.match(e.ok(['health']), /^protection changes: 1 · B1: conflict markers in fixtures\/conflict\.txt:2, .*sent back; fine B1 lets them land/m);
+  const page = () => healthDetail(engineCtx(e.dir, e.env()), 'protection');
+  const waiting = page();
+  assert.equal(waiting.indicator.value, 1);
+  assert.deepEqual(waiting.items.map((x) => [x.label, x.fine, x.files.map((f) => f.path)]), [['B1', false, ['fixtures/conflict.txt']]]);
   assert.equal(e.run(['fine', 'B1']).code === 0, false);
   assert.match(e.ok(['fine', 'B1', '--words', 'the fixture needs its markers']), /^B1: the conflict markers in .* are fine; the next landing of B1 takes them as they are$/m);
   assert.match(e.ok(['health']), /^protection changes: 0/m);
@@ -304,6 +309,7 @@ test('conflict markers that are meant to be there are a protection change: the o
   assert.match(out, /^protection changes: conflict markers the owner cleared: fixtures\/conflict\.txt:2, fixtures\/conflict\.txt:4, fixtures\/conflict\.txt:6$/m);
   assert.equal(fs.readFileSync(path.join(e.dir, 'fixtures', 'conflict.txt'), 'utf8'), fixture);
   assert.match(e.ok(['health']), /^protection changes: 0/m);
+  assert.deepEqual(page().items, []);
 }));
 
 test('markers the owner cleared in one file do not let markers in another file land', withEnv({}, (e) => {
