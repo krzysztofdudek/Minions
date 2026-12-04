@@ -122,3 +122,12 @@ test('questions: a default holds nothing, blocks holds exactly those cards, an a
   e.ok(['ask', 'is the api frozen?', '--to', 'lead', '--blocks', '3']);
   assert.match(e.ok(['answer', 'Q3', 'yes, frozen']), /Q3 answered/);
 }));
+
+test('the interface has no language setting: config lists none, set refuses it, the page state has none', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const refused = e.run(['set', 'lang', 'pl', '--words', 'w']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /there is no setting lang/);
+  assert.equal('lang' in e.json(['config']), false);
+  assert.equal('lang' in e.json(['board']).board, false);
+}));
