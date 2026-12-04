@@ -8,7 +8,7 @@ export function proposals(b, { every = false } = {}) {
   const open = b.openBatches();
   const heldAreas = new Set(open.map((x) => `${x.repo ?? ''}\0${x.area ?? ''}`).filter((k) => !k.endsWith('\0')));
   const max = b.config.get('batch.max');
-  const slots = Math.max(0, b.config.get('wip') - open.length);
+  const slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
   const cards = b.cardsIn('ready').filter((c) => !b.blocked(c) && !b.unshaped(c));
   const groups = new Map();
   for (const c of cards.sort(byRank)) {
@@ -55,6 +55,7 @@ export function backReason(b, batch) {
   if (f.kind === 'conflict') return `conflict with ${b.target}${f.detail ? ` in ${f.detail}` : ''}`;
   if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${b.label(f.run)})` : ''}`;
   if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
+  if (f.kind === 'markers') return `conflict markers in ${f.detail}`;
   return f.kind;
 }
 
@@ -102,7 +103,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const x of b.openBatches()) {
     if (x.state !== 'back') continue;
     const attempts = b.config.get('attempts');
-    if (x.backs >= attempts) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
+    if (x.backs >= attempts && x.takeovers.length >= b.config.get('takeovers')) add(`B${x.no} came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: ${backReason(b, x)}; the owner decides`, `${m} cancel B${x.no} --why "…"`, { owner: true, engine: false });
+    else if (x.backs >= attempts) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
     else add(`B${x.no} came back: ${backReason(b, x)}`, `${m} show B${x.no}`, { engine: true });
   }
   const reviewer = !!b.config.get('runner.reviewer.cmd');
@@ -112,6 +114,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
       const open = b.openReview(x);
       if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
+    } else if (b.heldByTarget(x)) {
+      const wait = b.targetWait(x.repo ?? null);
+      add(`B${x.no} waits: ${b.target} is red by itself; card ${wait.card.no} fixes it`, `${m} show ${wait.card.no}`, { engine: true });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
   }
   for (const r of b.runs.values()) {

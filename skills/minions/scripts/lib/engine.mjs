@@ -6,7 +6,7 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill } from './moves.mjs';
-import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, modelFor, newCode, hashCode } from './batches.mjs';
+import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, modelFor, newCode, hashCode, takeoverQuestion } from './batches.mjs';
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
@@ -95,7 +95,7 @@ export function roundsUsed(b, batch) {
 }
 
 export function workerTries(b, batch) {
-  return agentsOn(b, batch.id, 'worker', lastTakeoverN(batch)).length;
+  return b.workerAttempts(batch);
 }
 
 export function escalated(b, batch) {
@@ -236,7 +236,12 @@ export class Tick {
   }
 
   escalate(batch) {
-    if (escalated(this.b, batch)) return;
+    const b = this.b;
+    if (batch.takeovers.length >= b.config.get('takeovers')) {
+      this.askOnce(takeoverQuestion(b, batch), { blocks: [...batch.active] });
+      return;
+    }
+    if (escalated(b, batch)) return;
     this.openLeadCall('escalated', batch.id);
   }
 
@@ -351,7 +356,7 @@ export class Tick {
   dispatches() {
     for (;;) {
       const b = this.b;
-      if (b.openBatches().length >= b.config.get('wip')) return;
+      if (b.slotBatches().length >= b.config.get('wip')) return;
       const p = proposals(b)[0];
       if (!p) return;
       if (!this.canStart()) return;

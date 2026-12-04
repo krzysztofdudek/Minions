@@ -6,7 +6,7 @@ import { withEnv, script, commitFile, git } from './helpers.mjs';
 
 
 test('a red landing check that touches a file of the merge still leaves the target exactly at pre', withEnv({}, (e) => {
-  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nfs.appendFileSync('lock.txt', 'regenerated\\n');\nprocess.exit(1);\n");
+  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nconst bad = fs.existsSync('lock.txt') && fs.readFileSync('lock.txt', 'utf8').startsWith('v2');\nfs.appendFileSync('lock.txt', 'regenerated\\n');\nprocess.exit(bad ? 1 : 0);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   commitFile(e.dir, 'lock.txt', 'v1\n', 'lock file');
   const pre = git(e.dir, 'rev-parse', 'HEAD');

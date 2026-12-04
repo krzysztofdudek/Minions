@@ -138,7 +138,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `probe.retire` | `probe`, `why` (owner only) |
 | `batch.open` | `no`, `cards[]`, `worker`, `model`, `repo`, `branch`, `base`, `worktree`, `here`, `bring` (the batch waits for its worker's checkout, 7.4.1) |
 | `batch.report` | `batch`, `tip`, `cards{<card id>: {state, note, proof}}`, `not_covered`, `notes{<area>: text}` |
-| `batch.fail` | `batch`, `kind` (`conflict`, `red`, `busy`, `probe`, `guard`), `detail`, `run`, `commit` (the kept merge commit, for `busy`) |
+| `batch.fail` | `batch`, `kind` (`conflict`, `markers`, `red`, `busy`, `waits`, `probe`, `guard`), `detail`, `run`, `commit` (the kept merge commit for `busy`; the target's tip for `conflict` and `waits`), `card` (the defect a `waits` holds landings for) |
 | `batch.land` | `batch`, `commit`, `run`, `auto`, `protect[]`, `lines` |
 | `batch.revert` | `batch`, `commit`, `why` |
 | `batch.adopt` | `batch`, `worktree`, `branch` (a checkout the platform made becomes the batch's, 7.4.1) |
@@ -182,13 +182,15 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `land.check` | the first check the board was given, whatever its name | check run on the merged result |
 | `land.probes` | `all` | probes run on the merged result: `all` standing probes, or `batch` (only the batch's own) |
 | `land.auto` | `true` | land at report time when the gate allows |
+| `land.size` | `1048576` | bytes; a landing that adds or changes a file larger than this is flagged as a protection change (9) |
 | `checkpoint.cards` | `15` | review debt threshold in cards |
 | `checkpoint.lines` | `2000` | review debt threshold in changed lines |
 | `checkpoint.check` | `full` when `checks.full` exists | check expected green at the tip for the release gate |
 | `rounds` | `2` | most review rounds on one batch |
-| `attempts` | `3` | most times one batch comes back to its worker before the lead is called |
+| `attempts` | `3` | most times one batch comes back to its worker before the lead is called; a landing conflict with a tip of the target the batch has not met before is not counted |
+| `takeovers` | `2` | most times one batch is taken over; after that the engine asks the owner |
 | `batch.max` | `8` | most cards the tool proposes for one batch |
-| `wip` | `3` | most open batches at once |
+| `wip` | `3` | most open batches at once; a batch held by a target that is red by itself (7.7) does not count |
 | `stale` | `30` | minutes without a commit, an uncommitted change or an event before a batch with no known process shows as stale |
 | `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted and a leading `~` is the user's home folder; the environment variable `MINIONS_WORKTREES` overrides it |
 | `dispatch.bring` | `false` | batches are opened for a checkout the platform makes (7.4.1) |
@@ -208,7 +210,7 @@ An act of the owner is a command with `--words "<his exact words>"`, or an act o
 Agents cannot change what protects. These always need the owner's words:
 
 - `init` and the goal;
-- every configuration key except `wip`, `batch.max` and `stale`. That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, the models, the runners, the budgets and the shell;
+- every configuration key except `wip`, `batch.max` and `stale`. That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets and the shell;
 - turning the engine on;
 - a decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of the owner;
 - accepting a card; dropping, putting away or reopening an accepted card; declaring, closing, reopening, putting away or bringing back a series;
@@ -491,15 +493,17 @@ A batch that has a worktree lands in that worktree, so the target is never touch
 
 1. Refused when the batch is not reported, or a required review has not passed; the refusal names the move.
 2. Takes the landing lock of the repository: a lock directory `minions-land.lock` in its common git directory, so loops that share a repository land one at a time.
-3. In the batch's worktree: checks out the target's tip detached and merges the batch's branch into it with `git merge --no-ff -m "Land B3: <card numbers and titles, cut to 72 characters>"` and the trailers `Minions-Batch: B3` and `Minions-Loop: <loop>`. The result is the merge commit `M`; the target's branch has not moved. On a conflict the merge is abandoned, the worktree goes back to the batch's branch, a `batch.fail` of kind `conflict` names the files, and the answer is `B3 back to you: conflict with <target> in <files>: merge <target> into your branch, resolve, commit, report again`.
+3. In the batch's worktree: checks out the target's tip detached and merges the batch's reported tip into it (the commit its last report recorded, not whatever the branch holds now) with `git merge --no-ff -m "Land B3: <card numbers and titles, cut to 72 characters>"` and the trailers `Minions-Batch: B3` and `Minions-Loop: <loop>`. The result is the merge commit `M`; the target's branch has not moved. On a conflict the merge is abandoned, the worktree goes back to the batch's branch, a `batch.fail` of kind `conflict` names the files and the target's tip, and the answer is `B3 back to you: conflict with <target> in <files>: merge <target> into your branch, resolve, commit, report again`. When `M` adds lines that `git diff --check` calls leftover conflict markers, it goes back the same way with kind `markers`, before any check runs. A `<<<<<<<` or `>>>>>>>` line always counts; a `=======` line counts only between the two, so a title underlined with seven `=` signs is not a marker: `B3 back to you: conflict markers in <file:line, …>: resolve them, commit, report again; <target> was not touched`.
 4. Runs the landing check, when one is configured, and the probes (`land.probes`) there, on `M`, and records the runs. The tree is clean by construction, so what they prove is exact. These runs are recorded with `where: landing` and count as proof only once the batch has landed at that commit. Any red: the worktree goes back to the batch's branch (what the check changed in tracked files is discarded), a `batch.fail` of kind `red` (the check), `probe` (a probe of the batch's own cards) or `guard` (a standing probe) is recorded, and the answer carries the tail. Nothing has to be undone on the target.
+
+   When the landing check is red on `M` and the batch's reported tip is not already in the target, the tool runs the check once more, on the target's own tip, recorded with `where: target`. Green there: the batch broke it, and it goes back as above. Red there too: the target is broken by itself, and the batch is charged nothing. No `batch.fail` of kind `red` is recorded, so the batch does not come back and uses no attempt. The tool files a defect card `from` that red run (the intake lets it into Ready, 6.2), records a `batch.fail` of kind `waits` that names the card, leaves the batch reported and answers `B3 not charged: fast is red on main by itself (R12); filed 40 …; landings in this repository wait until card 40 is fixed, then: minions land B3`. From then on, `land` in that repository refuses every batch except the one that carries that card, until the card has landed, is done, dropped or put away. A batch held this way keeps its area but gives up its `wip` slot, and `next` shows it as waiting on that card.
 5. Green: the target moves to `M`. Where the target's branch is checked out, by `git merge --ff-only M` in that checkout; that leaves the owner's uncommitted work alone and fails only when it overlaps the landing. Then the batch stays reported with kind `busy`, `M` is kept under the ref `refs/minions/<loop>/<B>`, the worktree goes back to the batch's branch, `land` exits 1, and the next `land` repeats only this step when the target has not moved. Where the branch is checked out nowhere, the tool moves it.
-6. Records `batch.land` with `M`, the changed-line count and the protection changes (9). Removes the worktree and the branch. Prints `B3 landed at abc1234 · fast green in 41 s (R14) · probes 63/63 · cards 21 22 done, 25 back in Ready`.
+6. Records `batch.land` with `M`, the changed-line count and the protection changes (9). Removes the worktree and the branch. When the branch holds commits made after the report, they did not land: the worktree and the branch stay, and the answer says so (`2 commits on <branch> came after the report and did not land; the branch and <worktree> stay`). Prints `B3 landed at abc1234 · fast green in 41 s (R14) · probes 63/63 · cards 21 22 done, 25 back in Ready`.
 7. When the debt is now over a threshold, adds `debt 16 cards, 2300 lines: review due (minions review --debt)`.
 
 A stop at any point leaves the target either before the landing, or at `M` with green runs recorded. Every command that takes the landing lock first looks at the target's tip for a merge commit with this loop's trailers and no `batch.land`, and records it. A merge commit of another loop is that loop's to record.
 
-A batch opened with `--here` has no worktree: it lands by recording the range from its base to the current HEAD and running the landing check and the probes in place. The tracked files must have no uncommitted change; otherwise the batch stays reported with kind `busy`. A red result is recorded and nothing is reset.
+A batch opened with `--here` has no worktree: it lands by recording the range from its base to the current HEAD and running the landing check and the probes in place. The tracked files must have no uncommitted change; otherwise the batch stays reported with kind `busy`. Conflict markers in the range send it back with kind `markers`. A red result is recorded and nothing is reset.
 
 `land --here <cards> [--since <commit>]` attaches work that already sits on the target to cards in one move: it opens a batch in place whose base is `--since` (default: the newest commit the board already knows: the last landing, else the commit of `init`) and lands it at once. It refuses a card that an open question holds.
 
@@ -654,7 +658,7 @@ Situations and their moves:
 | Kind | Situation text | Moves offered |
 |---|---|---|
 | `stuck` | `Worker <w> of batch <B> stopped on card <n>: "<question>".` | answer it yourself when it is yours to decide (`minions answer <Q> "…"`); pass it to the owner when it is his (`minions ask "…" --default "…" --blocks <n>`, then `minions answer <Q> "asked the owner: <Q2>"`) |
-| `escalated` | `Batch <B> (cards …) has come back <k> times. Last: <reason and tail>.` or `… has used its <rounds> review rounds.` | hand it to a fresh worker with a changed approach (`minions takeover <B> --why "…"`); propose smaller cards and ask the owner to swap them in (`minions add … --kind idea --from <card>`, then `minions ask "replace card <n> by <m>, <k>?" --default "keep card <n> as it is" --blocks <n>`); ask the owner |
+| `escalated` | `Batch <B> (cards …) has come back <k> times. Last: <reason and tail>.` or `… has used its <rounds> review rounds.` | hand it to a fresh worker with a changed approach (`minions takeover <B> --why "…"`, refused once the batch has been taken over `takeovers` times); propose smaller cards and ask the owner to swap them in (`minions add … --kind idea --from <card>`, then `minions ask "replace card <n> by <m>, <k>?" --default "keep card <n> as it is" --blocks <n>`); ask the owner |
 | `shape` | `<k> accepted cards have no criterion: <numbers and titles>.` | give each card criteria, a class and an area (`minions edit <n> --c "…" --class … --area …`); ask the owner where his intent is not clear from his words |
 
 What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money.
@@ -671,7 +675,7 @@ The static text of a brief stays under 2500 characters. A test asserts it. The d
 |---|---|
 | side work | first-parent commits of the target since the commit of `init` that are neither landings of any loop (trailer `Minions-Batch`) nor inside a `--here` batch range |
 | cards let in without the owner | cards that reached Doing without an owner accept, counted per rule of 6.2 |
-| protection changes | at each landing, from `git diff --numstat` and the diff text: files whose path matches `test`, `spec`, `__tests__`, `.github/workflows` or `e2e` with more deleted than added lines; added lines that match `.skip(`, `xit(`, `xdescribe(`, `@pytest.mark.skip`, `t.Skip(`, `#[ignore]`; retired probes |
+| protection changes | at each landing, from `git diff --numstat` and the diff text: files whose path matches `test`, `spec`, `__tests__`, `.github/workflows` or `e2e` with more deleted than added lines; added lines that match `.skip(`, `xit(`, `xdescribe(`, `@pytest.mark.skip`, `t.Skip(`, `#[ignore]`; a file added or changed that is larger than `land.size` (`large file: <path> (<size>)`); a new binary file (`new binary file: <path> (<size>)`); retired probes. Each stays flagged until the owner clears it with `fine` |
 | defaults in force | questions with a default that the owner has not answered |
 | review debt | cards and changed lines landed and not yet covered by a review the policy requires |
 | standing probes | their number and how many are green at the target's tip |
@@ -753,12 +757,12 @@ The engine makes the moves that need no judgement and raises agents for the rest
 1. **Reconcile.** Finish detached runs. For every agent recorded as running: when its process has ended, record `agent.end` with its exit, time and usage; when its process is gone with no result, record `lost`. Finish or undo a half-made landing (7.7).
 2. **Stop here** when the engine is off, or a daily budget is reached. A reached budget appends one question to the owner (`the daily budget of <x> is used: raise it or wait for tomorrow`) and nothing more. It asks only while something is left that the engine would start. Every tick, the engine on or off, first withdraws that question when a new day has begun, when the budget it names is no longer used up (the owner raised or removed the limit), or when nothing is left that the engine would start: an `answer` by `engine` whose text begins `withdrawn:`. Work that appears later the same day brings the question back. `stats` does not count a withdrawn question as answered.
 3. **Reviews before landing.** For each reported batch that needs one and has no open review: open it and start a reviewer.
-4. **Batches that came back** (red, guard, conflict, probe, changes) with no live worker: start the worker again on the same batch; its brief shows what came back. After `attempts` returns, or when the review rounds are used up, open a lead call `escalated` instead.
+4. **Batches that came back** (red, guard, conflict, markers, probe, changes) with no live worker: start the worker again on the same batch; its brief shows what came back. Every worker started since the last takeover is an attempt, except the first one after a landing conflict with a tip of the target the batch has not conflicted with before: the target moved under it, which is not the worker's failure. After `attempts`, or when the review rounds are used up, open a lead call `escalated` instead. When the batch has already been taken over `takeovers` times, ask the owner instead, once: `B3 (cards …) came back after 2 takeovers, the most takeovers allows: cancel it, or raise takeovers and take it over again?`. A batch held by a target that is red by itself (`waits`, 7.7) has not come back: it stays reported, and no agent is started for it.
 5. **Dead workers.** An open, unreported batch whose agent ended or was lost: start a worker again (it counts as an attempt).
 6. **Stuck cards.** For each open question `--to lead`: open a lead call `stuck`.
 7. **Debt.** Over a threshold, or under it when nothing else can move and the debt holds a card (7.3), and no open debt review for that repository and area: open one and start a reviewer.
 8. **Shaping.** Accepted, unshaped cards and no open `shape` call: open one.
-9. **Dispatch.** While open batches are fewer than `wip`: take the first proposed batch of `next`, dispatch it, start a worker.
+9. **Dispatch.** While open batches are fewer than `wip` (a batch held by a target that is red by itself does not count, so the defect that frees it can start): take the first proposed batch of `next`, dispatch it, start a worker.
 10. **Idle.** Nothing started, nothing running, nothing ready: the engine records nothing and waits. It never invents work. When what is left waits on the owner, its state says so (`why`: `waits on the owner: 1 question`), and the page shows that on every screen, in the rail and where the agents would be.
 
 A lead call starts a `lead` runner. Without a `lead` runner, a situation becomes a question to the owner, once.

@@ -54,7 +54,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
       if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, [], reviewerWait);
     }
   }
-  const slots = Math.max(0, b.config.get('wip') - b.openBatches().length);
+  const slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
   proposals(b, { every: true }).forEach((p, i) => {
     const where = p.area ? ` in ${p.area}` : ', no area';
     add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, i < slots ? null : 'a free slot');

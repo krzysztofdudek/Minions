@@ -55,7 +55,7 @@ test('revert of a batch opened with --here undoes its commits with a new commit,
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 test('a red landing check that changes a tracked file leaves the target and the batch\'s branch as they were', withEnv({}, (e) => {
-  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nfs.writeFileSync('data.txt', 'rewritten by the check\\n');\nprocess.exit(1);\n");
+  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nconst bad = fs.existsSync('data.txt') && fs.readFileSync('data.txt', 'utf8') === 'v2\\n';\nfs.writeFileSync('data.txt', 'rewritten by the check\\n');\nprocess.exit(bad ? 1 : 0);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   commitFile(e.dir, 'data.txt', 'v1\n', 'data');
   const pre = git(e.dir, 'rev-parse', 'main');

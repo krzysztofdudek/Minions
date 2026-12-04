@@ -1,0 +1,218 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, git, commitFile } from './helpers.mjs';
+import { engineCtx } from '../lib/engine.mjs';
+import { NEXT } from '../lib/store.mjs';
+
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+
+function okCheck(e) {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+}
+
+test('a commit added to the branch after the report does not land: the landing merges the reported tip and keeps the branch', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
+  e.ok(['add', 'about page', '--c', '[run] green', '--class', 'critical', '--area', 'a', '--words', 'add it']);
+  e.ok(['set', 'review.critical', 'none', '--words', 'no review here']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const branch = git(wt, 'branch', '--show-current');
+  const reported = commitFile(wt, 'about.txt', 'about\n', '1: about');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 reported: ready to land/);
+  const late = commitFile(wt, 'late.txt', 'not reported\n', '1: after the report');
+  const out = e.ok(['land', 'B1']);
+  assert.match(out, /^B1 landed at /m);
+  assert.match(out, new RegExp(`^1 commit on ${branch} came after the report and did not land; the branch and .+ stay$`, 'm'));
+  const landed = git(e.dir, 'rev-parse', 'main');
+  assert.equal(git(e.dir, 'rev-parse', 'main^2'), reported);
+  assert.ok(fs.existsSync(path.join(e.dir, 'about.txt')));
+  assert.ok(!fs.existsSync(path.join(e.dir, 'late.txt')));
+  assert.equal(git(e.dir, 'rev-parse', `refs/heads/${branch}`), late);
+  assert.equal(git(wt, 'branch', '--show-current'), branch);
+  assert.equal(e.events().find((x) => x.do === 'batch.land').commit, landed);
+}));
+
+function redWhenBroken(e) {
+  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') ? 1 : 0);\n");
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+}
+
+test('a target red by itself charges the batch nothing, files a defect from the red run, and holds every other landing until it is fixed', withEnv({}, (e) => {
+  redWhenBroken(e);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(e.dir, 'broken.txt', 'from outside\n', 'someone breaks main');
+  const broken = git(e.dir, 'rev-parse', 'main');
+  commitFile(wt1, 'menu.txt', 'menu\n', '1: menu');
+  const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
+  assert.match(out, /^B1 not charged: fast is red on main by itself \(R2\); filed 3 ready \(defect from R2\); landings in this repository wait until card 3 is fixed, then: minions land B1$/m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), broken);
+  const b1 = e.json(['show', 'B1']);
+  assert.equal(b1.state, 'reported');
+  assert.ok(!e.events().some((x) => x.do === 'batch.fail' && x.kind === 'red'));
+  const wait = e.events().find((x) => x.do === 'batch.fail' && x.kind === 'waits');
+  assert.equal(wait.commit, broken);
+  const target = e.events().filter((x) => x.do === 'run').find((x) => x.id === wait.run);
+  assert.equal(target.where, 'target');
+  assert.equal(target.commit, broken);
+  const defect = e.json(['show', '3']);
+  assert.equal(defect.kind, 'defect');
+  assert.equal(defect.column, 'ready');
+  commitFile(wt2, 'footer.txt', 'footer\n', '2: footer');
+  const held = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
+  assert.match(held, /^B2 reported, not landed: main is red by itself \(R2\); landings in this repository wait until card 3 is fixed$/m);
+  const runs = e.events().filter((x) => x.do === 'run').length;
+  assert.equal(e.run(['land', 'B1']).code, 1);
+  assert.equal(e.events().filter((x) => x.do === 'run').length, runs);
+  const wt3 = wtOf(e.ok(['dispatch', '3']));
+  git(wt3, 'rm', '-q', 'broken.txt');
+  git(wt3, 'commit', '-q', '-m', '3: main is green again');
+  assert.match(e.ok(['report', 'B3', '--done', 'all'], { cwd: wt3 }), /^B3 landed at /m);
+  assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
+  assert.match(e.ok(['land', 'B2']), /^B2 landed at /m);
+  for (const lbl of ['B1', 'B2']) assert.equal(e.json(['show', lbl]).fails.filter((f) => f.kind !== 'waits').length, 0);
+}));
+
+test('a landing check red on the merge and green on the target alone is charged to the batch as before', withEnv({}, (e) => {
+  redWhenBroken(e);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'broken.txt', 'the batch broke it\n', '1: menu');
+  assert.match(e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all, /^B1 back to you: landing check fast RED \(R1\); main was not touched$/m);
+  const target = e.events().filter((x) => x.do === 'run' && x.where === 'target');
+  assert.equal(target.length, 1);
+  assert.equal(target[0].exit, 0);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  assert.equal(e.events().filter((x) => x.do === 'card.add').length, 1);
+}));
+
+test('a batch is taken over at most takeovers times; the owner raises the setting', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['dispatch', '1']);
+  assert.equal(e.json(['config']).takeovers, 2);
+  e.ok(['takeover', 'B1', '--why', 'one']);
+  e.ok(['takeover', 'B1', '--why', 'two']);
+  const r = e.run(['takeover', 'B1', '--why', 'three']);
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.all, /B1 was taken over 2 times, the most the owner allows \(takeovers 2\): the owner decides what happens to it/);
+  assert.match(r.all, /minions ask "B1 \(cards 1\) came back after 2 takeovers/);
+  assert.equal(e.run(['set', 'takeovers', '3']).code, 1);
+  e.ok(['set', 'takeovers', '3', '--words', 'one more try']);
+  assert.match(e.ok(['takeover', 'B1', '--why', 'three']), /^B1 taken over by /m);
+}));
+
+test('a landing conflict is recorded with the target tip it met', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'readme', '--c', '[run] green', '--area', 'r', '--words', 'fix the readme']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
+  commitFile(e.dir, 'README.md', 'from main\n', 'main changes the readme');
+  assert.match(e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all, /B1 back to you: conflict with main in README.md/);
+  const f = e.events().find((x) => x.do === 'batch.fail');
+  assert.equal(f.kind, 'conflict');
+  assert.equal(f.commit, git(e.dir, 'rev-parse', 'main'));
+}));
+
+test('a worker started after a conflict with a new target tip is not an attempt; one after the same tip again, or after a red, is', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['dispatch', '1']);
+  const ctx = engineCtx(e.dir, e.env());
+  const batch = () => [...ctx.board().batches.values()][0];
+  const worker = () => ctx.append([{ do: 'agent.start', no: NEXT, role: 'worker', ref: batch().id, runner: 'x', pid: 999999 }]);
+  const fail = (kind, commit) => ctx.append([{ do: 'batch.fail', batch: batch().id, kind, detail: 'x', commit }]);
+  const attempts = () => ctx.board().workerAttempts(batch());
+  worker();
+  assert.equal(attempts(), 1);
+  fail('conflict', 'a'.repeat(40));
+  worker();
+  assert.equal(attempts(), 1);
+  fail('conflict', 'b'.repeat(40));
+  worker();
+  assert.equal(attempts(), 1);
+  fail('conflict', 'b'.repeat(40));
+  worker();
+  assert.equal(attempts(), 2);
+  fail('red');
+  worker();
+  assert.equal(attempts(), 3);
+  ctx.append([{ do: 'batch.takeover', batch: batch().id, worker: 'w9', why: 'fresh' }]);
+  assert.equal(attempts(), 0);
+}));
+
+test('a merge that adds conflict markers goes back to its worker and the target is not touched', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'notes', '--c', '[run] green', '--area', 'n', '--words', 'notes']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const pre = git(e.dir, 'rev-parse', 'main');
+  commitFile(wt, 'notes.txt', 'top\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n', '1: notes');
+  const out = e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(out.code, 0, out.all);
+  assert.match(out.all, /^B1 back to you: conflict markers in notes\.txt:2, notes\.txt:4, notes\.txt:6: resolve them, commit, report again; main was not touched$/m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
+  assert.ok(!e.events().some((x) => x.do === 'run'));
+  const f = e.events().find((x) => x.do === 'batch.fail');
+  assert.equal(f.kind, 'markers');
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  commitFile(wt, 'notes.txt', 'top\nours\n', '1: markers resolved');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed at /m);
+}));
+
+test('a large file and a new binary file land flagged as protection changes until the owner clears them', withEnv({}, (e) => {
+  okCheck(e);
+  assert.equal(e.json(['config'])['land.size'], 1048576);
+  e.ok(['set', 'land.size', '1000', '--words', 'flag files over a kilobyte']);
+  e.ok(['add', 'assets', '--c', '[run] green', '--area', 'a', '--words', 'assets']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  fs.writeFileSync(path.join(wt, 'big.txt'), 'x'.repeat(3000));
+  fs.writeFileSync(path.join(wt, 'logo.bin'), Buffer.from([0, 1, 2, 3, 0, 255]));
+  fs.writeFileSync(path.join(wt, 'small.txt'), 'small\n');
+  git(wt, 'add', '-A');
+  git(wt, 'commit', '-q', '-m', '1: assets');
+  const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(out, /^B1 landed at /m);
+  assert.match(out, /^protection changes: large file: big\.txt \(3 KB\); new binary file: logo\.bin \(1 KB\)$/m);
+  assert.deepEqual(e.events().find((x) => x.do === 'batch.land').protect, ['large file: big.txt (3 KB)', 'new binary file: logo.bin (1 KB)']);
+  assert.match(e.ok(['health']), /^protection changes: 2 · B1: large file: big\.txt \(3 KB\); B1: new binary file: logo\.bin \(1 KB\)/m);
+  e.ok(['fine', 'B1', '--words', 'the logo and the data are wanted']);
+  assert.match(e.ok(['health']), /^protection changes: 0/m);
+}));
+
+test('a title underlined with seven = signs is not a conflict marker; a lone ======= between real markers is', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'license', '--c', '[run] green', '--area', 'docs', '--words', 'license']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'LICENSE.rst', 'License\n=======\n\nMIT.\n', '1: a license page with a title');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed at /m);
+  e.ok(['add', 'notes', '--c', '[run] green', '--area', 'notes', '--words', 'notes']);
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt2, 'notes.txt', 'Changes\n=======\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n', '2: notes');
+  assert.match(e.run(['report', 'B2', '--done', 'all'], { cwd: wt2 }).all, /^B2 back to you: conflict markers in notes\.txt:3, notes\.txt:5, notes\.txt:7: /m);
+}));
+
+test('batches held by a target red by itself leave their work slots, so the defect that frees them is dispatched', withEnv({}, (e) => {
+  redWhenBroken(e);
+  e.ok(['set', 'wip', '2']);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
+  const wts = ['1', '2'].map((n) => wtOf(e.ok(['dispatch', n])));
+  commitFile(e.dir, 'broken.txt', 'from outside\n', 'someone breaks main');
+  wts.forEach((wt, i) => {
+    commitFile(wt, `work-${i + 1}.txt`, 'x\n', `${i + 1}: work`);
+    e.run(['report', `B${i + 1}`, '--done', 'all'], { cwd: wt });
+  });
+  assert.equal(e.json(['show', 'B2']).state, 'reported');
+  const next = e.ok(['next']);
+  assert.match(next, /B2 waits: main is red by itself; card 3 fixes it +→ minions show 3/);
+  assert.match(next, /→ minions dispatch 3$/m);
+  assert.match(e.ok(['dispatch', '3']), /^B3 open: /m);
+  e.ok(['add', 'header', '--c', '[run] green', '--area', 'top', '--words', 'header']);
+  assert.equal(e.run(['dispatch', '4']).code, 0);
+  e.ok(['add', 'side', '--c', '[run] green', '--area', 'side', '--words', 'side']);
+  assert.match(e.run(['dispatch', '5']).all, /2 batches are open and wip is 2/);
+}));
