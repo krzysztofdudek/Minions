@@ -172,46 +172,48 @@ wt=$(printf '%s\n' "$out" | sed -n 's/.*"worktree":"\([^"]*\)".*/\1/p')
 work "$wt" src/clients-search.js 'export const search = (clients, text) => clients.filter((c) => c.name.toLowerCase().includes(text.toLowerCase()));' "$D: search finds clients by part of the name"
 
 cat > "$tmp/agent.mjs" <<'JS'
-const lines = [
-  'read the brief: 1 card in clients',
-  '$ git log --oneline -3',
-  'search goes through src/clients-search.js',
-  'editing src/clients-search.js: match any part of the name',
-  '$ node --test',
-  'tests 12 of 12 passed',
-  'checking a name with an accent: Łódź Joinery',
-  '$ minions run fast',
-  'minions · R7 fast green · 1 s',
-  'writing the report for the batch',
-];
+const say = (text) => [{ type: 'assistant', message: { content: [{ type: 'text', text }] } }];
+let calls = 0;
+const use = (name, input, output) => {
+  const id = `toolu_demo_${++calls}`;
+  return [
+    { type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } },
+    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output }] } },
+  ];
+};
+const bash = (command, output) => use('Bash', { command }, output);
 const start = [
-  'minions below is: node /workspaces/minions/skills/minions/scripts/minions.mjs',
-  '# Worker brief',
-  'reading the cards of the batch and their criteria',
-  'reading the notes earlier workers left about this area',
-  '$ git status --short',
-  '$ ls src',
-  'clients.js  clients-search.js  invoice.js  numbering.js  totals.js',
-  '$ cat src/clients.js',
-  'export const clients = [];',
-  'the search has to match any part of the name, in any case',
-  '$ node --test',
-  'tests 10 of 12 passed',
-  'not ok 11 - search finds Joinery from "join"',
-  'not ok 12 - search ignores the case of the name',
-  'lower-casing both sides before the match',
-  '$ node --test',
-  'tests 12 of 12 passed',
-  '$ git add -A',
-  '$ git commit -m "search by any part of the name"',
-  'checking the empty list: no client, no match, no error',
-  'checking a name with a hyphen: Birch-Oak Joinery',
-  'checking a name with spaces around it',
+  [{ type: 'system', subtype: 'init', cwd: process.cwd(), tools: ['Bash', 'Read', 'Edit'] }],
+  say('I will read the brief and the cards of the batch first.'),
+  bash('minions brief B2', '# Worker brief · batch B2\n1 card in clients'),
+  bash('git status --short', ''),
+  bash('ls src', 'clients.js  clients-search.js  invoice.js  numbering.js  totals.js'),
+  use('Read', { file_path: 'src/clients.js' }, 'export const clients = [];'),
+  say('The search has to match any part of the name, in any case.'),
+  bash('node --test', 'tests 10 of 12 passed\nnot ok 11 - search finds Joinery from "join"\nnot ok 12 - search ignores the case of the name'),
+  use('Grep', { pattern: 'includes', path: 'src' }, 'src/clients-search.js: c.name.includes(text)'),
+  use('Edit', { file_path: 'src/clients-search.js' }, 'The file has been updated.'),
+  say('Both sides are lower-cased before the match now.'),
+  bash('node --test', 'tests 12 of 12 passed'),
+  bash('git add -A', ''),
+  bash('git commit -m "search by any part of the name"', '1 file changed'),
+  say('Checking the empty list: no client, no match, no error.'),
+  say('Checking a name with a hyphen: Birch-Oak Joinery.'),
+  say('Checking a name with spaces around it.'),
 ];
-for (const l of start) console.log(l);
+const steps = [
+  say('The search goes through src/clients-search.js.'),
+  use('Edit', { file_path: 'src/clients-search.js' }, 'The file has been updated.'),
+  bash('node --test', 'tests 12 of 12 passed'),
+  say('Checking a name with an accent: Łódź Joinery.'),
+  bash('minions run fast', 'minions · R7 fast green · 1 s'),
+  say('Writing the report for the batch.'),
+];
+const print = (lines) => lines.forEach((l) => console.log(JSON.stringify(l)));
+start.forEach(print);
 let i = 0;
 const tick = () => {
-  console.log(lines[i % lines.length]);
+  print(steps[i % steps.length]);
   i += 1;
   if (i < 400) setTimeout(tick, 2500 + Math.floor(Math.random() * 2500));
 };
@@ -219,6 +221,7 @@ tick();
 JS
 m set wip 2 >/dev/null
 m set runner.worker.cmd "node $tmp/agent.mjs {prompt}" --words "A stand-in worker for the demo: it only prints lines." >/dev/null
+m set runner.worker.output claude-stream --words "Read the stand-in's lines as a stream." >/dev/null
 
 echo "board: $repo"
 if [ -n "$allow" ]; then
