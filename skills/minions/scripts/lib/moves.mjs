@@ -3,6 +3,7 @@ import path from 'node:path';
 import { byRank } from './state.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
+import { reviewStalled, stallText } from './engine.mjs';
 
 export function proposals(b, { every = false } = {}) {
   const open = b.openBatches();
@@ -112,12 +113,17 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (x.state !== 'reported') continue;
     if (b.needsReview(x)) {
       const open = b.openReview(x);
+      if (open && reviewStalled(b, open)) continue;
       if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
     } else if (b.heldByTarget(x)) {
       const wait = b.targetWait(x.repo ?? null);
       add(`B${x.no} waits: ${b.target} is red by itself; card ${wait.card.no} fixes it`, `${m} show ${wait.card.no}`, { engine: true });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
+  }
+  for (const r of b.openReviews().filter((x) => reviewStalled(b, x))) {
+    const l = [...b.leads.values()].filter((x) => x.ref === r.id && x.situation === 'stalled').pop();
+    add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l ? `${m} show L${l.no}` : `${m} show ${b.label(r)}`, { owner: !l || l.state !== 'open', engine: false });
   }
   for (const r of b.runs.values()) {
     if (!r.detached || r.state === 'running') continue;

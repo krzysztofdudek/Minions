@@ -1,5 +1,6 @@
 import { git, revParse, commitInfo } from './git.mjs';
 import { staleBatches } from './moves.mjs';
+import { reviewStalled } from './engine.mjs';
 import { median, plural, short, Refusal } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
@@ -101,7 +102,7 @@ export function health(ctx) {
     for (const f of x.fails) if (f.kind in landings && landingFail(b, f)) landings[f.kind]++;
     if (x.reverted) landings.reverts++;
   }
-  const stale = staleBatches(b);
+  const stale = [...staleBatches(b), ...b.openReviews().filter((r) => reviewStalled(b, r))];
   const words = b.ownerWords(b.seen?.n ?? 0);
   const byVia = {};
   for (const e of words) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
@@ -114,7 +115,7 @@ export function health(ctx) {
     debt: { value: debt.cards, lines: debt.lines, limit: { cards: b.config.get('checkpoint.cards'), lines: b.config.get('checkpoint.lines') }, level: ov ? 'bad' : debt.cards ? 'warn' : 'ok', detail: plural(debt.batches.length, 'batch', 'batches'), label: 'debt', text: `${plural(debt.cards, 'card')}, ${plural(debt.lines, 'line')}`, cmd: `${m} review --debt` },
     probes: { value: pt.standing, green: pt.green, level: pt.red.length ? 'bad' : pt.unknown.length ? 'warn' : 'ok', detail: pt.red.map((p) => `P${p.no} red`).join(', '), label: 'probes', text: `${pt.standing} standing${pt.standing ? `, ${pt.green} green at the tip` : ''}`, cmd: `${m} probes` },
     landings: { value: landings.red + landings.probe + landings.guard, conflicts: landings.conflict, reverts: landings.reverts, level: landings.red + landings.probe + landings.guard ? 'warn' : 'ok', detail: `red ${landings.red}, probe ${landings.probe}, guard ${landings.guard}, conflicts ${landings.conflict}, reverts ${landings.reverts}`, label: 'red landings', text: `${landings.red + landings.probe + landings.guard}`, cmd: `${m} list batches` },
-    stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => `B${x.no}`).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
+    stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => b.label(x)).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
     words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the last seen`, cmd: `${m} owner` },
   };
 }
@@ -275,6 +276,10 @@ export function healthDetail(ctx, key) {
     items.forEach((x) => delete x.n);
   } else if (key === 'stalled') {
     items = staleBatches(b).map((x) => ({ label: `B${x.no}`, worker: x.worker, since: x.lastEventAt, cards: b.cardsOf(x.active).map(cardRef) }));
+    for (const r of b.openReviews().filter((x) => reviewStalled(b, x))) {
+      const batches = (r.kind === 'batch' ? [r.batch] : r.covered).map((id) => b.batches.get(id)).filter(Boolean);
+      items.push({ label: b.label(r), reviewer: r.reviewer, since: r.at, cards: batches.flatMap((x) => b.cardsOf(x.active)).map(cardRef) });
+    }
   } else if (key === 'words') {
     items = b.ownerWords(b.seen?.n ?? 0).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
   }

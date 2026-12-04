@@ -107,6 +107,25 @@ export function reviewerDue(b, review) {
   return review.opener === 'engine' && !liveAgent(b, review.id) && agentsOn(b, review.id, 'reviewer').length < b.config.get('attempts');
 }
 
+export function reviewerRuns(b, review) {
+  return agentsOn(b, review.id, 'reviewer').sort((x, y) => x.n - y.n);
+}
+
+export function reviewStalled(b, review) {
+  return !review.verdict && review.opener === 'engine' && !liveAgent(b, review.id) && reviewerRuns(b, review).length >= b.config.get('attempts');
+}
+
+export function stallText(b, review) {
+  const runs = reviewerRuns(b, review);
+  const last = runs[runs.length - 1];
+  return `its reviewer ended ${plural(runs.length, 'time')} without a verdict${last ? ` (last: ${last.state}, ${b.label(last)})` : ''}`;
+}
+
+export function stallCalled(b, review) {
+  const since = reviewerRuns(b, review).pop()?.n ?? 0;
+  return [...b.leads.values()].some((l) => l.ref === review.id && l.situation === 'stalled' && l.n > since);
+}
+
 export function leadStarts(b, ref) {
   return !!runnerOf(b, 'lead') && agentsOn(b, ref, 'lead').length < b.config.get('attempts');
 }
@@ -294,6 +313,10 @@ export class Tick {
 
   reviewer(review) {
     const b = this.b;
+    if (reviewStalled(b, review)) {
+      if (!stallCalled(b, review)) this.openLeadCall('stalled', review.id);
+      return;
+    }
     if (!runnerOf(b, 'reviewer') || !reviewerDue(b, review)) return;
     this.startReviewer(review);
   }

@@ -6,6 +6,7 @@ import { probesDir, runLine } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { backReason } from './moves.mjs';
 import { decisionLine } from './views.mjs';
+import { reviewerRuns, stallText } from './engine.mjs';
 import { cut, short, plural, Refusal } from './util.mjs';
 import { inboxPath } from './input.mjs';
 
@@ -270,6 +271,21 @@ export function leadSituation(ctx, lead) {
         `hand it to a fresh worker with a changed approach: ${ctx.cmd(`takeover B${batch?.no} --why "…"`)}`,
         `propose smaller cards and ask the owner to swap them in: ${ctx.cmd(`add … --kind idea --from ${cards[0]?.no ?? '<card>'}`)}, then ${ctx.cmd(`ask "replace card ${cards[0]?.no ?? '<n>'} by <m>, <k>?" --default "keep card ${cards[0]?.no ?? '<n>'} as it is" --blocks ${cards[0]?.no ?? '<n>'}`)}`,
         `ask the owner: ${ctx.cmd('ask "…" --default "…"')}`,
+      ],
+    };
+  }
+  if (lead.situation === 'stalled') {
+    const r = b.reviews.get(lead.ref);
+    const batches = r ? (r.kind === 'batch' ? [r.batch] : r.covered).map((id) => b.batches.get(id)).filter(Boolean) : [];
+    const cards = batches.flatMap((x) => b.cardsOf(x.active));
+    const last = r ? reviewerRuns(b, r).pop() : null;
+    const what = r?.kind === 'batch' ? `of batch B${batches[0]?.no ?? '?'}` : 'of the debt';
+    return {
+      cards,
+      text: `Review V${r?.no ?? '?'} ${what} (cards ${cards.map((c) => c.no).join(' ')}) is stalled: ${r ? stallText(b, r) : 'its reviewer ended without a verdict'}. The engine starts it no more; nothing lands meanwhile.`,
+      moves: [
+        ...(last ? [`read what the last reviewer printed: ${ctx.cmd(`log A${last.no}`)}`] : []),
+        `ask the owner, with what you found: ${ctx.cmd('ask "…" --default "…"')}. His moves: raise attempts, so the engine starts the reviewer again; change the reviewer runner; or cancel the batch`,
       ],
     };
   }

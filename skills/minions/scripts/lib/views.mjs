@@ -8,6 +8,7 @@ import { cut, short, secs, pidAlive, nowIso, Refusal, plural } from './util.mjs'
 import { byRank } from './state.mjs';
 import { reachText, classText } from './cmd-board.mjs';
 import { lastLine } from './agentlog.mjs';
+import { reviewStalled, stallText } from './engine.mjs';
 
 export function decisionLine(b, d) {
   const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
@@ -46,6 +47,7 @@ export function openReviewList(b) {
     return {
       label: b.label(r), kind: r.kind, repo: r.repo, area: r.area ?? null, reviewer: r.reviewer, since: r.at,
       batches: batches.map((x) => b.label(x)), cards: batches.flatMap((x) => b.cardsOf(x.active).map((c) => c.no)),
+      stalled: reviewStalled(b, r) ? stallText(b, r) : null,
     };
   });
 }
@@ -56,7 +58,7 @@ function first(list, n) {
 
 export function openReviewText(r) {
   const what = r.kind === 'batch' ? `of ${r.batches[0]}` : `of the debt${r.repo ? ` in ${r.repo}` : ''} · covers ${first(r.batches, 8)}`;
-  return `${r.label} ${what} · cards ${first(r.cards, 12)} · reviewer ${r.reviewer}`;
+  return `${r.label} ${what} · cards ${first(r.cards, 12)} · reviewer ${r.reviewer}${r.stalled ? ` · stalled: ${r.stalled}` : ''}`;
 }
 
 export function digest(ctx, { withRules = true } = {}) {
