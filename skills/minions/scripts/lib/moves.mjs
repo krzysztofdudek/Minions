@@ -31,6 +31,11 @@ export function proposals(b, { every = false } = {}) {
   return every ? out : out.slice(0, slots);
 }
 
+export function boardStill(b) {
+  if (b.openBatches().length) return false;
+  return !b.cardsIn('ready').length;
+}
+
 export function liveAgent(b, ref) {
   for (const a of b.agents.values()) if (a.ref === ref && a.state === 'running' && pidAlive(a.pid)) return a;
   return null;
@@ -102,7 +107,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const repo of repos) {
     const d = b.debt(repo);
     const open = [...b.reviews.values()].some((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
-    if (b.debtOver(d) && !open) add(`review debt is over the threshold${repo ? ` in ${repo}` : ''}: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, `${m} review --debt${repo ? ` --repo ${repo}` : ''}`, { engine: true });
+    const cmd = ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`);
+    if (open) continue;
+    if (b.debtOver(d)) add(`review debt is over the threshold${repo ? ` in ${repo}` : ''}: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, cmd, { engine: true });
+    else if (d.cards && boardStill(b)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${repo ? ` in ${repo}` : ''}: review it so the board can finish`, cmd, { engine: true });
   }
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });

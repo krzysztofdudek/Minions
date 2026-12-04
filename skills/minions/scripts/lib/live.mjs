@@ -1,4 +1,4 @@
-import { proposals, liveAgent } from './moves.mjs';
+import { proposals, liveAgent, boardStill } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { budgetUse, budgetReached, serverRecord } from './engine.mjs';
 import { cardJson, evidence, feedLine, ownerItems } from './views.mjs';
@@ -49,7 +49,7 @@ export function enginePlan(ctx) {
       if (!liveAgent(b, open.id)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`);
     } else {
       const d = b.debt(repo);
-      if (b.debtOver(d)) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`);
+      if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`);
     }
   }
   const slots = Math.max(0, b.config.get('wip') - b.openBatches().length);

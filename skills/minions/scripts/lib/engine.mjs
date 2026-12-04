@@ -5,8 +5,8 @@ import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
 import { reconcileRuns } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
-import { proposals, liveAgent } from './moves.mjs';
-import { dispatch, recoverLanding, runnerPrompt, modelFor } from './batches.mjs';
+import { proposals, liveAgent, boardStill } from './moves.mjs';
+import { dispatch, recoverLanding, runnerPrompt, modelFor, newCode } from './batches.mjs';
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
@@ -18,6 +18,12 @@ export function engineCtx(root, env = process.env) {
   const ctx = new Ctx({ args: parseArgs(['--by', 'engine']), cwd: root, env, stdin: () => '', command: 'engine' });
   ctx.root = root;
   return ctx;
+}
+
+function modelKey(role, cards) {
+  const order = ['routine', 'standard', 'critical'];
+  const cls = cards.reduce((m, c) => (order.indexOf(c.class) > order.indexOf(m) ? c.class : m), 'routine');
+  return `models.${role}.${cls}`;
 }
 
 function localDay(at) {
@@ -104,11 +110,19 @@ export class Tick {
     return q;
   }
 
-  start(role, ref, { name, cwd, cards, attempt }) {
+  start(role, ref, { name, cwd, cards, attempt, code }) {
     if (!this.canStart()) return null;
     const b = this.b;
     const lbl = b.label(ref);
-    const a = startAgent(this.ctx, { role, ref, name, cwd, prompt: runnerPrompt(role, lbl), model: modelFor(b, role, cards) ?? '', attempt });
+    let a;
+    try {
+      a = startAgent(this.ctx, { role, ref, name, cwd, prompt: runnerPrompt(role, lbl, code), model: modelFor(b, role, cards) ?? '', attempt, modelKey: modelKey(role, cards) });
+    } catch (e) {
+      if (!(e instanceof Refusal)) throw e;
+      this.askOnce(`the ${role} runner cannot start on ${lbl}: ${e.message}`);
+      this.stopped = this.stopped ?? 'runner';
+      return null;
+    }
     if (a) {
       this.started++;
       this.say(`A${a.no} ${role} ${name} started on ${lbl}`);
@@ -123,12 +137,18 @@ export class Tick {
     return this.start('worker', batch.id, { name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: tries + 1 });
   }
 
-  startReviewer(review) {
+  startReviewer(review, code) {
     const b = this.b;
     const batch = review.batch ? b.batches.get(review.batch) : null;
     const cards = batch ? b.cardsOf(batch.active) : review.covered.flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? []));
     const tries = agentsOn(b, review.id, 'reviewer').length;
-    return this.start('reviewer', review.id, { name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1 });
+    if (!this.canStart()) return null;
+    if (!code) {
+      const key = newCode();
+      this.ctx.append([{ do: 'review.code', review: review.id, code: key.hash }]);
+      code = key.code;
+    }
+    return this.start('reviewer', review.id, { name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1, code });
   }
 
   raiseLead(lead) {
@@ -195,19 +215,21 @@ export class Tick {
           continue;
         }
         if (!this.canStart()) return;
-        openReview(this.ctx, batch, {});
-        review = this.b.openReview(this.b.batches.get(batch.id));
+        const opened = openReview(this.ctx, batch, {});
+        review = this.b.reviews.get(opened.review.id);
         this.say(`V${review.no} opened on B${batch.no}`);
+        this.reviewer(review, opened.code);
+        continue;
       }
       this.reviewer(review);
     }
   }
 
-  reviewer(review) {
+  reviewer(review, code) {
     const b = this.b;
     if (liveAgent(b, review.id)) return;
     if (agentsOn(b, review.id, 'reviewer').length >= b.config.get('attempts')) return;
-    this.startReviewer(review);
+    this.startReviewer(review, code);
   }
 
   backs() {
@@ -251,12 +273,13 @@ export class Tick {
         this.reviewer(open);
         continue;
       }
-      if (!b.debtOver(b.debt(repo))) continue;
+      const d = b.debt(repo);
+      if (!b.debtOver(d) && !(d.cards && boardStill(b))) continue;
       if (!this.canStart()) return;
-      openDebtReview(this.ctx, { repo: repo ?? undefined });
-      const r = [...this.b.reviews.values()].find((x) => x.kind === 'debt' && !x.verdict && (x.repo ?? null) === repo);
+      const opened = openDebtReview(this.ctx, { repo: repo ?? undefined });
+      const r = this.b.reviews.get(opened.review.id);
       this.say(`V${r.no} opened on the debt`);
-      this.reviewer(r);
+      this.reviewer(r, opened.code);
     }
   }
 
@@ -306,7 +329,7 @@ export class Tick {
     this.debt();
     this.shaping();
     this.dispatches();
-    return this.result(this.stopped ? 'budget' : null);
+    return this.result(this.stopped === 'runner' ? 'runner' : this.stopped ? 'budget' : null);
   }
 
   result(stop) {
