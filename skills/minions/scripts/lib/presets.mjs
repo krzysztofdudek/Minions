@@ -24,4 +24,11 @@ export const PRESETS = {
     output: 'text',
     verified: false,
   },
+  t3: {
+    cmd: 't3 thread start {repo} {prompt} --provider claudeAgent --model {model} --worktree {ref} --title {title} --wait --json',
+    usage: 'none',
+    output: 't3-json',
+    bring: true,
+    verified: false,
+  },
 };

@@ -35,6 +35,8 @@ export function splitTemplate(tmpl) {
   return out;
 }
 
+const PLACEHOLDERS = /\{(prompt|dir|root|model|log|usage|repo|ref|title)\}/g;
+
 export function buildArgv(tmpl, vars) {
   const parts = splitTemplate(tmpl);
   const out = [];
@@ -43,7 +45,7 @@ export function buildArgv(tmpl, vars) {
       if (part === '{model}' && out.length && out[out.length - 1].startsWith('-')) out.pop();
       continue;
     }
-    out.push(part.replace(/\{(prompt|dir|root|model|log|usage)\}/g, (all, k) => (vars[k] ?? '')));
+    out.push(part.replace(PLACEHOLDERS, (all, k) => (vars[k] ?? '')));
   }
   return out;
 }
@@ -94,7 +96,7 @@ const CMD_UNSAFE = /["%^&|<>!\r\n]/;
 
 export function cmdUnsafe(role, tmpl, vars, keys) {
   if (CMD_UNSAFE.test(String(tmpl).replace(/"/g, ''))) return `runner.${role}.cmd`;
-  const used = new Set([...String(tmpl).matchAll(/\{(prompt|dir|root|model|log|usage)\}/g)].map((m) => m[1]));
+  const used = new Set([...String(tmpl).matchAll(PLACEHOLDERS)].map((m) => m[1]));
   for (const k of used) if (vars[k] != null && CMD_UNSAFE.test(String(vars[k]))) return keys[k] ?? `{${k}}`;
   return null;
 }
@@ -118,7 +120,7 @@ export function stopAgentTree(ctx, a) {
   if (child && pidAlive(child)) killTree(child);
 }
 
-export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, modelKey, code, before = [] }) {
+export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, modelKey, code, before = [], repo, gitRef, title }) {
   const b = ctx.board();
   const runner = runnerOf(b, role);
   if (!runner) return null;
@@ -129,11 +131,11 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, 
     const log = path.join(dir, `A${no}.log`);
     const usage = path.join(dir, `A${no}.usage.json`);
     const env = agentEnv(ctx.root, name, { ...process.env, ...ctx.env });
-    const vars = { prompt, dir: cwd, root: ctx.root, model: model ?? '', log, usage };
+    const vars = { prompt, dir: cwd, root: ctx.root, model: model ?? '', log, usage, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '' };
     const argv = buildArgv(runner.cmd, vars);
     const launch = launchSpec(argv, env);
     if (launch.viaCmd) {
-      const key = cmdUnsafe(role, runner.cmd, vars, { model: modelKey ?? `models.${role}.*`, dir: 'the worktree path', root: 'the record path', log: 'the record path', usage: 'the record path' });
+      const key = cmdUnsafe(role, runner.cmd, vars, { model: modelKey ?? `models.${role}.*`, dir: 'the worktree path', root: 'the record path', log: 'the record path', usage: 'the record path', repo: 'the repository path', ref: 'the target or the batch branch' });
       if (key) throw new Refusal(`${key} holds a character that cmd.exe cannot take safely (" % ^ & | < > ! or a line break): the ${role} runner is not started`, `do: ask the owner to change ${key}`);
     }
     writeJson(path.join(dir, `A${no}.json`), {
@@ -259,7 +261,13 @@ function preset(ctx, name) {
     setConfig(ctx, `runner.${r}.output`, p.output);
     quiet.push(...ctx.lines.splice(save));
   }
-  ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · usage ${p.usage} · output ${p.output}${p.verified ? '' : ' · not yet verified on the platform'}`);
+  const bring = p.bring && roles.includes('worker');
+  if (bring) {
+    const save = ctx.lines.length;
+    setConfig(ctx, 'dispatch.bring', 'true');
+    ctx.lines.splice(save);
+  }
+  ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · usage ${p.usage} · output ${p.output}${bring ? ' · dispatch.bring on' : ''}${p.verified ? '' : ' · not yet verified on the platform'}`);
   if (p.note) ctx.out(p.note);
   ctx.next(ctx.cmd(`runner test ${roles[0]}`));
 }
@@ -277,7 +285,8 @@ function runnerTest(ctx, role) {
     const specFile = path.join(tmp, 'spec.json');
     const env = agentEnv(ctx.root, `${role}-test`, { ...process.env, ...ctx.env });
     const model = b.config.get(`models.${role}.standard`) ?? '';
-    const argv = buildArgv(runner.cmd, { prompt: 'Reply with the single word: ready', dir: tmp, root: ctx.root, model, log, usage });
+    const repo = ctx.repoDir(null, { quiet: true }) ?? tmp;
+    const argv = buildArgv(runner.cmd, { prompt: 'Reply with the single word: ready', dir: tmp, root: ctx.root, model, log, usage, repo, ref: b.target ?? '', title: `${role} runner test` });
     const launch = launchSpec(argv, env);
     writeJson(specFile, { argv: launch.argv, verbatim: launch.verbatim, cwd: tmp, env, log, result, timeout: Math.min(runner.timeout, 600) });
     spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: 'ignore', windowsHide: true });

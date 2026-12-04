@@ -457,7 +457,7 @@ export class Board {
     let last = null;
     for (const e of this.ownerActs) {
       if (e.n <= sinceN || (e.do === 'seen' && e.via === 'board')) continue;
-      if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && last.at === e.at && e.n === last.lastN + 1) {
+      if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && e.n === last.lastN + 1) {
         last.what.push(e.do);
         last.lastN = e.n;
         continue;
@@ -666,7 +666,7 @@ const HANDLERS = {
     const first = b.cards.get(cards[0]);
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
-      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, area: first?.area ?? null,
+      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null,
       state: 'open', reports: [], fails: [], backs: 0, lastBack: null, reviews: [], landed: null, reverted: null, cancelled: null, busy: null,
       tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
     });
@@ -741,6 +741,14 @@ const HANDLERS = {
       }
     }
   },
+  'batch.adopt'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch || !batch.bring || batch.adopted) return;
+    batch.worktree = e.worktree ?? null;
+    batch.branch = e.branch ?? null;
+    batch.adopted = { by: e.by, n: e.n, at: e.at };
+    touch(batch, e);
+  },
   'batch.takeover'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
@@ -782,7 +790,7 @@ const HANDLERS = {
   'review.open'(b, e) {
     const r = b.create('review', e, {
       kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, area: e.area ?? null,
-      reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, round: e.round ?? 1, verdict: null, covered: [], code: e.code ?? null,
+      reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, borrowed: !!e.borrowed, round: e.round ?? 1, verdict: null, covered: [], code: e.code ?? null,
       opener: e.by,
     });
     if (r.kind === 'batch') {

@@ -137,7 +137,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `exhibit` | `card`, `file` (path under `local/exhibits/`), `caption`, `batch` |
 | `probe.add` | `no`, `card`, `cmd`, `files[]` (`{path, sha256}`), `run` |
 | `probe.retire` | `probe`, `why` (owner only) |
-| `batch.open` | `no`, `cards[]`, `worker`, `model`, `repo`, `branch`, `base`, `worktree`, `here` |
+| `batch.open` | `no`, `cards[]`, `worker`, `model`, `repo`, `branch`, `base`, `worktree`, `here`, `bring` (the batch waits for its worker's checkout, 7.4.1) |
 | `batch.report` | `batch`, `tip`, `cards{<card id>: {state, note, proof}}`, `not_covered`, `notes{<area>: text}` |
 | `batch.fail` | `batch`, `kind` (`conflict`, `red`, `busy`, `probe`, `guard`), `detail`, `run`, `commit` (the kept merge commit, for `busy`) |
 | `batch.land` | `batch`, `commit`, `run`, `auto`, `protect[]`, `lines` |
@@ -147,7 +147,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `batch.cancel` | `batch`, `why` |
 | `run` | `no`, `check`, `cmd`, `repo`, `where` (`batch`, `target`, `review`, `other`), `batch`, `review`, `probe`, `commit`, `dirty`, `state` (`done`, `running`), `exit`, `secs`, `tail`, `not_covered`, `pid`, `expect` (`pass`, `fail`), `flaky`, `tampered` |
 | `run.end` | `run`, `state` (`done`, `lost`), `exit`, `secs`, `tail` |
-| `review.open` | `no`, `kind` (`batch`, `debt`), `batch`, `repo`, `from`, `to`, `area`, `reviewer`, `model`, `worktree`, `round`, `code` (sha256 of the one-time code) |
+| `review.open` | `no`, `kind` (`batch`, `debt`), `batch`, `repo`, `from`, `to`, `area`, `reviewer`, `model`, `worktree`, `round`, `code` (sha256 of the one-time code), `borrowed` (a debt review in the caller's own checkout, which the tool does not remove) |
 | `review.code` | `review`, `code` (a new hash, when the engine starts a reviewer again) |
 | `review.verdict` | `review`, `verdict` (`approve`, `changes`, `findings`), `findings[]` (`{title, why, where, blocks, confirmed, probe, about, kind, card}`), `covered`, `not_covered`, `drift[]` |
 | `decision` | `no`, `text`, `scope[]`, `replaces[]`, `accepts`, `until`, `boundary`, `answers` |
@@ -196,7 +196,7 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `models.<role>.<class>` | none | text passed to runners as `{model}` and printed with spawn prompts |
 | `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`, `lead` |
 | `runner.<role>.usage` | `none` | how usage is read from the agent's output: `claude-json`, `codex-jsonl`, `copilot-file`, `none` |
-| `runner.<role>.output` | `text` | how the agent's output is read for people: `claude-stream`, `codex-jsonl`, `copilot-jsonl`, `text` (11.2) |
+| `runner.<role>.output` | `text` | how the agent's output is read for people: `claude-stream`, `codex-jsonl`, `copilot-jsonl`, `t3-json`, `text` (11.2) |
 | `runner.<role>.timeout` | `7200` | seconds |
 | `budget.agents.day`, `budget.tokens.day`, `budget.usd.day` | none | ceilings per calendar day; the engine stops starting agents at the first one reached |
 | `shell` | the system's | shell that runs checks and probes, when the system's own is not wanted (for example a path to bash on Windows) |
@@ -374,14 +374,14 @@ boundaries and rules for you:
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none. It prints nothing.
 - `show <label>`: everything about one entity, compact.
 - `list [cards|batches|runs|probes|reviews|decisions|questions|agents] [--column <c>] [--area <a>] [--tag <t>]`: one line each.
-- `owner`: the owner's digest: what waits on him, ordered by how many cards each item holds (questions with defaults and since when, ticks with their exhibits, ideas), what was recorded in his name since the last `seen` with the quoted words, what landed since the last `seen`, Health.
+- `owner`: the owner's digest: what waits on him, ordered by how many cards each item holds (questions with defaults and since when, ticks with their exhibits, ideas), what was recorded in his name since the last `seen` with the quoted words (acts that follow one another under the same words, through the same way, are one line with a count: `24 settings via lead: "trial setup"`), what landed since the last `seen`, Health.
 - `health`: the drift indicators (9). `stats`: the numbers (9).
 - `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions. Ends with `ready` or `not ready: <reasons>`. Exit code 0 or 1.
 - `board [--json]`: the board as text, or the JSON the page reads (10.2).
 
 ### 7.4 Dispatching
 
-`dispatch <cards> [--worker <name>] [--model "<text>"] [--here] [--force]`
+`dispatch <cards> [--worker <name>] [--model "<text>"] [--here | --bring] [--force]`
 
 1. Every card must be `ready`, shaped and not blocked, all in one repository. A card in `ideas` is refused with the acceptance move. An area that an open batch already holds is refused unless `--force`.
 2. Without `--here`: creates branch `minions/<loop>/B<no>-<slug>` from the target's tip and a worktree at the configured path (`{name}` is `<loop>-B<no>-<slug>`), and writes `minions-root` into the worktree's git directory. `dispatch` and `review` also make sure the directory `local/inbox/` exists, because the brief sends the agent there. With `--here`: no branch; the base is the current HEAD of the target checkout; the work happens in that checkout.
@@ -413,6 +413,7 @@ Some platforms give every agent a checkout of its own: a new worktree on a new b
 - A reviewer of such a batch may work in a checkout of its own as well: `brief V2` and `verdict V2` are accepted from any checkout of the repository whose HEAD is the commit under review, and the reviewer's probes are registered and run there. A debt review's own detached worktree is still made by the tool unless the caller already stands in a checkout at the reviewed commit.
 - Runner templates gain three placeholders for platforms that make the checkout: `{repo}` (the main checkout of the batch's repository; with `dispatch.bring` the agent is started there, not in a worktree), `{ref}` (the ref the agent's checkout starts from: the target for a worker, the batch's branch for its reviewer, the reviewed commit for a debt review) and `{title}` (`B3 · worker w3`, with only the characters section 2.1 allows).
 - `runner preset t3` writes the template for T3 Code's command line, which starts a thread in a new worktree and waits for it: `t3 thread start {repo} {prompt} --provider claudeAgent --model {model} --worktree {ref} --title {title} --wait --json`, with `dispatch.bring` on, no usage reader, and an output reader that takes the reply from the one JSON object it prints. An exit code other than 0 is a failed attempt like any other; the thread stays in T3 for the owner to look at.
+- Two limits of a runner that starts its agent in another program's session, such as `t3`. The agent does not inherit the engine's environment, so a reviewer started that way has no `MINIONS_REVIEW_CODE` and cannot hand in its verdict, and the agent needs `minions` on its own PATH. And when the record is shared (committed), the platform's new checkout holds a copy of `.minions/`; the prompt carries `--root` only when the record is not at the top of the main checkout, so the first `brief` there can read the copy. Until both are solved, the `t3` preset is for workers of a board whose record is local, and reviews are opened by the console.
 
 ### 7.5 Running checks and reporting
 
@@ -755,7 +756,7 @@ A runner is a command template in `runner.<role>.cmd`. The tool splits it into a
 
 **What an agent's output is.** It is whatever the agent's program printed, kept in `local/agents/<A>.log`. It is not the record's events. A platform asked for machine output prints one JSON object per line as it works: what the agent says, each tool it calls, what came back, and a last line with the result and the usage. `runner.<role>.output` names the reader that turns those lines into messages for people; each message keeps its raw line. The kinds are: `says` (the agent's own words), `does` (a tool call: the tool and the command or the file), `gets` (what came back, its first line), `ends` (the result, with time and usage), `other` (a line the reader does not know, or plain text). A line of the platform's own bookkeeping, which carries no message and no tool call (the start of a session, a rate-limit event, a token counter), is a **service row**: an `other` message with `service: true`; every other message has `service: false`. The `claude-stream` reader marks every line whose type is not `assistant`, `user` or `result`; `codex-jsonl` marks `thread.started`, `turn.started`, `item.started` and `item.updated`; the other readers mark none. `minions log <A>` prints the messages without the service rows, `--all` with them, and `minions log <A> --raw` the lines as they came. The page's Output tab shows the messages, lets each one open to its raw line, and asks only for what came after the last line it has. It hides the service rows behind one quiet control beside its tabs that counts them and shows them on a press.
 
-`runner preset <claude|codex|copilot|cursor> [--role <role>] --words "…"` writes a known template for that platform's headless mode and its `usage` and `output` readers. The claude preset asks for the stream (`--output-format stream-json --verbose`), so the output arrives while the agent works. The preset table lives in one module; each entry is verified by the platform work item and marked unverified until then. `runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back and the usage it read.
+`runner preset <claude|codex|copilot|cursor|t3> [--role <role>] --words "…"` writes a known template for that platform's headless mode and its `usage` and `output` readers. The claude preset asks for the stream (`--output-format stream-json --verbose`), so the output arrives while the agent works. The preset table lives in one module; each entry is verified by the platform work item and marked unverified until then. `runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back and the usage it read.
 
 Choosing a runner decides what an unattended agent may do on the machine, so every `runner.*` key is the owner's.
 

@@ -2,7 +2,7 @@
 
 **A board of cards you shape with your coding agents, and a tool that runs a crew of agents over it for days without drifting from what you asked.**
 
-Version 0.1.0-alpha.2. It changes daily, and three small trials with real agents are all the real work it has seen. The section [Where it stands](#where-it-stands) says what was checked and how.
+Version 0.1.0-alpha.2. It changes daily, and four small trials with real agents are all the real work it has seen. The section [Where it stands](#where-it-stands) says what was checked and how.
 
 ## Why
 
@@ -27,7 +27,7 @@ Minions keeps what worked there and changes how the work moves.
 | A session-start hook | the plugin | Prints the board's state as the session's first context. Where there is no board it prints nothing. | At the start of a session. |
 | Three agent definitions | the plugin | `worker`, `reviewer` and `lead`. Each runs the brief its prompt names and follows only that. | When a console raises one. |
 | `.minions/` | the folder you start a board in | The record: one line per event. It stays out of git unless you start the board with `--shared`. | From `minions init` until `minions close`. |
-| Batch branches and worktrees | your repository, and a folder beside it | One branch and one worktree per batch of cards. | While the batch is in work. Both are removed when it lands. |
+| Batch branches and worktrees | your repository, and a folder beside it | One branch and one worktree per batch of cards. With `dispatch --bring` the batch lives in the checkout its worker's platform made. | While the batch is in work. Both are removed when it lands. |
 | Merge commits | the branch your work lands on | One per landed batch, with the trailers `Minions-Batch` and `Minions-Loop`. | After the check and the probes are green. |
 | The board page | a local server, one per board | The board in a browser. | Only while `minions serve` runs. |
 
@@ -83,6 +83,8 @@ The card is in Checking, not Done: its second line needs someone's eyes, so it w
 
 It needs a runner: the command that starts an agent. Choosing one is yours, because it decides what an unattended agent may do on your machine.
 
+Start it where it outlives your agent's session: a terminal of your own, tmux, a service. A host may stop every process an agent started when its session ends: under T3 Code on Linux, two board servers started from a thread were gone once the thread went quiet.
+
 ## What it does not do
 
 - It does not prove who is typing. Agents and you are the same user of the machine. What it guarantees is narrower: nothing is recorded as yours without your words, and the board lists everything recorded in your name since your last visit.
@@ -94,10 +96,10 @@ It needs a runner: the command that starts an agent. Choosing one is yours, beca
 | Part | State on 4 December 2026 |
 |---|---|
 | The tool, the server, the engine | Their tests pass on Windows, Linux and macOS, with Node 20 and 22. Agents in those tests are small scripts. |
-| A real agent working a board | Three trials on 4 December, each on a small project of three to five cards: an engine with Claude Code agents (Haiku workers, Sonnet reviewers), 25 agent runs in all. Batches landed with no hand on them, and a batch that hit a conflict went back to its worker and landed on the second try. Each trial showed defects of the tool. In the third, reviews kept finding defects in the fixes of defects and a board of 5 cards grew to 16; the rule that stops this is in the tool and has not been tried live yet. Nothing larger was tried: no batch of more than three cards, no work longer than minutes. |
+| A real agent working a board | Four trials on 4 December, each on a small project of three to six cards: an engine with Claude Code agents (Haiku workers, Sonnet reviewers and lead), 34 agent runs in all. Batches landed with no hand on them, and a batch that hit a conflict went back to its worker and landed on the second try. The first three trials each showed defects of the tool. In the third, reviews kept finding defects in the fixes of defects and a board of 5 cards grew to 16. With the rule that stops this, the fourth ended by itself: 6 cards and 2 proven defects done after 9 agent runs, 4 remarks left waiting for the owner. Nothing larger was tried: no batch of more than three cards, no work longer than minutes. |
 | Claude Code, Copilot CLI | Plugin, hook, skill and agents checked in a live session each. The two install commands for Claude Code were run in a container. |
 | Codex, Cursor | Files checked against the documentation. No session was run. |
-| Runners for unattended agents | The Claude Code runner ran in the three trials. The other three are written from each platform's documentation and were never run. |
+| Runners for unattended agents | The Claude Code runner ran in the four trials. Those for Codex, Copilot CLI, Cursor and T3 Code are written from each platform's documentation and were never run. |
 | The board page | Six screens, served by `minions serve`. Checked in a browser on Linux against a demo board (`scripts/demo.sh`); not looked at on a board of hundreds of cards. |
 | An independent review | Two rounds on 4 December found 20 serious defects in the code, each shown by a failing test or an argument. All are fixed and their tests pass. There was no third round. |
 

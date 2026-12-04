@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
+import { reviewCheckout } from './reviews.mjs';
 import { probesDir, runLine } from './runs.mjs';
 import { backReason } from './moves.mjs';
 import { decisionLine } from './views.mjs';
@@ -36,9 +37,10 @@ export function workerBrief(ctx, batch) {
   const cards = b.cardsOf(batch.active);
   const goal = cut(b.goal ?? '', 120);
   const out = [`# Worker brief · batch B${batch.no}`];
-  out.push(batch.here
-    ? `You carry batch B${batch.no} on the board "${goal}". Work in ${batch.worktree}, on the branch that is checked out. Do what the cards say and nothing else.`
-    : `You carry batch B${batch.no} on the board "${goal}". Work only in ${batch.worktree}, on branch ${batch.branch}. Do what the cards say and nothing else.`);
+  let where = `Work only in ${batch.worktree}, on branch ${batch.branch}.`;
+  if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
+  else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${b.target}.`;
+  out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`);
   const dec = decisions(b, 'worker', cards);
   section(out, 'Boundaries', dec.boundaries);
   const cl = [];
@@ -152,7 +154,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const batches = debt ? review.covered.map((id) => b.batches.get(id)) : [batch];
   const cards = batches.flatMap((x) => b.cardsOf(x.active));
   const out = [debt ? `# Reviewer brief · review V${review.no} of everything landed since ${short(review.from)}` : `# Reviewer brief · review V${review.no} of batch B${batch.no}`];
-  out.push(`You judge work you did not write. Scope: ${short(review.from)}..${short(review.to)} in ${review.worktree} (\`git diff ${review.from}..${review.to}\`). Change no file there.`);
+  out.push(`You judge work you did not write. Scope: ${short(review.from)}..${short(review.to)} in ${reviewCheckout(ctx, review)} (\`git diff ${review.from}..${review.to}\`). Change no file there.`);
   const dec = decisions(b, 'reviewer', cards);
   section(out, 'Boundaries', dec.boundaries);
   const cl = [];

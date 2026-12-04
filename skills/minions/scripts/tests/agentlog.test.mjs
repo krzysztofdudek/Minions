@@ -165,7 +165,7 @@ test('usage is read from a stream log: the result line, not the counts on the me
 });
 
 test('presets: each names its reader, claude asks for the stream, all stay unverified; runner preset writes the reader', withEnv({}, (e) => {
-  assert.deepEqual(Object.fromEntries(Object.entries(PRESETS).map(([k, p]) => [k, p.output])), { claude: 'claude-stream', codex: 'codex-jsonl', copilot: 'copilot-jsonl', cursor: 'text' });
+  assert.deepEqual(Object.fromEntries(Object.entries(PRESETS).map(([k, p]) => [k, p.output])), { claude: 'claude-stream', codex: 'codex-jsonl', copilot: 'copilot-jsonl', cursor: 'text', t3: 't3-json' });
   assert.ok(Object.values(PRESETS).every((p) => p.verified === false && OUTPUTS.includes(p.output)));
   assert.match(PRESETS.claude.cmd, / --output-format stream-json --verbose$/);
   e.ok(['init', 'g', '--words', 'go']);

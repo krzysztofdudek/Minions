@@ -251,7 +251,7 @@ test('engine off: serve --drive needs the owner and a worker runner; engine on i
   e.ok(['init', 'g', '--words', 'go']);
   const r = e.run(['engine', 'on', '--words', 'go']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /try: minions runner preset <claude\|codex\|copilot\|cursor>/);
+  assert.match(r.err, /try: minions runner preset <claude\|codex\|copilot\|cursor\|t3>/);
   const d = e.run(['serve', '--drive', '--words', 'go', '--port', '0']);
   assert.equal(d.code, 1);
   assert.match(d.err, /the engine needs a worker runner/);
