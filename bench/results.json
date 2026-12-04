@@ -1,7 +1,7 @@
 {
  "meta": {
   "date": "2026-12-04",
-  "commit": "5af296a",
+  "commit": "22b4be0",
   "jarlVersion": "6.4.0",
   "jarlDir": "/jarl",
   "node": "22.23.5",
@@ -515,7 +515,7 @@
  },
  "texts": {
   "minions": {
-   "skill": 5831,
+   "skill": 6255,
    "skillDescription": 631,
    "agents": {
     "worker": {
@@ -709,27 +709,27 @@
    "mode": "balanced",
    "meter": {
     "console": {
-     "calls": 232,
-     "callW": 6839,
-     "callR": 95728,
+     "calls": 223,
+     "callW": 6433,
+     "callR": 93735,
      "refused": 0,
      "other": 0,
      "otherW": 0,
      "otherR": 0,
      "files": 20,
      "filesW": 38310,
-     "promptW": 15978,
+     "promptW": 16398,
      "promptR": 0,
      "msgW": 223,
-     "msgR": 6411,
+     "msgR": 6288,
      "sessions": 0,
-     "written": 61350,
-     "read": 102139
+     "written": 61364,
+     "read": 100023
     },
     "worker": {
      "calls": 198,
      "callW": 5122,
-     "callR": 191390,
+     "callR": 191267,
      "refused": 0,
      "other": 0,
      "otherW": 0,
@@ -738,16 +738,16 @@
      "filesW": 0,
      "promptW": 0,
      "promptR": 12059,
-     "msgW": 4920,
+     "msgW": 4810,
      "msgR": 223,
      "sessions": 62,
-     "written": 10042,
-     "read": 203672
+     "written": 9932,
+     "read": 203549
     },
     "reviewer": {
      "calls": 42,
-     "callW": 738,
-     "callR": 84264,
+     "callW": 1578,
+     "callR": 84658,
      "refused": 0,
      "other": 0,
      "otherW": 0,
@@ -755,30 +755,30 @@
      "files": 38,
      "filesW": 12145,
      "promptW": 0,
-     "promptR": 3919,
-     "msgW": 1491,
+     "promptR": 4339,
+     "msgW": 1478,
      "msgR": 0,
      "sessions": 21,
-     "written": 14374,
-     "read": 88183
+     "written": 15201,
+     "read": 88997
     },
     "all": {
-     "calls": 472,
-     "callW": 12699,
-     "callR": 371382,
+     "calls": 463,
+     "callW": 13133,
+     "callR": 369660,
      "refused": 0,
      "other": 0,
      "otherW": 0,
      "otherR": 0,
      "files": 58,
      "filesW": 50455,
-     "promptW": 15978,
-     "promptR": 15978,
-     "msgW": 6634,
-     "msgR": 6634,
+     "promptW": 16398,
+     "promptR": 16398,
+     "msgW": 6511,
+     "msgR": 6511,
      "sessions": 83,
-     "written": 85766,
-     "read": 393994
+     "written": 86497,
+     "read": 392569
     }
    },
    "sizes": {
@@ -789,7 +789,7 @@
      "tasks": 4
     },
     "reviewerBrief": {
-     "chars": 5516,
+     "chars": 5536,
      "review": "V11",
      "scope": "debt, 17 cards"
     }
@@ -806,8 +806,8 @@
    },
    "counts": {
     "boot": {
-     "calls": 124,
-     "read": 60090
+     "calls": 119,
+     "read": 57712
     },
     "batches": 62,
     "batchReviews": 11,
@@ -819,9 +819,9 @@
     },
     "findingsRaised": 17,
     "rework": 17,
-    "seeByHand": 4,
-    "debtReviewsAtEnd": 1,
-    "events": 1028
+    "seeByHand": 0,
+    "debtReviewsAtEnd": 0,
+    "events": 1045
    },
    "refusals": [],
    "end": {
@@ -832,11 +832,11 @@
    },
    "record": {
     "all": {
-     "bytes": 360459,
+     "bytes": 361110,
      "files": 592
     },
     "withoutLocal": {
-     "bytes": 357838,
+     "bytes": 358489,
      "files": 20
     }
    }
@@ -846,27 +846,27 @@
    "mode": "fast",
    "meter": {
     "console": {
-     "calls": 212,
-     "callW": 6446,
-     "callR": 85698,
+     "calls": 203,
+     "callW": 6040,
+     "callR": 83717,
      "refused": 0,
      "other": 0,
      "otherW": 0,
      "otherR": 0,
      "files": 20,
      "filesW": 38310,
-     "promptW": 14705,
+     "promptW": 15025,
      "promptR": 0,
      "msgW": 221,
-     "msgR": 6292,
+     "msgR": 6039,
      "sessions": 0,
-     "written": 59682,
-     "read": 91990
+     "written": 59596,
+     "read": 89756
     },
     "worker": {
      "calls": 192,
      "callW": 4998,
-     "callR": 186512,
+     "callR": 186272,
      "refused": 0,
      "other": 0,
      "otherW": 0,
@@ -875,16 +875,16 @@
      "filesW": 0,
      "promptW": 0,
      "promptR": 11669,
-     "msgW": 5021,
+     "msgW": 4807,
      "msgR": 221,
      "sessions": 60,
-     "written": 10019,
-     "read": 198402
+     "written": 9805,
+     "read": 198162
     },
     "reviewer": {
      "calls": 32,
-     "callW": 558,
-     "callR": 72867,
+     "callW": 1198,
+     "callR": 73148,
      "refused": 0,
      "other": 0,
      "otherW": 0,
@@ -892,30 +892,30 @@
      "files": 33,
      "filesW": 10996,
      "promptW": 0,
-     "promptR": 3036,
-     "msgW": 1271,
+     "promptR": 3356,
+     "msgW": 1232,
      "msgR": 0,
      "sessions": 16,
-     "written": 12825,
-     "read": 75903
+     "written": 13426,
+     "read": 76504
     },
     "all": {
-     "calls": 436,
-     "callW": 12002,
-     "callR": 345077,
+     "calls": 427,
+     "callW": 12236,
+     "callR": 343137,
      "refused": 0,
      "other": 0,
      "otherW": 0,
      "otherR": 0,
      "files": 53,
      "filesW": 49306,
-     "promptW": 14705,
-     "promptR": 14705,
-     "msgW": 6513,
-     "msgR": 6513,
+     "promptW": 15025,
+     "promptR": 15025,
+     "msgW": 6260,
+     "msgR": 6260,
      "sessions": 76,
-     "written": 82526,
-     "read": 366295
+     "written": 82827,
+     "read": 364422
     }
    },
    "sizes": {
@@ -926,7 +926,7 @@
      "tasks": 4
     },
     "reviewerBrief": {
-     "chars": 10601,
+     "chars": 10621,
      "review": "V8",
      "scope": "debt, 43 cards"
     }
@@ -943,8 +943,8 @@
    },
    "counts": {
     "boot": {
-     "calls": 111,
-     "read": 52614
+     "calls": 106,
+     "read": 50348
     },
     "batches": 60,
     "batchReviews": 11,
@@ -956,9 +956,9 @@
     },
     "findingsRaised": 17,
     "rework": 17,
-    "seeByHand": 4,
-    "debtReviewsAtEnd": 1,
-    "events": 967
+    "seeByHand": 0,
+    "debtReviewsAtEnd": 0,
+    "events": 979
    },
    "refusals": [],
    "end": {
@@ -969,11 +969,11 @@
    },
    "record": {
     "all": {
-     "bytes": 340508,
+     "bytes": 340246,
      "files": 546
     },
     "withoutLocal": {
-     "bytes": 337967,
+     "bytes": 337705,
      "files": 20
     }
    }
@@ -983,27 +983,27 @@
    "mode": "strict",
    "meter": {
     "console": {
-     "calls": 293,
-     "callW": 8186,
-     "callR": 128431,
+     "calls": 285,
+     "callW": 7752,
+     "callR": 127640,
      "refused": 0,
      "other": 0,
      "otherW": 0,
      "otherR": 0,
      "files": 20,
      "filesW": 38310,
-     "promptW": 21898,
+     "promptW": 23018,
      "promptR": 0,
      "msgW": 937,
-     "msgR": 8725,
+     "msgR": 8573,
      "sessions": 0,
-     "written": 69331,
-     "read": 137156
+     "written": 70017,
+     "read": 136213
     },
     "worker": {
      "calls": 219,
      "callW": 5887,
-     "callR": 216532,
+     "callR": 216445,
      "refused": 0,
      "other": 0,
      "otherW": 0,
@@ -1012,16 +1012,16 @@
      "filesW": 0,
      "promptW": 0,
      "promptR": 10893,
-     "msgW": 4464,
+     "msgW": 4377,
      "msgR": 937,
      "sessions": 56,
-     "written": 10351,
-     "read": 228362
+     "written": 10264,
+     "read": 228275
     },
     "reviewer": {
      "calls": 112,
-     "callW": 1998,
-     "callR": 141353,
+     "callW": 4238,
+     "callR": 142408,
      "refused": 0,
      "other": 0,
      "otherW": 0,
@@ -1029,30 +1029,30 @@
      "files": 73,
      "filesW": 18322,
      "promptW": 0,
-     "promptR": 11005,
-     "msgW": 4261,
+     "promptR": 12125,
+     "msgW": 4196,
      "msgR": 0,
      "sessions": 56,
-     "written": 24581,
-     "read": 152358
+     "written": 26756,
+     "read": 154533
     },
     "all": {
-     "calls": 624,
-     "callW": 16071,
-     "callR": 486316,
+     "calls": 616,
+     "callW": 17877,
+     "callR": 486493,
      "refused": 0,
      "other": 0,
      "otherW": 0,
      "otherR": 0,
      "files": 93,
      "filesW": 56632,
-     "promptW": 21898,
-     "promptR": 21898,
-     "msgW": 9662,
-     "msgR": 9662,
+     "promptW": 23018,
+     "promptR": 23018,
+     "msgW": 9510,
+     "msgR": 9510,
      "sessions": 112,
-     "written": 104263,
-     "read": 517876
+     "written": 107037,
+     "read": 519021
     }
    },
    "sizes": {
@@ -1063,7 +1063,7 @@
      "tasks": 4
     },
     "reviewerBrief": {
-     "chars": 2470,
+     "chars": 2490,
      "review": "V28",
      "scope": "batch"
     }
@@ -1080,8 +1080,8 @@
    },
    "counts": {
     "boot": {
-     "calls": 156,
-     "read": 81989
+     "calls": 152,
+     "read": 80113
     },
     "batches": 56,
     "batchReviews": 56,
@@ -1093,9 +1093,9 @@
     },
     "findingsRaised": 17,
     "rework": 17,
-    "seeByHand": 4,
+    "seeByHand": 0,
     "debtReviewsAtEnd": 0,
-    "events": 1095
+    "events": 1147
    },
    "refusals": [],
    "end": {
@@ -1106,11 +1106,11 @@
    },
    "record": {
     "all": {
-     "bytes": 383464,
+     "bytes": 391148,
      "files": 606
     },
     "withoutLocal": {
-     "bytes": 380822,
+     "bytes": 388506,
      "files": 20
     }
    }

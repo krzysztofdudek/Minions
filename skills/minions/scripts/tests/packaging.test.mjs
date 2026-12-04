@@ -106,11 +106,9 @@ test('packaging: the name, version and description are the same everywhere', () 
   }
 });
 
-test('packaging: no manifest or marketplace carries a licence field', () => {
-  for (const rel of allJson()) {
-    walkKeys(json(rel), (k, at) => assert.ok(!/^licen[cs]e$/i.test(k), `${rel}${at} is a licence field`));
-  }
-  assert.ok(!exists('LICENSE') && !exists('LICENCE') && !exists('LICENSE.md'));
+test('packaging: every manifest names the MIT licence and the licence file is there', () => {
+  for (const rel of Object.values(MANIFESTS)) assert.equal(json(rel).license, 'MIT', rel);
+  assert.match(read('LICENSE'), /^MIT License/);
 });
 
 test('packaging: every path a manifest or marketplace names exists', () => {

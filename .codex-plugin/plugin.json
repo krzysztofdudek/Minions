@@ -6,6 +6,7 @@
     "name": "Krzysztof Dudek",
     "url": "https://github.com/krzysztofdudek"
   },
+  "license": "MIT",
   "homepage": "https://github.com/krzysztofdudek/Minions",
   "repository": "https://github.com/krzysztofdudek/Minions",
   "skills": "./skills/"
