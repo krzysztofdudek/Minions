@@ -1,6 +1,6 @@
 import { proposals, liveAgent, boardStill, checkoutWait } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
-import { budgetUse, budgetReached, serverRecord, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts } from './engine.mjs';
+import { budgetUse, budgetReached, serverRecord, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
 import { cardJson, evidence, feedLine, ownerItems } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { criterionText } from './input.mjs';
@@ -18,6 +18,9 @@ export function enginePlan(ctx, { gated = true } = {}) {
   const reviewerWait = runnerOf(b, 'reviewer') ? null : 'a reviewer runner';
   const add = (kind, label, text, cards = [], waits = null) => out.push({ kind, label, text, cards: cards.map((c) => c.no), waits });
   const leadWait = (ref) => (leadStarts(b, ref) ? null : 'an answer from the owner');
+  const stall = (r, cards) => {
+    if (reviewStalled(b, r) && !stallCalled(b, r)) add('lead', `V${r.no}`, `a lead call on V${r.no}: its reviewer ended without a verdict`, cards, leadWait(r.id));
+  };
   const escalation = (x, cards, why) => {
     if (!escalated(b, x)) add('lead', `B${x.no}`, `a lead call on B${x.no}: ${why}`, cards, leadWait(x.id));
   };
@@ -30,6 +33,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
       const r = b.openReview(x);
       if (r) {
         if (reviewerDue(b, r)) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards, reviewerWait);
+        else stall(r, cards);
       } else if (roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
       else add('review', `B${x.no}`, `a review of B${x.no}`, cards, reviewerWait);
       continue;
@@ -50,16 +54,18 @@ export function enginePlan(ctx, { gated = true } = {}) {
     const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
     if (open) {
       if (reviewerDue(b, open)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`, [], reviewerWait);
+      else stall(open, []);
     } else {
       const d = b.debt(repo);
       if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, [], reviewerWait);
     }
   }
-  const slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
-  proposals(b, { every: true }).forEach((p, i) => {
+  let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
+  for (const p of proposals(b, { every: true })) {
     const where = p.area ? ` in ${p.area}` : ', no area';
-    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, i < slots ? null : 'a free slot');
-  });
+    const away = ctx.noCheckout(p.repo);
+    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : slots-- > 0 ? null : 'a free slot');
+  }
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
   if (gated && gate) for (const x of out) x.waits = gate;
   return out;

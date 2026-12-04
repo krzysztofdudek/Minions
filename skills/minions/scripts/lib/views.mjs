@@ -8,6 +8,7 @@ import { cut, short, secs, pidAlive, nowIso, Refusal, plural } from './util.mjs'
 import { byRank } from './state.mjs';
 import { reachText, classText } from './cmd-board.mjs';
 import { lastLine } from './agentlog.mjs';
+import { reviewStalled, stallText } from './engine.mjs';
 
 export function decisionLine(b, d) {
   const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
@@ -46,6 +47,7 @@ export function openReviewList(b) {
     return {
       label: b.label(r), kind: r.kind, repo: r.repo, area: r.area ?? null, reviewer: r.reviewer, since: r.at,
       batches: batches.map((x) => b.label(x)), cards: batches.flatMap((x) => b.cardsOf(x.active).map((c) => c.no)),
+      stalled: reviewStalled(b, r) ? stallText(b, r) : null,
     };
   });
 }
@@ -56,7 +58,7 @@ function first(list, n) {
 
 export function openReviewText(r) {
   const what = r.kind === 'batch' ? `of ${r.batches[0]}` : `of the debt${r.repo ? ` in ${r.repo}` : ''} · covers ${first(r.batches, 8)}`;
-  return `${r.label} ${what} · cards ${first(r.cards, 12)} · reviewer ${r.reviewer}`;
+  return `${r.label} ${what} · cards ${first(r.cards, 12)} · reviewer ${r.reviewer}${r.stalled ? ` · stalled: ${r.stalled}` : ''}`;
 }
 
 export function digest(ctx, { withRules = true } = {}) {
@@ -196,6 +198,7 @@ export function cmdShow(ctx) {
       }
       const bl = b.blockers(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => (x.kind === 'after' ? `card ${x.card.no}` : `Q${x.question.no}`)).join(', ')}`);
+      if (b.column(c) === 'ready' && ctx.noCheckout(c.repo)) out.push(`no checkout of ${c.repo} here: it stays in Ready (${ctx.m} repo add ${c.repo} <its folder>)`);
       if (c.batch) out.push(`batch: ${batchLine(ctx, b.batches.get(c.batch))}`);
       if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from B${b.batches.get(c.stuck.batch)?.no}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
       if (c.proof) out.push(`proof: ${c.proof}`);
@@ -421,6 +424,16 @@ export function actsText(what) {
   return [...counts].map(([x, n]) => (n === 1 ? x : plural(n, ...(COUNTED[x] ?? [`${x} act`])))).join(', ');
 }
 
+function awayCards(ctx) {
+  const by = new Map();
+  for (const c of ctx.board().cardsIn('ready')) {
+    if (!ctx.noCheckout(c.repo)) continue;
+    if (!by.has(c.repo)) by.set(c.repo, []);
+    by.get(c.repo).push(c);
+  }
+  return [...by].map(([repo, cards]) => ({ repo, cards }));
+}
+
 export function cmdOwner(ctx) {
   ctx.shortName();
   const b = ctx.board();
@@ -430,9 +443,11 @@ export function cmdOwner(ctx) {
   const landed = [...b.batches.values()].filter((x) => x.landed && x.landed.n > since);
   const h = health(ctx);
   const reviews = openReviewList(b);
-  if (ctx.json) return { waiting: items, reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
-  ctx.out(`waiting on you${items.length ? '' : ': nothing'}`);
+  const away = awayCards(ctx);
+  if (ctx.json) return { waiting: items, away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  ctx.out(`waiting on you${items.length || away.length ? '' : ': nothing'}`);
   items.forEach((it, i) => ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`));
+  for (const x of away) ctx.out(`card${x.cards.length > 1 ? 's' : ''} ${x.cards.map((c) => c.no).join(' ')} stay${x.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${x.repo} here   → ${ctx.m} repo add ${x.repo} <its folder>`);
   if (reviews.length) {
     ctx.out('reviews open:');
     for (const r of reviews) ctx.out(`- ${openReviewText(r)}`);
@@ -655,7 +670,7 @@ export function cmdBoard(ctx) {
       continue;
     }
     const shown = name === 'done' ? cards.slice(-10) : cards;
-    for (const c of shown) ctx.out(`  ${cardShort(b, c)}${b.blocked(c) ? ' (blocked)' : ''}${name === 'ready' && b.unshaped(c) ? ' (unshaped)' : ''}`);
+    for (const c of shown) ctx.out(`  ${cardShort(b, c)}${b.blocked(c) ? ' (blocked)' : ''}${name === 'ready' && b.unshaped(c) ? ' (unshaped)' : ''}${name === 'ready' && ctx.noCheckout(c.repo) ? ` (no checkout of ${c.repo} here)` : ''}`);
     if (shown.length < cards.length) ctx.out(`  … ${cards.length - shown.length} more`);
   }
 }

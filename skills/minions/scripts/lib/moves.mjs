@@ -3,6 +3,7 @@ import path from 'node:path';
 import { byRank } from './state.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
+import { reviewStalled, stallText } from './engine.mjs';
 
 export function proposals(b, { every = false } = {}) {
   const open = b.openBatches();
@@ -121,11 +122,16 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (x.state !== 'reported') continue;
     if (b.needsReview(x)) {
       const open = b.openReview(x);
+      if (open && reviewStalled(b, open)) continue;
       if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
     } else if (b.heldByTarget(x)) {
       add(`B${x.no} ${heldText(b, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
+  }
+  for (const r of b.openReviews().filter((x) => reviewStalled(b, x))) {
+    const l = [...b.leads.values()].filter((x) => x.ref === r.id && x.situation === 'stalled').pop();
+    add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l ? `${m} show L${l.no}` : `${m} show ${b.label(r)}`, { owner: !l || l.state !== 'open', engine: false });
   }
   for (const r of b.runs.values()) {
     if (!r.detached || r.state === 'running') continue;
@@ -145,7 +151,13 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });
-  for (const p of proposals(b)) {
+  const offered = proposals(b, { every: true });
+  for (const p of offered.filter((x) => ctx.noCheckout(x.repo))) {
+    const nos = p.cards.map((c) => c.no).join(' ');
+    add(`card${p.cards.length > 1 ? 's' : ''} ${nos} stay${p.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${p.repo} here`, `${m} repo add ${p.repo} <its folder>`, { owner: true, engine: false });
+  }
+  const slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
+  for (const p of offered.filter((x) => !ctx.noCheckout(x.repo)).slice(0, slots)) {
     const nos = p.cards.map((c) => c.no).join(' ');
     const what = `${p.cards.length} ready card${p.cards.length > 1 ? 's' : ''}${p.critical ? ' (critical)' : ''}`;
     add(p.area ? `${what} in area ${p.area}${p.repo ? ` of ${p.repo}` : ''}` : `${what}, no area: collisions are not checked`, `${m} dispatch ${nos}`, { engine: true });

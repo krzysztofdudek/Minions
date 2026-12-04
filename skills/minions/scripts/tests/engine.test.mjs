@@ -496,7 +496,7 @@ test('engine: what is coming next names the engine\'s own review again only whil
   assert.deepEqual(coming(e), [['reviewer', 'V1', null]]);
   tick(e);
   await settle(e);
-  assert.deepEqual(coming(e), []);
+  assert.deepEqual(coming(e), [['lead', 'V1', 'an answer from the owner']]);
   tick(e);
   assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
 }));
@@ -525,6 +525,111 @@ test('engine: a worker over the limit of workers is coming only when a slot is f
   await settle(e);
   e.ok(['set', 'wip', '1', '--words', 'w']);
   assert.deepEqual(coming(e), [['worker', 'B1', null], ['worker', 'B2', 'a free slot']]);
+}));
+
+function serveUntilUrl(e, extra = []) {
+  const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() });
+  return new Promise((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', (d) => {
+      out += d;
+      if (/^http:\/\/\S+\n/m.test(out)) resolve(child);
+    });
+    child.on('close', (code) => reject(new Error(`serve ended with ${code}: ${out}`)));
+  });
+}
+
+test('engine: serve --stop turns the engine off, a plain serve then starts no agent, and serve --drive turns it on again', withEnv({}, async (e) => {
+  setup(e);
+  let child = await serveUntilUrl(e);
+  const closed = new Promise((r) => child.once('close', r));
+  assert.match(e.ok(['serve', '--stop']), /^stopped the server at \S+; the engine is off$/m);
+  await closed;
+  assert.equal(e.json(['board']).board.engine.on, false);
+  assert.equal(of(e, 'engine').pop().on, false);
+  assert.equal(e.ok(['serve', '--stop']).trim(), 'not running');
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  child = await serveUntilUrl(e);
+  try {
+    await new Promise((r) => setTimeout(r, 2000));
+    assert.deepEqual(of(e, 'agent.start'), []);
+    assert.deepEqual(of(e, 'batch.open'), []);
+  } finally {
+    await stopServer(e, child);
+  }
+  child = await serveUntilUrl(e, ['--drive', '--words', 'drive it again']);
+  try {
+    const end = Date.now() + 30000;
+    while (!of(e, 'agent.start').length) {
+      if (Date.now() > end) throw new Error(`no agent started: ${e.ok(['next'])}`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(of(e, 'agent.start')[0].role, 'worker');
+    await settle(e);
+  } finally {
+    await stopServer(e, child);
+  }
+  assert.equal(e.json(['board']).board.engine.on, false);
+}));
+
+const LEAD_SEES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
+m('lead', label, '--note', 'asked the owner');
+`;
+
+async function stallReview(e) {
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'dies.mjs', DIES), '--words', 'use the script']);
+  e.ok(['set', 'attempts', '2', '--words', 'w']);
+  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  assert.match(tick(e), /V1 opened on B1\n.*A2 reviewer r1 started on V1/);
+  await settle(e);
+  assert.match(tick(e), /A3 reviewer r1 started on V1/);
+  await settle(e);
+}
+
+test('engine: a review whose reviewer ends as often as attempts allows with no verdict goes to the owner when there is no lead runner; next, owner and health show it stalled', withEnv({}, async (e) => {
+  setup(e);
+  await stallReview(e);
+  const t = tick(e);
+  assert.match(t, /L1 stalled on V1/);
+  assert.match(t, /Q1 to the owner: L1 needs a decision and no lead runner is set: Review V1 of batch B1 \(cards 1\)/);
+  const q = of(e, 'question')[0];
+  assert.match(q.text, /is stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)\. The engine starts it no more; nothing lands meanwhile\.$/);
+  tick(e);
+  assert.equal(of(e, 'question').length, 1);
+  assert.equal(of(e, 'lead.open').length, 1);
+  assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
+  const next = e.ok(['next']);
+  assert.match(next, /^review open: V1 of B1 · cards 1 · reviewer r1 · stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)$/m);
+  assert.match(next, /V1 of B1 is stalled: its reviewer ended 2 times/);
+  assert.match(next, /· stale 1 ·/);
+  const owner = e.ok(['owner']);
+  assert.match(owner, /^1\. Q1: L1 needs a decision and no lead runner is set: Review V1 of batch B1/m);
+  assert.match(owner, /^- V1 of B1 · cards 1 · reviewer r1 · stalled: /m);
+  const h = e.json(['health']).stalled;
+  assert.deepEqual([h.value, h.level, h.detail], [1, 'warn', 'V1']);
+  e.ok(['set', 'attempts', '3', '--words', 'one more try']);
+  assert.match(tick(e), /A4 reviewer r1 started on V1/);
+}));
+
+test('engine: a review whose reviewer never hands in a verdict opens a lead call that a lead runner takes', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SEES), '--words', 'use the script']);
+  await stallReview(e);
+  assert.deepEqual(coming(e), [['lead', 'V1', null]]);
+  const t = tick(e);
+  assert.match(t, /L1 stalled on V1\n.*A4 lead lead started on L1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8');
+  assert.match(brief, /Review V1 of batch B1 \(cards 1\) is stalled: its reviewer ended 2 times without a verdict/);
+  assert.match(brief, /read what the last reviewer printed: minions log A3/);
+  assert.equal(of(e, 'question').length, 0);
+  assert.equal(of(e, 'lead.open').length, 1);
+  assert.match(e.ok(['next']), /V1 of B1 is stalled/);
+  assert.equal(e.json(['health']).stalled.value, 1);
 }));
 
 test('engine: a batch sent back for conflict markers gets no new worker until the owner has cleared them; then it lands', withEnv({}, async (e) => {

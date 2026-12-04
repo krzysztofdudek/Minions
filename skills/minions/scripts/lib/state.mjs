@@ -212,6 +212,10 @@ export class Board {
     return b.reviews.map((id) => this.reviews.get(id)).filter(Boolean);
   }
 
+  roundsSpent(b) {
+    return this.batchReviews(b).filter((r) => r.verdict?.verdict !== 'approve').length;
+  }
+
   lastVerdict(b) {
     const done = this.batchReviews(b).filter((r) => r.verdict);
     return done.length ? done[done.length - 1] : null;
@@ -220,7 +224,7 @@ export class Board {
   reviewPassed(b) {
     const v = this.lastVerdict(b);
     if (!v) return false;
-    if (v.verdict.verdict === 'approve') return true;
+    if (v.verdict.verdict === 'approve') return (b.tip ?? null) === (v.to ?? null);
     const confirmed = v.verdict.findings.filter((f) => f.confirmed);
     return confirmed.every((f) => f.probe);
   }

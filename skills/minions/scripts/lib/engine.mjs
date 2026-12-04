@@ -86,8 +86,7 @@ export function liveWorkers(b) {
 }
 
 export function roundsUsed(b, batch) {
-  const reviews = b.batchReviews(batch);
-  if (reviews.length < b.config.get('rounds')) return false;
+  if (b.roundsSpent(batch) < b.config.get('rounds')) return false;
   if (batch.state === 'reported') return b.needsReview(batch) && !b.openReview(batch);
   if (batch.lastBack?.kind !== 'changes') return false;
   const v = b.lastVerdict(batch);
@@ -105,6 +104,25 @@ export function escalated(b, batch) {
 
 export function reviewerDue(b, review) {
   return review.opener === 'engine' && !liveAgent(b, review.id) && agentsOn(b, review.id, 'reviewer').length < b.config.get('attempts');
+}
+
+export function reviewerRuns(b, review) {
+  return agentsOn(b, review.id, 'reviewer').sort((x, y) => x.n - y.n);
+}
+
+export function reviewStalled(b, review) {
+  return !review.verdict && review.opener === 'engine' && !liveAgent(b, review.id) && reviewerRuns(b, review).length >= b.config.get('attempts');
+}
+
+export function stallText(b, review) {
+  const runs = reviewerRuns(b, review);
+  const last = runs[runs.length - 1];
+  return `its reviewer ended ${plural(runs.length, 'time')} without a verdict${last ? ` (last: ${last.state}, ${b.label(last)})` : ''}`;
+}
+
+export function stallCalled(b, review) {
+  const since = reviewerRuns(b, review).pop()?.n ?? 0;
+  return [...b.leads.values()].some((l) => l.ref === review.id && l.situation === 'stalled' && l.n > since);
 }
 
 export function leadStarts(b, ref) {
@@ -294,6 +312,10 @@ export class Tick {
 
   reviewer(review) {
     const b = this.b;
+    if (reviewStalled(b, review)) {
+      if (!stallCalled(b, review)) this.openLeadCall('stalled', review.id);
+      return;
+    }
     if (!runnerOf(b, 'reviewer') || !reviewerDue(b, review)) return;
     this.startReviewer(review);
   }
@@ -358,7 +380,7 @@ export class Tick {
     for (;;) {
       const b = this.b;
       if (b.slotBatches().length >= b.config.get('wip')) return;
-      const p = proposals(b)[0];
+      const p = proposals(b, { every: true }).find((x) => !this.ctx.noCheckout(x.repo));
       if (!p) return;
       if (!this.canStart()) return;
       const here = !this.ctx.repoDir(p.repo, { quiet: true });

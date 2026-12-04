@@ -490,15 +490,20 @@ export async function cmdServe(ctx) {
     return running ? { url: running.url, pid: running.pid, port: running.port, started: running.started } : { running: false };
   }
   if (a.bool('stop')) {
+    const off = () => {
+      if (!ctx.board().engine.on) return '';
+      ctx.append([{ do: 'engine', on: false }]);
+      return '; the engine is off';
+    };
     if (!running) {
       fs.rmSync(file, { force: true });
-      ctx.out('not running');
+      ctx.out(`not running${off()}`);
       return { running: false };
     }
     stopPid(running.pid);
     stopPid(running.engine, { grace: 5000 });
     fs.rmSync(file, { force: true });
-    ctx.out(`stopped the server at ${running.url}`);
+    ctx.out(`stopped the server at ${running.url}${off()}`);
     return { stopped: running.url };
   }
   if (running) {
