@@ -65,7 +65,10 @@ function events(url) {
   };
 }
 
-const post = async (url, body) => (await fetch(new URL('act', url), { method: 'POST', body: JSON.stringify(body) })).json();
+const tokenOf = async (url) => (await (await fetch(url)).text()).match(/<meta name="minions-token" content="([a-z0-9]+)">/)[1];
+const post = async (url, body) => (await fetch(new URL('act', url), {
+  method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': await tokenOf(url) }, body: JSON.stringify(body),
+})).json();
 
 function strip(state) {
   const s = JSON.parse(JSON.stringify(state));
@@ -218,7 +221,7 @@ test('runner: preset is the owner\'s and writes the template; runner test starts
   const w = launchSpec(['agent', '-p', 'hello there'], { PATH: bin, PATHEXT: '.EXE;.cmd', ComSpec: 'cmd.exe' }, 'win32');
   assert.equal(w.verbatim, true);
   assert.deepEqual(w.argv.slice(0, 4), ['cmd.exe', '/d', '/s', '/c']);
-  assert.match(w.argv[4], /^"[^"]*agent\.cmd -p "hello there""$/);
+  assert.match(w.argv[4], /^""[^"]*agent\.cmd" "-p" "hello there""$/);
   const log = path.join(e.base, 'codex.log');
   fs.writeFileSync(log, '{"type":"turn.started"}\n{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":2}}\n{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}\n');
   assert.deepEqual(readUsage('codex-jsonl', { log }), { input: 6, output: 3, cost: null });
@@ -236,4 +239,64 @@ test('gate --tag counts the review debt of that series only', withEnv({}, (e) =>
   assert.match(e.run(['gate']).out, /not ready: .*debt 1 card\b/);
   assert.equal(e.run(['gate', '--tag', 'rel']).code, 0);
   assert.match(e.run(['gate', '--tag', 'other']).out, /not ready: .*debt 1 card\b/);
+}));
+
+function raw(url, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
+  const u = new URL(url);
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: u.hostname, port: u.port, method, path: p, headers: { host: u.host, ...headers } }, (res) => {
+      let data = '';
+      res.on('data', (d) => (data += d));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: data }));
+    });
+    req.on('error', reject);
+    if (body != null) req.write(body);
+    req.end();
+  });
+}
+
+test('server checks: Host, token, JSON and Origin on /act; a sandboxed exhibit; /ping answers the id of server.json; add takes no probe', withEnv({}, async (e) => {
+  e.ok(['init', 'guard the board', '--words', 'go']);
+  e.ok(['add', 'pricing page', '--c', '[owner] looks right', '--words', 'make it']);
+  const page = path.join(e.base, 'pricing.html');
+  fs.writeFileSync(page, '<p>prices</p>\n');
+  e.ok(['exhibit', '1', page, '--by', 'w1']);
+  const { child, url } = await startServer(e);
+  try {
+    const port = new URL(url).port;
+    const foreignHost = await raw(url, { path: '/state', headers: { host: `pages.example:${port}` } });
+    assert.equal(foreignHost.status, 403);
+    assert.equal((await raw(url, { path: '/', headers: { host: `localhost:${port}` } })).status, 200);
+    const home = await raw(url);
+    assert.equal(home.headers['access-control-allow-origin'], undefined);
+    const token = home.body.match(/<meta name="minions-token" content="([a-z0-9]+)">/)[1];
+    assert.ok(token.length >= 16);
+    const seen = JSON.stringify({ do: 'seen' });
+    const json = { 'content-type': 'application/json' };
+    const count = () => e.events().filter((x) => x.do === 'seen').length;
+    assert.equal((await raw(url, { method: 'POST', path: '/act', headers: json, body: seen })).status, 403);
+    assert.equal((await raw(url, { method: 'POST', path: '/act', headers: { ...json, 'x-minions-token': 'guessed' }, body: seen })).status, 403);
+    assert.equal((await raw(url, { method: 'POST', path: '/act', headers: { 'content-type': 'text/plain', 'x-minions-token': token }, body: seen })).status, 403);
+    assert.equal((await raw(url, { method: 'POST', path: '/act', headers: { ...json, 'x-minions-token': token, origin: 'http://pages.example' }, body: seen })).status, 403);
+    assert.equal((await raw(url, { method: 'POST', path: '/act', headers: { ...json, 'x-minions-token': token, host: `pages.example:${port}` }, body: seen })).status, 403);
+    assert.equal(count(), 0);
+    const own = await raw(url, { method: 'POST', path: '/act', headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body: seen });
+    assert.equal(own.status, 200, own.body);
+    assert.equal(JSON.parse(own.body).ok, true);
+    assert.equal(count(), 1);
+    const probe = await raw(url, { method: 'POST', path: '/act', headers: { ...json, 'x-minions-token': token }, body: JSON.stringify({ do: 'add', title: 'nice', probe: 'node -e "process.exit(1)"' }) });
+    assert.equal(JSON.parse(probe.body).ok, false);
+    assert.match(JSON.parse(probe.body).said, /a probe is registered from the command line/);
+    assert.ok(!e.events().some((x) => x.do === 'card.add' && x.title === 'nice'));
+    const ex = await raw(url, { path: '/exhibit/1/pricing.html' });
+    assert.equal(ex.status, 200);
+    assert.equal(ex.headers['content-security-policy'], 'sandbox allow-scripts');
+    assert.equal(ex.headers['x-content-type-options'], 'nosniff');
+    const rec = JSON.parse(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), 'utf8'));
+    assert.match(rec.id, /^[a-z0-9]{16}$/);
+    assert.deepEqual(JSON.parse((await raw(url, { path: '/ping' })).body), { id: rec.id });
+    assert.equal(e.ok(['serve', '--status']).trim(), url);
+  } finally {
+    await stop(child);
+  }
 }));

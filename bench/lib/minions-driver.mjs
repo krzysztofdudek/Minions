@@ -66,6 +66,7 @@ export async function runMinions(scenario, { mode = 'balanced', keep = false, lo
     fs.writeFileSync(file, content);
     meter.file(role, file, content);
   };
+  const codeOf = (prompt) => prompt.match(/ --code ([a-z0-9]+)/)?.[1];
   const spawnFrom = (out) => {
     const lines = out.split('\n');
     const i = lines.findIndex((l) => l.startsWith('Raise a fresh agent with exactly this prompt:'));
@@ -170,7 +171,7 @@ export async function runMinions(scenario, { mode = 'balanced', keep = false, lo
       const m = r.out.match(/^V(\d+) open: .* · (.+)$/m);
       counts.batchReviews++;
       meter.spawn('console', 'reviewer', spawnFrom(r.out));
-      agents.push({ role: 'reviewer', kind: 'batch', unit, review: Number(m[1]), wt: m[2] });
+      agents.push({ role: 'reviewer', kind: 'batch', unit, review: Number(m[1]), wt: m[2], code: codeOf(spawnFrom(r.out)) });
       return;
     }
     throw new Error(`B${unit.batch}: unexpected answer to report:\n${out}`);
@@ -187,7 +188,7 @@ export async function runMinions(scenario, { mode = 'balanced', keep = false, lo
   };
 
   const reviewerRun = (a) => {
-    const brief = call('reviewer', ['brief', `V${a.review}`], { cwd: a.wt }).out;
+    const brief = call('reviewer', ['brief', `V${a.review}`, '--code', a.code], { cwd: a.wt }).out;
     const findings = [];
     let scope = [];
     if (a.kind === 'batch') {
@@ -208,7 +209,7 @@ export async function runMinions(scenario, { mode = 'balanced', keep = false, lo
     const data = { findings, covered, not_covered: 'the parts of the app the cards do not touch' };
     if (a.kind === 'debt') data.drift = [];
     writeFile('reviewer', inbox(`V${a.review}`), JSON.stringify(data, null, 1) + '\n');
-    const r = call('reviewer', ['verdict', `V${a.review}`], { cwd: a.wt });
+    const r = call('reviewer', ['verdict', `V${a.review}`, '--code', a.code], { cwd: a.wt });
     meter.message('reviewer', 'console', lastLine(r.out));
     return { out: r.out, findings, scope };
   };
@@ -248,7 +249,7 @@ export async function runMinions(scenario, { mode = 'balanced', keep = false, lo
     counts.debtReviews++;
     debtOpen = true;
     meter.spawn('console', 'reviewer', spawnFrom(r.out));
-    agents.push({ role: 'reviewer', kind: 'debt', review: Number(m[1]), wt: m[2] });
+    agents.push({ role: 'reviewer', kind: 'debt', review: Number(m[1]), wt: m[2], code: codeOf(spawnFrom(r.out)) });
     return true;
   };
 

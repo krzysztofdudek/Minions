@@ -49,3 +49,83 @@ test('revert of a batch opened with --here undoes its commits with a new commit,
   assert.equal(e.json(['show', '1']).column, 'ready');
   assert.match(e.ok(['health']), /reverts 1/);
 }));
+
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+
+test('a red landing check that changes a tracked file leaves the target and the batch\'s branch as they were', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nfs.writeFileSync('data.txt', 'rewritten by the check\\n');\nprocess.exit(1);\n");
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  commitFile(e.dir, 'data.txt', 'v1\n', 'data');
+  const pre = git(e.dir, 'rev-parse', 'main');
+  e.ok(['add', 'change the data', '--c', '[run] green', '--area', 'd', '--words', 'change it']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const branch = git(wt, 'branch', '--show-current');
+  const tip = commitFile(wt, 'data.txt', 'v2\n', '1: new data');
+  const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(out, /^B1 back to you: landing check fast RED \(R1\); main was not touched$/m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'data.txt'), 'utf8'), 'v1\n');
+  assert.equal(git(e.dir, 'status', '--porcelain'), '');
+  assert.equal(git(wt, 'branch', '--show-current'), branch);
+  assert.equal(git(wt, 'rev-parse', 'HEAD'), tip);
+  assert.equal(fs.readFileSync(path.join(wt, 'data.txt'), 'utf8'), 'v2\n');
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+}));
+
+test('the owner\'s uncommitted edit in the target checkout survives a landing, and the landing run is clean', withEnv({}, (e) => {
+  initWithCheck(e);
+  e.ok(['add', 'about page', '--c', '[run] green', '--area', 'a', '--words', 'add it']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'about.txt', 'about\n', '1: about');
+  fs.appendFileSync(path.join(e.dir, 'README.md'), 'a note the owner is still writing\n');
+  fs.writeFileSync(path.join(e.dir, 'draft.txt'), 'his draft\n');
+  const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(out, /^B1 landed at /m);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'README.md'), 'utf8'), 'hello\na note the owner is still writing\n');
+  assert.equal(fs.readFileSync(path.join(e.dir, 'draft.txt'), 'utf8'), 'his draft\n');
+  assert.ok(fs.existsSync(path.join(e.dir, 'about.txt')));
+  const run = e.events().find((x) => x.do === 'run' && x.check === 'fast');
+  assert.equal(run.dirty, false);
+  assert.equal(run.commit, git(e.dir, 'rev-parse', 'main'));
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('a landing that overlaps the owner\'s edit stays reported as busy and enters later without a new check', withEnv({}, (e) => {
+  initWithCheck(e);
+  e.ok(['add', 'readme', '--c', '[run] green', '--area', 'r', '--words', 'fix the readme']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
+  fs.writeFileSync(path.join(e.dir, 'README.md'), 'the owner types here\n');
+  const pre = git(e.dir, 'rev-parse', 'main');
+  const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(out, /^B1 green, not landed: uncommitted changes in .* overlap the landing/m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'README.md'), 'utf8'), 'the owner types here\n');
+  const busy = e.events().filter((x) => x.do === 'batch.fail').pop();
+  assert.equal(busy.kind, 'busy');
+  assert.match(busy.commit, /^[0-9a-f]{40}$/);
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  assert.match(e.ok(['next']), /B1 is reported and ready to land/);
+  const runs = e.events().filter((x) => x.do === 'run').length;
+  git(e.dir, 'checkout', '--', 'README.md');
+  assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), busy.commit);
+  assert.equal(e.events().filter((x) => x.do === 'run').length, runs);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('a batch opened with --here does not land over uncommitted changes of tracked files', withEnv({}, (e) => {
+  initWithCheck(e);
+  e.ok(['add', 'in place', '--c', '[run] green', '--words', 'do it here']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
+  e.ok(['dispatch', '1', '--here']);
+  commitFile(e.dir, 'here.txt', 'h\n', '1: here');
+  assert.match(e.ok(['report', 'B1', '--done', 'all']), /B1 reported: ready to land/);
+  fs.appendFileSync(path.join(e.dir, 'README.md'), 'unsaved\n');
+  const out = e.ok(['land', 'B1']);
+  assert.match(out, /B1 not landed: .* has uncommitted changes in README.md/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.fail').pop().kind, 'busy');
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  git(e.dir, 'checkout', '--', 'README.md');
+  assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
+}));

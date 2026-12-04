@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, SCRIPT } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, codeOf } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const inboxDir = (e) => path.join(e.dir, '.minions', 'local', 'inbox');
@@ -27,14 +27,14 @@ test('a probe-less blocking finding of a critical batch: [see] holds after a del
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'c.txt', 'c\n', '1: c');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'c.txt'], { cwd: wt });
-  e.ok(['review', 'B1']);
+  const c1 = codeOf(e.ok(['review', 'B1']));
   fs.writeFileSync(path.join(inboxDir(e), 'V1.json'), JSON.stringify({ findings: [{ title: 'unsafe', why: 'admins lose access', blocks: true, about: 1 }] }));
-  assert.match(e.ok(['verdict', 'V1']), /V1 changes/);
+  assert.match(e.ok(['verdict', 'V1', '--code', c1]), /V1 changes/);
   commitFile(wt, 'c.txt', 'safe\n', '1: safe');
   assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'c.txt'], { cwd: wt }), /waits for a review/);
-  e.ok(['review', 'B1']);
+  const c2 = codeOf(e.ok(['review', 'B1']));
   fs.writeFileSync(path.join(inboxDir(e), 'V2.json'), JSON.stringify({ findings: [] }));
-  assert.match(e.ok(['verdict', 'V2']), /B1 landed at .* · card(s)? 1 done/);
+  assert.match(e.ok(['verdict', 'V2', '--code', c2]), /B1 landed at .* · card(s)? 1 done/);
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 

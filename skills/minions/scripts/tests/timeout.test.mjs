@@ -8,8 +8,8 @@ test('a check that runs past its timeout is recorded red, and the process it sta
   const beat = path.join(e.base, 'beat.txt');
   const hang = script(e, 'hang.mjs', `import fs from 'node:fs';\nsetInterval(() => fs.appendFileSync(${JSON.stringify(beat)}, 'x'), 100);\n`);
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'checks.hang.cmd', hang]);
-  e.ok(['set', 'checks.hang.timeout', '2']);
+  e.ok(['set', 'checks.hang.cmd', hang, '--words', 'w']);
+  e.ok(['set', 'checks.hang.timeout', '2', '--words', 'w']);
   const r = e.run(['run', 'hang']);
   assert.match(r.out, /^R1 hang RED \(exit 124\) · \d+ s · [0-9a-f]{7}$/m);
   const ev = e.events().find((x) => x.do === 'run');
@@ -24,7 +24,7 @@ test('a check that runs past its timeout is recorded red, and the process it sta
 
 test('a check run that is red exits 1', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['set', 'checks.red.cmd', script(e, 'red.mjs', 'process.exit(1)\n')]);
+  e.ok(['set', 'checks.red.cmd', script(e, 'red.mjs', 'process.exit(1)\n'), '--words', 'w']);
   const r = e.run(['run', 'red']);
   assert.match(r.out, /^R1 red RED \(exit 1\)/m);
   assert.equal(r.code, 1);

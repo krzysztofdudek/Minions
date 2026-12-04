@@ -7,6 +7,7 @@ import { launchSpec } from '../lib/runners.mjs';
 import { withEnv } from './helpers.mjs';
 
 const todo = (why) => (process.env.MINIONS_REVIEW_STRICT ? {} : { todo: why });
+
 const PAGE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'page');
 
 function cmdBreaksOut(line) {
@@ -20,7 +21,7 @@ function cmdBreaksOut(line) {
   return null;
 }
 
-test('a runner that resolves to a .cmd file gets every argument through cmd.exe as one argument', todo('winQuote escapes a double quote as \\" which cmd.exe does not honour, so text after it is run as cmd syntax'), () => {
+test('a runner that resolves to a .cmd file gets every argument through cmd.exe as one argument', () => {
   const prog = path.join(path.sep === '\\' ? 'C:\\tools' : '/tools', 'claude.cmd');
   const model = 'sonnet" & echo injected & "';
   const spec = launchSpec([prog, '-p', 'You are a Minions worker. Run: minions brief B3.', '--model', model], { PATH: '' }, 'win32');
@@ -29,8 +30,8 @@ test('a runner that resolves to a .cmd file gets every argument through cmd.exe 
   assert.equal(cmdBreaksOut(line), null, line);
 });
 
-test('a refusal\'s try: line keeps the caller\'s --root, so it works when run as printed', todo('ctx.retry drops --root, so from outside the record the printed command finds no record'), withEnv({ git: false }, (e) => {
-  e.ok(['init', 'the goal']);
+test('a refusal\'s try: line keeps the caller\'s --root, so it works when run as printed', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
   const r = e.run(['goal', 'a sharper goal', '--root', e.dir], { cwd: e.base });
   assert.equal(r.code, 1, r.all);
   const tryLine = r.err.match(/^try: (.*)$/m)?.[1] ?? '';

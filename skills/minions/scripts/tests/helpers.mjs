@@ -98,3 +98,7 @@ export function script(env, name, code) {
   fs.writeFileSync(file, code);
   return `node "${file}"`;
 }
+
+export function codeOf(out) {
+  return out.match(/--code ([a-z0-9]+)/)?.[1];
+}

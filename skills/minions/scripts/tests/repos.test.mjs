@@ -33,7 +33,7 @@ test('a card of another repository is dispatched onto a branch and worktree ther
   assert.equal(git(e.dir, 'rev-parse', 'HEAD'), home);
   assert.equal(e.events().find((x) => x.do === 'batch.land').commit, landed);
   assert.equal(e.events().filter((x) => x.do === 'run').pop().repo, 'other');
-  assert.equal(fs.readFileSync(where, 'utf8'), other);
+  assert.equal(fs.readFileSync(where, 'utf8'), wt);
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.ok(!fs.existsSync(wt));
   assert.equal(git(other, 'branch', '--list', `minions/${loop}/B1-other-page`), '');
@@ -45,7 +45,7 @@ test('a card names a repository that is not registered: refused with the move; a
   const unknown = e.run(['add', 'lost page', '--c', '[see] looks right', '--repo', 'nowhere', '--words', 'w']);
   assert.equal(unknown.code, 1);
   assert.match(unknown.err, /^minions: no repository named nowhere on this machine$/m);
-  assert.match(unknown.err, /^try: minions repo add nowhere <path>$/m);
+  assert.match(unknown.err, /^do: .*minions repo add nowhere <its folder>$/m);
   e.ok(['repo', 'add', 'other', other]);
   e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);

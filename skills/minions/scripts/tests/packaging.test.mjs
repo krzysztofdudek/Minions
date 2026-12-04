@@ -176,7 +176,8 @@ test('packaging: each hook command, run as written, prints nothing without a rec
         const some = run(board);
         assert.equal(some.status, 0, `${file} with a record`);
         const text = ENVELOPE[platform](JSON.parse(some.stdout));
-        assert.match(text, /^Minions board at /, file);
+        assert.match(text, /^(minions below is: node ".*minions\.mjs"\n)?Minions board at /, file);
+        assert.ok(text.split('minions.mjs"').length <= 2, `${file}: the long form more than once`);
         assert.match(text, /Goal: packaging goal/, file);
       }
     }

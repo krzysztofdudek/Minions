@@ -13,7 +13,7 @@ test('report from stdin files found cards with probes, copies exhibits, keeps no
   fs.writeFileSync(path.join(wt, 'loose.txt'), 'x');
   const dirty = e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.equal(dirty.code, 1);
-  assert.match(dirty.err, /B1 has uncommitted changes: loose.txt\ntry: git -C/);
+  assert.match(dirty.err, /B1 has uncommitted changes: loose.txt\ndo: commit them in .*, then minions report B1 --done all$/m);
   fs.mkdirSync(path.join(wt, 'shots'));
   fs.writeFileSync(path.join(wt, 'shots', 'pin.png'), 'png');
   git(wt, 'add', '-A');
@@ -46,8 +46,10 @@ test('a busy target checkout keeps the batch reported; a cancel with commits kee
   commitFile(wt, 'README.md', 'batch\n', '1: readme');
   fs.writeFileSync(path.join(e.dir, 'README.md'), 'local edit\n');
   const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  assert.match(out, /B1 reported, not landed: git refused to merge/);
+  assert.match(out, /^B1 green, not landed: uncommitted changes in .* overlap the landing \([0-9a-f]{7} is kept\); when they are committed or put aside: minions land B1$/m);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
+  assert.equal(fs.readFileSync(path.join(e.dir, 'README.md'), 'utf8'), 'local edit\n');
+  assert.equal(e.events().filter((x) => x.do === 'batch.fail').pop().kind, 'busy');
   git(e.dir, 'checkout', '--', 'README.md');
   assert.match(e.ok(['land', 'B1']), /B1 landed at/);
   e.ok(['add', 'keep', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
@@ -55,7 +57,7 @@ test('a busy target checkout keeps the batch reported; a cancel with commits kee
   commitFile(wt2, 'k.txt', 'k\n', '2: k');
   assert.match(e.ok(['cancel', 'B2', '--why', 'later']), /the worktree .* and the branch .* stay: they hold 1 commit/);
   assert.ok(fs.existsSync(wt2));
-  assert.match(e.ok(['close', '--summary', 'enough']), /the board is closed/);
+  assert.match(e.ok(['close', '--summary', 'enough', '--words', 'enough']), /the board is closed/);
   const r = e.run(['add', 'more', '--words', 'w']);
   assert.equal(r.code, 1);
   assert.match(r.err, /the board is closed/);
