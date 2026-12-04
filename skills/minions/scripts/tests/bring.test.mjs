@@ -275,13 +275,13 @@ test('bring: a leading ~ in the worktrees pattern and in MINIONS_WORKTREES is th
   assert.ok(b.startsWith(fs.realpathSync.native(path.join(home, 'from-config')) + path.sep + 'repo-'), b);
 }));
 
-test('bring: runner preset t3 writes the template with dispatch.bring on, no usage reader and the t3-json reader; it stays unverified', withEnv({}, (e) => {
+test('bring: runner preset t3 writes the template with dispatch.bring on, no usage reader and the t3-json reader', withEnv({}, (e) => {
   setup(e);
-  assert.equal(PRESETS.t3.verified, false);
+  assert.equal(PRESETS.t3.verified, true);
   assert.equal(PRESETS.t3.cmd, 't3 thread start {repo} - --provider claudeAgent --model {model} --worktree {ref} --title {title} --wait --json');
   assert.equal(e.run(['runner', 'preset', 't3']).code, 1);
   const out = e.ok(['runner', 'preset', 't3', '--words', 'T3 runs the agents']);
-  assert.match(out, /runner t3 set for worker, reviewer, lead: .* · usage none · output t3-json · session remote · dispatch\.bring on · not yet verified on the platform/);
+  assert.match(out, /runner t3 set for worker, reviewer, lead: .* · usage none · output t3-json · session remote · dispatch\.bring on$/m);
   const cfg = e.json(['config']);
   const get = (k) => cfg[k];
   assert.equal(get('runner.worker.cmd'), PRESETS.t3.cmd);

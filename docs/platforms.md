@@ -131,7 +131,7 @@ A thread as the console, its child threads as the crew:
 | a child thread takes its own checkout for a batch, and the batch lands from it | verified live, on Linux, with Claude Code threads |
 | a reviewer thread hands in its verdict with the code from its prompt, and the batch lands | verified live |
 | a remark from a worker or a reviewer arrives on the board of the thread that leads | verified live |
-| `minions runner preset t3`, with which the engine starts threads by itself | unverified: written from `t3 thread start --help`, never run |
+| `minions runner preset t3`, with which the engine starts threads by itself | verified live, on Linux: an engine run as a service started three workers and one reviewer as threads, and their batches landed |
 
 The engine in T3. T3 on Linux keeps every process a thread starts in that thread's own group and ends them when the thread goes quiet. An engine started from a thread's shell with `minions serve --drive` stops there. Start it outside the thread: in a terminal of your own, or as a service of your user.
 

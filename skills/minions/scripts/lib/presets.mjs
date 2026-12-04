@@ -3,7 +3,7 @@ export const PRESETS = {
     cmd: 'claude -p {prompt} --model {model} --permission-mode acceptEdits --allowedTools Bash,Read,Edit,Write,Glob,Grep --output-format stream-json --verbose',
     usage: 'claude-json',
     output: 'claude-stream',
-    verified: false,
+    verified: true,
   },
   codex: {
     cmd: 'codex exec --sandbox workspace-write --json --skip-git-repo-check --model {model} {prompt}',
@@ -30,6 +30,6 @@ export const PRESETS = {
     output: 't3-json',
     session: 'remote',
     bring: true,
-    verified: false,
+    verified: true,
   },
 };
