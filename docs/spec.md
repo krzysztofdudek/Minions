@@ -31,7 +31,8 @@ Roles: **owner** (the person), **lead** (judgement), **worker** (carries one bat
 ## 2. Repository layout
 
 ```
-bin/minions                               POSIX sh shim: exec node <repo>/skills/minions/scripts/minions.mjs "$@"
+bin/minions                               sh shim: exec node <repo>/skills/minions/scripts/minions.mjs "$@"
+bin/minions.cmd                           the same for Windows: @node "%~dp0..\skills\minions\scripts\minions.mjs" %*
 skills/minions/SKILL.md                   the console's skill (written by the designer, not generated)
 skills/minions/scripts/minions.mjs        CLI entry
 skills/minions/scripts/lib/*.mjs          modules
@@ -45,7 +46,21 @@ scripts/test.sh                           runs the suite inside the dev containe
 
 Platform files (manifests, hooks, agent definitions), `bench/`, `README.md` and `CHANGELOG.md` are separate work items.
 
-Constraints: Node.js 20 or newer, ESM (`.mjs`), no dependencies, no build step. git 2.30 or newer. POSIX shells first; path handling must not assume `/` (`path.join`), but Windows is not tested in this version.
+Constraints: Node.js 20 or newer, ESM (`.mjs`), no dependencies, no build step. git 2.30 or newer.
+
+### 2.1 Three systems
+
+Minions works on Windows, Linux and macOS: the same commands, the same record, the same texts. This is a requirement of the owner, and these rules follow from it:
+
+1. **No shell of one system.** The tool's own code never calls `sh`, `bash`, `cmd` or a Unix utility. Files are handled with Node's own functions. git is started as a program with an argument list.
+2. **Commands a person configured** (checks, probes) are run through the system's shell by Node (`spawn` with `shell: true`: `/bin/sh` on Linux and macOS, `cmd.exe` on Windows), or through the shell named in the configuration key `shell`.
+3. **Structured input needs no quoting.** Every brief names an inbox file. `report <B>`, `verdict <V>` and `add` read JSON from a file; nothing asks an agent for a here-document.
+4. **Placeholders, not shell variables,** in every command the tool stores or prints for later: `{probes}`, `{dir}`, `{root}`. The tool substitutes them before it runs the command. The environment variables `MINIONS_PROBES`, `MINIONS_DIR` and `MINIONS_ROOT` are set as well.
+5. **Paths** are built with `path.join` and compared after `path.resolve`, without regard to case where the file system has none. What git prints with forward slashes is normalised before it is compared or shown.
+6. **Line endings.** The tool writes `\n` and reads `\n` and `\r\n`. `init` writes `.minions/.gitattributes` with `* -text`, so git converts nothing in the record and a probe file has the same hash on every system.
+7. **Processes.** A detached run and an agent are started by Node as a child `node minions.mjs _exec <id>`, which runs the command and writes the result file; no shell wrapper carries the exit code. Stopping one stops its whole tree (`taskkill /T /F` on Windows, the process group elsewhere).
+8. **Texts handed to another program** (spawn prompts for runners, hook commands) hold only letters, digits, spaces and `. , : - _ /`, so they need no quoting in sh, cmd or PowerShell.
+9. **The suite runs on all three.** Tests use Node's functions for files and `node -e` or small node scripts as check and probe commands. `.github/workflows/ci.yml` runs the suite on Ubuntu, macOS and Windows with Node 20 and 22.
 
 Code comments follow the repository owner's rule: none, unless the comment says what the code cannot (a constraint from outside, a trap someone would "fix", where a value comes from).
 
@@ -66,6 +81,7 @@ Suggested modules: `store` (events, lock, fold order), `state` (the fold into a 
     runs/<R>.log        full output of each run
     agents/<A>.log      output of each agent the engine started
     exhibits/<card>/    files shown to the owner
+    inbox/<label>.json  where an agent writes its report or verdict before it hands it in
     repos.json          { "<name>": "<absolute path>" } for repositories other than the record's own
     server.json         { "pid", "port", "url", "started" } while a server runs
 ```
@@ -176,6 +192,7 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `runner.<role>.usage` | `none` | how usage is read from the agent's output: `claude-json`, `copilot-file`, `none` |
 | `runner.<role>.timeout` | `7200` | seconds |
 | `budget.agents.day`, `budget.tokens.day`, `budget.usd.day` | none | ceilings per calendar day; the engine stops starting agents at the first one reached |
+| `shell` | the system's | shell that runs checks and probes, when the system's own is not wanted (for example a path to bash on Windows) |
 | `lang` | `en` | language of the board page: `en`, `pl` |
 
 Owner-only changes (the command is refused without `--words`): `goal`; `intake` to a looser value; `mode` or `review.*` to a looser value; declaring, closing and reopening a series that has criteria; replacing or ending a decision the owner made; `accept` under guarded or closed intake; `probe retire`; every `runner.*` and `budget.*` key; `engine on`. Looser means: `strict` → `balanced` → `fast`; `before` → `checkpoint` → `none`; `closed` → `guarded` → `open`.
@@ -190,7 +207,7 @@ minions <command> [arguments] [--root <dir>] [--by <name>] [--words "<owner's ex
 
 - **Root.** The record is found, in order: `--root`; `MINIONS_ROOT`; the file `minions-root` in the git directory of the current checkout (`git rev-parse --git-dir`), which `dispatch` and `review` write into the worktrees they create; `.minions/` in the current directory or a parent; `.minions/` at the top of the main checkout when the current directory is a linked worktree. When none is found and records exist below the current directory (searched four levels deep), the refusal lists them.
 - **Who.** `--words` marks the act as the owner's (`by: "owner"`, `via` the caller). Otherwise `--by`, else `MINIONS_BY`, else the worker of the batch whose worktree the call runs in, else `lead`. `verdict` is always by the reviewer named in the review.
-- **Structured input.** Commands that take JSON read it from `--file <path>` or from stdin when the argument `-` is given. The tool never reads stdin without `-`.
+- **Structured input.** Commands that take JSON read it from `--file <path>`, from stdin when the argument `-` is given, and otherwise from the inbox: `report B3` reads `<root>/.minions/local/inbox/B3.json`, `verdict V2` reads `…/inbox/V2.json`. The tool never reads stdin without `-`. A read inbox file is removed after the command succeeded.
 - **Loose input.** Card lists accept `12`, `#12`, `12,13`, `12 13`, `12-15`, `tag:<t>`, `all`. Labels are case-insensitive. A criterion without a marker is accepted (6.3). When the tool had to interpret something it prints one line starting `read as:`.
 - **Refusals.** The tool refuses for meaning, never for form. A refusal prints `minions: <what is wrong>` and a line `try: <the corrected command with the caller's values filled in>`. Exit codes: 0 done, 1 refused, 2 unknown command or missing argument.
 - **Output.** Short. A command that changes the board prints one line of what happened and, where there is an obvious next move, a line `next: <command>`. `--json` prints the result as one JSON object for the read commands.
@@ -243,7 +260,7 @@ A probe is one shell command that exits non-zero while the thing its card descri
 
 - `probe <card> "<command>"` registers one. The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires a non-zero exit. A probe that passes is refused: `the probe passes already: it shows nothing`. Timeout 300 s.
 - The worker of the open batch that holds the card cannot register a probe for it.
-- Files the command names under `$MINIONS_PROBES` are hashed (sha256) at registration. Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+- A probe command names its files with the placeholder `{probes}` (`node {probes}/V2/back-pin.mjs`), which the tool replaces with the record's `probes` directory on the machine that runs it. Those files are hashed (sha256) at registration. Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
 - A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
 - A probe of a done card is **standing**. Standing probes run at every landing (`land.probes: all`). A standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`.
 - `probe retire <P> --why "…" --words "…"` takes one off guard. Owner only.
@@ -343,8 +360,10 @@ boundaries and rules for you:
 B3 open: cards 21 22 25 · worker w3 · <worktree path>
 model: <models.worker.<class> or "your choice; record it with --model">
 Raise a fresh agent with exactly this prompt:
-You are a Minions worker. In <worktree path> run `minions brief B3` and do what it says. End with the one line the tool gives you.
+You are a Minions worker. Go to <worktree path> and run: minions brief B3. Do what it prints. End with the one line the tool gives you.
 ```
+
+A runner (11.2) gets the same prompt without the path, because it starts the agent in that directory: `You are a Minions worker. Run: minions brief B3. Do what it prints. End with the one line the tool gives you.`
 
 `brief <B|V|L>` prints the brief of that batch's worker, that review's reviewer or that lead call (8).
 
@@ -353,12 +372,12 @@ You are a Minions worker. In <worktree path> run `minions brief B3` and do what 
 ### 7.5 Running checks and reporting
 
 - `run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]`
-  Runs the named check (or the given command under that name) with `sh -c` in the current checkout. Environment: `MINIONS_DIR` (that checkout), `MINIONS_ROOT`, `MINIONS_PROBES` (`<root>/.minions/probes`). Records one `run` event: the commit (`HEAD`), `dirty` (uncommitted changes existed), exit code, seconds, the last 40 lines of output cut to 3000 characters. The full output goes to `local/runs/<R>.log`.
+  Runs the named check (or the given command under that name) through the system's shell (2.1) in the current checkout, after replacing `{dir}`, `{root}` and `{probes}`. Environment: `MINIONS_DIR` (that checkout), `MINIONS_ROOT`, `MINIONS_PROBES` (`<root>/.minions/probes`). Records one `run` event: the commit (`HEAD`), `dirty` (uncommitted changes existed), exit code, seconds, the last 40 lines of output cut to 3000 characters. The full output goes to `local/runs/<R>.log`.
   An `exclusive` check waits for the machine-wide lock (a lock directory in the system temporary directory) and says while it waits. A check with `retries` reruns after red; red then green on one commit records `flaky: true` and files one defect card with the tag `flaky` for that check, unless one is open.
   Prints `R12 fast green · 41 s · abc1234` or `R12 fast RED (exit 1) · 41 s · abc1234`, then the tail on red and `full output: minions log R12`.
   `--detach` starts the command in the background and returns at once; any later command notices the end and records `run.end`. A detached run whose process is gone without a result is recorded as `lost`.
 - `runs`: the runs still going and the last ten. `log <R|A> [--tail <n>] [--grep <pattern>]`.
-- `report <B> -|--file <path>` with
+- `report <B> [-|--file <path>]` (the inbox when neither is given) with
 
 ```json
 { "cards": { "21": { "state": "done", "proof": "tests/board.test.js: 'pin survives Back'" },
@@ -387,12 +406,12 @@ You are a Minions worker. In <worktree path> run `minions brief B3` and do what 
 - A review beyond `rounds` on one batch is refused: `B3 has had 2 rounds: hand it to another worker (minions takeover B3 …) or ask the owner`.
 - Prints a spawn prompt in the same form as `dispatch`.
 
-`verdict <V> -|--file <path>` with
+`verdict <V> [-|--file <path>]` (the inbox when neither is given) with
 
 ```json
 { "findings": [ { "title": "Back loses the pin", "why": "a user who goes back sees the wrong part selected",
                   "where": "src/board/history.js:88", "blocks": true,
-                  "probe": "node $MINIONS_PROBES/V2/back-pin.mjs", "about": 21, "kind": "defect" } ],
+                  "probe": "node {probes}/V2/back-pin.mjs", "about": 21, "kind": "defect" } ],
   "covered": "what was read and probed", "not_covered": "what was not looked at", "drift": [] }
 ```
 
@@ -485,15 +504,16 @@ full: <command> (heavy: do not run it)
 3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.
 4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe`.
 5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.
-6. When everything is committed, hand in once:
+6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:
+<inbox path>/B3.json
 
-minions report B3 - <<'EOF'
 {"cards": {"21": {"state": "done", "proof": "…"}, "22": "done"},
  "not_covered": "what your proof does not show",
  "found": [{"title": "…", "why": "…", "kind": "defect"}],
  "exhibits": [{"card": 21, "path": "…", "caption": "…"}],
  "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}
-EOF
+
+Then run: minions report B3
 
 7. The tool answers what happened: landed, back to you with the reason, or waiting for a review. If it came back, fix and report again. Your last message is the tool's last answer line and nothing else.
 ```
@@ -522,16 +542,17 @@ Not covered, as the worker said: <text>
 ## How you review
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
 2. Look first at what was only said: the proof lines and the [see] criteria.
-3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under <probes path>/V2/ so the fix is checked by running them again.
+3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under <probes path>/V2/ and name them in the command as {probes}/V2/<file>, so the fix is checked by running them again on any machine.
 4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. The tool runs your probe; if it passes, the finding becomes an ordinary card.
 5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false.
-6. One pass. Hand in once:
+6. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:
+<inbox path>/V2.json
 
-minions verdict V2 - <<'EOF'
 {"findings": [{"title": "…", "why": "what a user hits", "where": "file:line", "blocks": true,
                "probe": "<command>", "about": 21, "kind": "defect"}],
  "covered": "what you read and probed", "not_covered": "what you did not look at"}
-EOF
+
+Then run: minions verdict V2
 
 7. Your last message is the tool's answer line and nothing else.
 ```
@@ -665,7 +686,7 @@ The engine starts at most one agent per batch, review or lead call at a time, an
 
 ### 11.2 Runners
 
-A runner is a command template in `runner.<role>.cmd`, started with `sh -c` in the agent's directory (the batch or review worktree; the record's root for a lead). Placeholders: `{prompt}` (the spawn prompt, shell-quoted by the tool), `{dir}`, `{root}`, `{model}` (from `models.<role>.<class>`, else empty), `{log}`, `{usage}` (a file path the runner may write usage to). The environment carries `MINIONS_ROOT` and `MINIONS_BY` (the agent's name). Output goes to `local/agents/<A>.log`. An agent that runs longer than `runner.<role>.timeout` is stopped and recorded as `timeout`.
+A runner is a command template in `runner.<role>.cmd`. The tool splits it into arguments (at spaces; double quotes keep an argument together), replaces the placeholders inside each argument and starts the program with that argument list, in the agent's directory (the batch or review worktree; the record's root for a lead), without a shell. On Windows a program that resolves to a `.cmd` or `.bat` file is started through `cmd.exe /d /s /c` with each argument quoted by the tool. Placeholders: `{prompt}` (the spawn prompt, which by 2.1 needs no quoting), `{dir}`, `{root}`, `{model}` (from `models.<role>.<class>`, else empty), `{log}`, `{usage}` (a file path the runner may write usage to). The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name) and a `PATH` that starts with the tool's `bin` directory, so the agent's `minions` is this installation. Output goes to `local/agents/<A>.log`. An agent that runs longer than `runner.<role>.timeout` is stopped and recorded as `timeout`.
 
 `runner preset <claude|codex|copilot|cursor> [--role <role>] --words "…"` writes a known template for that platform's headless mode and its `usage` reader. The preset table lives in one module; each entry is verified by the platform work item and marked unverified until then. `runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back and the usage it read.
 
@@ -675,7 +696,7 @@ Without a `worker` runner, `serve --drive` and `engine on` are refused with the 
 
 ## 12. Session hook
 
-`minions hook session-start --platform <claude|codex|copilot|cursor>` reads the platform's hook JSON on stdin and prints that platform's hook JSON on stdout. It must never fail a session: on any error it prints nothing and exits 0. It finds the record from the `cwd` in the hook input.
+`minions hook session-start --platform <claude|codex|copilot|cursor>` reads the platform's hook JSON on stdin and prints that platform's hook JSON on stdout. A platform's hook file calls it as one `node` command with the script's path, with no shell syntax around it; where a platform takes separate commands for bash and PowerShell, both are given. It must never fail a session: on any error it prints nothing and exits 0. It finds the record from the `cwd` in the hook input.
 
 No record: prints nothing. A record: prints the context below, cut to 6000 characters, in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor).
 
@@ -688,11 +709,12 @@ Boundaries:
 - D1 (owner: "<words>"): <text>
 <the digest of `next` from the line "cards:" on>
 Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner's words.
+The tool: <the tool's own name, as in section 5>
 ```
 
 ## 13. Tests
 
-`scripts/test.sh` runs `node --test skills/minions/scripts/tests/` inside the dev container. The suite builds throwaway git repositories under the system temporary directory (`mkdtemp`) and removes them. Agents are played by small scripts used as runners; no test calls a model.
+`scripts/test.sh` runs `node --test skills/minions/scripts/tests/` inside the dev container. The suite builds throwaway git repositories under the system temporary directory (`mkdtemp`) and removes them. Agents are played by small node scripts used as runners; no test calls a model. The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
 
 Scenarios the suite must hold, each as its own test:
 
@@ -719,3 +741,4 @@ Scenarios the suite must hold, each as its own test:
 21. `gate` is not ready with open blockers, debt, a red checkpoint check or a red standing probe, and ready without them.
 22. Server: `/state` matches `board --json`; `/events` emits a change after an append; each `/act` action records the owner's act with `via: "board"`; exhibits and logs are served; a second `serve` finds the first.
 23. Engine with scripted runners: a ready card is dispatched, worked, reported and landed with no other command; a worker that dies is started again and then escalates after `attempts`; a critical batch gets a reviewer; debt over the threshold gets a debt review; a `stuck` card raises a lead call; a reached budget stops new agents and asks the owner once; with nothing ready the engine starts nothing; a restart of the engine in the middle picks up from the record.
+24. Three systems: no source file starts `sh`, `bash` or a Unix utility; a record whose root path holds a space works end to end; an event file with `\r\n` endings is read and appended to; `report` and `verdict` read the inbox; `{probes}`, `{dir}` and `{root}` are replaced before a command runs; a spawn prompt for a runner holds only the characters 2.1 allows; `bin/minions.cmd` exists and names the same script.

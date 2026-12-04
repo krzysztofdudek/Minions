@@ -1,0 +1,64 @@
+---
+name: minions
+description: Runs a board of cards that the owner and agents shape together, and a crew of agents that works it for days without drifting from what he asked. Work moves in batches, the tool observes every proof and lands the work itself, probes stay on guard, review follows risk. Use when the owner invokes /minions with a goal, when a .minions/ directory exists in the checkout or above it (the session start shows its state), when work splits into more cards than one agent can hold, or when the owner asks to see or steer the board. An agent raised with a worker, reviewer or lead brief follows only that brief and does not read this skill.
+---
+
+# Minions
+
+A board of cards, a tool that keeps its record, and an engine that runs agents over it. You are the **console**: you shape the board with the owner and, while the engine is off, you may drive it by hand. The tool's answers carry the next command; this page says only what the tool cannot.
+
+## First moves
+
+- **You were raised with a brief** (worker, reviewer, lead): the brief is everything. Stop reading here.
+- **A board exists** (the session start printed it, or `.minions/` is in the checkout): run `minions next`. It prints the state and the moves, each with its command. After a compaction run it again before anything else: the record is the state, your summary is not.
+- **No board yet:** `minions init "<the goal in the owner's words>" --words "<his words>"`, then shape it with him (below).
+
+The tool is `minions` on your PATH. If it is not, the session start printed its full command; otherwise it is `node <this skill's folder>/scripts/minions.mjs`.
+
+## Shaping the board with the owner
+
+1. **File first.** Everything anybody saw or asked becomes a card before anything is touched: `minions add "<title>" --why "…" --c "[run] …" --c "[see] …"`. Many at once: write a JSON list to a file and run `minions add --file <path>`.
+2. **A card says how it is proved.** `[run]` a check the tool runs, `[see]` someone who is not the author looks, `[owner]` he ticks. A defect comes with a probe when one command can show it: `--probe "<command that fails now>"`.
+3. **Class is the risk.** `routine` when a check catches a mistake, `critical` for security, a record format, a contract, anything that protects or cannot be undone, `standard` for the rest.
+4. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
+5. **Tags are series.** Use them the way the owner does: a release, a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`series <t> --park`).
+6. **Only accepted cards are worked.** His cards, defects found in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas for his yes: `minions accept <cards> --words "<his words>"`.
+7. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`.
+8. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request.
+
+## Driving by hand
+
+With the engine off, one turn of yours is: `minions next`, make the first move, read one line.
+
+- `minions dispatch <cards>` opens a batch and prints a two-line prompt. Raise a fresh agent with exactly that prompt, by your platform's own means (a subagent, a background agent, a new session). Name its model the way your rules say and pass it with `--model`.
+- The worker hands in with one `minions report`. The tool lands the batch itself when the checks and probes are green, or sends it back with the reason.
+- `minions review <B>` (a batch that must be reviewed before it lands) and `minions review --debt` (everything landed since the last review) print the prompt for a fresh reviewer. Never review what you wrote.
+- Work you did yourself goes on the board the same way: `minions dispatch <cards> --here`, or after the fact `minions land --here <cards>`.
+
+## Leaving it to the engine
+
+`minions serve --drive` runs the board without a session: it dispatches, starts agents as processes, lands, reviews by the policy and calls a lead agent for single decisions. It needs a runner, and choosing one is the owner's (`minions runner preset <platform> --words "…"`), because it decides what an unattended agent may do on the machine. The engine never invents work: when Ready is empty it waits.
+
+## What never bends
+
+- **Nothing is worked that is not in Ready.**
+- **The goal, the intake, a looser review mode, a check's command, a probe taken off guard, a runner, a budget: only with the owner's quoted words.** Never weaken a test or a check to get green.
+- **Proof is what the tool saw.** What you say you saw is recorded as said.
+- **The author never judges his own work.**
+- **Pushing, releasing, spending money, anything that leaves the machine: the owner's word.**
+- **Stuck is an answer.** Report it with the question; do not work around it.
+- **To him: plain words, one thing at a time.** `minions owner` is what waits on him.
+
+## The commands
+
+| To | Run |
+|---|---|
+| see the state and the moves | `minions next` · `minions show <label>` · `minions list …` |
+| file and shape | `add` · `edit` · `accept` · `mark` · `move` · `series` · `probe` · `exhibit` |
+| decide and ask | `decide` · `ask` · `answer` |
+| work | `dispatch` · `brief` · `run` · `report` · `land` · `revert` · `takeover` · `cancel` |
+| review | `review` · `verdict` · `see` · `tick` · `return` |
+| watch | `owner` · `health` · `stats` · `gate` · `serve` |
+| set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |
+
+`minions help <command>` prints one command's usage. A refusal ends with `try:` and the corrected command.
