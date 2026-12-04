@@ -87,6 +87,10 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .eng-row { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 13px; }
 .eng-sub { color: var(--gray); font-size: 12px; margin: 2px 0 10px 17px; }
 .eng .btn { width: 100%; justify-content: center; }
+.eng.you { border-color: var(--gold-dim); background: rgba(248,215,148,.07); }
+.eng-wait { display: block; color: var(--gold); border-radius: 7px; margin-bottom: 10px; }
+.eng-wait .eng-sub { display: block; color: var(--gold); margin-bottom: 3px; }
+.eng-go { display: block; margin-left: 17px; font-size: 12px; font-weight: 600; color: var(--gold); text-decoration: underline; text-underline-offset: 3px; }
 .lamp { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
 .lamp.on { background: var(--gold); box-shadow: 0 0 10px rgba(248,215,148,.7); }
 .lamp.paused { border: 2px solid var(--gold-dim); background: none; }
@@ -95,6 +99,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .lamp.warn { background: var(--amber); box-shadow: 0 0 10px rgba(230,161,92,.6); }
 .lamp.run { background: var(--gold); box-shadow: 0 0 8px rgba(248,215,148,.7); animation: pulse 2.4s ease-in-out infinite; }
 .lamp.idle { border: 2px solid var(--gray2); }
+.lamp.you { background: var(--gold); box-shadow: 0 0 12px rgba(248,215,148,.95); }
 .budget { padding: 2px 12px 0; }
 .budget .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; color: var(--gray); }
 .budget .row b { color: var(--bone); font-weight: 500; font-family: var(--mono); font-size: 11.5px; }
@@ -115,6 +120,8 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 #app[data-mode="narrow"] .eng { padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 48px; }
 #app[data-mode="narrow"] .eng-row { justify-content: center; }
 #app[data-mode="narrow"] .eng .btn { width: 34px; padding: 0; }
+#app[data-mode="narrow"] .eng-wait { display: grid; place-items: center; width: 34px; height: 28px; margin: 0; border: 1px solid var(--gold-dim); }
+#app[data-mode="narrow"] .eng-go { display: none; }
 #app[data-mode="narrow"] .conn { padding: 4px 0 0; justify-content: center; }
 
 .tabbar { display: none; }
@@ -422,6 +429,10 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .body.live.two { grid-template-columns: 280px minmax(0, 1fr); }
 .body.live.one { grid-template-columns: minmax(0, 1fr); }
 .agl { padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; }
+.engwait { margin: 0 12px 12px; padding: 16px 14px; border: 1px solid var(--gold-dim); border-radius: 12px; background: rgba(248,215,148,.06); text-align: center; }
+.engwait b { display: block; color: var(--gold); font-size: 14px; font-weight: 600; }
+.engwait p { color: var(--bone); font-size: 13px; margin: 4px 0 12px; }
+.engwait .btn { color: var(--gold); border-color: var(--gold-dim); }
 .ag { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 9px 10px; border-radius: 10px; }
 .ag:hover { background: rgba(255,255,255,.022); }
 .ag[aria-current="true"] { background: var(--panel2); box-shadow: inset 0 0 0 1px var(--lit); }
@@ -649,6 +660,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .sheet-menu { width: 100%; max-width: 520px; align-self: end; background: var(--panel); border: 1px solid var(--lit); border-radius: 16px; padding: 8px; box-shadow: 0 -20px 60px rgba(0,0,0,.6); }
 .sheet-menu a, .sheet-menu .mi { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 10px; font-size: 15px; }
 .sheet-menu a:hover { background: var(--panel2); }
+.sheet-menu a.eng-go { margin: 0 -14px; font-size: 13.5px; }
 .sheet-menu .st2 { padding: 10px 14px; border-top: 1px solid var(--border); margin-top: 6px; display: grid; gap: 8px; font-size: 13px; }
 .skel { display: block; height: 10px; border-radius: 6px; background: linear-gradient(90deg, var(--panel2), #222027, var(--panel2)); background-size: 200% 100%; animation: shimmer 1.2s linear infinite; }
 .skel + .skel { margin-top: 12px; }
@@ -1188,12 +1200,19 @@ function navInd(id) {
   if (id === 'health') { const l = healthLevel(L); return l ? '<span class="ind"><i class="hdot ' + l + '" aria-hidden="true"></i><span class="sr">' + (l === 'bad' ? 'red right now' : 'needs a look') + '</span></span>' : ''; }
   return '';
 }
+function ownerWait(st) {
+  const e = ((st.board || {}).engine) || {};
+  const m = e.on && /^waits on the owner: (.+)$/.exec(e.why || '');
+  return m ? { text: m[1], n: e.waitsOnOwner } : null;
+}
 function engineText(L) {
   const b = L.st.board || {}, e = b.engine || {};
   const run = L.running.length;
   const workers = L.running.filter((a) => a.role === 'worker').length;
   const slots = workers + ' of ' + (b.wip || 0) + ' slot' + (b.wip === 1 ? '' : 's');
   if (!e.on) return ['off', 'Engine off', (run ? plural(run, 'agent') + ' finishing · ' : '') + 'nothing new starts', e.why || 'the engine is off'];
+  const wait = ownerWait(L.st);
+  if (wait) return ['you', 'Waits on you', wait.text, 'waits on you: ' + wait.text];
   if (/no server/.test(e.why || '')) return ['paused', 'Engine waiting', 'no server process drives it', e.why];
   if (/budget/.test(e.why || '')) return ['paused', 'Engine stopped', 'the daily budget is used', e.why];
   if (/no worker runner/.test(e.why || '')) return ['paused', 'Engine waiting', 'no worker runner is set', e.why];
@@ -1219,12 +1238,17 @@ function renderRail() {
   const L = S.M; const st = L.st; const b = st.board || {};
   const e = engineText(L);
   const on = !!(b.engine || {}).on;
+  const wait = ownerWait(st);
+  const lamp = '<span class="lamp ' + e[0] + '" aria-hidden="true" title="' + esc(e[1] + ': ' + (e[3] || '')) + '"></span><b>' + e[1] + '</b>';
+  const engState = wait
+    ? '<a class="eng-wait" href="#/turn" data-k="rail-wait" title="The engine waits on you: ' + esc(wait.text) + '. Open Your turn" aria-label="The engine waits on you: ' + esc(wait.text) + '. Open Your turn"><span class="eng-row">' + lamp + '</span><span class="eng-sub">' + esc(wait.text) + '</span><span class="eng-go">Open Your turn</span></a>'
+    : '<div class="eng-row">' + lamp + '</div><div class="eng-sub" title="' + esc(e[3] || '') + '">' + esc(e[2]) + '</div>';
   $('#rail').innerHTML =
     '<div class="brand"><i aria-hidden="true"></i><b>MINIONS</b></div>' +
     '<div class="loop" title="' + esc(loopName(st) + ' · ' + (b.root || '')) + '"><b>' + esc(loopName(st)) + '</b><small>' + esc(shortPath(b.root)) + '</small></div>' +
     '<nav class="nav" aria-label="Screens">' + SCREENS.map((s) => '<a href="#/' + s.id + '" data-k="nav-' + s.id + '"' + (S.screen === s.id ? ' aria-current="page"' : '') + ' title="' + s.label + ' · G then ' + s.key.toUpperCase() + '">' + ic(s.id) + '<span class="nl">' + s.label + '</span>' + navInd(s.id) + '<kbd class="hk" aria-hidden="true">G ' + s.key.toUpperCase() + '</kbd></a>').join('') + '</nav>' +
     '<div class="railfoot">' +
-      '<section class="eng" aria-label="Engine"><div class="eng-row"><span class="lamp ' + e[0] + '" aria-hidden="true" title="' + esc(e[1] + ': ' + (e[3] || '')) + '"></span><b>' + e[1] + '</b></div><div class="eng-sub" title="' + esc(e[3] || '') + '">' + esc(e[2]) + '</div>' +
+      '<section class="eng' + (wait ? ' you' : '') + '" aria-label="Engine">' + engState +
       '<button type="button" class="btn sm" data-act="engine" data-k="rail-engine" title="' + (on ? 'Pause the engine' : 'Resume the engine') + ' (Shift P)" aria-label="' + (on ? 'Pause the engine' : 'Resume the engine') + '">' + ic(on ? 'pause' : 'play') + '<span>' + (on ? 'Pause' : 'Resume') + '</span><kbd>⇧P</kbd></button></section>' +
       budgetLine(L) + connHtml() +
     '</div>';
@@ -1280,7 +1304,7 @@ function renderHeader() {
     const rv = r.filter((a) => a.role === 'reviewer').length;
     const workers = r.filter((a) => a.role === 'worker').length;
     const on = !!(b.engine || {}).on;
-    hdr('Live', r.length ? plural(r.length, 'agent') + ' at work' : 'Nobody is at work', workers + ' of ' + (b.wip || 0) + ' slot' + (b.wip === 1 ? '' : 's') + (rv ? SEP + plural(rv, 'review') : '') + (/agents? at work/.test((b.engine || {}).why || '') ? '' : SEP + esc((b.engine || {}).why || '')), primaryBtn(on ? 'Pause engine' : 'Resume engine', 'engine', '↵', { icon: on ? 'pause' : 'play' }));
+    hdr('Live', r.length ? plural(r.length, 'agent') + ' at work' : 'Nobody is at work', workers + ' of ' + (b.wip || 0) + ' slot' + (b.wip === 1 ? '' : 's') + (rv ? SEP + plural(rv, 'review') : '') + (/agents? at work/.test((b.engine || {}).why || '') ? '' : SEP + esc(ownerWait(st) ? 'waits on you: ' + ownerWait(st).text : (b.engine || {}).why || '')), primaryBtn(on ? 'Pause engine' : 'Resume engine', 'engine', '↵', { icon: on ? 'pause' : 'play' }));
   } else if (s === 'series') {
     const tag = S.seriesSel;
     if (!tag) { hdr('Series', 'No series yet', 'Cards carry tags; a series is a tag you declared with a title and criteria.', ''); return; }
@@ -1643,11 +1667,15 @@ function vLive() {
       (a.alive ? '<span class="at" data-since="' + a.start + '">' + dur((now() - a.start) / 1000) + '</span>' : '<span class="at muted">' + (fin && fin.at ? clock(ms(fin.at)) : a.secs != null ? dur(a.secs) : '') + '</span>') +
       '<span class="ao" title="' + esc(a.line || '') + '">' + esc(a.alive ? (a.line || 'started') : (a.model || (a.secs != null ? 'ran ' + dur(a.secs) : ''))) + '</span>' + (a.alive ? '<span class="am">' + esc([a.model, a.tokens != null ? tok(a.tokens) + ' tokens' : ''].filter(Boolean).join(' · ')) + '</span>' : '<span class="am" style="display:flex;gap:8px;align-items:center">' + outc + (a.tokens != null ? '<span>' + tok(a.tokens) + ' tokens</span>' : '') + '</span>') + '</a></li>';
   };
+  const wait = ownerWait(L.st);
+  const nobody = wait
+    ? '<div class="engwait"><b>The engine waits on you.</b><p>' + esc(cap(wait.text)) + (wait.n === 1 ? ' holds' : ' hold') + ' the work.</p><a class="btn" href="#/turn" data-k="live-turn">Open Your turn</a></div>'
+    : '<p class="muted" style="padding:0 18px 8px;font-size:13px">' + (engineOn ? 'No agent process runs right now.' : 'No process is being watched: the engine is off.') + '</p>';
   const pillA = S.held.agents ? '<button type="button" class="pill in-h" data-act="applyb" data-k="pill-a">' + plural(S.held.agents, 'update') + ' · show</button>' : '';
   const next = L.st.next || [];
   const fin = L.agents.filter((a) => !a.alive);
   const agents = '<section class="pane" aria-label="Agents" data-hold="agents"><div class="pane-b" data-scroll="agents" data-list="agents">' +
-    '<div class="pane-h"><h2 class="lbl">Running</h2><span class="n">' + L.running.length + '</span><span class="grow"></span>' + pillA + '</div>' + (L.running.length ? '<ul class="agl">' + L.running.map(agRow).join('') + '</ul>' : '<p class="muted" style="padding:0 18px 8px;font-size:13px">' + (engineOn ? 'No agent process runs right now.' : 'No process is being watched: the engine is off.') + '</p>') +
+    '<div class="pane-h"><h2 class="lbl">Running</h2><span class="n">' + L.running.length + '</span><span class="grow"></span>' + pillA + '</div>' + (L.running.length ? '<ul class="agl">' + L.running.map(agRow).join('') + '</ul>' : nobody) +
     '<div class="pane-h"><h2 class="lbl">Up next</h2><span class="n">' + next.length + '</span></div>' + (next.length ? next.slice(0, 8).map((u) => '<div class="upn"><b>' + esc(cap(u.text)) + (u.cards && u.cards.length ? ' <span class="nm">· cards ' + u.cards.join(' ') + '</span>' : '') + '</b><span>' + esc(u.waits ? 'waits for ' + u.waits : 'the engine starts it next') + '</span></div>').join('') + (next.length > 8 ? '<p class="muted" style="padding:6px 18px;font-size:12px">and ' + (next.length - 8) + ' more</p>' : '') : '<p class="muted" style="padding:0 18px;font-size:13px">Nothing for the engine to start.</p>') +
     '<div class="pane-h" style="margin-top:6px"><h2 class="lbl">Finished</h2><span class="n">' + fin.length + '</span></div>' + (fin.length ? '<ul class="agl">' + fin.map(agRow).join('') + '</ul>' : '<p class="muted" style="padding:0 18px 12px;font-size:13px">No agent has finished yet.</p>') + '</div></section>';
   const tabs = [['output', 'Output'], ['brief', 'Brief'], ['events', 'Events']];
@@ -2312,7 +2340,7 @@ function openMore() {
   const on = !!((L.st.board || {}).engine || {}).on;
   const hl = healthLevel(L);
   const html = '<div class="sheet-menu" role="dialog" aria-modal="true" aria-label="More"><a href="#/rules" data-dlg="close">' + ic('rules') + 'Rules</a><a href="#/health" data-dlg="close">' + ic('health') + 'Health' + (hl ? '<i class="hdot ' + hl + '" style="margin-left:auto"></i>' : '') + '</a>' +
-    '<div class="st2"><div style="display:flex;align-items:center;gap:10px"><span class="lamp ' + e[0] + '"></span><b>' + e[1] + '</b><span class="grow"></span><button type="button" class="btn sm" data-dlg="eng">' + (on ? 'Pause' : 'Resume') + '</button></div><div class="muted">' + esc(e[2]) + '</div>' + budgetLine(L).replace('class="budget"', 'class="budget" style="padding:0"') + '<div class="muted">' + (S.connected ? 'Live · updated ' + updText() : 'Reconnecting…' + (S.asOf ? ' · as of ' + clock(S.asOf) : '')) + '</div></div></div>';
+    '<div class="st2"><div style="display:flex;align-items:center;gap:10px"><span class="lamp ' + e[0] + '"></span><b>' + e[1] + '</b><span class="grow"></span><button type="button" class="btn sm" data-dlg="eng">' + (on ? 'Pause' : 'Resume') + '</button></div>' + (ownerWait(L.st) ? '<a class="eng-go" href="#/turn" data-dlg="close">' + esc(e[2]) + ' · Open Your turn</a>' : '<div class="muted">' + esc(e[2]) + '</div>') + budgetLine(L).replace('class="budget"', 'class="budget" style="padding:0"') + '<div class="muted">' + (S.connected ? 'Live · updated ' + updText() : 'Reconnecting…' + (S.asOf ? ' · as of ' + clock(S.asOf) : '')) + '</div></div></div>';
   openLayer(html, { bottom: true, focus: '.sheet-menu a' });
 }
 DLG.eng = () => { closeLayer(true); toggleEngine(); };

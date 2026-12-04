@@ -73,6 +73,56 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await browser.close();
     process.exit(fail ? 1 : 0);
   }
+  if (process.env.WAITS) {
+    const said = '1 question, 1 tick, 2 ideas';
+    const railLink = '#rail .eng.you a[href="#/turn"]';
+    for (const [s, k] of SCREENS) {
+      await goScreen(page, k);
+      await settle(page, 900);
+      await noScroll(page, 'waits ' + s);
+      if (!phone) {
+        ok(await page.isVisible(railLink), s + ': the rail links to Your turn while the engine waits');
+        ok(await page.evaluate((q) => { const a = document.querySelector(q); return !!a && getComputedStyle(a).color === 'rgb(248, 215, 148)'; }, railLink), s + ': the waiting engine is in gold');
+        const text = await page.textContent('#rail .eng');
+        ok(text.includes('Waits on you') && text.includes(said), s + ': the rail says what waits: ' + text);
+      }
+      await shot(page, 'waits-' + s);
+    }
+    await goScreen(page, 'l');
+    await settle(page, 900);
+    ok(await page.isVisible('.engwait'), 'Live shows the waiting state where the running agents would be');
+    const empty = await page.textContent('.engwait');
+    ok(empty.includes('The engine waits on you.') && empty.includes(said + ' hold the work.'), 'the Live empty state says what waits: ' + empty);
+    ok((await page.$$('.engwait a, .engwait button')).length === 1, 'the Live empty state has one button');
+    await page.click('.engwait a');
+    await settle(page, 600);
+    ok(/#\/turn/.test(await hash(page)), 'its button opens Your turn');
+    if (phone) {
+      await page.click('[data-k="tb-more"]');
+      await settle(page, 400);
+      ok(await page.isVisible('.sheet-menu a.eng-go'), 'on a phone the More sheet says the engine waits');
+      await shot(page, 'waits-more');
+      await page.click('.sheet-menu a.eng-go');
+      await settle(page, 400);
+      ok(!(await page.$('#layer.on')), 'its link closes the sheet');
+    } else {
+      await goScreen(page, 'b');
+      await page.click(railLink);
+      await settle(page, 600);
+      ok(/#\/turn/.test(await hash(page)), 'the rail link opens Your turn');
+    }
+    await goScreen(page, 'l');
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
+    await key(page, 'Shift+P');
+    ok(!!(await until(() => page.evaluate(() => !document.querySelector('.engwait') && !document.querySelector('.eng.you')))), 'a paused engine no longer says it waits on you');
+    await key(page, 'Shift+P');
+    ok(!!(await until(() => page.$('.engwait'))), 'resumed, it says so again');
+    const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
+    ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
+    console.log(tag + ' waits: ' + pass + ' passed, ' + fail + ' failed');
+    await browser.close();
+    process.exit(fail ? 1 : 0);
+  }
   ok(/#\/turn/.test(await hash(page)), 'the board opens on Your turn when something waits');
   ok(await page.evaluate(() => document.fonts.check('14px Inter') && document.fonts.check('12px "JetBrains Mono"')), 'both fonts load from the server');
 
