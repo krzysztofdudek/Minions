@@ -8,7 +8,7 @@ The status lines below say how each part was checked on 4 December 2026, on Linu
 - **verified by structure**: the files match the platform's documentation and a working plugin, but no session of that platform ran.
 - **unverified**: the documentation does not settle it.
 
-Nothing was run on Windows or macOS.
+No session of any platform was run on Windows or macOS. The tool's own tests pass on both. On Windows a board's folder cannot be removed while its server or its engine runs: stop them first with `minions serve --stop`.
 
 ## What every platform gets
 
@@ -36,7 +36,7 @@ To load it for one session without installing, start Claude Code with `claude --
 | agents | `agents/worker.md`, `agents/reviewer.md`, `agents/lead.md` | verified live: listed as `minions:worker`, `minions:reviewer`, `minions:lead` |
 | tool | `bin/minions` joins the PATH of the Bash tool | verified live: `command -v minions` found `bin/minions` and `minions next` printed the board |
 
-Checked with Claude Code 2.1.333, `--plugin-dir` and `-p`. The install commands were not run.
+Checked with Claude Code 2.1.333, `--plugin-dir` and `-p`. The two install commands were run in a container with Claude Code 2.1.336: the marketplace was added from this repository and the plugin installed as version 0.1.0-alpha.
 
 ## OpenAI Codex
 
