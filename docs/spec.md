@@ -332,9 +332,9 @@ A batch takes the strictest requirement among its cards. While the debt of an ar
 ### 7.2 Filing and shaping
 
 - `add "<title>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <label>] [--repo <name>] [--top] [--done [--note "…"]]`
-- `add -` or `add --file <path>`: bulk. The input is a JSON array of cards, or an object `{ "defaults": {…}, "cards": [...] }`. Card keys are the flag names (`title`, `why`, `c` or `criteria` as an array of strings, `probe`, `class`, `kind`, `area`, `tags`, `after`, `caused_by`, `from`, `repo`, `done`, `note`). One call files any number of cards and prints one line per card: number, column, and why it is in that column (`12 ready (owner)`, `13 ideas (waits for the owner: minions accept 13 --words "…")`).
+- `add -` or `add --file <path>`: bulk. The input is a JSON array of cards, or an object `{ "defaults": {…}, "cards": [...] }`. Card keys are the flag names (`title`, `why`, `c` or `criteria` as an array of strings, `probe`, `class`, `kind`, `area`, `tags`, `after`, `caused_by`, `from`, `repo`, `done`, `note`). One call files any number of cards and prints one line per card: number, column, and why it is in that column (`12 ready (owner)`, `13 ideas (waits for the owner: minions accept 13 --words "…")`). The line `add` prints for a card ends with its class: `· class critical`, or `· class standard (default)` when nobody gave one.
 - `edit <card> [the add flags] [--title "…"]`: all of it or none: when one part is refused, nothing is recorded. 4.1 says which edits are the owner's.
-- `accept <cards|all> --words "…"`
+- `accept <cards|all> --words "…"`: its line names the class of every accepted card, the cards of one class together (`accepted 12 13 14: ready · class standard (default): 12 14 · class critical: 13`).
 - `mark <cards> dropped|deferred|open --why "…"` (also `drop`, `defer`, `reopen`)
 - `move <card> --top | --bottom | --before <card> | --after <card>`
 - `probe <card> "<command>"`; `probe retire <P> …`; `probes` (lists them with their last result)
@@ -373,7 +373,7 @@ boundaries and rules for you:
   Every rule in force for the console is printed, one line each: the boundaries first, then the other rules, the newest first in each group.
   Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none. It prints nothing.
 - `show <label>`: everything about one entity, compact.
-- `list [cards|batches|runs|probes|reviews|decisions|questions|agents] [--column <c>] [--area <a>] [--tag <t>]`: one line each.
+- `list [cards|batches|runs|probes|reviews|decisions|questions|agents] [--column <c>] [--area <a>] [--tag <t>]`: one line each. A card's line names its class, with `(default)` when nobody gave one.
 - `owner`: the owner's digest: what waits on him, ordered by how many cards each item holds (questions with defaults and since when, ticks with their exhibits, ideas), what was recorded in his name since the last `seen` with the quoted words (acts that follow one another under the same words, through the same way, are one line with a count: `24 settings via lead: "trial setup"`), what landed since the last `seen`, Health.
 - `health`: the drift indicators (9). `stats`: the numbers (9).
 - `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions. Ends with `ready` or `not ready: <reasons>`. Exit code 0 or 1.

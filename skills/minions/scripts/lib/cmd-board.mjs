@@ -197,6 +197,10 @@ export function acceptReason(ctx, card) {
   return `accepted by ${a.by}`;
 }
 
+export function classText(card) {
+  return card.classGiven ? card.class : `${card.class} (default)`;
+}
+
 export function cardLine(ctx, card) {
   const b = ctx.board();
   const col = b.column(card);
@@ -276,7 +280,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     }
     results.push({ card, probeNote });
     if (!silent) {
-      ctx.out(cardLine(ctx, card));
+      ctx.out(`${cardLine(ctx, card)} · class ${classText(card)}`);
       if (probeNote) ctx.out(probeNote);
     }
   }
@@ -386,7 +390,9 @@ export function cmdAccept(ctx) {
   if (!todo.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
   ctx.append([{ do: 'card.accept', cards: todo.map((c) => c.id) }]);
   const nb = ctx.board();
-  ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(todo.map((c) => nb.column(nb.cards.get(c.id))))].join(', ')}`);
+  const now = todo.map((c) => nb.cards.get(c.id));
+  const classes = [...new Set(now.map(classText))].map((cls) => `class ${cls}: ${now.filter((c) => classText(c) === cls).map((c) => c.no).join(' ')}`);
+  ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classes.join(' · ')}`);
 }
 
 export function cmdMark(ctx, forced) {

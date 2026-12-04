@@ -6,7 +6,7 @@ import { runLine } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural } from './util.mjs';
 import { byRank } from './state.mjs';
-import { reachText } from './cmd-board.mjs';
+import { reachText, classText } from './cmd-board.mjs';
 import { lastLine } from './agentlog.mjs';
 
 export function decisionLine(b, d) {
@@ -123,8 +123,8 @@ export function cardJson(ctx, card) {
   };
 }
 
-export function cardShort(b, c) {
-  const bits = [c.class !== 'standard' ? c.class : null, c.kind !== 'task' ? c.kind : null, c.area ? `area ${c.area}` : null, c.tags.length ? c.tags.join(' ') : null].filter(Boolean);
+export function cardShort(b, c, { everyClass = false } = {}) {
+  const bits = [everyClass ? classText(c) : c.class !== 'standard' ? c.class : null, c.kind !== 'task' ? c.kind : null, c.area ? `area ${c.area}` : null, c.tags.length ? c.tags.join(' ') : null].filter(Boolean);
   return `${c.no} · ${c.title}${bits.length ? `   [${bits.join(' · ')}]` : ''}`;
 }
 
@@ -267,7 +267,7 @@ export function cmdList(ctx) {
     if (a.has('column')) cards = cards.filter((c) => b.column(c) === a.get('column'));
     if (a.has('area')) cards = cards.filter((c) => c.area === a.get('area'));
     if (a.has('tag')) cards = cards.filter((c) => c.tags.includes(a.get('tag')));
-    for (const c of cards) rows.push({ line: `${cardShort(b, c)} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
+    for (const c of cards) rows.push({ line: `${cardShort(b, c, { everyClass: true })} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
   } else if (what === 'batches') {
     for (const x of b.batches.values()) rows.push({ line: batchLine(ctx, x), json: { label: `B${x.no}`, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker } });
   } else if (what === 'runs') {
