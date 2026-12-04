@@ -1,0 +1,175 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, commitFile, codeOf } from './helpers.mjs';
+import { actsText } from '../lib/views.mjs';
+
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+
+function inbox(e, label, data) {
+  const dir = path.join(e.dir, '.minions', 'local', 'inbox');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify(data));
+}
+
+function card(e, no) {
+  const c = e.json(['show', String(no)]);
+  return { column: c.column, criteria: c.evidence.map((x) => x.text), unshaped: c.unshaped };
+}
+
+function land(e, no, batch) {
+  const wt = wtOf(e.ok(['dispatch', String(no)]));
+  commitFile(wt, `card-${no}.txt`, 'x\n', `${no}: work`);
+  return e.ok(['report', batch, '--done', 'all', '--note', `card-${no}.txt`], { cwd: wt });
+}
+
+const fakeServer = (e) => {
+  fs.mkdirSync(path.join(e.dir, '.minions', 'local'), { recursive: true });
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
+};
+
+test('a finding without a probe arrives shaped and waits in ideas; one with a failing probe goes to Ready and carries it', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'a', '--words', 'w']);
+  assert.match(land(e, 1, 'B1'), /waits for a review/);
+  const rv = e.ok(['review', 'B1']);
+  assert.match(e.ok(['brief', 'V1']), /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. With a probe that fails now it goes straight to Ready; without one it waits for the owner's word\.$/m);
+  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  const pass = script(e, 'pass.mjs', 'process.exit(0)\n');
+  inbox(e, 'V1', { findings: [
+    { title: 'a vague worry', why: 'maybe', blocks: false },
+    { title: 'with its own lines', blocks: false, done: ['[see] the wording is plain', '[owner] it reads right'] },
+    { title: 'shown by a command', blocks: false, probe: fail },
+    { title: 'shown by nothing', blocks: false, probe: pass },
+    { title: 'a probe whose file is missing', blocks: false, probe: 'node {probes}/V1/none.mjs' },
+  ] });
+  const v = e.ok(['verdict', 'V1', '--code', codeOf(rv)]);
+  assert.match(v, /"shown by nothing": its probe passes \(R\d+\): it becomes a card without it/);
+  assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] resolved: a vague worry'], unshaped: false });
+  assert.deepEqual(card(e, 3), { column: 'ideas', criteria: ['[see] the wording is plain', '[owner] it reads right'], unshaped: false });
+  assert.equal(card(e, 4).column, 'ready');
+  assert.equal(card(e, 4).criteria.length, 1);
+  assert.match(card(e, 4).criteria[0], /^probe P1/);
+  assert.deepEqual(card(e, 5), { column: 'ideas', criteria: ['[see] resolved: shown by nothing'], unshaped: false });
+  assert.deepEqual(card(e, 6), { column: 'ideas', criteria: ['[see] resolved: a probe whose file is missing'], unshaped: false });
+}));
+
+test('a found entry of a report arrives shaped; only a failing probe lets a found defect into Ready', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'page', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /gets that command as its `probe` and goes straight to Ready; anything else waits for the owner's word\.$/m);
+  commitFile(wt, 'p.txt', 'p\n', '1: p');
+  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  const pass = script(e, 'pass.mjs', 'process.exit(0)\n');
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [
+    { title: 'seen by eye' },
+    { title: 'has a line', c: '[see] fixed on a phone' },
+    { title: 'has criteria', criteria: ['[owner] tick it'] },
+    { title: 'red command', probe: fail },
+    { title: 'green command', probe: pass },
+  ] }) });
+  assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] resolved: seen by eye'], unshaped: false });
+  assert.deepEqual(card(e, 3).criteria, ['[see] fixed on a phone']);
+  assert.deepEqual(card(e, 4).criteria, ['[owner] tick it']);
+  assert.equal(card(e, 5).column, 'ready');
+  assert.match(card(e, 5).criteria.join(), /^probe P1/);
+  assert.deepEqual(card(e, 6), { column: 'ideas', criteria: ['[see] resolved: green command'], unshaped: false });
+  e.ok(['probe', '2', fail]);
+  assert.equal(card(e, 2).column, 'ideas');
+}));
+
+test('the debt review does not wait on a card that cannot be dispatched', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'landed', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'asked about', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
+  e.ok(['add', 'no criterion', '--words', 'w']);
+  land(e, 1, 'B1');
+  assert.doesNotMatch(e.ok(['next']), /review --debt/);
+  e.ok(['ask', 'which colour?', '--blocks', '2']);
+  assert.match(e.ok(['next']), /nothing else moves and the debt holds 1 card/);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
+  e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'idle2.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  assert.match(e.ok(['_engine', '--once']), /V1 opened on the debt/);
+}));
+
+test('an idle engine says what waits on the owner: questions that hold cards, ticks, ideas', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
+  e.ok(['add', 'asked about', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['ask', 'which colour?', '--blocks', '1']);
+  e.ok(['ask', 'keep the old name?', '--default', 'keep it']);
+  fakeServer(e);
+  const engine = () => e.json(['board']).board.engine;
+  assert.deepEqual(engine(), { on: false, idle: false, why: 'the engine is off', waitsOnOwner: 1 });
+  e.ok(['engine', 'on', '--words', 'drive']);
+  assert.deepEqual(engine(), { on: true, idle: true, why: 'waits on the owner: 1 question', waitsOnOwner: 1 });
+  e.ok(['add', 'an idea', '--kind', 'idea']);
+  e.ok(['add', 'another idea', '--kind', 'idea']);
+  assert.equal(engine().why, 'waits on the owner: 1 question, 2 ideas');
+  e.ok(['add', 'to be ticked', '--c', '[owner] looks right', '--done', '--words', 'w']);
+  assert.equal(engine().why, 'waits on the owner: 1 question, 1 tick, 2 ideas');
+  assert.equal(engine().waitsOnOwner, 4);
+  e.ok(['add', 'work to do', '--c', '[see] ok', '--words', 'w']);
+  assert.deepEqual(engine(), { on: true, idle: false, why: 'starting work', waitsOnOwner: 2 });
+}));
+
+test('an engine with no reviewer runner and only a debt left does not claim to be starting work', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
+  e.ok(['add', 'landed', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'asked about', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
+  land(e, 1, 'B1');
+  e.ok(['ask', 'which colour?', '--blocks', '2']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  fakeServer(e);
+  const st = e.json(['board']);
+  assert.equal(st.board.engine.why, 'waits on the owner: 1 question');
+  assert.equal(st.next.find((x) => x.kind === 'review').waits, 'a reviewer runner');
+}));
+
+test('the question of a lead call counts as waiting on the owner', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
+  e.ok(['add', 'no criterion', '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  assert.match(e.ok(['_engine', '--once']), /Q1 to the owner/);
+  fakeServer(e);
+  assert.equal(e.json(['board']).board.engine.why, 'waits on the owner: 1 question');
+}));
+
+test('acts written in one go are one line with a count', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['runner', 'preset', 'claude', '--words', 'use claude']);
+  const written = e.events().filter((x) => x.do === 'config' && x.words === 'use claude').length;
+  assert.ok(written > 1);
+  const out = e.ok(['owner']);
+  assert.match(out, new RegExp(`- \\S+ ${written} settings via \\S+: "use claude"`));
+  assert.doesNotMatch(out, /config, config/);
+  assert.ok(e.json(['board']).words.some((w) => w.what === `${written} settings`));
+  assert.equal(actsText(['card.add', 'card.add', 'card.add', 'card.add', 'card.add']), '5 cards');
+  assert.equal(actsText(['init', 'config', 'config', 'engine']), 'init, 2 settings, engine');
+}));
+
+test('stats prints money with four decimals at most and large counts with thousands separators', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const worker = script(e, 'spend.mjs', "console.log(JSON.stringify({ total_cost_usd: 0.123456789, usage: { input_tokens: 1234000, output_tokens: 567 } }));\n");
+  e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'w']);
+  e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'w']);
+  e.ok(['add', 'work', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['_engine', '--once']);
+  const result = path.join(e.dir, '.minions', 'local', 'agents', 'A1.result.json');
+  const end = Date.now() + 20000;
+  while (!fs.existsSync(result)) {
+    assert.ok(Date.now() < end, 'the agent did not end');
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  e.ok(['engine', 'off']);
+  e.ok(['_engine', '--once']);
+  const line = e.ok(['stats']).split('\n').find((l) => l.startsWith('agents worker'));
+  assert.match(line, /tokens 1,234,567 · cost 0\.1235$/);
+  assert.equal(Object.values(e.json(['stats']).agents)[0].cost, 0.1235);
+}));
