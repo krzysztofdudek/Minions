@@ -160,6 +160,26 @@ test('engine: debt over the threshold gets a debt review', withEnv({}, async (e)
   assert.match(e.ok(['health']), /debt: 0 cards/);
 }));
 
+test('engine: with nothing else to do, a debt under the threshold gets a debt review so the board can finish', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
+  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', 'later', '--c', '[see] ok', '--area', 'other', '--words', 'w']);
+  e.ok(['set', 'wip', '1']);
+  tick(e);
+  await settle(e);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  assert.doesNotMatch(tick(e), /opened on the debt/);
+  await settle(e);
+  assert.equal(e.json(['show', '2']).column, 'checking');
+  const t = tick(e);
+  assert.match(t, /V1 opened on the debt/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(e.json(['show', '2']).column, 'done');
+}));
+
 test('engine: a stuck card raises a lead call, the lead answers it, the card is dispatched again', withEnv({}, async (e) => {
   setup(e, { worker: STUCK });
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD), '--words', 'use the script']);
