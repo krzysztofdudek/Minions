@@ -462,6 +462,36 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 @keyframes lnin { from { opacity: 0; } }
 .cursor { display: inline-block; width: 7px; height: 13px; background: var(--gold-dim); vertical-align: -2px; animation: pulse 1.2s steps(2) infinite; }
 .jump { top: auto; bottom: 26px; }
+.msg { border-top: 1px solid var(--border); }
+.msg:first-child { border-top: 0; }
+.msg.new { animation: lnin .2s var(--ease); }
+.msg summary { display: grid; grid-template-columns: 74px minmax(0, 1fr) 14px; gap: 10px; align-items: baseline; padding: 6px 12px; list-style: none; cursor: pointer; }
+.msg summary::-webkit-details-marker { display: none; }
+.msg summary:hover { background: rgba(255,255,255,.018); }
+#app .msg summary:focus-visible { outline-offset: -2px; }
+.msg summary::after { content: ""; width: 5px; height: 5px; border-right: 1.5px solid var(--gray); border-bottom: 1.5px solid var(--gray); transform: rotate(-45deg); align-self: start; margin-top: 7px; }
+.msg[open] summary::after { transform: rotate(45deg); }
+.msg .mk2 { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--gray); }
+.msg .mk2 i { flex: none; width: 8px; height: 8px; }
+.msg .mb { min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; overflow: hidden; white-space: pre-wrap; color: #CFC7B5; }
+.msg[open] .mb { -webkit-line-clamp: unset; }
+.msg .mt { font-weight: 600; color: var(--bone); margin-right: 10px; }
+.msg.says .mk2 { color: var(--bone); }
+.msg.says .mk2 i { border-radius: 50%; background: var(--bone); }
+.msg.says .mb { display: block; font: 13px/1.55 var(--sans); color: var(--bone); }
+.msg.does .mk2 { color: var(--gold); }
+.msg.does .mk2 i { background: var(--gold); clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.msg.does .mx { color: var(--gold); }
+.msg.gets .mk2 i { background: var(--gray); clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.msg.gets .mb { color: var(--gray); }
+.msg.ends .mk2 { color: var(--gold-dim); }
+.msg.ends .mk2 i { border: 2px solid var(--gold-dim); }
+.msg.ends .mb { display: block; }
+.msg.ends .mx { font: 13px/1.55 var(--sans); color: var(--bone); }
+.msg.ends .mt { display: block; color: var(--gold-dim); }
+.msg.other .mk2 i { height: 2px; background: var(--gray2); }
+.msg.other .mb, .msg.other .mt { color: var(--gray); }
+.msg .raw { margin: 0 12px 10px 96px; padding: 8px 10px; max-height: 280px; overflow: auto; background: var(--ink); border: 1px solid var(--border); border-radius: 8px; font: 11.5px/1.55 var(--mono); color: var(--gray); white-space: pre-wrap; overflow-wrap: anywhere; }
 .brief { margin: 0 12px 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 11px; background: #08080A; font: 12px/1.7 var(--mono); white-space: pre-wrap; color: #CFC7B5; overflow: auto; flex: 1 1 auto; min-height: 0; }
 .brief .h { color: var(--gold); }
 .brief .w { color: var(--gold-dim); }
@@ -678,6 +708,8 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 #app[data-mode="phone"] .ln { grid-template-columns: 56px minmax(0, 1fr); font-size: 11.5px; }
 #app[data-mode="phone"] .ln .ts { font-size: 10.5px; padding-right: 8px; }
 #app[data-mode="phone"] .term { margin: 0 8px 8px; }
+#app[data-mode="phone"] .msg summary { grid-template-columns: 60px minmax(0, 1fr) 10px; gap: 7px; padding: 6px 8px; }
+#app[data-mode="phone"] .msg .raw { margin: 0 8px 8px; }
 #app[data-mode="phone"] .tools .hide-ph { display: none; }
 #app[data-mode="phone"] .posn .btn { display: none; }
 #app[data-mode="phone"] .stage { padding: 16px 16px 0; }
@@ -863,7 +895,7 @@ const S = {
   held: { board: 0, queue: 0, agents: 0 }, hover: { board: false, queue: false, agents: false },
   follow: true, unread: 0, ready: false, booted: false, freshCards: new Set(), exIdx: {},
   data: null, shown: null, M: null, MS: null, hide: new Set(), hideWords: false, loadErr: null,
-  card: {}, series: {}, health: {}, logs: {}, briefs: {}
+  card: {}, series: {}, health: {}, logs: {}, briefs: {}, openRows: new Set()
 };
 
 const COLS = [
@@ -1078,13 +1110,28 @@ function loadHealth(id, again) {
     .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadHealth(id, true); } else if (changed && S.screen === 'health') renderBodyKeep(); });
 }
 function loadLog(label, again) {
-  const c = S.logs[label];
-  if (c && c.busy) { c.again = true; return; }
-  if (c && c.text != null && !again) return;
-  const rec = S.logs[label] = Object.assign(c || {}, { busy: true });
-  getText('/log/' + label + '?tail=600').then((t) => { rec.prev = rec.text; rec.text = t; rec.err = null; })
-    .catch((e) => { rec.err = e.message; if (rec.text == null) rec.text = ''; })
-    .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadLog(label, true); } else streamLog(label); });
+  const rec = S.logs[label] || (S.logs[label] = { items: [], next: 0, seq: 0, reader: null, loaded: false, err: null });
+  if (rec.busy) { rec.again = true; return; }
+  if (rec.loaded && !again) return;
+  rec.busy = true;
+  const fresh = [];
+  let line = null, nth = 0;
+  const pull = () => getJson('/log/' + label + '?as=messages&after=' + rec.next).then((d) => {
+    rec.reader = d.reader;
+    rec.next = d.next;
+    d.items.forEach((m) => {
+      nth = m.line === line ? nth + 1 : 0;
+      line = m.line;
+      fresh.push(Object.assign(m, { key: label + '-' + m.line + '-' + nth, seq: ++rec.seq }));
+    });
+    return d.more ? pull() : null;
+  });
+  pull().then(() => { rec.err = null; }).catch((e) => { rec.err = e.message; }).finally(() => {
+    rec.busy = false; rec.loaded = true;
+    for (const m of fresh) rec.items.push(m);
+    streamLog(label);
+    if (rec.again) { rec.again = false; loadLog(label, true); }
+  });
 }
 function loadBrief(ref) {
   if (!ref || S.briefs[ref]) return;
@@ -1175,7 +1222,7 @@ function snapshotView() {
   return v;
 }
 function restoreView(v) {
-  $$('[data-scroll]', app).forEach((el) => { const s = v.scroll[el.getAttribute('data-scroll')]; if (s) { el.scrollTop = s[0]; el.scrollLeft = s[1]; } });
+  $$('[data-scroll]', app).forEach((el) => { const s = v.scroll[el.getAttribute('data-scroll')]; if (s && !(el.id === 'term' && S.follow)) { el.scrollTop = s[0]; el.scrollLeft = s[1]; } });
   if (v.k) {
     const el = v.k.charAt(0) === '#' ? document.getElementById(v.k.slice(1)) : app.querySelector('[data-k="' + CSS.escape(v.k) + '"]');
     if (el && document.activeElement !== el && !el.closest('[inert]')) {
@@ -1704,35 +1751,56 @@ function batchesNote(L) {
   if (!L.doing.length) return '';
   return '<ul class="runs" style="padding:0 14px 8px">' + L.doing.map((b) => '<li>' + ev(b.state === 'back' ? 'failed' : b.state === 'reported' ? 'said' : 'pending', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(b.batch) + '</span><span>' + esc((b.worker || '') + ' · ' + (b.line || '')) + '</span><span class="grow"></span><span class="muted mono" style="font-size:11.5px" data-since="' + b.start + '">' + dur((now() - b.start) / 1000) + '</span></li>').join('') + '</ul>';
 }
-function jumpBtn() { return '<button type="button" class="pill jump" data-act="jump" data-k="jump">' + (S.unread ? plural(S.unread, 'new line') + ' · ' : '') + 'Jump to live <kbd style="background:transparent;border-color:rgba(11,11,13,.3);color:rgba(11,11,13,.7)">End</kbd></button>'; }
+const KINDS = ['says', 'does', 'gets', 'ends', 'other'];
+const asLines = (label) => { const r = S.logs[label]; return !r || !r.reader || r.reader === 'text'; };
+function jumpBtn() { return '<button type="button" class="pill jump" data-act="jump" data-k="jump">' + (S.unread ? plural(S.unread, asLines(S.liveSel) ? 'new line' : 'new message') + ' · ' : '') + 'Jump to live <kbd style="background:transparent;border-color:rgba(11,11,13,.3);color:rgba(11,11,13,.7)">End</kbd></button>'; }
 function lineKind(x) { if (/^\$ /.test(x)) return 'cmd'; if (/^minions[ :·]/.test(x)) return 'tool'; return ''; }
-function logLines(label) { const r = S.logs[label]; if (!r || r.text == null) return null; const t = r.text.replace(/\n$/, ''); return t ? t.split('\n') : []; }
-function lineHtml(x, i, fresh) { return '<div class="ln ' + lineKind(x) + (fresh ? ' new' : '') + '"><span class="ts">' + (i + 1) + '</span><span class="tx">' + esc(x) + '</span></div>'; }
+function lineHtml(m, fresh) { return '<div class="ln ' + lineKind(m.text) + (fresh ? ' new' : '') + '" data-seq="' + m.seq + '"><span class="ts">' + m.line + '</span><span class="tx">' + esc(m.text) + '</span></div>'; }
+function prettyRaw(raw) { try { return JSON.stringify(JSON.parse(raw), null, 2); } catch (e) { return raw; } }
+function msgHtml(m, fresh) {
+  const kind = KINDS.includes(m.kind) ? m.kind : 'other';
+  const open = S.openRows.has(m.key);
+  return '<details class="msg ' + kind + (fresh ? ' new' : '') + '" data-msg="' + m.key + '" data-seq="' + m.seq + '"' + (open ? ' open' : '') + '><summary data-k="msg-' + m.key + '"><span class="mk2"><i aria-hidden="true"></i>' + kind + '</span><span class="mb">' + (m.title ? '<b class="mt">' + esc(m.title) + '</b>' : '') + '<span class="mx">' + esc(m.text || (kind === 'gets' ? 'nothing' : '')) +'</span></span></summary><pre class="raw" tabindex="0" aria-label="Raw line ' + m.line + '" data-scroll="raw-' + m.key + '">' + (open ? esc(prettyRaw(m.raw)) : '') + '</pre></details>';
+}
+function rowHtml(label, m, fresh) { return asLines(label) ? lineHtml(m, fresh) : msgHtml(m, fresh); }
+function trimLog(label) { const r = S.logs[label]; const over = r.items.length - (asLines(label) ? 600 : 2000); if (over > 0) r.items.splice(0, over); }
+function noteLine(text) { return '<div class="ln dim"><span class="ts"></span><span class="tx">' + esc(text) + '</span></div>'; }
+function tailHtml(a) { return a.alive ? '<div class="ln tail"><span class="ts"></span><span class="tx"><span class="cursor" aria-hidden="true"></span></span></div>' : '<div class="ln end tail"><span class="ts"></span><span class="tx">' + esc(a.role + ' ' + a.label + ' ended · ' + a.state) + '</span></div>'; }
 function termHtml(a) {
-  const lines = logLines(a.label);
-  if (lines == null) return '<div class="ln dim"><span class="ts"></span><span class="tx">Loading the output…</span></div>';
-  const body = lines.length ? lines.map((x, i) => lineHtml(x, i)).join('') : '<div class="ln dim"><span class="ts"></span><span class="tx">' + (S.logs[a.label].err ? 'No output was recorded for ' + esc(a.label) + '.' : 'No output yet.') + '</span></div>';
-  return body + (a.alive ? '<div class="ln"><span class="ts"></span><span class="tx"><span class="cursor" aria-hidden="true"></span></span></div>' : '<div class="ln end"><span class="ts"></span><span class="tx">' + esc(a.role + ' ' + a.label + ' ended · ' + a.state) + '</span></div>');
+  const rec = S.logs[a.label];
+  if (!rec || !rec.loaded) return noteLine('Loading the output…');
+  if (S.follow) trimLog(a.label);
+  const body = rec.items.length ? rec.items.map((m) => rowHtml(a.label, m)).join('') : noteLine(rec.err && !a.alive ? 'No output was recorded for ' + a.label + '.' : 'No output yet.');
+  return body + tailHtml(a);
 }
 function streamLog(label) {
   if (S.screen !== 'live' || S.liveSel !== label || S.liveTab !== 'output' || layerOpen()) return;
   const t = $('#term'); if (!t) return;
-  const rec = S.logs[label];
-  const prev = rec.prev != null ? rec.prev.replace(/\n$/, '').split('\n').filter((x, i, a) => a.length > 1 || x) : null;
-  const lines = logLines(label) || [];
-  if (prev && lines.length >= prev.length && lines.slice(0, prev.length).join('\n') === prev.join('\n') && t.querySelector('.ln .tx') && !t.querySelector('.ln.dim')) {
-    const add = lines.slice(prev.length);
-    if (!add.length) return;
-    const cur = t.lastElementChild;
-    const wrap = document.createElement('div');
-    wrap.innerHTML = add.map((x, i) => lineHtml(x, prev.length + i, true)).join('');
-    while (wrap.firstChild) t.insertBefore(wrap.firstChild, cur && (cur.querySelector('.cursor') || cur.classList.contains('end')) ? cur : null);
-    if (S.follow) t.scrollTop = t.scrollHeight; else { S.unread += add.length; const j = $('[data-act="jump"]'); if (j) j.outerHTML = jumpBtn(); }
-  } else {
-    const a = agentByLabel(label); if (!a) return;
+  const a = agentByLabel(label); if (!a) return;
+  const rows = $$('[data-seq]', t);
+  if (!rows.length) {
     t.innerHTML = termHtml(a);
     if (S.follow) t.scrollTop = t.scrollHeight;
+    return;
   }
+  const last = +rows[rows.length - 1].getAttribute('data-seq');
+  const add = S.logs[label].items.filter((m) => m.seq > last);
+  if (!add.length) return;
+  const wrap = document.createElement('div');
+  wrap.innerHTML = add.map((m) => rowHtml(label, m, true)).join('');
+  const tail = t.querySelector('.tail');
+  while (wrap.firstChild) t.insertBefore(wrap.firstChild, tail);
+  if (S.follow) {
+    trimLog(label);
+    const oldest = S.logs[label].items[0].seq;
+    $$('[data-seq]', t).forEach((el) => { if (+el.getAttribute('data-seq') < oldest) el.remove(); });
+    t.scrollTop = t.scrollHeight;
+  } else { S.unread += add.length; const j = $('[data-act="jump"]'); if (j) j.outerHTML = jumpBtn(); }
+}
+function stopFollowing(t) {
+  if (!S.follow || t.scrollHeight - t.scrollTop - t.clientHeight < 24) return;
+  S.follow = false; S.unread = 0;
+  const out = t.parentNode; if (!out.querySelector('[data-act="jump"]')) out.insertAdjacentHTML('beforeend', jumpBtn());
 }
 function engineHtml(L) {
   const b = L.st.board || {};
@@ -2769,8 +2837,20 @@ app.addEventListener('scroll', (e) => {
   if (t.id === 'term') {
     const atEnd = t.scrollHeight - t.scrollTop - t.clientHeight < 24;
     if (atEnd && !S.follow) { S.follow = true; S.unread = 0; const j = $('[data-act="jump"]'); if (j) j.remove(); }
-    else if (!atEnd && S.follow) { S.follow = false; S.unread = 0; const out = t.parentNode; if (!out.querySelector('[data-act="jump"]')) out.insertAdjacentHTML('beforeend', jumpBtn()); }
+    else if (!atEnd) stopFollowing(t);
   }
+}, true);
+app.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (!d.matches || !d.matches('details.msg') || !d.isConnected) return;
+  const key = d.getAttribute('data-msg');
+  if (!d.open) { S.openRows.delete(key); return; }
+  if (S.openRows.has(key)) return;
+  S.openRows.add(key);
+  const rec = S.logs[S.liveSel];
+  const m = rec && rec.items.find((x) => x.key === key);
+  if (m) d.querySelector('.raw').textContent = prettyRaw(m.raw);
+  const t = d.closest('#term'); if (t) stopFollowing(t);
 }, true);
 
 function skeleton(err) {
