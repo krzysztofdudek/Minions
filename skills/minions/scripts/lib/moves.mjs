@@ -60,6 +60,16 @@ export function backReason(b, batch) {
   return f.kind;
 }
 
+export function markersHeld(b) {
+  return b.openBatches().filter((x) => x.state === 'back' && b.markersWaiting(x));
+}
+
+export function leftoverMove(b, batch) {
+  return batch.takeovers.length < b.config.get('takeovers')
+    ? { kind: 'takeover', args: `takeover B${batch.no} --worker <name> --why "…"` }
+    : { kind: 'cancel', args: `cancel B${batch.no} --why "…"` };
+}
+
 export function heldText(b, batch) {
   if (!b.heldByTarget(batch)) return null;
   return `waits: ${b.target} is red by itself; card ${b.targetWait(batch.repo ?? null).card.no} fixes it`;
@@ -110,6 +120,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (x.state !== 'back') continue;
     if (b.markersWaiting(x)) {
       add(`B${x.no} came back: ${backReason(b, x)}; the owner says whether they are meant to be there`, `${m} fine B${x.no} --words "…"`, { owner: true, engine: false });
+      const out = leftoverMove(b, x);
+      add(`B${x.no}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}`, `${m} ${out.args}`, { owner: true, engine: false });
       continue;
     }
     const used = b.attemptsUsed(x) >= b.config.get('attempts');

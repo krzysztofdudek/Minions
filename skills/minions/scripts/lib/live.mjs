@@ -1,4 +1,4 @@
-import { proposals, liveAgent, boardStill, checkoutWait } from './moves.mjs';
+import { proposals, liveAgent, boardStill, checkoutWait, markersHeld } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { budgetUse, budgetReached, serverRecord, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
 import { cardJson, evidence, feedLine, ownerItems } from './views.mjs';
@@ -85,7 +85,7 @@ export function heldByOwner(b) {
     [b.questionsOpen().filter((q) => q.to === 'owner' && holds(q)).length, 'question'],
     [b.ownerTicksWaiting().length, 'tick'],
     [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
-    [b.openBatches().filter((x) => x.state === 'back' && b.markersWaiting(x)).length, 'batch with conflict markers', 'batches with conflict markers'],
+    [markersHeld(b).length, 'batch with conflict markers', 'batches with conflict markers'],
   ].filter(([n]) => n);
   return { total: parts.reduce((s, [n]) => s + n, 0), text: parts.map(([n, one, many]) => plural(n, one, many)).join(', ') };
 }

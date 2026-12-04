@@ -60,7 +60,8 @@ export function workerBrief(ctx, batch) {
     }
   }
   section(out, 'Cards', cl);
-  if (batch.state === 'back' && batch.lastBack) {
+  const takenFromMarkers = batch.state === 'open' && b.markersWaiting(batch);
+  if ((batch.state === 'back' || takenFromMarkers) && batch.lastBack) {
     const f = batch.lastBack;
     const back = [];
     if (f.kind === 'changes') {
@@ -76,6 +77,7 @@ export function workerBrief(ctx, batch) {
       else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} fails after this change${tail}`);
       else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no})${tail}`);
       else if (f.kind === 'conflict') back.push(`- conflict with ${b.target} in ${f.detail}: merge ${b.target} into your branch, resolve, commit, report again`);
+      else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
     }
     section(out, 'What came back', back);
