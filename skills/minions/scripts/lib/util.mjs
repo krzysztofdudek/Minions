@@ -101,9 +101,15 @@ export function readJson(file, fallback) {
   }
 }
 
-export function writeJson(file, value) {
+export function writeJson(file, value, { mode } = {}) {
   ensureDir(path.dirname(file));
-  fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
+  fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', mode == null ? undefined : { mode });
+}
+
+export function ownerOnlyDir(dir) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform !== 'win32') fs.chmodSync(dir, 0o700);
+  return dir;
 }
 
 export function realpath(p) {

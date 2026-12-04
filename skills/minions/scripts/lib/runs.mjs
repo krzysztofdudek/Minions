@@ -69,7 +69,8 @@ export async function execMain(arg) {
     try {
       const code = spec.code ? process.env.MINIONS_REVIEW_CODE : null;
       const fill = (s) => (code ? String(s).split(CODE_MARK).join(code) : s);
-      const env = code ? { ...spec.env, MINIONS_REVIEW_CODE: code } : spec.env;
+      const own = spec.set ? withAgentEnv(withoutCode(process.env), spec.set, spec.bin) : spec.env;
+      const env = code ? { ...own, MINIONS_REVIEW_CODE: code } : own;
       const input = spec.input != null ? fill(spec.input) : null;
       const opts = { cwd: spec.cwd, env, stdio: [input != null ? 'pipe' : 'ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
       child = Array.isArray(spec.argv) ? spawn(fill(spec.argv[0]), spec.argv.slice(1).map(fill), opts) : spawn(spec.cmd, { ...opts, shell: spec.shell || true });
@@ -115,6 +116,17 @@ export function withoutCode(env) {
   const out = { ...env };
   delete out.MINIONS_REVIEW_CODE;
   return out;
+}
+
+export function pathKey(env) {
+  return Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+}
+
+export function withAgentEnv(base, set, bin) {
+  const env = { ...base, ...set };
+  const key = pathKey(env);
+  env[key] = [bin, env[key]].filter(Boolean).join(path.delimiter);
+  return env;
 }
 
 function baseEnv(ctx, dir) {

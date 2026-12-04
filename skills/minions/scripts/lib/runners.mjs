@@ -4,12 +4,12 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT, BIN } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
-import { killTree, withoutCode } from './runs.mjs';
+import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
 import { PRESETS } from './presets.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { splitId } from './ids.mjs';
-import { ensureDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
+import { ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
 
@@ -50,18 +50,10 @@ export function buildArgv(tmpl, vars) {
   return out;
 }
 
-function pathKey(env) {
-  return Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+export function agentEnv(root, name, base = process.env) {
+  return withAgentEnv(withoutCode(base), { MINIONS_ROOT: root, MINIONS_BY: name }, BIN);
 }
 
-export function agentEnv(root, name, base = process.env) {
-  const env = withoutCode(base);
-  const key = pathKey(env);
-  env[key] = [BIN, env[key]].filter(Boolean).join(path.delimiter);
-  env.MINIONS_ROOT = root;
-  env.MINIONS_BY = name;
-  return env;
-}
 
 function resolveWindows(program, env) {
   if (path.isAbsolute(program) || program.includes('\\') || program.includes('/')) return program;
@@ -128,7 +120,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, 
   const b = ctx.board();
   const runner = runnerOf(b, role);
   if (!runner) return null;
-  const dir = ensureDir(ctx.local('agents'));
+  const dir = ownerOnlyDir(ctx.local('agents'));
   for (const old of b.agents.values()) if (ref && old.ref === ref && old.state === 'running') stopAgentTree(ctx, old);
   const written = ctx.append([...before, (prev, nextNo) => {
     const no = nextNo('agent');
@@ -143,10 +135,10 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, 
       if (key) throw new Refusal(`${key} holds a character that cmd.exe cannot take safely (" % ^ & | < > ! or a line break): the ${role} runner is not started`, `do: ask the owner to change ${key}`);
     }
     writeJson(path.join(dir, `A${no}.json`), {
-      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd, env, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
+      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: name }, bin: BIN, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
       pidFile: path.join(dir, `A${no}.pid`), code: true,
-    });
-    const childEnv = { ...withoutCode(process.env), MINIONS_ROOT: ctx.root };
+    }, { mode: 0o600 });
+    const childEnv = withoutCode({ ...process.env, ...ctx.env, MINIONS_ROOT: ctx.root });
     if (code) childEnv.MINIONS_REVIEW_CODE = code;
     const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { cwd, detached: true, stdio: 'ignore', windowsHide: true, env: childEnv });
     child.unref();
@@ -294,8 +286,8 @@ function runnerTest(ctx, role) {
     const prompt = 'Reply with the single word: ready';
     const argv = buildArgv(runner.cmd, { prompt, dir: tmp, root: ctx.root, model, log, usage, repo, ref: b.target ?? '', title: `${role} runner test` });
     const launch = launchSpec(argv, env);
-    writeJson(specFile, { argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd: tmp, env, log, result, timeout: Math.min(runner.timeout, 600) });
-    spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: 'ignore', windowsHide: true });
+    writeJson(specFile, { argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd: tmp, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: `${role}-test` }, bin: BIN, log, result, timeout: Math.min(runner.timeout, 600) }, { mode: 0o600 });
+    spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: 'ignore', windowsHide: true, env: withoutCode({ ...process.env, ...ctx.env }) });
     const res = readJson(result, { exit: 127, secs: 0 });
     let out = '';
     try { out = readText(log); } catch {}
