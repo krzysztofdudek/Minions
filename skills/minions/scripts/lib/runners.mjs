@@ -144,7 +144,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, 
     }
     writeJson(path.join(dir, `A${no}.json`), {
       argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd, env, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
-      pidFile: path.join(dir, `A${no}.pid`),
+      pidFile: path.join(dir, `A${no}.pid`), code: true,
     });
     const childEnv = { ...withoutCode(process.env), MINIONS_ROOT: ctx.root };
     if (code) childEnv.MINIONS_REVIEW_CODE = code;
