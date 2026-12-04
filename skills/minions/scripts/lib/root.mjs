@@ -64,10 +64,11 @@ export function recordsBelow(cwd, depth = 4) {
   return found;
 }
 
-export function requireRoot(opts, retry) {
+export function requireRoot(opts, retry, m = 'minions') {
+  const init = `${m} init "<goal>" --words "<the owner's exact words>"`;
   const r = locateRoot(opts);
   if (r) {
-    if (!isRecord(r.root)) throw new Refusal(`no record at ${r.root} (found through ${r.how})`, `minions init "<goal>"`);
+    if (!isRecord(r.root)) throw new Refusal(`no record at ${r.root} (found through ${r.how})`, init);
     return r.root;
   }
   const below = recordsBelow(opts.cwd);
@@ -75,5 +76,5 @@ export function requireRoot(opts, retry) {
     const rel = below.map((b) => path.relative(opts.cwd, b) || '.');
     throw new Refusal(`no record here; records below: ${rel.join(', ')}`, retry(`--root ${rel[0]}`));
   }
-  throw new Refusal('no record here or above', 'minions init "<goal>"');
+  throw new Refusal('no record here or above', init);
 }

@@ -48,7 +48,7 @@ async function main(argv) {
   } catch (e) {
     if (e instanceof Refusal) {
       if (ctx?.lines.length && !ctx.json) process.stdout.write(ctx.lines.join('\n') + '\n');
-      process.stderr.write(`minions: ${e.message}\n${e.tryLine ? `try: ${e.tryLine}\n` : ''}`);
+      process.stderr.write(`minions: ${e.message}\n${e.hint ? `${e.hint}\n` : ''}`);
       return e.code;
     }
     if (ctx?.lines.length && !ctx.json) process.stdout.write(ctx.lines.join('\n') + '\n');

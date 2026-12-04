@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { REC } from './root.mjs';
 import { compareEvents, maxNumbers, KIND_BY_DO } from './ids.mjs';
-import { dirLock, ensureDir, nowIso, randomBase36, Refusal } from './util.mjs';
+import { dirLock, ensureDir, nowIso, randomBase36, Refusal, hasWords } from './util.mjs';
 
 export const NEXT = '+';
 
@@ -49,6 +49,46 @@ export function readEvents(root) {
   return events;
 }
 
+function endsOpen(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    if (!size) return false;
+    const buf = Buffer.alloc(1);
+    fs.readSync(fd, buf, 0, 1, size - 1);
+    return buf[0] !== 0x0a;
+  } catch {
+    return false;
+  } finally {
+    if (fd != null) fs.closeSync(fd);
+  }
+}
+
+export function damagedLines(root) {
+  const dir = path.join(recDir(root), 'events');
+  const out = [];
+  let files = [];
+  try {
+    files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl'));
+  } catch {
+    return out;
+  }
+  for (const f of files) {
+    const lines = fs.readFileSync(path.join(dir, f), 'utf8').split('\n');
+    lines.forEach((line, i) => {
+      if (!line.trim()) return;
+      let ok = false;
+      try {
+        const e = JSON.parse(line);
+        ok = !!(e && typeof e === 'object' && e.id && typeof e.n === 'number' && e.do);
+      } catch {}
+      if (!ok) out.push({ file: f, line: i + 1 });
+    });
+  }
+  return out;
+}
+
 export function withRecordLock(root, fn) {
   const release = dirLock(localDir(root, 'lock'), { waitMs: 10000, staleMs: 60000 });
   try {
@@ -63,7 +103,7 @@ export function append(root, who, items) {
   const file = path.join(recDir(root), 'events', `${writer}.jsonl`);
   return withRecordLock(root, () => {
     const events = readEvents(root);
-    if (events.some((e) => e.do === 'close')) throw new Refusal('the board is closed: nothing more is recorded', 'minions show');
+    if (events.some((e) => e.do === 'close')) throw new Refusal('the board is closed: nothing more is recorded', 'do: read it with minions next, or start a new board with minions init');
     let n = events.reduce((m, e) => Math.max(m, e.n), 0);
     let seq = events.reduce((m, e) => {
       const i = e.id.lastIndexOf('.');
@@ -79,7 +119,8 @@ export function append(root, who, items) {
       if (by === 'owner') {
         head.via = body.via ?? who.via ?? 'lead';
         const words = body.words ?? who.words;
-        if (words != null) head.words = words;
+        if (!hasWords(words)) throw new Error(`an act of the owner without his words (${body.do})`);
+        head.words = words;
       }
       const ev = { ...head };
       for (const [k, v] of Object.entries(body)) {
@@ -94,7 +135,7 @@ export function append(root, who, items) {
       written.push(ev);
     }
     ensureDir(path.dirname(file));
-    if (written.length) fs.appendFileSync(file, written.map((e) => JSON.stringify(e)).join('\n') + '\n');
+    if (written.length) fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + written.map((e) => JSON.stringify(e)).join('\n') + '\n');
     return written;
   });
 }
