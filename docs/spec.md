@@ -258,7 +258,7 @@ Column of a card, derived:
 A card is accepted at `card.add` when one of these holds:
 
 1. the owner filed it (`--words`, or the board page);
-2. its kind is `defect` and it names where it was found in work the owner asked for: `from` a review that has handed in its verdict; `from` a batch that holds an accepted card and has reported; `from` a red run of a configured check or of a standing probe on the target; or `caused_by` a card that is accepted and has landed. Nothing else a defect names accepts it, and a failing probe alone does not: anything that does not exist yet fails a probe;
+2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered. Where it was found is one of: `from` a review that has handed in its verdict; `from` a batch that holds an accepted card and has reported; `from` a red run of a configured check or of a standing probe on the target (that run is then what the tool saw, and no probe is needed); or `caused_by` a card that is accepted and has landed. A defect that nobody could show with a failing command waits in `ideas` like any other proposal: a reviewer or a worker can always find one more thing, and only the owner decides whether it is worked;
 3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, joined by spaces meaning "and");
 4. intake is `open` and its kind is not `idea`.
 
@@ -536,7 +536,7 @@ full: <command> (heavy: do not run it)
 1. Commit as you go. Start each commit message with the card number: "21: <what changed>".
 2. Prove through the tool. `minions run fast` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.
 3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.
-4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe`.
+4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner's word.
 5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.
 6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:
 <inbox path>/B3.json
@@ -578,7 +578,7 @@ Not covered, as the worker said: <text>
 2. Look first at what was only said: the proof lines and the [see] criteria.
 3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under <probes path>/V2/ and name them in the command as {probes}/V2/<file>, so the fix is checked by running them again on any machine.
 4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. The tool runs your probe; if it passes, the finding becomes an ordinary card.
-5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false.
+5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. With a probe that fails now it goes straight to Ready; without one it waits for the owner's word.
 6. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:
 <inbox path>/V2.json
 
