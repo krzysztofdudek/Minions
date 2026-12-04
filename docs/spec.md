@@ -376,7 +376,7 @@ boundaries and rules for you:
 - `list [cards|batches|runs|probes|reviews|decisions|questions|agents] [--column <c>] [--area <a>] [--tag <t>]`: one line each.
 - `owner`: the owner's digest: what waits on him, ordered by how many cards each item holds (questions with defaults and since when, ticks with their exhibits, ideas), what was recorded in his name since the last `seen` with the quoted words, what landed since the last `seen`, Health.
 - `health`: the drift indicators (9). `stats`: the numbers (9).
-- `gate [--tag <t>]`: release readiness: open cards (blockers first), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions. Ends with `ready` or `not ready: <reasons>`. Exit code 0 or 1.
+- `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions. Ends with `ready` or `not ready: <reasons>`. Exit code 0 or 1.
 - `board [--json]`: the board as text, or the JSON the page reads (10.2).
 
 ### 7.4 Dispatching
@@ -445,7 +445,7 @@ Some platforms give every agent a checkout of its own: a new worktree on a new b
 
 ### 7.6 Reviews
 
-`review <B> [--reviewer <name>] [--model "<text>"]` reviews one batch before it lands. `review --debt [--area <a>] [--repo <name>] …` reviews everything that landed since the last debt review of that repository (and area).
+`review <B> [--reviewer <name>] [--model "<text>"]` reviews one batch before it lands. `review --debt [--area <a>] [--repo <name>] …` reviews the debt: the batches that landed since the last debt review of that repository (and area) and still need a review (6.6).
 
 - The reviewer's name must differ from the worker of every batch in scope. Default `r<no>`. `review` is refused when the call comes from the worktree of a batch in scope, or from a caller that is the worker of one: a worker does not open the review of its own work, by batch or by debt.
 - Batch scope: `from` the batch base, `to` the reported tip, in the batch worktree. A second or later review of the same batch is a **delta round**: `from` is the tip the previous review judged.
@@ -805,7 +805,7 @@ Scenarios the suite must hold, each as its own test:
 18. Loose input: card lists, `tag:` selectors, missing markers, the `read as:` line; a refusal prints `try:` with the caller's values.
 19. A plain folder with no git: cards, decisions, questions, `done`, `see`, `tick` work; `dispatch` without `--here` is refused with the move.
 20. `hook session-start` prints nothing without a record and a valid envelope per platform with one.
-21. `gate` is not ready with open blockers, debt, a red checkpoint check or a red standing probe, and ready without them.
+21. `gate` is not ready with open blockers (in Ready or waiting in `ideas`), debt, a red checkpoint check or a red standing probe, and ready without them.
 22. Server: `/state` matches `board --json`; `/events` emits a change after an append; each `/act` action records the owner's act with `via: "board"`; exhibits and logs are served; a second `serve` finds the first.
 23. Engine with scripted runners: a ready card is dispatched, worked, reported and landed with no other command; a worker that dies is started again and then escalates after `attempts`; a critical batch gets a reviewer; debt over the threshold gets a debt review; a `stuck` card raises a lead call; a reached budget stops new agents and asks the owner once; with nothing ready the engine starts nothing; a restart of the engine in the middle picks up from the record.
 24. Three systems: no source file starts `sh`, `bash` or a Unix utility; a record whose root path holds a space works end to end; an event file with `\r\n` endings is read and appended to; `report` and `verdict` read the inbox; `{probes}`, `{dir}` and `{root}` are replaced before a command runs; a spawn prompt for a runner holds only the characters 2.1 allows; `bin/minions.cmd` exists and names the same script.

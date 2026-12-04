@@ -15,4 +15,5 @@ for (const rel of manifests) {
   fs.writeFileSync(path.join(root, rel), read(rel).replace(/"version": "[^"]*"/, `"version": "${next}"`));
 }
 fs.writeFileSync(path.join(root, util), read(util).replace(/export const VERSION = '[^']*';/, `export const VERSION = '${next}';`));
+fs.writeFileSync(path.join(root, 'README.md'), read('README.md').replace(/^Version \S+\. /m, `Version ${next}. `));
 console.log(`${current} -> ${next}`);
