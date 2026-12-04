@@ -2,24 +2,23 @@
 
 What changed between versions of Minions, for the person who runs one version and thinks about the next.
 
-## Unreleased
+## 0.1.0 (2026-12-04)
 
 The first version. There is no earlier one to compare with, so this section lists what it brings.
 
 ### Added
 
-- A board of cards kept in `.minions/`, started with `minions init "<goal>"`. A card carries a why and lines that say how each is proved: `[run]` by a check the tool runs, `[see]` by someone who is not the author, `[owner]` by your tick. `minions add` refuses a title that a card on the board has already and prints the command that adds to that card; `--again` files it anyway.
-- Batches: `minions dispatch <cards>` gives neighbouring cards to one worker on one branch, in its own worktree, and prints the prompt that raises it. With `--bring` the batch lives in the checkout the worker's platform made, for platforms such as T3 Code that give every agent its own.
-- Proof the tool observes: `minions run <check>` records the command, the commit, the exit code and the end of the output.
-- Landing by the tool: a reported batch is merged and checked in its own worktree, and your branch moves only when the check and the probes are green.
-- Probes: `minions probe <card> "<command>"` registers a command that fails while the card's defect exists. It must fail when registered and pass before the card is done, and it runs again at every later landing.
-- Review by risk: `minions mode fast|balanced|strict`, `minions review <batch>` before a landing, and `minions review --debt` over everything landed since the last review.
-- Acceptance: cards you file, defects that a failing probe shows in work you asked for, and cards your rules let in go to Ready. Every other card waits for `minions accept`, a defect found in the fix of a defect included.
-- Decisions with a scope (`minions decide`) and questions that carry a default (`minions ask`).
-- Series: a tag with a progress line, a shelf (`minions series <tag> --park`) and a register (`minions add … --done`). A new series needs your words: without them an agent can use only the series that exist.
-- What exists: `minions list series` and `minions list areas` show each series and area with its cards per column, so a new card can be filed beside its neighbours.
-- What one sentence of yours put on the board: `minions filed` lists the cards, rules and card changes recorded under your latest words. `--words` picks an earlier sentence, `--all` shows every sentence since you last pressed seen.
-- The board page: `minions serve` starts a local server for one board. Its Your turn screen holds what waits on you, including a review whose reviewer never hands in a verdict and a card whose repository has no checkout on this machine.
-- The engine: `minions serve --drive` runs a board without a session, within a daily budget. It needs a runner, the command that starts an agent: `minions runner preset <platform>` writes one and `minions runner test <role>` tries it.
-- A plugin for Claude Code, Codex, GitHub Copilot CLI and Cursor: the skill, a session-start hook that prints the board's state, and three agent definitions.
-- Windows, Linux and macOS.
+- **A board your agent keeps.** You say what you want and how it is checked, and your agent turns it into cards. A card is one task with a line for each thing that proves it done: a test that must pass, something a second agent must look at, or something only you tick.
+- **Taking in what you say.** Your agent names what each thing is (a task, a defect, an idea, a rule, a correction, a note of something done), puts it beside its neighbours and reads back what went where. A new series is your decision, and a rule gets the narrowest scope that fits.
+- **Work in batches.** Cards from one part of the code go to one worker, a fresh agent on a branch of its own. Two workers never share a part.
+- **Proof the tool saw.** The tool runs your test command itself and records the commit, the result and the output. What an agent only says is recorded as said.
+- **Merging by the tool.** A finished batch is merged and checked in a copy of its own, and your branch moves only when your test command is green there. It merges what was handed in and reviewed, and nothing added later.
+- **Probes.** Whoever finds a defect adds a failing test for it. The tool sees it fail before the fix and pass after, and runs it again at every later merge.
+- **Review by risk.** Three levels, `fast`, `balanced` and `strict`, say which work a second agent reads before it is merged, which afterwards in one review, and which not at all.
+- **Only what you agreed to is worked.** Your tasks, and defects that a failing test shows in work you asked for. What else an agent notices waits for your yes, a defect found in the fix of a defect included.
+- **Your decisions in your words.** The goal, the test command, the review level and the budget change only when you say so. The board lists everything decided in your name with the sentence it came from. A question to you comes with a default, and the work goes on with the default until you answer.
+- **Series.** A tag groups cards into a line of work with its own progress. It can be put away for later, and it can serve as a register of things that happened.
+- **The board page.** A page in your browser, served on your own machine, with six screens: what waits on you, the board, the agents at work with their output, series, your rules, and the health of the board.
+- **The engine.** The tool can hand out the work by itself while you are away, within a daily limit you set. It stops when nothing you agreed to is left, and it says so when it waits on you or when a review or a batch is stuck.
+- **A plugin for Claude Code**, tried with live agents. Files for Codex, GitHub Copilot CLI and Cursor are included and were not run with a live agent. For a host that gives every agent a checkout of its own, such as T3 Code, a batch can live in the checkout its worker brings, and the engine can start its agents as T3 threads.
+- **Windows, Linux and macOS.** The tool's tests pass on all three. Live agents ran on Linux and on macOS.

@@ -4,7 +4,7 @@
 
 Minions is a plugin for your coding agent. You talk to your agent the way you do now. The agent keeps a board of the tasks and hands them to other agents, and a command-line tool that comes with the plugin, `minions`, checks every piece of work before it is merged. It works with you in the session, or by itself in the background while you are away. Either way your agent runs it, not you.
 
-**Alpha.** Tried with real agents only through Claude Code, on small projects, for minutes at a time.
+**Version 0.1.0.** Tried with real agents only through Claude Code, on small projects, for minutes at a time.
 
 ![The board page of a demo project](docs/board.png)
 
