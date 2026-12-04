@@ -26,7 +26,7 @@ export async function runJarl(scenario, { jarlDir, keep = false, log = false } =
   meter.keepLog = log;
   const sizes = {};
   const snapshots = {};
-  const counts = { boot: { calls: 0, read: 0 }, evidenceRows: 0, leases: 0, examinations: 0, verdicts: { approve: 0, changes: 0 }, rounds: 0, findingsRaised: 0, merges: 0, packagesWithoutReview: 0 };
+  const counts = { boot: { calls: 0, read: 0 }, showAfterDone: { calls: 0, read: 0 }, spawnBriefs: 0, evidenceRows: 0, leases: 0, examinations: 0, verdicts: { approve: 0, changes: 0 }, rounds: 0, findingsRaised: 0, merges: 0, packagesWithoutReview: 0 };
   let stopped = null;
   const refusals = [];
 
@@ -98,6 +98,7 @@ export async function runJarl(scenario, { jarlDir, keep = false, log = false } =
     const brief = (await call('director', 'brief', { id: u.ids })).first;
     if (pkg.no === scenario.middle) sizes.workerBrief = { chars: brief.length, issues: u.ids, package: pkg.no, tasks: pkg.tasks.length };
     meter.spawn('director', 'worker', brief);
+    counts.spawnBriefs += brief.length;
     counts.leases++;
     inflight++;
     agents.push({ role: 'worker', u, stage: 'first' });
@@ -125,6 +126,7 @@ export async function runJarl(scenario, { jarlDir, keep = false, log = false } =
     if (u.pkg.no === scenario.middle && !sizes.reviewerBrief) sizes.reviewerBrief = { chars: brief.length, issues: u.ids, scope: 'one lease' };
     u.reviewer = `r${++reviewerSeq}`;
     meter.spawn('director', 'reviewer', brief);
+    counts.spawnBriefs += brief.length;
     counts.examinations++;
     agents.push({ role: 'reviewer', u });
   };
@@ -155,6 +157,7 @@ export async function runJarl(scenario, { jarlDir, keep = false, log = false } =
     const brief = (await call('director', 'brief', { role: 'merger' })).first;
     if (u.pkg.no === scenario.middle) sizes.mergerBrief = { chars: brief.length };
     meter.spawn('director', 'merger', `${brief}\nMerge ${u.branch} (issues ${u.ids}).`);
+    counts.spawnBriefs += brief.length;
     agents.push({ role: 'merger', u });
   };
 
@@ -167,7 +170,11 @@ export async function runJarl(scenario, { jarlDir, keep = false, log = false } =
     const sha = other('merger', ['git', 'rev-parse', 'HEAD'], repo).trim();
     await call('merger', 'merged', { ids: u.ids, sha, ran: [CHECK_CMD], saw: [saw], by: 'merger', root: repo });
     await call('merger', 'set', { ids: u.ids, status: 'done', text: 'merged, check green', by: 'merger', root: repo });
-    for (const id of u.ids.split(',')) await call('merger', 'show', { id, root: repo });
+    for (const id of u.ids.split(',')) {
+      const r = await call('merger', 'show', { id, root: repo });
+      counts.showAfterDone.calls++;
+      counts.showAfterDone.read += r.text.length;
+    }
     counts.merges++;
     meter.message('merger', 'director', `merged ${sha.slice(0, 12)}`);
   };
@@ -226,7 +233,7 @@ export async function runJarl(scenario, { jarlDir, keep = false, log = false } =
       snapshots,
       counts,
       refusals,
-      standing: { toolsList: standing.toolsList.length, instructions: standing.instructions.length, tools: standing.tools.length, version: JSON.parse(standing.initialize).result.serverInfo.version },
+      standing: { toolNames: standing.tools.reduce((n, t) => n + t.name.length, 0), toolsList: standing.toolsList.length, instructions: standing.instructions.length, tools: standing.tools.length, version: JSON.parse(standing.initialize).result.serverInfo.version },
       end: { ...end, tasks: scenario.tasks.length, stopped },
       record: { all: record },
       base,

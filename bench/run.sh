@@ -18,7 +18,7 @@ jarl=$(cd "$jarl" && pwd)
 commit=$(git -C "$repo" rev-parse --short HEAD)
 if [ -n "$(git -C "$repo" status --porcelain)" ]; then commit="$commit with uncommitted changes"; fi
 image=minions-bench-dev
-devcontainer build --workspace-folder "$repo" --image-name "$image" >/dev/null
+devcontainer build --workspace-folder "$repo" --image-name "$image" >/dev/null 2>&1 || devcontainer build --workspace-folder "$repo" --image-name "$image"
 # shellcheck disable=SC2086
 exec docker run --rm \
   -u "$(id -u):$(id -g)" -e HOME=/tmp -e GIT_CONFIG_NOSYSTEM=1 \

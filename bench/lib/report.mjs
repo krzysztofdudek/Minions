@@ -63,13 +63,15 @@ export function toMarkdown(res) {
     ['Verdicts', (r) => n(r.tool === 'jarl' ? r.counts.verdicts.approve + r.counts.verdicts.changes : r.counts.verdicts.approve + r.counts.verdicts.changes + r.counts.verdicts.findings), REAL_LOOP.verdicts],
     ['Verdicts that sent work back', (r) => n(r.tool === 'jarl' ? r.counts.verdicts.changes : r.counts.verdicts.changes), REAL_LOOP.changes],
     ['Planted findings raised', (r) => `${n(r.counts.findingsRaised)} of ${scenario.shape.reworkPackages.length}`, ''],
-    ['Rework: rounds, or fix cards', (r) => n(r.tool === 'jarl' ? r.counts.rounds : r.counts.rework), REAL_LOOP.rounds],
+    ['Work sent back: rounds, returns and fix cards', (r) => n(r.tool === 'jarl' ? r.counts.rounds : r.counts.rework), REAL_LOOP.rounds],
     ['Packages landed with no review', (r) => (r.tool === 'jarl' ? n(r.counts.packagesWithoutReview) : ''), ''],
     ['Evidence rows typed by agents', (r) => (r.tool === 'jarl' ? n(r.counts.evidenceRows) : '0'), REAL_LOOP.evidence],
     ['Lines in the log, or events', (r) => n(r.tool === 'jarl' ? r.counts.logLines : r.counts.events), REAL_LOOP.logLines],
     ['Marked seen by hand (a defect, see the README)', (r) => (r.tool === 'jarl' ? '' : n(r.counts.seeByHand)), ''],
     ['Boot calls: resume and branches, or next', (r) => n(r.counts.boot.calls), ''],
     ['Characters the boot calls printed', (r) => n(r.counts.boot.read), ''],
+    ['Briefs the director copied into prompts (characters)', (r) => (r.tool === 'jarl' ? n(r.counts.spawnBriefs) : '0'), ''],
+    ['show after done: calls, characters', (r) => (r.tool === 'jarl' ? `${n(r.counts.showAfterDone.calls)}, ${n(r.counts.showAfterDone.read)}` : ''), ''],
     ['Refused calls', (r) => n(r.meter.all.refused), ''],
   ];
   for (const [name, f, real] of lines) out.push(row([name, ...runs.map((r) => get(r, f)), String(real)]));
@@ -105,13 +107,13 @@ export function toMarkdown(res) {
   out.push('What sits in a session before any work.');
   out.push('');
   if (jarl) {
-    out.push(`- Jarl, in every session that has the plugin, the raised agents included: the MCP tool list, ${n(jarl.standing.toolsList)} characters (the \`tools/list\` answer of ${jarl.standing.tools} tools), the server's instructions, ${n(jarl.standing.instructions)}, and the skill's description, ${n(t.jarl.skillDescription)}. Together ${n(jarl.standing.toolsList + jarl.standing.instructions + t.jarl.skillDescription)}.`);
+    out.push(`- Jarl, in every session that has the plugin, the raised agents included: the MCP tool list, ${n(jarl.standing.toolsList)} characters (the \`tools/list\` answer of ${jarl.standing.tools} tools), the server's instructions, ${n(jarl.standing.instructions)}, and the skill's description, ${n(t.jarl.skillDescription)}. Together ${n(jarl.standing.toolsList + jarl.standing.instructions + t.jarl.skillDescription)}. A host that loads tool schemas only on demand holds the ${jarl.standing.tools} names instead, ${n(jarl.standing.toolNames)} characters.`);
   }
   const agentsDesc = Object.values(t.minions.agents).reduce((s, a) => s + a.description, 0);
   out.push(`- Minions, in every session: the skill's description, ${n(t.minions.skillDescription)}, and the descriptions of its three agents, ${n(agentsDesc)}. Together ${n(t.minions.skillDescription + agentsDesc)}.`);
   if (mb) out.push(`- Minions, in the console's session only: the session-start hook prints the board, ${n(mb.snapshots.middle?.hook)} characters at the middle and ${n(mb.snapshots.end?.hook)} at the end.`);
   out.push('');
-  out.push('Agents raised in all (each one carries the standing context of its session):');
+  out.push('Agents raised in all, and the standing context they carry when each one loads the whole list:');
   out.push('');
   out.push(head(['', ...runs.map(label)]));
   out.push(row(['Agents raised', ...runs.map((r) => n(r.meter.all.sessions))]));
