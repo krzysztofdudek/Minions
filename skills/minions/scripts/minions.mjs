@@ -25,7 +25,7 @@ async function main(argv) {
   let ctx;
   try {
     const args = parseArgs(rest, new Set(spec.booleans ?? []));
-    ctx = new Ctx({ args, cwd: process.cwd(), env: process.env, stdin: () => fs.readFileSync(0, 'utf8'), command });
+    ctx = new Ctx({ args, cwd: process.cwd(), env: process.env, stdin: () => fs.readFileSync(0, 'utf8'), command, wordsFilter: spec.wordsFilter });
     if (args.bool('help') && command !== 'help') {
       process.stdout.write(`${ctx.m} ${spec.usage}\n`);
       return 0;
