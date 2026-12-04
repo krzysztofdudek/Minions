@@ -138,6 +138,12 @@ function reviewCardLines(ctx, c, review, batch) {
   return lines;
 }
 
+function alsoInRange(b, review) {
+  const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && r.verdict.n < review.n && (r.repo ?? null) === (review.repo ?? null) && (r.area ?? null) === (review.area ?? null)).pop();
+  return [...b.batches.values()].filter((x) => x.state === 'landed' && (x.repo ?? null) === (review.repo ?? null) && x.landed.n < review.n
+    && (!last || x.landed.n > last.n) && !review.covered.includes(x.id)).sort((x, y) => x.landed.n - y.landed.n);
+}
+
 export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const b = ctx.board();
   const m = ctx.m;
@@ -155,6 +161,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     for (const c of b.cardsOf(x.active)) cl.push(...reviewCardLines(ctx, c, review, debt ? null : x));
   }
   section(out, 'Cards in scope', cl);
+  if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));
   const saw = [];
   const runs = [...b.runs.values()].filter((r) => !r.probe && r.state === 'done' && batches.some((x) => r.batch === x.id) && (debt || r.commit === review.to));
   for (const r of runs.slice(-6)) saw.push(runLine(b, r));
@@ -188,7 +195,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     );
   }
   let k = 6;
-  if (debt) how.push(`${k++}. Drift: does every change serve a card, and every card what the owner asked for in his words? List what does not under "drift", one line each.`);
+  if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one line each.`);
   const aboutNo = cards[0]?.no ?? 1;
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:`,

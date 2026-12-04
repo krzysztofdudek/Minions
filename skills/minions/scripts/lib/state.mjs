@@ -793,8 +793,7 @@ const HANDLERS = {
       }
     } else {
       b.folding = true;
-      r.covered = [...b.batches.values()].filter((x) => x.state === 'landed' && !x.coveredBy && (x.repo ?? null) === (r.repo ?? null)
-        && (!r.area || x.area === r.area) && ['checkpoint', 'none'].includes(x.landed.req)).map((x) => x.id);
+      r.covered = b.debtBatches(r.repo ?? null, r.area ?? undefined).map((x) => x.id);
     }
   },
   'review.verdict'(b, e) {
