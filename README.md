@@ -88,6 +88,7 @@ Start it where it outlives your agent's session: a terminal of your own, tmux, a
 ## What it does not do
 
 - It does not prove who is typing. Agents and you are the same user of the machine. What it guarantees is narrower: nothing is recorded as yours without your words, and the board lists everything recorded in your name since your last visit.
+- It does not stop sabotage. The one-time code of a review keeps a worker from approving its own work in the ordinary course. A worker that writes code to steal that code can get it, for the same reason: one user, one machine.
 - It writes no checks for you. Without a landing check, work lands unverified by a machine, and the board says so.
 - It gives no estimates of time.
 
