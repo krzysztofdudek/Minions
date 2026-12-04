@@ -37,6 +37,7 @@ export const COMMANDS = {
   show: { usage: 'show <label>', read: true, run: lazy(V, 'cmdShow') },
   list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents|series|areas] [--column <c>] [--area <a>] [--tag <t>]', read: true, run: lazy(V, 'cmdList') },
   owner: { usage: 'owner', read: true, run: lazy(V, 'cmdOwner') },
+  filed: { usage: 'filed [--words "<start of a sentence>" | --all]', booleans: ['all'], wordsFilter: true, read: true, run: lazy('./filed.mjs', 'cmdFiled') },
   health: { usage: 'health', read: true, run: lazy(V, 'cmdHealth') },
   stats: { usage: 'stats', read: true, run: lazy(V, 'cmdStats') },
   gate: { usage: 'gate [--tag <t>]', read: true, run: lazy(V, 'cmdGate') },

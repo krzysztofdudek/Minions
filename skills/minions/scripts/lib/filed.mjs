@@ -1,0 +1,153 @@
+import { criterionText } from './input.mjs';
+import { classText } from './cmd-board.mjs';
+import { Refusal, cut } from './util.mjs';
+
+const NOT_FILING = new Set(['seen', 'run', 'run.end', 'agent.start', 'agent.end']);
+
+function sentences(b, since) {
+  const out = new Map();
+  for (const e of b.ownerActs) {
+    if (e.n <= since || NOT_FILING.has(e.do)) continue;
+    let s = out.get(e.words);
+    if (!s) out.set(e.words, (s = { words: e.words, events: [] }));
+    s.events.push(e);
+  }
+  return [...out.values()];
+}
+
+const lastN = (s) => s.events.at(-1).n;
+const latest = (list) => list.reduce((a, s) => (!a || lastN(s) > lastN(a) ? s : a), null);
+const loose = (text) => String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+function scopeText(b, s) {
+  return s.startsWith('card:') ? `card:${b.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s;
+}
+
+function cardEntry(b, card) {
+  const probes = card.probes.map((id) => b.probes.get(id)).filter((p) => p && !p.retired);
+  return {
+    no: card.no, title: card.title, kind: card.kind, class: card.class, classGiven: card.classGiven, series: card.tags, area: card.area, column: b.column(card),
+    proof: [...card.criteria.map(criterionText), ...probes.map((p) => `probe P${p.no} passes: \`${p.cmd}\``)],
+  };
+}
+
+function ruleEntry(b, d) {
+  return {
+    label: `D${d.no}`, text: d.text, scope: d.scope.length ? d.scope.map((s) => scopeText(b, s)) : ['lead'], boundary: d.boundary,
+    replaces: d.replaces.map((id) => b.label(id)), inForce: b.decisionInForce(d),
+  };
+}
+
+function editText(b, set) {
+  const nos = (ids) => b.cardsOf(ids).map((c) => c.no).join(' ') || 'none';
+  const show = {
+    title: (v) => `title "${v}"`, why: (v) => `why "${v ?? ''}"`, criteria: (v) => `done when ${v.map(criterionText).join('; ') || 'nothing'}`,
+    class: (v) => `class ${v}`, kind: (v) => `kind ${v}`, area: (v) => `area ${v ?? 'none'}`, tags: (v) => `series ${v.join(' ') || 'none'}`,
+    after: (v) => `after ${nos(v)}`, caused_by: (v) => `caused by ${nos(v)}`, from: (v) => `from ${v ? b.label(v) : 'none'}`, repo: (v) => `repo ${v ?? 'none'}`,
+  };
+  return `edited: ${Object.entries(set ?? {}).map(([k, v]) => (show[k] ? show[k](v) : k)).join(' · ')}`;
+}
+
+function cardChanges(b, e) {
+  const why = e.why ? `: ${e.why}` : '';
+  const note = e.note ? `: ${e.note}` : '';
+  const one = (id, what) => [[id, what]];
+  const each = (what) => (e.cards ?? []).map((id) => [id, what]);
+  switch (e.do) {
+    case 'card.edit': return one(e.card, editText(b, e.set));
+    case 'card.accept': return each('accepted');
+    case 'card.mark': return each(`${{ dropped: 'dropped', deferred: 'put away', open: 'reopened' }[e.state] ?? e.state}${why}`);
+    case 'card.rank': return one(e.card, 'moved in its column');
+    case 'card.done': return each(`declared done${note}`);
+    case 'card.see': return each(`looked at${note}`);
+    case 'card.return': return one(e.card, 'sent back to Ready');
+    case 'tick': return e.series ? [] : one(e.card, e.index == null ? 'ticked' : `ticked line ${e.index + 1}`);
+    case 'probe.add': return one(e.card, `probe P${b.probes.get(e.id)?.no} added: \`${e.cmd}\``);
+    case 'probe.retire': {
+      const p = b.probes.get(e.probe);
+      return p ? one(p.card, `probe P${p.no} retired${why}`) : [];
+    }
+    case 'exhibit': return one(e.card, `exhibit ${e.file}`);
+    default: return [];
+  }
+}
+
+function otherAct(b, e) {
+  switch (e.do) {
+    case 'init': return `board started: ${e.goal}`;
+    case 'goal': return `goal: ${e.goal}`;
+    case 'config': return `setting ${e.key} = ${e.value}`;
+    case 'series': return `series ${e.tag} ${e.declare ? `declared${e.title ? `: ${e.title}` : ''}` : e.state === 'parked' ? 'put away' : e.state}`;
+    case 'tick': return `series ${e.series} ticked`;
+    case 'engine': return `engine ${e.on ? 'on' : 'off'}`;
+    case 'question': return `Q${b.questions.get(e.id)?.no} asked: ${e.text}`;
+    case 'answer': return `${b.label(e.question)} answered: ${e.text}`;
+    case 'fine': return `${b.label(e.ref)} marked fine`;
+    default: return e.batch ? `${e.do} ${b.label(e.batch)}` : e.do;
+  }
+}
+
+function entry(b, s) {
+  const added = new Set(s.events.filter((e) => e.do === 'card.add').map((e) => e.id));
+  const out = { words: s.words, via: s.events.at(-1).via ?? null, at: s.events.at(-1).at, cards: [], rules: [], changes: [], also: [] };
+  for (const e of s.events) {
+    if (e.do === 'card.add') {
+      const card = b.cards.get(e.id);
+      if (card) out.cards.push(cardEntry(b, card));
+    } else if (e.do === 'decision') {
+      const d = b.decisions.get(e.id);
+      if (d) out.rules.push(ruleEntry(b, d));
+    } else {
+      const changes = cardChanges(b, e);
+      for (const [id, what] of changes) {
+        const card = b.cards.get(id);
+        if (card && !added.has(id)) out.changes.push({ no: card.no, title: card.title, what });
+      }
+      if (!changes.length) out.also.push(otherAct(b, e));
+    }
+  }
+  return out;
+}
+
+function print(ctx, s) {
+  ctx.out(`"${s.words}" · via ${s.via} · ${s.at}`);
+  if (s.cards.length) ctx.out('cards:');
+  for (const c of s.cards) {
+    ctx.out(`  ${c.no} · ${c.title}`);
+    ctx.out(`     ${c.kind} · class ${classText(c)} · ${c.series.length ? `series ${c.series.join(' ')}` : 'no series'} · ${c.area ? `area ${c.area}` : 'no area'} · ${c.column}`);
+    for (const line of c.proof) ctx.out(`     ${line}`);
+    if (!c.proof.length) ctx.out('     no proof line');
+  }
+  if (s.rules.length) ctx.out('rules:');
+  for (const d of s.rules) {
+    ctx.out(`  ${d.boundary ? 'boundary ' : ''}${d.label}: ${d.text}`);
+    ctx.out(`     scope ${d.scope.join(' ')}${d.replaces.length ? ` · replaces ${d.replaces.join(' ')}` : ''}${d.inForce ? '' : ' · ended'}`);
+  }
+  if (s.changes.length) ctx.out('changes to cards that existed:');
+  for (const c of s.changes) ctx.out(`  ${c.no} · ${cut(c.title, 60)}: ${c.what}`);
+  if (s.also.length) ctx.out('also:');
+  for (const line of s.also) ctx.out(`  ${line}`);
+}
+
+export function cmdFiled(ctx) {
+  const a = ctx.args;
+  const b = ctx.board();
+  let list;
+  if (a.has('words')) {
+    const start = loose(a.get('words'));
+    const found = latest(sentences(b, 0).filter((s) => loose(s.words).startsWith(start)));
+    if (!found) throw new Refusal(`no sentence of the owner starts with "${a.get('words')}"`, 'do: give the first words of something recorded in his name; filed --all shows what came since he last pressed seen');
+    list = [found];
+  } else if (a.bool('all')) {
+    list = sentences(b, b.seen?.n ?? 0);
+  } else {
+    list = [latest(sentences(b, 0))].filter(Boolean);
+  }
+  const out = list.map((s) => entry(b, s));
+  if (ctx.json) return { sentences: out.map((s) => ({ ...s, cards: s.cards.map(({ classGiven, ...c }) => c) })) };
+  if (!out.length) ctx.out(a.bool('all') && b.seen ? 'nothing is recorded in the owner\'s name since he last pressed seen' : 'nothing is recorded in the owner\'s name');
+  out.forEach((s, i) => {
+    if (i) ctx.out('');
+    print(ctx, s);
+  });
+}

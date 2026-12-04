@@ -27,11 +27,12 @@ export function ownName(env = process.env) {
   return `node "${SCRIPT}"`;
 }
 
-const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again']);
+const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again', 'all']);
 
 export class Ctx {
-  constructor({ args, cwd, env, stdin, command }) {
+  constructor({ args, cwd, env, stdin, command, wordsFilter = false }) {
     this.args = args;
+    this.wordsFilter = wordsFilter;
     this.cwd = cwd;
     this.env = env;
     this.stdin = stdin;
@@ -79,7 +80,7 @@ export class Ctx {
 
   get who() {
     if (!this._who) {
-      const words = this.args.get('words');
+      const words = this.wordsFilter ? undefined : this.args.get('words');
       if (words != null && !hasWords(words)) this.blankWords();
       let by = this.args.get('by') ?? this.env.MINIONS_BY;
       if (words != null) {
