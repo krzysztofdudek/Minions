@@ -60,6 +60,11 @@ export function backReason(b, batch) {
   return f.kind;
 }
 
+export function heldText(b, batch) {
+  if (!b.heldByTarget(batch)) return null;
+  return `waits: ${b.target} is red by itself; card ${b.targetWait(batch.repo ?? null).card.no} fixes it`;
+}
+
 function changedAt(root, file) {
   for (let p = path.join(root, file); ; p = path.dirname(p)) {
     try {
@@ -103,6 +108,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   for (const x of b.openBatches()) {
     if (x.state !== 'back') continue;
+    if (b.markersWaiting(x)) {
+      add(`B${x.no} came back: ${backReason(b, x)}; the owner says whether they are meant to be there`, `${m} fine B${x.no} --words "…"`, { owner: true, engine: false });
+      continue;
+    }
     const used = b.attemptsUsed(x) >= b.config.get('attempts');
     if (used && x.takeovers.length >= b.config.get('takeovers')) add(`B${x.no} came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: ${backReason(b, x)}; the owner decides`, `${m} cancel B${x.no} --why "…"`, { owner: true, engine: false });
     else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
@@ -117,8 +126,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
       if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
     } else if (b.heldByTarget(x)) {
-      const wait = b.targetWait(x.repo ?? null);
-      add(`B${x.no} waits: ${b.target} is red by itself; card ${wait.card.no} fixes it`, `${m} show ${wait.card.no}`, { engine: true });
+      add(`B${x.no} ${heldText(b, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
   }
   for (const r of b.openReviews().filter((x) => reviewStalled(b, x))) {

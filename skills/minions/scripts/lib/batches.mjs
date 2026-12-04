@@ -6,7 +6,7 @@ import { NEXT, readEvents } from './store.mjs';
 import { git, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
-import { fileCards, addExhibit, cardLine, refuseNewSeries } from './cmd-board.mjs';
+import { fileCards, addExhibit, cardLine, refuseNewSeries, CLASSES, KINDS } from './cmd-board.mjs';
 import { fold, MARKERS_ITEM } from './state.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath } from './util.mjs';
 
@@ -253,6 +253,27 @@ function normReport(ctx, batch, data) {
   return out;
 }
 
+function foundEntries(ctx, found) {
+  const refuse = (what) => {
+    throw new Refusal(`${what}; nothing is recorded`, `do: fix the report, then ${ctx.retry()}`);
+  };
+  if (found == null) return [];
+  if (!Array.isArray(found)) refuse('found is a list of entries');
+  return found.map((f, i) => {
+    const at = `found entry ${i + 1}`;
+    if (!f || typeof f !== 'object' || Array.isArray(f)) refuse(`${at} is not an object`);
+    if (typeof f.title !== 'string' || !f.title.trim()) refuse(`${at} has no title`);
+    for (const key of ['why', 'area', 'probe']) if (f[key] != null && typeof f[key] !== 'string') refuse(`${at}: ${key} is one string`);
+    if (f.class && !CLASSES.includes(f.class)) refuse(`${at}: class is routine, standard or critical`);
+    if (f.kind && !KINDS.includes(f.kind)) refuse(`${at}: kind is task, defect or idea`);
+    const tags = [f.tags ?? []].flat();
+    if (!tags.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
+    const criteria = [f.criteria ?? f.c ?? []].flat();
+    if (!criteria.every((c) => c == null || typeof c === 'string' || typeof c.text === 'string')) refuse(`${at}: a criterion is a string`);
+    return { ...f, tags, criteria };
+  });
+}
+
 export function report(ctx, batch, data) {
   let b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to report`, ctx.cmd(`show B${batch.no}`));
@@ -275,7 +296,8 @@ export function report(ctx, batch, data) {
       throw new Refusal(`B${batch.no} has uncommitted changes: ${dirty.slice(0, 8).join(', ')}${dirty.length > 8 ? ' …' : ''}`, `do: commit them in ${wt} (each message starts with the card number), then ${ctx.retry()}`);
     }
   }
-  if (Array.isArray(data.found)) refuseNewSeries(ctx, data.found.flatMap((f) => f?.tags ?? []), 'report again');
+  const found = foundEntries(ctx, data.found);
+  refuseNewSeries(ctx, found.flatMap((f) => f.tags), 'report again');
   const cards = normReport(ctx, batch, data);
   const notes = {};
   for (const [area, text] of Object.entries(data.notes ?? {})) {
@@ -300,12 +322,12 @@ export function report(ctx, batch, data) {
   for (const q of stuckEvents) lines.push(`card ${b.cards.get(q.card).no} back in Ready, held by a question to the lead`);
   const missing = batch.cards.filter((id) => !cards[id] && !batch.active.includes(id) && b.cards.get(id)?.stuck?.state === 'missing');
   if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);
-  if (Array.isArray(data.found) && data.found.length) {
+  if (found.length) {
     const areas = new Set(b.cardsOf(batch.cards).map((c) => c.area ?? null));
     const shared = areas.size === 1 ? [...areas][0] : null;
-    const inputs = data.found.map((f) => ({
-      title: f.title, why: f.why ?? null, criteria: [f.criteria ?? f.c ?? []].flat(), fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
-      area: f.area ?? shared, tags: f.tags ?? [], after: [], caused_by: [], from: `B${batch.no}`, repo: batch.repo ?? null, top: false, done: false,
+    const inputs = found.map((f) => ({
+      title: f.title, why: f.why ?? null, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
+      area: f.area ?? shared, tags: f.tags, after: [], caused_by: [], from: `B${batch.no}`, repo: batch.repo ?? null, top: false, done: false,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));
     const res = fileCards(ctx, inputs, { silent: true });

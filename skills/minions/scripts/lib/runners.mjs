@@ -209,9 +209,9 @@ export function reconcileAgents(ctx) {
     const specFile = ctx.local('agents', `A${a.no}.json`);
     const resultFile = ctx.local('agents', `A${a.no}.result.json`);
     const res = readJson(resultFile, null);
-    const spec = readJson(specFile, null);
     if (res) {
-      const usage = spec ? readUsage(spec.usageKind, spec) : null;
+      const spec = readJson(specFile, null) ?? { usageKind: runnerOf(b, a.role)?.usage, log: ctx.local('agents', `A${a.no}.log`), usage: ctx.local('agents', `A${a.no}.usage.json`) };
+      const usage = readUsage(spec.usageKind, spec);
       ends.push({ do: 'agent.end', agent: a.id, state: res.timedOut ? 'timeout' : res.exit === 0 ? 'done' : 'failed', exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined });
       fs.rmSync(resultFile, { force: true });
       fs.rmSync(specFile, { force: true });

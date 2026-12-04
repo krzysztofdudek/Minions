@@ -326,6 +326,7 @@ export class Tick {
     for (const batch of b.openBatches()) {
       if (batch.state === 'reported') continue;
       if (liveAgent(b, batch.id)) continue;
+      if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
         this.escalate(batch);
         continue;

@@ -15,6 +15,13 @@ git('add', '-A');
 git('commit', '-q', '-m', 'work ' + label);
 m('report', label, '--done', 'all', '--note', 'see ' + f);
 `;
+const MARKERS = `${HEAD}if (!fs.existsSync('fixture.txt')) {
+  fs.writeFileSync('fixture.txt', '<<<<<<< HEAD\\nours\\n=======\\ntheirs\\n>>>>>>> other\\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', 'a merge fixture');
+}
+m('report', label, '--done', 'all');
+`;
 const SLOW = `${HEAD}await new Promise((r) => setTimeout(r, 3000));\n${WORKER.slice(HEAD.length)}`;
 const DIES = `${HEAD}process.exit(1);\n`;
 const STUCK = `${HEAD}fs.writeFileSync('work.txt', 'x\\n');
@@ -623,4 +630,24 @@ test('engine: a review whose reviewer never hands in a verdict opens a lead call
   assert.equal(of(e, 'lead.open').length, 1);
   assert.match(e.ok(['next']), /V1 of B1 is stalled/);
   assert.equal(e.json(['health']).stalled.value, 1);
+}));
+
+test('engine: a batch sent back for conflict markers gets no new worker until the owner has cleared them; then it lands', withEnv({}, async (e) => {
+  setup(e, { worker: MARKERS });
+  e.ok(['add', 'merge fixture', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  assert.deepEqual(coming(e), [['worker', 'B1', "the owner's word on its conflict markers (fine B1)"]]);
+  const t = tick(e);
+  assert.doesNotMatch(t, /started|escalated/);
+  tick(e);
+  assert.deepEqual(started(e), ['worker']);
+  assert.equal(of(e, 'lead.open').length, 0);
+  assert.match(e.ok(['next']), /^1\. B1 came back: conflict markers in fixture\.txt:1, fixture\.txt:3, fixture\.txt:5; the owner says whether they are meant to be there +→ minions fine B1 --words "…"$/m);
+  assert.equal(e.json(['board']).board.engine.waitsOnOwner, 1);
+  e.ok(['fine', 'B1', '--words', 'the fixture keeps them']);
+  assert.match(tick(e), /A2 worker w1 started on B1/);
+  await settle(e);
+  assert.equal(e.json(['show', '1']).column, 'done');
 }));
