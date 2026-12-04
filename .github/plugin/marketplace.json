@@ -1,0 +1,18 @@
+{
+  "name": "minions-marketplace",
+  "owner": {
+    "name": "Krzysztof Dudek"
+  },
+  "plugins": [
+    {
+      "name": "minions",
+      "source": "./",
+      "description": "A board of cards you shape with your coding agents, and a tool that runs a crew of agents over it for days without drifting from what you asked.",
+      "version": "0.1.0",
+      "skills": [
+        "./skills/minions"
+      ],
+      "hooks": "./com.github.copilot/hooks/hooks.json"
+    }
+  ]
+}

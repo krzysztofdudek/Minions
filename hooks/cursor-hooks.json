@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "node skills/minions/scripts/minions.mjs hook session-start --platform cursor"
+      }
+    ]
+  }
+}

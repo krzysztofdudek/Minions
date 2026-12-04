@@ -1,0 +1,14 @@
+{
+  "name": "minions",
+  "displayName": "Minions",
+  "version": "0.1.0",
+  "description": "A board of cards you shape with your coding agents, and a tool that runs a crew of agents over it for days without drifting from what you asked.",
+  "author": {
+    "name": "Krzysztof Dudek"
+  },
+  "homepage": "https://github.com/krzysztofdudek/Minions",
+  "repository": "https://github.com/krzysztofdudek/Minions",
+  "skills": "./skills/",
+  "agents": "./agents/",
+  "hooks": "./hooks/cursor-hooks.json"
+}

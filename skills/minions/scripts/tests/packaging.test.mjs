@@ -1,0 +1,216 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { tmpDir } from './helpers.mjs';
+
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..');
+const SCRIPT = 'skills/minions/scripts/minions.mjs';
+
+const MANIFESTS = {
+  claude: '.claude-plugin/plugin.json',
+  codexCopilot: 'plugin.json',
+  cursor: '.cursor-plugin/plugin.json',
+};
+const MARKETPLACES = {
+  claude: '.claude-plugin/marketplace.json',
+  codex: '.agents/plugins/marketplace.json',
+  copilot: '.github/plugin/marketplace.json',
+  cursor: '.cursor-plugin/marketplace.json',
+};
+const COPILOT_HOOKS = 'com.github.copilot/hooks/hooks.json';
+const COPILOT_AGENTS = 'com.github.copilot/agents';
+const ROLES = ['worker', 'reviewer', 'lead'];
+
+const ROOT_VARIABLE = {
+  claude: 'CLAUDE_PLUGIN_ROOT',
+  codex: 'PLUGIN_ROOT',
+  copilot: null,
+  cursor: null,
+};
+const ENVELOPE = {
+  claude: (o) => o.hookSpecificOutput?.additionalContext,
+  codex: (o) => o.hookSpecificOutput?.additionalContext,
+  copilot: (o) => o.additionalContext,
+  cursor: (o) => o.additional_context,
+};
+
+const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
+const json = (rel) => JSON.parse(read(rel));
+const exists = (rel) => fs.existsSync(path.join(REPO, rel));
+
+function hookFiles() {
+  const claude = json(MANIFESTS.claude).hooks;
+  const codex = json(MANIFESTS.codexCopilot).extensions['com.openai'].hooks;
+  const cursor = json(MANIFESTS.cursor).hooks;
+  return { claude, codex, copilot: COPILOT_HOOKS, cursor };
+}
+
+function hookCommands(platform, file) {
+  const h = json(file).hooks;
+  if (platform === 'claude' || platform === 'codex') {
+    return h.SessionStart.flatMap((g) => g.hooks.map((x) => ({ type: x.type, command: x.command })));
+  }
+  if (platform === 'copilot') {
+    return h.sessionStart.flatMap((x) => [{ type: x.type, command: x.bash, shell: 'bash' }, { type: x.type, command: x.powershell, shell: 'powershell' }]);
+  }
+  return h.sessionStart.map((x) => ({ type: 'command', command: x.command }));
+}
+
+function parseHookCommand(command) {
+  const withRoot = /^node "\$\{([A-Z_]+)\}\/([^"]+)" (.+)$/.exec(command);
+  if (withRoot) return { variable: withRoot[1], script: withRoot[2], args: withRoot[3].split(' ') };
+  const relative = /^node ([^"$ ]+) (.+)$/.exec(command);
+  if (relative) return { variable: null, script: relative[1], args: relative[2].split(' ') };
+  return null;
+}
+
+function walkKeys(value, visit, at = '') {
+  if (Array.isArray(value)) value.forEach((v, i) => walkKeys(v, visit, `${at}[${i}]`));
+  else if (value && typeof value === 'object') {
+    for (const [k, v] of Object.entries(value)) {
+      visit(k, `${at}.${k}`);
+      walkKeys(v, visit, `${at}.${k}`);
+    }
+  }
+}
+
+const allJson = () => [...Object.values(MANIFESTS), ...Object.values(MARKETPLACES), ...Object.values(hookFiles())];
+
+test('packaging: every manifest, marketplace and hook file parses', () => {
+  for (const rel of allJson()) {
+    assert.ok(exists(rel), `${rel} is missing`);
+    assert.doesNotThrow(() => json(rel), `${rel} does not parse`);
+  }
+});
+
+test('packaging: the name, version and description are the same everywhere', () => {
+  const manifests = Object.values(MANIFESTS).map((rel) => [rel, json(rel)]);
+  const entries = Object.values(MARKETPLACES).map((rel) => [rel, json(rel).plugins.find((p) => p.name === 'minions')]);
+  for (const [rel, m] of [...manifests, ...entries]) assert.ok(m, `${rel} has no plugin named minions`);
+  const [, first] = manifests[0];
+  assert.equal(first.name, 'minions');
+  assert.match(first.version, /^\d+\.\d+\.\d+$/);
+  assert.ok(first.description.length > 0);
+  for (const [rel, m] of manifests) {
+    assert.equal(m.name, first.name, rel);
+    assert.equal(m.version, first.version, rel);
+    assert.equal(m.description, first.description, rel);
+  }
+  for (const [rel, e] of entries) {
+    if ('version' in e) assert.equal(e.version, first.version, rel);
+    if ('description' in e) assert.equal(e.description, first.description, rel);
+  }
+});
+
+test('packaging: no manifest or marketplace carries a licence field', () => {
+  for (const rel of allJson()) {
+    walkKeys(json(rel), (k, at) => assert.ok(!/^licen[cs]e$/i.test(k), `${rel}${at} is a licence field`));
+  }
+  assert.ok(!exists('LICENSE') && !exists('LICENCE') && !exists('LICENSE.md'));
+});
+
+test('packaging: every path a manifest or marketplace names exists', () => {
+  const named = [];
+  const claude = json(MANIFESTS.claude);
+  named.push([MANIFESTS.claude, claude.hooks]);
+  const root = json(MANIFESTS.codexCopilot);
+  named.push([MANIFESTS.codexCopilot, root.extensions['com.openai'].hooks]);
+  const cursor = json(MANIFESTS.cursor);
+  for (const k of ['skills', 'agents', 'hooks']) named.push([MANIFESTS.cursor, cursor[k]]);
+  for (const rel of Object.values(MARKETPLACES)) {
+    for (const p of json(rel).plugins) {
+      const src = typeof p.source === 'string' ? p.source : p.source.path;
+      named.push([rel, src]);
+      for (const s of p.skills ?? []) named.push([rel, s]);
+      if (p.hooks) named.push([rel, p.hooks]);
+    }
+  }
+  for (const [rel, p] of named) {
+    assert.equal(typeof p, 'string', `${rel} names a path that is not a string`);
+    assert.ok(exists(p), `${rel} names ${p}, which does not exist`);
+  }
+  assert.equal(json(MARKETPLACES.copilot).plugins[0].hooks.replace(/^\.\//, ''), COPILOT_HOOKS);
+  assert.ok(exists('skills/minions/SKILL.md'));
+  assert.ok(!exists('hooks/hooks.json'), 'hooks/hooks.json would be read by default by Codex and Cursor with the wrong platform');
+});
+
+test('packaging: every hook command calls the tool through node with its own platform', () => {
+  for (const [platform, file] of Object.entries(hookFiles())) {
+    const commands = hookCommands(platform, file);
+    assert.ok(commands.length > 0, `${file} has no session-start command`);
+    for (const { type, command, shell } of commands) {
+      assert.equal(type, 'command', file);
+      assert.equal(typeof command, 'string', `${file} ${shell ?? ''} has no command`);
+      const c = parseHookCommand(command);
+      assert.ok(c, `${file}: ${command} is not node "\${ROOT}/<script>" <arguments> nor node <script> <arguments>`);
+      assert.equal(c.variable, ROOT_VARIABLE[platform], file);
+      assert.equal(c.script, SCRIPT, file);
+      assert.ok(exists(c.script), `${file} names ${c.script}, which does not exist`);
+      assert.deepEqual(c.args, ['hook', 'session-start', '--platform', platform], file);
+      const outside = command.replace(/\$\{[A-Z_]+\}/g, '').replace(/"/g, '');
+      assert.match(outside, /^[A-Za-z0-9 .,:_/-]+$/, `${file}: ${command} holds a character that needs quoting`);
+    }
+  }
+});
+
+test('packaging: each hook command, run as written, prints nothing without a record and its envelope with one', () => {
+  const plain = tmpDir();
+  const board = tmpDir();
+  try {
+    const init = spawnSync(process.execPath, [path.join(REPO, SCRIPT), 'init', 'packaging goal', '--words', 'packaging goal'], { cwd: board, encoding: 'utf8' });
+    assert.equal(init.status, 0, init.stderr);
+    for (const [platform, file] of Object.entries(hookFiles())) {
+      for (const { command } of hookCommands(platform, file)) {
+        const c = parseHookCommand(command);
+        const input = (dir) => JSON.stringify(platform === 'cursor' ? { workspace_roots: [dir] } : { cwd: dir });
+        const run = (dir) => c.variable
+          ? spawnSync(process.execPath, [path.join(REPO, c.script), ...c.args], { cwd: dir, input: input(dir), encoding: 'utf8' })
+          : spawnSync(process.execPath, [c.script, ...c.args], { cwd: REPO, input: input(dir), encoding: 'utf8' });
+        const none = run(plain);
+        assert.equal(none.status, 0, `${file} without a record`);
+        assert.equal(none.stdout, '', `${file} without a record`);
+        const some = run(board);
+        assert.equal(some.status, 0, `${file} with a record`);
+        const text = ENVELOPE[platform](JSON.parse(some.stdout));
+        assert.match(text, /^Minions board at /, file);
+        assert.match(text, /Goal: packaging goal/, file);
+      }
+    }
+  } finally {
+    fs.rmSync(plain, { recursive: true, force: true });
+    fs.rmSync(board, { recursive: true, force: true });
+  }
+});
+
+test('packaging: the agent definitions are the same on every platform, name their role and no model', () => {
+  for (const role of ROLES) {
+    const shared = read(`agents/${role}.md`);
+    assert.equal(read(`${COPILOT_AGENTS}/${role}.agent.md`), shared, `${role}: Copilot's copy differs`);
+    const fm = /^---\n([\s\S]*?)\n---\n/.exec(shared);
+    assert.ok(fm, `${role} has no frontmatter`);
+    const keys = Object.fromEntries(fm[1].split('\n').map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1).trim()]));
+    assert.deepEqual(Object.keys(keys).sort(), ['description', 'name']);
+    assert.equal(keys.name, role);
+    assert.match(shared, new RegExp(`You are a Minions ${role}\\.`));
+    assert.match(shared, /minions brief <label>/);
+  }
+  const bodies = ROLES.map((role) => read(`agents/${role}.md`).replace(/^---\n[\s\S]*?\n---\n/, '').replace(role, '<role>'));
+  assert.equal(new Set(bodies).size, 1, 'the three agents differ in more than their role');
+  assert.deepEqual(fs.readdirSync(path.join(REPO, 'agents')).sort(), ROLES.map((r) => `${r}.md`).sort());
+  assert.deepEqual(fs.readdirSync(path.join(REPO, COPILOT_AGENTS)).sort(), ROLES.map((r) => `${r}.agent.md`).sort());
+});
+
+test('packaging: bin/minions and bin/minions.cmd name the same script', () => {
+  const sh = read('bin/minions');
+  const cmd = read('bin/minions.cmd');
+  const fromSh = /exec node "\$here\/\.\.\/([^"]+)"/.exec(sh);
+  const fromCmd = /@node "%~dp0\.\.\\([^"]+)"/.exec(cmd);
+  assert.ok(fromSh, 'bin/minions does not exec node on a script');
+  assert.ok(fromCmd, 'bin/minions.cmd does not run node on a script');
+  assert.equal(fromSh[1], SCRIPT);
+  assert.equal(fromCmd[1].replaceAll('\\', '/'), SCRIPT);
+  assert.ok(exists(SCRIPT));
+});
