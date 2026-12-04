@@ -35,7 +35,7 @@ export function enginePlan(ctx) {
     }
     if (workerTries(b, x) >= attempts) {
       if (![...b.leads.values()].some((l) => l.ref === x.id && l.situation === 'escalated')) add('lead', `B${x.no}`, `a lead call on B${x.no}: it came back ${plural(x.backs, 'time')}`, cards);
-    } else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}`, cards);
+    } else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards);
   }
   for (const q of b.questionsOpen()) {
     if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`);

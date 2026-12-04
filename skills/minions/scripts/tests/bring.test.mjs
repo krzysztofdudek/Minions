@@ -331,8 +331,9 @@ test('bring: the board, the inspector and the brief on the page read well for a 
     const brief = await (await fetch(new URL('brief/B1', base))).text();
     assert.match(brief, /It waits for its worker's checkout: a worktree on a branch of its own from main\. Do what the cards say and nothing else\./);
     assert.equal(of(e, 'batch.adopt').length, 0);
-    const live = (await (await fetch(new URL('state', base))).json()).columns.doing[0];
-    assert.equal(live.line, WAITS);
+    const st = await (await fetch(new URL('state', base))).json();
+    assert.equal(st.columns.doing[0].line, WAITS);
+    assert.ok(st.next.some((x) => x.text === 'worker w1 on B1 in a checkout of its own'), JSON.stringify(st.next));
   } finally {
     server.closeAllConnections?.();
     await new Promise((r) => server.close(r));

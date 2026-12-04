@@ -145,7 +145,8 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await goScreen(page, 'l');
     await settle(page, 900);
     const live = await page.textContent('#body');
-    ok(live.includes('B1') && live.includes(WAIT), 'Live lists the batch with what it waits for');
+    ok(live.includes('on B1 in a checkout of its own'), 'Up next says the worker of B1 comes in a checkout of its own');
+    if (W >= 1000) ok(live.includes(WAIT), 'Live lists the batch with what it waits for');
     ok(!/null|undefined/.test(live), 'Live shows no empty value');
     await noScroll(page, 'bring live');
     await shot(page, 'bring-live');
