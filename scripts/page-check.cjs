@@ -278,7 +278,18 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await page.evaluate((l) => { location.hash = '#/live/' + l; }, running[0]);
     await settle(page, 1500);
     const rows = () => page.$$eval('#term details.msg', (x) => x.map((e) => ({ key: e.dataset.msg, kind: e.classList[1], word: e.querySelector('.mk2').textContent, title: (e.querySelector('.mt') || {}).textContent || '', text: e.querySelector('.mx').textContent, font: getComputedStyle(e.querySelector('.mb')).fontFamily, mark: getComputedStyle(e.querySelector('.mk2 i')).clipPath + ' ' + getComputedStyle(e.querySelector('.mk2 i')).borderRadius + ' ' + getComputedStyle(e.querySelector('.mk2 i')).height })));
+    const svc = () => page.$eval('[data-act="svc"]', (b) => ({ text: b.textContent, pressed: b.getAttribute('aria-pressed') })).catch(() => null);
+    const hidden = await rows();
+    ok(hidden.length > 10 && !hidden.some((m) => m.kind === 'other'), 'service rows are hidden at first');
+    const s0 = await svc();
+    ok(!!s0 && /^\d+ service rows? hidden$/.test(s0.text) && s0.pressed === 'false', 'one quiet control counts the hidden service rows: ' + JSON.stringify(s0));
+    await noScroll(page, 'the service control');
+    await page.click('[data-act="svc"]');
+    await settle(page, 300);
+    const s1 = await svc();
+    ok(!!s1 && /^Hide \d+ service rows?$/.test(s1.text) && s1.pressed === 'true', 'the control reveals them: ' + JSON.stringify(s1));
     const first = await rows();
+    ok(first.some((m) => m.kind === 'other' && m.title === 'system' && m.text === 'init'), 'a revealed service row shows as other: system · init');
     ok(first.length > 10, 'the output of ' + running[0] + ' is a list of messages: ' + first.length);
     ok(['says', 'does', 'gets', 'other'].every((k) => first.some((m) => m.kind === k && m.word === k)), 'each row says its kind in a word');
     ok(new Set(['says', 'does', 'gets', 'other'].map((k) => (first.find((m) => m.kind === k) || {}).mark)).size === 4, 'each kind has its own shape');

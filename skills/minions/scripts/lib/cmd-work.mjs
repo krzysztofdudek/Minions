@@ -128,7 +128,7 @@ export function cmdLog(ctx) {
   };
   if (ent.kind_ === 'agent' && !a.bool('raw')) {
     const reader = ctx.board().config.get(`runner.${ent.role}.output`) ?? 'text';
-    const items = narrow(readMessages(reader, text).items, (m) => printMessage(m).join('\n'));
+    const items = narrow(readMessages(reader, text).items.filter((m) => a.bool('all') || !m.service), (m) => printMessage(m).join('\n'));
     if (ctx.json) return { label: ctx.board().label(ent), items };
     items.forEach((m) => printMessage(m).forEach((l) => ctx.out(l)));
     return;

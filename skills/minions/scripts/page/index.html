@@ -179,6 +179,9 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .pane-b { overflow: auto; min-height: 0; flex: 1 1 auto; overscroll-behavior: contain; }
 .grp-h { padding: 14px 14px 6px; }
 .tabs { display: flex; gap: 4px; }
+.tabrow { padding: 0 12px 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.svc { margin-left: auto; height: 26px; padding: 0 9px; border-radius: 7px; border: 1px solid transparent; background: none; color: var(--gray); font-size: 11.5px; white-space: nowrap; }
+.svc:hover { color: var(--bone); border-color: var(--lit); }
 .tabs button { white-space: nowrap; height: 30px; padding: 0 11px; border-radius: 8px; color: var(--gray); font-size: 12.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; }
 .tabs button:hover { color: var(--bone); }
 .tabs button[aria-selected="true"] { background: var(--panel2); color: var(--bone); box-shadow: inset 0 0 0 1px var(--lit); }
@@ -895,7 +898,7 @@ const S = {
   held: { board: 0, queue: 0, agents: 0 }, hover: { board: false, queue: false, agents: false },
   follow: true, unread: 0, ready: false, booted: false, freshCards: new Set(), exIdx: {},
   data: null, shown: null, M: null, MS: null, hide: new Set(), hideWords: false, loadErr: null,
-  card: {}, series: {}, health: {}, logs: {}, briefs: {}, openRows: new Set()
+  card: {}, series: {}, health: {}, logs: {}, briefs: {}, openRows: new Set(), service: false
 };
 
 const COLS = [
@@ -1739,7 +1742,7 @@ function vLive() {
     : '<b style="font-size:13.5px">No agent to watch</b><div class="muted" style="font-size:12px">' + (engineOn ? 'The engine has started no agent yet.' : 'The engine is off: no process is being watched. Batches, runs and landings still show.') + '</div>';
   const outPane = '<section class="pane" aria-label="' + esc(sel ? cap(sel.role) + ' ' + sel.label : 'Events') + '">' +
     '<div class="pane-h">' + (S.mode === 'phone' ? '<button type="button" class="btn sm icon quiet" data-act="liveback" data-k="live-back" aria-label="Back to the agents">' + ic('back') + '</button>' : '') + '<div style="min-width:0">' + title + '</div><span class="grow"></span>' + stop + '</div>' +
-    '<div style="padding:0 12px 8px;display:flex"><div class="tabs" role="tablist" aria-label="What to show">' + tabs.filter((t) => sel || (t[0] !== 'output' && t[0] !== 'brief')).map((t) => '<button type="button" role="tab" data-act="ltab" data-arg="' + t[0] + '" data-k="lt-' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' + t[1] + '</button>').join('') + '</div></div>' + (sel ? '' : batchesNote(L)) + content + '</section>';
+    '<div class="tabrow"><div class="tabs" role="tablist" aria-label="What to show">' + tabs.filter((t) => sel || (t[0] !== 'output' && t[0] !== 'brief')).map((t) => '<button type="button" role="tab" data-act="ltab" data-arg="' + t[0] + '" data-k="lt-' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' + t[1] + '</button>').join('') + '</div>' + (tab === 'output' ? svcBtn(sel.label) : '') + '</div>' + (sel ? '' : batchesNote(L)) + content + '</section>';
   const eng = '<aside class="pane engp" aria-label="Engine"><div class="pane-b" data-scroll="eng"><div class="pane-h" style="padding-left:0"><h2 class="lbl">Engine</h2></div>' + engineHtml(L) + '</div></aside>';
   const body = $('#body');
   if (S.mode === 'wide') return agents + outPane + eng;
@@ -1753,6 +1756,21 @@ function batchesNote(L) {
 }
 const KINDS = ['says', 'does', 'gets', 'ends', 'other'];
 const asLines = (label) => { const r = S.logs[label]; return !r || !r.reader || r.reader === 'text'; };
+const visible = (m) => S.service || !m.service;
+function svcBtn(label) {
+  const r = S.logs[label];
+  const n = r && !asLines(label) ? r.items.filter((m) => m.service).length : 0;
+  if (!n) return '<span class="svc" hidden></span>';
+  return '<button type="button" class="svc" data-act="svc" data-k="svc" aria-pressed="' + S.service + '" title="Rows that carry no message: the start of a session, rate limits, counters">' + (S.service ? 'Hide ' + plural(n, 'service row') : plural(n, 'service row') + ' hidden') + '</button>';
+}
+function syncSvc(label) {
+  const s = $('.svc'); if (!s) return;
+  const w = document.createElement('div'); w.innerHTML = svcBtn(label);
+  const n = w.firstChild;
+  if (s.outerHTML === n.outerHTML) return;
+  if (document.activeElement === s && n.tagName === 'BUTTON') { s.textContent = n.textContent; s.setAttribute('aria-pressed', n.getAttribute('aria-pressed')); return; }
+  s.replaceWith(n);
+}
 function jumpBtn() { return '<button type="button" class="pill jump" data-act="jump" data-k="jump">' + (S.unread ? plural(S.unread, asLines(S.liveSel) ? 'new line' : 'new message') + ' · ' : '') + 'Jump to live <kbd style="background:transparent;border-color:rgba(11,11,13,.3);color:rgba(11,11,13,.7)">End</kbd></button>'; }
 function lineKind(x) { if (/^\$ /.test(x)) return 'cmd'; if (/^minions[ :·]/.test(x)) return 'tool'; return ''; }
 function lineHtml(m, fresh) { return '<div class="ln ' + lineKind(m.text) + (fresh ? ' new' : '') + '" data-seq="' + m.seq + '"><span class="ts">' + m.line + '</span><span class="tx">' + esc(m.text) + '</span></div>'; }
@@ -1770,13 +1788,15 @@ function termHtml(a) {
   const rec = S.logs[a.label];
   if (!rec || !rec.loaded) return noteLine('Loading the output…');
   if (S.follow) trimLog(a.label);
-  const body = rec.items.length ? rec.items.map((m) => rowHtml(a.label, m)).join('') : noteLine(rec.err && !a.alive ? 'No output was recorded for ' + a.label + '.' : 'No output yet.');
+  const shown = asLines(a.label) ? rec.items : rec.items.filter(visible);
+  const body = shown.length ? shown.map((m) => rowHtml(a.label, m)).join('') : noteLine(rec.items.length ? 'Only service rows so far.' : rec.err && !a.alive ? 'No output was recorded for ' + a.label + '.' : 'No output yet.');
   return body + tailHtml(a);
 }
 function streamLog(label) {
   if (S.screen !== 'live' || S.liveSel !== label || S.liveTab !== 'output' || layerOpen()) return;
   const t = $('#term'); if (!t) return;
   const a = agentByLabel(label); if (!a) return;
+  syncSvc(label);
   const rows = $$('[data-seq]', t);
   if (!rows.length) {
     t.innerHTML = termHtml(a);
@@ -1784,7 +1804,8 @@ function streamLog(label) {
     return;
   }
   const last = +rows[rows.length - 1].getAttribute('data-seq');
-  const add = S.logs[label].items.filter((m) => m.seq > last);
+  const fresh = S.logs[label].items.filter((m) => m.seq > last);
+  const add = asLines(label) ? fresh : fresh.filter(visible);
   if (!add.length) return;
   const wrap = document.createElement('div');
   wrap.innerHTML = add.map((m) => rowHtml(label, m, true)).join('');
@@ -2166,6 +2187,7 @@ const ACT = {
   applyb: () => { S.held.board = 0; S.held.agents = 0; S.MS = S.M; render(); },
   applyq: () => { S.held.queue = 0; S.MS = S.M; fixTurn(); render(); },
   ltab: (a) => { S.liveTab = a; if (S.liveSel) history.replaceState(null, '', '#/live/' + S.liveSel + (a !== 'output' ? '/' + a : '')); if (a === 'output') { S.follow = true; if (S.liveSel) loadLog(S.liveSel, true); } render(); },
+  svc: () => { S.service = !S.service; const t = $('#term'); const a = agentByLabel(S.liveSel); if (t && a) { t.innerHTML = termHtml(a); if (S.follow) t.scrollTop = t.scrollHeight; } syncSvc(S.liveSel); },
   jump: () => { S.follow = true; S.unread = 0; const j = $('[data-act="jump"]'); if (j) j.remove(); const t = $('#term'); if (t) t.scrollTop = t.scrollHeight; },
   stopagent: () => openStop(),
   liveback: () => go('live'),

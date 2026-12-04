@@ -8,11 +8,12 @@ const util = 'skills/minions/scripts/lib/util.mjs';
 
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 const current = JSON.parse(read('plugin.json')).version;
-const [base, build] = current.split('+');
-const next = process.argv[2] ?? `${base}+${Number(build ?? 0) + 1}`;
+const m = /^(.*?)(?:\.(\d+))?$/.exec(current.split('+')[0]);
+const next = process.argv[2] ?? `${m[1]}.${Number(m[2] ?? 0) + 1}`;
 
 for (const rel of manifests) {
   fs.writeFileSync(path.join(root, rel), read(rel).replace(/"version": "[^"]*"/, `"version": "${next}"`));
 }
 fs.writeFileSync(path.join(root, util), read(util).replace(/export const VERSION = '[^']*';/, `export const VERSION = '${next}';`));
+fs.writeFileSync(path.join(root, 'README.md'), read('README.md').replace(/^Version \S+\. /m, `Version ${next}. `));
 console.log(`${current} -> ${next}`);

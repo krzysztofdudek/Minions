@@ -79,8 +79,16 @@ export class Env {
     const dir = path.join(this.dir, '.minions', 'events');
     return fs.readdirSync(dir).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
   }
-  cleanup() {
-    fs.rmSync(this.base, { recursive: true, force: true });
+  async cleanup() {
+    for (let i = 0; ; i++) {
+      try {
+        fs.rmSync(this.base, { recursive: true, force: true });
+        return;
+      } catch (err) {
+        if (i >= 80 || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(err.code)) throw err;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+    }
   }
 }
 
@@ -90,7 +98,7 @@ export function withEnv(opts, fn) {
     try {
       await fn(e, t);
     } finally {
-      e.cleanup();
+      await e.cleanup();
     }
   };
 }

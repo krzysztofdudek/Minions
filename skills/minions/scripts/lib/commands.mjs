@@ -47,7 +47,7 @@ export const COMMANDS = {
   cancel: { usage: 'cancel <B> --why "…"', run: lazy(W, 'cmdCancel') },
   run: { usage: 'run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]', booleans: ['detach'], run: lazy(W, 'cmdRun') },
   runs: { usage: 'runs', read: true, run: lazy(W, 'cmdRuns') },
-  log: { usage: 'log <R|A> [--tail <n>] [--grep <pattern>] [--raw]', booleans: ['raw'], read: true, run: lazy(W, 'cmdLog') },
+  log: { usage: 'log <R|A> [--tail <n>] [--grep <pattern>] [--raw] [--all]', booleans: ['raw', 'all'], read: true, run: lazy(W, 'cmdLog') },
   report: { usage: 'report <B> [-|--file <path>]   or   report <B> --done all [--note "…"]', run: lazy(W, 'cmdReport') },
   land: { usage: 'land <B>   or   land --here <cards> [--since <commit>]', booleans: ['here'], run: lazy(W, 'cmdLand') },
   revert: { usage: 'revert <B> --why "…"', run: lazy(W, 'cmdRevert') },

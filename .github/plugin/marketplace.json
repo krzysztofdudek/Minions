@@ -8,7 +8,7 @@
       "name": "minions",
       "source": "./",
       "description": "A board of cards you shape with your coding agents, and a tool that runs a crew of agents over it for days without drifting from what you asked.",
-      "version": "0.1.0-alpha+1",
+      "version": "0.1.0-alpha.2",
       "skills": [
         "./skills/minions"
       ],

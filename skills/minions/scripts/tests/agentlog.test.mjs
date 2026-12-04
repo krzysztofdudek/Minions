@@ -43,6 +43,16 @@ test('claude-stream: says, does, gets, ends and other, each with its line and ra
   ]);
   const raw = CLAUDE.split('\n');
   for (const m of items) assert.equal(m.raw, raw[m.line - 1]);
+  assert.deepEqual(items.filter((m) => m.service).map((m) => m.line), [1, 7]);
+  assert.ok(items.every((m) => typeof m.service === 'boolean'));
+});
+
+test('service rows: a line of the stream that is no message and no tool call is marked, whatever its type; other rows are not', () => {
+  const log = jsonl({ type: 'system', subtype: 'status' }, { type: 'stream_event', event: { type: 'message_delta', usage: { output_tokens: 12 } } }, { type: 'something_new' }, { type: 'user', message: { content: [{ type: 'text', text: 'go on' }] } }, assistant({ type: 'server_tool_use' }), 'not json {');
+  assert.deepEqual(readMessages('claude-stream', log).items.map((m) => [m.line, m.kind, m.service]), [[1, 'other', true], [2, 'other', true], [3, 'other', true], [4, 'other', false], [5, 'other', false], [6, 'other', false]]);
+  const codex = jsonl({ type: 'thread.started' }, { type: 'turn.started' }, { type: 'item.started', item: { type: 'command_execution', command: 'ls' } }, { type: 'error', message: 'stream lost' }, { type: 'item.completed', item: { type: 'todo_list' } });
+  assert.deepEqual(readMessages('codex-jsonl', codex).items.map((m) => [m.line, m.service]), [[1, true], [2, true], [3, true], [4, false], [5, false]]);
+  for (const reader of ['copilot-jsonl', 'text']) assert.ok(readMessages(reader, jsonl({ type: 'system' }, 'plain')).items.every((m) => m.service === false));
 });
 
 test('codex-jsonl: agent messages, commands with their output, file changes, the turn; reasoning is left out', () => {
@@ -248,6 +258,15 @@ test('an agent\'s output: the route answers messages after a line, log prints th
     assert.equal(e.ok(['log', 'A1', '--tail', '1']), 'gets: green\n');
     assert.equal(e.ok(['log', 'A1', '--raw', '--tail', '1']), lines.split('\n')[2] + '\n');
     assert.deepEqual(e.json(['log', 'A1']).items.map((m) => m.kind), ['says', 'does', 'gets']);
+    fs.writeFileSync(log, jsonl({ type: 'system', subtype: 'init' }) + lines + jsonl({ type: 'rate_limit_event' }));
+    assert.equal(e.ok(['log', 'A1']), 'says: I will run the check.\ndoes: Bash · minions run fast\ngets: green\n');
+    assert.equal(e.ok(['log', 'A1', '--all']), 'other: system · init\nsays: I will run the check.\ndoes: Bash · minions run fast\ngets: green\nother: rate_limit_event\n');
+    assert.deepEqual(e.json(['log', 'A1', '--all']).items.map((m) => m.service), [true, false, false, false, true]);
+    await serve(e, async (get) => {
+      const d = JSON.parse((await get('log/A1?as=messages')).text);
+      assert.deepEqual(d.items.map((m) => m.service), [true, false, false, false, true]);
+    });
+    fs.writeFileSync(log, lines);
     assert.equal(e.ok(['log', 'R1']), '1\n');
     e.ok(['set', 'runner.worker.output', 'text', '--words', 'plain']);
     assert.equal(e.ok(['log', 'A1']), lines);
