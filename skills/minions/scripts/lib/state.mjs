@@ -457,7 +457,7 @@ export class Board {
     let last = null;
     for (const e of this.ownerActs) {
       if (e.n <= sinceN || (e.do === 'seen' && e.via === 'board')) continue;
-      if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && last.at === e.at && e.n === last.lastN + 1) {
+      if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && e.n === last.lastN + 1) {
         last.what.push(e.do);
         last.lastN = e.n;
         continue;
