@@ -163,7 +163,7 @@ export function runCommand(ctx, o) {
     not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined,
   })]);
   fs.renameSync(tmpLog, path.join(runsDir, `R${ev.no}.log`));
-  if (flaky) fileFlaky(ctx, o.check, ev);
+  if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev);
   return ev;
 }
 
@@ -171,9 +171,9 @@ function fileFlaky(ctx, check, ev) {
   const b = ctx.board();
   const title = `check ${check} is flaky`;
   const open = [...b.cards.values()].some((c) => c.tags.includes('flaky') && c.title === title && !['done', 'dropped'].includes(b.column(c)));
-  if (open) return;
+  if (open) return null;
   const [c] = ctx.append([{ do: 'card.add', no: NEXT, title, why: `R${ev.no} went red, then green on ${short(ev.commit)} with no change`, criteria: [], class: 'standard', kind: 'defect', area: null, tags: ['flaky'], after: [], caused_by: [], from: ev.id, repo: ev.repo ?? null, rank: b.maxRank() + 1 }]);
-  ctx.out(`filed card ${c.no}: ${title}`);
+  return `filed card ${c.no}: ${title}`;
 }
 
 export function reconcileRuns(ctx) {

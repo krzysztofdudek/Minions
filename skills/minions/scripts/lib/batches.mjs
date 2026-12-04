@@ -226,8 +226,14 @@ export function report(ctx, batch, data) {
     return { lines, batch };
   }
   if (b.config.get('land.auto')) {
-    const r = land(ctx, batch, { auto: true });
-    return { lines: [...lines, ...r.lines], batch: r.batch };
+    try {
+      const r = land(ctx, batch, { auto: true });
+      return { lines: [...lines, ...r.lines], batch: r.batch };
+    } catch (e) {
+      if (!(e instanceof Refusal)) throw e;
+      lines.push(`B${batch.no} reported, not landed: ${e.message}`, `next: ${e.tryLine}`);
+      return { lines, batch: ctx.board().batches.get(batch.id) };
+    }
   }
   lines.push(`B${batch.no} reported: ready to land (${ctx.m} land B${batch.no})`);
   return { lines, batch };

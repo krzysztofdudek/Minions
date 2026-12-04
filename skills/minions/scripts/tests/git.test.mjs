@@ -1,0 +1,283 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { withEnv, script, git, commitFile, SCRIPT } from './helpers.mjs';
+
+function setup(e, { check = true } = {}) {
+  const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nconsole.log('checking ' + process.cwd());\nif (fs.existsSync('BROKEN')) { console.log('BROKEN found'); process.exit(1); }\nconsole.log('all good');\n");
+  e.ok(['init', 'the goal', '--words', 'go', ...(check ? ['--check', `fast=${chk}`] : [])]);
+  return chk;
+}
+
+function worktreeOf(out) {
+  return out.match(/^B\d+ open: .* · (.+)$/m)[1];
+}
+
+test('dispatch creates the branch, the worktree and the root pointer; the worktree finds the record; two records do not collide', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'first card', '--c', 'it works', '--area', 'ui', '--words', 'w']);
+  const out = e.ok(['dispatch', '1']);
+  assert.match(out, /^B1 open: cards 1 · worker w1 · /m);
+  assert.match(out, /^model: your choice; record it with --model$/m);
+  assert.match(out, /^Raise a fresh agent with exactly this prompt:$/m);
+  const wt = worktreeOf(out);
+  assert.match(out, new RegExp(`^You are a Minions worker. Go to ${wt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} and run: minions brief B1. Do what it prints. End with the one line the tool gives you.$`, 'm'));
+  const loop = e.events().find((x) => x.do === 'init').loop;
+  const branches = git(e.dir, 'branch', '--list', 'minions/*');
+  assert.match(branches, new RegExp(`minions/${loop}/B1-first-card`));
+  assert.ok(fs.existsSync(wt));
+  assert.ok(path.basename(wt).startsWith(`${loop}-B1-`));
+  const gd = git(wt, 'rev-parse', '--absolute-git-dir');
+  assert.equal(fs.readFileSync(path.join(gd, 'minions-root'), 'utf8').trim(), e.dir);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /# Worker brief · batch B1/);
+  e.ok(['run', 'fast'], { cwd: wt });
+  assert.equal(e.events().filter((x) => x.do === 'run').pop().by, 'w1');
+  const second = path.join(e.dir, 'other');
+  fs.mkdirSync(second);
+  e.ok(['init', 'second loop', '--words', 'go'], { cwd: second });
+  e.ok(['add', 'first card', '--c', '[see] ok', '--words', 'w'], { cwd: second });
+  const out2 = e.ok(['dispatch', '1'], { cwd: second });
+  const wt2 = worktreeOf(out2);
+  assert.notEqual(wt, wt2);
+  const loop2 = JSON.parse(fs.readFileSync(path.join(second, '.minions', 'events', fs.readdirSync(path.join(second, '.minions', 'events'))[0]), 'utf8').split('\n')[0]).loop;
+  assert.notEqual(loop, loop2);
+  assert.match(git(e.dir, 'branch', '--list', 'minions/*'), new RegExp(`minions/${loop2}/B1-first-card`));
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  commitFile(wt2, 'b.txt', 'b\n', '1: b');
+  const p1 = spawnReport(e, wt, ['report', 'B1', '--done', 'all', '--note', 'a.txt']);
+  const p2 = spawnReport(e, wt2, ['report', 'B1', '--done', 'all', '--note', 'b.txt']);
+  return Promise.all([p1, p2]).then(([r1, r2]) => {
+    assert.match(r1, /B1 landed at/);
+    assert.match(r2, /B1 landed at/);
+    const log = git(e.dir, 'log', '--first-parent', '--format=%s', 'main');
+    assert.equal(log.split('\n').filter((l) => l.startsWith('Land B1')).length, 2);
+    assert.ok(!fs.existsSync(path.join(git(e.dir, 'rev-parse', '--git-common-dir').startsWith('/') ? git(e.dir, 'rev-parse', '--git-common-dir') : path.join(e.dir, '.git'), 'minions-land.lock')));
+  });
+}));
+
+function spawnReport(e, cwd, args) {
+  return new Promise((resolve) => {
+    const c = spawn(process.execPath, [SCRIPT, ...args], { cwd, env: e.env() });
+    let out = '';
+    c.stdout.on('data', (d) => (out += d));
+    c.stderr.on('data', (d) => (out += d));
+    c.on('close', () => resolve(out));
+  });
+}
+
+test('run records commit, exit, tail and log; dirty is flagged; detached runs finish; exclusive waits; retries make flaky', withEnv({}, async (e) => {
+  setup(e);
+  const head = git(e.dir, 'rev-parse', 'HEAD');
+  const out = e.ok(['run', 'fast']);
+  assert.match(out, new RegExp(`^R1 fast green · \\d+ s · ${head.slice(0, 7)}$`, 'm'));
+  const ev = e.events().find((x) => x.do === 'run');
+  assert.deepEqual([ev.commit, ev.exit, ev.dirty, ev.where], [head, 0, false, 'target']);
+  assert.match(ev.tail, /all good/);
+  assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'runs', 'R1.log'), 'utf8'), /checking/);
+  fs.writeFileSync(path.join(e.dir, 'BROKEN'), 'x');
+  const red = e.ok(['run', 'fast']);
+  assert.match(red, /^R2 fast RED \(exit 1\) · \d+ s · [0-9a-f]{7} · dirty$/m);
+  assert.match(red, /BROKEN found/);
+  assert.match(red, /full output: minions log R2/);
+  assert.match(e.ok(['log', 'R2', '--grep', 'BROKEN']), /BROKEN found/);
+  fs.rmSync(path.join(e.dir, 'BROKEN'));
+  const slow = script(e, 'slow.mjs', "setTimeout(() => { console.log('slow done'); process.exit(3); }, 300);\n");
+  assert.match(e.ok(['run', 'bg', '--cmd', slow, '--detach']), /R3 bg started in the background/);
+  await new Promise((r) => setTimeout(r, 1200));
+  e.ok(['next']);
+  const end = e.events().find((x) => x.do === 'run.end');
+  assert.equal(end.exit, 3);
+  assert.match(end.tail, /slow done/);
+  const stamp = path.join(e.base, 'stamps.txt');
+  const excl = script(e, 'excl.mjs', `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(stamp)}, 'start ' + Date.now() + '\\n');\nsetTimeout(() => { fs.appendFileSync(${JSON.stringify(stamp)}, 'end ' + Date.now() + '\\n'); }, 400);\n`);
+  const name = `ex${process.pid}`;
+  e.ok(['set', `checks.${name}.cmd`, excl]);
+  e.ok(['set', `checks.${name}.exclusive`, 'true']);
+  const [a, b] = await Promise.all([spawnReport(e, e.dir, ['run', name]), spawnReport(e, e.dir, ['run', name])]);
+  assert.match(a + b, /waiting for the exclusive lock of check/);
+  const lines = fs.readFileSync(stamp, 'utf8').trim().split('\n');
+  assert.deepEqual(lines.map((l) => l.split(' ')[0]), ['start', 'end', 'start', 'end']);
+  const counter = path.join(e.base, 'count.txt');
+  const flaky = script(e, 'flaky.mjs', `import fs from 'node:fs';\nconst f = ${JSON.stringify(counter)};\nconst n = fs.existsSync(f) ? Number(fs.readFileSync(f, 'utf8')) : 0;\nfs.writeFileSync(f, String(n + 1));\nprocess.exit(n % 2 === 0 ? 1 : 0);\n`);
+  e.ok(['set', 'checks.wobbly.cmd', flaky]);
+  e.ok(['set', 'checks.wobbly.retries', '1']);
+  assert.match(e.ok(['run', 'wobbly']), /green .* · flaky\nfiled card 1: check wobbly is flaky/);
+  e.ok(['run', 'wobbly']);
+  fs.rmSync(counter);
+  e.ok(['run', 'wobbly']);
+  const cards = e.json(['list', 'cards']).cards.filter((c) => c.tags.includes('flaky'));
+  assert.equal(cards.length, 1);
+  assert.equal(e.json(['show', '1']).column, 'ready');
+}));
+
+test('report auto-lands: merge with trailers, landing check recorded, worktree and branch gone, cards done', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'make a', '--c', 'a exists', '--words', 'w']);
+  e.ok(['add', 'make b', '--c', '[run:fast] b exists', '--words', 'w']);
+  const wt = worktreeOf(e.ok(['dispatch', '1', '2']));
+  const branch = git(wt, 'branch', '--show-current');
+  commitFile(wt, 'a.txt', 'a\n', '1: add a');
+  commitFile(wt, 'b.txt', 'b\n', '2: add b');
+  const inbox = path.join(e.dir, '.minions', 'local', 'inbox');
+  fs.mkdirSync(inbox, { recursive: true });
+  fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { 1: { state: 'done', proof: 'a.txt' }, 2: 'done' }, not_covered: 'nothing', notes: { ui: 'x'.repeat(700) } }));
+  const out = e.ok(['report', 'B1'], { cwd: wt });
+  assert.match(out, /the note for ui is 700 characters: cut to 600/);
+  assert.match(out, /^B1 landed at [0-9a-f]{7} · fast green in \d+ s \(R1\) · probes 0\/0 · cards 1 2 done$/m);
+  assert.ok(!fs.existsSync(path.join(inbox, 'B1.json')));
+  const msg = git(e.dir, 'log', '-1', '--format=%B', 'main');
+  assert.match(msg, /^Land B1: 1 make a, 2 make b/);
+  assert.match(msg, /Minions-Batch: B1\nMinions-Loop: [a-z0-9]{6}/);
+  assert.equal(git(e.dir, 'rev-list', '--parents', '-n', '1', 'main').split(' ').length, 3);
+  assert.ok(!fs.existsSync(wt));
+  assert.equal(git(e.dir, 'branch', '--list', branch), '');
+  const run = e.events().find((x) => x.do === 'run');
+  assert.equal(run.commit, git(e.dir, 'rev-parse', 'main'));
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(e.json(['show', '2']).column, 'done');
+}));
+
+test('a red landing check resets the target and sends the batch back; a conflict aborts and names the files; a half-made landing is finished', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'break it', '--c', 'works', '--area', 'a', '--words', 'w']);
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  const pre = git(e.dir, 'rev-parse', 'main');
+  commitFile(wt, 'BROKEN', 'x\n', '1: oops');
+  const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(out, /^B1 back to you: landing check fast RED \(R1\); main reset to [0-9a-f]{7}$/m);
+  assert.match(out, /BROKEN found/);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /## What came back\n- landing check red \(R1\): /);
+  git(wt, 'rm', '-q', 'BROKEN');
+  git(wt, 'commit', '-q', '-m', '1: fix');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at/);
+  e.ok(['add', 'conflict', '--c', 'works', '--area', 'b', '--words', 'w']);
+  const wt2 = worktreeOf(e.ok(['dispatch', '2']));
+  commitFile(wt2, 'README.md', 'from the batch\n', '2: readme');
+  commitFile(e.dir, 'README.md', 'from main\n', 'side change');
+  const c = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
+  assert.match(c, /B2 back to you: conflict with main in README.md: merge main into your branch, resolve, commit, report again/);
+  assert.equal(git(e.dir, 'status', '--porcelain', '--untracked-files=no'), '');
+  e.ok(['add', 'half', '--c', 'works', '--area', 'c', '--words', 'w']);
+  const wt3 = worktreeOf(e.ok(['dispatch', '3']));
+  commitFile(wt3, 'c.txt', 'c\n', '3: c');
+  e.ok(['set', 'land.auto', 'false']);
+  assert.match(e.ok(['report', 'B3', '--done', 'all'], { cwd: wt3 }), /B3 reported: ready to land \(minions land B3\)/);
+  const loop = e.events().find((x) => x.do === 'init').loop;
+  const branch = git(wt3, 'branch', '--show-current');
+  git(e.dir, 'merge', '--no-ff', '-q', '-m', 'Land B3: 3 half', '-m', `Minions-Batch: B3\nMinions-Loop: ${loop}`, branch);
+  const merge = git(e.dir, 'rev-parse', 'main');
+  const out3 = e.ok(['land', 'B3']);
+  assert.match(out3, /found a half-made landing of B3: finished it/);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), merge);
+  assert.equal(e.events().find((x) => x.do === 'batch.land' && x.commit === merge).commit, merge);
+}));
+
+test('a half-made landing that is red is undone by the next landing', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['set', 'land.auto', 'false']);
+  e.ok(['add', 'bad', '--c', 'works', '--area', 'a', '--words', 'w']);
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'BROKEN', 'x\n', '1: bad');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const loop = e.events().find((x) => x.do === 'init').loop;
+  const pre = git(e.dir, 'rev-parse', 'main');
+  git(e.dir, 'merge', '--no-ff', '-q', '-m', 'Land B1', '-m', `Minions-Batch: B1\nMinions-Loop: ${loop}`, git(wt, 'branch', '--show-current'));
+  const out = e.ok(['land', 'B1']);
+  assert.match(out, /found a half-made landing of B1: landing check fast RED \(R\d+\); reset main to/);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+}));
+
+test('probes: refused when passing, done only when green on the target, not by the worker, tampered, standing guards', withEnv({}, (e) => {
+  setup(e);
+  const probes = path.join(e.dir, '.minions', 'probes');
+  fs.mkdirSync(path.join(probes, 'x'), { recursive: true });
+  fs.writeFileSync(path.join(probes, 'x', 'has-a.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
+  e.ok(['add', 'make a', '--c', 'works', '--area', 'a', '--words', 'w']);
+  const pass = script(e, 'pass.mjs', 'process.exit(0)\n');
+  const r = e.run(['probe', '1', pass]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /the probe passes already: it shows nothing/);
+  assert.match(e.ok(['probe', '1', 'node {probes}/x/has-a.mjs']), /P1 guards card 1: red now/);
+  const p = e.events().find((x) => x.do === 'probe.add');
+  assert.equal(p.files[0].path, 'x/has-a.mjs');
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  const r2 = e.run(['probe', '1', 'node {probes}/x/has-a.mjs'], { cwd: wt });
+  assert.equal(r2.code, 1);
+  assert.match(r2.err, /you carry B1/);
+  assert.equal(e.json(['show', '1']).column, 'doing');
+  commitFile(wt, 'b.txt', 'b\n', '1: wrong file');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 back to you: P1 still fails/);
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at .* · probes 1\/1 · cards 1 done/);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.match(e.ok(['probes']), /P1 card 1 · standing/);
+  e.ok(['add', 'remove a', '--c', 'works', '--area', 'b', '--words', 'w']);
+  const wt2 = worktreeOf(e.ok(['dispatch', '2']));
+  git(wt2, 'rm', '-q', 'a.txt');
+  git(wt2, 'commit', '-q', '-m', '2: drop a');
+  const g = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
+  assert.match(g, /B2 back to you: P1 \(card 1: make a\) fails after this change/);
+  fs.appendFileSync(path.join(probes, 'x', 'has-a.mjs'), '// changed\n');
+  e.ok(['add', 'other', '--c', 'works', '--area', 'c', '--words', 'w']);
+  const wt3 = worktreeOf(e.ok(['dispatch', '3']));
+  commitFile(wt3, 'c.txt', 'c\n', '3: c');
+  const t = e.ok(['report', 'B3', '--done', 'all'], { cwd: wt3 });
+  assert.match(t, /B3 back to you: P1 \(card 1: make a\) fails after this change/);
+  const tam = e.events().filter((x) => x.do === 'run' && x.tampered).pop();
+  assert.equal(tam.tampered, 'x/has-a.mjs');
+}));
+
+test('--here batches and land --here attach existing commits; side work is counted before and zero after', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'done by hand', '--c', 'works', '--words', 'w']);
+  commitFile(e.dir, 'h1.txt', '1\n', 'hand 1');
+  commitFile(e.dir, 'h2.txt', '2\n', 'hand 2');
+  assert.match(e.ok(['health']), /side work: 2 commits/);
+  assert.match(e.ok(['land', '--here', '1']), /B1 landed at [0-9a-f]{7} · fast green/);
+  assert.match(e.ok(['health']), /side work: 0 commits/);
+  e.ok(['add', 'in place', '--c', 'works', '--words', 'w']);
+  const d = e.ok(['dispatch', '2', '--here']);
+  assert.match(d, new RegExp(`B2 open: cards 2 · worker w2 · ${e.dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.match(e.ok(['brief', 'B2']), /Work in .*, on the branch that is checked out\. Do what the cards say and nothing else\./);
+  commitFile(e.dir, 'h3.txt', '3\n', '2: in place');
+  assert.match(e.ok(['report', 'B2', '--done', 'all']), /B2 landed at/);
+  assert.match(e.ok(['health']), /side work: 0 commits/);
+  commitFile(e.dir, 'h4.txt', '4\n', 'more by hand');
+  assert.match(e.ok(['health']), /side work: 1 commits/);
+}));
+
+test('the protection heuristic flags a deleted test and an added .skip(', withEnv({}, (e) => {
+  setup(e, { check: false });
+  commitFile(e.dir, 'tests/a.test.js', 'test(1)\ntest(2)\ntest(3)\n', 'tests');
+  e.ok(['add', 'loosen', '--c', '[see] ok', '--words', 'w']);
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'tests/a.test.js', 'test(1)\n', '1: fewer tests');
+  commitFile(wt, 'tests/b.test.js', "it.skip('later', () => {})\n", '1: skip');
+  const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(out, /protection changes: deleted test lines: tests\/a.test.js \(-2 \+0\); added skip: tests\/b.test.js: it.skip\('later'/);
+  assert.match(e.ok(['health']), /protection changes: 2/);
+}));
+
+test('takeover, cancel and revert', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  const t = e.ok(['takeover', 'B1', '--worker', 'w9', '--why', 'stuck']);
+  assert.match(t, /B1 taken over by w9/);
+  assert.match(t, /You are a Minions worker\. Go to/);
+  commitFile(wt, 'one.txt', '1\n', '1: one');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed/);
+  const wt2 = worktreeOf(e.ok(['dispatch', '2']));
+  assert.match(e.ok(['cancel', 'B2', '--why', 'not now']), /B2 cancelled: cards 2 back in Ready\nremoved the worktree/);
+  assert.ok(!fs.existsSync(wt2));
+  assert.equal(e.json(['show', '2']).column, 'ready');
+  const r = e.ok(['revert', 'B1', '--why', 'wrong idea']);
+  assert.match(r, /B1 reverted at [0-9a-f]{7} · fast green \(R\d+\) · cards 1 back in Ready/);
+  assert.ok(!fs.existsSync(path.join(e.dir, 'one.txt')));
+  assert.equal(e.json(['show', '1']).column, 'ready');
+}));

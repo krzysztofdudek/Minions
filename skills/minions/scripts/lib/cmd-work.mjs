@@ -67,6 +67,7 @@ export function cmdRun(ctx) {
     return { run: `R${run.no}`, state: 'running' };
   }
   ctx.out(runLine(nb, run));
+  if (r.flakyCard) ctx.out(r.flakyCard);
   if (run.exit !== 0) {
     if (run.tail) ctx.out(run.tail);
     ctx.out(`full output: ${ctx.m} log R${run.no}`);
