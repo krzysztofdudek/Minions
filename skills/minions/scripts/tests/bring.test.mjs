@@ -278,7 +278,7 @@ test('bring: a leading ~ in the worktrees pattern and in MINIONS_WORKTREES is th
 test('bring: runner preset t3 writes the template with dispatch.bring on, no usage reader and the t3-json reader; it stays unverified', withEnv({}, (e) => {
   setup(e);
   assert.equal(PRESETS.t3.verified, false);
-  assert.equal(PRESETS.t3.cmd, 't3 thread start {repo} {prompt} --provider claudeAgent --model {model} --worktree {ref} --title {title} --wait --json');
+  assert.equal(PRESETS.t3.cmd, 't3 thread start {repo} - --provider claudeAgent --model {model} --worktree {ref} --title {title} --wait --json');
   assert.equal(e.run(['runner', 'preset', 't3']).code, 1);
   const out = e.ok(['runner', 'preset', 't3', '--words', 'T3 runs the agents']);
   assert.match(out, /runner t3 set for worker, reviewer, lead: .* · usage none · output t3-json · session remote · dispatch\.bring on · not yet verified on the platform/);

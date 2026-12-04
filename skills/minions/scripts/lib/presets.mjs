@@ -25,7 +25,7 @@ export const PRESETS = {
     verified: false,
   },
   t3: {
-    cmd: 't3 thread start {repo} {prompt} --provider claudeAgent --model {model} --worktree {ref} --title {title} --wait --json',
+    cmd: 't3 thread start {repo} - --provider claudeAgent --model {model} --worktree {ref} --title {title} --wait --json',
     usage: 'none',
     output: 't3-json',
     session: 'remote',
