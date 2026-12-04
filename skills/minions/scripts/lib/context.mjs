@@ -27,7 +27,7 @@ export function ownName(env = process.env) {
   return `node "${SCRIPT}"`;
 }
 
-const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once']);
+const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again']);
 
 export class Ctx {
   constructor({ args, cwd, env, stdin, command }) {

@@ -8,7 +8,7 @@ The first version. There is no earlier one to compare with, so this section list
 
 ### Added
 
-- A board of cards kept in `.minions/`, started with `minions init "<goal>"`. A card carries a why and lines that say how each is proved: `[run]` by a check the tool runs, `[see]` by someone who is not the author, `[owner]` by your tick.
+- A board of cards kept in `.minions/`, started with `minions init "<goal>"`. A card carries a why and lines that say how each is proved: `[run]` by a check the tool runs, `[see]` by someone who is not the author, `[owner]` by your tick. `minions add` refuses a title that a card on the board has already and prints the command that adds to that card; `--again` files it anyway.
 - Batches: `minions dispatch <cards>` gives neighbouring cards to one worker on one branch, in its own worktree, and prints the prompt that raises it. With `--bring` the batch lives in the checkout the worker's platform made, for platforms such as T3 Code that give every agent its own.
 - Proof the tool observes: `minions run <check>` records the command, the commit, the exit code and the end of the output.
 - Landing by the tool: a reported batch is merged and checked in its own worktree, and your branch moves only when the check and the probes are green.
