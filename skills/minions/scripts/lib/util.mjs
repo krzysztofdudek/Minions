@@ -10,6 +10,14 @@ export class Refusal extends Error {
     this.tryLine = tryLine;
     this.code = code;
   }
+  get hint() {
+    if (!this.tryLine) return null;
+    return /^do: /.test(this.tryLine) ? this.tryLine : `try: ${this.tryLine}`;
+  }
+}
+
+export function hasWords(w) {
+  return w != null && /[\p{L}\p{N}]/u.test(String(w));
 }
 
 export class UsageError extends Refusal {
@@ -136,41 +144,72 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
   const start = Date.now();
   let delay = 10;
   let told = false;
+  const token = randomBase36(12);
+  const ownerFile = (d) => path.join(d, 'owner');
+  const readOwner = (d) => {
+    try {
+      return fs.readFileSync(ownerFile(d), 'utf8');
+    } catch {
+      return null;
+    }
+  };
   for (;;) {
     try {
       fs.mkdirSync(dir);
-      fs.writeFileSync(path.join(dir, 'owner'), `${process.pid}\n${nowIso()}\n`);
-      return () => fs.rmSync(dir, { recursive: true, force: true });
+      fs.writeFileSync(ownerFile(dir), `${process.pid}\n${nowIso()}\n${token}\n`);
+      return () => {
+        if ((readOwner(dir) ?? '').split('\n')[2] === token) fs.rmSync(dir, { recursive: true, force: true });
+      };
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
     }
     let stale = false;
+    const seen = readOwner(dir);
     try {
       const st = fs.statSync(dir);
       if (staleMs != null && Date.now() - st.mtimeMs > staleMs) stale = true;
       if (pidCheck) {
-        const owner = fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0];
+        const owner = (seen ?? '').split('\n')[0];
         if (owner && !pidAlive(Number(owner))) stale = true;
       }
-    } catch {
+    } catch (e) {
+      if (e.code === 'ENOENT') continue;
       stale = staleMs != null;
     }
     if (stale) {
-      fs.rmSync(dir, { recursive: true, force: true });
+      takeStale(dir, seen);
       continue;
     }
     if (waitMs != null && Date.now() - start > waitMs) {
-      throw new Refusal(`the lock ${dir} is held: another minions command is writing`, 'run the command again in a moment');
+      throw new Refusal(`the lock ${dir} is held: another minions command is writing`, 'do: wait until that command ends, then run yours again');
     }
     if (onWait && !told) {
       told = true;
-      let holder = '';
-      try { holder = fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0]; } catch {}
-      onWait(holder);
+      onWait((seen ?? '').split('\n')[0]);
     }
     sleepSync(delay);
     delay = Math.min(delay * 2, 500);
   }
+}
+
+function takeStale(dir, seen) {
+  const away = `${dir}.stale-${randomBase36(8)}`;
+  try {
+    fs.renameSync(dir, away);
+  } catch {
+    return;
+  }
+  let moved = null;
+  try {
+    moved = fs.readFileSync(path.join(away, 'owner'), 'utf8');
+  } catch {}
+  if (seen != null && moved !== seen) {
+    try {
+      fs.renameSync(away, dir);
+      return;
+    } catch {}
+  }
+  fs.rmSync(away, { recursive: true, force: true });
 }
 
 const CASELESS = process.platform === 'win32' || process.platform === 'darwin';

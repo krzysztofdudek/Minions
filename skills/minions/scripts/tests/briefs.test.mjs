@@ -19,7 +19,7 @@ function libCtx(e) {
 function setup(e) {
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `fast=${chk}`]);
-  e.ok(['set', 'land.auto', 'false']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
 }
 
 test('decisions reach exactly the briefs their scope names; --until ends one; a boundary comes first', withEnv({}, (e) => {
@@ -141,9 +141,9 @@ test('gate: not ready with blockers, debt, a red checkpoint check or a red stand
   const flag = path.join(e.base, 'red.flag');
   const full = script(e, 'full.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync(${JSON.stringify(flag)}) ? 1 : 0);\n`);
   setup(e);
-  e.ok(['set', 'land.auto', 'true']);
-  e.ok(['set', 'checks.full.cmd', full]);
-  e.ok(['set', 'checkpoint.cards', '1']);
+  e.ok(['set', 'land.auto', 'true', '--words', 'w']);
+  e.ok(['set', 'checks.full.cmd', full, '--words', 'w']);
+  e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
   const g0 = e.run(['gate']);
   assert.equal(g0.code, 1);
   assert.match(g0.out, /not ready: full not run at the tip/);
@@ -152,7 +152,7 @@ test('gate: not ready with blockers, debt, a red checkpoint check or a red stand
   assert.match(e.ok(['gate']), /^ready$/m);
   e.ok(['add', 'blocking', '--kind', 'defect', '--tag', 'blocker', '--c', '[see] ok', '--words', 'w']);
   assert.match(e.run(['gate']).out, /not ready: 1 open card \(1 blocker\)/);
-  e.ok(['drop', '1', '--why', 'x']);
+  e.ok(['drop', '1', '--why', 'x', '--words', 'x']);
   e.ok(['mode', 'fast', '--words', 'fast']);
   e.ok(['add', 'debt card', '--c', '[see] ok', '--area', 'd', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '2']));
@@ -191,7 +191,7 @@ test('doctor and close', withEnv({}, (e) => {
   e.ok(['dispatch', '1']);
   assert.equal(e.run(['close']).code, 1);
   e.ok(['cancel', 'B1', '--why', 'x']);
-  assert.match(e.ok(['close', '--summary', 'done']), /closed: .* removed/);
+  assert.match(e.ok(['close', '--summary', 'done', '--words', 'done']), /closed: .* removed/);
   assert.ok(!fs.existsSync(path.join(e.dir, '.minions')));
 }));
 

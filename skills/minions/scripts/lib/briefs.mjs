@@ -138,7 +138,7 @@ function reviewCardLines(ctx, c, review, batch) {
   return lines;
 }
 
-export function reviewerBrief(ctx, review) {
+export function reviewerBrief(ctx, review, { code } = {}) {
   const b = ctx.board();
   const m = ctx.m;
   const debt = review.kind === 'debt';
@@ -198,7 +198,7 @@ export function reviewerBrief(ctx, review) {
     `               "probe": "<command>", "about": ${aboutNo}, "kind": "defect"}],`,
     ` "covered": "what you read and probed", "not_covered": "what you did not look at"${debt ? ',\n "drift": ["…"]}' : '}'}`,
     '',
-    `Then run: ${m} verdict ${lbl}`,
+    `Then run: ${m} verdict ${lbl} --code ${code || '<the code from your prompt>'}`,
     '',
     `${k}. Your last message is the tool's answer line and nothing else.`,
   );
@@ -277,9 +277,9 @@ export function leadBrief(ctx, lead) {
   return out.join('\n');
 }
 
-export function brief(ctx, ent) {
+export function brief(ctx, ent, opts = {}) {
   if (ent.kind_ === 'batch') return workerBrief(ctx, ent);
-  if (ent.kind_ === 'review') return reviewerBrief(ctx, ent);
+  if (ent.kind_ === 'review') return reviewerBrief(ctx, ent, opts);
   if (ent.kind_ === 'lead') return leadBrief(ctx, ent);
   throw new Refusal(`${ctx.board().label(ent)} has no brief: briefs exist for batches, reviews and lead calls`, ctx.cmd('list batches'));
 }

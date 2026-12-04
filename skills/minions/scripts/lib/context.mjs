@@ -5,7 +5,7 @@ import { readEvents, append, localDir, recDir } from './store.mjs';
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, isAncestor, checkoutOf } from './git.mjs';
-import { quote, readJson, realpath, samePath, insidePath, Refusal } from './util.mjs';
+import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords } from './util.mjs';
 import { parseLabel, KINDS } from './ids.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -27,6 +27,8 @@ export function ownName(env = process.env) {
   return `node "${SCRIPT}"`;
 }
 
+const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once']);
+
 export class Ctx {
   constructor({ args, cwd, env, stdin, command }) {
     this.args = args;
@@ -43,7 +45,7 @@ export class Ctx {
   }
 
   get root() {
-    if (!this._root) this._root = requireRoot({ cwd: this.cwd, flagRoot: this.args.get('root'), env: this.env }, (extra) => this.retry(extra));
+    if (!this._root) this._root = requireRoot({ cwd: this.cwd, flagRoot: this.args.get('root'), env: this.env }, (extra) => this.retry(extra), this.m);
     return this._root;
   }
 
@@ -78,18 +80,32 @@ export class Ctx {
   get who() {
     if (!this._who) {
       const words = this.args.get('words');
+      if (words != null && !hasWords(words)) this.blankWords();
       let by = this.args.get('by') ?? this.env.MINIONS_BY;
-      if (!by) {
-        const w = this.batchHere();
-        by = w ? w.worker : 'lead';
+      if (words != null) {
+        const via = by && by !== 'owner' ? by : 'lead';
+        this._who = { by: 'owner', via, words, caller: via };
+      } else {
+        if (by === 'owner') {
+          const how = this.args.get('by') === 'owner' ? '--by owner' : 'MINIONS_BY=owner';
+          throw new Refusal(`${how} does not make an act the owner's: it needs his exact words`, this.retry(`--words "<the owner's exact words>"`, { drop: ['words', 'by'] }));
+        }
+        if (!by) {
+          const w = this.batchHere();
+          by = w ? w.worker : 'lead';
+        }
+        this._who = { by, caller: by };
       }
-      this._who = words != null ? { by: 'owner', via: by, words, caller: by } : { by, caller: by };
     }
     return this._who;
   }
 
   get isOwner() {
     return this.who.by === 'owner';
+  }
+
+  blankWords() {
+    throw new Refusal('--words holds no letter or digit: those are not the owner\'s words', this.retry(`--words "<the owner's exact words>"`, { drop: ['words'] }));
   }
 
   batchHere() {
@@ -124,7 +140,8 @@ export class Ctx {
   }
 
   cmd(rest) {
-    return `${this.m} ${rest}`;
+    const root = this.args.get('root');
+    return `${this.m} ${rest}${root != null ? ` --root ${quote(root)}` : ''}`;
   }
 
   retry(extra = '', { drop = [] } = {}) {
@@ -133,8 +150,8 @@ export class Ctx {
     for (let i = 0; i < raw.length; i++) {
       const a = raw[i];
       const name = a.startsWith('--') ? a.slice(2).split('=')[0] : null;
-      if (name && (drop.includes(name) || name === 'root')) {
-        if (!a.includes('=')) i++;
+      if (name && drop.includes(name)) {
+        if (!a.includes('=') && !BOOL_FLAGS.has(name)) i++;
         continue;
       }
       parts.push(quote(a));
@@ -143,7 +160,9 @@ export class Ctx {
   }
 
   requireOwner(what) {
-    if (!this.isOwner) throw new Refusal(`${what} is the owner's: it needs his exact words`, this.retry(`--words "<the owner's exact words>"`, { drop: ['words'] }));
+    const words = this.args.get('words');
+    if (words != null && !hasWords(words)) this.blankWords();
+    if (words == null) throw new Refusal(`${what} is the owner's: it needs his exact words`, this.retry(`--words "<the owner's exact words>"`, { drop: ['words', ...(this.args.get('by') === 'owner' ? ['by'] : [])] }));
   }
 
   repoDir(name, { quiet = false } = {}) {
@@ -155,14 +174,14 @@ export class Ctx {
     const repos = readJson(this.local('repos.json'), {});
     if (repos[name]) return realpath(repos[name]);
     if (quiet) return null;
-    throw new Refusal(`no repository named ${name} on this machine`, this.cmd(`repo add ${name} <path>`));
+    throw new Refusal(`no repository named ${name} on this machine`, `do: tell the record where ${name} is checked out: ${this.cmd(`repo add ${name} <its folder>`)}`);
   }
 
   targetCheckout(repo) {
     const dir = this.repoDir(repo);
     const target = this.board().target;
     const co = checkoutOf(dir, target);
-    if (!co) throw new Refusal(`the target branch ${target} is not checked out anywhere in ${dir}`, `git -C "${dir}" worktree add <path> ${target}`);
+    if (!co) throw new Refusal(`the target branch ${target} is not checked out anywhere in ${dir}`, `do: check out ${target} in a checkout of ${dir} (git worktree add <a new folder> ${target}), then run the command again`);
     return co;
   }
 

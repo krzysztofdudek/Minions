@@ -7,7 +7,7 @@ import { withEnv, script, SCRIPT } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const S = JSON.stringify(SCRIPT);
-const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
+const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst code = (process.argv[2].match(/--code ([a-z0-9]+)/) || [])[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
 
 const WORKER = `${HEAD}const f = 'work-' + label + '.txt';
 fs.writeFileSync(fs.existsSync(f) ? 'fixed-' + label + '.txt' : f, 'x\\n');
@@ -30,10 +30,10 @@ const dir = path.join(root, '.minions', 'probes', label);
 fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, 'fixed.mjs'), "import fs from 'node:fs';\\nprocess.exit(fs.readdirSync('.').some((f) => f.startsWith('fixed-')) ? 0 : 1);\\n");
 fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [{ title: 'the fix is missing', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/fixed.mjs', about: 1 }], covered: 'all' }));
-m('verdict', label);
+m('verdict', label, '--code', code);
 `;
 const APPROVE = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [], covered: 'everything' }));
-m('verdict', label);
+m('verdict', label, '--code', code);
 `;
 const LEAD = `${HEAD}const brief = m('brief', label).stdout;
 const q = brief.match(/answer (Q\\d+)/)[1];
@@ -100,7 +100,7 @@ test('engine: a ready card is dispatched, worked, reported and landed by the run
 
 test('engine: a worker that dies is started again, then the batch escalates; without a lead runner the owner is asked once', withEnv({}, async (e) => {
   setup(e, { worker: DIES });
-  e.ok(['set', 'attempts', '2']);
+  e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /B1 dispatched: 1 card\n.*A1 worker w1 started on B1/);
   await settle(e);
@@ -145,7 +145,7 @@ test('engine: a critical batch gets a reviewer; a confirmed finding goes back to
 test('engine: debt over the threshold gets a debt review', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
-  e.ok(['set', 'checkpoint.cards', '0']);
+  e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
   e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
   tick(e);
   await settle(e);
@@ -158,6 +158,26 @@ test('engine: debt over the threshold gets a debt review', withEnv({}, async (e)
   assert.equal(e.json(['show', 'V1']).verdict.verdict, 'findings');
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.match(e.ok(['health']), /debt: 0 cards/);
+}));
+
+test('engine: with nothing else to do, a debt under the threshold gets a debt review so the board can finish', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
+  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', 'later', '--c', '[see] ok', '--area', 'other', '--words', 'w']);
+  e.ok(['set', 'wip', '1']);
+  tick(e);
+  await settle(e);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  assert.doesNotMatch(tick(e), /opened on the debt/);
+  await settle(e);
+  assert.equal(e.json(['show', '2']).column, 'checking');
+  const t = tick(e);
+  assert.match(t, /V1 opened on the debt/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(e.json(['show', '2']).column, 'done');
 }));
 
 test('engine: a stuck card raises a lead call, the lead answers it, the card is dispatched again', withEnv({}, async (e) => {
@@ -247,4 +267,33 @@ test('engine off: serve --drive needs the owner and a worker runner; engine on i
   e.ok(['add', 'a', '--c', 'works', '--area', 'a', '--words', 'w']);
   assert.equal(tick(e), '');
   assert.equal(of(e, 'batch.open').length, 0);
+}));
+
+test('engine: when the wrapper around an agent dies, what is left of the agent is stopped before a new one starts', withEnv({}, async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetTimeout(() => {}, 60000);\n`;
+  setup(e, { worker: SLEEPER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  const end = Date.now() + 10000;
+  while (!fs.existsSync(pids) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  assert.ok(pidAlive(first));
+  const wrapper = of(e, 'agent.start')[0].pid;
+  process.kill(wrapper, 'SIGKILL');
+  for (let i = 0; i < 100 && pidAlive(wrapper); i++) await new Promise((r) => setTimeout(r, 50));
+  const t = tick(e);
+  assert.match(t, /A1 ended: lost/);
+  assert.match(t, /A2 worker w1 started on B1/);
+  for (let i = 0; i < 100 && pidAlive(first); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(!pidAlive(first), 'the first agent still runs');
+  const r = e.run(['stop', 'A2']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /stopping A2 is the owner's/);
+  assert.match(e.ok(['stop', 'A2', '--words', 'stop it']), /A2 stopped: B1 goes to its next attempt/);
+  assert.equal(of(e, 'agent.end').pop().state, 'lost');
+  for (const p of fs.readFileSync(pids, 'utf8').trim().split('\n').map(Number)) {
+    for (let i = 0; i < 100 && pidAlive(p); i++) await new Promise((res) => setTimeout(res, 50));
+    assert.ok(!pidAlive(p), `agent ${p} still runs`);
+  }
 }));

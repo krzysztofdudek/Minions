@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT, BIN } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
+import { killTree } from './runs.mjs';
 import { PRESETS } from './presets.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { splitId } from './ids.mjs';
@@ -75,18 +76,26 @@ function resolveWindows(program, env) {
 }
 
 function winQuote(a) {
-  if (a && !/[\s"]/.test(a)) return a;
-  return '"' + String(a).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
+  return '"' + String(a).replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/, '$1$1') + '"';
 }
 
 export function launchSpec(argv, env, platform = process.platform) {
-  if (platform !== 'win32' || !argv.length) return { argv, verbatim: false };
+  if (platform !== 'win32' || !argv.length) return { argv, verbatim: false, viaCmd: false };
   const prog = resolveWindows(argv[0], env);
   if (/\.(cmd|bat)$/i.test(prog)) {
     const line = [prog, ...argv.slice(1)].map(winQuote).join(' ');
-    return { argv: [env.ComSpec || 'cmd.exe', '/d', '/s', '/c', `"${line}"`], verbatim: true };
+    return { argv: [env.ComSpec || 'cmd.exe', '/d', '/s', '/c', `"${line}"`], verbatim: true, viaCmd: true };
   }
-  return { argv: [prog, ...argv.slice(1)], verbatim: false };
+  return { argv: [prog, ...argv.slice(1)], verbatim: false, viaCmd: false };
+}
+
+const CMD_UNSAFE = /["%^&|<>!\r\n]/;
+
+export function cmdUnsafe(role, tmpl, vars, keys) {
+  if (CMD_UNSAFE.test(String(tmpl).replace(/"/g, ''))) return `runner.${role}.cmd`;
+  const used = new Set([...String(tmpl).matchAll(/\{(prompt|dir|root|model|log|usage)\}/g)].map((m) => m[1]));
+  for (const k of used) if (vars[k] != null && CMD_UNSAFE.test(String(vars[k]))) return keys[k] ?? `{${k}}`;
+  return null;
 }
 
 export function runnerOf(b, role) {
@@ -95,20 +104,40 @@ export function runnerOf(b, role) {
   return { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200 };
 }
 
-export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt }) {
+export function agentPidFile(ctx, a) {
+  return ctx.local('agents', `A${a.no}.pid`);
+}
+
+export function stopAgentTree(ctx, a) {
+  let child = null;
+  try {
+    child = Number(fs.readFileSync(agentPidFile(ctx, a), 'utf8').trim()) || null;
+  } catch {}
+  if (a.pid && pidAlive(a.pid)) killTree(a.pid);
+  if (child && pidAlive(child)) killTree(child);
+}
+
+export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, modelKey }) {
   const b = ctx.board();
   const runner = runnerOf(b, role);
   if (!runner) return null;
   const dir = ensureDir(ctx.local('agents'));
+  for (const old of b.agents.values()) if (ref && old.ref === ref && old.state === 'running') stopAgentTree(ctx, old);
   const [ev] = ctx.append([(written, nextNo) => {
     const no = nextNo('agent');
     const log = path.join(dir, `A${no}.log`);
     const usage = path.join(dir, `A${no}.usage.json`);
     const env = agentEnv(ctx.root, name, { ...process.env, ...ctx.env });
-    const argv = buildArgv(runner.cmd, { prompt, dir: cwd, root: ctx.root, model: model ?? '', log, usage });
+    const vars = { prompt, dir: cwd, root: ctx.root, model: model ?? '', log, usage };
+    const argv = buildArgv(runner.cmd, vars);
     const launch = launchSpec(argv, env);
+    if (launch.viaCmd) {
+      const key = cmdUnsafe(role, runner.cmd, vars, { model: modelKey ?? `models.${role}.*`, dir: 'the worktree path', root: 'the record path', log: 'the record path', usage: 'the record path' });
+      if (key) throw new Refusal(`${key} holds a character that cmd.exe cannot take safely (" % ^ & | < > ! or a line break): the ${role} runner is not started`, `do: ask the owner to change ${key}`);
+    }
     writeJson(path.join(dir, `A${no}.json`), {
       argv: launch.argv, verbatim: launch.verbatim, cwd, env, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
+      pidFile: path.join(dir, `A${no}.pid`),
     });
     const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, MINIONS_ROOT: ctx.root } });
     child.unref();
@@ -185,9 +214,12 @@ export function reconcileAgents(ctx) {
       ends.push({ do: 'agent.end', agent: a.id, state: res.timedOut ? 'timeout' : res.exit === 0 ? 'done' : 'failed', exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined });
       fs.rmSync(resultFile, { force: true });
       fs.rmSync(specFile, { force: true });
+      fs.rmSync(agentPidFile(ctx, a), { force: true });
     } else if (!pidAlive(a.pid)) {
+      stopAgentTree(ctx, a);
       ends.push({ do: 'agent.end', agent: a.id, state: 'lost', exit: null, secs: Math.round((Date.now() - Date.parse(a.at)) / 1000) });
       fs.rmSync(specFile, { force: true });
+      fs.rmSync(agentPidFile(ctx, a), { force: true });
     }
   }
   if (ends.length) ctx.append(ends);

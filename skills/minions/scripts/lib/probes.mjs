@@ -19,6 +19,26 @@ export function probeFiles(root, cmd) {
   return out;
 }
 
+export function missingProbeFiles(root, cmd) {
+  const out = [];
+  const re = /\{probes\}[\/\\]([^\s"']+)/g;
+  let m;
+  while ((m = re.exec(String(cmd)))) {
+    const rel = m[1].split('\\').join('/');
+    const file = path.join(probesDir(root), ...rel.split('/'));
+    let ok = false;
+    try {
+      ok = fs.statSync(file).isFile();
+    } catch {}
+    if (!ok && !out.includes(rel)) out.push(rel);
+  }
+  return out;
+}
+
+export function probeMissingText(missing) {
+  return `the probe names ${missing.map((f) => `{probes}/${f}`).join(', ')}, which ${missing.length > 1 ? 'do' : 'does'} not exist: a probe file must exist when the probe is registered`;
+}
+
 export function tamperedFile(root, probe) {
   for (const f of probe.files ?? []) {
     const file = path.join(probesDir(root), ...f.path.split('/'));
@@ -62,9 +82,11 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by } 
   if (b.inOpenBatch(card)) {
     const ob = b.batchOf(card);
     if (ob.workers.includes(who) || ob.worker === who) {
-      throw new Refusal(`you carry ${b.label(ob)}: someone other than the worker writes the probe of card ${card.no}`, `report what the probe should show in "found" or as a proof line`);
+      throw new Refusal(`you carry ${b.label(ob)}: someone other than the worker writes the probe of card ${card.no}`, `do: say what the probe should show in your report, as a proof line or as a card in "found"`);
     }
   }
+  const missing = missingProbeFiles(ctx.root, cmd);
+  if (missing.length) throw new Refusal(probeMissingText(missing), `do: write ${missing.map((f) => path.join(probesDir(ctx.root), ...f.split('/'))).join(', ')} first, then register the probe again`);
   const dir = cwd ?? probeCheckout(ctx, card);
   const files = probeFiles(ctx.root, cmd);
   const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: dir, timeout: PROBE_TIMEOUT, expect: 'fail' });

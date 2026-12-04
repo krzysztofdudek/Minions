@@ -3,9 +3,10 @@ import path from 'node:path';
 import { NEXT, writerId } from './store.mjs';
 import { REC, isRecord } from './root.mjs';
 import { currentBranch, head, topLevel } from './git.mjs';
-import { parseValue, isOwnerOnlyKey, loosens } from './config.mjs';
+import { parseValue, isOwnerOnlyKey } from './config.mjs';
 import { parseCards, parseCriteria, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe } from './probes.mjs';
+import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
+import { probesDir } from './runs.mjs';
 import { parseLabel } from './ids.mjs';
 import { Refusal, UsageError, ensureDir, randomBase36, readJson, writeJson, cut, realpath, plural } from './util.mjs';
 
@@ -15,7 +16,8 @@ const KINDS = ['task', 'defect', 'idea'];
 export function cmdInit(ctx) {
   const a = ctx.args;
   const goal = a.pos[0];
-  if (!goal) throw new UsageError('init needs the goal', `${ctx.m} init "<goal in the owner's words>"`);
+  if (!goal) throw new UsageError('init needs the goal', `${ctx.m} init "<goal in the owner's words>" --words "<the owner's exact words>"`);
+  ctx.requireOwner('starting a board');
   const root = realpath(a.get('root') ? path.resolve(ctx.cwd, a.get('root')) : ctx.cwd);
   if (isRecord(root)) throw new Refusal(`a record exists at ${path.join(root, REC)}`, ctx.cmd('next'));
   const shared = a.bool('shared');
@@ -64,15 +66,8 @@ export function setConfig(ctx, key, raw) {
   if (p.error) throw new Refusal(p.error, ctx.cmd('config'));
   const old = b.config.get(key);
   if (isOwnerOnlyKey(key)) ctx.requireOwner(`setting ${key}`);
-  if (loosens(key, old, p.value)) ctx.requireOwner(`loosening ${key} from ${old} to ${p.value}`);
-  const evs = [{ do: 'config', key, value: p.value }];
-  const m = key.match(/^checks\.([^.]+)\.cmd$/);
-  if (m && b.config.has(key) && old !== p.value && !ctx.isOwner) {
-    evs.push({ do: 'question', no: NEXT, text: `The command of check ${m[1]} was changed by ${ctx.who.by}: from "${old}" to "${p.value}". Keep it?`, default: 'keep the new command', blocks: [], to: 'owner' });
-  }
-  const written = ctx.append(evs);
+  const written = ctx.append([{ do: 'config', key, value: p.value }]);
   ctx.out(`${key} = ${p.value}${old != null && old !== p.value ? ` (was ${old})` : ''}`);
-  if (written[1]) ctx.out(`Q${written[1].no} asks the owner to confirm the new command; it shows under health until he answers`);
   return written;
 }
 
@@ -115,32 +110,22 @@ export function cmdSeries(ctx) {
     return { series: [...b.series.values()].map((s) => ({ tag: s.tag, title: s.title, state: s.state, ...b.seriesProgress(s.tag) })) };
   }
   const s = b.series.get(tag);
-  if (a.bool('close')) {
-    if (s?.declared) ctx.requireOwner(`closing the series ${tag}`);
-    ctx.append([{ do: 'series', tag, state: 'closed' }]);
-    ctx.out(`series ${tag} closed`);
-    return;
-  }
-  if (a.bool('reopen')) {
-    if (s?.criteria?.length) ctx.requireOwner(`reopening the series ${tag}`);
-    ctx.append([{ do: 'series', tag, state: 'open' }]);
-    ctx.out(`series ${tag} open again`);
-    return;
-  }
-  if (a.bool('park')) {
-    ctx.append([{ do: 'series', tag, state: 'parked', why: a.get('why') }]);
-    const n = [...b.cards.values()].filter((c) => c.tags.includes(tag) && b.column(c) !== 'done').length;
-    ctx.out(`series ${tag} parked: ${plural(n, 'card')} put away`);
-    return;
-  }
-  if (a.bool('unpark')) {
-    ctx.append([{ do: 'series', tag, state: 'open' }]);
-    ctx.out(`series ${tag} back`);
+  const change = ['close', 'reopen', 'park', 'unpark'].find((f) => a.bool(f));
+  if (change) {
+    ctx.requireOwner({ close: 'closing', reopen: 'reopening', park: 'putting away', unpark: 'bringing back' }[change] + ` the series ${tag}`);
+    if (change === 'park') {
+      ctx.append([{ do: 'series', tag, state: 'parked', why: a.get('why') }]);
+      const n = [...b.cards.values()].filter((c) => c.tags.includes(tag) && b.column(c) !== 'done').length;
+      ctx.out(`series ${tag} parked: ${plural(n, 'card')} put away`);
+      return;
+    }
+    ctx.append([{ do: 'series', tag, state: change === 'close' ? 'closed' : 'open' }]);
+    ctx.out(change === 'close' ? `series ${tag} closed` : change === 'reopen' ? `series ${tag} open again` : `series ${tag} back`);
     return;
   }
   const criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
   if (a.has('title') || criteria.length) {
-    if (criteria.length || s?.criteria?.length) ctx.requireOwner(`declaring the series ${tag} with criteria`);
+    ctx.requireOwner(`declaring the series ${tag}`);
     ctx.append([{ do: 'series', tag, title: a.get('title') ?? s?.title ?? null, criteria: criteria.length ? criteria : s?.criteria ?? [], state: s?.state ?? 'open', declare: true }]);
     const p = ctx.board().seriesProgress(tag);
     ctx.out(`series ${tag} declared: ${p.done}/${p.total} done${criteria.length ? ` · ${criteria.length} criteria of its own` : ''}`);
@@ -262,13 +247,22 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
       from: resolveFrom(ctx, inp.from) ?? undefined, repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1,
       ...(inp.by ? { by: inp.by } : {}),
     };
+    let probe = inp.probe;
+    let probeNote = null;
+    if (probe) {
+      const missing = missingProbeFiles(ctx.root, probe);
+      if (missing.length && !inp.probeOpts) throw new Refusal(probeMissingText(missing), `do: write the probe's files under ${probesDir(ctx.root)} first, then file the card again`);
+      if (missing.length) {
+        probeNote = `${probeMissingText(missing)}; card filed without it`;
+        probe = null;
+      }
+    }
     const items = [ev];
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
     const [added] = ctx.append(items);
     let card = ctx.board().cards.get(added.id);
-    let probeNote = null;
-    if (inp.probe) {
-      const r = registerProbe(ctx, card, inp.probe, inp.probeOpts ?? {});
+    if (probe) {
+      const r = registerProbe(ctx, card, probe, inp.probeOpts ?? {});
       if (r.passes) probeNote = `the probe passes already: it shows nothing (R${r.run.no}); card ${card.no} filed without it`;
       else probeNote = `P${r.probe.no} registered: red now (R${r.run.no})`;
       card = ctx.board().cards.get(added.id);
@@ -305,6 +299,28 @@ export function cmdAdd(ctx) {
   return { cards: res.map((r) => r.card.no) };
 }
 
+const CLASS_RANK = { routine: 0, standard: 1, critical: 2 };
+
+function sameCriterion(x, y) {
+  return !!x && !!y && x.by === y.by && x.text === y.text && (x.check ?? null) === (y.check ?? null);
+}
+
+function editNeedsOwner(card, set) {
+  if (!card.accepted) return null;
+  if (set.class && CLASS_RANK[set.class] < CLASS_RANK[card.class]) return `lowering the class of card ${card.no} from ${card.class} to ${set.class}`;
+  if (set.kind && set.kind !== card.kind) return `changing the kind of card ${card.no}`;
+  if (set.criteria) {
+    if (set.criteria.length < card.criteria.length) return `removing a criterion of card ${card.no}`;
+    for (let i = 0; i < card.criteria.length; i++) {
+      const old = card.criteria[i];
+      const now = set.criteria[i];
+      if (sameCriterion(old, now)) continue;
+      if (old.by !== 'run' || now.by !== 'run') return `changing the [${old.by}] criterion ${i + 1} of card ${card.no}`;
+    }
+  }
+  return null;
+}
+
 export function cmdEdit(ctx) {
   const a = ctx.args;
   const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
@@ -329,19 +345,27 @@ export function cmdEdit(ctx) {
   if (a.has('repo')) set.repo = a.get('repo') || null;
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
-  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set }]);
-  if (a.has('probe')) {
-    const r = registerProbe(ctx, ctx.board().cards.get(card.id), a.get('probe'));
-    if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no})`, ctx.retry('', { drop: ['probe'] }) + ' --probe "<a command that fails now>"');
-    ctx.out(`P${r.probe.no} registered: red now (R${r.run.no})`);
+  if (b.inOpenBatch(card) && !ctx.isOwner) {
+    const ob = b.batchOf(card);
+    if (ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
   }
+  const owners = editNeedsOwner(card, set);
+  if (owners) ctx.requireOwner(`on an accepted card, ${owners}`);
+  let probeLine = null;
+  if (a.has('probe')) {
+    const r = registerProbe(ctx, card, a.get('probe'));
+    if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); nothing of the edit is recorded`, ctx.retry('', { drop: ['probe'] }) + ' --probe "<a command that fails now>"');
+    probeLine = `P${r.probe.no} registered: red now (R${r.run.no})`;
+  }
+  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set }]);
+  if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
 }
 
 export function cmdAccept(ctx) {
   const b = ctx.board();
   const cards = parseCards(ctx, ctx.args.pos, { all: () => b.cardsIn('ideas') });
-  if (b.config.get('intake') !== 'open') ctx.requireOwner('accepting cards');
+  ctx.requireOwner('accepting cards');
   const todo = cards.filter((c) => !c.accepted);
   if (!todo.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
   ctx.append([{ do: 'card.accept', cards: todo.map((c) => c.id) }]);
@@ -363,6 +387,8 @@ export function cmdMark(ctx, forced) {
   if (!state) throw new UsageError('mark needs dropped, deferred or open', ctx.retry('dropped --why "…"'));
   const b = ctx.board();
   const cards = parseCards(ctx, pos);
+  const accepted = cards.filter((c) => c.accepted);
+  if (accepted.length) ctx.requireOwner(`${{ dropped: 'dropping', deferred: 'putting away', open: 'reopening' }[state]} the accepted card${accepted.length > 1 ? 's' : ''} ${accepted.map((c) => c.no).join(' ')}`);
   for (const c of cards) {
     if (b.inOpenBatch(c)) {
       const bt = b.batchOf(c);
@@ -472,8 +498,9 @@ export function cmdDecide(ctx) {
     for (const p of accepts.split(/\s+/)) {
       if (!/^(kind|area|tag|by|class):.+/.test(p)) throw new Refusal(`selector ${p} means nothing: use kind:, area:, tag:, by: or class:`, ctx.retry());
     }
-    if (b.config.get('intake') !== 'open') ctx.requireOwner('a rule that lets cards into Ready');
+    ctx.requireOwner('a rule that lets cards into Ready');
   }
+  if (a.bool('boundary')) ctx.requireOwner('a boundary');
   let until;
   if (a.has('until')) {
     const u = a.get('until');
@@ -602,7 +629,20 @@ export function cmdRenumber(ctx) {
 }
 
 export function cmdSeen(ctx) {
-  ctx.append([{ do: 'seen', by: 'owner', via: ctx.who.caller }]);
+  ctx.requireOwner('seen');
+  ctx.append([{ do: 'seen' }]);
   ctx.out('seen: the owner digest starts from here');
 }
 
+export function cmdFine(ctx) {
+  const t = ctx.args.pos[0];
+  if (!t) throw new UsageError('fine needs the batch or the probe', `${ctx.m} fine B<n> --words "<the owner's exact words>"`);
+  const ent = ctx.resolve(t, ['batch', 'probe']);
+  ctx.requireOwner(`marking the protection change of ${ctx.board().label(ent)} as fine`);
+  const b = ctx.board();
+  const flagged = ent.kind_ === 'batch' ? !!ent.landed?.protect?.length : !!ent.retired;
+  if (!flagged) throw new Refusal(`${b.label(ent)} has no protection change`, ctx.cmd('health'));
+  if (b.fine.has(ent.id)) throw new Refusal(`${b.label(ent)} is marked fine already`, ctx.cmd('health'));
+  ctx.append([{ do: 'fine', ref: ent.id }]);
+  ctx.out(`${b.label(ent)}: the protection change is fine; the flag clears`);
+}

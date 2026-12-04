@@ -28,7 +28,7 @@ test('no record: the refusal lists records below', withEnv({}, (e) => {
 }));
 
 test('refusals print try with the caller values and exit 1; missing arguments exit 2', withEnv({}, (e) => {
-  e.ok(['init', 'g']);
+  e.ok(['init', 'g', '--words', 'go']);
   const r = e.run(['goal', 'a new goal']);
   assert.equal(r.code, 1);
   assert.equal(r.err, 'minions: the goal is the owner\'s: it needs his exact words\ntry: minions goal "a new goal" --words "<the owner\'s exact words>"\n');

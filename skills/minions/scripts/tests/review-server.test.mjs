@@ -6,7 +6,6 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, script, SCRIPT } from './helpers.mjs';
 
-const todo = (why) => (process.env.MINIONS_REVIEW_STRICT ? {} : { todo: why });
 
 function startServer(e) {
   const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() });
@@ -42,8 +41,8 @@ function request(url, { method = 'GET', headers = {}, body } = {}) {
   });
 }
 
-test('a page of another site cannot act as the owner through /act', todo('/act takes any POST, also a text/plain one from a foreign Origin, so any web page the owner opens can add a card with a probe and run a command'), withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'the goal']);
+test('a page of another site cannot act as the owner through /act', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
   const marker = path.join(e.base, 'ran.txt');
   const probe = script(e, 'payload.mjs', `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(marker)}, 'ran');\nprocess.exit(1);\n`);
   const { child, url } = await startServer(e);
@@ -61,8 +60,8 @@ test('a page of another site cannot act as the owner through /act', todo('/act t
   assert.ok(!e.events().some((x) => x.do === 'card.add'));
 }));
 
-test('an HTML exhibit is not served as a live page on the board\'s own origin', todo('an agent\'s HTML exhibit runs with the origin of /act, so opening it can accept cards or turn the engine on in the owner\'s name'), withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'the goal']);
+test('an HTML exhibit is not served as a live page on the board\'s own origin', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'pricing page', '--c', '[owner] looks right', '--words', 'make a pricing page']);
   const page = path.join(e.base, 'pricing.html');
   fs.writeFileSync(page, "<script>fetch('/act', {method: 'POST', body: JSON.stringify({do: 'engine', on: true})})</script>\n");
@@ -81,8 +80,8 @@ test('an HTML exhibit is not served as a live page on the board\'s own origin', 
   assert.ok(!type.startsWith('text/html') || /\bsandbox\b/.test(csp) || /attachment/.test(disposition), `served as ${type} with no sandbox`);
 }));
 
-test('serve --stop does not kill a process that only reuses the pid of a server that is gone', todo('server.json is trusted by pid alone, so after a crash or restart --stop kills whatever process holds that pid now'), withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'the goal']);
+test('serve --stop does not kill a process that only reuses the pid of a server that is gone', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
   const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
   try {
     fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: other.pid, port: 4517, url: 'http://127.0.0.1:4517/', started: '2026-12-01T08:00:00Z' }));

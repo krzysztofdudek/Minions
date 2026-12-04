@@ -24,7 +24,7 @@ test('appends carry ids, a logical clock and proposed numbers; one file per writ
 }));
 
 test('event files with CRLF endings are read and appended to; unknown events and fields are ignored', withEnv({}, (e) => {
-  e.ok(['init', 'g']);
+  e.ok(['init', 'g', '--words', 'go']);
   const dir = path.join(e.dir, '.minions', 'events');
   const other = { id: 'zzzzzzzz.1', n: 2, at: '2026-01-01T00:00:00Z', by: 'owner', via: 'x', words: 'w', do: 'card.add', no: 1, title: 'from windows', criteria: [], future: 1 };
   const odd = { id: 'zzzzzzzz.2', n: 3, at: '2026-01-01T00:00:00Z', by: 'lead', do: 'something.new', x: 1 };
@@ -37,7 +37,7 @@ test('event files with CRLF endings are read and appended to; unknown events and
 }));
 
 test('a stale lock is taken over; a held lock is waited for', withEnv({}, async (e) => {
-  e.ok(['init', 'g']);
+  e.ok(['init', 'g', '--words', 'go']);
   const lock = path.join(e.dir, '.minions', 'local', 'lock');
   fs.mkdirSync(lock);
   const old = new Date(Date.now() - 120000);
@@ -85,7 +85,7 @@ test('two writers: event files merge, the duplicate number is reported and renum
 }));
 
 test('configuration folds over the defaults; owner-only keys and loosening need words', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--check', 'fast=node -v']);
+  e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -v']);
   const c = e.json(['config']);
   assert.equal(c.intake, 'guarded');
   assert.equal(c.mode, 'balanced');
@@ -96,7 +96,7 @@ test('configuration folds over the defaults; owner-only keys and loosening need 
   assert.equal(e.json(['config']).wip, 5);
   assert.equal(e.run(['set', 'nonsense', '1']).code, 1);
   assert.equal(e.run(['set', 'wip', 'many']).code, 1);
-  e.ok(['mode', 'strict']);
+  e.ok(['mode', 'strict', '--words', 'w']);
   const r = e.run(['mode', 'fast']);
   assert.equal(r.code, 1);
   assert.match(r.err, /try: minions mode fast --words/);
@@ -104,7 +104,7 @@ test('configuration folds over the defaults; owner-only keys and loosening need 
   assert.equal(e.json(['config'])['review.standard'], 'none');
   assert.equal(e.run(['set', 'review.critical', 'checkpoint']).code, 1);
   assert.equal(e.run(['set', 'intake', 'open']).code, 1);
-  e.ok(['set', 'intake', 'closed']);
+  e.ok(['set', 'intake', 'closed', '--words', 'w']);
   assert.equal(e.run(['set', 'runner.worker.cmd', 'x']).code, 1);
   assert.equal(e.run(['set', 'budget.usd.day', '3']).code, 1);
   e.ok(['set', 'budget.usd.day', '3', '--words', 'three dollars']);

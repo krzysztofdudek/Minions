@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv, script, git, commitFile } from './helpers.mjs';
 
 const col = (e, no) => e.json(['show', String(no)]).column;
 
@@ -21,31 +21,41 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   const r = e.ok(['add', '--file', bulk]);
   assert.match(r, /^1 ideas \(waits for the owner: minions accept 1 --words "…"\)$/m);
   assert.match(r, /^2 ideas/m);
-  assert.match(r, /^3 ready \(defect caused by 1\)/m);
+  assert.match(r, /^3 ideas \(waits for the owner/m);
   assert.match(r, /^4 ideas \(waits for the owner/m);
   assert.match(r, /^P1 registered: red now/m);
-  assert.match(e.ok(['add', 'owner card', '--words', 'please']), /^5 ready \(owner\)/m);
+  assert.match(e.ok(['add', 'owner card', '--c', '[see] ok', '--words', 'please']), /^5 ready \(owner\)/m);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'five.txt', '5\n', '5: five');
+  e.ok(['land', '--here', '5', '--since', start]);
+  assert.match(e.ok(['add', 'caused by a landed card', '--kind', 'defect', '--caused-by', '5']), /^6 ready \(defect caused by 5\)/m);
   assert.equal(e.run(['run', 'smoke', '--cmd', fail]).code, 1);
-  assert.match(e.ok(['add', 'from a run', '--kind', 'defect', '--from', 'R2']), /^6 ready \(defect from R2\)/m);
+  assert.match(e.ok(['add', 'from an ad hoc run', '--kind', 'defect', '--from', 'R2']), /^7 ideas/m);
+  e.ok(['set', 'checks.smoke.cmd', fail, '--words', 'smoke is a check']);
+  assert.equal(e.run(['run', 'smoke']).code, 1);
+  assert.match(e.ok(['add', 'from a run', '--kind', 'defect', '--from', 'R3']), /^8 ready \(defect from R3\)/m);
+  e.ok(['drop', '6', '7', '8', '--why', 'done with them', '--words', 'drop them']);
   assert.equal(e.run(['decide', 'ui tasks go', '--accepts', 'kind:task area:ui']).code, 1);
   e.ok(['decide', 'ui tasks go', '--accepts', 'kind:task area:ui', '--words', 'ui tasks are fine']);
-  assert.match(e.ok(['add', 'ui task', '--area', 'ui']), /^7 ready \(rule D1\)/m);
-  assert.match(e.ok(['add', 'api task', '--area', 'api']), /^8 ideas/m);
+  assert.match(e.ok(['add', 'ui task', '--area', 'ui']), /^9 ready \(rule D1\)/m);
+  assert.match(e.ok(['add', 'api task', '--area', 'api']), /^10 ideas/m);
   e.ok(['set', 'intake', 'open', '--words', 'open it']);
-  assert.match(e.ok(['add', 'open task']), /^9 ready \(open intake\)/m);
-  assert.match(e.ok(['add', 'open idea', '--kind', 'idea']), /^10 ideas/m);
-  e.ok(['set', 'intake', 'closed']);
-  assert.match(e.ok(['add', 'closed defect', '--kind', 'defect', '--caused-by', '1']), /^11 ideas/m);
-  assert.match(e.ok(['add', 'closed ui', '--area', 'ui']), /^12 ideas/m);
-  assert.match(e.ok(['add', 'shipped long ago', '--done', '--note', 'in 0.9', '--tag', 'history']), /^13 done \(register entry\)/m);
-  assert.equal(col(e, 13), 'done');
+  assert.match(e.ok(['add', 'open task']), /^11 ready \(open intake\)/m);
+  assert.match(e.ok(['add', 'open idea', '--kind', 'idea']), /^12 ideas/m);
+  e.ok(['set', 'intake', 'closed', '--words', 'w']);
+  assert.match(e.ok(['add', 'closed defect', '--kind', 'defect', '--caused-by', '5']), /^13 ideas/m);
+  assert.match(e.ok(['add', 'closed ui', '--area', 'ui']), /^14 ideas/m);
+  assert.match(e.ok(['add', 'shipped long ago', '--done', '--note', 'in 0.9', '--tag', 'history']), /^15 done \(register entry\)/m);
+  assert.equal(col(e, 15), 'done');
+  e.ok(['edit', '1', '--kind', 'defect', '--caused-by', '5']);
+  assert.equal(col(e, 1), 'ideas');
   assert.equal(e.run(['accept', '1']).code, 1);
   e.ok(['accept', '1', '2', '--words', 'take them']);
   assert.equal(col(e, 1), 'ready');
 }));
 
 test('owner-only changes are refused without words and recorded with them', withEnv({}, (e) => {
-  e.ok(['init', 'g']);
+  e.ok(['init', 'g', '--words', 'go']);
   const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
   e.ok(['add', 'a card']);
   const cases = [
@@ -60,16 +70,30 @@ test('owner-only changes are refused without words and recorded with them', with
     [['engine', 'on']],
     [['tick', '1']],
     [['return', '1']],
+    [['set', 'checks.fast.cmd', 'node -e 0']],
+    [['set', 'land.probes', 'batch']],
+    [['set', 'models.worker.standard', 'any']],
+    [['decide', 'never push', '--boundary']],
+    [['series', 'rel', '--park']],
+    [['seen']],
+    [['close']],
   ];
   for (const [args] of cases) {
     const r = e.run(args);
     assert.equal(r.code, 1, args.join(' '));
     assert.match(r.err, /it needs his exact words\ntry: .*--words "<the owner's exact words>"/, args.join(' '));
   }
+  const other = path.join(e.base, 'other');
+  fs.mkdirSync(other);
+  const init = e.run(['init', 'a goal of an agent'], { cwd: other });
+  assert.equal(init.code, 1);
+  assert.match(init.err, /starting a board is the owner's/);
+  assert.ok(!fs.existsSync(path.join(other, '.minions')));
+  e.ok(['set', 'wip', '2']);
   e.ok(['decide', 'never push', '--words', 'nie pushuj']);
   assert.equal(e.run(['decide', 'push is fine', '--replaces', 'D1']).code, 1);
   e.ok(['decide', 'push is fine', '--replaces', 'D1', '--words', 'ok push']);
-  e.ok(['add', 'with probe', '--kind', 'defect', '--caused-by', '1', '--probe', fail]);
+  e.ok(['add', 'with probe', '--kind', 'defect', '--probe', fail]);
   assert.equal(e.run(['probe', 'retire', 'P1', '--why', 'x']).code, 1);
   e.ok(['probe', 'retire', 'P1', '--why', 'x', '--words', 'retire it']);
   e.ok(['goal', 'other', '--words', 'zmien cel']);
@@ -81,7 +105,7 @@ test('owner-only changes are refused without words and recorded with them', with
 }));
 
 test('questions: a default holds nothing, blocks holds exactly those cards, an answer closes it', withEnv({}, (e) => {
-  e.ok(['init', 'g']);
+  e.ok(['init', 'g', '--words', 'go']);
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--c', '[see] looks right', '--words', 'w']);
   assert.match(e.ok(['ask', 'which colour?', '--default', 'blue']), /Q1 asked to the owner: holds nothing; meanwhile: blue/);
   assert.equal(e.json(['show', '1']).blocked, false);

@@ -1,0 +1,123 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, git, commitFile, tmpDir } from './helpers.mjs';
+import { dirLock } from '../lib/util.mjs';
+
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+
+test('the worker of an open batch edits none of its cards; on an accepted card only the owner removes or changes a judged criterion', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'page', '--c', '[run] it builds', '--c', '[see] it reads well', '--area', 'p', '--words', 'make the page']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const own = e.run(['edit', '1', '--title', 'a smaller page'], { cwd: wt });
+  assert.equal(own.code, 1);
+  assert.match(own.err, /you carry B1: its worker does not edit its cards/);
+  assert.match(own.err, /^do: /m);
+  e.ok(['cancel', 'B1', '--why', 'reshape']);
+  assert.equal(e.run(['edit', '1', '--c', '[run] it builds']).code, 1);
+  assert.equal(e.run(['edit', '1', '--c', '[run] it builds', '--c', '[see] it looks fine']).code, 1);
+  assert.equal(e.run(['edit', '1', '--kind', 'idea']).code, 1);
+  assert.equal(e.run(['edit', '1', '--class', 'routine']).code, 1);
+  e.ok(['edit', '1', '--c', '[run] it builds and starts', '--c', '[see] it reads well', '--c', '[run] it has a title']);
+  e.ok(['edit', '1', '--class', 'critical']);
+  assert.equal(e.json(['show', '1']).class, 'critical');
+  e.ok(['edit', '1', '--c', '[see] it reads well', '--words', 'only the reading matters']);
+  assert.equal(e.events().filter((x) => x.do === 'card.edit').pop().by, 'owner');
+  e.ok(['add', 'an idea of an agent']);
+  e.ok(['edit', '2', '--kind', 'defect', '--c', '[see] x']);
+  e.ok(['drop', '2', '--why', 'not needed']);
+  assert.equal(e.json(['show', '2']).column, 'dropped');
+}));
+
+test('fine clears a protection change; it is the owner\'s', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  commitFile(e.dir, 'tests/a.test.mjs', 'one\ntwo\nthree\n', 'tests');
+  e.ok(['add', 'trim the tests', '--c', '[see] fine', '--area', 't', '--words', 'trim']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'tests/a.test.mjs', 'one\n', '1: trim');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(e.ok(['health']), /^protection changes: 1/m);
+  assert.equal(e.run(['fine', 'B1']).code, 1);
+  assert.match(e.ok(['fine', 'B1', '--words', 'that test was obsolete']), /B1: the protection change is fine; the flag clears/);
+  assert.match(e.ok(['health']), /^protection changes: 0/m);
+  assert.equal(e.run(['fine', 'B1', '--words', 'again']).code, 1);
+}));
+
+test('doctor names a damaged line of an event file, and the fold goes on without it', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const writer = fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim();
+  fs.appendFileSync(path.join(e.dir, '.minions', 'events', `${writer}.jsonl`), '{"broken\n');
+  e.ok(['add', 'after it', '--c', '[see] ok', '--words', 'w']);
+  assert.match(e.ok(['doctor']), new RegExp(`a damaged line in events/${writer}\\.jsonl, line 2: the fold skips it`));
+  assert.equal(e.json(['show', '1']).title, 'after it');
+}));
+
+test('a stale lock is taken over by renaming it away; a lock the taker did not take is never removed by it', () => {
+  const base = tmpDir();
+  try {
+    const dir = path.join(base, 'lock');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'owner'), '999999\n2020-01-01T00:00:00Z\nold\n');
+    const old = new Date(Date.now() - 120000);
+    fs.utimesSync(dir, old, old);
+    const release = dirLock(dir, { waitMs: 1000, staleMs: 60000 });
+    assert.match(fs.readFileSync(path.join(dir, 'owner'), 'utf8'), /^\d+\n/);
+    assert.deepEqual(fs.readdirSync(base), ['lock']);
+    const mine = fs.readFileSync(path.join(dir, 'owner'), 'utf8');
+    fs.rmSync(dir, { recursive: true });
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'owner'), '1\nnow\nsomeone-else\n');
+    release();
+    assert.ok(fs.existsSync(dir), 'the release removed a lock it did not hold');
+    assert.notEqual(fs.readFileSync(path.join(dir, 'owner'), 'utf8'), mine);
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('a detached run whose checkout moved to another commit while it ran proves nothing', withEnv({}, async (e) => {
+  const slow = script(e, 'slow.mjs', 'setTimeout(() => process.exit(0), 1500);\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `full=${slow}`]);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  e.ok(['add', 'export', '--c', '[run:full] green', '--words', 'w']);
+  commitFile(e.dir, 'x.txt', 'x\n', '1: x');
+  e.ok(['land', '--here', '1', '--since', start]);
+  e.ok(['run', 'full', '--detach']);
+  commitFile(e.dir, 'y.txt', 'y\n', 'side work while the run goes');
+  const end = Date.now() + 15000;
+  while (!e.events().some((x) => x.do === 'run.end')) {
+    if (Date.now() > end) throw new Error('the detached run never ended');
+    await new Promise((r) => setTimeout(r, 200));
+    e.ok(['runs']);
+  }
+  const ended = e.events().find((x) => x.do === 'run.end');
+  assert.equal(ended.exit, 0);
+  assert.equal(ended.commit, git(e.dir, 'rev-parse', 'HEAD'));
+  assert.notEqual(ended.commit, e.events().find((x) => x.do === 'run' && x.state === 'running').commit);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  e.ok(['run', 'full']);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('a refusal with no single command that sets it right says what to do with a do: line', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'page', '--c', '[see] ok', '--area', 'p', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  fs.writeFileSync(path.join(wt, 'loose.txt'), 'x');
+  const r = e.run(['report', 'B1', '--done', 'all', '--root', e.dir], { cwd: wt });
+  assert.match(r.err, /^do: commit them in .*, then minions report B1 --done all --root /m);
+  assert.doesNotMatch(r.err, /^try: /m);
+}));
+
+test('an act of the owner needs words with a letter or a digit; the board lists acts in his name until he has seen them', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const r = e.run(['add', 'x', '--words', '...']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /--words holds no letter or digit/);
+  e.ok(['add', 'a card', '--words', '1']);
+  assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
+  e.ok(['seen', '--words', 'seen it']);
+  assert.ok(!e.json(['owner']).words.some((w) => w.words === '1'));
+}));

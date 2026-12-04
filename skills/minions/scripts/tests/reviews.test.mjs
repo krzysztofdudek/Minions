@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf } from './helpers.mjs';
 
 function setup(e) {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('BROKEN') ? 1 : 0);\n");
@@ -33,7 +33,7 @@ test('a critical batch waits for a review; a failing probe sends it back; the fi
   assert.equal(e.run(['land', 'B1']).code, 1);
   const rv = e.ok(['review', 'B1']);
   assert.match(rv, /^V1 open: batch B1 · reviewer r1 · /m);
-  assert.match(rv, /You are a Minions reviewer\. Go to .* and run: minions brief V1\./);
+  assert.match(rv, /You are a Minions reviewer\. Go to .* and run: minions brief V1 --code [a-z0-9]{6}\./);
   assert.equal(e.run(['review', 'B1']).code, 1);
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^# Reviewer brief · review V1 of batch B1$/m);
@@ -45,7 +45,8 @@ test('a critical batch waits for a review; a failing probe sends it back; the fi
     { title: 'already fine', why: 'x', blocks: true, probe: passing },
     { title: 'naming', why: 'odd name', blocks: false, kind: 'idea' },
   ], covered: 'auth.txt', not_covered: 'nothing else' });
-  const v = e.ok(['verdict', 'V1'], { cwd: wt });
+  assert.match(e.run(['verdict', 'V1'], { cwd: wt }).err, /needs the review's code/);
+  const v = e.ok(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
   assert.match(v, /^V1 changes: B1 back to w1 · 1 confirmed finding \(P1\) · 2 cards filed \(2 3\)$/m);
   assert.match(v, /"already fine": its probe passes \(R\d+\): it becomes a card, not a blocker/);
   assert.equal(e.events().filter((x) => x.do === 'review.verdict')[0].by, 'r1');
@@ -58,22 +59,22 @@ test('a critical batch waits for a review; a failing probe sends it back; the fi
   assert.match(r2, /B1 landed at .* · probes 1\/1 · cards 1 done/);
   assert.match(e.ok(['show', '1']), /said: \[see\] reads well: V1 by r1/);
   assert.equal(e.json(['show', '1']).column, 'done');
-  e.ok(['set', 'land.auto', 'false']);
-  e.ok(['set', 'rounds', '2']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['set', 'rounds', '2', '--words', 'w']);
   e.ok(['add', 'crit two', '--c', 'works', '--class', 'critical', '--area', 'auth2', '--words', 'w']);
   const wt2 = wtOf(e.ok(['dispatch', '4']));
   commitFile(wt2, 'x.txt', 'x\n', '4: x');
   e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
-  e.ok(['review', 'B2']);
+  const c2 = codeOf(e.ok(['review', 'B2']));
   inbox(e, 'V2', { findings: [{ title: 'design flaw', why: 'breaks for admins', blocks: true, about: 4 }] });
-  assert.match(e.ok(['verdict', 'V2']), /V2 changes: B2 back to w2 · 1 confirmed finding \(no probe\)/);
+  assert.match(e.ok(['verdict', 'V2', '--code', c2]), /V2 changes: B2 back to w2 · 1 confirmed finding \(no probe\)/);
   commitFile(wt2, 'y.txt', 'y\n', '4: y');
   assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 }), /waits for a review/);
   const d = e.ok(['review', 'B2']);
   assert.match(d, /V3 open: batch B2 \(round 2 of 2\)/);
   assert.match(e.ok(['brief', 'V3']), /Round 2 of 2\. Read only the changes since [0-9a-f]{7} and the open findings below\./);
   inbox(e, 'V3', { findings: [{ title: 'design flaw', why: 'still', blocks: true, about: 4 }] });
-  e.ok(['verdict', 'V3']);
+  e.ok(['verdict', 'V3', '--code', codeOf(d)]);
   commitFile(wt2, 'z.txt', 'z\n', '4: z');
   e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
   const r3 = e.run(['review', 'B2']);
@@ -83,15 +84,15 @@ test('a critical batch waits for a review; a failing probe sends it back; the fi
 
 test('a probe-less blocking finding outside a critical batch becomes a card', withEnv({}, (e) => {
   setup(e);
-  e.ok(['mode', 'strict']);
+  e.ok(['mode', 'strict', '--words', 'w']);
   e.ok(['add', 'plain', '--c', 'works', '--area', 'p', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'p.txt', 'p\n', '1: p');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /waits for a review/);
-  e.ok(['review', 'B1', '--reviewer', 'ann']);
+  const c1 = codeOf(e.ok(['review', 'B1', '--reviewer', 'ann']));
   assert.equal(e.run(['review', 'B1', '--reviewer', 'w1']).code, 1);
   inbox(e, 'V1', { findings: [{ title: 'feels slow', why: 'maybe', blocks: true }] });
-  const v = e.ok(['verdict', 'V1']);
+  const v = e.ok(['verdict', 'V1', '--code', c1]);
   assert.match(v, /"feels slow": a blocking finding without a probe blocks only in a batch with a critical card: it becomes a card/);
   assert.match(v, /V1 approve: B1 · 1 card filed \(2\)/);
   assert.match(v, /B1 landed at/);
@@ -99,7 +100,7 @@ test('a probe-less blocking finding outside a critical batch becomes a card', wi
 
 test('debt accrues, a debt review clears it, its blocker leads Ready with the probe, [see] is satisfied, drift asks the owner', withEnv({}, (e) => {
   setup(e);
-  e.ok(['set', 'checkpoint.cards', '1']);
+  e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
   e.ok(['add', 'one', '--c', '[see] reads well', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'two', '--c', '[see] reads well', '--area', 'b', '--words', 'w']);
   e.ok(['add', 'ready card', '--c', 'works', '--words', 'w']);
@@ -123,7 +124,7 @@ test('debt accrues, a debt review clears it, its blocker leads Ready with the pr
   assert.match(brief, /A confirmed blocking finding becomes the first card in Ready and holds the release\./);
   const probe = probeFile(e, 'V1/no-two.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('two.txt') ? 1 : 0);\n");
   inbox(e, 'V1', { findings: [{ title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }], drift: ['card 2 was never asked for'] });
-  const v = e.ok(['verdict', 'V1']);
+  const v = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   assert.match(v, /V1 findings: 2 batches leave the debt · 1 card filed \(4\) · blocker 4 first in Ready · 1 drift question to the owner/);
   assert.ok(!fs.existsSync(wt));
   assert.equal(e.json(['show', '1']).column, 'done');
@@ -134,4 +135,89 @@ test('debt accrues, a debt review clears it, its blocker leads Ready with the pr
   assert.match(e.ok(['show', '4']), /probe P1/);
   assert.match(e.ok(['list', 'questions']), /Q1 to the owner: Drift seen by V1: card 2 was never asked for · default: leave it/);
   assert.match(e.ok(['health']), /debt: 0 cards/);
+}));
+
+test('the review code: verdict and brief need the code of the review; the worker of the batch cannot hand in a verdict', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'login', '--c', 'works', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'login.txt', 'login\n', '1: login');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const rv = e.ok(['review', 'B1']);
+  const code = codeOf(rv);
+  assert.match(code, /^[a-z0-9]{6}$/);
+  const open = e.events().find((x) => x.do === 'review.open');
+  assert.match(open.code, /^[0-9a-f]{64}$/);
+  assert.ok(!JSON.stringify(e.events()).includes(`"${code}"`));
+  inbox(e, 'V1', { findings: [], covered: 'everything' });
+  const none = e.run(['verdict', 'V1'], { cwd: wt });
+  assert.equal(none.code, 1);
+  assert.match(none.err, /the verdict of V1 needs the review's code/);
+  assert.match(none.err, /^try: minions verdict V1 --code "<the code from your prompt>"$/m);
+  const wrong = e.run(['verdict', 'V1', '--code', 'zzzzzz'], { cwd: wt });
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.err, /that is not the code of V1/);
+  assert.ok(!e.events().some((x) => x.do === 'review.verdict'));
+  assert.equal(e.run(['brief', 'V1', '--code', 'zzzzzz']).code, 1);
+  assert.match(e.ok(['brief', 'V1']), /^Then run: minions verdict V1 --code <the code from your prompt>$/m);
+  assert.match(e.ok(['brief', 'V1', '--code', code]), new RegExp(`^Then run: minions verdict V1 --code ${code}$`, 'm'));
+  assert.match(e.ok(['verdict', 'V1', '--code', code]), /^V1 approve: B1/m);
+  assert.equal(e.events().find((x) => x.do === 'review.verdict').by, 'r1');
+}));
+
+test('after a debt review, the [see] criteria of a card a blocker is about are satisfied when the blocker card is done', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['set', 'checkpoint.cards', '5', '--words', 'w']);
+  e.ok(['add', 'two', '--c', '[see] reads well', '--area', 'b', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'two.txt', '2\n', '1: two');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  assert.match(e.ok(['next']), /nothing else moves and the debt holds 1 card: review it so the board can finish\s+→ minions review --debt/);
+  const d = e.ok(['review', '--debt']);
+  assert.match(d, /V1 open: the debt of 1 batch \(1 card, \d+ lines?\)/);
+  const probe = probeFile(e, 'V1/fixed.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('fixed.txt') ? 0 : 1);\n");
+  inbox(e, 'V1', { findings: [{ title: 'two misses a case', why: 'users hit it', blocks: true, probe, about: 1 }] });
+  const v = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
+  assert.match(v, /^V1 findings: 1 batch leaves the debt · 1 card filed \(2\) · blocker 2 first in Ready$/m);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  assert.equal(e.json(['show', '2']).column, 'ready');
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt2, 'fixed.txt', 'f\n', '2: fixed');
+  assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 }), /B2 landed at .* cards 2 done/);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('under closed intake a confirmed blocker of a debt review waits in ideas', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'two', '--c', '[see] reads well', '--area', 'b', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'two.txt', '2\n', '1: two');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['set', 'intake', 'closed', '--words', 'only what I accept']);
+  const d = e.ok(['review', '--debt']);
+  const probe = probeFile(e, 'V1/fixed.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('fixed.txt') ? 0 : 1);\n");
+  inbox(e, 'V1', { findings: [{ title: 'two misses a case', why: 'users hit it', blocks: true, probe, about: 1 }, { title: 'a nicer word', why: 'reads better', kind: 'idea' }] });
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 wait for the owner in ideas/);
+  assert.equal(e.json(['show', '2']).column, 'ideas');
+  assert.equal(e.json(['show', '3']).column, 'ideas');
+  const waiting = e.json(['owner']).waiting;
+  assert.equal(waiting[0].label, '2');
+  assert.equal(waiting[0].release, true);
+  assert.match(e.ok(['owner']), /card 2 holds the release: a confirmed blocker of V1 waits in ideas/);
+}));
+
+test('a finding filed from a review before its verdict is not accepted; after the verdict it is', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'page', '--c', 'works', '--class', 'critical', '--area', 'p', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'p.txt', 'p\n', '1: p');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const rv = e.ok(['review', 'B1']);
+  assert.match(e.ok(['add', 'early', '--kind', 'defect', '--from', 'V1']), /^2 ideas/m);
+  inbox(e, 'V1', { findings: [{ title: 'a small defect', why: 'users see it', blocks: false }] });
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /1 card filed \(3\)/);
+  assert.equal(e.json(['show', '3']).column, 'ready');
+  assert.match(e.ok(['add', 'late', '--kind', 'defect', '--from', 'V1']), /^4 ready \(defect from V1\)/m);
+  assert.equal(e.json(['show', '2']).column, 'ideas');
 }));

@@ -1,15 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { dispatch, dispatchLines, report, land, landHere, revert, takeover, cancel } from './batches.mjs';
-import { openReview, openDebtReview, verdict } from './reviews.mjs';
+import { openReview, openDebtReview, verdict, checkCode } from './reviews.mjs';
 import { brief } from './briefs.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
 import { topLevel, worktreeList, gitVersion } from './git.mjs';
-import { writerId, localDir } from './store.mjs';
+import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
+import { stopAgentTree, reconcileAgents } from './runners.mjs';
 
 function batchArg(ctx) {
   const t = ctx.args.pos[0];
@@ -30,8 +31,10 @@ export function cmdBrief(ctx) {
   const t = ctx.args.pos[0];
   if (!t) throw new UsageError('which brief?', ctx.retry('B<n>'));
   const ent = ctx.resolve(t, ['batch', 'review', 'lead']);
+  const code = ctx.args.get('code');
+  if (ent.kind_ === 'review' && code != null) checkCode(ctx, ent, code, 'the brief');
   ctx.shortName();
-  const text = brief(ctx, ent);
+  const text = brief(ctx, ent, { code });
   if (ctx.json) return { label: ctx.board().label(ent), brief: text };
   ctx.out(text);
 }
@@ -53,8 +56,9 @@ export function cmdRun(ctx) {
   if (!name) throw new UsageError('which check?', `${ctx.m} run fast`);
   const b = ctx.board();
   const chk = b.config.check(name);
+  if (chk && a.has('cmd')) throw new Refusal(`${name} is a configured check: a run under its name runs its own command`, ctx.retry('', { drop: ['cmd'] }));
   const cmd = a.get('cmd') ?? chk?.cmd;
-  if (!cmd) throw new Refusal(`there is no check named ${name}`, `${ctx.m} run ${name} --cmd "<command>"   or   ${ctx.m} set checks.${name}.cmd "<command>"`);
+  if (!cmd) throw new Refusal(`there is no check named ${name}`, `do: run a command of your own under another name (${ctx.cmd(`run <a name> --cmd "<command>"`)}), or ask the owner to configure ${name}`);
   const cwd = topLevel(ctx.cwd) ?? ctx.cwd;
   const w = whereOf(ctx, cwd);
   const r = runCommand(ctx, {
@@ -159,8 +163,9 @@ export function cmdVerdict(ctx) {
   const t = ctx.args.pos[0];
   if (!t) throw new UsageError('which review?', ctx.retry('V<n>'));
   const review = ctx.resolve(t, ['review']);
+  checkCode(ctx, review, ctx.args.get('code'));
   const { data, inbox } = readJsonInput(ctx, `V${review.no}`);
-  const r = verdict(ctx, review, data ?? {});
+  const r = verdict(ctx, review, data ?? {}, ctx.args.get('code'));
   removeInbox(inbox);
   r.lines.forEach((l) => ctx.out(l));
 }
@@ -175,6 +180,7 @@ export function cmdLead(ctx) {
 }
 
 export function cmdClose(ctx) {
+  ctx.requireOwner('closing the board');
   const b = ctx.board();
   const open = b.openBatches();
   if (open.length) throw new Refusal(`${open.map((x) => `B${x.no}`).join(' ')} ${open.length > 1 ? 'are' : 'is'} open`, ctx.cmd(`cancel B${open[0].no} --why "…"`));
@@ -201,6 +207,7 @@ export function cmdDoctor(ctx) {
   } else lines.push('no git repository: plain folder');
   const lock = localDir(ctx.root, 'lock');
   if (fs.existsSync(lock)) lines.push(`stale record lock ${lock}`);
+  for (const d of damagedLines(ctx.root)) lines.push(`a damaged line in events/${d.file}, line ${d.line}: the fold skips it`);
   if (repoDir) {
     const prefix = `minions/${b.loop}/`;
     for (const w of worktreeList(repoDir)) {
@@ -215,4 +222,15 @@ export function cmdDoctor(ctx) {
   for (const r of b.runs.values()) if (r.state === 'running' && !pidAlive(r.pid)) lines.push(`R${r.no} is recorded as running but its process is gone`);
   if (ctx.json) return { lines };
   lines.forEach((l) => ctx.out(l));
+}
+
+export function cmdStop(ctx) {
+  const a = ctx.resolve(ctx.args.pos[0] ?? '', ['agent']);
+  ctx.requireOwner(`stopping A${a.no}`);
+  if (a.state !== 'running') throw new Refusal(`A${a.no} is not running (${a.state})`, ctx.cmd(`show A${a.no}`));
+  stopAgentTree(ctx, a);
+  reconcileAgents(ctx);
+  const b = ctx.board();
+  const ref = a.ref ? b.label(a.ref) : null;
+  ctx.out(`A${a.no} stopped${ref ? `: ${ref} goes to its next attempt` : ''}`);
 }

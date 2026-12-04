@@ -7,7 +7,7 @@ import { withEnv, script } from './helpers.mjs';
 const column = (e, no) => e.json(['show', String(no)]).column;
 
 test('series: progress counts, parking hides cards from Ready and proposals, an agent cannot close a declared series', withEnv({}, (e) => {
-  e.ok(['init', 'g']);
+  e.ok(['init', 'g', '--words', 'go']);
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--tag', 'rel', '--c', '[see] ok', '--area', 'x', '--words', 'w']);
   e.ok(['add', 'other', '--c', '[see] ok', '--area', 'y', '--words', 'w']);
   e.ok(['add', 'old', '--tag', 'rel', '--done', '--words', 'w']);
@@ -15,13 +15,13 @@ test('series: progress counts, parking hides cards from Ready and proposals, an 
   assert.match(e.ok(['series', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']), /series rel declared: 1\/4 done/);
   assert.match(e.ok(['next']), /^series: rel 1\/4$/m);
   assert.match(e.ok(['next']), /dispatch 1 2 3/);
-  assert.match(e.ok(['series', 'rel', '--park', '--why', 'later']), /parked: 3 cards put away/);
+  assert.match(e.ok(['series', 'rel', '--park', '--why', 'later', '--words', 'later']), /parked: 3 cards put away/);
   assert.equal(column(e, 1), 'parked');
   assert.equal(column(e, 5), 'done');
   const n = e.ok(['next']);
   assert.doesNotMatch(n, /dispatch 1/);
   assert.match(n, /dispatch 4/);
-  e.ok(['series', 'rel', '--unpark']);
+  e.ok(['series', 'rel', '--unpark', '--words', 'back']);
   assert.equal(column(e, 1), 'ready');
   const r = e.run(['series', 'rel', '--close']);
   assert.equal(r.code, 1);
@@ -30,7 +30,7 @@ test('series: progress counts, parking hides cards from Ready and proposals, an 
 }));
 
 test('next proposes batches by area and respects after, wip, batch.max, unshaped and parked cards; next --check', withEnv({}, (e) => {
-  e.ok(['init', 'g']);
+  e.ok(['init', 'g', '--words', 'go']);
   assert.equal(e.run(['next', '--check']).code, 3);
   e.ok(['set', 'batch.max', '2']);
   e.ok(['set', 'wip', '2']);
@@ -43,7 +43,7 @@ test('next proposes batches by area and respects after, wip, batch.max, unshaped
   const f = path.join(e.base, 'c.json');
   fs.writeFileSync(f, JSON.stringify(cards));
   e.ok(['add', '--file', f, '--words', 'all of them']);
-  e.ok(['defer', '7', '--why', 'later']);
+  e.ok(['defer', '7', '--why', 'later', '--words', 'later']);
   const out = e.ok(['next']);
   assert.match(out, /1 ready card has no criterion: 6/);
   assert.match(out, /2 ready cards in area ui +→ minions dispatch 1 2$/m);
@@ -62,13 +62,13 @@ test('next proposes batches by area and respects after, wip, batch.max, unshaped
 }));
 
 test('loose input: card lists, tag selectors, missing markers, read as, try with the caller values', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--check', 'fast=node -v']);
+  e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -v']);
   const r = e.ok(['add', 'x', '--c', 'it works', '--c', '[see] it looks right', '--words', 'w']);
   assert.match(r, /^read as: "it works" as \[run\]: it has no marker$/m);
   for (const t of ['b', 'c', 'd', 'e']) e.ok(['add', t, '--tag', 'grp']);
   assert.match(e.ok(['accept', '2-4', '--words', 'ok']), /^read as: cards 2 3 4$/m);
-  assert.match(e.ok(['defer', '#2,3', '--why', 'x']), /2 3 deferred/);
-  assert.match(e.ok(['reopen', '2', '3']), /2 3 reopened/);
+  assert.match(e.ok(['defer', '#2,3', '--why', 'x', '--words', 'x']), /2 3 deferred/);
+  assert.match(e.ok(['reopen', '2', '3', '--words', 'back']), /2 3 reopened/);
   assert.match(e.ok(['accept', 'tag:grp', '--words', 'ok']), /read as: cards 5\naccepted 5: ready/);
   const bad = e.run(['tick', '1', '1']);
   assert.match(bad.err, /try: minions tick 1 1 --words "<the owner's exact words>"/);
@@ -99,7 +99,7 @@ test('a plain folder: cards, decisions, questions, done, see, tick work; dispatc
 }));
 
 test('views: show, list, owner, health, stats, board text and json, move and edit', withEnv({}, (e) => {
-  e.ok(['init', 'g']);
+  e.ok(['init', 'g', '--words', 'go']);
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--c', '[see] ok', '--area', 'z', '--words', 'w']);
   e.ok(['add', 'idea one', '--kind', 'idea']);
   assert.match(e.ok(['move', '3', '--top']), /3 is 1 of 3 in ready/);
@@ -115,7 +115,7 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   assert.equal(bj.waiting[0].kind, 'ideas');
   assert.match(e.ok(['board']), /READY \(3\)/);
   assert.match(e.ok(['owner']), /1 card waits in ideas/);
-  e.ok(['seen']);
+  e.ok(['seen', '--words', 'seen']);
   assert.match(e.ok(['health']), /side work: 0 commits/);
   assert.ok(e.json(['stats']).cards.columns.ready === 3);
   assert.match(e.ok(['list', 'decisions']), /no decisions/);

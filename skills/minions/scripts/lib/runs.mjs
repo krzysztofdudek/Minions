@@ -92,6 +92,10 @@ export async function execMain(arg) {
   });
   fs.closeSync(fd);
   result.secs = (Date.now() - started) / 1000;
+  if (spec.commitAtEnd) {
+    const g = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: spec.cwd, encoding: 'utf8', windowsHide: true });
+    result.commit = g.status === 0 ? g.stdout.trim() : null;
+  }
   if (release) release();
   writeJson(spec.result, result);
   return 0;
@@ -146,7 +150,7 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = path.join(runsDir, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, env: baseEnv(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check });
+      writeJson(specFile, { cmd, cwd, env: baseEnv(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
@@ -209,7 +213,7 @@ export function reconcileRuns(ctx) {
     if (res) {
       let out = '';
       try { out = readText(logFile); } catch {}
-      ends.push({ do: 'run.end', run: r.id, state: 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out) });
+      ends.push({ do: 'run.end', run: r.id, state: 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), commit: res.commit ?? undefined });
       fs.rmSync(resultFile, { force: true });
       fs.rmSync(ctx.local('runs', `R${r.no}.json`), { force: true });
     } else if (!pidAlive(r.pid)) {

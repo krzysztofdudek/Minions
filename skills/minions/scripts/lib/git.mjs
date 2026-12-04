@@ -73,8 +73,8 @@ export function checkoutOf(dir, branch) {
   return worktreeList(dir).find((w) => w.branch === branch)?.path ?? null;
 }
 
-export function dirtyFiles(dir, exclude = []) {
-  const args = ['status', '--porcelain', '--untracked-files=all', '--', '.'];
+export function dirtyFiles(dir, exclude = [], { tracked = false } = {}) {
+  const args = ['status', '--porcelain', tracked ? '--untracked-files=no' : '--untracked-files=all', '--', '.'];
   for (const e of exclude) {
     const rel = path.relative(dir, e);
     if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) args.push(`:(exclude)${rel.split(path.sep).join('/')}`);

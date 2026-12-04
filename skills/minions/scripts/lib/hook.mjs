@@ -13,11 +13,16 @@ const ENVELOPES = {
 
 export function sessionContext(ctx) {
   const b = ctx.board();
-  const lines = [
+  const lines = [];
+  if (ctx.m !== 'minions') {
+    lines.push(`minions below is: ${ctx.m}`);
+    ctx.m = 'minions';
+  }
+  lines.push(
     `Minions board at ${ctx.root}. This is the state from the record, not a summary: act on it.`,
     'You are this board\'s console: you shape it with the owner and, when the engine is off, you may drive it. If you were raised with a worker, reviewer or lead brief, follow only that brief.',
     `Goal: ${b.goal ?? ''}`,
-  ];
+  );
   const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
   if (series.length) lines.push(`Series: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}`; }).join(' · ')}`);
   const bounds = b.decisionsFor('lead', []).boundaries;
