@@ -9,7 +9,7 @@ import { PRESETS } from './presets.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { splitId } from './ids.mjs';
-import { ensureDir, pidAlive, readJson, writeJson, readText, cutTail, Refusal, UsageError, nowIso } from './util.mjs';
+import { ensureDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
 
@@ -297,8 +297,11 @@ function runnerTest(ctx, role) {
     ctx.out(`${role} runner: ${argv.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}`);
     ctx.out(`exit ${res.exit}${res.timedOut ? ' (timeout)' : ''} · ${Math.round(res.secs ?? 0)} s`);
     const messages = readMessages(runner.output, out).items;
-    const printed = messages.slice(-20).flatMap(printMessage).join('\n');
+    const shown = messages.filter((m) => !m.service);
+    const left = messages.length - shown.length;
+    const printed = shown.slice(-20).flatMap(printMessage).join('\n');
     ctx.out(printed.trim() ? cutTail(printed, 1500) : '(no output)');
+    if (left) ctx.out(`${plural(left, 'service row')} left out`);
     ctx.out(`usage (${runner.usage}): ${u ? `${u.input} in, ${u.output} out${u.cost != null ? `, $${u.cost}` : ''}` : 'none read'}`);
     if (res.exit !== 0) ctx.exitCode = 1;
     return { exit: res.exit, output: out, messages, usage: u, at: nowIso() };

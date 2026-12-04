@@ -190,6 +190,20 @@ test('runner test prints the messages it read', withEnv({}, (e) => {
   assert.match(out, /^ends: 41 s · 15 in, 4 out · \$0\.0123 · ready$/m);
   assert.match(out, /usage \(claude-json\): 15 in, 4 out/);
   assert.doesNotMatch(out, /"type":"assistant"/);
+  assert.doesNotMatch(out, /^other: /m);
+  assert.match(out, /^2 service rows left out$/m);
+}));
+
+test('runner test: service rows are left out before the last twenty are taken, so the word the agent said is not pushed out', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const quiet = jsonl(assistant(words('ready')), ...Array.from({ length: 25 }, () => ({ type: 'rate_limit_event' })), { type: 'result', subtype: 'success', result: 'ready', duration_ms: 1000 });
+  const fake = script(e, 'quiet.mjs', `process.stdout.write(${JSON.stringify(quiet)});\n`);
+  e.ok(['set', 'runner.worker.cmd', `${fake} {prompt}`, '--words', 'fake']);
+  e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'fake']);
+  e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'fake']);
+  const out = e.ok(['runner', 'test', 'worker']);
+  assert.match(out, /^says: ready\nends: 1 s · ready\n25 service rows left out$/m);
+  assert.doesNotMatch(out, /^other: /m);
 }));
 
 async function serve(e, fn) {
