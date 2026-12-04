@@ -8,6 +8,8 @@ import { parseArgs } from './args.mjs';
 import { readEvents } from './store.mjs';
 import { boardJson } from './views.mjs';
 import { seriesState, cardState } from './live.mjs';
+import { healthDetail } from './health.mjs';
+import { brief } from './briefs.mjs';
 import { runnerOf } from './runners.mjs';
 import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync, randomBase36 } from './util.mjs';
 
@@ -95,6 +97,18 @@ export function rootCtx(root, command = 'board', argv = [], stdin = '') {
 
 const BOOLEANS = { move: ['top', 'bottom'], series: ['close', 'reopen', 'park', 'unpark'], add: ['top', 'done'], decide: ['boundary'] };
 
+const CRITERION_MARK = { test: 'run', run: 'run', see: 'see', owner: 'owner' };
+
+function criteriaOf(list) {
+  return (Array.isArray(list) ? list : list == null ? [] : [list]).map((c) => {
+    if (c && typeof c === 'object') {
+      const text = String(c.text ?? '').trim();
+      return text ? `[${CRITERION_MARK[c.by] ?? 'run'}] ${text}` : '';
+    }
+    return String(c ?? '').trim();
+  }).filter(Boolean);
+}
+
 function list(v) {
   if (v == null || v === '') return [];
   return (Array.isArray(v) ? v : String(v).split(/[\s,]+/)).map(String).filter(Boolean);
@@ -108,6 +122,7 @@ function need(v, what) {
 const LABELS = {
   keep: 'Keep the default', tick: 'This is it', accept: 'Accept selected', drop: 'Drop', park: 'Put away', unpark: 'Bring back',
   move: 'Move', seen: 'I have seen these', engineOn: 'Resume', engineOff: 'Pause', stop: 'Stop', fine: 'It is fine',
+  close: 'Close series', reopen: 'Reopen series', end: 'End', edit: 'Save card',
 };
 
 function ctx0(root) {
@@ -162,13 +177,48 @@ async function runAct(root, act) {
       const fields = { ...(act.card ?? act) };
       for (const k of ['do', 'words']) delete fields[k];
       need(fields.title, 'title');
+      if (fields.c != null || fields.criteria != null) {
+        fields.c = criteriaOf(fields.c ?? fields.criteria);
+        delete fields.criteria;
+      }
       if (fields.probe != null && fields.probe !== '') throw new Refusal('the board files no probe: a probe is registered from the command line', `${ctx0(root).m} probe <card> "<command>"`);
       return call('add', B.cmdAdd, ['-', ...w(String(fields.title))], JSON.stringify([fields]));
     }
     case 'decide': {
       const text = need(act.text, 'text');
       const scopes = list(act.scope).flatMap((s) => ['--scope', s]);
-      return call('decide', B.cmdDecide, [text, ...scopes, ...(act.boundary ? ['--boundary'] : []), ...w(text)]);
+      const replaces = list(act.replaces).flatMap((d) => ['--replaces', d]);
+      return call('decide', B.cmdDecide, [text, ...scopes, ...replaces, ...(act.boundary ? ['--boundary'] : []), ...w(text)]);
+    }
+    case 'end': {
+      const rule = need(act.rule, 'rule');
+      const d = rootCtx(root).resolve(rule, ['decision']);
+      return call('decide', B.cmdDecide, [`Ended D${d.no}: ${d.text}`, '--scope', 'once', '--replaces', `D${d.no}`, ...w(LABELS.end)]);
+    }
+    case 'series': {
+      const tag = need(act.tag, 'tag');
+      const state = need(act.state, 'state');
+      const flag = { closed: '--close', close: '--close', open: '--reopen', reopen: '--reopen' }[state];
+      if (!flag) throw new Refusal(`a series is closed or open, got ${state}`, '{"do": "series", "tag": "…", "state": "closed"}');
+      return call('series', B.cmdSeries, [String(tag), flag, ...w(LABELS[flag === '--close' ? 'close' : 'reopen'])]);
+    }
+    case 'edit': {
+      const card = String(need(act.card, 'card'));
+      const argv = [card];
+      if (act.title != null) argv.push('--title', String(act.title));
+      if (act.why != null) argv.push('--why', String(act.why));
+      if (act.c != null || act.criteria != null) {
+        const c = criteriaOf(act.c ?? act.criteria);
+        if (c.length) for (const x of c) argv.push('--c', x);
+      }
+      if (act.class != null) argv.push('--class', String(act.class));
+      if (act.area != null) argv.push('--area', String(act.area));
+      if (act.tags != null) {
+        const tags = list(act.tags);
+        if (tags.length) for (const t of tags) argv.push('--tag', t);
+        else argv.push('--tag', '');
+      }
+      return call('edit', B.cmdEdit, [...argv, ...w(LABELS.edit)]);
     }
     case 'engine':
       return call('engine', B.cmdEngine, [act.on ? 'on' : 'off', ...w(act.on ? LABELS.engineOn : LABELS.engineOff)]);
@@ -181,7 +231,7 @@ async function runAct(root, act) {
     case 'fine':
       return call('fine', B.cmdFine, [String(need(act.label, 'label')), ...w(LABELS.fine)]);
     default:
-      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|tick|return|accept|drop|park|unpark|move|add|decide|engine|stop|fine|seen", …}');
+      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|tick|return|accept|drop|park|unpark|move|add|edit|decide|end|series|engine|stop|fine|seen", …}');
   }
 }
 
@@ -293,6 +343,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         try {
           if (url.searchParams.has('series')) return sendJson(res, 200, seriesState(ctx, url.searchParams.get('series')));
           if (url.searchParams.has('card')) return sendJson(res, 200, cardState(ctx, url.searchParams.get('card')));
+          if (url.searchParams.has('health')) return sendJson(res, 200, healthDetail(ctx, url.searchParams.get('health')));
         } catch (e) {
           if (e instanceof Refusal) return sendJson(res, 404, { error: e.message });
           throw e;
@@ -309,6 +360,17 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         const tail = Number(url.searchParams.get('tail') ?? 200);
         const lines = text.replace(/\n$/, '').split('\n');
         return send(res, 200, (Number.isFinite(tail) && tail > 0 ? lines.slice(-tail) : lines).join('\n') + '\n');
+      }
+      if (req.method === 'GET' && (m = p.match(/^\/brief\/([BbVvLl]\d+)$/))) {
+        const ctx = rootCtx(root, 'brief');
+        let ent;
+        try { ent = ctx.resolve(m[1], ['batch', 'review', 'lead']); } catch (e) {
+          if (e instanceof Refusal) return send(res, 404, 'no brief');
+          throw e;
+        }
+        ctx.shortName();
+        const text = brief(ctx, ent, { code: null });
+        return send(res, 200, [...ctx.lines, text].join('\n') + '\n');
       }
       if (req.method === 'GET' && p.startsWith('/exhibit/')) return sendFileUnder(res, path.join(root, '.minions', 'local', 'exhibits'), p.slice(9), EXHIBIT_HEADERS);
       if (req.method === 'POST' && p === '/act') {

@@ -308,22 +308,22 @@ export function ownerItems(ctx) {
   const b = ctx.board();
   const items = [];
   for (const q of b.questionsOpen().filter((x) => x.to === 'owner')) {
-    items.push({ kind: 'question', label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, since: q.at, holds: q.blocks.length, exhibits: [], ref: q.id, line: `Q${q.no}: ${q.text}${q.options.length ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length ? ` · holds ${b.cardsOf(q.blocks).map((c) => c.no).join(' ')}` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…" --words "…"` });
+    items.push({ kind: 'question', label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, since: q.at, holds: q.blocks.length, exhibits: [], ref: q.id, cards: b.cardsOf(q.blocks).map((c) => c.no), by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `Q${q.no}: ${q.text}${q.options.length ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length ? ` · holds ${b.cardsOf(q.blocks).map((c) => c.no).join(' ')}` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…" --words "…"` });
   }
   for (const t of b.ownerTicksWaiting()) {
     if (t.card) {
       const c = t.card;
-      items.push({ kind: 'tick', label: String(c.no), title: c.title, default: null, options: [], since: c.landed?.at ?? c.done?.at ?? c.at, holds: 1, exhibits: c.exhibits.map((e) => e.file), ref: c.id, line: `tick card ${c.no}: ${c.title}${c.exhibits.length ? ` · exhibits ${c.exhibits.map((e) => e.file).join(', ')}` : ''}`, cmd: `${ctx.m} tick ${c.no} --words "…"` });
+      items.push({ kind: 'tick', label: String(c.no), title: c.title, default: null, options: [], since: c.landed?.at ?? c.done?.at ?? c.at, holds: 1, exhibits: c.exhibits.map((e) => e.file), ref: c.id, cards: [c.no], by: c.batch ? b.batches.get(c.batch)?.worker ?? null : null, card: c.no, line: `tick card ${c.no}: ${c.title}${c.exhibits.length ? ` · exhibits ${c.exhibits.map((e) => e.file).join(', ')}` : ''}`, cmd: `${ctx.m} tick ${c.no} --words "…"` });
     } else {
       const s = t.series;
-      items.push({ kind: 'tick', label: s.tag, title: s.title ?? s.tag, default: null, options: [], since: s.at, holds: b.seriesProgress(s.tag).total, exhibits: [], ref: s.tag, line: `tick series ${s.tag}: ${t.pending.map((x) => x.c.text).join('; ')}`, cmd: `${ctx.m} tick ${s.tag} --words "…"` });
+      items.push({ kind: 'tick', label: s.tag, title: s.title ?? s.tag, default: null, options: [], since: s.at, holds: b.seriesProgress(s.tag).total, exhibits: [], ref: s.tag, cards: [], by: null, card: null, series: s.tag, pending: t.pending.map((x) => ({ index: x.i, text: x.c.text })), line: `tick series ${s.tag}: ${t.pending.map((x) => x.c.text).join('; ')}`, cmd: `${ctx.m} tick ${s.tag} --words "…"` });
     }
   }
   const all = b.cardsIn('ideas');
   const blockers = all.filter((c) => c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review');
   const ideas = all.filter((c) => !blockers.includes(c));
-  const first = blockers.map((c) => ({ kind: 'ideas', label: String(c.no), title: c.title, default: null, options: [], since: c.at, holds: 1, exhibits: [], ref: c.id, release: true, line: `card ${c.no} holds the release: a confirmed blocker of ${b.label(c.from)} waits in ideas: ${cut(c.title, 60)}`, cmd: `${ctx.m} accept ${c.no} --words "…"` }));
-  if (ideas.length) items.push({ kind: 'ideas', label: 'ideas', title: `${ideas.length} idea${ideas.length > 1 ? 's' : ''}: ${ideas.slice(0, 8).map((c) => c.no).join(' ')}`, default: null, options: [], since: ideas[0].at, holds: ideas.length, exhibits: [], ref: null, line: `${ideas.length} card${ideas.length > 1 ? 's wait' : ' waits'} in ideas: ${ideas.slice(0, 12).map((c) => `${c.no} ${cut(c.title, 30)}`).join(' · ')}`, cmd: `${ctx.m} accept <cards> --words "…"` });
+  const first = blockers.map((c) => ({ kind: 'ideas', label: String(c.no), title: c.title, default: null, options: [], since: c.at, holds: 1, exhibits: [], ref: c.id, release: true, cards: [c.no], whys: { [c.no]: c.why ?? null }, by: c.by, card: c.no, line: `card ${c.no} holds the release: a confirmed blocker of ${b.label(c.from)} waits in ideas: ${cut(c.title, 60)}`, cmd: `${ctx.m} accept ${c.no} --words "…"` }));
+  if (ideas.length) items.push({ kind: 'ideas', label: 'ideas', title: `${ideas.length} idea${ideas.length > 1 ? 's' : ''}: ${ideas.slice(0, 8).map((c) => c.no).join(' ')}`, default: null, options: [], since: ideas[0].at, holds: ideas.length, exhibits: [], ref: null, cards: ideas.map((c) => c.no), whys: Object.fromEntries(ideas.map((c) => [c.no, c.why ?? null])), by: null, card: null, line: `${ideas.length} card${ideas.length > 1 ? 's wait' : ' waits'} in ideas: ${ideas.slice(0, 12).map((c) => `${c.no} ${cut(c.title, 30)}`).join(' · ')}`, cmd: `${ctx.m} accept <cards> --words "…"` });
   items.sort((x, y) => y.holds - x.holds);
   return [...first, ...items];
 }
@@ -473,20 +473,21 @@ export function boardJson(ctx) {
     n: b.n, at: nowIso(),
     board: {
       goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), lang: cfg.get('lang'), target: b.target, landCheck: cfg.landCheck(),
-      engine: engineStatus(ctx), wip: cfg.get('wip'), attempts: cfg.get('attempts'),
+      engine: engineStatus(ctx), engineAt: b.engine.at ?? null, wip: cfg.get('wip'), attempts: cfg.get('attempts'), seen: b.seen ? b.seen.at : null,
       budget: budgetUse(b),
     },
     series: [...b.series.values()].map((s) => {
       const p = b.seriesProgress(s.tag);
       const rules = b.decisionsInForce().filter((d) => (d.scope ?? []).includes(`tag:${s.tag}`)).length;
-      return { tag: s.tag, title: s.title, done: p.done, total: p.total, state: s.state, notes: rules ? [`${rules} rule${rules > 1 ? 's' : ''} pinned`] : [] };
+      return { tag: s.tag, title: s.title, declared: !!s.declared, done: p.done, total: p.total, state: s.state, notes: rules ? [`${rules} rule${rules > 1 ? 's' : ''} pinned`] : [] };
     }),
+    tags: [...new Set([...b.cards.values()].flatMap((c) => c.tags))].filter((t) => !b.series.has(t)).sort().map((tag) => ({ tag, ...b.seriesProgress(tag) })),
     columns: {
       ideas: col('ideas'), ready: col('ready'), doing, checking: col('checking'),
       done: { count: done.length, latest: done.slice(0, 30).map((c) => cardJson(ctx, c)) },
       parked: { count: parked.length, latest: parked.slice(-10).map((c) => cardJson(ctx, c)) },
     },
-    waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, since, holds, exhibits, ref }) => ({ kind, label, title, default: def, options, since, holds, exhibits, ref })),
+    waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys, by, card, release, series, pending }) => ({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys: whys ?? null, by, card, release: !!release, series: series ?? null, pending: pending ?? null })),
     agents: [...b.agents.values()].slice(-20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
@@ -494,7 +495,7 @@ export function boardJson(ctx) {
         tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: (alive && lastLine(ctx.local('agents', `A${a.no}.log`))) || a.state, alive, state: a.state, at: a.at,
       };
     }),
-    health: Object.fromEntries(Object.entries(h).map(([k, v]) => [k, { value: v.value, level: v.level, detail: v.detail }])),
+    health: Object.fromEntries(Object.entries(h).map(([k, { cmd, ...v }]) => [k, v])),
     words,
     feed: b.events.slice(-50).reverse().map((e) => feedLine(b, e)),
     ...liveState(ctx),

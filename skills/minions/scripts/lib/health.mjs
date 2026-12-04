@@ -1,6 +1,6 @@
 import { git, revParse, commitInfo } from './git.mjs';
 import { staleBatches } from './moves.mjs';
-import { median, plural } from './util.mjs';
+import { median, plural, short, Refusal } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
   const b = ctx.board();
@@ -111,7 +111,7 @@ export function health(ctx) {
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
     protection: { value: prot.length, level: prot.length ? 'bad' : 'ok', detail: prot.map((p) => p.text).join('; '), label: 'protection changes', text: `${prot.length}`, cmd: `${m} health` },
     defaults: { value: defaults.length, level: defaults.length ? 'warn' : 'ok', detail: defaults.map((q) => `Q${q.no} since ${q.at}`).join(', '), label: 'defaults in force', text: `${defaults.length}`, cmd: `${m} owner` },
-    debt: { value: debt.cards, lines: debt.lines, level: ov ? 'bad' : debt.cards ? 'warn' : 'ok', detail: plural(debt.batches.length, 'batch', 'batches'), label: 'debt', text: `${plural(debt.cards, 'card')}, ${plural(debt.lines, 'line')}`, cmd: `${m} review --debt` },
+    debt: { value: debt.cards, lines: debt.lines, limit: { cards: b.config.get('checkpoint.cards'), lines: b.config.get('checkpoint.lines') }, level: ov ? 'bad' : debt.cards ? 'warn' : 'ok', detail: plural(debt.batches.length, 'batch', 'batches'), label: 'debt', text: `${plural(debt.cards, 'card')}, ${plural(debt.lines, 'line')}`, cmd: `${m} review --debt` },
     probes: { value: pt.standing, green: pt.green, level: pt.red.length ? 'bad' : pt.unknown.length ? 'warn' : 'ok', detail: pt.red.map((p) => `P${p.no} red`).join(', '), label: 'probes', text: `${pt.standing} standing${pt.standing ? `, ${pt.green} green at the tip` : ''}`, cmd: `${m} probes` },
     landings: { value: landings.red + landings.probe + landings.guard, conflicts: landings.conflict, reverts: landings.reverts, level: landings.red + landings.probe + landings.guard ? 'warn' : 'ok', detail: `red ${landings.red}, probe ${landings.probe}, guard ${landings.guard}, conflicts ${landings.conflict}, reverts ${landings.reverts}`, label: 'red landings', text: `${landings.red + landings.probe + landings.guard}`, cmd: `${m} list batches` },
     stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => `B${x.no}`).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
@@ -194,4 +194,89 @@ export function stats(ctx) {
   }
   const done = cols.done ?? 0;
   return { cards: { columns: cols, kinds }, batches, runs, landings, probes, reviews, escaped, questions, agents, writes, writesPerDoneCard: done ? Math.round((b.events.length / done) * 10) / 10 : null };
+}
+
+function removedLines(dir, commit, file, max = 40) {
+  const info = commitInfo(dir, commit);
+  if (!info?.parents?.length) return [];
+  const r = git(dir, ['diff', '--unified=0', info.parents[0], commit, '--', file], { allowFail: true });
+  if (!r.ok) return [];
+  return r.out.split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---')).map((l) => l.slice(1)).slice(0, max);
+}
+
+function protectionItems(ctx) {
+  const b = ctx.board();
+  const out = [];
+  for (const x of b.batches.values()) {
+    if (x.state !== 'landed' || !x.landed.protect?.length) continue;
+    const dir = ctx.repoDir(x.repo ?? null, { quiet: true });
+    const files = x.landed.protect.map((p) => {
+      const del = p.match(/^deleted test lines: (.+) \(-(\d+) \+(\d+)\)$/);
+      if (del) return { text: p, path: del[1], removed: Number(del[2]), added: Number(del[3]), lines: dir && x.landed.commit ? removedLines(dir, x.landed.commit, del[1]) : [] };
+      const skip = p.match(/^added skip: ([^:]+): (.*)$/);
+      if (skip) return { text: p, path: skip[1], skip: skip[2], lines: [] };
+      return { text: p, path: null, lines: [] };
+    });
+    out.push({
+      label: `B${x.no}`, kind: 'batch', fine: b.fine.has(x.id), commit: short(x.landed.commit), at: x.landed.at, worker: x.worker,
+      cards: b.cardsOf(x.active).map((c) => ({ no: c.no, title: c.title })), files,
+    });
+  }
+  for (const p of b.probes.values()) {
+    if (!p.retired) continue;
+    const c = b.cards.get(p.card);
+    out.push({ label: `P${p.no}`, kind: 'probe', fine: b.fine.has(p.id), at: p.retired.at ?? null, why: p.retired.why ?? null, cmd: p.cmd, cards: c ? [{ no: c.no, title: c.title }] : [], files: [] });
+  }
+  return out;
+}
+
+export function healthDetail(ctx, key) {
+  const b = ctx.board();
+  const h = health(ctx);
+  if (!h[key]) throw new Refusal(`there is no indicator ${key}`, ctx.cmd('health'));
+  const cardRef = (c) => ({ no: c.no, title: c.title });
+  let items = [];
+  if (key === 'side_work') {
+    const dir = ctx.repoDir(null, { quiet: true });
+    items = sideWork(ctx).commits.map((hash) => {
+      const info = dir ? commitInfo(dir, hash) : null;
+      return { commit: hash.slice(0, 7), subject: (info?.body ?? '').split('\n')[0], at: info ? new Date(info.time * 1000).toISOString().replace(/\.\d+Z$/, 'Z') : null };
+    });
+  } else if (key === 'let_in') {
+    items = [...b.cards.values()].filter((c) => c.batch && c.accepted && c.accepted.rule !== 'owner').map((c) => {
+      const d = c.accepted.rule === 'decision' ? b.decisions.get(c.accepted.decision) : null;
+      return { ...cardRef(c), rule: c.accepted.rule, decision: d ? `D${d.no}` : null, words: d?.words ?? null, via: d?.via ?? null, from: c.from ? b.label(c.from) : null };
+    });
+  } else if (key === 'protection') {
+    items = protectionItems(ctx);
+  } else if (key === 'defaults') {
+    items = b.questionsOpen().filter((q) => q.default).map((q) => ({ label: `Q${q.no}`, text: q.text, default: q.default, since: q.at, to: q.to, holds: b.cardsOf(q.blocks).map((c) => c.no) }));
+  } else if (key === 'debt') {
+    const d = b.debt(null);
+    items = d.batches.map((x) => ({ label: `B${x.no}`, lines: x.landed.lines ?? 0, at: x.landed.at, commit: short(x.landed.commit), cards: b.cardsOf(x.active).map(cardRef) }));
+  } else if (key === 'probes') {
+    const tip = targetTip(ctx);
+    items = b.standingProbes(null).map((p) => {
+      const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip);
+      const c = b.cards.get(p.card);
+      return { label: `P${p.no}`, cmd: p.cmd, card: c ? cardRef(c) : null, state: !last ? 'unknown' : last.exit === 0 && !last.tampered ? 'green' : 'red', run: last ? `R${last.no}` : null, at: last?.at ?? null };
+    });
+  } else if (key === 'landings') {
+    for (const x of b.batches.values()) {
+      for (const f of x.fails) {
+        if (!['red', 'probe', 'guard', 'conflict'].includes(f.kind) || !landingFail(b, f)) continue;
+        const r = f.run ? b.runs.get(f.run) : null;
+        items.push({ label: `B${x.no}`, kind: f.kind, detail: f.detail, run: r ? `R${r.no}` : null, at: f.at, n: f.n, landed: !!(x.landed && x.landed.n > f.n), cards: b.cardsOf(x.cards).map(cardRef) });
+      }
+      if (x.reverted) items.push({ label: `B${x.no}`, kind: 'revert', detail: x.reverted.why, run: null, at: x.reverted.at, n: x.reverted.n, landed: false, cards: b.cardsOf(x.cards).map(cardRef) });
+    }
+    items.sort((p, q) => q.n - p.n);
+    items.forEach((x) => delete x.n);
+  } else if (key === 'stalled') {
+    items = staleBatches(b).map((x) => ({ label: `B${x.no}`, worker: x.worker, since: x.lastEventAt, cards: b.cardsOf(x.active).map(cardRef) }));
+  } else if (key === 'words') {
+    items = b.ownerWords(b.seen?.n ?? 0).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
+  }
+  const { cmd, ...indicator } = h[key];
+  return { key, indicator, items };
 }
