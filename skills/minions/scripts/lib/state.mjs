@@ -385,6 +385,11 @@ export class Board {
     });
   }
 
+  reviewScope(r) {
+    if (r.kind === 'batch') return this.batches.get(r.batch)?.cards ?? [];
+    return r.covered.flatMap((id) => this.batches.get(id)?.cards ?? []);
+  }
+
   debtBatches(repo, area) {
     return this.m(`debt:${repo}:${area}`, () => [...this.batches.values()].filter((b) => {
       if (b.state !== 'landed' || b.coveredBy) return false;
@@ -491,15 +496,25 @@ function redOnTarget(b, run) {
   return run.configured;
 }
 
+const askedFor = (c) => !!c?.accepted && c.accepted.rule !== 'defect';
+
 function foundInAskedWork(b, card) {
   const src = card.from ? b.entity(card.from) : null;
-  if (src?.kind_ === 'review' && src.verdict) return true;
-  if (src?.kind_ === 'batch' && src.reports.length && b.cardsOf(src.cards).some((c) => c.accepted)) return true;
   if (src?.kind_ === 'run' && redOnTarget(b, src)) return true;
-  return card.caused_by.some((id) => {
-    const c = b.cards.get(id);
-    return !!c && !!c.accepted && !!c.landed;
-  });
+  let where = false;
+  let scope = [];
+  if (src?.kind_ === 'review' && src.verdict) {
+    where = true;
+    scope = b.cardsOf(b.reviewScope(src));
+  } else if (src?.kind_ === 'batch' && src.reports.length) {
+    scope = b.cardsOf(src.cards);
+    where = scope.some((c) => c.accepted);
+  }
+  const charged = b.cardsOf(card.caused_by);
+  if (charged.some((c) => c.accepted && c.landed)) where = true;
+  if (!where) return false;
+  if (card.caused_by.length) return charged.length === card.caused_by.length && charged.every(askedFor);
+  return scope.length > 0 && scope.every(askedFor);
 }
 
 function toolSawIt(b, card) {
@@ -517,6 +532,13 @@ function acceptAtAdd(b, card, e) {
   }
   if (intake === 'open' && card.kind !== 'idea') return { rule: 'open', by: e.by, n: e.n };
   return null;
+}
+
+function accept(b, card, e) {
+  card.accepted = acceptAtAdd(b, card, e);
+  if (card.accepted?.rule === 'defect' && !card.classGiven) {
+    card.class = b.cardsOf(card.caused_by).some((c) => c.class === 'critical') ? 'critical' : 'routine';
+  }
 }
 
 const CARD_FIELDS = ['title', 'why', 'criteria', 'class', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'repo', 'rank'];
@@ -569,12 +591,15 @@ const HANDLERS = {
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0,
     };
     setCard(card, e);
+    card.classGiven = e.class != null;
     b.create('card', e, card);
-    card.accepted = acceptAtAdd(b, card, e);
+    accept(b, card, e);
   },
   'card.edit'(b, e) {
     const c = b.cards.get(e.card);
-    if (c && e.set) setCard(c, e.set);
+    if (!c || !e.set) return;
+    setCard(c, e.set);
+    if (e.set.class != null) c.classGiven = true;
   },
   'card.accept'(b, e) {
     for (const id of e.cards ?? []) {
@@ -630,7 +655,7 @@ const HANDLERS = {
     const c = b.cards.get(e.card);
     if (!c) return;
     c.probes.push(p.id);
-    if (e.filed && !c.accepted) c.accepted = acceptAtAdd(b, c, { by: c.by, n: e.n });
+    if (e.filed && !c.accepted) accept(b, c, { by: c.by, n: e.n });
   },
   'probe.retire'(b, e) {
     const p = b.probes.get(e.probe);
@@ -768,8 +793,7 @@ const HANDLERS = {
       }
     } else {
       b.folding = true;
-      r.covered = [...b.batches.values()].filter((x) => x.state === 'landed' && !x.coveredBy && (x.repo ?? null) === (r.repo ?? null)
-        && (!r.area || x.area === r.area) && ['checkpoint', 'none'].includes(x.landed.req)).map((x) => x.id);
+      r.covered = b.debtBatches(r.repo ?? null, r.area ?? undefined).map((x) => x.id);
     }
   },
   'review.verdict'(b, e) {
@@ -778,7 +802,7 @@ const HANDLERS = {
     r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], n: e.n, at: e.at };
     for (const f of r.verdict.findings) {
       const c = f.card ? b.cards.get(f.card) : null;
-      if (c && !c.accepted && c.from === r.id) c.accepted = acceptAtAdd(b, c, { by: c.by, n: e.n });
+      if (c && !c.accepted && c.from === r.id) accept(b, c, { by: c.by, n: e.n });
     }
     if (r.kind === 'batch') {
       const batch = b.batches.get(r.batch);

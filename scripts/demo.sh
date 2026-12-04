@@ -207,6 +207,7 @@ const steps = [
   bash('node --test', 'tests 12 of 12 passed'),
   say('Checking a name with an accent: Łódź Joinery.'),
   bash('minions run fast', 'minions · R7 fast green · 1 s'),
+  [{ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } }],
   say('Writing the report for the batch.'),
 ];
 const print = (lines) => lines.forEach((l) => console.log(JSON.stringify(l)));
