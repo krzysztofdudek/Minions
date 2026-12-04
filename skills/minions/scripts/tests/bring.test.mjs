@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, codeOf, SCRIPT } from './helpers.mjs';
 import { PRESETS } from '../lib/presets.mjs';
-import { buildArgv } from '../lib/runners.mjs';
+import { buildArgv, promptInput } from '../lib/runners.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
 import { runnerPrompt } from '../lib/batches.mjs';
 import { pidAlive, quote } from '../lib/util.mjs';
@@ -278,7 +278,7 @@ test('bring: a leading ~ in the worktrees pattern and in MINIONS_WORKTREES is th
 test('bring: runner preset t3 writes the template with dispatch.bring on, no usage reader and the t3-json reader; it stays unverified', withEnv({}, (e) => {
   setup(e);
   assert.equal(PRESETS.t3.verified, false);
-  assert.equal(PRESETS.t3.cmd, 't3 thread start {repo} {prompt} --provider claudeAgent --model {model} --worktree {ref} --title {title} --wait --json');
+  assert.equal(PRESETS.t3.cmd, 't3 thread start {repo} - --provider claudeAgent --model {model} --worktree {ref} --title {title} --wait --json');
   assert.equal(e.run(['runner', 'preset', 't3']).code, 1);
   const out = e.ok(['runner', 'preset', 't3', '--words', 'T3 runs the agents']);
   assert.match(out, /runner t3 set for worker, reviewer, lead: .* · usage none · output t3-json · session remote · dispatch\.bring on · not yet verified on the platform/);
@@ -298,7 +298,9 @@ test('bring: runner preset t3 writes the template with dispatch.bring on, no usa
   e.ok(['runner', 'preset', 't3', '--role', 'reviewer', '--words', 'T3 reviews again']);
   assert.equal(e.json(['config'])['runner.reviewer.session'], 'remote');
   const argv = buildArgv(PRESETS.t3.cmd, { prompt: 'You are a Minions worker.', repo: '/r', ref: 'main', title: 'B3 - worker w3', model: '' });
-  assert.deepEqual(argv, ['t3', 'thread', 'start', '/r', 'You are a Minions worker.', '--provider', 'claudeAgent', '--worktree', 'main', '--title', 'B3 - worker w3', '--wait', '--json']);
+  assert.deepEqual(argv, ['t3', 'thread', 'start', '/r', '-', '--provider', 'claudeAgent', '--worktree', 'main', '--title', 'B3 - worker w3', '--wait', '--json']);
+  assert.equal(promptInput(PRESETS.t3.cmd, 'You are a Minions worker.'), 'You are a Minions worker.');
+  assert.equal(promptInput(PRESETS.claude.cmd, 'You are a Minions worker.'), undefined);
   assert.ok(buildArgv(PRESETS.t3.cmd, { prompt: 'p', repo: '/r', ref: 'main', title: 't', model: 'opus' }).join(' ').includes('--model opus'));
   assert.match(runnerPrompt('reviewer', 'V2', ' --root /a/b'), /^[A-Za-z0-9 .,:\-_/]+$/);
 }));

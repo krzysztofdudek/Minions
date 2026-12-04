@@ -24,9 +24,15 @@ export function runnerRoot(ctx) {
   return ctx.root.split(path.sep).join('/');
 }
 
-export function rootArg(ctx, repoDir, { runner = false } = {}) {
-  if (repoDir && samePath(mainCheckout(repoDir) ?? repoDir, ctx.root)) return '';
-  return ` --root ${runner ? runnerRoot(ctx) : quote(ctx.root)}`;
+const PATH_SAFE = /^[A-Za-z0-9.,:_/-]+$/;
+
+export function rootArg(ctx, repoDir, { runner = false, always = false } = {}) {
+  const main = !!repoDir && samePath(mainCheckout(repoDir) ?? repoDir, ctx.root);
+  if (!runner) return main ? '' : ` --root ${quote(ctx.root)}`;
+  const root = runnerRoot(ctx);
+  if (PATH_SAFE.test(root)) return main && !always ? '' : ` --root ${root}`;
+  if (main) return '';
+  throw new Refusal(`the record's path ${root} holds a character that a runner prompt cannot carry (it takes letters, digits and . , : - _ /), and a checkout of ${repoDir ?? 'the repository'} does not lead to the record`, 'do: ask the owner to move the record to a path of those characters, or to the top of the main checkout of its repository');
 }
 
 export function bringPrompt(ctx, batch, { runner = false } = {}) {

@@ -101,6 +101,10 @@ export function cmdUnsafe(role, tmpl, vars, keys) {
   return null;
 }
 
+export function promptInput(tmpl, prompt) {
+  return /\{prompt\}/.test(String(tmpl)) ? undefined : prompt;
+}
+
 export function runnerOf(b, role) {
   const cmd = b.config.get(`runner.${role}.cmd`);
   if (!cmd) return null;
@@ -139,7 +143,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, 
       if (key) throw new Refusal(`${key} holds a character that cmd.exe cannot take safely (" % ^ & | < > ! or a line break): the ${role} runner is not started`, `do: ask the owner to change ${key}`);
     }
     writeJson(path.join(dir, `A${no}.json`), {
-      argv: launch.argv, verbatim: launch.verbatim, cwd, env, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
+      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd, env, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
       pidFile: path.join(dir, `A${no}.pid`),
     });
     const childEnv = { ...withoutCode(process.env), MINIONS_ROOT: ctx.root };
@@ -287,9 +291,10 @@ function runnerTest(ctx, role) {
     const env = agentEnv(ctx.root, `${role}-test`, { ...process.env, ...ctx.env });
     const model = b.config.get(`models.${role}.standard`) ?? '';
     const repo = ctx.repoDir(null, { quiet: true }) ?? tmp;
-    const argv = buildArgv(runner.cmd, { prompt: 'Reply with the single word: ready', dir: tmp, root: ctx.root, model, log, usage, repo, ref: b.target ?? '', title: `${role} runner test` });
+    const prompt = 'Reply with the single word: ready';
+    const argv = buildArgv(runner.cmd, { prompt, dir: tmp, root: ctx.root, model, log, usage, repo, ref: b.target ?? '', title: `${role} runner test` });
     const launch = launchSpec(argv, env);
-    writeJson(specFile, { argv: launch.argv, verbatim: launch.verbatim, cwd: tmp, env, log, result, timeout: Math.min(runner.timeout, 600) });
+    writeJson(specFile, { argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd: tmp, env, log, result, timeout: Math.min(runner.timeout, 600) });
     spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: 'ignore', windowsHide: true });
     const res = readJson(result, { exit: 127, secs: 0 });
     let out = '';

@@ -67,10 +67,17 @@ export async function execMain(arg) {
       }
     };
     try {
-      const env = process.env.MINIONS_REVIEW_CODE ? { ...spec.env, MINIONS_REVIEW_CODE: process.env.MINIONS_REVIEW_CODE } : spec.env;
-      const opts = { cwd: spec.cwd, env, stdio: ['ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
-      child = Array.isArray(spec.argv) ? spawn(spec.argv[0], spec.argv.slice(1), opts) : spawn(spec.cmd, { ...opts, shell: spec.shell || true });
+      const code = process.env.MINIONS_REVIEW_CODE;
+      const fill = (s) => (code ? String(s).split(CODE_MARK).join(code) : s);
+      const env = code ? { ...spec.env, MINIONS_REVIEW_CODE: code } : spec.env;
+      const input = spec.input != null ? fill(spec.input) : null;
+      const opts = { cwd: spec.cwd, env, stdio: [input != null ? 'pipe' : 'ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
+      child = Array.isArray(spec.argv) ? spawn(fill(spec.argv[0]), spec.argv.slice(1).map(fill), opts) : spawn(spec.cmd, { ...opts, shell: spec.shell || true });
       if (spec.pidFile) fs.writeFileSync(spec.pidFile, String(child.pid));
+      if (input != null) {
+        child.stdin.on('error', () => {});
+        child.stdin.end(input);
+      }
     } catch (e) {
       fs.writeSync(fd, `minions: could not start the command: ${e.message}\n`);
       resolve({ exit: 127 });
@@ -101,6 +108,8 @@ export async function execMain(arg) {
   writeJson(spec.result, result);
   return 0;
 }
+
+export const CODE_MARK = 'MINIONSREVIEWCODE';
 
 export function withoutCode(env) {
   const out = { ...env };
