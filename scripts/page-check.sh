@@ -74,7 +74,7 @@ in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
   m add 'A dark theme' --kind idea
   m add 'A log of exports' --kind idea
   node skills/minions/scripts/minions.mjs serve --port $port --host 0.0.0.0 --allow-host $ip --drive --words 'drive' --root \"\$d\" & p=\$!
-  trap 'kill \$p; wait \$p; exit 0' TERM INT
+  trap 'kill \$p; wait \$p; rm -rf \"\$d\"; exit 0' TERM INT
   wait \$p" > "$work/waits.log" 2>&1 &
 i=0
 until grep -q "^http://" "$work/waits.log" || [ $i -ge 60 ]; do i=$((i + 1)); sleep 1; done

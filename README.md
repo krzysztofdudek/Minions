@@ -2,7 +2,7 @@
 
 **A board of cards you shape with your coding agents, and a tool that runs a crew of agents over it for days without drifting from what you asked.**
 
-Version 0.1.0-alpha. It changes daily and no real loop has run on it yet. The section [Where it stands](#where-it-stands) says what was checked and how.
+Version 0.1.0-alpha. It changes daily, and one small trial with real agents is all the real work it has seen. The section [Where it stands](#where-it-stands) says what was checked and how.
 
 ## Why
 
@@ -14,7 +14,7 @@ Minions keeps what worked there and changes how the work moves.
 - **The tool observes the proof.** `minions run` runs your check and records the command, the commit, the exit code and the end of the output. Agents type no evidence.
 - **The tool lands the work.** It merges in the batch's own worktree, runs the check and the probes there, and moves your branch only when they are green.
 - **A probe stays on guard.** A probe is one command that fails while a thing is wrong. Someone other than the author writes it. The tool sees it fail before the fix and pass after, and runs it again at every later landing.
-- **Only accepted cards are worked.** Your cards, defects found in work you asked for, and what your rules let in go to Ready. Everything else waits for your yes.
+- **Only accepted cards are worked.** Your cards, defects that a failing probe shows in work you asked for, and what your rules let in go to Ready. Everything else waits for your yes, a reviewer's remark with no proof included.
 - **Agents cannot change what protects.** The goal, the checks, the review mode and almost every other setting change only with your quoted words.
 - **Review follows risk.** One setting, `fast`, `balanced` or `strict`, says which cards are reviewed before they land, which in one review of everything landed, and which not at all. A finding blocks only with a probe that fails now.
 
@@ -94,7 +94,7 @@ It needs a runner: the command that starts an agent. Choosing one is yours, beca
 | Part | State on 4 December 2026 |
 |---|---|
 | The tool, the server, the engine | Their tests pass on Windows, Linux and macOS, with Node 20 and 22. Agents in those tests are small scripts. |
-| A real agent working a board | Not run yet. |
+| A real agent working a board | One trial on 4 December: an engine with Claude Code agents (Haiku workers, a Sonnet reviewer) took a small project of five cards to eight done cards and nine passing tests. It showed three defects of the tool, since fixed. Nothing larger was tried. |
 | Claude Code, Copilot CLI | Plugin, hook, skill and agents checked in a live session each. The two install commands for Claude Code were run in a container. |
 | Codex, Cursor | Files checked against the documentation. No session was run. |
 | Runners for unattended agents | Written from each platform's documentation. None was run. |
