@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import { computeMoves, proposals, backReason, liveAgent } from './moves.mjs';
+import { liveState, engineStatus, budgetUse } from './live.mjs';
 import { health, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { runLine } from './runs.mjs';
@@ -385,7 +387,16 @@ export function gate(ctx, tag) {
     reasons.push(`${open.length} open card${open.length > 1 ? 's' : ''}${blockers.length ? ` (${blockers.length} blocker${blockers.length > 1 ? 's' : ''})` : ''}`);
     lines.push(`open: ${open.slice(0, 12).map((c) => `${c.no}${c.tags.includes('blocker') ? ' (blocker)' : ''} ${b.column(c)}`).join(' · ')}`);
   }
-  const debt = b.debt(null);
+  const owed = b.debt(null);
+  const debt = tag ? { cards: 0, lines: 0 } : owed;
+  if (tag) {
+    for (const x of owed.batches) {
+      const n = b.cardsOf(x.active).filter(inScope).length;
+      if (!n) continue;
+      debt.cards += n;
+      debt.lines += x.landed.lines ?? 0;
+    }
+  }
   if (debt.cards) {
     reasons.push(`debt ${plural(debt.cards, 'card')}`);
     lines.push(`debt: ${plural(debt.cards, 'card')}, ${plural(debt.lines, 'line')} (${ctx.m} review --debt)`);
@@ -443,29 +454,24 @@ export function boardJson(ctx) {
   const col = (name) => b.cardsIn(name).map((c) => cardJson(ctx, c));
   const doing = b.openBatches().map((x) => {
     const agent = liveAgent(b, x.id) ?? [...b.agents.values()].filter((a) => a.ref === x.id).pop() ?? null;
+    const alive = !!(agent && agent.state === 'running' && pidAlive(agent.pid));
+    const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : 'ready to land') : 'working';
     return {
-      batch: `B${x.no}`, worker: x.worker, model: x.model, secs: Math.round((Date.now() - Date.parse(x.at)) / 1000),
-      line: x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : 'ready to land') : 'working',
-      alive: !!(agent && agent.state === 'running' && pidAlive(agent.pid)), cards: b.cardsOf(x.active).map((c) => cardJson(ctx, c)),
+      batch: `B${x.no}`, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((Date.now() - Date.parse(x.at)) / 1000),
+      line: (alive && x.state === 'open' && lastLine(ctx.local('agents', `A${agent.no}.log`))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
+      alive, cards: b.cardsOf(x.active).map((c) => cardJson(ctx, c)),
     };
   });
   const done = b.cardsIn('done').sort((x, y) => (y.landed?.n ?? y.done?.n ?? 0) - (x.landed?.n ?? x.done?.n ?? 0));
   const parked = b.cardsIn('parked');
   const h = health(ctx);
-  const day = nowIso().slice(0, 10);
-  const today = [...b.agents.values()].filter((a) => String(a.at).startsWith(day));
-  const used = {
-    agents: today.length,
-    tokens: today.reduce((s, a) => s + (a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : 0), 0),
-    usd: today.reduce((s, a) => s + (a.usage?.cost ?? 0), 0),
-  };
   const words = b.ownerWords(b.seen?.n ?? 0).slice(-30).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
   return {
     n: b.n, at: nowIso(),
     board: {
       goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), lang: cfg.get('lang'), target: b.target, landCheck: cfg.landCheck(),
-      engine: { on: b.engine.on, idle: null, why: null },
-      budget: { agents: { used: used.agents, limit: cfg.get('budget.agents.day') }, tokens: { used: used.tokens, limit: cfg.get('budget.tokens.day') }, usd: { used: used.usd, limit: cfg.get('budget.usd.day') } },
+      engine: engineStatus(ctx), wip: cfg.get('wip'), attempts: cfg.get('attempts'),
+      budget: budgetUse(b),
     },
     series: [...b.series.values()].map((s) => {
       const p = b.seriesProgress(s.tag);
@@ -478,14 +484,35 @@ export function boardJson(ctx) {
       parked: { count: parked.length, latest: parked.slice(-10).map((c) => cardJson(ctx, c)) },
     },
     waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, since, holds, exhibits, ref }) => ({ kind, label, title, default: def, options, since, holds, exhibits, ref })),
-    agents: [...b.agents.values()].slice(-20).map((a) => ({
-      label: `A${a.no}`, role: a.role, on: b.label(a.ref), model: a.model, secs: a.secs ?? Math.round((Date.now() - Date.parse(a.at)) / 1000),
-      tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: a.state, alive: a.state === 'running' && pidAlive(a.pid),
-    })),
+    agents: [...b.agents.values()].slice(-20).map((a) => {
+      const alive = a.state === 'running' && pidAlive(a.pid);
+      return {
+        label: `A${a.no}`, role: a.role, on: b.label(a.ref), model: a.model, secs: a.secs ?? Math.round((Date.now() - Date.parse(a.at)) / 1000),
+        tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: (alive && lastLine(ctx.local('agents', `A${a.no}.log`))) || a.state, alive, state: a.state, at: a.at,
+      };
+    }),
     health: Object.fromEntries(Object.entries(h).map(([k, v]) => [k, { value: v.value, level: v.level, detail: v.detail }])),
     words,
     feed: b.events.slice(-50).reverse().map((e) => feedLine(b, e)),
+    ...liveState(ctx),
   };
+}
+
+export function lastLine(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const len = Math.min(size, 4096);
+    const buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, size - len);
+    const lines = buf.toString('utf8').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    return lines.length ? cut(lines[lines.length - 1], 160) : null;
+  } catch {
+    return null;
+  } finally {
+    if (fd != null) fs.closeSync(fd);
+  }
 }
 
 export function feedLine(b, e) {
@@ -502,6 +529,19 @@ export function feedLine(b, e) {
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
     case 'question': text = `Q${e.no} to the ${e.to}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
+    case 'answer': text = `${L(e.question)} answered by ${e.by}: ${cut(e.text, 60)}`; break;
+    case 'card.accept': text = `${e.by} accepted ${(e.cards ?? []).map(L).join(' ')}`; break;
+    case 'card.done': text = `${(e.cards ?? []).map(L).join(' ')} declared done by ${e.by}`; break;
+    case 'card.return': text = `${L(e.card)} returned by the owner`; level = 'warn'; break;
+    case 'exhibit': text = `exhibit for ${L(e.card)}: ${e.file}`; break;
+    case 'tick': text = `${e.series ? e.series : L(e.card)} ticked by the owner`; level = 'ok'; break;
+    case 'review.open': text = `V${e.no} open for ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;
+    case 'agent.start': text = `A${e.no} ${e.role} started on ${L(e.ref)}`; break;
+    case 'agent.end': text = `${L(e.agent)} ended: ${e.state}`; level = e.state === 'done' ? 'plain' : 'warn'; break;
+    case 'lead.open': text = `L${e.no} ${e.situation}${e.ref ? ` on ${L(e.ref)}` : ''}`; level = 'warn'; break;
+    case 'lead.close': text = `${L(e.lead)} closed: ${cut(e.note ?? '', 60)}`; break;
+    case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;
+    case 'batch.revert': text = `${L(e.batch)} reverted`; level = 'bad'; break;
     default: break;
   }
   return { at: e.at, text, level };

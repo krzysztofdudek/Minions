@@ -753,11 +753,20 @@ const HANDLERS = {
     }
   },
   question(b, e) {
-    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', card: e.card ?? null, answer: null });
+    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', card: e.card ?? null, lead: e.lead ?? null, answer: null });
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
-    if (q && !q.answer) q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, n: e.n, at: e.at, id: e.id };
+    if (!q || q.answer) return;
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, n: e.n, at: e.at, id: e.id };
+    const l = q.lead ? b.leads.get(q.lead) : null;
+    if (l && l.state === 'open') {
+      l.state = 'closed';
+      l.note = `the owner answered Q${q.no}: ${e.text}`;
+      l.closedAt = e.at;
+      const orig = l.situation === 'stuck' ? b.questions.get(l.ref) : null;
+      if (orig && !orig.answer) orig.answer = { ...q.answer, via: q.answer.via, relayed: q.id };
+    }
   },
   note(b, e) {
     b.notes.set(e.area, { text: e.text, by: e.by, at: e.at, n: e.n });

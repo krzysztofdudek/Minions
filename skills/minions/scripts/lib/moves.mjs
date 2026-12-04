@@ -2,7 +2,7 @@ import { byRank } from './state.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { commitInfo } from './git.mjs';
 
-export function proposals(b) {
+export function proposals(b, { every = false } = {}) {
   const open = b.openBatches();
   const heldAreas = new Set(open.map((x) => `${x.repo ?? ''}\0${x.area ?? ''}`).filter((k) => !k.endsWith('\0')));
   const max = b.config.get('batch.max');
@@ -28,7 +28,7 @@ export function proposals(b) {
     taken.add(k);
     out.push(g);
   }
-  return out.slice(0, slots);
+  return every ? out : out.slice(0, slots);
 }
 
 export function liveAgent(b, ref) {

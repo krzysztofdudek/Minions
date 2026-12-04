@@ -55,6 +55,9 @@ export const COMMANDS = {
   lead: { usage: 'lead <L> --note "<what you decided and why>"', run: lazy(W, 'cmdLead') },
   close: { usage: 'close [--summary "…"]', run: lazy(W, 'cmdClose') },
   doctor: { usage: 'doctor', read: true, run: lazy(W, 'cmdDoctor') },
+  serve: { usage: 'serve [--port <n>] [--host <h>] [--drive --words "…"]   or   serve --stop | --status', booleans: ['drive', 'stop', 'status'], run: lazy('./server.mjs', 'cmdServe') },
+  runner: { usage: 'runner preset <claude|codex|copilot|cursor> [--role <role>] --words "…"   or   runner test <role>   or   runner', run: lazy('./runners.mjs', 'cmdRunner') },
+  _engine: { usage: '_engine [--once]', booleans: ['once'], hidden: true, run: lazy('./engine.mjs', 'cmdEngineLoop') },
   hook: { usage: 'hook session-start --platform <claude|codex|copilot|cursor>', root: false, run: lazy('./hook.mjs', 'cmdHook') },
   help: { usage: 'help [<command>]', root: false, run: helpCmd },
 };
@@ -67,7 +70,7 @@ async function helpCmd(ctx) {
   }
   ctx.out(`${ctx.m} <command> [arguments] [--root <dir>] [--by <name>] [--words "<owner's exact words>"] [--json]`);
   ctx.out('');
-  for (const [, c] of Object.entries(COMMANDS)) ctx.out(`  ${c.usage}`);
+  for (const [, c] of Object.entries(COMMANDS)) if (!c.hidden) ctx.out(`  ${c.usage}`);
   ctx.out('');
   ctx.out(`${ctx.m} with no command prints the digest (next).`);
 }

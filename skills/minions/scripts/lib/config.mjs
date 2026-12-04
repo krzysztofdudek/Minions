@@ -44,7 +44,7 @@ const PATTERNS = [
   [/^checks\.[A-Za-z0-9_-]+\.timeout$/, { def: 1800, type: 'int' }],
   [/^models\.(worker|reviewer|lead)\.(routine|standard|critical)$/, {}],
   [/^runner\.(worker|reviewer|lead)\.cmd$/, {}],
-  [/^runner\.(worker|reviewer|lead)\.usage$/, { def: 'none', values: ['claude-json', 'copilot-file', 'none'] }],
+  [/^runner\.(worker|reviewer|lead)\.usage$/, { def: 'none', values: ['claude-json', 'codex-jsonl', 'copilot-file', 'none'] }],
   [/^runner\.(worker|reviewer|lead)\.timeout$/, { def: 7200, type: 'int' }],
 ];
 

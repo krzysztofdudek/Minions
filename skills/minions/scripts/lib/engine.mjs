@@ -1,0 +1,410 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { Ctx } from './context.mjs';
+import { parseArgs } from './args.mjs';
+import { NEXT } from './store.mjs';
+import { reconcileRuns } from './runs.mjs';
+import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
+import { proposals, liveAgent } from './moves.mjs';
+import { dispatch, recoverLanding, runnerPrompt, modelFor } from './batches.mjs';
+import { commonDir } from './git.mjs';
+import { openReview, openDebtReview } from './reviews.mjs';
+import { openLead, leadSituation } from './briefs.mjs';
+import { dirLock, pidAlive, readJson, cut, plural, Refusal } from './util.mjs';
+
+export const TICK_SECS = 15;
+
+export function engineCtx(root, env = process.env) {
+  const ctx = new Ctx({ args: parseArgs(['--by', 'engine']), cwd: root, env, stdin: () => '', command: 'engine' });
+  ctx.root = root;
+  return ctx;
+}
+
+function localDay(at) {
+  const d = new Date(at);
+  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+}
+
+export function budgetUse(b, now = new Date()) {
+  const day = localDay(now);
+  const today = [...b.agents.values()].filter((a) => localDay(a.at) === day);
+  const cfg = b.config;
+  return {
+    agents: { used: today.length, limit: cfg.get('budget.agents.day') },
+    tokens: { used: today.reduce((s, a) => s + (a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : 0), 0), limit: cfg.get('budget.tokens.day') },
+    usd: { used: Math.round(today.reduce((s, a) => s + (a.usage?.cost ?? 0), 0) * 10000) / 10000, limit: cfg.get('budget.usd.day') },
+  };
+}
+
+export function budgetReached(b) {
+  const u = budgetUse(b);
+  for (const k of ['agents', 'tokens', 'usd']) if (u[k].limit != null && u[k].used >= u[k].limit) return k;
+  return null;
+}
+
+export function budgetQuestion(x) {
+  return `the daily budget of ${x} is used: raise it or wait for tomorrow`;
+}
+
+function agentsOn(b, ref, role, sinceN = 0) {
+  return [...b.agents.values()].filter((a) => a.ref === ref && (!role || a.role === role) && a.n > sinceN);
+}
+
+function lastTakeoverN(batch) {
+  return batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
+}
+
+function liveWorkers(b) {
+  return [...b.agents.values()].filter((a) => a.role === 'worker' && a.state === 'running' && pidAlive(a.pid)).length;
+}
+
+function roundsUsed(b, batch) {
+  const reviews = b.batchReviews(batch);
+  if (reviews.length < b.config.get('rounds')) return false;
+  if (batch.state === 'reported') return b.needsReview(batch) && !b.openReview(batch);
+  if (batch.lastBack?.kind !== 'changes') return false;
+  const v = b.lastVerdict(batch);
+  return !!v && v.verdict.findings.some((f) => f.confirmed && !f.probe);
+}
+
+export class Tick {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.done = [];
+    this.started = 0;
+    this.stopped = null;
+  }
+
+  get b() {
+    return this.ctx.board();
+  }
+
+  say(text) {
+    this.done.push(text);
+  }
+
+  canStart() {
+    if (this.stopped) return false;
+    const x = budgetReached(this.b);
+    if (x) {
+      this.stopped = x;
+      this.askOnce(budgetQuestion(x), { day: true });
+      return false;
+    }
+    return true;
+  }
+
+  askOnce(text, { lead, blocks = [], day = false } = {}) {
+    const b = this.b;
+    const today = localDay(new Date());
+    const asked = [...b.questions.values()].some((q) => (lead ? q.lead === lead : q.text === text) && (!day || localDay(q.at) === today));
+    if (asked) return null;
+    const [q] = this.ctx.append([{ do: 'question', no: NEXT, text, blocks, to: 'owner', lead: lead ?? undefined }]);
+    this.say(`Q${q.no} to the owner: ${cut(text, 80)}`);
+    return q;
+  }
+
+  start(role, ref, { name, cwd, cards, attempt }) {
+    if (!this.canStart()) return null;
+    const b = this.b;
+    const lbl = b.label(ref);
+    const a = startAgent(this.ctx, { role, ref, name, cwd, prompt: runnerPrompt(role, lbl), model: modelFor(b, role, cards) ?? '', attempt });
+    if (a) {
+      this.started++;
+      this.say(`A${a.no} ${role} ${name} started on ${lbl}`);
+    }
+    return a;
+  }
+
+  startWorker(batch) {
+    const b = this.b;
+    if (liveWorkers(b) >= b.config.get('wip')) return null;
+    const tries = agentsOn(b, batch.id, 'worker', lastTakeoverN(batch)).length;
+    return this.start('worker', batch.id, { name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: tries + 1 });
+  }
+
+  startReviewer(review) {
+    const b = this.b;
+    const batch = review.batch ? b.batches.get(review.batch) : null;
+    const cards = batch ? b.cardsOf(batch.active) : review.covered.flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? []));
+    const tries = agentsOn(b, review.id, 'reviewer').length;
+    return this.start('reviewer', review.id, { name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1 });
+  }
+
+  raiseLead(lead) {
+    const b = this.b;
+    if (liveAgent(b, lead.id)) return;
+    const tries = agentsOn(b, lead.id, 'lead').length;
+    if (runnerOf(b, 'lead') && tries < b.config.get('attempts')) {
+      const s = leadSituation(this.ctx, lead);
+      this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1 });
+      return;
+    }
+    const s = leadSituation(this.ctx, lead);
+    const why = runnerOf(b, 'lead') ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
+    const blocks = lead.situation === 'stuck' ? s.cards.map((c) => c.id) : [];
+    this.askOnce(`L${lead.no} needs a decision and ${why}: ${s.text}`, { lead: lead.id, blocks });
+  }
+
+  openLeadCall(situation, ref) {
+    const l = openLead(this.ctx, situation, ref);
+    this.say(`L${l.no} ${situation}${ref ? ` on ${this.b.label(ref)}` : ''}`);
+    this.raiseLead(this.b.leads.get(l.id));
+  }
+
+  escalate(batch) {
+    const b = this.b;
+    const since = lastTakeoverN(batch);
+    if ([...b.leads.values()].some((l) => l.ref === batch.id && l.situation === 'escalated' && l.n > since)) return;
+    this.openLeadCall('escalated', batch.id);
+  }
+
+  reconcile() {
+    const ctx = this.ctx;
+    reconcileRuns(ctx);
+    for (const e of reconcileAgents(ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+    const b = this.b;
+    const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
+    for (const repo of repos) {
+      const dir = ctx.repoDir(repo, { quiet: true });
+      if (!dir || !b.target) continue;
+      const lock = commonDir(dir);
+      if (!lock) continue;
+      let release;
+      try {
+        release = dirLock(path.join(lock, 'minions-land.lock'), { waitMs: 0, staleMs: null, pidCheck: true });
+      } catch {
+        continue;
+      }
+      try {
+        for (const l of recoverLanding(ctx, dir)) this.say(l);
+      } finally {
+        release();
+      }
+    }
+  }
+
+  reviews() {
+    const b = this.b;
+    for (const batch of b.openBatches()) {
+      if (batch.state !== 'reported' || !b.needsReview(batch)) continue;
+      let review = b.openReview(batch);
+      if (!review) {
+        if (roundsUsed(b, batch)) {
+          this.escalate(batch);
+          continue;
+        }
+        if (!this.canStart()) return;
+        openReview(this.ctx, batch, {});
+        review = this.b.openReview(this.b.batches.get(batch.id));
+        this.say(`V${review.no} opened on B${batch.no}`);
+      }
+      this.reviewer(review);
+    }
+  }
+
+  reviewer(review) {
+    const b = this.b;
+    if (liveAgent(b, review.id)) return;
+    if (agentsOn(b, review.id, 'reviewer').length >= b.config.get('attempts')) return;
+    this.startReviewer(review);
+  }
+
+  backs() {
+    const b = this.b;
+    const attempts = b.config.get('attempts');
+    for (const batch of b.openBatches()) {
+      if (batch.state === 'reported') continue;
+      if (liveAgent(b, batch.id)) continue;
+      const tries = agentsOn(b, batch.id, 'worker', lastTakeoverN(batch));
+      if (batch.state === 'back' && roundsUsed(b, batch)) {
+        this.escalate(batch);
+        continue;
+      }
+      if (tries.length >= attempts) {
+        this.escalate(batch);
+        continue;
+      }
+      this.startWorker(batch);
+    }
+  }
+
+  stuck() {
+    const b = this.b;
+    for (const q of b.questionsOpen()) {
+      if (q.to !== 'lead') continue;
+      const l = [...b.leads.values()].find((x) => x.ref === q.id);
+      if (!l) this.openLeadCall('stuck', q.id);
+    }
+  }
+
+  leads() {
+    for (const l of this.b.leads.values()) if (l.state === 'open') this.raiseLead(l);
+  }
+
+  debt() {
+    const b = this.b;
+    const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
+    for (const repo of repos) {
+      const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
+      if (open) {
+        this.reviewer(open);
+        continue;
+      }
+      if (!b.debtOver(b.debt(repo))) continue;
+      if (!this.canStart()) return;
+      openDebtReview(this.ctx, { repo: repo ?? undefined });
+      const r = [...this.b.reviews.values()].find((x) => x.kind === 'debt' && !x.verdict && (x.repo ?? null) === repo);
+      this.say(`V${r.no} opened on the debt`);
+      this.reviewer(r);
+    }
+  }
+
+  shaping() {
+    const b = this.b;
+    const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
+    if (!unshaped.length) return;
+    const shapes = [...b.leads.values()].filter((l) => l.situation === 'shape');
+    if (shapes.some((l) => l.state === 'open')) return;
+    const last = shapes[shapes.length - 1];
+    if (last && !unshaped.some((c) => c.n > last.n)) return;
+    this.openLeadCall('shape', null);
+  }
+
+  dispatches() {
+    for (;;) {
+      const b = this.b;
+      if (b.openBatches().length >= b.config.get('wip')) return;
+      const p = proposals(b)[0];
+      if (!p) return;
+      if (!this.canStart()) return;
+      const here = !this.ctx.repoDir(p.repo, { quiet: true });
+      let batch;
+      try {
+        batch = dispatch(this.ctx, p.cards, { here }).batch;
+      } catch (e) {
+        if (!(e instanceof Refusal)) throw e;
+        this.say(`could not dispatch ${p.cards.map((c) => c.no).join(' ')}: ${e.message}`);
+        this.blocked = e.message;
+        return;
+      }
+      this.say(`B${batch.no} dispatched: ${plural(p.cards.length, 'card')}`);
+      if (!this.startWorker(this.b.batches.get(batch.id))) return;
+    }
+  }
+
+  run() {
+    this.reconcile();
+    const b = this.b;
+    if (!b.engine.on) return this.result('off');
+    if (!runnerOf(b, 'worker')) return this.result('no worker runner');
+    if (!this.canStart()) return this.result('budget');
+    this.reviews();
+    this.backs();
+    this.stuck();
+    this.leads();
+    this.debt();
+    this.shaping();
+    this.dispatches();
+    return this.result(this.stopped ? 'budget' : null);
+  }
+
+  result(stop) {
+    return { done: this.done, started: this.started, stop: stop ?? null };
+  }
+}
+
+export function engineTick(ctx) {
+  return new Tick(ctx).run();
+}
+
+export function engineLockDir(root) {
+  return path.join(root, '.minions', 'local', 'engine.lock');
+}
+
+export async function engineLoop(root, { once = false, log = () => {}, signal, parent } = {}) {
+  if (once) {
+    const r = engineTick(engineCtx(root));
+    r.done.forEach((l) => log(l));
+    return r;
+  }
+  let release;
+  try {
+    release = dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
+  } catch {
+    log('another engine runs for this record');
+    return null;
+  }
+  let timer = null;
+  let pending = false;
+  let running = false;
+  let stopped = false;
+  const watchers = [];
+  const tick = () => {
+    if (stopped) return;
+    if (running) {
+      pending = true;
+      return;
+    }
+    running = true;
+    try {
+      const r = engineTick(engineCtx(root));
+      r.done.forEach((l) => log(l));
+    } catch (e) {
+      log(`engine: ${e.message}`);
+    }
+    running = false;
+    if (pending) {
+      pending = false;
+      setTimeout(tick, 50);
+    }
+  };
+  const soon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(tick, 300);
+  };
+  for (const d of [path.join(root, '.minions', 'events'), path.join(root, '.minions', 'local', 'agents')]) {
+    try {
+      fs.mkdirSync(d, { recursive: true });
+      watchers.push(fs.watch(d, soon));
+    } catch {}
+  }
+  const interval = setInterval(tick, TICK_SECS * 1000);
+  tick();
+  let watch = null;
+  await new Promise((resolve) => {
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(interval);
+      clearInterval(watch);
+      clearTimeout(timer);
+      for (const w of watchers) w.close();
+      release();
+      resolve();
+    };
+    if (signal) signal.addEventListener('abort', stop, { once: true });
+    if (parent) {
+      watch = setInterval(() => {
+        if (!pidAlive(parent)) stop();
+      }, 1000);
+    }
+    process.once('SIGTERM', stop);
+    process.once('SIGINT', stop);
+  });
+  return null;
+}
+
+export async function cmdEngineLoop(ctx) {
+  const root = ctx.root;
+  const once = ctx.args.bool('once');
+  const parent = ctx.args.has('parent') ? Number(ctx.args.get('parent')) : null;
+  const r = await engineLoop(root, { once, parent, log: (l) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${l}\n`) });
+  ctx.quiet = true;
+  return r;
+}
+
+export function serverRecord(ctx) {
+  const s = readJson(ctx.local('server.json'), null);
+  return s && pidAlive(s.pid) ? s : null;
+}
