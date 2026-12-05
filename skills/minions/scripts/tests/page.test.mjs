@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile } from './helpers.mjs';
+import { withEnv, commitFile, script, makeRepo } from './helpers.mjs';
 import { makeServer, listenFree, act, Changes, PAGE_FILE, FONTS_DIR } from '../lib/server.mjs';
 
 async function serve(e, fn) {
@@ -200,4 +200,21 @@ test('page: telling the board where a repository is checked out reaches an open 
   } finally {
     changes.close();
   }
+}));
+
+test('page data: a card names the repository it belongs to in the board, in its card and in show --json; a card of this record names none', withEnv({}, async (e) => {
+  const other = makeRepo(path.join(e.base, 'other'));
+  e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['repo', 'add', 'other', other]);
+  e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
+  e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
+  assert.equal(e.json(['show', '1']).repo, 'other');
+  assert.equal(e.json(['show', '2']).repo, null);
+  const ready = e.json(['board']).columns.ready;
+  assert.equal(ready.find((c) => c.no === 1).repo, 'other');
+  assert.equal(ready.find((c) => c.no === 2).repo, null);
+  await serve(e, async ({ json }) => {
+    assert.equal((await json('state?card=1')).card.repo, 'other');
+    assert.equal((await json('state?card=2')).card.repo, null);
+  });
 }));
