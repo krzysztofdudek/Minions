@@ -771,10 +771,15 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await settle(page, 1000);
   await shot(page, 'health-debt');
 
-  await engineSwitch(page);
-  ok(/^Resume · /.test(await confirmText(page)), 'resuming asks first');
-  await confirmYes(page);
-  ok(!!(await until(async () => (await ask('board')).board.engine.on === true)), 'confirmed, the engine resumes');
+  if (await page.evaluate(() => window.__minions.M().lead.who === 'session')) {
+    ok(!(await page.$('[data-k="rail-engine"]')), 'while a session leads, the page offers no engine switch');
+    await ask('engine', 'on', '--words', 'on again');
+  } else {
+    await engineSwitch(page);
+    ok(/^Resume · /.test(await confirmText(page)), 'resuming asks first');
+    await confirmYes(page);
+  }
+  ok(!!(await until(async () => (await ask('board')).board.engine.on === true)), 'the engine is on again');
 
   for (const [s, k] of SCREENS) {
     await goScreen(page, k);
