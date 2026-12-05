@@ -82,7 +82,7 @@ export function lookPr(ctx, batch, { repoDir } = {}) {
   if (!cmd) throw new Refusal('the board names no command that answers a pull request\'s state (pr.status): a visit looks with its own means', ctx.cmd('set pr.status "<command>" --words "<the owner\'s exact words>"'));
   if (!batch.pr) throw new Refusal(`B${batch.no} has no pull request recorded yet`, ctx.cmd(`pr B${batch.no} <address>`));
   const dir = repoDir ?? ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? ctx.root;
-  const env = { ...process.env, ...ctx.env, MINIONS_PR_URL: batch.pr.url, MINIONS_PR_BRANCH: batch.branch ?? '', MINIONS_PR_BASE: batch.pr.base ?? b.target ?? '' };
+  const env = { ...process.env, ...ctx.env, MINIONS_PR_URL: batch.pr.url, MINIONS_PR_BRANCH: batch.branch ?? '', MINIONS_PR_BASE: batch.pr.base ?? b.branchOf(batch.repo ?? null) ?? '' };
   const r = spawnSync(cmd, { cwd: dir, env, shell: b.config.get('shell') || true, encoding: 'utf8', timeout: 120000, windowsHide: true });
   const said = cut(String(r.stderr || r.stdout || r.error?.message || '').trim().split('\n')[0] ?? '', 200);
   const blind = (what) => {

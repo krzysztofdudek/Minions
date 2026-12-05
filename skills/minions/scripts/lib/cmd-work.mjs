@@ -11,6 +11,7 @@ import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
+import { runLogFile } from './carried.mjs';
 import { stopAgentTree, reconcileAgents } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
@@ -148,7 +149,7 @@ export function cmdRuns(ctx) {
 export function cmdLog(ctx) {
   const a = ctx.args;
   const ent = ctx.resolve(a.pos[0] ?? '', ['run', 'agent']);
-  const file = ent.kind_ === 'run' ? ctx.local('runs', `R${ent.no}.log`) : ctx.local('agents', `A${ent.no}.log`);
+  const file = ent.kind_ === 'run' ? runLogFile(ctx.root, ent) ?? ctx.local('runs', `R${ent.no}.log`) : ctx.local('agents', `A${ent.no}.log`);
   let text;
   try {
     text = readText(file);

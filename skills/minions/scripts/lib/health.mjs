@@ -8,18 +8,19 @@ import { median, plural, short, Refusal } from './util.mjs';
 export function targetTip(ctx, repo = null) {
   const b = ctx.board();
   const dir = ctx.repoDir(repo, { quiet: true });
-  if (!dir || !b.target) return null;
-  return revParse(dir, `refs/heads/${b.target}`);
+  if (!dir || !b.branchOf(repo)) return null;
+  return revParse(dir, `refs/heads/${b.branchOf(repo)}`);
 }
 
 export function targetLag(ctx) {
   const b = ctx.board();
   const dir = ctx.repoDir(null, { quiet: true });
-  if (!dir || !b.target || !b.deliversPr()) return null;
-  const name = `${b.config.get('deliver.remote')}/${b.target}`;
-  const r = git(dir, ['rev-list', '--count', `refs/heads/${b.target}..refs/remotes/${name}`], { allowFail: true });
+  const target = b.branchOf(null);
+  if (!dir || !target || !b.deliversPr()) return null;
+  const name = `${b.config.get('deliver.remote')}/${target}`;
+  const r = git(dir, ['rev-list', '--count', `refs/heads/${target}..refs/remotes/${name}`], { allowFail: true });
   const n = r.ok ? Number(r.out) : 0;
-  return n ? `${b.target} is ${plural(n, 'commit')} behind ${name}` : null;
+  return n ? `${target} is ${plural(n, 'commit')} behind ${name}` : null;
 }
 
 export function sideWork(ctx) {
@@ -32,6 +33,7 @@ export function sideWork(ctx) {
   if (!r.ok || !r.out) return { count: 0, commits: [] };
   const brought = batchCommits(b, dir);
   const recRel = recordRel(ctx);
+  const folder = boardFolder(ctx);
   const commits = [];
   for (const h of r.out.split('\n').filter(Boolean)) {
     if (brought.has(h)) continue;
@@ -39,7 +41,9 @@ export function sideWork(ctx) {
     if (info?.trailers['Minions-Batch']) continue;
     if (recRel != null) {
       const files = git(dir, ['diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--first-parent', h], { allowFail: true }).out.split('\n').filter(Boolean);
-      if (files.length && files.every((f) => f === recRel || f.startsWith(recRel + '/'))) continue;
+      const outsideRecord = files.filter((f) => !(f === recRel || f.startsWith(recRel + '/')));
+      if (files.length && !outsideRecord.length) continue;
+      if (folder && !outsideRecord.some((f) => f.startsWith(folder + '/'))) continue;
     }
     commits.push(h);
   }
@@ -59,6 +63,12 @@ function batchCommits(b, dir) {
     else if (x.tip) lines(['cherry', x.tip, commit, x.base]).filter((l) => l.startsWith('- ')).forEach((l) => out.add(l.slice(2)));
   }
   return out;
+}
+
+export function boardFolder(ctx) {
+  const pre = git(ctx.root, ['rev-parse', '--show-prefix'], { allowFail: true });
+  if (!pre.ok) return null;
+  return pre.out.replace(/\/+$/, '') || null;
 }
 
 function recordRel(ctx) {

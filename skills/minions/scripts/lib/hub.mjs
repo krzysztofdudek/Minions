@@ -27,6 +27,7 @@ export const COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'd
 
 const SCAN_EVERY = 5000;
 export const SYNC_EVERY = 60;
+export const SYNC_LIMIT = 300;
 
 export const QUEUE_OF = {
   question: 'himself', tick: 'himself', markers: 'himself', task: 'himself', refs: 'himself', merge: 'himself',
@@ -66,7 +67,7 @@ function leadOf(ctx, b) {
   return { who: null, line: `nobody${deciding}`, at: null };
 }
 
-const exhibitUrl = (key, file) => `/b/${key}/exhibit/${file.split('/').map(encodeURIComponent).join('/')}`;
+const exhibitUrl = (key, file, sha) => `/b/${key}/exhibit/${file.split('/').map(encodeURIComponent).join('/')}${sha ? `?v=${sha}` : ''}`;
 
 function itemId(w) {
   if (w.kind === 'question') return w.label;
@@ -85,7 +86,7 @@ function queueItems(ctx, b, key, name) {
     const cards = nos.map((n) => byNo.get(n)).filter(Boolean);
     const series = [...new Set([...(w.series ? [w.series] : []), ...cards.flatMap((c) => c.tags ?? [])])].sort();
     const refs = [...new Set(cards.flatMap((c) => c.refs ?? []))].sort();
-    const exhibits = cards.flatMap((c) => (c.exhibits ?? []).map((x) => ({ card: c.no, file: x.file, caption: x.caption ?? null, url: exhibitUrl(key, x.file) })));
+    const exhibits = cards.flatMap((c) => (c.exhibits ?? []).map((x) => ({ card: c.no, file: x.file, caption: x.caption ?? null, url: exhibitUrl(key, x.file, x.sha) })));
     const plain = w.kind === 'question' || w.kind === 'markers' ? w.title : cards.length === 1 ? cards[0].plain ?? cards[0].title : w.title;
     return {
       board: key, boardName: name, queue: QUEUE_OF[w.kind] ?? 'himself', kind: w.kind, label: w.label, title: w.title, plain,
@@ -286,7 +287,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
   return { pass, close, begin: (u) => { url = u; }, driving: () => [...engines].filter(([, e]) => e.child).map(([root]) => root) };
 }
 
-export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000 } = {}) {
+export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000, syncLimit = SYNC_LIMIT * 1000 } = {}) {
   let roots = [];
   let byKey = new Map();
   let lastScan = 0;
@@ -330,7 +331,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     for (const root of roots) {
       if (syncing.has(root) || !isSharedRecord(root)) continue;
       syncing.add(root);
-      syncInBackground(root, env).then(() => syncing.delete(root));
+      syncInBackground(root, env, { limit: syncLimit }).then(() => syncing.delete(root));
     }
   };
   const syncs = syncEvery > 0 ? setInterval(syncAll, syncEvery) : null;

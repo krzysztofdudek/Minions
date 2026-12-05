@@ -212,7 +212,7 @@ export class Tick {
       const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : '');
       a = startAgent(this.ctx, {
         role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
-        choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b).name : ''), title: agentTitle(lbl, role, name), key,
+        choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b, repoOfRef(b, ref)).name : ''), title: agentTitle(lbl, role, name), key,
       });
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
@@ -386,7 +386,7 @@ export class Tick {
 
   target(repoDir, repo) {
     const last = fetchedAt.get(repoDir) ?? 0;
-    const t = targetOf(this.b);
+    const t = targetOf(this.b, repo);
     if (Date.now() - last < (TICK_SECS - 1) * 1000) return { ...t, tip: revParse(repoDir, t.ref) };
     fetchedAt.set(repoDir, Date.now());
     return freshTarget(this.ctx, repoDir, { repo });
@@ -720,4 +720,9 @@ export function elsewhereText(machine) {
 export function serverRecord(ctx) {
   const s = readJson(ctx.local('server.json'), null);
   return s && pidAlive(s.pid) ? s : null;
+}
+
+function repoOfRef(b, ref) {
+  const x = b.batches.get(ref) ?? b.reviews.get(ref);
+  return x?.repo ?? null;
 }

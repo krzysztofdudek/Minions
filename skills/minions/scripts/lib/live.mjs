@@ -4,7 +4,7 @@ import { runnerOf } from './runners.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
 import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
-import { cardJson, evidence, feedLine, ownerItems, outsideItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
+import { cardJson, exhibitUrl, evidence, feedLine, ownerItems, outsideItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { criterionText } from './input.mjs';
 import { farCards } from './boards.mjs';
@@ -418,7 +418,7 @@ export function cardState(ctx, no, { hubbed = false } = {}) {
       linked: Object.fromEntries([['from', b.cameFrom(card)], ['to', b.ledTo(card)], ['related', b.relatedOf(card)]].map(([k, list]) => [k, list.map((c) => ({ no: c.no, title: c.title, column: b.column(c) }))])),
       criteria: card.criteria.map((c, i) => ({ index: i, text: c.text, by: c.by, check: c.check ?? null, evidence: evidence(ctx, card)[i] ?? null })),
       probes,
-      exhibits: card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: `exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}`, at: x.at, batch: x.batch ? b.label(x.batch) : null })),
+      exhibits: card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: exhibitUrl(x), at: x.at, batch: x.batch ? b.label(x.batch) : null })),
       returns: card.returns.map((r) => ({ words: r.words ?? r.why, at: r.at })),
       history: cardEvents(b, card).reverse().map((e) => feedLine(b, e)),
       batch: batch ? {
