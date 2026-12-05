@@ -2,6 +2,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
+import { targetOf } from './batches.mjs';
 import { probesDir, runLine } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { backReason } from './moves.mjs';
@@ -60,7 +61,7 @@ export function workerBrief(ctx, batch) {
   const out = [`# Worker brief · batch B${batch.no}`];
   let where = `Work only in ${batch.worktree}, on branch ${batch.branch}.`;
   if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
-  else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${b.target}.`;
+  else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${targetOf(b).name}.`;
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`);
   const dec = decisions(b, 'worker', cards);
   section(out, 'Boundaries', dec.boundaries);
@@ -97,7 +98,7 @@ export function workerBrief(ctx, batch) {
       if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
       else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} fails after this change${tail}`);
       else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no})${tail}`);
-      else if (f.kind === 'conflict') back.push(`- conflict with ${b.target} in ${f.detail}: merge ${b.target} into your branch, resolve, commit, report again`);
+      else if (f.kind === 'conflict') back.push(`- conflict with ${targetOf(b).name} in ${f.detail}: merge ${targetOf(b).name} into your branch, resolve, commit, report again`);
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
     }
@@ -144,7 +145,7 @@ function reviewCardLines(ctx, c, review, batch, budget) {
     const t = critText(b, cr);
     if (cr.by === 'run') {
       const check = cr.check || b.config.landCheck();
-      const commit = batch ? review.to : c.landed?.commit;
+      const commit = batch ? review.to : c.landed?.checked ?? c.landed?.commit;
       const r = b.lastRun((x) => x.check === check && x.commit === commit && x.state === 'done' && !x.probe);
       items.push(`${pad(t)}${r ? `seen: R${r.no} ${check} ${r.exit === 0 ? 'green' : 'RED'} at ${short(r.commit)}` : `not run at ${short(commit)}`}`);
     } else if (cr.by === 'see') items.push(`${pad(t)}${c.proof ? `said: "${cut(c.proof, 160)}"` : 'said: nothing'}`);
@@ -155,7 +156,7 @@ function reviewCardLines(ctx, c, review, batch, budget) {
     if (!p || p.retired) continue;
     const runs = [...b.runs.values()].filter((r) => r.probe === p.id || r.id === p.run);
     const red = runs.find((r) => r.exit !== 0);
-    const commit = batch ? review.to : c.landed?.commit;
+    const commit = batch ? review.to : c.landed?.checked ?? c.landed?.commit;
     const green = runs.find((r) => r.exit === 0 && !r.tampered && r.commit === commit);
     items.push(`${pad(`probe P${p.no}`)}seen: ${red ? 'red before' : 'not seen red'}, ${green ? `green at ${short(green.commit)}` : 'not green yet'}`);
   }
@@ -189,7 +190,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const cards = batches.flatMap((x) => b.cardsOf(x.active));
   const out = [debt ? `# Reviewer brief · review V${review.no} of everything landed since ${short(review.from)}` : `# Reviewer brief · review V${review.no} of batch B${batch.no}`];
   out.push(`You judge work you did not write. Scope: ${short(review.from)}..${short(review.to)} in ${reviewCheckout(ctx, review)} (\`git diff ${review.from}..${review.to}\`). Change no file there.`);
-  if (review.merged) out.push(`The batch merged ${b.target} at ${short(review.merged)}. The scope leaves out what ${b.target} brought: it starts from ${review.merged === review.from ? 'that commit' : `the judged work with that commit merged in by git, conflicts left as markers, so the diff shows how the worker resolved them`}.`);
+  if (review.merged) out.push(`The batch merged ${targetOf(b).name} at ${short(review.merged)}. The scope leaves out what ${targetOf(b).name} brought: it starts from ${review.merged === review.from ? 'that commit' : `the judged work with that commit merged in by git, conflicts left as markers, so the diff shows how the worker resolved them`}.`);
   const dec = decisions(b, 'reviewer', cards);
   section(out, 'Boundaries', dec.boundaries);
   const cl = [];

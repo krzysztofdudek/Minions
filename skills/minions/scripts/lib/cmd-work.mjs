@@ -210,7 +210,7 @@ export function cmdPr(ctx) {
 
 export function cmdRevert(ctx) {
   const batch = batchArg(ctx);
-  revert(ctx, batch, ctx.args.get('why')).forEach((l) => ctx.out(l));
+  revert(ctx, batch, ctx.args.get('why'), { named: ctx.args.get('commit') ?? null }).forEach((l) => ctx.out(l));
 }
 
 export function cmdReview(ctx) {

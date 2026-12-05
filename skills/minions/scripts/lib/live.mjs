@@ -254,7 +254,7 @@ export function seriesState(ctx, tag) {
 function cardEvents(b, card) {
   const batches = new Set([...b.batches.values()].filter((x) => x.cards.includes(card.id)).map((x) => x.id));
   return b.events.filter((e) => e.id === card.id || e.card === card.id || (Array.isArray(e.cards) && e.cards.includes(card.id))
-    || (e.batch && batches.has(e.batch) && ['batch.adopt', 'batch.report', 'batch.green', 'batch.pr', 'batch.fail', 'batch.land', 'batch.revert', 'batch.takeover', 'batch.cancel'].includes(e.do))
+    || (e.batch && batches.has(e.batch) && ['batch.adopt', 'batch.report', 'batch.green', 'batch.pr', 'batch.fail', 'batch.land', 'batch.reverting', 'batch.revert', 'batch.takeover', 'batch.cancel'].includes(e.do))
     || (e.do === 'batch.open' && batches.has(e.id)));
 }
 
