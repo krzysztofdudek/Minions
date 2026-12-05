@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REC } from './root.mjs';
-import { compareEvents, maxNumbers, KIND_BY_DO, numberingWriter, aliasPrefix, aliasSeq } from './ids.mjs';
+import { compareEvents, maxNumbers, KINDS, KIND_BY_DO, LABELLED, numberingWriter, aliasPrefix, aliasSeq, aliasStem } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { dirLock, ensureDir, nowIso, randomBase36, Refusal, hasWords } from './util.mjs';
 
@@ -135,17 +135,25 @@ export function appendWith(root, who, build, env = process.env) {
     }, 0);
     const max = maxNumbers(events);
     const numberer = numberingWriter(events);
-    let alias = null;
-    const nextAlias = () => {
-      if (!alias) {
-        const prefix = aliasPrefix(machineName(env));
-        alias = { prefix, seq: events.reduce((m, e) => (e.do === 'card.add' ? Math.max(m, aliasSeq(e.no, prefix)) : m), 0) };
+    const labels = !!numberer && numberer.writer !== writer;
+    const aliases = {};
+    const alias = (kind) => {
+      if (!aliases[kind]) {
+        const stem = aliasStem(aliasPrefix(machineName(env)), kind);
+        aliases[kind] = { stem, seq: events.reduce((m, e) => (e.do === KINDS[kind].do ? Math.max(m, aliasSeq(e.no, stem)) : m), 0) };
       }
-      return `${alias.prefix}-${++alias.seq}`;
+      return aliases[kind];
+    };
+    const labelled = (kind) => labels && LABELLED.has(kind);
+    const nextNo = (kind) => (labelled(kind) ? `${alias(kind).stem}${alias(kind).seq + 1}` : (max[kind] ?? 0) + 1);
+    let kindOf = null;
+    const kindOfTarget = (id) => {
+      if (!kindOf) kindOf = new Map(events.filter((e) => KIND_BY_DO[e.do]).map((e) => [e.id, KIND_BY_DO[e.do]]));
+      return kindOf.get(id) ?? KIND_BY_DO[written.find((e) => e.id === id)?.do] ?? 'card';
     };
     const written = [];
     for (const item of items) {
-      const body = typeof item === 'function' ? item(written, (kind) => (max[kind] ?? 0) + 1) : item;
+      const body = typeof item === 'function' ? item(written, nextNo) : item;
       if (!body) continue;
       const by = body.by ?? who.by;
       const head = { id: `${writer}.${++seq}`, n: ++n, at: nowIso(), by };
@@ -160,8 +168,8 @@ export function appendWith(root, who, build, env = process.env) {
         if (k === 'by' || k === 'via' || k === 'words' || v === undefined) continue;
         ev[k] = v;
       }
-      const kind = ev.do === 'number' ? 'card' : KIND_BY_DO[ev.do];
-      if (kind === 'card' && ev.no === NEXT && ev.do === 'card.add' && numberer && numberer.writer !== writer) ev.no = nextAlias();
+      const kind = ev.do === 'number' ? kindOfTarget(ev.target) : KIND_BY_DO[ev.do];
+      if (kind && ev.no === NEXT && ev.do !== 'number' && labelled(kind)) ev.no = `${alias(kind).stem}${++alias(kind).seq}`;
       else if (kind && ev.no === NEXT) {
         max[kind] = (max[kind] ?? 0) + 1;
         ev.no = max[kind];

@@ -9,7 +9,7 @@ import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
 import { worktreePattern } from './batches.mjs';
 import { probesDir } from './runs.mjs';
-import { parseLabel, compareNos, numberingWriter } from './ids.mjs';
+import { parseLabel, compareNos, numberingWriter, LABELLED, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
@@ -1296,7 +1296,7 @@ export function cmdRenumber(ctx) {
   if (lines.length) ctx.out(`renumbered: ${lines.join(', ')}`);
   if (handed) ctx.out(handedText(handed));
   if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
-  if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; cards ${unnumbered(ctx.board()).map((c) => c.no).join(' ')} get their numbers ${waitText(numberingWriter(ctx.board().events))}`);
+  if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; ${waitingText(ctx.board())} get their numbers ${waitText(numberingWriter(ctx.board().events))}`);
 }
 
 function takeNumbers(ctx) {
@@ -1320,7 +1320,14 @@ function waitText(who) {
 }
 
 export function unnumbered(b) {
-  return [...b.cards.values()].filter((c) => typeof c.no === 'string');
+  return [...LABELLED].flatMap((k) => [...b[NUMBERED[k].map].values()].filter((x) => typeof x.no === 'string')).sort((x, y) => x.n - y.n);
+}
+
+function waitingText(b) {
+  const waiting = unnumbered(b);
+  const cards = waiting.filter((x) => x.kind_ === 'card');
+  const rest = waiting.filter((x) => x.kind_ !== 'card');
+  return [cards.length ? `cards ${cards.map((c) => c.no).join(' ')}` : null, rest.length ? rest.map((x) => b.label(x)).join(' ') : null].filter(Boolean).join(' and ');
 }
 
 export function renumber(ctx, { cards = true } = {}) {
@@ -1359,7 +1366,7 @@ export function giveNumbers(ctx) {
   const waiting = unnumbered(b);
   if (!waiting.length) return [];
   const evs = ctx.append(waiting.map((c) => ({ do: 'number', target: c.id, no: NEXT })));
-  return evs.map((e, i) => `${waiting[i].alias} → ${e.no}`);
+  return evs.map((e, i) => `${b.label(waiting[i])} → ${b.label({ kind_: waiting[i].kind_, no: e.no })}`);
 }
 
 export function cmdSeen(ctx) {

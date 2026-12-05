@@ -78,6 +78,7 @@ export class Board {
     obj.id = e.id;
     obj.kind_ = kind;
     obj.no = e.no;
+    obj.first = e.no;
     obj.n = e.n;
     obj.at = e.at;
     obj.by = e.by;
@@ -111,6 +112,10 @@ export class Board {
   find(kind, no) {
     const id = this.nos[kind].get(no);
     return id ? this[KINDS[kind].map].get(id) : null;
+  }
+
+  findLabel(p) {
+    return p ? this.find(p.kind, p.no) ?? (p.alt != null ? this.find(p.kind, p.alt) : null) : null;
   }
 
   cardOf(text) {
