@@ -686,6 +686,23 @@ test('pictures and run logs travel with sync: the other clone shows the log and 
   assert.equal(git(one.dir, 'status', '--porcelain', '--untracked-files=all', '--', TOPIC.join('/')).split('\n').filter((l) => !/\.minions\/events\//.test(l) && l).length, 0);
 }));
 
+test('probe files travel with sync: a probe registered on one clone runs on the other from what sync brought, without a commit of its file', withEnv({ git: false }, (e) => {
+  const { one, two } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['add', 'make a', '--c', '[run] works', '--area', 'a', '--words', 'w']);
+  write(one.m.dir, '.minions/probes/x/has-a.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
+  assert.match(one.m.ok(['probe', '1', 'node {probes}/x/has-a.mjs']), /P1 guards card 1: red now/);
+  one.m.ok(['sync']);
+  two.m.ok(['sync']);
+  assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'probes', 'x', 'has-a.mjs')));
+  two.m.ok(['dispatch', '1', '--here']);
+  commit(two.dir, 'b.txt', 'b\n', '1: wrong file');
+  assert.match(two.m.ok(['report', 'B1', '--done', 'all']), /B1 back to you: P1 still fails/);
+  commit(two.dir, 'a.txt', 'a\n', '1: a');
+  assert.match(two.m.ok(['report', 'B1', '--done', 'all']), /B1 landed at .* · probes 1\/1/);
+  assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'probes', 'x', 'has-a.mjs')), 'sync wrote nothing into the working copy');
+}));
+
 test('the page on a clone that does not drive adds a card that answers with its label, jumps to it, opens it by the label and sorts it after the numbers', withEnv({ git: false }, async (e) => {
   const { two } = world(e);
   two.m.ok(['sync']);
