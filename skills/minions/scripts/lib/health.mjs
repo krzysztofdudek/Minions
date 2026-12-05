@@ -12,6 +12,17 @@ export function targetTip(ctx, repo = null) {
   return revParse(dir, `refs/heads/${b.branchOf(repo)}`);
 }
 
+export function targetLag(ctx) {
+  const b = ctx.board();
+  const dir = ctx.repoDir(null, { quiet: true });
+  const target = b.branchOf(null);
+  if (!dir || !target || !b.deliversPr()) return null;
+  const name = `${b.config.get('deliver.remote')}/${target}`;
+  const r = git(dir, ['rev-list', '--count', `refs/heads/${target}..refs/remotes/${name}`], { allowFail: true });
+  const n = r.ok ? Number(r.out) : 0;
+  return n ? `${target} is ${plural(n, 'commit')} behind ${name}` : null;
+}
+
 export function sideWork(ctx) {
   const b = ctx.board();
   const dir = ctx.repoDir(null, { quiet: true });
@@ -20,17 +31,12 @@ export function sideWork(ctx) {
   if (!dir || !from || !tip) return { count: 0, commits: [] };
   const r = git(dir, ['rev-list', '--first-parent', `${from}..${tip}`], { allowFail: true });
   if (!r.ok || !r.out) return { count: 0, commits: [] };
-  const inHere = new Set();
-  for (const x of b.batches.values()) {
-    if (!x.here || !x.landed?.commit || !x.base) continue;
-    const rr = git(dir, ['rev-list', '--first-parent', `${x.base}..${x.landed.commit}`], { allowFail: true });
-    if (rr.ok) rr.out.split('\n').filter(Boolean).forEach((h) => inHere.add(h));
-  }
+  const brought = batchCommits(b, dir);
   const recRel = recordRel(ctx);
   const folder = boardFolder(ctx);
   const commits = [];
   for (const h of r.out.split('\n').filter(Boolean)) {
-    if (inHere.has(h)) continue;
+    if (brought.has(h)) continue;
     const info = commitInfo(dir, h);
     if (info?.trailers['Minions-Batch']) continue;
     if (recRel != null) {
@@ -42,6 +48,21 @@ export function sideWork(ctx) {
     commits.push(h);
   }
   return { count: commits.length, commits };
+}
+
+function batchCommits(b, dir) {
+  const out = new Set();
+  const lines = (args) => git(dir, args, { allowFail: true }).out.split('\n').filter(Boolean);
+  for (const x of b.batches.values()) {
+    if (x.reverted?.commit) out.add(x.reverted.commit);
+    const commit = x.landed?.commit;
+    if (!commit) continue;
+    out.add(commit);
+    if (!x.base) continue;
+    if (x.here || commit === x.tip) lines(['rev-list', '--first-parent', `${x.base}..${commit}`]).forEach((h) => out.add(h));
+    else if (x.tip) lines(['cherry', x.tip, commit, x.base]).filter((l) => l.startsWith('- ')).forEach((l) => out.add(l.slice(2)));
+  }
+  return out;
 }
 
 export function boardFolder(ctx) {
@@ -136,7 +157,8 @@ export function health(ctx) {
       text: `${rk.nothingCut.length} agreed with nothing cut from them · ${rk.inWork.length} in work · ${rk.delivered.length} delivered`, cmd: `${m} list cards --column agreed`,
     },
   } : {};
-  return {
+  const lag = targetLag(ctx);
+  const out = {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
     protection: { value: prot.length, level: prot.length ? 'bad' : 'ok', detail: prot.map((p) => p.text).join('; '), label: 'protection changes', text: `${prot.length}`, cmd: `${m} health` },
@@ -149,6 +171,13 @@ export function health(ctx) {
     ...damaged,
     ...requirements,
   };
+  if (lag) {
+    for (const x of [out.side_work, out.probes]) {
+      x.lag = lag;
+      if (x.level === 'ok') x.level = 'warn';
+    }
+  }
+  return out;
 }
 
 export function stats(ctx) {

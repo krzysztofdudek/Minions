@@ -15,7 +15,7 @@ import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs'
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
-import { changedSinceAgreed, builtToEarlier, keepsDefault } from './state.mjs';
+import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -371,8 +371,8 @@ export function cardLine(ctx, card) {
   if (col === 'ready') {
     const why = acceptReason(ctx, card);
     const extra = [];
-    const bl = b.dispatchBlockers(card);
-    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
+    const bl = b.holdingBack(card);
+    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);

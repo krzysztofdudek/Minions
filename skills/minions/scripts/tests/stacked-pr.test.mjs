@@ -341,3 +341,23 @@ test('the upper batch never lands before the bottom; after the bottom lands by a
   assert.match(e.ok(['land', 'B2', '--commit', merged]), /^B2 landed at .* · cards 2 done$/m);
   assert.equal(e.events().filter((x) => x.do === 'batch.land').pop().lines, 1, 'only the line of B2 counts');
 }));
+
+test('with deliver pr a card that pr.depth holds back shows as blocked, after a card or in an area, as long as next does not offer it', withEnv({}, (e) => {
+  prBoard(e);
+  e.ok(['set', 'pr.depth', '1', '--words', 'one at a time']);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'make the page']);
+  e.ok(['add', 'a style', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'style it']);
+  e.ok(['add', 'another page', '--c', '[run] green', '--area', 'pages', '--words', 'make it']);
+  const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
+  commitFile(wt, 'page.txt', 'the page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  assert.ok(!e.json(['next']).moves.some((x) => / dispatch /.test(x.cmd)));
+  assert.match(e.ok(['show', '2']), /^blocked by: card 1, in B1's pull request \(a batch on it would go over pr\.depth\)$/m);
+  assert.match(e.ok(['show', '3']), /^blocked by: area pages, held by B1's pull request/m);
+  assert.equal(e.json(['show', '2']).blocked, true);
+  assert.match(e.ok(['list', 'cards', '--column', 'ready']), /2 .*ready \(blocked\)/);
+  e.ok(['set', 'pr.depth', '2', '--words', 'two']);
+  assert.doesNotMatch(e.ok(['show', '2']), /blocked by/);
+  assert.equal(e.json(['show', '3']).blocked, false);
+}));

@@ -403,7 +403,8 @@ const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
 const m = (cwd, ...a) => spawnSync(process.execPath, [${S}, ...a], { cwd, encoding: 'utf8' });
 const out = path.join(process.env.MINIONS_ROOT, '..');
 const dir = path.join(out, 'platform', label + '-' + process.pid);
-git(repo, 'worktree', 'add', '-q', '-b', 'platform-' + process.pid, dir, ref);
+const how = fs.existsSync(path.join(out, 'detached')) ? ['--detach'] : ['-b', 'platform-' + process.pid];
+git(repo, 'worktree', 'add', '-q', ...how, dir, ref);
 fs.appendFileSync(path.join(out, 'made.txt'), dir + '\\n');
 m(dir, 'visit', label, '--key', prompt.match(/--key (\\w+)/)[1]);
 if (fs.existsSync(path.join(out, 'commit-there'))) {
@@ -452,4 +453,29 @@ test('a visit started by a platform that makes a checkout of its own leaves none
   const second = made()[1];
   assert.ok(fs.existsSync(second), 'a checkout whose branch holds a commit that is nowhere else stays');
   assert.match(git(e.dir, 'branch', '--list', of(e, 'visit.checkout')[1].branch), /platform-/);
+}));
+
+test('a checkout a platform made without a branch goes when the visit ends, and stays when its HEAD holds a commit that is nowhere else', withEnv({}, async (e) => {
+  prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'platform.mjs', T3LIKE)} {repo} {ref} {prompt}`, '--words', 'use the platform']);
+  e.ok(['set', 'pr.visit', '0']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  plan(e, ['--gates', 'pending', '--mergeable', 'no']);
+  fs.writeFileSync(path.join(e.base, 'detached'), '');
+  const made = () => fs.readFileSync(path.join(e.base, 'made.txt'), 'utf8').trim().split('\n');
+
+  assert.match(tick(e), /A1 visit w1 started on B1/);
+  await settle(e);
+  fs.writeFileSync(path.join(e.base, 'commit-there'), '');
+  assert.match(tick(e), /A2 visit w1 started on B1/);
+  assert.ok(!fs.existsSync(made()[0]), 'a detached checkout with nothing of its own is gone');
+  await settle(e);
+  tick(e);
+  const second = made()[1];
+  assert.ok(fs.existsSync(second), 'a detached checkout whose HEAD holds a commit that is nowhere else stays');
+  assert.equal(git(second, 'log', '-1', '--format=%s'), 'stray');
 }));

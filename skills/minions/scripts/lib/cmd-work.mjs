@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { dispatch, dispatchLines, report, land, landHere, revert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr } from './batches.mjs';
+import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr } from './batches.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
 import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
@@ -259,6 +259,12 @@ export function cmdVisit(ctx) {
 
 export function cmdRevert(ctx) {
   const batch = batchArg(ctx);
+  if (ctx.args.bool('closed')) {
+    const why = ctx.args.get('why');
+    if (!why) throw new UsageError('why was it closed?', `${ctx.m} revert B${batch.no} --closed --why "…"`);
+    closedRevert(ctx, batch, why).forEach((l) => ctx.out(l));
+    return;
+  }
   revert(ctx, batch, ctx.args.get('why'), { named: ctx.args.get('commit') ?? null }).forEach((l) => ctx.out(l));
 }
 

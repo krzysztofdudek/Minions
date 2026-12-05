@@ -727,3 +727,74 @@ test('handing out, reporting and landing through pull requests leave the reposit
   e.ok(['land', 'B1']);
   same('land');
 }));
+
+test('with deliver pr what the forge brought for a batch is no side work once the owner pulls main: a merge, a squash, a fast-forward and rebased copies', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  const ways = {
+    merge: (branch) => { forgeTakes(e, forge, branch); git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request', 'FETCH_HEAD'); },
+    squash: (branch) => { forgeTakes(e, forge, branch); git(forge, 'merge', '--squash', '-q', 'FETCH_HEAD'); git(forge, 'commit', '-q', '-m', 'a squashed pull request'); },
+    fastForward: (branch) => { forgeTakes(e, forge, branch); git(forge, 'merge', '--ff-only', '-q', 'FETCH_HEAD'); },
+    rebase: (branch) => { forgeTakes(e, forge, branch); git(forge, 'cherry-pick', 'FETCH_HEAD~2..FETCH_HEAD'); },
+  };
+  let n = 0;
+  for (const [way, take] of Object.entries(ways)) {
+    n++;
+    e.ok(['add', `a ${way} page`, '--c', '[run] green', '--area', way, '--words', 'make it']);
+    const wt = wtOf(e.ok(['dispatch', String(n)]));
+    const branch = git(wt, 'branch', '--show-current');
+    commitFile(wt, `${way}-one.txt`, 'one\n', `${n}: one`);
+    commitFile(wt, `${way}-two.txt`, 'two\n', `${n}: two`);
+    e.ok(['report', `B${n}`, '--done', 'all'], { cwd: wt });
+    if (way === 'rebase') forgeMoves(forge, 'moved.txt', 'someone else\n', 'someone else');
+    take(branch);
+    git(forge, 'push', '-q', 'origin', 'main');
+    const named = way === 'squash' || way === 'rebase' ? ['--commit', git(forge, 'rev-parse', 'HEAD')] : [];
+    e.ok(['land', `B${n}`, ...named]);
+    git(e.dir, 'fetch', '-q', 'origin');
+    git(e.dir, 'merge', '--ff-only', '-q', 'origin/main');
+    const side = e.json(['health']).side_work;
+    assert.equal(side.value, way === 'rebase' ? 1 : 0, `${way}: ${side.detail}`);
+    if (way === 'rebase') assert.equal(git(e.dir, 'log', '-1', '--format=%s', side.detail), 'someone else');
+  }
+}));
+
+test('with deliver pr health says that the local target lags behind the remote one it shows', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  assert.doesNotMatch(e.ok(['health']), /behind/);
+  assert.doesNotMatch(e.ok(['next']), /behind/);
+  forgeMoves(forge, 'one.txt', 'one\n', 'one');
+  forgeMoves(forge, 'two.txt', 'two\n', 'two');
+  git(e.dir, 'fetch', '-q', 'origin');
+  const out = e.ok(['health']);
+  assert.match(out, /^side work: .*main is 2 commits behind origin\/main/m);
+  assert.match(out, /^probes: .*main is 2 commits behind origin\/main/m);
+  assert.match(e.ok(['next']), /^health: .* · main is 2 commits behind origin\/main: side work and probes are of main as it is here$/m);
+  const h = e.json(['health']);
+  assert.equal(h.probes.lag, 'main is 2 commits behind origin/main');
+  assert.equal(h.probes.level, 'warn');
+  assert.equal(h.side_work.level, 'warn');
+  git(e.dir, 'merge', '--ff-only', '-q', 'origin/main');
+  assert.doesNotMatch(e.ok(['health']), /behind/);
+}));
+
+test('with deliver pr a revert whose pull request was closed is forgotten by revert --closed, and a later revert makes it anew', withEnv({}, (e) => {
+  const { forge } = landedThroughPr(e);
+  assert.match(e.run(['revert', 'B1', '--closed', '--why', 'none waits']).all, /B1 has no revert waiting/);
+  const rb = e.ok(['revert', 'B1', '--why', 'gone']).match(/on branch (\S+),/)[1];
+  assert.match(e.run(['revert', 'B1']).all, /when its pull request was closed: .*revert B1 --closed --why/);
+  assert.notEqual(e.run(['revert', 'B1', '--closed']).code, 0);
+  git(e.dir, 'branch', '-D', rb);
+  const out = e.ok(['revert', 'B1', '--closed', '--why', 'the pull request was turned down']);
+  assert.match(out, /^B1's revert is forgotten: the pull request was turned down · cards 1 stay landed/m);
+  assert.ok(!e.json(['next']).moves.some((x) => /revert B1$/.test(x.cmd)));
+  assert.doesNotMatch(e.ok(['show', 'B1']), /its revert waits/);
+  assert.match(e.ok(['revert', 'B1', '--why', 'gone after all']), /^B1 revert made at /m);
+  e.ok(['revert', 'B1', '--closed', '--why', 'again']);
+  assert.ok(!git(e.dir, 'branch', '--list', rb));
+  e.ok(['revert', 'B1', '--why', 'once more']);
+  forgeTakes(e, forge, rb);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #23', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  assert.match(e.run(['revert', 'B1', '--closed', '--why', 'too late']).all, /holds its revert/);
+  assert.match(e.ok(['revert', 'B1']), /^B1 reverted at /m);
+}));
