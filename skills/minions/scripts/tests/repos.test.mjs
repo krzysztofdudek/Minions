@@ -147,3 +147,30 @@ test('an open batch of a repository with no checkout here gets no worker and no 
   assert.match(back, /started on B1/);
   assert.match(back, /V1 opened on B2/);
 }));
+
+test('a debt in a repository with no checkout here is offered to the owner as the checkout it waits for, not as a review; review --debt refuses it; the engine opens none', withEnv({}, (e) => {
+  const other = makeRepo(path.join(e.base, 'other'));
+  e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['repo', 'add', 'other', other]);
+  e.ok(['set', 'checkpoint.cards', '0', '--words', 'review every card']);
+  e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'one.txt', 'one\n', '1: one');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed/m);
+  assert.match(e.ok(['next']), /review debt is over the threshold in other: 1 card/);
+  fs.rmSync(path.join(e.dir, '.minions', 'local', 'repos.json'));
+  const next = e.ok(['next']);
+  assert.match(next, /the debt of 1 card in other waits for a review: no checkout of other here\s+→ minions repo add other <its folder>/);
+  assert.doesNotMatch(next, /review --debt/);
+  const byHand = e.run(['review', '--debt', '--repo', 'other']);
+  assert.equal(byHand.code, 1);
+  assert.match(byHand.err, /^minions: no checkout of other here: its debt cannot be reviewed on this machine$/m);
+  assert.match(byHand.err, /^do: .*minions repo add other <its folder>$/m);
+  const run = script(e, 'agent.mjs', 'process.exit(0)\n');
+  e.ok(['set', 'runner.worker.cmd', `${run} {prompt}`, '--words', 'use the script']);
+  e.ok(['set', 'runner.reviewer.cmd', `${run} {prompt}`, '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  assert.doesNotMatch(e.ok(['_engine', '--once']), /opened/);
+  assert.equal(e.events().filter((x) => x.do === 'review.open').length, 0);
+  assert.deepEqual(e.json(['board']).next.filter((x) => x.kind === 'review').map((x) => x.waits), ['a checkout of other here']);
+}));

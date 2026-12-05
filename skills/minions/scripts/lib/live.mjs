@@ -89,14 +89,15 @@ export function enginePlan(ctx, { gated = true } = {}) {
   }
   const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
   for (const repo of repos) {
-    if (ctx.noCheckout(repo)) continue;
+    const away = ctx.noCheckout(repo) ? `a checkout of ${repo} here` : null;
     const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
     if (open) {
-      if (reviewerDue(b, open)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`, refCards(b, open.id), reviewerWait);
+      if (away) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`, refCards(b, open.id), away);
+      else if (reviewerDue(b, open)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`, refCards(b, open.id), reviewerWait);
       else stall(open, refCards(b, open.id));
     } else {
       const d = b.debt(repo);
-      if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, d.batches.flatMap((x) => b.cardsOf(x.active)), reviewerWait);
+      if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, d.batches.flatMap((x) => b.cardsOf(x.active)), away ?? reviewerWait);
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
