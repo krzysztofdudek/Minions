@@ -133,7 +133,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     const pause = await confirmText(page);
     ok(/^Pause · /.test(pause) && /nothing new starts/.test(pause), 'the engine switch asks first and names what pausing does: ' + pause);
     ok(/^Cancel/.test(await confirmFocus(page)), 'the question starts on Cancel');
-    await shot(page, 'waits-engine-confirm');
+    await settle(page, 500); await shot(page, 'waits-engine-confirm');
     await confirmYes(page);
     ok(!!(await until(() => page.evaluate(() => !document.querySelector('.engwait') && !document.querySelector('.eng.you')))), 'a paused engine no longer says it waits on you');
     await engineSwitch(page);
@@ -237,7 +237,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
       ok((await hash(page)) === '#/live/card/1', 'a tap on it opens a sheet over Live: ' + (await hash(page)));
       ok(!!(await page.$('#insp [data-k="insp-ro"]')) && !(await page.$('#insp .iacts')), 'the sheet is read only');
       await noScroll(page, 'bring live sheet');
-      await shot(page, 'bring-live-sheet');
+      await settle(page, 500); await shot(page, 'bring-live-sheet');
       if (phone) await page.click('[data-k="insp-back"]'); else await page.click('[data-k="insp-x"]');
       await settle(page, 400);
       ok((await hash(page)) === '#/live', 'Back returns to Live: ' + (await hash(page)));
@@ -357,7 +357,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await page.click('[data-k="act-answer"]');
   await sleep(8000);
   ok(await undoOn(page) && !(await ask('show', 'Q2')).answer, 'the Undo stays past the old six seconds and nothing is sent meanwhile');
-  await shot(page, 'turn-undo');
+  await settle(page, 500); await shot(page, 'turn-undo');
   await page.click('#toast-x');
   const q2 = await until(async () => { const q = await ask('show', 'Q2'); return q.answer ? q : null; }, 15000);
   ok(q2 && q2.answer && q2.answer.text === 'keep the original number', 'dismissing the note sends the answer: ' + JSON.stringify(q2 && q2.answer));
@@ -426,7 +426,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await page.click('[data-k="act-drop"]');
     const drop = await confirmText(page);
     ok(drop === 'Drop 2 ideas', 'dropping two ideas asks first and counts them: ' + drop);
-    await shot(page, 'turn-ideas-confirm');
+    await settle(page, 500); await shot(page, 'turn-ideas-confirm');
     await confirmNo(page);
     ok((await ask('show', ideaNos[1])).column === 'ideas', 'Cancel drops nothing');
     for (const n of ideaNos.slice(1, 3)) await page.click('[data-k="isel-' + n + '"]');
@@ -559,7 +559,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await page.evaluate((n) => { location.hash = '#/live/card/' + n; }, sheetNo);
   await until(() => page.$('#insp .facts'));
   ok(!!(await page.$('#insp [data-k="insp-ro"]')) && !(await page.$('#insp .iacts [data-act="park"], #insp .iacts [data-act="totop"], #insp .iacts [data-act="edit"]')), 'work opened in Live shows in a sheet that is read only');
-  await shot(page, 'live-sheet');
+  await settle(page, 500); await shot(page, 'live-sheet');
   if (phone) await page.click('[data-k="insp-back"]'); else await key(page, 'Escape');
   await settle(page, 400);
   ok((await hash(page)) === '#/live', 'Back returns to Live: ' + (await hash(page)));
@@ -696,7 +696,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await page.click('[data-k="h-park"]');
   const park = await confirmText(page);
   ok(/^Put away \d+ cards?$/.test(park), 'putting a series away asks first and counts its cards: ' + park);
-  await shot(page, 'series-park-confirm');
+  await settle(page, 500); await shot(page, 'series-park-confirm');
   await confirmYes(page);
   ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the series');
   ok(/^Put away the series clients: \d+ cards? left the board\.$/.test(await toast(page)), 'the note says what left: ' + await toast(page));
@@ -727,7 +727,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     ok(!(await page.$('#layer.on')) && (await ask('list', 'decisions')).decisions.find((d) => d.label === dec.label).inForce, 'E ends nothing');
     await key(page, 'Enter');
     ok(!!(await until(() => page.$('#layer.on [data-k="rs-rsend"]'), 4000)), 'Enter opens the rule');
-    await shot(page, 'rule-sheet');
+    await settle(page, 500); await shot(page, 'rule-sheet');
     await page.click('#layer.on [data-k="rs-rsend"]');
     const end = await confirmText(page);
     ok(new RegExp('^End ' + dec.label + ' · ').test(end), 'ending a rule asks first and says how many open briefs it leaves: ' + end);
