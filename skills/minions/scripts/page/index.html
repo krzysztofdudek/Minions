@@ -352,17 +352,12 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .foldtabs { display: flex; align-items: center; gap: 8px; flex: none; }
 
 .body.board { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
-.toolbar { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.chips { display: flex; gap: 6px; overflow-x: auto; min-width: 0; flex: 0 1 auto; scrollbar-width: none; padding: 2px; }
-.chips::-webkit-scrollbar { display: none; }
-.chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px; border-radius: 20px; border: 1px solid var(--lit); color: var(--gray); font: 500 12px var(--mono); white-space: nowrap; flex: none; letter-spacing: 0; }
-.chip:hover { color: var(--bone); }
-.chip[aria-pressed="true"] { color: var(--gold); border-color: rgba(248,215,148,.5); background: rgba(248,215,148,.07); }
-.chip .cm { width: 22px; height: 3px; border-radius: 2px; background: var(--border); overflow: hidden; }
-.chip .cm i { display: block; height: 100%; background: var(--gold-dim); }
-.selw { position: relative; flex: none; }
-.selw select { appearance: none; -webkit-appearance: none; height: 30px; padding: 0 30px 0 11px; border-radius: 9px; border: 1px solid var(--lit); background: var(--panel2); font-size: 12.5px; cursor: pointer; }
-.selw::after { content: ""; position: absolute; right: 12px; top: 11px; width: 6px; height: 6px; border-right: 1.5px solid var(--gray); border-bottom: 1.5px solid var(--gray); transform: rotate(45deg); pointer-events: none; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
+.toolbar .srch { flex: 1 1 180px; max-width: 260px; }
+.fsheet { padding: 14px 16px 16px; }
+.fsh-h { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.fsh-h h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 650; }
+.fsh-b { display: grid; gap: 10px; }
 .srch { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--lit); border-radius: 9px; background: var(--ink); flex: 0 1 220px; min-width: 120px; color: var(--gray); }
 .srch:focus-within { border-color: var(--gold-dim); }
 .srch input { flex: 1; min-width: 0; background: none; border: 0; font-size: 12.5px; }
@@ -384,7 +379,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .peek button svg { width: 14px; height: 14px; }
 .ph-only { display: none !important; }
 #app[data-mode="phone"] .ph-only { display: inline-flex !important; }
-#app[data-mode="phone"] .toolbar .chips { display: none; }
 .boardmain { position: relative; min-height: 0; min-width: 0; display: flex; gap: 12px; }
 .cols { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
 .col { flex: 1 1 0; min-width: 216px; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; }
@@ -832,8 +826,9 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-mode="narrow"] .reg-top { grid-template-columns: minmax(0, 1fr); }
 #app[data-mode="narrow"] .rtab .nw-hide { display: none; }
 #app[data-mode="narrow"] .toolbar .seg, #app[data-mode="phone"] .toolbar .seg { display: none; }
-#app[data-mode="phone"] .toolbar .selw, #app[data-mode="phone"] .toolbar .tog { display: none; }
-#app[data-mode="phone"] .srch { flex: 1 1 auto; }
+#app[data-mode="phone"] .toolbar .pk-t, #app[data-mode="phone"] .toolbar .tog, #app[data-mode="phone"] .toolbar .ph-hide { display: none; }
+#app[data-mode="phone"] .toolbar { flex-wrap: nowrap; }
+#app[data-mode="phone"] .srch { flex: 1 1 auto; max-width: none; }
 
 @media (prefers-reduced-motion: reduce) {
   #app *, #app *::before, #app *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
@@ -869,12 +864,11 @@ div.ag.ltile:hover { background: transparent; }
   #app kbd, #app .keyhint, #app .pal-f { display: none; }
   #app .btn, #app .btn.sm { height: auto; min-height: 44px; min-width: 44px; justify-content: center; }
   #app .btn.icon, #app .eng .btn.icon { width: 44px; }
-  #app .tabs button, #app .seg button, #app .coltabs button, #app .svc, #app .tog, #app .srch, #app .selw select, #app .chip, #app .sugg button, #app .exh-h [role="tab"], #app .peek button, #app .disc { height: auto; min-height: 44px; min-width: 44px; justify-content: center; }
+  #app .tabs button, #app .seg button, #app .coltabs button, #app .svc, #app .tog, #app .srch, #app .sugg button, #app .exh-h [role="tab"], #app .peek button, #app .disc { height: auto; min-height: 44px; min-width: 44px; justify-content: center; }
   #app .srch { min-width: 120px; justify-content: flex-start; }
-  #app .selw::after { top: 18px; }
   #app input.field, #app select.field, #app .pal-in input { min-height: 44px; }
   /* Safari on iPhone zooms the page when a field under 16px takes focus, and this page cannot be scrolled back. */
-  #app input, #app textarea, #app select, #app .srch input, #app .selw select, #app input.field, #app textarea.field { font-size: 16px; }
+  #app input, #app textarea, #app select, #app .srch input, #app input.field, #app textarea.field { font-size: 16px; }
   #app .chk, #app .pal-o, #app .msg summary { min-height: 44px; }
   #app .rtab tbody tr { height: 44px; }
   #app .nav a, #app[data-mode="narrow"] .eng-wait { min-height: 44px; min-width: 44px; }
@@ -899,6 +893,7 @@ div.ag.ltile:hover { background: transparent; }
   <div class="layer" id="layer"></div>
   <div class="sr" id="announce" aria-live="polite"></div>
 </div>
+<script src="picker.js"></script>
 <script>
 (function () {
 'use strict';
@@ -924,6 +919,7 @@ const IC = {
   health: '<path d="M12 3.5l7 2.8v5.2c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.3z"/>',
   more: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+  filter: '<path d="M4 6.5h16M7 12h10M10 17.5h4"/>',
   help: '<circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.6a2.3 2.3 0 0 1 4.4.9c0 1.6-2.2 2-2.2 3.4"/><path d="M12 16.8v.2"/>',
   question: '<path d="M5 5h14v10H10l-4 4v-4H5z"/><path d="M10.3 8.7a1.8 1.8 0 0 1 3.4.7c0 1.2-1.7 1.5-1.7 2.6"/><path d="M12 13.4v.1"/>',
   tick: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5l2.5 2.5 5-5.5"/>',
@@ -1006,7 +1002,7 @@ const SCREENS = [
 const S = {
   screen: 'turn', turnId: null, sel: null, inspTab: 'overview', liveSel: null, liveTab: 'output', seriesSel: null, regFilter: 'all',
   ruleSel: null, healthSel: 'protection', mode: 'wide', connected: false, everConnected: false, asOf: null, lastUpdate: null,
-  f: { series: [], area: '', ref: '', q: '', label: 'series', parked: false }, phoneCol: 'ready', phonePane: {},
+  f: { series: [], areas: [], refs: [], q: '', label: 'series', parked: false }, phoneCol: 'ready', phonePane: {},
   ans: {}, nothis: {}, ideaSel: {}, fold: { turn: 'item', live: 'output', rules: 'rules' },
   held: { board: 0, queue: 0, agents: 0 }, hover: { board: false, queue: false, agents: false },
   follow: true, unread: 0, ready: false, booted: false, freshCards: new Set(), exIdx: {},
@@ -1941,13 +1937,38 @@ function filtered(list) {
   const q = f.q.trim().toLowerCase();
   return list.filter((c) => {
     if (f.series.length && !(c.tags || []).some((t) => f.series.includes(t))) return false;
-    if (f.area && c.area !== f.area) return false;
-    if (f.ref && !(c.refs || []).includes(f.ref)) return false;
+    if (f.areas.length && !f.areas.includes(c.area)) return false;
+    if (f.refs.length && !(c.refs || []).some((r) => f.refs.includes(r))) return false;
     if (q) { const words = q.split(/\s+/); const hay = (c.no + ' ' + c.title + ' ' + (c.area || '') + ' ' + (c.tags || []).join(' ') + ' ' + (c.refs || []).join(' ') + ' ' + (c.by || '')).toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
     return true;
   });
 }
-function anyFilter() { return S.f.series.length || S.f.area || S.f.ref || S.f.q.trim(); }
+function anyFilter() { return S.f.series.length || S.f.areas.length || S.f.refs.length || S.f.q.trim(); }
+function filterCount() { return S.f.series.length + S.f.areas.length + S.f.refs.length + (S.f.parked ? 1 : 0); }
+const F_KEY = 'minions:filters:' + location.pathname;
+function loadFilters() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(F_KEY) || 'null'); } catch (e) { v = null; }
+  if (!v || typeof v !== 'object') return;
+  const strs = (x) => (Array.isArray(x) ? x.filter((y) => typeof y === 'string') : []);
+  S.f.series = strs(v.series); S.f.areas = strs(v.areas); S.f.refs = strs(v.refs);
+  if (['series', 'area', 'ref', 'none'].includes(v.label)) S.f.label = v.label;
+  S.f.parked = v.parked === true;
+}
+function saveFilters() { try { localStorage.setItem(F_KEY, JSON.stringify({ series: S.f.series, areas: S.f.areas, refs: S.f.refs, label: S.f.label, parked: S.f.parked })); } catch (e) { /* a private window keeps the choice for this visit only */ } }
+function setF(patch) {
+  Object.assign(S.f, patch);
+  saveFilters();
+  render();
+  if ($('#fsh-t')) refreshFilters();
+}
+function openCount(pick) { const n = {}; ['requirements', 'ideas', 'considering', 'ready', 'doing', 'checking'].forEach((id) => colCards(id).forEach((c) => pick(c).forEach((k) => { n[k] = (n[k] || 0) + 1; }))); return (k) => (n[k] ? plural(n[k], 'open card') : 'no open card'); }
+const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
+const LABELS = [['series', 'Series'], ['area', 'Area'], ['ref', 'Reference'], ['none', 'None']];
+Picker.define('series', () => { const L = M(); return { label: 'Series', all: 'All series', multi: true, empty: 'No series is declared.', value: S.f.series, onChange: (v) => setF({ series: v }), options: L.series.filter((x) => x.state !== 'closed').slice().sort((a, b) => natural(a.tag, b.tag)).map((x) => ({ value: x.tag, label: x.tag, note: (x.title && x.title !== x.tag ? x.title + ' · ' : '') + x.done + ' of ' + x.total + ' done', meter: x.total ? x.done / x.total : 0 })) }; });
+Picker.define('area', () => { const L = M(); const n = openCount((c) => (c.area ? [c.area] : [])); return { label: 'Area', all: 'All areas', multi: true, empty: 'No card names an area.', value: S.f.areas, onChange: (v) => setF({ areas: v }), options: L.areas.slice().sort(natural).map((a) => ({ value: a, label: a, note: n(a) })) }; });
+Picker.define('ref', () => { const L = M(); const n = openCount((c) => c.refs || []); return { label: 'Reference', all: 'All references', multi: true, empty: 'No card carries a reference.', value: S.f.refs, onChange: (v) => setF({ refs: v }), options: L.refs.slice().sort(natural).map((r) => ({ value: r, label: r, note: n(r) })) }; });
+Picker.define('label', () => ({ label: 'Label on cards', all: 'Series', multi: false, value: S.f.label, onChange: (v) => setF({ label: v }), options: LABELS.map((x) => ({ value: x[0], label: x[1] })) }));
 function labelOf(c) { if (S.f.label === 'none') return ''; if (S.f.label === 'area') return c.area || ''; if (S.f.label === 'ref') return (c.refs || []).join(' '); return (c.tags || [])[0] || ''; }
 function evShort(e) { const p = splitCrit(e.text); const m = String(p.rest).match(/\b(R(?:\d+|[a-z][\w-]*-r\d+)[^·:]*?(?:green|RED)[^·]*|P(?:\d+|[a-z][\w-]*-p\d+) green[^·]*|V[\w-]+ by \S+)/); return m ? m[1].replace(/ at [0-9a-f]{7}.*/, '').trim() : ''; }
 function cardFact(c) {
@@ -2020,15 +2041,15 @@ function emptyCol(id, on, session) {
 function vBoard() {
   const L = M();
   const f = S.f;
-  const sChips = L.series.filter((s) => s.state !== 'closed').map((s) => '<button type="button" class="chip" data-act="fseries" data-arg="' + esc(s.tag) + '" data-k="fs-' + esc(s.tag) + '" aria-pressed="' + f.series.includes(s.tag) + '" title="' + esc((s.title || s.tag) + ' · ' + s.done + ' of ' + s.total) + '">' + esc(s.tag) + '<span class="cm" aria-hidden="true"><i style="width:' + (s.total ? Math.round(100 * s.done / s.total) : 0) + '%"></i></span></button>').join('');
-  const tb = '<div class="toolbar" role="toolbar" aria-label="Filters"><div class="chips" role="group" aria-label="Series">' + sChips + '</div>' +
-    '<span class="selw"><select data-k="f-area" id="f-area" aria-label="Area"><option value="">All areas</option>' + L.areas.map((a) => '<option value="' + esc(a) + '"' + (f.area === a ? ' selected' : '') + '>' + esc(a) + '</option>').join('') + '</select></span>' +
-    (L.refs.length || f.ref ? '<span class="selw"><select data-k="f-ref" id="f-ref" aria-label="Reference"><option value="">All references</option>' + L.refs.map((r) => '<option value="' + esc(r) + '"' + (f.ref === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></span>' : '') +
+  const nOn = filterCount();
+  const tb = '<div class="toolbar" role="toolbar" aria-label="Filters">' +
+    Picker.trigger('series') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
     '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
+    (anyFilter() ? '<button type="button" class="btn sm quiet ph-hide" data-act="clearf" data-k="f-clear">Clear filters</button>' : '') +
     '<span class="grow"></span>' +
-    '<span class="selw lab"><select data-k="f-label" id="f-label" aria-label="Label on cards">' + [['series', 'Label: series'], ['area', 'Label: area'], ['ref', 'Label: reference'], ['none', 'Label: none']].map((x) => '<option value="' + x[0] + '"' + (f.label === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></span>' +
+    Picker.trigger('label') +
     '<button type="button" class="tog" data-act="fparked" data-k="f-parked" aria-pressed="' + f.parked + '">' + ic('box') + 'Put away <span class="n">' + L.parkedCount + '</span></button>' +
-    '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog">Filters' + (f.series.length || f.area || f.ref || f.parked ? ' <span class="badge">' + (f.series.length + (f.area ? 1 : 0) + (f.ref ? 1 : 0) + (f.parked ? 1 : 0)) + '</span>' : '') + '</button></div>';
+    '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog" aria-label="Filters' + (nOn ? ', ' + nOn + ' active' : '') + '">' + ic('filter') + 'Filters' + (nOn ? ' <span class="badge">' + nOn + '</span>' : '') + '</button></div>';
   const pill = S.held.board ? '<button type="button" class="pill" data-act="applyb" data-k="pill-b">' + plural(S.held.board, 'update') + ' · show</button>' : '';
   const cols = COLS.filter((c) => (c.id !== 'parked' || f.parked) && (c.id !== 'considering' || colTotal('considering')) && (c.id !== 'requirements' || colTotal('requirements')));
   let colsHtml;
@@ -2908,9 +2929,8 @@ const ACT = {
   movedown: (a) => moveReady(cno(a), readyNos().indexOf(cno(a)) + 1),
   edit: (a) => openCardDialog(cno(a)),
   openagent: (a) => { const d = S.card[cno(a)] && S.card[cno(a)].data; const ag = d && d.batch && (d.batch.agents || []).slice(-1)[0]; if (ag) go('live/' + ag.label); else go('live'); },
-  fseries: (a) => { const s = S.f.series; const i = s.indexOf(a); if (i >= 0) s.splice(i, 1); else s.push(a); render(); },
-  fparked: () => { S.f.parked = !S.f.parked; render(); },
-  clearf: () => { S.f.series = []; S.f.area = ''; S.f.ref = ''; S.f.q = ''; render(); },
+  fparked: () => setF({ parked: !S.f.parked }),
+  clearf: () => { S.f.q = ''; setF({ series: [], areas: [], refs: [] }); },
   phonecol: (a) => { S.phoneCol = a; render(); },
   peek: (a) => { const P = $(a === 'r' ? '#peek-r' : '#peek-l'); const cols = $('#cols'); const col = cols && cols.querySelector('.col[data-colid="' + P.dataset.col + '"]'); if (col) cols.scrollTo({ left: a === 'r' ? col.offsetLeft + col.offsetWidth - cols.clientWidth : col.offsetLeft, behavior: REDUCED ? 'auto' : 'smooth' }); },
   filters: () => openFilters(),
@@ -3167,14 +3187,17 @@ DLG.cardsave = () => {
 };
 
 const REACH = [['all', 'Everyone'], ['lead', 'Lead'], ['worker', 'Workers'], ['reviewer', 'Reviewers']];
+const RULE_REACH = { opts: [], cur: 'all' };
+Picker.define('reach', () => ({ label: 'Whom it reaches', all: 'Everyone', multi: false, value: RULE_REACH.cur, onChange: (v) => { RULE_REACH.cur = v; }, options: RULE_REACH.opts.map((x) => ({ value: x[0], label: x[1] })) }));
 function openRuleDialog(replace) {
   const r = replace || null;
   const L = M();
   const opts = REACH.concat(L.series.map((s) => ['tag:' + s.tag, 'Series ' + s.tag])).concat(L.areas.map((a) => ['area:' + a, 'Area ' + a]));
   const cur = r ? ((r.scope || []).find((s) => /^(tag|area|card):/.test(s)) || (r.scope || []).find((s) => ['all', 'lead', 'worker', 'reviewer'].includes(s)) || 'lead') : 'all';
   if (r && !opts.some((o) => o[0] === cur)) opts.push([cur, cur.replace(':', ' ')]);
+  RULE_REACH.opts = opts; RULE_REACH.cur = cur;
   const body = '<label class="flabel" for="nr-text" style="margin-top:4px">The rule</label><textarea class="field" id="nr-text" rows="2" placeholder="What agents must do or never do">' + esc(r ? r.text : '') + '</textarea><div class="err" id="nr-err" hidden>A rule needs its text.</div>' +
-    '<label class="flabel" for="nr-reach">Whom it reaches</label><span class="selw" style="display:block"><select id="nr-reach" class="field" style="height:38px;padding:0 30px 0 12px">' + opts.map((x) => '<option value="' + esc(x[0]) + '"' + (x[0] === cur ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select></span>' +
+    '<span class="flabel" id="nr-reach-l">Whom it reaches</span>' + Picker.trigger('reach', 'wide') +
     '<label class="chk"><input type="checkbox" id="nr-boundary"' + (r && r.boundary ? ' checked' : '') + '> A boundary: what no agent ever does, printed first in every brief</label>' +
     '<label class="flabel" for="nr-words">Your words <small>recorded exactly as typed; leave empty to use the rule</small></label><textarea class="field" id="nr-words" rows="2" placeholder="Say it the way you would in chat"></textarea>';
   const foot = '<span class="note">' + (r ? 'Rule ' + r.label + ' ends and the new one takes its place. Work built under it is kept.' : 'It reaches the next brief of everyone it names.') + '</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="rulesave" data-replace="' + (r ? r.label : '') + '">' + (r ? 'Replace rule' : 'Add rule') + ' <kbd>' + MOD + ' ↵</kbd></button>';
@@ -3193,7 +3216,7 @@ DLG.rulesave = (b) => {
   const text = $('#nr-text').value;
   if (!text.trim()) { $('#nr-err').hidden = false; $('#nr-text').focus(); return; }
   const words = $('#nr-words').value;
-  const scope = $('#nr-reach').value;
+  const scope = RULE_REACH.cur;
   const boundary = $('#nr-boundary').checked;
   const rep = b.getAttribute('data-replace');
   const body = { do: 'decide', text, scope, boundary };
@@ -3207,25 +3230,18 @@ DLG.rulesave = (b) => {
 };
 
 function filtersHtml() {
-  const f = S.f; const L = M();
-  return '<div class="sheet-menu" role="dialog" aria-modal="true" aria-labelledby="fsh-t" style="padding:14px 16px 16px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><h2 id="fsh-t" style="font-size:16px;font-weight:650">Filters</h2><span class="grow"></span><button type="button" class="btn sm quiet" data-dlg="fclear">Clear</button><button type="button" class="btn sm" data-dlg="close">Done</button></div>' +
-    '<div class="lbl" style="margin:6px 0 8px">Series</div><div style="display:flex;flex-wrap:wrap;gap:6px">' + (L.series.length ? L.series.map((x) => '<button type="button" class="chip" data-dlg="fser" data-v="' + esc(x.tag) + '" aria-pressed="' + f.series.includes(x.tag) + '">' + esc(x.tag) + '</button>').join('') : '<span class="muted" style="font-size:13px">No series declared.</span>') + '</div>' +
-    '<div class="two-f" style="margin-top:14px"><label><span class="lbl" style="display:block;margin-bottom:6px">Area</span><span class="selw" style="display:block"><select class="field" id="fsh-area" style="height:38px;padding:0 30px 0 12px"><option value="">All areas</option>' + L.areas.map((a) => '<option value="' + esc(a) + '"' + (f.area === a ? ' selected' : '') + '>' + esc(a) + '</option>').join('') + '</select></span></label>' +
-    (L.refs.length || f.ref ? '<label><span class="lbl" style="display:block;margin-bottom:6px">Reference</span><span class="selw" style="display:block"><select class="field" id="fsh-ref" style="height:38px;padding:0 30px 0 12px"><option value="">All references</option>' + L.refs.map((r) => '<option value="' + esc(r) + '"' + (f.ref === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></span></label>' : '') +
-    '<label><span class="lbl" style="display:block;margin-bottom:6px">Label on cards</span><span class="selw" style="display:block"><select class="field" id="fsh-label" style="height:38px;padding:0 30px 0 12px">' + [['series', 'Series'], ['area', 'Area'], ['ref', 'Reference'], ['none', 'None']].map((x) => '<option value="' + x[0] + '"' + (f.label === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></span></label></div>' +
+  const f = S.f; const L = M(); const n = filterCount();
+  return '<div class="sheet-menu fsheet" role="dialog" aria-modal="true" aria-labelledby="fsh-t"><div class="fsh-h"><h2 id="fsh-t">Filters' + (n ? ' <span class="badge">' + n + '</span>' : '') + '</h2><span class="grow"></span><button type="button" class="btn sm quiet" data-dlg="fclear"' + (n ? '' : ' disabled') + '>Clear all</button><button type="button" class="btn sm" data-dlg="close">Done</button></div>' +
+    '<div class="fsh-b">' + Picker.trigger('series', 'wide') + Picker.trigger('area', 'wide') + (L.refs.length || f.refs.length ? Picker.trigger('ref', 'wide') : '') + Picker.trigger('label', 'wide') + '</div>' +
     '<label class="chk"><input type="checkbox" id="fsh-parked"' + (f.parked ? ' checked' : '') + '> Show the put-away lane (' + L.parkedCount + ')</label></div>';
 }
-function openFilters() { openLayer(filtersHtml(), { bottom: true, focus: '[data-dlg="fser"], [data-dlg="fclear"]' }); bindFilters(); }
+function openFilters() { openLayer(filtersHtml(), { bottom: true, focus: '[data-pk="series"]' }); bindFilters(); }
 function bindFilters() {
-  const a = $('#fsh-area'), r = $('#fsh-ref'), l = $('#fsh-label'), pk = $('#fsh-parked');
-  if (a) a.addEventListener('change', () => { S.f.area = a.value; render(); });
-  if (r) r.addEventListener('change', () => { S.f.ref = r.value; render(); });
-  if (l) l.addEventListener('change', () => { S.f.label = l.value; render(); });
-  if (pk) pk.addEventListener('change', () => { S.f.parked = pk.checked; if (pk.checked) S.phoneCol = 'parked'; render(); });
+  const pk = $('#fsh-parked');
+  if (pk) pk.addEventListener('change', () => { if (pk.checked) S.phoneCol = 'parked'; setF({ parked: pk.checked }); });
 }
-function refreshFilters(focusSel) { const L = $('#layer'); L.innerHTML = filtersHtml(); bindFilters(); const f = focusSel && L.querySelector(focusSel); if (f) f.focus(); }
-DLG.fser = (b) => { const v = b.dataset.v; const s = S.f.series; const i = s.indexOf(v); if (i >= 0) s.splice(i, 1); else s.push(v); render(); refreshFilters('[data-dlg="fser"][data-v="' + CSS.escape(v) + '"]'); };
-DLG.fclear = () => { S.f.series = []; S.f.area = ''; S.f.ref = ''; S.f.q = ''; S.f.parked = false; render(); refreshFilters('[data-dlg="fclear"]'); };
+function refreshFilters(focusSel) { const L = $('#layer'); const k = document.activeElement && L.contains(document.activeElement) ? (document.activeElement.getAttribute('data-k') || (document.activeElement.id ? '#' + document.activeElement.id : null)) : null; L.innerHTML = filtersHtml(); bindFilters(); const f = (focusSel && L.querySelector(focusSel)) || (k && (k.charAt(0) === '#' ? L.querySelector(k) : L.querySelector('[data-k="' + CSS.escape(k) + '"]'))); if (f) f.focus(); }
+DLG.fclear = () => { S.f.q = ''; setF({ series: [], areas: [], refs: [], parked: false }); };
 function openMore() {
   const L = S.M;
   const e = engineText(L);
@@ -3465,7 +3481,6 @@ app.addEventListener('input', (e) => {
   if (t.id === 'nothis-text') { const it = curItem(); if (!it || !S.nothis[it.id]) return; S.nothis[it.id].text = t.value; const btn = $('[data-act="sendback"]'); if (btn) { if (t.value.trim()) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } }
   if (t.id === 'bsearch') { S.f.q = t.value; renderColsOnly(); }
 });
-app.addEventListener('change', (e) => { if (e.target.id === 'f-area') { S.f.area = e.target.value; render(); } if (e.target.id === 'f-ref') { S.f.ref = e.target.value; render(); } if (e.target.id === 'f-label') { S.f.label = e.target.value; render(); } });
 app.addEventListener('keydown', (e) => {
   const t = e.target;
   if (t.matches && t.matches('tr[data-act="regrow"]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACT.regrow(t.dataset.arg); }
@@ -3658,6 +3673,7 @@ function skeleton(err) {
   $('#body').innerHTML = sk + (S.mode === 'phone' ? '' : sk) + (S.mode === 'wide' ? sk : '');
 }
 S.mode = modeFor(app.clientWidth); app.dataset.mode = S.mode;
+loadFilters();
 skeleton();
 connect();
 loadState('first');

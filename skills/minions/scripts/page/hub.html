@@ -22,7 +22,7 @@ html, body { margin: 0; height: 100%; background: var(--ink); }
 body { color: var(--bone); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased;
   background: radial-gradient(820px 560px at 8% -12%, rgba(248,215,148,.085), transparent 62%), radial-gradient(760px 520px at 104% 108%, rgba(248,215,148,.05), transparent 60%), var(--ink); background-attachment: fixed; }
 a { color: inherit; text-decoration: none; }
-button, select { font: inherit; color: inherit; }
+button { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--gold-dim); outline-offset: 2px; }
 h1, h2, h3, p, ul, ol { margin: 0; }
 ul, ol { padding: 0; list-style: none; }
@@ -48,9 +48,7 @@ ul, ol { padding: 0; list-style: none; }
 .btn.quiet:hover { color: var(--bone); border-color: var(--lit); }
 
 main { max-width: 1440px; margin: 0 auto; padding: 22px 24px 48px; }
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 18px; }
-.filters label { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--gray); }
-.filters select { min-height: 32px; max-width: 240px; padding: 0 28px 0 10px; border: 1px solid var(--lit); border-radius: 9px; background: var(--panel); appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--gray) 50%), linear-gradient(135deg, var(--gray) 50%, transparent 50%); background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 18px; min-width: 0; }
 .filters .count { font: 500 12px var(--mono); color: var(--gray); }
 
 .queues { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
@@ -127,8 +125,7 @@ main { max-width: 1440px; margin: 0 auto; padding: 22px 24px 48px; }
   .crumb .muted { display: none; }
 }
 @media (pointer: coarse) {
-  .btn, .filters select, a.brand, a.chip.bd, .exh a { min-height: 44px; min-width: 44px; justify-content: center; }
-  .filters select { font-size: 16px; }
+  .btn, a.brand, a.chip.bd, .exh a { min-height: 44px; min-width: 44px; justify-content: center; }
   .crumb .muted { white-space: nowrap; }
 }
 </style>
@@ -137,9 +134,24 @@ main { max-width: 1440px; margin: 0 auto; padding: 22px 24px 48px; }
 <header class="top" id="top"></header>
 <main id="main" aria-live="polite"><p class="muted">Loading the boards…</p></main>
 <div class="frame" id="frame" hidden><iframe id="board" title="Board"></iframe></div>
+<script src="/picker.js"></script>
 <script>
 'use strict';
-const S = { data: null, err: null, connected: false, filter: { board: '', series: '', ref: '' }, open: {}, frameSrc: '' };
+const S = { data: null, err: null, connected: false, filter: { board: [], series: [], ref: [] }, opts: { board: [], series: [], ref: [] }, open: {}, frameSrc: '' };
+const F_KEY = 'minions:hub-filters';
+function loadFilters() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(F_KEY) || 'null'); } catch (e) { v = null; }
+  if (!v || typeof v !== 'object') return;
+  for (const k of ['board', 'series', 'ref']) S.filter[k] = Array.isArray(v[k]) ? v[k].filter((x) => typeof x === 'string') : [];
+}
+function setFilter(patch) {
+  Object.assign(S.filter, patch);
+  try { localStorage.setItem(F_KEY, JSON.stringify(S.filter)); } catch (e) { /* a private window keeps the choice for this visit only */ }
+  renderHome();
+}
+const PICK = { board: ['Board', 'All boards', 'No board is found.'], series: ['Series', 'All series', 'Nothing that waits belongs to a series.'], ref: ['Reference', 'All references', 'Nothing that waits carries a reference.'] };
+for (const k of Object.keys(PICK)) Picker.define('hub-' + k, () => ({ label: PICK[k][0], all: PICK[k][1], empty: PICK[k][2], multi: true, value: S.filter[k], options: S.opts[k], onChange: (v) => setFilter({ [k]: v }) }));
 const KIND = { question: 'question', tick: 'tick', markers: 'conflict markers', refs: 'references', task: 'your task', ideas: 'ideas', considering: 'in consideration', agreed: 'agreed', requirement: 'requirement' };
 const COLS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked'];
 const $ = (id) => document.getElementById(id);
@@ -174,26 +186,25 @@ function renderTop() {
 
 function passes(it) {
   const f = S.filter;
-  if (f.board && it.board !== f.board) return false;
-  if (f.series && !(it.series || []).includes(f.series)) return false;
-  if (f.ref && !(it.refs || []).includes(f.ref)) return false;
+  if (f.board.length && !f.board.includes(it.board)) return false;
+  if (f.series.length && !(it.series || []).some((x) => f.series.includes(x))) return false;
+  if (f.ref.length && !(it.refs || []).some((x) => f.ref.includes(x))) return false;
   return true;
-}
-function opts(values, cur, all) {
-  return '<option value="">' + esc(all) + '</option>' + values.map((v) => '<option value="' + esc(v[0]) + '"' + (v[0] === cur ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('');
 }
 function filters(d) {
   const items = d.queues.himself.concat(d.queues.ready);
-  const boards = d.boards.filter((b) => !b.error).map((b) => [b.key, b.name]);
-  const series = [...new Set(items.flatMap((i) => i.series || []))].sort().map((s) => [s, s]);
-  const refs = [...new Set(items.flatMap((i) => i.refs || []))].sort().map((s) => [s, s]);
-  for (const k of ['board', 'series', 'ref']) if (S.filter[k] && !(k === 'board' ? boards : k === 'series' ? series : refs).some((v) => v[0] === S.filter[k])) S.filter[k] = '';
+  const count = (pick) => { const n = {}; items.forEach((i) => pick(i).forEach((k) => { n[k] = (n[k] || 0) + 1; })); return (k) => (n[k] ? plural(n[k], 'thing') + ' waiting' : 'nothing waiting'); };
+  const perBoard = count((i) => [i.board]), perSeries = count((i) => i.series || []), perRef = count((i) => i.refs || []);
+  S.opts.board = d.boards.filter((b) => !b.error).map((b) => ({ value: b.key, label: b.name, note: perBoard(b.key) }));
+  S.opts.series = [...new Set(items.flatMap((i) => i.series || []))].sort().map((x) => ({ value: x, label: x, note: perSeries(x) }));
+  S.opts.ref = [...new Set(items.flatMap((i) => i.refs || []))].sort().map((x) => ({ value: x, label: x, note: perRef(x) }));
+  const natural = (a, b) => String(a.label).localeCompare(String(b.label), undefined, { numeric: true });
+  S.opts.board.sort(natural); S.opts.series.sort(natural); S.opts.ref.sort(natural);
   const shown = items.filter(passes).length;
+  const on = S.filter.board.length + S.filter.series.length + S.filter.ref.length;
   return '<div class="filters" role="group" aria-label="Filters">' +
-    '<label>Board <select data-f="board">' + opts(boards, S.filter.board, 'every board') + '</select></label>' +
-    '<label>Series <select data-f="series"' + (series.length ? '' : ' disabled') + '>' + opts(series, S.filter.series, 'every series') + '</select></label>' +
-    '<label>Reference <select data-f="ref"' + (refs.length ? '' : ' disabled') + '>' + opts(refs, S.filter.ref, 'every reference') + '</select></label>' +
-    (S.filter.board || S.filter.series || S.filter.ref ? '<button type="button" class="btn quiet" data-act="clear">Show all</button>' : '') +
+    Picker.trigger('hub-board') + Picker.trigger('hub-series') + Picker.trigger('hub-ref') +
+    (on ? '<button type="button" class="btn quiet" data-act="clear">Show all</button>' : '') +
     '<span class="count">' + shown + ' of ' + items.length + '</span></div>';
 }
 function cardList(it) {
@@ -283,23 +294,18 @@ function connect() {
   source.addEventListener('change', () => { S.connected = true; load(); });
   source.onerror = () => { S.connected = false; renderTop(); if (source.readyState === 2) setTimeout(connect, 3000); };
 }
-document.addEventListener('change', (e) => {
-  const f = e.target.getAttribute && e.target.getAttribute('data-f');
-  if (!f) return;
-  S.filter[f] = e.target.value;
-  renderHome();
-});
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act]');
   if (!t) return;
   const a = t.getAttribute('data-act');
-  if (a === 'clear') { S.filter = { board: '', series: '', ref: '' }; renderHome(); }
+  if (a === 'clear') setFilter({ board: [], series: [], ref: [] });
   if (a === 'more') { const k = t.getAttribute('data-arg'); S.open[k] = !S.open[k]; renderHome(); }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && route().board) location.hash = '#/';
 });
 window.addEventListener('hashchange', render);
+loadFilters();
 setInterval(() => { if (!route().board && S.data) renderHome(); }, 60000);
 render();
 connect();

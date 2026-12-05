@@ -40,6 +40,12 @@ async function key(page, k) { await page.keyboard.press(k); await sleep(160); }
 async function goScreen(page, letter) { await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur()); await key(page, 'g'); await key(page, letter); await sleep(500); }
 async function toast(page) { return page.evaluate(() => { const t = document.getElementById('toast'); return t.classList.contains('on') ? document.getElementById('toast-t').textContent : ''; }); }
 async function settle(page, ms = 600) { await sleep(ms); }
+async function pick(page, id, value, done = true) {
+  await page.click('[data-pk="' + id + '"]:visible');
+  await until(() => page.$('.pk-root.on [data-pkv="' + value + '"]'), 3000);
+  await page.click('.pk-root.on [data-pkv="' + value + '"]');
+  if (done && await page.$('.pk-root.on')) await page.click('.pk-root.on .pk-done');
+}
 async function queueIds(page) { return page.evaluate(() => window.__minions.queue().map((w) => w.id)); }
 async function confirmText(page) { const b = await until(() => page.$('#layer.on [data-k="confirm-yes"]'), 4000); return b ? b.textContent() : ''; }
 async function confirmFocus(page) { return page.evaluate(() => (document.activeElement && document.activeElement.textContent || '').trim()); }
@@ -289,13 +295,13 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   const carriers = (await ask('show', 'ref', 'jira:BRN-12')).cards.filter((c) => !['parked', 'dropped'].includes(c.column)).map((c) => c.no).sort((x, y) => x - y);
   if (phone) {
     await page.click('[data-act="filters"]');
-    await until(() => page.$('#fsh-ref'));
-    await page.selectOption('#fsh-ref', 'jira:BRN-12');
+    await until(() => page.$('#layer [data-pk="ref"]'));
+    await pick(page, 'ref', 'jira:BRN-12');
     await settle(page);
     await shot(page, 'board-ref-sheet');
     await page.click('[data-dlg="close"]');
   } else {
-    await page.selectOption('#f-ref', 'jira:BRN-12');
+    await pick(page, 'ref', 'jira:BRN-12');
   }
   await settle(page);
   const shown = await page.evaluate(() => Array.from(document.querySelectorAll('[data-card]')).map((e) => +e.dataset.card).filter((n, i, a) => a.indexOf(n) === i).sort((x, y) => x - y));
@@ -308,7 +314,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await page.click('[data-dlg="fclear"]');
     await page.click('[data-dlg="close"]');
   } else {
-    await page.selectOption('#f-ref', '');
+    await page.click('[data-k="f-clear"]');
   }
   await settle(page);
   await key(page, 'n');
@@ -720,7 +726,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await key(page, 'Enter');
   await until(() => page.$('#nr-text'));
   await page.fill('#nr-text', 'Every amount on a PDF uses the firm\'s locale');
-  await page.selectOption('#nr-reach', 'worker');
+  await pick(page, 'reach', 'worker', false);
   await page.fill('#nr-words', 'liczby po polsku na PDF-ach');
   await key(page, 'Control+Enter');
   const dec = await until(async () => (await ask('list', 'decisions')).decisions.find((d) => d.text === 'Every amount on a PDF uses the firm\'s locale'));
