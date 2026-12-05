@@ -61,7 +61,7 @@ A second reader exists and matters less: an agent session asked "show me the boa
 - Budget: `1.9M of 6M tokens today` and a thin meter. Hidden when no budget is set.
 - Connection: a lamp and `Live · updated 2 s ago`, or `Reconnecting…` in amber.
 
-The rail answers "is it working and on track?" on every screen. It is the only place for global state.
+The rail answers "is it working and on track?" on every screen. It is the only place for global state. Over the engine's state it says who leads the board now (`Leads now: The engine`, `A session` with its name, or `Nobody`); on a phone the same line is in `More`.
 
 **Header**: a kicker with the screen's name, a title that states the situation in words ("3 things wait on you", "Nothing waits on you"), one line of supporting text, the screen's primary action at the right, then the command button and help.
 
@@ -129,7 +129,8 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 The control room. It answers "what is running right now, and what is it doing?"
 
 - **Header**: `LIVE` · "3 agents at work" · "2 of 3 slots · 1 review". Primary `Pause engine`, or `Resume engine`.
-- **Agents** (320 px), these groups: **Running** (role and name, what it is on, model, a ticking timer, tokens so far, a lamp); **Open reviews** (each with its cards and reviewer, and `stalled:` with the reason in amber when the engine has stopped starting its reviewer); **Up next** (what the engine starts next, and what it waits for: "B9 · 2 cards in ui/fields · waits for a free slot"); **Finished today** (the last ones with their outcome: `landed`, `came back`, `escalated`).
+- **Agents** (320 px), these groups: **Running** (role and name, what it is on, model, a ticking timer, tokens so far, a lamp); **Open reviews** (each with its cards and reviewer, and `stalled:` with the reason in amber when the engine has stopped starting its reviewer); **Up next** (what the engine starts next, and what it waits for: "B9 · 2 cards in ui/fields · waits for a free slot"); **Finished today** (the last ones with their outcome: `landed`, `came back`, `escalated`, each saying whether the engine or a session started it).
+- **Work a session handed out** is in **Running** beside the engine's agents (card title, worker and batch, `led by the session <name>`, the timer), counts in the header and the rail, and is not repeated in **Up next**. It has no output to select. While a session leads, the Ready column and its cards say they wait to be handed out.
 - **Output** (the middle), for the selected agent, with three tabs: `Output` (its lines as they arrive, in mono; it follows the end until the owner scrolls up, then a pill `Jump to live` appears; rows that carry no message, such as the start of a session or a rate-limit event, are hidden, and a quiet control at the right of the tabs, `3 service rows hidden`, shows them and then reads `Hide 3 service rows`), `Brief` (the brief the agent was given), `Events` (the board-wide feed).
 - **Engine** (320 px): state, slots, the limit of attempts, the three budget meters, today's counts (batches landed, cards done, red landings), and **Landings**: the last ten, each a dot, the batch, the commit, the check result.
 - Stopping one agent is the one act here that asks first: "Stop w7? Its commits stay; the batch goes to the next attempt."

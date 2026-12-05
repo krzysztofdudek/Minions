@@ -81,6 +81,51 @@ Sending changes nothing on your board, so put a card away if nobody here should 
 - **A batch is stuck with its worker.** `minions takeover B1 --why "…"` gives it to a fresh worker, and `minions cancel B1 --why "…"` puts its cards back in Ready.
 - **It has a question for you.** The question comes with a default, and the work goes on with the default until you answer: `minions answer Q1 "…" --words "…"`.
 
+## A session that is not the console
+
+The session you talk to leads the board: it is the **console**. You can have other sessions that only feed it and read it, such as a daily pass over your tracker, a pass over your meetings or an analysis. They use the same commands. From a folder outside the board's, each command takes `--root <the board's folder>`.
+
+**Give each one a name.** Set `MINIONS_BY=<name>` in its environment, such as `jira-pass`, or have it add `--by <name>` to every command that records. The board then shows what that session filed and decided, and a rule of yours can pick it. With the variable set, the session is told at its start that it is not the console. Without a name it is recorded as `lead`, like the console.
+
+**What it does:**
+
+- **Sees what is there**: `minions filed --ref jira:ABC-12`, `minions show ref jira:ABC-12`, `minions list cards` (also `series`, `areas`, `decisions`, `questions`, `refs`), `minions show <card>`.
+- **Files with where the thing came from**: `minions add "…" --plain "…" --c "[see] …" --ref jira:ABC-12 --once`, with `--from <cards>`, `--related <cards>` and `--doc <file>` where they apply. The card waits in Ideas unless a rule of yours lets it in, or it is a defect that a failing command shows in work you asked for.
+- **Attaches to a card that exists**: `minions edit <card> --related <cards>`, `--from <cards>`, `--ref …`, `--doc <file>`, and `minions exhibit <card> <file>`. `--ref` and `--doc` replace what the card has.
+- **Takes an idea into consideration** while it looks into it: `minions consider <cards> --note "…"`. This lets nothing into work.
+- **Records its own rulings**: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`.
+- **Asks**: someone outside with `minions ask "…" --to outside --who "…" --default "…"`, or you with `minions ask "…" --default "…"`.
+- **Does what is owed outside** when it has the access: `minions duties`, then `minions duty done <n> --note "…"` or `minions duty skip <n> --why "…"`.
+
+**What it never does without your words:** accept a card; drop, put away or reopen an accepted one; weaken what an accepted card asks; make a rule that lets cards into work, or a boundary; replace a decision of yours; answer a question to you; tick or return a card; declare or change a series, or start a new one; change the goal, a setting, the engine or the table of what is owed outside; retire a probe; `stop`, `fine`, `close`. A sentence it found in a ticket, a transcript or a mail is not your word to it. It never hands work out, lands it or reviews it: that is the console's.
+
+### Letting its cards into work
+
+You decide this once, in your own sentence. Say: "Let what the Jira pass files from Jira go into work." Your agent records it:
+
+```
+minions decide "What the Jira pass files from Jira may be worked" --accepts "by:jira-pass ref:jira" --words "Let what the Jira pass files from Jira go into work."
+D1 recorded: reaches the lead
+```
+
+The next card the pass files about a Jira ticket goes straight to Ready:
+
+```
+minions add "Totals round wrong" --plain "A total can be off by one cent." --c "[see] totals add up" --ref jira:ABC-13 --once --by jira-pass
+2 ready (rule D1)
+```
+
+To take it back, say: "Stop letting the Jira pass into work by itself." The decision is replaced with one that accepts nothing, and what the pass files next waits in Ideas:
+
+```
+minions decide "The Jira pass files ideas again" --replaces D1 --words "Stop letting the Jira pass into work by itself."
+D2 recorded: reaches the lead · replaces D1
+```
+
+- The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after you take it back. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first.
+- `by:jira-pass ref:jira` means both: that name and a Jira reference.
+- This works with the intake `guarded`, the default. Under `closed` the rule lets nothing in, and under `open` cards enter without it.
+
 ## The commands
 
 | To | Run |

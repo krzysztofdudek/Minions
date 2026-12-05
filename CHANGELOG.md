@@ -22,6 +22,7 @@ What changed between versions of Minions, for the person who runs one version an
 - `minions show ref jira:ABC-12` lists the cards for one ticket by column, with one line that says whether nothing is accepted, the work is going on, or all of it is done. `minions list refs` gives that line for every reference.
 - A daily pass that files cards from a tracker asks `minions filed --ref jira:ABC-12` first, and `minions add … --once` refuses a card with the same title and reference as one already on the board, done or dropped included.
 - A rule of yours can let in the cards about one system: `minions decide … --accepts "ref:jira"`.
+- **Your other sessions have their own instructions.** A session that only feeds or reads a board, such as a daily pass over your tracker, has a part of its own in the skill and in the guide: how it files, what it never does without your words, and how you let its cards into work. Give it a name with `MINIONS_BY=<name>` and its session start says it is not the one that leads the board.
 - The board page filters by reference and lists a card's references in its details.
 - **One page for every board on this machine.** `minions hub` serves it. It looks for boards in the folders you name with `minions hub find add "<folder pattern>"`, such as `"~/repos/*/*"`, and it finds a board made after it started. `minions hub find list` and `minions hub find remove` show and change the list.
 - The hub's first screen lists what waits on you on every board, in two lists: what only you settle, such as questions and ticks, and what you make ready, such as ideas and cards in consideration. You can filter both by board, series and reference. Below them, each board shows its goal, its columns in numbers and who leads it now.
@@ -35,6 +36,7 @@ What changed between versions of Minions, for the person who runs one version an
 - `minions serve --drive` did nothing when the board page was already being served. It now turns the engine on and says so.
 - `minions review` opened a review of a batch whose repository is not checked out on this machine. It now refuses, and `minions next` shows how to say where the repository is.
 - A report with an exhibit or a note in the wrong form stopped with an internal error after the report had already been recorded. `minions report` now names the part that is wrong and records nothing, so the report can be sent again.
+- **A card that a reviewer or a worker files takes the difficulty they give it.** Until now a reviewer's card always came out `ordinary`, and a worker's brief never asked for a difficulty, so a hard task could reach a weak worker. The reviewer's and the worker's briefs now ask for one. Cards already on the board keep theirs: `minions edit <card> --difficulty <value>` changes one.
 
 ## 0.1.0 (2026-12-04)
 

@@ -13,6 +13,19 @@ const ENVELOPES = {
 
 const LIMIT = 6000;
 
+export const OUTSIDE_PART = 'A session that is not the console';
+
+const BRIEF_ONLY = 'If you were raised with a worker, reviewer or lead brief, follow only that brief.';
+
+function callerLine(ctx, b) {
+  const named = String(ctx.env.MINIONS_BY ?? '').replace(/\s+/g, ' ').trim();
+  const name = named || ctx.batchHere()?.worker;
+  if (!name || ['lead', 'console', 'owner'].includes(name)) return `You are this board's console: you shape it with the owner and, when the engine is off, you may drive it. ${BRIEF_ONLY}`;
+  const crew = [...b.batches.values()].some((x) => !x.here && x.workers.includes(name)) || [...b.reviews.values()].some((r) => r.reviewer === name);
+  if (crew) return `You are not this board's console: you work on it as ${name}. Follow only your brief.`;
+  return `You are not this board's console: this session is ${name}. Before you touch the board, read the part "${OUTSIDE_PART}" of the minions skill (docs/guide.md has it too). The moves below are the console's: make none of them. ${BRIEF_ONLY}`;
+}
+
 export function sessionContext(ctx) {
   const b = ctx.board();
   const lines = [];
@@ -22,7 +35,7 @@ export function sessionContext(ctx) {
   }
   lines.push(
     `Minions board at ${ctx.root}. This is the state from the record, not a summary: act on it.`,
-    'You are this board\'s console: you shape it with the owner and, when the engine is off, you may drive it. If you were raised with a worker, reviewer or lead brief, follow only that brief.',
+    callerLine(ctx, b),
     `Goal: ${b.goal ?? ''}`,
   );
   const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
