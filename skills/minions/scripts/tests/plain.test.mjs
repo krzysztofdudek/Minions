@@ -94,7 +94,7 @@ test('the lead brief on waiting ideas lists each with its plain line; ideas with
   const ids = [...ctx.board().cardsIn('ideas')].map((c) => c.id);
   const lead = openLead(ctx, 'ideas', null, { key: 'ideas', cards: ids });
   const brief = e.ok(['brief', `L${lead.no}`]);
-  assert.match(brief, new RegExp(`^3 ideas wait for a word: 1 photos vanish: ${PLAIN}; 2 old idea: Older ideas wait for you too\\.; 3 filed before plain lines\\.$`, 'm'));
+  assert.match(brief, new RegExp(`^3 ideas wait for a word: 1 photos vanish: ${PLAIN.replace(/\.$/, '')}; 2 old idea: Older ideas wait for you too; 3 filed before plain lines\\.$`, 'm'));
 }));
 
 test('a found entry of a report needs a plain line, is refused before anything is recorded, and its card keeps it', withEnv({}, (e) => {

@@ -148,7 +148,7 @@ export function settleSituation(ctx, lead) {
   const t = things.find((x) => x.open.some((l) => l.id === lead.id)) ?? things.find((x) => matches(lead, x)) ?? null;
   const cards = t ? t.cards.filter((c) => !t.group || (lead.cards ?? []).includes(c.id)) : b.cardsOf(lead.cards ?? []);
   if (!t) return { cards, text: `What this call was raised for no longer waits on the board.`, moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
-  const plainOf = (c) => `${c.no} ${c.title}${holdsRelease(b, c) ? ` (a confirmed blocker of ${b.label(c.from)}: it holds the release)` : ''}${c.plain ? `: ${c.plain}` : ''}`;
+  const plainOf = (c) => `${c.no} ${c.title}${holdsRelease(b, c) ? ` (a confirmed blocker of ${b.label(c.from)}: it holds the release)` : ''}${c.plain ? `: ${c.plain.replace(/[.!?]+$/, '')}` : ''}`;
   const heard = t.answer ? ` The owner answered Q${t.answer.no} about it: "${cut(t.answer.answer.text, 300)}"; act on what he said.` : '';
   const ask = (waits, extra) => `write it up for the owner, one question in the five parts: ${askLine(ctx, waits, '<one question>?', extra)}`;
   const list = cards.map((c) => c.no).join(',');
@@ -180,7 +180,7 @@ export function settleSituation(ctx, lead) {
     const c = t.cards[0];
     return {
       cards: [c],
-      text: `Card ${plainOf(c)} is in consideration: ${(b.considered(c) ? `${considerWhy(b, c)}` : 'taken in')}.${exhibitsText(c)}${heard}`,
+      text: `Card ${c.no} (${c.title}) is in consideration: ${b.considered(c) ? considerWhy(b, c) : 'taken in'}.${c.plain ? ` For the owner: ${c.plain}` : ''}${exhibitsText(c)}${heard}`,
       moves: [
         `send it back to ideas: ${ctx.cmd(`consider ${c.no} --back`)}`,
         `put it away or drop it when the analysis rules it out: ${ctx.cmd(`defer ${c.no} --why "…"`)}, ${ctx.cmd(`drop ${c.no} --why "…"`)}`,
