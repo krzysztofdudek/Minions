@@ -995,6 +995,11 @@ function priorOf(cards) {
   return Object.fromEntries(cards.map((c) => [c.id, c.batch ?? null]));
 }
 
+function commitsBeyondBase(repoDir, batch) {
+  const tip = batch.branch ?? (fs.existsSync(batch.worktree) ? head(batch.worktree) : null);
+  return batch.base && tip ? Number(git(repoDir, ['rev-list', '--count', `${batch.base}..${tip}`], { allowFail: true }).out || 0) : 0;
+}
+
 function keepResult(ctx, batch, { repoDir, auto }) {
   const b = ctx.board();
   const show = batch.result === 'show';
@@ -1008,8 +1013,8 @@ function keepResult(ctx, batch, { repoDir, auto }) {
   ctx.append([{ do: 'batch.land', batch: batch.id, commit: null, auto: !!auto, protect: [], lines: 0, result: batch.result, kept: kept ?? undefined, tip: batch.tip ?? undefined }]);
   if (repoDir && batch.worktree && !batch.here) {
     const extra = batch.branch && batch.base ? Number(git(repoDir, ['rev-list', '--count', `${batch.tip ?? batch.base}..${batch.branch}`], { allowFail: true }).out || 0) : 0;
-    const own = !show && batch.branch && batch.base ? Number(git(repoDir, ['rev-list', '--count', `${batch.base}..${batch.branch}`], { allowFail: true }).out || 0) : 0;
-    if (extra || own) lines.push(`${plural(extra || own, 'commit')} on ${batch.branch} ${show ? 'came after the report' : 'landed nowhere: a record lands no commit'}; the branch and ${batch.worktree} stay`);
+    const own = show ? 0 : commitsBeyondBase(repoDir, batch);
+    if (extra || own) lines.push(`${plural(extra || own, 'commit')} ${batch.branch ? `on ${batch.branch}` : `in ${batch.worktree}`} ${show ? 'came after the report' : 'landed nowhere: a record lands no commit'}; ${batch.branch ? `the branch and ${batch.worktree} stay` : 'that copy stays'}`);
     else {
       const warn = removeWorktree(ctx, repoDir, batch.worktree, batch.branch);
       if (warn) lines.push(warn);

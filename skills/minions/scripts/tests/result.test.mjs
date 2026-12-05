@@ -147,3 +147,13 @@ test('with deliver pr, a show that waits on a card in an open pull request stand
   assert.ok(fs.existsSync(path.join(wtOf(out), 'screen.txt')));
   assert.doesNotMatch(e.ok(['brief', 'B2']), /This batch's pull request goes into/);
 }));
+
+test('a record whose copy holds commits keeps the copy and says so', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'analyse', '--result', 'record', '--c', '[see] ok', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'notes.md', 'n\n', '1: notes');
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', doc: 'd' } } }) });
+  assert.match(out, /^1 commit in .* landed nowhere: a record lands no commit; that copy stays$/m);
+  assert.ok(fs.existsSync(wt));
+}));
