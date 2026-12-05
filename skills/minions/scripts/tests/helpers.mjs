@@ -60,6 +60,11 @@ export function makeRepo(dir) {
   return dir;
 }
 
+export function cloneRepo(from, to) {
+  git(path.dirname(from), 'clone', '-q', '-c', 'core.autocrlf=false', from, to);
+  return to;
+}
+
 export function commitFile(dir, file, text, msg = `change ${file}`) {
   fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
   fs.writeFileSync(path.join(dir, file), text);

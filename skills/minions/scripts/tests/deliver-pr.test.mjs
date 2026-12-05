@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, cloneRepo } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -15,7 +15,7 @@ function prBoard(e, init = []) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`, ...init]);
   e.ok(['set', 'deliver', 'pr', '--words', 'the collective branch comes after the pull requests']);
   const forge = path.join(e.base, 'forge');
-  git(e.base, 'clone', '-q', origin, forge);
+  cloneRepo(origin, forge);
   git(forge, 'config', 'user.name', 'Forge');
   git(forge, 'config', 'user.email', 'forge@example.com');
   git(forge, 'config', 'commit.gpgsign', 'false');
