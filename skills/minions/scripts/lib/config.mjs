@@ -30,6 +30,7 @@ const FIXED = {
   'pr.depth': { def: 2, type: 'int' },
   'pr.open': { def: 3, type: 'int' },
   'pr.visit': { def: 30, type: 'int' },
+  'pr.visit.max': { def: 240, type: 'int' },
   'pr.status': { def: null },
   'merge.by': { def: 'owner', values: ['owner', 'worker'] },
   'checkpoint.cards': { def: 15, type: 'int' },
@@ -52,6 +53,8 @@ const FIXED = {
   'remote.timeout': { def: 60, type: 'int' },
   'engine.gap': { def: 5, type: 'int' },
 };
+
+export const REPO_NAME = /^[A-Za-z0-9_.-]+$/;
 
 const PATTERNS = [
   [/^merge\.by\.[A-Za-z0-9_.-]+$/, { def: 'owner', values: ['owner', 'worker'] }],
@@ -96,7 +99,7 @@ export function parseValue(key, raw) {
   return { value: v };
 }
 
-const FREE_KEYS = new Set(['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit']);
+const FREE_KEYS = new Set(['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max']);
 
 export function isOwnerOnlyKey(key) {
   return !FREE_KEYS.has(key);
@@ -141,7 +144,7 @@ export class Config {
     return name && this.check(name) ? name : null;
   }
   mergeBy(repo) {
-    return this.get(repo ? `merge.by.${repo}` : 'merge.by');
+    return this.get(repo ? `merge.by.${repo}` : 'merge.by') ?? 'owner';
   }
   review(cls) {
     return this.get(`review.${cls}`);

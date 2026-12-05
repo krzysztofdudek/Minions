@@ -7,6 +7,7 @@ import { withEnv, script, SCRIPT, stopServer, codeOf, commitFile, git } from './
 import { pidAlive } from '../lib/util.mjs';
 import { engineCtx, Tick, engineLoop } from '../lib/engine.mjs';
 import { plainProblem } from '../lib/plain.mjs';
+import { Refusal } from '../lib/util.mjs';
 
 const S = JSON.stringify(SCRIPT);
 const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
@@ -811,4 +812,20 @@ test('engine: the questions the tool writes itself reach a Polish owner in Polis
   for (const text of asked) assert.equal(plainProblem(text), null);
   e.ok(['set', 'budget.agents.day', '9', '--words', 'w']);
   assert.match(tick(e), /withdrawn: the daily budget of agents is no longer used up/);
+}));
+
+test('engine: a runner that cannot start asks the owner in plain words once, and keeps the cause for the agents', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'secure it', '--c', 'it is safe', '--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const ctx = engineCtx(e.dir, e.env());
+  const refused = () => {
+    throw new Refusal("the record's path /a b holds a character that a runner prompt cannot carry", 'do: move it');
+  };
+  for (let i = 0; i < 2; i++) new Tick(ctx).start('reviewer', ctx.board().find('batch', 1).id, { cards: ctx.board().cardsOf([...ctx.board().cards.keys()]), prompt: refused });
+  const qs = of(e, 'question');
+  assert.equal(qs.length, 1);
+  assert.equal(qs[0].text, 'A helper to check finished work could not be started, so that work waits. Should someone repair how helpers are started on this machine, or should it be left waiting? This is about: “secure it”');
+  assert.equal(plainProblem(qs[0].text), null);
+  assert.equal(qs[0].detail, "the reviewer runner cannot start on B1: the record's path /a b holds a character that a runner prompt cannot carry");
 }));

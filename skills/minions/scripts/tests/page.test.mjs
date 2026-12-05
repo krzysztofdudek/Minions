@@ -64,7 +64,7 @@ function pageHelpers(names) {
 }
 
 test('page: pull requests to merge count among the things that wait on the owner: Your turn lists and counts them, the rail names them unless the engine already does', () => {
-  const h = pageHelpers(['esc', 'plural', 'cardsTag', 'mergesOf', 'thingsOnYou', 'mergesBlock', 'mergesRail']);
+  const h = pageHelpers(['esc', 'plural', 'cardsTag', 'mergesOf', 'thingsOnYou', 'mergesBlock', 'mergesRail', 'lookHtml']);
   const merges = { count: 2, areas: ['ui'], batches: [
     { batch: 'B12', url: 'https://forge.example/pull/12', base: 'main', area: 'ui', repo: null, on: null, cards: [118, 174] },
     { batch: 'B13', url: 'https://forge.example/pull/13', base: 'b12', area: 'ui', repo: null, on: 'B12', cards: [179] },
@@ -91,6 +91,20 @@ test('page: pull requests to merge count among the things that wait on the owner
   assert.match(left, /Pull requests to merge · 1/);
   assert.doesNotMatch(left, /<b>B12<\/b>/);
   assert.match(left, /<b>B13<\/b> card 179<span class="oc">area ui · stands on B12 · in care: said by w13 just now: gates red/);
+});
+
+test('page: a pull request to merge shows the age of its look as a live time that the page ticks, not the age the server computed when it loaded', () => {
+  const h = pageHelpers(['esc', 'pad', 'ms', 'now', 'clock', 'MONTHS', 'dayLabel', 'sameDay', 'exact', 'ago', 'tm', 'plural', 'cardsTag', 'mergesOf', 'mergesBlock', 'lookHtml']);
+  const at = new Date(Date.now() - 30 * 60000).toISOString();
+  const parts = { who: 'said by w13', at, rest: 'gates red · no remark · cannot be merged yet' };
+  const html = h.lookHtml(parts, 'said by w13 just now: gates red · no remark · cannot be merged yet');
+  assert.match(html, new RegExp(`^said by w13 <time datetime="${at}" title="[^"]+" data-ago="\\d+">30 min ago</time>: gates red · no remark · cannot be merged yet$`));
+  assert.equal(h.lookHtml(null, 'said by w13 just now'), 'said by w13 just now', 'a state without the parts shows its line');
+  const block = h.mergesBlock({ queue: [], st: { merges: { count: 1, areas: [], batches: [{ batch: 'B13', url: 'u', base: 'main', area: null, on: null, cards: [179], can: false, look: { line: 'said by w13 just now: …', parts } }] } } });
+  assert.match(block, /in care: said by w13 <time [^>]*data-ago="\d+">30 min ago<\/time>: gates red/);
+  const html2 = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(pageCode(html2, 'stMerge'), /lookHtml\(it\.lookParts, it\.look\)/, 'the item to merge renders its look through the live time as well');
+  assert.doesNotMatch(pageCode(html2, 'stMerge'), /esc\(it\.look\)/);
 });
 
 test('page data: since the last seen, today, the debt limits, the health details, a brief without its code; board --json stays equal to /state', withEnv({}, async (e) => {

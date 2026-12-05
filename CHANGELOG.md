@@ -44,6 +44,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Fixed
 
+- A board kept in a folder with a space or an apostrophe in its path, below the top of its repository, could not start agents in another program's session, such as T3 threads. They now start, and their commands carry `--record <id>` in place of the folder's path.
 - A check or a probe that built a board of its own, in its own folder, wrote the cards into your board. They now go into the board it built.
 - Questions that agents and reviews asked you could name files and card numbers. A question an agent asks you, its default, its options and the lines a review of finished work asks you about are now held to the same rule as the sentence for you.
 - The questions the tool asks you by itself (a used up daily budget, a helper that cannot be started, a decision nobody can make, work that came back too often) named batches, cards and the runner's error. They now say what you have to decide in plain words, in Polish when your latest words are Polish and in English otherwise. `minions show Q<n>` keeps the technical cause.

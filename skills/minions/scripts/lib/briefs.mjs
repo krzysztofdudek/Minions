@@ -12,7 +12,7 @@ import { cut, short, plural, Refusal } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { plainHowLine } from './plain.mjs';
 import { isAttempt } from './state.mjs';
-import { lookText, mergeByText, mergeByKey } from './care.mjs';
+import { lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 
 const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find)';
 
@@ -90,7 +90,9 @@ function standsOnLines(ctx, batch) {
   const pr = x.pr ? `its pull request ${x.pr.url}` : 'its pull request';
   const lines = [`B${x.no} (cards ${cards}) waits in ${pr}, not merged yet. This batch starts from its branch ${x.branch} at ${short(x.tip)}: branch from there and leave B${x.no}'s work as it is; what it needs goes into found.`];
   if ((batch.result ?? 'merge') === 'merge') lines.push(`This batch's pull request goes into ${x.branch}, not into ${b.target}, so it shows only this batch's change; it is recorded with ${ctx.cmd(`pr B${batch.no} <address> --base ${x.branch}`)}. ${x.pr ? `${x.pr.url} is merged first.` : ''}`.trim());
-  if (x.state === 'back') lines.push(`B${x.no} came back to its worker: its branch will change, and when it is reported again, merge ${x.branch} into yours.`);
+  const moved = b.belowMoved(batch);
+  if (moved) lines.push(`B${x.no} was reported again at ${short(x.tip)} since this batch stood on it at ${short(batch.onTip)}: merge ${x.branch} into yours (git merge ${x.branch}), commit, report again; the tool takes no report that does not hold ${short(x.tip)}.`);
+  else if (x.state === 'back') lines.push(`B${x.no} came back to its worker: its branch will change, and when it is reported again, merge ${x.branch} into yours.`);
   return lines;
 }
 
@@ -202,6 +204,7 @@ export function visitBrief(ctx, batch) {
   pr.push(`cards: ${b.cardsOf(batch.active).map((c) => `${c.no} ${cut(c.title, 60)}`).join('; ')}`);
   pr.push(`${mergeByText(b, batch.repo)} (${mergeByKey(batch.repo)})`);
   if (batch.pr) pr.push(`last look: ${lookText(b, b.lastLook(batch))}`);
+  if (blindSince(b, batch)) pr.push(`${blindText(blindSince(b, batch))}: look with the forge's own means and record it with --seen`);
   const joined = b.cardsOf(b.joinedUnreported(batch));
   for (const c of joined) pr.push(`joined since the last report: ${c.no} ${c.title} (from the remark ${c.remark?.url ?? '?'}): its criteria are in ${ctx.cmd(`show ${c.no}`)}`);
   const filed = [...b.cards.values()].filter((c) => c.remark?.batch === batch.id).map((c) => c.remark.url).concat([...b.questions.values()].filter((q) => q.remark?.batch === batch.id).map((q) => q.remark.url));
