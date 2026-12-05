@@ -576,6 +576,31 @@ export class Board {
     return out;
   }
 
+  links() {
+    return this.m('links', () => {
+      const to = new Map();
+      const back = new Map();
+      const add = (map, k, v) => (map.get(k) ?? map.set(k, []).get(k)).push(v);
+      for (const c of this.cards.values()) {
+        for (const id of new Set(c.from_cards)) if (id !== c.id) add(to, id, c.id);
+        for (const id of new Set(c.related)) if (id !== c.id) add(back, id, c.id);
+      }
+      return { to, back };
+    });
+  }
+
+  cameFrom(card) {
+    return this.cardsOf([...new Set(card.from_cards)].filter((id) => id !== card.id)).sort(byNo);
+  }
+
+  ledTo(card) {
+    return this.cardsOf(this.links().to.get(card.id) ?? []).sort(byNo);
+  }
+
+  relatedOf(card) {
+    return this.cardsOf([...new Set([...card.related, ...(this.links().back.get(card.id) ?? [])])].filter((id) => id !== card.id)).sort(byNo);
+  }
+
   minRank() {
     let m = Infinity;
     for (const c of this.cards.values()) m = Math.min(m, c.rank);
@@ -588,6 +613,8 @@ export class Board {
     return m === -Infinity ? 0 : m;
   }
 }
+
+const byNo = (a, b) => a.no - b.no;
 
 export function byRank(a, b) {
   return a.rank - b.rank || a.no - b.no;
@@ -649,13 +676,14 @@ function accept(b, card, e) {
   }
 }
 
-const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'repo', 'rank'];
+const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'repo', 'rank'];
+const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related'];
 
 function setCard(card, set) {
   for (const k of CARD_FIELDS) {
     if (!(k in set)) continue;
     let v = set[k];
-    if (['tags', 'after', 'caused_by', 'criteria'].includes(k)) v = Array.isArray(v) ? v : [];
+    if (LIST_FIELDS.includes(k)) v = Array.isArray(v) ? v : [];
     card[k] = v;
   }
   card.class ??= 'standard';
@@ -694,7 +722,7 @@ const HANDLERS = {
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, repo: null, rank: e.rank ?? e.no,
+      caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no,
       accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0,
     };

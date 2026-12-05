@@ -170,7 +170,7 @@ function normalizeInputCard(raw, defaults) {
   return {
     title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
-    from: c.from ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top,
+    from: c.from ?? null, related: c.related ?? [], repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top,
   };
 }
 
@@ -180,11 +180,53 @@ function refList(ctx, v) {
   return parseCards(ctx, tokens).map((c) => c.id);
 }
 
-function resolveFrom(ctx, v) {
-  if (v == null || v === '') return null;
-  const p = parseLabel(String(v));
-  if (!p) throw new Refusal(`--from takes a label such as V2, B3, R7, Q1 or D4, got ${v}`, ctx.retry());
-  return ctx.resolve(String(v)).id;
+export function linkTokens(v) {
+  if (v == null || v === '') return [];
+  return splitTokens([v].flat().map(String));
+}
+
+export function linkRefs(ctx, from, related, { fix, self } = {}) {
+  const b = ctx.board();
+  const out = { from: null, cards: [], related: [] };
+  const missing = [];
+  const others = [];
+  const redo = fix ?? (() => ctx.retry());
+  const take = (t, list) => {
+    const c = b.find('card', parseLabel(t).no);
+    if (!c) return missing.push(t);
+    if (self && c.id === self.id) throw new Refusal(`card ${c.no} cannot link to itself`, redo([t]));
+    if (!list.includes(c.id)) list.push(c.id);
+  };
+  for (const t of linkTokens(from)) {
+    const p = parseLabel(t);
+    if (!p) throw new Refusal(`--from takes cards and labels such as V2, B3, R7, Q1 or D4, got ${t}`, redo([t]));
+    if (p.kind === 'card') take(t, out.cards);
+    else others.push(t);
+  }
+  for (const t of linkTokens(related)) {
+    const p = parseLabel(t);
+    if (!p || p.kind !== 'card') throw new Refusal(`--related takes cards, got ${t}`, redo([t]));
+    take(t, out.related);
+  }
+  if (missing.length) throw new Refusal(`there ${missing.length > 1 ? 'are no cards' : 'is no card'} ${missing.map((t) => t.replace(/^#/, '')).join(' ')}: a card links only to cards on the board`, redo(missing));
+  if (others.length > 1) throw new Refusal(`--from takes one label that is not a card (a review, batch, run, question or decision), got ${others.join(' and ')}`, redo(others.slice(1)));
+  if (others.length) out.from = ctx.resolve(others[0]).id;
+  return out;
+}
+
+export function linkFix(ctx) {
+  return (bad) => {
+    const keep = (name) => ctx.args.all(name).flatMap((v) => linkTokens(v)).filter((t) => !bad.includes(t));
+    const extra = ['from', 'related'].flatMap((n) => {
+      const k = keep(n);
+      return k.length ? [`--${n} ${quote(k.join(','))}`] : [];
+    });
+    return ctx.retry(extra.join(' '), { drop: ['from', 'related'] });
+  };
+}
+
+export function listLinkFix(ctx, where) {
+  return (bad) => `do: take ${bad.join(' ')} out of "from" or "related" of ${where}, then ${ctx.retry()}`;
 }
 
 export function acceptReason(ctx, card) {
@@ -257,10 +299,12 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     if (inp.kind && !KINDS.includes(inp.kind)) throw new Refusal(`kind is task, defect or idea, got ${inp.kind}`, ctx.retry());
     if (inp.repo) ctx.repoDir(inp.repo);
     const criteria = parseCriteria(ctx, inp.criteria, b.config.landCheck());
+    const links = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
     const ev = {
       do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : undefined, criteria, class: inp.class ?? undefined, kind: inp.kind ?? 'task',
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
-      from: resolveFrom(ctx, inp.from) ?? undefined, repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1,
+      from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
+      repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1,
       ...(inp.by ? { by: inp.by } : {}),
     };
     let probe = inp.probe;
@@ -359,15 +403,19 @@ export function cmdAdd(ctx) {
     const { data } = readJsonInput(ctx, null);
     const list = Array.isArray(data) ? data : data.cards;
     if (!Array.isArray(list)) throw new Refusal('the input is a JSON array of cards or {"defaults": {…}, "cards": […]}', ctx.retry());
-    inputs = list.map((c) => normalizeInputCard(typeof c === 'string' ? { title: c } : c, Array.isArray(data) ? {} : data.defaults ?? {}));
+    inputs = list.map((c, i) => ({
+      ...normalizeInputCard(typeof c === 'string' ? { title: c } : c, Array.isArray(data) ? {} : data.defaults ?? {}),
+      linkFix: listLinkFix(ctx, `card ${i + 1} of the list`),
+    }));
   } else {
     if (!a.pos[0]) throw new UsageError('add needs a title', `${ctx.m} add "<title>" --c "<criterion>"`);
-    inputs = [normalizeInputCard({
+    inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), kind: a.get('kind'), area: a.get('area'),
-      tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.get('from'), repo: a.get('repo'), done: a.bool('done'),
+      tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), repo: a.get('repo'), done: a.bool('done'),
       note: a.get('note'), top: a.bool('top'),
-    }, {})];
+    }, {}), linkFix: linkFix(ctx) }];
   }
+  for (const inp of inputs) linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
   refuseNewSeries(ctx, inputs.flatMap((i) => i.tags));
   if (!a.bool('again')) refuseDuplicates(ctx, inputs);
   refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
@@ -435,7 +483,12 @@ export function cmdEdit(ctx) {
   if (a.has('tag')) set.tags = a.all('tag').filter(Boolean);
   if (a.has('after')) set.after = refList(ctx, a.all('after'));
   if (a.has('caused-by')) set.caused_by = refList(ctx, a.all('caused-by'));
-  if (a.has('from')) set.from = resolveFrom(ctx, a.get('from'));
+  if (a.has('from') || a.has('related')) {
+    const l = linkRefs(ctx, a.all('from'), a.all('related'), { fix: linkFix(ctx), self: card });
+    if (a.has('from') && (l.from || !l.cards.length)) set.from = l.from;
+    if (l.cards.some((id) => !card.from_cards.includes(id))) set.from_cards = [...new Set([...card.from_cards, ...l.cards])];
+    if (l.related.some((id) => !card.related.includes(id))) set.related = [...new Set([...card.related, ...l.related])];
+  }
   if (a.has('repo')) set.repo = a.get('repo') || null;
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));

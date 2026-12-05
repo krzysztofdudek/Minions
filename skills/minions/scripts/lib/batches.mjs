@@ -6,7 +6,8 @@ import { NEXT, readEvents } from './store.mjs';
 import { git, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
-import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS } from './cmd-board.mjs';
+import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, linkRefs, linkTokens, listLinkFix } from './cmd-board.mjs';
+import { parseLabel } from './ids.mjs';
 import { plainProblem } from './plain.mjs';
 import { fold, MARKERS_ITEM } from './state.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath } from './util.mjs';
@@ -273,7 +274,15 @@ function foundEntries(ctx, found) {
     if (!tags.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
     const criteria = [f.criteria ?? f.c ?? []].flat();
     if (!criteria.every((c) => c == null || typeof c === 'string' || typeof c.text === 'string')) refuse(`${at}: a criterion is a string`);
-    return { ...f, tags, criteria };
+    for (const key of ['from', 'related']) {
+      const v = f[key];
+      if (v != null && !(['string', 'number'].includes(typeof v) || (Array.isArray(v) && v.every((x) => ['string', 'number'].includes(typeof x))))) refuse(`${at}: ${key} is a list of cards`);
+    }
+    const notCards = linkTokens(f.from).filter((t) => parseLabel(t)?.kind !== 'card');
+    if (notCards.length) refuse(`${at}: from names cards, got ${notCards.join(' ')}; the entry comes from this batch already`);
+    const linkFix = listLinkFix(ctx, at);
+    linkRefs(ctx, f.from, f.related, { fix: linkFix });
+    return { ...f, tags, criteria, linkFix };
   });
 }
 
@@ -330,7 +339,8 @@ export function report(ctx, batch, data) {
     const shared = areas.size === 1 ? [...areas][0] : null;
     const inputs = found.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
-      area: f.area ?? shared, tags: f.tags, after: [], caused_by: [], from: `B${batch.no}`, repo: batch.repo ?? null, top: false, done: false,
+      area: f.area ?? shared, tags: f.tags, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from)], related: f.related ?? [], linkFix: f.linkFix,
+      repo: batch.repo ?? null, top: false, done: false,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));
     const res = fileCards(ctx, inputs, { silent: true });

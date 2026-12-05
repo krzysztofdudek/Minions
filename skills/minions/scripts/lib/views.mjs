@@ -144,7 +144,42 @@ export function cardJson(ctx, card) {
   return {
     no: card.no, title: card.title, class: card.class, kind: card.kind, area: card.area, tags: card.tags, by: card.by,
     blocked: b.blocked(card), unshaped: b.unshaped(card), evidence: evidence(ctx, card),
+    links: { from: b.cameFrom(card).map((c) => c.no), to: b.ledTo(card).map((c) => c.no), related: b.relatedOf(card).map((c) => c.no) },
   };
+}
+
+function linkItem(b, c) {
+  return `${c.no} ${cut(c.title, 60)} (${b.column(c)})`;
+}
+
+function linkTree(b, card, next, depth, seen) {
+  const out = [];
+  for (const c of next(card)) {
+    const again = seen.has(c.id);
+    out.push({ depth, card: c, again });
+    if (!again) {
+      seen.add(c.id);
+      out.push(...linkTree(b, c, next, depth + 1, seen));
+    }
+  }
+  return out;
+}
+
+export function linkLines(b, card, { tree = false } = {}) {
+  const out = [];
+  const dirs = [['came from', (c) => b.cameFrom(c)], ['came from it', (c) => b.ledTo(c)]];
+  for (const [head, next] of dirs) {
+    if (!next(card).length) continue;
+    if (!tree) {
+      out.push(`${head}: ${next(card).map((c) => linkItem(b, c)).join(' · ')}`);
+      continue;
+    }
+    out.push(`${head}:`);
+    for (const x of linkTree(b, card, next, 1, new Set([card.id]))) out.push(`${'  '.repeat(x.depth)}${linkItem(b, x.card)}${x.again ? ' (shown above)' : ''}`);
+  }
+  const rel = b.relatedOf(card);
+  if (rel.length) out.push(`related: ${rel.map((c) => linkItem(b, c)).join(' · ')}`);
+  return out;
 }
 
 export function cardShort(b, c, { everyClass = false } = {}) {
@@ -207,6 +242,7 @@ export function cmdShow(ctx) {
       if (c.from) out.push(`from: ${b.label(c.from)}`);
       if (c.caused_by.length) out.push(`caused by: ${b.cardsOf(c.caused_by).map((x) => x.no).join(' ')}`);
       if (c.after.length) out.push(`after: ${b.cardsOf(c.after).map((x) => x.no).join(' ')}`);
+      out.push(...linkLines(b, c, { tree: ctx.args.bool('tree') }));
       for (const e of c.exhibits) out.push(`exhibit: ${e.file}${e.caption ? ` (${e.caption})` : ''}`);
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
@@ -342,6 +378,10 @@ export function cmdList(ctx) {
     if (a.has('column')) cards = cards.filter((c) => b.column(c) === a.get('column'));
     if (a.has('area')) cards = cards.filter((c) => c.area === a.get('area'));
     if (a.has('tag')) cards = cards.filter((c) => c.tags.includes(a.get('tag')));
+    if (a.has('from')) {
+      const src = ctx.resolve(String(a.get('from')), ['card']);
+      cards = cards.filter((c) => c.from_cards.includes(src.id));
+    }
     for (const c of cards) rows.push({ line: `${cardShort(b, c, { everyClass: true })} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
   } else if (what === 'batches') {
     for (const x of b.batches.values()) rows.push({ line: batchLine(ctx, x), json: { label: `B${x.no}`, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker } });
