@@ -6,13 +6,13 @@ import { withEnv, script, git, commitFile, codeOf } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
-function prBoard(e) {
+function prBoard(e, init = []) {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') || (fs.existsSync('page.txt') && fs.existsSync('clash.txt')) ? 1 : 0);\n");
   const origin = path.join(e.base, 'origin.git');
   git(e.base, 'clone', '-q', '--bare', e.dir, origin);
   git(e.dir, 'remote', 'add', 'origin', origin);
   git(e.dir, 'fetch', '-q', 'origin');
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`, ...init]);
   e.ok(['set', 'deliver', 'pr', '--words', 'the collective branch comes after the pull requests']);
   const forge = path.join(e.base, 'forge');
   git(e.base, 'clone', '-q', origin, forge);
@@ -634,4 +634,29 @@ test('work squashed into the target before the tool checked it lands on the comm
   assert.match(out, new RegExp(`^B1 landed at ${squash.slice(0, 7)} `, 'm'));
   const landed = e.events().find((x) => x.do === 'batch.land');
   assert.ok(landed.protect.some((p) => /deleted test lines: tests\/page\.test\.js/.test(p)), JSON.stringify(landed.protect));
+}));
+
+test('with deliver pr the release check is not ready while the local target does not hold what landed in the remote target', withEnv({}, (e) => {
+  const full = script(e, 'full.mjs', 'process.exit(0)\n');
+  const { forge } = prBoard(e, ['--check', `full=${full}`]);
+  e.ok(['run', 'full']);
+  assert.equal(e.run(['gate']).code, 0);
+  const { wt, branch } = oneBatch(e);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #7', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  e.ok(['land', 'B1']);
+  const g = e.run(['gate']);
+  assert.notEqual(g.code, 0);
+  assert.match(g.all, /^main at [0-9a-f]{7} does not hold origin\/main at [0-9a-f]{7}, where the work lands: pull it in the checkout of main, then .*minions run full there$/m);
+  assert.match(g.all, /^not ready: .*main behind origin\/main/m);
+  git(e.dir, 'merge', '--ff-only', '-q', 'origin/main');
+  const pulled = e.run(['gate']);
+  assert.doesNotMatch(pulled.all, /behind/);
+  assert.match(pulled.all, /^full: not run at /m);
+  e.ok(['run', 'full']);
+  const ran = e.run(['gate']);
+  assert.match(ran.all, /^full: green at /m);
+  assert.doesNotMatch(ran.all, /behind|not run/);
 }));
