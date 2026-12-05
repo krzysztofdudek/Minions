@@ -1495,6 +1495,7 @@ function ctxHtml(it) {
   const det = it.card && S.card[it.card] && S.card[it.card].data;
   if (det && det.batch) {
     about += '<dt>Batch</dt><dd><span class="mono">' + esc(det.batch.label) + '</span> <span class="muted">· ' + esc(det.batch.state) + '</span></dd>';
+    if (det.batch.pr) about += '<dt>Pull request</dt><dd>' + (/^https?:\/\//.test(det.batch.pr) ? '<a href="' + esc(det.batch.pr) + '" target="_blank" rel="noopener noreferrer">' + esc(det.batch.pr) + '</a>' : esc(det.batch.pr)) + '</dd>';
     const ag = (det.batch.agents || []).slice(-1)[0];
     if (ag) about += '<dt>Agent</dt><dd><a href="#/live/' + ag.label + '">' + esc(ag.role) + ' ' + esc(det.batch.worker || '') + '</a> <span class="muted mono">· ' + ag.label + '</span></dd>';
   }
@@ -1697,10 +1698,11 @@ function colHtml(col) {
     inner = '<ul>' + L.doing.map((b) => {
       const cs = filtered(b.cards);
       if (!cs.length && anyFilter()) return '';
-      const stateWord = b.state === 'back' ? 'came back' : b.state === 'reported' ? 'reported' : '';
+      const stateWord = b.state === 'back' ? 'came back' : b.pr ? 'in a pull request' : b.state === 'reported' ? 'reported' : '';
       const head = '<span class="r1"><span class="lamp ' + (b.alive ? 'run' : 'idle') + '" aria-hidden="true"></span>' + esc(b.batch) + (b.worker ? ' · worker ' + esc(b.worker) : '') + (stateWord ? ' <span class="muted" style="font-weight:500">· ' + stateWord + '</span>' : '') + '<span class="tmr" data-since="' + b.start + '" title="since the batch opened">' + dur((now() - b.start) / 1000) + '</span></span><span class="r2" style="display:block">' + esc([b.model, Array.from(new Set(b.cards.map((c) => c.area).filter(Boolean))).join(', ')].filter(Boolean).join(' · ') || plural(b.cards.length, 'card')) + (b.alive ? '' : ' · no agent process') + '</span><span class="r3" style="display:block" title="' + esc(b.line || '') + '">' + esc(b.line || '') + '</span>';
       const bh = b.agent ? '<a class="bh" href="#/live/' + esc(b.agent) + '" data-k="bh-' + esc(b.batch) + '" title="Open this work in Live">' + head + '</a>' : '<div class="bh">' + head + '</div>';
-      return '<li><div class="batch">' + bh + '<ul style="display:flex;flex-direction:column;gap:6px">' + cs.map((c) => '<li class="ci">' + cardBtn(c) + '</li>').join('') + '</ul></div></li>';
+      const pr = b.pr ? '<div class="muted" style="font-size:12.5px;padding:2px 10px 6px">pull request: ' + (/^https?:\/\//.test(b.pr) ? '<a href="' + esc(b.pr) + '" target="_blank" rel="noopener noreferrer">' + esc(b.pr) + '</a>' : esc(b.pr)) + '</div>' : '';
+      return '<li><div class="batch">' + bh + pr + '<ul style="display:flex;flex-direction:column;gap:6px">' + cs.map((c) => '<li class="ci">' + cardBtn(c) + '</li>').join('') + '</ul></div></li>';
     }).join('') + '</ul>';
   } else if (col.id === 'ready') {
     inner = '<ol class="ready" data-list="ready">' + shown.map((c) => '<li class="ci"><span class="rk" aria-hidden="true">' + c.place + '</span>' + cardBtn(c, true) + '</li>').join('') + '</ol>';

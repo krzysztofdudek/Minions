@@ -313,8 +313,9 @@ function foundEntries(ctx, found) {
 export function report(ctx, batch, data) {
   let b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to report`, ctx.cmd(`show B${batch.no}`));
-  if (batch.state === 'reported') {
+  if (batch.state === 'reported' && !(deliversPr(b) && batch.green && !batch.here && batch.worktree && head(batch.worktree) !== batch.tip)) {
     if (b.needsReview(batch)) throw new Refusal(`B${batch.no} is reported already and waits for a review`, 'do: nothing more: your part is done');
+    if (deliversPr(b) && batch.green) throw new Refusal(`B${batch.no} is reported already and green on ${remoteTarget(b).name}: it waits for its pull request`, batch.pr ? `do: ${prNext(ctx, batch)}` : ctx.cmd(`pr B${batch.no} <address>`));
     throw new Refusal(`B${batch.no} is reported already`, ctx.cmd(`land B${batch.no}`));
   }
   if (waitsForCheckout(batch)) throw new Refusal(`B${batch.no} has no checkout yet: its worker's first brief takes one`, `do: run ${ctx.cmd(`brief B${batch.no}`)} in a worktree of your own on a new branch from ${b.target}, work and commit there, then report`);
@@ -589,8 +590,8 @@ function dropScopeRefs(b, batch, repoDir) {
   for (const r of b.batchReviews(batch)) if (r.merged && r.from) git(repoDir, ['update-ref', '-d', `refs/minions/${b.loop}/V${r.no}-from`], { allowFail: true });
 }
 
-function finishGreen(ctx, batch, { commit, v, auto, repoDir, prot, keep = false }) {
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit, run: v.check?.id, auto: !!auto, protect: prot.items, lines: prot.lines }]);
+function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, keep = false }) {
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect: prot.items, lines: prot.lines }]);
   const lines = [];
   if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(ctx.board(), batch)], { allowFail: true });
   dropScopeRefs(ctx.board(), batch, repoDir);
@@ -725,6 +726,41 @@ function laterLine(batch, later) {
   return `${plural(later, 'commit')} on ${batch.branch} came after the report and did not land; the branch and ${batch.worktree} stay`;
 }
 
+function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
+  const b = ctx.board();
+  const wt = batch.worktree;
+  const co = git(wt, ['checkout', '-q', '--detach', tip], { allowFail: true });
+  if (!co.ok) throw new Refusal(`B${batch.no} not landed: git could not check out ${target} in ${wt}: ${cut(co.err.split('\n')[0], 200)}`, `do: make ${wt} clean (commit or remove what is there), then ${ctx.cmd(`land B${batch.no}`)}`);
+  const [subject, trailers] = landMessage(b, batch);
+  const r = git(wt, ['merge', '--no-ff', '-q', '-m', subject, '-m', trailers, reported], { allowFail: true });
+  if (!r.ok) {
+    const merging = revParse(wt, 'MERGE_HEAD');
+    const files = merging ? git(wt, ['diff', '--name-only', '--diff-filter=U'], { allowFail: true }).out.split('\n').filter(Boolean) : [];
+    git(wt, ['merge', '--abort'], { allowFail: true });
+    backToBranch(wt, batch.branch);
+    if (!merging) throw new Refusal(`B${batch.no} not landed: git could not merge in ${wt}: ${cut((r.err || r.out).split('\n')[0], 200)}`, `do: look at ${wt}, then ${ctx.cmd(`land B${batch.no}`)}`);
+    ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'conflict', detail: files.join(', '), commit: tip }]);
+    return { answer: { lines: [`B${batch.no} back to you: conflict with ${target} in ${files.join(', ')}: merge ${target} into your branch, resolve, commit, report again`], batch: ctx.board().batches.get(batch.id), back: true } };
+  }
+  const commit = head(wt);
+  const markers = conflictMarkers(wt, tip, commit);
+  if (markers.length && !b.markersCleared(batch, markers)) return { answer: markersBack(ctx, batch, wt, markers, `${target} was not touched`) };
+  const v = verifyLanding(ctx, batch, wt);
+  if (v.red?.kind === 'red' && !b.targetWait(batch.repo ?? null) && !isAncestor(repoDir, reported, tip)) {
+    const alone = redAlone(ctx, batch, wt, tip);
+    if (alone) return { answer: alone };
+  }
+  if (v.red) {
+    backToBranch(wt, batch.branch);
+    ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
+    const out = [`B${batch.no} back to you: ${v.red.text}; ${target} was not touched`];
+    if (v.red.run.tail) out.push(cut(v.red.run.tail, 1500));
+    if (v.red.run.no) out.push(`full output: ${ctx.cmd(`log R${v.red.run.no}`)}`);
+    return { answer: { lines: out, batch: ctx.board().batches.get(batch.id), back: true } };
+  }
+  return { commit, v, markers };
+}
+
 function landInWorktree(ctx, batch, { repoDir, auto }) {
   const b = ctx.board();
   const wt = batch.worktree;
@@ -747,38 +783,9 @@ function landInWorktree(ctx, batch, { repoDir, auto }) {
       }
     }
     if (!commit) {
-      const co = git(wt, ['checkout', '-q', '--detach', tip], { allowFail: true });
-      if (!co.ok) throw new Refusal(`B${batch.no} not landed: git could not check out ${b.target} in ${wt}: ${cut(co.err.split('\n')[0], 200)}`, `do: make ${wt} clean (commit or remove what is there), then ${ctx.cmd(`land B${batch.no}`)}`);
-      const [subject, trailers] = landMessage(b, batch);
-      const r = git(wt, ['merge', '--no-ff', '-q', '-m', subject, '-m', trailers, reported], { allowFail: true });
-      if (!r.ok) {
-        const merging = revParse(wt, 'MERGE_HEAD');
-        const files = merging ? git(wt, ['diff', '--name-only', '--diff-filter=U'], { allowFail: true }).out.split('\n').filter(Boolean) : [];
-        git(wt, ['merge', '--abort'], { allowFail: true });
-        backToBranch(wt, batch.branch);
-        if (!merging) throw new Refusal(`B${batch.no} not landed: git could not merge in ${wt}: ${cut((r.err || r.out).split('\n')[0], 200)}`, `do: look at ${wt}, then ${ctx.cmd(`land B${batch.no}`)}`);
-        ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'conflict', detail: files.join(', '), commit: tip }]);
-        return { lines: [...lines, `B${batch.no} back to you: conflict with ${b.target} in ${files.join(', ')}: merge ${b.target} into your branch, resolve, commit, report again`], batch: ctx.board().batches.get(batch.id), back: true };
-      }
-      commit = head(wt);
-      markers = conflictMarkers(wt, tip, commit);
-      if (markers.length && !b.markersCleared(batch, markers)) {
-        const res = markersBack(ctx, batch, wt, markers, `${b.target} was not touched`);
-        return { ...res, lines: [...lines, ...res.lines] };
-      }
-      v = verifyLanding(ctx, batch, wt);
-      if (v.red?.kind === 'red' && !b.targetWait(batch.repo ?? null) && !isAncestor(repoDir, reported, tip)) {
-        const alone = redAlone(ctx, batch, wt, tip);
-        if (alone) return { ...alone, lines: [...lines, ...alone.lines] };
-      }
-      if (v.red) {
-        backToBranch(wt, batch.branch);
-        ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
-        const out = [...lines, `B${batch.no} back to you: ${v.red.text}; ${b.target} was not touched`];
-        if (v.red.run.tail) out.push(cut(v.red.run.tail, 1500));
-        if (v.red.run.no) out.push(`full output: ${ctx.cmd(`log R${v.red.run.no}`)}`);
-        return { lines: out, batch: ctx.board().batches.get(batch.id), back: true };
-      }
+      const m = mergeChecked(ctx, batch, { repoDir, tip, reported, target: b.target });
+      if (m.answer) return { ...m.answer, lines: [...lines, ...m.answer.lines] };
+      ({ commit, v, markers } = m);
     }
     const move = moveTarget(ctx, repoDir, commit, tip);
     if (move.ok) {
@@ -795,7 +802,7 @@ function landInWorktree(ctx, batch, { repoDir, auto }) {
   throw new Refusal(`B${batch.no} not landed: ${b.target} keeps moving`, `do: wait until nothing else commits on ${b.target}, then ${ctx.cmd(`land B${batch.no}`)}`);
 }
 
-export function land(ctx, batch, { auto = false } = {}) {
+export function land(ctx, batch, { auto = false, named = null } = {}) {
   let b = ctx.board();
   if (batch.state === 'landed') throw new Refusal(`B${batch.no} landed already at ${short(batch.landed.commit)}`, ctx.cmd(`show B${batch.no}`));
   if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is not reported (${batch.state})`, ctx.cmd(`report B${batch.no}`));
@@ -810,11 +817,179 @@ export function land(ctx, batch, { auto = false } = {}) {
     if (batch.state !== 'reported') return { lines: recovered, batch };
     const wait = b.targetWait(batch.repo ?? null);
     if (wait && !batch.active.includes(wait.card.id)) throw waitRefusal(ctx, batch, wait);
-    const r = batch.here ? landHereBatch(ctx, batch, { repoDir, auto }) : landInWorktree(ctx, batch, { repoDir, auto });
+    const r = batch.here ? landHereBatch(ctx, batch, { repoDir, auto }) : deliversPr(b) ? landPr(ctx, batch, { repoDir, auto, named }) : landInWorktree(ctx, batch, { repoDir, auto });
     return { ...r, lines: [...recovered, ...r.lines] };
   } finally {
     release();
   }
+}
+
+export function deliversPr(b) {
+  return b.config.get('deliver') === 'pr';
+}
+
+function remoteTarget(b) {
+  const remote = b.config.get('deliver.remote');
+  return { remote, ref: `refs/remotes/${remote}/${b.target}`, name: `${remote}/${b.target}` };
+}
+
+function fetchTarget(ctx, batch, repoDir) {
+  const b = ctx.board();
+  const t = remoteTarget(b);
+  const f = git(repoDir, ['fetch', '-q', t.remote, `+refs/heads/${b.target}:${t.ref}`], { allowFail: true });
+  if (!f.ok) throw new Refusal(`B${batch.no} not landed: git could not fetch ${b.target} from ${t.remote}: ${cut((f.err || f.out).split('\n')[0], 200)}`, `do: make ${t.remote} reachable from ${repoDir}, then ${ctx.cmd(`land B${batch.no}`)}`);
+  return { ...t, tip: revParse(repoDir, t.ref) };
+}
+
+function prNext(ctx, batch) {
+  return batch.pr
+    ? `when it is merged: ${ctx.cmd(`land B${batch.no}`)}; after a squash or a rebase, name the commit that brought it: ${ctx.cmd(`land B${batch.no} --commit <commit>`)}`
+    : `next: ${ctx.cmd(`pr B${batch.no} <address>`)}`;
+}
+
+function treeOf(dir, ref) {
+  return revParse(dir, ref) ? git(dir, ['rev-parse', `${ref}^{tree}`], { allowFail: true }).out : null;
+}
+
+function mergedTree(dir, a, b) {
+  const r = git(dir, ['merge-tree', '--write-tree', a, b], { allowFail: true });
+  return r.code === 0 ? r.out.split('\n')[0].trim() : null;
+}
+
+function holds(dir, commit, tip) {
+  const tree = mergedTree(dir, commit, tip);
+  return !!tree && tree === treeOf(dir, commit);
+}
+
+function landingOnTarget(dir, tip, targetTip) {
+  if (tip === targetTip) return tip;
+  const chain = git(dir, ['rev-list', '--first-parent', '--ancestry-path', '--reverse', `${tip}..${targetTip}`], { allowFail: true }).out.split('\n').filter(Boolean);
+  const first = chain[0] ? commitInfo(dir, chain[0]) : null;
+  if (!first) return targetTip;
+  return first.parents[0] === tip ? tip : first.hash;
+}
+
+function namedCommit(ctx, batch, repoDir, t, named) {
+  const b = ctx.board();
+  const c = revParse(repoDir, named);
+  if (!c) throw new Refusal(`B${batch.no} not landed: there is no commit ${named} in ${repoDir}, even after fetching ${t.name}`, `do: name a commit of ${t.name} (git log ${t.name}), then ${ctx.cmd(`land B${batch.no} --commit <commit>`)}`);
+  if (!isAncestor(repoDir, c, t.tip)) throw new Refusal(`B${batch.no} not landed: ${short(c)} is not in ${t.name} (fetched at ${short(t.tip)})`, `do: name the commit of ${t.name} that brought B${batch.no}'s change, then ${ctx.cmd(`land B${batch.no} --commit <commit>`)}`);
+  const info = commitInfo(repoDir, c);
+  const parent = info.parents[0] ?? null;
+  const files = git(repoDir, ['diff', '--name-only', batch.green.target, batch.tip], { allowFail: true }).out.split('\n').filter(Boolean);
+  const shown = `${files.slice(0, 5).join(', ')}${files.length > 5 ? ' …' : ''}`;
+  if (!holds(repoDir, c, batch.tip)) throw new Refusal(`B${batch.no} not landed: ${short(c)} does not bring B${batch.no}'s change to ${shown || 'its files'}: what it holds there is not what was reported and checked at ${short(batch.tip)}`, `do: when the pull request brought something else, report what it holds again; otherwise name the right commit: ${ctx.cmd(`land B${batch.no} --commit <commit>`)}`);
+  if (parent && holds(repoDir, parent, batch.tip)) throw new Refusal(`B${batch.no} not landed: ${short(c)} does not bring B${batch.no}'s change: ${short(parent)} before it holds it already`, `do: name the commit of ${t.name} that brought it, then ${ctx.cmd(`land B${batch.no} --commit <commit>`)}`);
+  return c;
+}
+
+function prHeads(ctx, batch, repoDir, t) {
+  const b = ctx.board();
+  const heads = [revParse(repoDir, `refs/heads/${batch.branch}`)];
+  if (batch.branch) {
+    const ref = `refs/minions/${b.loop}/B${batch.no}-pushed`;
+    const f = git(repoDir, ['fetch', '-q', t.remote, `+refs/heads/${batch.branch}:${ref}`], { allowFail: true });
+    if (f.ok) heads.push(revParse(repoDir, ref));
+    git(repoDir, ['update-ref', '-d', ref], { allowFail: true });
+  }
+  return [...new Set(heads.filter(Boolean))];
+}
+
+function beyondReport(ctx, batch, repoDir, commit, t) {
+  const refuse = (what) => new Refusal(`B${batch.no} not landed: ${what}; the landing check never ran on what ${t.name} holds`, `do: bring what the pull request holds into ${batch.branch} in ${batch.worktree}, report again so the tool checks it, then ${ctx.cmd(`land B${batch.no}`)}`);
+  const checked = batch.green.commit;
+  for (const h of prHeads(ctx, batch, repoDir, t)) {
+    if (h === batch.tip || holds(repoDir, checked, h)) continue;
+    if (!isAncestor(repoDir, h, t.tip) && !holds(repoDir, t.tip, h)) continue;
+    const n = Number(git(repoDir, ['rev-list', '--count', `${batch.tip}..${h}`], { allowFail: true }).out || 0);
+    return refuse(`the pull request carries ${n ? plural(n, 'commit') : 'changes'} made after the report, and ${t.name} holds them`);
+  }
+  if (commit === batch.tip) return null;
+  const parent = commitInfo(repoDir, commit)?.parents[0];
+  if (parent && mergedTree(repoDir, parent, batch.tip) === treeOf(repoDir, commit)) return null;
+  return refuse(`${short(commit)} brings more than the reported tip ${short(batch.tip)}`);
+}
+
+function landPr(ctx, batch, { repoDir, auto, named }) {
+  const b = ctx.board();
+  const lines = [];
+  const remade = remakeWorktree(ctx, batch, repoDir);
+  if (remade) lines.push(remade);
+  const t = fetchTarget(ctx, batch, repoDir);
+  if (!t.tip) throw new Refusal(`B${batch.no} not landed: ${t.remote} has no branch ${b.target}`, ctx.cmd('set target <branch> --words "<the owner\'s exact words>"'));
+  const green = batch.green && batch.green.tip === batch.tip ? batch.green : null;
+  if (!green) {
+    if (named) throw new Refusal(`B${batch.no} not landed: it has no green check on ${t.name} yet`, ctx.cmd(`land B${batch.no}`));
+    const reported = batch.tip ?? batch.branch;
+    const m = mergeChecked(ctx, batch, { repoDir, tip: t.tip, reported, target: t.name });
+    if (m.answer) return { ...m.answer, lines: [...lines, ...m.answer.lines] };
+    git(repoDir, ['update-ref', keptRef(b, batch), m.commit], { allowFail: true });
+    backToBranch(batch.worktree, batch.branch);
+    ctx.append([{ do: 'batch.green', batch: batch.id, commit: m.commit, target: t.tip, tip: reported, run: m.v.check?.id }]);
+    const nb = ctx.board().batches.get(batch.id);
+    const lc = m.v.check ? `${m.v.check.check} green in ${secs(m.v.check.secs)} (R${m.v.check.no})` : 'no landing check';
+    lines.push(`B${batch.no} green on ${t.name} at ${short(t.tip)} · ${lc}${m.v.probes.total ? ` · probes ${m.v.probes.green}/${m.v.probes.total}` : ''} · nothing moved: it lands when the tool finds its work in ${t.name}`);
+    lines.push(nb.pr ? `in a pull request: ${nb.pr.url}; ${prNext(ctx, nb)}` : `it waits for its pull request: open one into ${b.target} and record it: ${ctx.cmd(`pr B${batch.no} <address>`)}`);
+    return { lines, batch: nb, waits: true };
+  }
+  let commit = null;
+  let how = null;
+  if (isAncestor(repoDir, batch.tip, t.tip)) {
+    commit = landingOnTarget(repoDir, batch.tip, t.tip);
+    how = `its reported tip ${short(batch.tip)} is in ${t.name}`;
+  } else if (named) {
+    commit = namedCommit(ctx, batch, repoDir, t, named);
+    how = `${short(commit)} in ${t.name} brings its change`;
+  } else {
+    throw new Refusal(`B${batch.no} not landed: ${t.name} at ${short(t.tip)} does not hold its work yet${batch.pr ? ` (${batch.pr.url})` : ''}`, batch.pr ? `do: ${prNext(ctx, batch)}` : ctx.cmd(`pr B${batch.no} <address>`));
+  }
+  const extra = beyondReport(ctx, batch, repoDir, commit, t);
+  if (extra) throw extra;
+  let checked = green.commit;
+  let v = greenAtCommit(ctx, batch, green.commit) ?? { check: null, probes: { total: 0, green: 0 } };
+  if (treeOf(repoDir, commit) !== treeOf(repoDir, green.commit)) {
+    const wt = batch.worktree;
+    const co = git(wt, ['checkout', '-q', '--detach', commit], { allowFail: true });
+    if (!co.ok) throw new Refusal(`B${batch.no} not landed: git could not check out ${short(commit)} in ${wt}: ${cut(co.err.split('\n')[0], 200)}`, `do: make ${wt} clean (commit or remove what is there), then ${ctx.cmd(`land B${batch.no}`)}`);
+    v = verifyLanding(ctx, batch, wt);
+    backToBranch(wt, batch.branch);
+    if (v.red) {
+      ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id, commit }]);
+      const out = [...lines, `B${batch.no} back to you: ${t.name} holds its work at ${short(commit)}, on a target that moved since the check, and there ${v.red.text}: fix it on your branch, commit, report again`];
+      if (v.red.run.tail) out.push(cut(v.red.run.tail, 1500));
+      if (v.red.run.no) out.push(`full output: ${ctx.cmd(`log R${v.red.run.no}`)}`);
+      return { lines: out, batch: ctx.board().batches.get(batch.id), back: true };
+    }
+    checked = null;
+    lines.push(`${t.name} moved since the check: checked again on ${short(commit)}, where its work is`);
+  }
+  const prot = withMarkers(protection(repoDir, green.target, green.commit, b.config.get('land.size')), conflictMarkers(repoDir, green.target, green.commit));
+  const later = afterReport(repoDir, batch);
+  const res = finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, keep: later > 0 });
+  res.lines.splice(1, 0, `found in ${t.name}: ${how}`);
+  if (later) res.lines.push(laterLine(batch, later));
+  return { ...res, lines: [...lines, ...res.lines] };
+}
+
+export function recordPr(ctx, batch, url) {
+  const b = ctx.board();
+  if (!deliversPr(b)) throw new Refusal(`this board lands its work itself (deliver local): there is no pull request to record`, ctx.cmd(`land B${batch.no}`));
+  if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is ${batch.state}: only a reported batch that is green on the target waits for a pull request`, ctx.cmd(`show B${batch.no}`));
+  if (!batch.green || batch.green.tip !== batch.tip) throw new Refusal(`B${batch.no} has no green check on ${remoteTarget(b).name} at its reported tip yet`, ctx.cmd(`land B${batch.no}`));
+  if (!url || /\s/.test(url)) throw new Refusal('a pull request is recorded by its address: one word, no spaces', ctx.cmd(`pr B${batch.no} <address>`));
+  ctx.append([{ do: 'batch.pr', batch: batch.id, url }]);
+  const nb = ctx.board().batches.get(batch.id);
+  return [`B${batch.no} in a pull request: ${url} · cards ${cardsNos(b.cardsOf(nb.active))}`, prNext(ctx, nb)];
+}
+
+export function closedPr(ctx, batch, why) {
+  const b = ctx.board();
+  if (!deliversPr(b)) throw new Refusal(`this board lands its work itself (deliver local): there is no pull request to close`, ctx.cmd(`show B${batch.no}`));
+  if (batch.state !== 'reported' || !batch.pr) throw new Refusal(`B${batch.no} has no pull request recorded`, ctx.cmd(`show B${batch.no}`));
+  ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'closed', detail: `${batch.pr.url}: ${why}` }]);
+  const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(b, batch)], { allowFail: true });
+  return [`B${batch.no} back to you: its pull request ${batch.pr.url} was closed: ${why}`, `fix what that asks, commit, report again; a new pull request is recorded after the batch is green again`];
 }
 
 function landHereBatch(ctx, batch, { repoDir, auto }) {
