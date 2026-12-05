@@ -1,5 +1,6 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
+import { localDay } from './util.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
@@ -757,8 +758,15 @@ export class Board {
     return [...this.cards.values()].filter((c) => this.column(c) === column).sort(byRank);
   }
 
-  decisionInForce(d) {
+  endDate(d) {
+    return String(d.until ?? '').startsWith('date:') ? d.until.slice(5) : null;
+  }
+
+  // While events are replayed, `at` is the event's time: what a rule let in or was built under stays so after its date.
+  decisionInForce(d, at) {
     if (d.ended) return false;
+    const day = this.endDate(d);
+    if (day) return localDay(at) < day;
     if (d.until) {
       if (String(d.until).startsWith('tag:')) {
         if (this.series.get(d.until.slice(4))?.state === 'closed') return false;
@@ -775,8 +783,8 @@ export class Board {
     return c.mark === 'dropped' || c.mark === 'deferred' || this.seriesParked(c) || (c.kind === 'requirement' && !!c.done);
   }
 
-  decisionsInForce() {
-    return [...this.decisions.values()].filter((d) => this.decisionInForce(d));
+  decisionsInForce(at) {
+    return [...this.decisions.values()].filter((d) => this.decisionInForce(d, at));
   }
 
   decisionReach(d) {
@@ -865,8 +873,8 @@ export class Board {
     return [...this.batches.values()].filter((x) => x.built && (x.built.decisions.includes(id) || x.built.defaults.includes(id)));
   }
 
-  decisionsFor(role, cards) {
-    const list = this.decisionsInForce().filter((d) => this.reaches(d, role, cards));
+  decisionsFor(role, cards, at) {
+    const list = this.decisionsInForce(at).filter((d) => this.reaches(d, role, cards));
     return { boundaries: list.filter((d) => d.boundary), rules: list.filter((d) => !d.boundary) };
   }
 
@@ -1074,7 +1082,7 @@ function acceptAtAdd(b, card, e) {
   if (intake === 'closed') return null;
   if (card.kind === 'defect' && foundInAskedWork(b, card) && toolSawIt(b, card)) return { rule: 'defect', by: e.by, n: e.n };
   for (const d of b.decisions.values()) {
-    if (d.accepts && b.decisionInForce(d) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
+    if (d.accepts && b.decisionInForce(d, e.at) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
   }
   if (intake === 'open' && !['idea', 'requirement'].includes(card.kind)) return { rule: 'open', by: e.by, n: e.n };
   return null;
@@ -1102,10 +1110,10 @@ export function changedSinceAgreed(card) {
   return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
 }
 
-function buildsUnder(b, batch) {
+function buildsUnder(b, batch, at) {
   if (!batch?.built) return;
   const cards = b.cardsOf(batch.active);
-  const rules = b.decisionsFor('worker', cards);
+  const rules = b.decisionsFor('worker', cards, at);
   for (const d of [...rules.boundaries, ...rules.rules]) if (!batch.built.decisions.includes(d.id)) batch.built.decisions.push(d.id);
   for (const q of b.defaultsFor(cards)) if (!batch.built.defaults.includes(q.id)) batch.built.defaults.push(q.id);
 }
@@ -1461,7 +1469,7 @@ const HANDLERS = {
     batch.backs++;
     batch.backList.push(f);
     batch.lastBack = f;
-    buildsUnder(b, batch);
+    buildsUnder(b, batch, e.at);
   },
   'batch.land'(b, e) {
     const batch = b.batches.get(e.batch);
@@ -1650,7 +1658,7 @@ const HANDLERS = {
         batch.backs++;
         batch.lastBack = { kind: 'changes', review: r.id, n: e.n, at: e.at };
         batch.backList.push(batch.lastBack);
-        buildsUnder(b, batch);
+        buildsUnder(b, batch, e.at);
       }
       if (batch) touch(batch, e);
     } else {
@@ -1669,11 +1677,11 @@ const HANDLERS = {
       const old = b.decisions.get(id);
       if (old && !old.ended) old.ended = { by: d.id, n: e.n };
     }
-    for (const x of inWork(b)) buildsUnder(b, x);
+    for (const x of inWork(b)) buildsUnder(b, x, e.at);
   },
   question(b, e) {
     b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
-    if (e.default) for (const x of inWork(b)) buildsUnder(b, x);
+    if (e.default) for (const x of inWork(b)) buildsUnder(b, x, e.at);
   },
   answer(b, e) {
     const q = b.questions.get(e.question);

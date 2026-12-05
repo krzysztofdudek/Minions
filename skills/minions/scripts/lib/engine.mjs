@@ -22,7 +22,7 @@ import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
-import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
+import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal, localDay } from './util.mjs';
 
 export const TICK_SECS = 15;
 
@@ -33,11 +33,6 @@ export function engineCtx(root, env = process.env) {
   const ctx = new Ctx({ args: parseArgs(['--by', 'engine']), cwd: root, env, stdin: () => '', command: 'engine' });
   ctx.root = root;
   return ctx;
-}
-
-function localDay(at) {
-  const d = new Date(at);
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 }
 
 export function budgetUse(b, now = new Date()) {

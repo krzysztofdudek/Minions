@@ -1,5 +1,7 @@
 import { keepsDefault } from '../lib/state.mjs';
 import { test } from 'node:test';
+import fs from 'node:fs';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import { withEnv, script, commitFile } from './helpers.mjs';
 import { act } from '../lib/server.mjs';
@@ -249,4 +251,26 @@ test('a new ruling prints the rulings in force that overlap its scope', withEnv(
   const over = e.ok(['overturn', 'D2', 'ui uses the blue palette', '--words', 'blue']);
   assert.doesNotMatch(over, /- D2 \(/);
   assert.match(over, /- D4 \(lead\): ux cards keep the old icons/);
+}));
+
+test('a decision until a date reaches briefs before that day and nobody from its start, and keeps what it let in before', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const refused = (day) => e.run(['decide', 'no releases', '--until', day, '--words', 'w']);
+  assert.match(refused('2999-02-30').all, /is no date of the calendar/);
+  assert.match(refused('2020-01-01').all, /would never be in force/);
+  assert.match(e.ok(['decide', 'take defects', '--accepts', 'kind:defect', '--until', '2999-01-01', '--words', 'w']), /D1 recorded: reaches the lead, until 2999-01-01/);
+  assert.equal(e.json(['show', 'D1']).inForce, true);
+  e.ok(['add', 'it breaks', '--kind', 'defect', '--c', 'works', '--plain', 'The page breaks when you open it.', '--by', 'finder']);
+  assert.equal(e.json(['show', '1']).column, 'ready');
+
+  const dir = path.join(e.dir, '.minions', 'events');
+  for (const name of fs.readdirSync(dir)) {
+    const file = path.join(dir, name);
+    const text = fs.readFileSync(file, 'utf8').replace(/"at":"\d{4}/g, '"at":"2020').replace('date:2999-01-01', 'date:2021-01-01');
+    fs.writeFileSync(file, text);
+  }
+  assert.equal(e.json(['show', 'D1']).inForce, false);
+  assert.match(e.ok(['show', 'D1']), /^ended · reaches nobody \(ended at the start of 2021-01-01\)/m);
+  assert.equal(e.json(['show', '1']).column, 'ready');
+  assert.match(e.run(['overturn', 'D1', '--words', 'w']).all, /D1 is not in force: it ended at the start of 2021-01-01/);
 }));

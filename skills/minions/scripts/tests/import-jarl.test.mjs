@@ -224,12 +224,21 @@ test('a ruling that only settles an issue is no agreement, a rule past its date 
   ].join('\n'));
   const out = e.ok(['import', 'jarl', loop, '--words', 'take it']);
   assert.match(out, /D2 old-freeze: it ended on 2020-01-01 in the loop/);
-  assert.match(out, /^note: D3 long-freeze: it ends on 2999-01-01 in the loop/m);
+  assert.match(out, /^note: D3 long-freeze: it holds through 2999-01-01, as in the loop, and ends at the start of 2999-01-02$/m);
   assert.equal(card(e, 1).column, 'ideas');
   assert.deepEqual(e.events().find((x) => x.do === 'card.add').criteria, [{ text: 'the letter reads well · material: a draft · check: the tone', by: 'owner' }]);
   assert.match(e.ok(['show', 'D2']), /^in force · reaches nobody \(recorded once\)/m);
-  assert.match(e.ok(['show', 'D3']), /^in force · reaches every/m);
+  assert.match(e.ok(['show', 'D3']), /^in force · reaches every brief, until 2999-01-02$/m);
 }));
+
+function rewrite(e, change) {
+  const dir = path.join(e.dir, '.minions', 'events');
+  for (const name of fs.readdirSync(dir)) {
+    const file = path.join(dir, name);
+    const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
+    fs.writeFileSync(file, lines.map((x) => JSON.stringify(change(JSON.parse(x)))).join('\n') + '\n');
+  }
+}
 
 function shopLoop(dir) {
   const j = path.join(dir, '.jarl');
@@ -433,4 +442,34 @@ test('a second import brings back a ruling the loop no longer has superseded, an
   const count = e.events().length;
   assert.doesNotMatch(bring(e, loop), /brought up to date/);
   assert.equal(e.events().length, count);
+}));
+
+test('a second import carries the end date the loop changed, and files again a dated rule imported without one', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const loop = path.join(e.base, 'loop');
+  const l = shopLoop(loop);
+  const rule = (until) => ['## 2026-10-01 · freeze', 'No releases.', '', `**Applies to:** loop${until ? ` · until ${until}` : ''}`, '**By:** owner', ''];
+  const until = () => e.events().filter((x) => x.do === 'decision').at(-1).until;
+  l.rulings(rule('2999-01-01'));
+  bring(e, loop);
+  assert.equal(until(), 'date:2999-01-02');
+  assert.doesNotMatch(bring(e, loop), /brought up to date/);
+
+  l.rulings(rule('2999-12-31'));
+  assert.match(bring(e, loop), /^ {2}D1 freeze: the loop has another end date for it than the board; filed again as D2$/m);
+  assert.equal(until(), 'date:3000-01-01');
+  assert.equal(e.json(['show', 'D1']).inForce, false);
+
+  rewrite(e, (x) => (x.until === 'date:3000-01-01' ? { ...x, until: undefined } : x));
+  assert.match(bring(e, loop), /filed again as D3$/m);
+  assert.equal(until(), 'date:3000-01-01');
+
+  rewrite(e, (x) => (x.until ? { ...x, until: 'date:2020-01-01' } : x));
+  assert.equal(e.json(['show', 'D3']).inForce, false);
+  assert.match(bring(e, loop), /^ {2}D3 freeze: .*filed again as D4$/m);
+  assert.equal(e.json(['show', 'D4']).inForce, true);
+
+  l.rulings(rule(null));
+  assert.match(bring(e, loop), /filed again as D5$/m);
+  assert.equal(until(), undefined);
 }));

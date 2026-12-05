@@ -16,7 +16,7 @@ import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
 import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText } from './state.mjs';
-import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File } from './util.mjs';
+import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -1034,9 +1034,11 @@ function parseScopes(ctx, list) {
 export function reachText(b, d) {
   const r = b.decisionReach(d);
   if (r.once) return 'reaches nobody (recorded once)';
+  const day = b.endDate(d);
+  if (day && !d.ended && !b.decisionInForce(d)) return `reaches nobody (ended at the start of ${day})`;
   const roles = r.roles.includes('all') ? 'every brief' : r.roles.map((x) => (x === 'lead' ? 'the lead' : x + 's')).join(' and ');
   const filters = r.filters.map((f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.replace(':', ' '))).join(' and ');
-  return `reaches ${roles}${filters ? ` holding ${filters}` : ''}${d.boundary ? ', printed first' : ''}`;
+  return `reaches ${roles}${filters ? ` holding ${filters}` : ''}${d.boundary ? ', printed first' : ''}${day ? `, until ${day}` : ''}`;
 }
 
 function scopeChoices(b) {
@@ -1076,6 +1078,13 @@ export function heldUnder(ctx, ids, why) {
   return { events, lines };
 }
 
+function untilDate(ctx, day) {
+  const at = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== day) throw new Refusal(`--until ${day} is no date of the calendar; nothing is recorded`, ctx.retry('--until <YYYY-MM-DD>', { drop: ['until'] }));
+  if (day <= localDay()) throw new Refusal(`--until ${day}: a decision stops at the start of its date, so this one would never be in force; give a later date than ${localDay()}; nothing is recorded`, ctx.retry('--until <YYYY-MM-DD>', { drop: ['until'] }));
+  return `date:${day}`;
+}
+
 export function cmdDecide(ctx) {
   const a = ctx.args;
   const text = a.pos.join(' ');
@@ -1097,7 +1106,8 @@ export function cmdDecide(ctx) {
   if (a.has('until')) {
     const u = a.get('until');
     const p = parseLabel(u);
-    until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + u.replace(/^tag:/, '');
+    if (/^\d{4}-\d{2}-\d{2}$/.test(u)) until = untilDate(ctx, u);
+    else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + u.replace(/^tag:/, '');
   }
   const held = replaces.length ? heldUnder(ctx, replaces.map((x) => x.id), `${replaces.map((x) => 'D' + x.no).join(' ')}, which it was built under, no longer holds`) : { events: [], lines: [] };
   const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }, ...held.events]);
@@ -1115,7 +1125,7 @@ export function cmdOverturn(ctx) {
   const old = ctx.resolve(label, ['decision']);
   ctx.requireOwner(`overturning D${old.no}`);
   const b = ctx.board();
-  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${old.ended ? `${b.label(old.ended.by)} ended it` : old.imported ? 'the issue it waited for is closed' : 'what it waited for is done'}`, ctx.cmd('list decisions'));
+  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${old.ended ? `${b.label(old.ended.by)} ended it` : b.endDate(old) ? `it ended at the start of ${b.endDate(old)}` : old.imported ? 'the issue it waited for is closed' : 'what it waited for is done'}`, ctx.cmd('list decisions'));
   const instead = rest.join(' ').trim();
   const text = instead || `D${old.no} no longer holds: ${old.text}`;
   const held = heldUnder(ctx, [old.id], `D${old.no}, which it was built under, was overturned`);
