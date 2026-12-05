@@ -124,7 +124,7 @@ test('debt accrues, a debt review clears it, its blocker leads Ready with the pr
   assert.match(brief, /6\. Drift: does every change serve a card/);
   assert.match(brief, /A confirmed blocking finding becomes the first card in Ready and holds the release\./);
   const probe = probeFile(e, 'V1/no-two.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('two.txt') ? 1 : 0);\n");
-  inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }], drift: ['card 2 was never asked for'] });
+  inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }], drift: ['The login page changed although you never asked for it.'] });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   assert.match(v, /V1 findings: 2 batches leave the debt · 1 card filed \(4\) · blocker 4 first in Ready · 1 drift question to the owner/);
   assert.ok(!fs.existsSync(wt));
@@ -134,8 +134,23 @@ test('debt accrues, a debt review clears it, its blocker leads Ready with the pr
   assert.equal(ready[0].no, 4);
   assert.ok(ready[0].tags.includes('blocker'));
   assert.match(e.ok(['show', '4']), /probe P1/);
-  assert.match(e.ok(['list', 'questions']), /Q1 to the owner: Drift seen by V1: card 2 was never asked for · default: leave it/);
+  assert.match(e.ok(['list', 'questions']), /^Q1 to the owner: The login page changed although you never asked for it\. · default: leave it · drift seen by V1$/m);
   assert.match(e.ok(['health']), /debt: 0 cards/);
+}));
+
+test('a drift line that speaks to agents is refused, and nothing of the verdict is recorded', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'login', '--c', 'works', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'login.txt', 'login\n', '1: login');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const rv = e.ok(['review', 'B1']);
+  inbox(e, 'V1', { findings: [], drift: ['Cards 63 and 75 each changed the changelog.'] });
+  const before = e.events().length;
+  const r = e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /drift line 1 \("Cards 63 and 75 each changed the changelog\."\), which becomes a question to the owner, needs a plain line for the owner, and it holds a card or batch number/);
+  assert.equal(e.events().length, before);
 }));
 
 test('the review code: verdict and brief need the code of the review; the worker of the batch cannot hand in a verdict', withEnv({}, (e) => {
