@@ -47,6 +47,10 @@ function gone(pids, ms) {
 
 // SIGTERM first: ssh asking for a passphrase turns the terminal's echo back on only when it can catch the signal
 function stopStarted() {
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore', windowsHide: true });
+    return;
+  }
   const first = descendants(process.pid);
   signal(first, 'SIGTERM');
   gone(first.filter((pid) => pid !== child.pid), 500);

@@ -24,17 +24,20 @@ export function git(cwd, args, { allowFail = false, input, raw = false, env, tim
     full = { ...process.env, ...env };
     for (const [k, v] of Object.entries(env)) if (v === undefined) delete full[k];
   }
-  const bounded = !!timeout && process.platform !== 'win32';
+  const windows = !!timeout && process.platform === 'win32';
+  const bounded = !!timeout && !windows;
   // a new session has no terminal, where ssh and git ask for a password, a passphrase or a host key
   const onTerminal = bounded && hasTerminal();
   const group = bounded && !onTerminal;
+  // Windows has no process groups: what git started can be found only through git while it still runs
+  const wrapped = onTerminal || windows;
   const opts = { cwd, encoding: 'utf8', input, env: full, maxBuffer: 64 * 1024 * 1024 };
   // by default git quotes a path with letters outside ASCII, and the quoted form matches no folder or pathspec
   const argv = ['-c', 'core.quotePath=false', ...args];
-  const r = onTerminal
+  const r = wrapped
     ? spawnSync(process.execPath, [BOUNDED, String(timeout), ...argv], opts)
     : spawnSync('git', argv, { ...opts, timeout, detached: group });
-  const timedOut = onTerminal ? r.status === BOUNDED_TIMED_OUT : r.error?.code === 'ETIMEDOUT';
+  const timedOut = wrapped ? r.status === BOUNDED_TIMED_OUT : r.error?.code === 'ETIMEDOUT';
   // git leaves its transport (ssh, a remote helper, a credential helper) running when it is killed
   if (timedOut && group && r.pid) stopGroup(r.pid);
   const res = { ok: r.status === 0, code: r.status, out: raw ? r.stdout ?? '' : (r.stdout ?? '').replace(/\n$/, ''), err: timedOut ? `no answer within ${Math.round(timeout / 1000)} s` : (r.stderr ?? '').trim(), timedOut };
