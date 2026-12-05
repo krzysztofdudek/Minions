@@ -104,7 +104,7 @@ What changed between versions of Minions, for the person who runs one version an
 - A board with lines in its record that cannot be read looked healthy everywhere but in `minions doctor`.
 - A board in a folder below the top of its repository, with a space or an apostrophe in its path, could not start agents as T3 threads.
 - A check or probe that built a board of its own wrote its cards into yours.
-- A card in a bulk `minions add` that named its series with `tag` got the series of `defaults` instead.
+- In a bulk `minions add`, a card that wrote its done-when lines as `c`, its series as `tag` or its cause as `caused-by` got the values of `defaults` instead, when `defaults` used the long name.
 - A report with a malformed exhibit or note failed with an internal error after it was recorded. Now nothing is recorded, and you can send it again.
 
 ### Removed
