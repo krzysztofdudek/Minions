@@ -297,6 +297,7 @@ textarea.field { min-height: 66px; resize: vertical; }
 .st-acts .hint { font-size: 12px; line-height: 1.35; color: var(--gray); margin-left: auto; text-align: right; flex: 1 1 120px; min-width: 0; }
 .stage details.cmds { margin-top: 10px; }
 .stage details.cmds > summary { cursor: pointer; font-size: 12.5px; color: var(--gray); padding: 6px 0; }
+.st-acts .btn { max-width: 100%; white-space: normal; text-align: left; height: auto; min-height: 36px; padding-top: 7px; padding-bottom: 7px; line-height: 1.3; }
 .st-acts .hint.warn { color: var(--amber); }
 .stage .cmdl { display: block; margin-top: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--ink); font: 12px/1.6 var(--mono); color: var(--bone); white-space: pre-wrap; overflow-wrap: anywhere; }
 .upn .stall { display: block; font-style: normal; color: var(--amber); }
@@ -487,13 +488,17 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .body.live.one { grid-template-columns: minmax(0, 1fr); }
 .body.live.tilesonly > .pane:first-child { max-width: 1120px; width: 100%; justify-self: center; }
 .body.live.tilesonly .agl { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
-.ag.tile { grid-template-columns: 10px minmax(0, 1fr); gap: 3px 10px; padding: 11px 12px; }
-.body.live.tilesonly .ag.tile { border: 1px solid var(--border); background: rgba(255,255,255,.012); min-height: 76px; align-content: start; }
-.ag.tile .an { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
-.ag.tile .lst, .ag.tile .lsince { grid-column: 2; font-size: 12px; color: var(--gray); min-width: 0; }
-.ag.tile .lst .ev { white-space: normal; }
-.ag.tile .lsince:empty { display: none; }
-div.ag.tile:hover { background: transparent; }
+.ag.ltile { grid-template-columns: 10px minmax(0, 1fr); gap: 3px 10px; padding: 11px 12px; }
+.body.live.tilesonly .ag.ltile { border: 1px solid var(--border); background: rgba(255,255,255,.012); min-height: 76px; align-content: start; }
+.ag.ltile .an { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
+.ag.ltile .lst, .ag.ltile .lsince { grid-column: 2; font-size: 12px; color: var(--gray); min-width: 0; }
+.ag.ltile .lst { color: var(--bone); font-size: 12.5px; }
+.ag.ltile .lst.failed { color: var(--amber); }
+.ag.ltile .lst.you { color: var(--gold); }
+.ag.ltile .lst.seen { color: var(--proof); }
+.ag.ltile .lamp { align-self: start; margin-top: 5px; }
+.ag.ltile .lsince:empty { display: none; }
+div.ag.ltile:hover { background: transparent; }
 .agl { padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; }
 .engwait { margin: 0 12px 12px; padding: 16px 14px; border: 1px solid var(--gold-dim); border-radius: 12px; background: rgba(248,215,148,.06); text-align: center; }
 .engwait b { display: block; color: var(--gold); font-size: 14px; font-weight: 600; }
@@ -1342,7 +1347,7 @@ function route() {
   S.liveCard = null;
   if (scr === 'live') {
     const sheet = p[1] === 'card' && cno(p[2]) != null;
-    if (sheet) { S.liveCard = cno(p[2]); S.inspTab = ['overview', 'history', 'batch'].includes(p[3]) ? p[3] : 'overview'; loadCard(S.liveCard); }
+    if (sheet) { const on = S.MS.running.find((x) => (x.cards || []).includes(cno(p[2]))); if (on) S.liveSel = on.label; S.liveCard = cno(p[2]); S.inspTab = ['overview', 'history', 'batch'].includes(p[3]) ? p[3] : 'overview'; loadCard(S.liveCard); }
     const a = !sheet && p[1] && agentByLabel(p[1]);
     if (a) { S.liveSel = a.label; if (S.mode !== 'phone') S.liveTech = true; } else if (!agentByLabel(S.liveSel)) S.liveSel = (S.MS.running[0] || S.MS.agents[0] || {}).label || null;
     if (!sheet && ['output', 'brief', 'events', 'engine'].includes(p[2])) S.liveTab = p[2];
@@ -1567,7 +1572,7 @@ function renderHeader() {
     const q = queue(), it = curItem();
     const n = q.length;
     const idx = it ? q.indexOf(it) : -1;
-    const tools = n ? '<div class="posn" aria-label="Item ' + (idx + 1) + ' of ' + n + '"><button type="button" class="btn sm icon quiet" data-act="prev" data-k="h-prev" title="Previous (K)" aria-label="Previous item, K"' + (idx <= 0 ? ' disabled' : '') + '>' + ic('left') + '</button><b>' + (idx + 1) + ' of ' + n + '</b><button type="button" class="btn sm icon quiet" data-act="next" data-k="h-next" title="Next (J)" aria-label="Next item, J"' + (idx >= n - 1 ? ' disabled' : '') + '>' + ic('right') + '</button></div>' : '';
+    const tools = n && !(S.mode === 'phone' && S.phonePane.turn === 'queue') ? '<div class="posn" aria-label="Item ' + (idx + 1) + ' of ' + n + '"><button type="button" class="btn sm icon quiet" data-act="prev" data-k="h-prev" title="Previous (K)" aria-label="Previous item, K"' + (idx <= 0 ? ' disabled' : '') + '>' + ic('left') + '</button><b>' + (idx + 1) + ' of ' + n + '</b><button type="button" class="btn sm icon quiet" data-act="next" data-k="h-next" title="Next (J)" aria-label="Next item, J"' + (idx >= n - 1 ? ' disabled' : '') + '>' + ic('right') + '</button></div>' : '';
     const total = n + mergesOf(M().st).count;
     hdr('Your turn', total ? plural(total, 'thing') + ' wait' + (total === 1 ? 's' : '') + ' on you' : 'Nothing waits on you', sinceLine(L), tools);
   } else if (s === 'board') {
@@ -2175,8 +2180,8 @@ function vLive() {
   const when = (t) => (sameDay(t, now()) ? clock(t) : dayLabel(t) + ' ' + clock(t));
   const tile = (o) => {
     const tag = o.href ? 'a' : 'div';
-    return '<li><' + tag + ' class="ag tile' + (o.fin ? ' fin' : '') + '"' + (o.href ? ' href="' + o.href + '"' : '') + ' data-k="' + o.k + '"' + (sel && o.label && o.label === sel.label && S.liveTech ? ' aria-current="true"' : '') + '><span class="lamp ' + (o.fin ? 'idle' : o.lamp || 'run') + '" aria-hidden="true"></span><span class="an">' + aboutHtml(o.cards, o.none) + '</span>' +
-      '<span class="lst">' + ev(o.level || 'plain', '', o.state) + '</span><span class="lsince">' + esc(o.since || '') + '</span></' + tag + '></li>';
+    return '<li><' + tag + ' class="ag ltile' + (o.fin ? ' fin' : '') + '"' + (o.href ? ' href="' + o.href + '"' : '') + ' data-k="' + o.k + '"' + (sel && o.label && o.label === sel.label && S.liveTech ? ' aria-current="true"' : '') + '><span class="lamp ' + (o.fin ? 'idle' : o.lamp || 'run') + '" aria-hidden="true"></span><span class="an">' + aboutHtml(o.cards, o.none) + '</span>' +
+      '<span class="lst ' + (o.level || 'plain') + '">' + esc(o.state) + '</span><span class="lsince">' + esc(o.since || '') + '</span></' + tag + '></li>';
   };
   const cardHref = (cards) => (cards && cards.length ? '#/live/card/' + cards[0] : null);
   const agTile = (a) => {
@@ -2185,7 +2190,7 @@ function vLive() {
     const out = fin ? fin.outcome : a.state;
     return tile({ k: 'ag-' + a.label, label: a.label, fin: true, href: cardHref(a.cards) || (S.mode === 'phone' ? null : '#/live/' + a.label), cards: a.cards, none: NOCARD[a.role] || 'Work on the board', state: FIN_WORD[out] || cap(out || 'ended'), level: OUTCOME[out] || 'plain', since: fin && fin.at ? 'at ' + when(ms(fin.at)) : '' });
   };
-  const handTile = (h) => tile({ k: 'hand-' + h.batch, href: cardHref(h.cards), cards: h.cards, none: 'Work on a batch', state: 'Being worked on in a session', level: 'pending', since: 'since ' + when(h.start) });
+  const handTile = (h) => tile({ k: 'hand-' + h.batch, href: cardHref(h.cards), cards: h.cards, none: 'Work on a batch', state: /checkout/.test(h.line || '') ? cap(h.line) : 'Being worked on in a session', level: 'pending', since: 'since ' + when(h.start) });
   const doneByHand = (f) => tile({ k: 'fin-' + f.label, fin: true, href: cardHref(f.cards), cards: f.cards, none: NOCARD[f.role] || 'Work on the board', state: FIN_WORD[f.outcome] || cap(f.outcome || 'ended'), level: OUTCOME[f.outcome] || 'plain', since: 'at ' + when(f.end) });
   const wait = ownerWait(L.st);
   const nobody = wait
