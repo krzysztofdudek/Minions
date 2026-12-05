@@ -111,12 +111,16 @@ function refresh(id) {
 }
 
 let root = null, back = null, panel = null;
-function mount() {
-  if (root) return;
+function style() {
+  if (document.getElementById('pk-style')) return;
   const st = document.createElement('style');
   st.id = 'pk-style';
   st.textContent = css;
   document.head.appendChild(st);
+}
+function mount() {
+  if (root) return;
+  style();
   root = document.createElement('div');
   root.className = 'pk-root';
   root.innerHTML = '<div class="pk-back"></div><div class="pk-p" role="dialog" aria-modal="true" tabindex="-1"></div>';
@@ -315,6 +319,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowDown' && t && t.matches && t.matches('[data-pk]') && !(root && root.contains(t))) { e.preventDefault(); e.stopPropagation(); open(t.getAttribute('data-pk')); }
 }, true);
 
+style();
 window.Picker = {
   define(id, get) { defs.set(id, get); },
   trigger,

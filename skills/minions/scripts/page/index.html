@@ -876,7 +876,7 @@ div.ag.ltile:hover { background: transparent; }
   #app .olist a:not(.orow) { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
   #app .itab label.box { display: grid; place-items: center; width: 44px; height: 44px; margin: -12px 0 0 -10px; }
   #app .itab td:first-child { width: 44px; }
-  #app a.no, #app a.lnk, #app .kv dd a, #app .bt a, #app .trace a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  #app .empty button.lnk, #app a.no, #app a.lnk, #app .kv dd a, #app .bt a, #app .trace a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
 }
 </style>
 </head>
@@ -3240,7 +3240,7 @@ function bindFilters() {
   const pk = $('#fsh-parked');
   if (pk) pk.addEventListener('change', () => { if (pk.checked) S.phoneCol = 'parked'; setF({ parked: pk.checked }); });
 }
-function refreshFilters(focusSel) { const L = $('#layer'); const k = document.activeElement && L.contains(document.activeElement) ? (document.activeElement.getAttribute('data-k') || (document.activeElement.id ? '#' + document.activeElement.id : null)) : null; L.innerHTML = filtersHtml(); bindFilters(); const f = (focusSel && L.querySelector(focusSel)) || (k && (k.charAt(0) === '#' ? L.querySelector(k) : L.querySelector('[data-k="' + CSS.escape(k) + '"]'))); if (f) f.focus(); }
+function refreshFilters() { const L = $('#layer'); const a = document.activeElement; const k = a && L.contains(a) ? (a.getAttribute('data-k') ? '[data-k="' + CSS.escape(a.getAttribute('data-k')) + '"]' : a.id ? '#' + a.id : a.getAttribute('data-dlg') ? '[data-dlg="' + a.getAttribute('data-dlg') + '"]' : null) : null; L.innerHTML = filtersHtml(); bindFilters(); const f = k && L.querySelector(k); if (f && !f.disabled) f.focus(); else if (k) { const d = L.querySelector('[data-dlg="close"]'); if (d) d.focus(); } }
 DLG.fclear = () => { S.f.q = ''; setF({ series: [], areas: [], refs: [], parked: false }); };
 function openMore() {
   const L = S.M;
