@@ -1229,7 +1229,7 @@ A session that names itself only with `--by` is not seen by the hook and gets th
 
 ## 13. Tests
 
-`scripts/test.sh` runs `node --test` from the repository root inside the dev container (Node 22 takes no directory there and finds `*.test.mjs` itself). The suite builds throwaway git repositories under the system temporary directory (`mkdtemp`) and removes them. Agents are played by small node scripts used as runners; no test calls a model. The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
+`scripts/test.sh` runs `node --test` from the repository root inside the dev container (Node 22 takes no directory there and finds `*.test.mjs` itself). The suite builds throwaway git repositories under the system temporary directory (`mkdtemp`) and removes them. Agents are played by small node scripts used as runners; no test calls a model. A command that ends on its own runs inside the test process, with its own folder, environment, input and output; `serve`, `hub`, `hook` and the engine loop start as processes. `MINIONS_TEST_PROCESSES=1` starts a process for every command: the check `full` and CI set it, and a parity test runs one script both ways and compares output, exit codes and events. The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
 
 Scenarios the suite must hold, each as its own test:
 

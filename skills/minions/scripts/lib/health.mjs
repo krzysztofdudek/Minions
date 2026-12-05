@@ -3,7 +3,7 @@ import { damagedLines } from './store.mjs';
 import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
 import { MARKERS_ITEM } from './state.mjs';
-import { median, plural, short, Refusal } from './util.mjs';
+import { median, plural, short, Refusal, processCache } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
   const b = ctx.board();
@@ -59,7 +59,7 @@ function batchCommits(b, dir) {
   return out;
 }
 
-const picks = new Map();
+const picks = processCache();
 function pickedInto(dir, tip, commit, base) {
   const key = `${dir}\0${tip}\0${commit}\0${base}`;
   if (picks.has(key)) return picks.get(key);
@@ -76,7 +76,7 @@ export function boardFolder(ctx) {
   return pre.out.replace(/\/+$/, '') || null;
 }
 
-const sideLogs = new Map();
+const sideLogs = processCache();
 function sideLog(dir, from, tip) {
   const range = `${from}..${tip}`;
   const known = sideLogs.get(dir);
@@ -91,7 +91,7 @@ function sideLog(dir, from, tip) {
   return list;
 }
 
-const prefixes = new Map();
+const prefixes = processCache();
 function recordRel(ctx) {
   if (prefixes.has(ctx.root)) return prefixes.get(ctx.root);
   const pre = git(ctx.root, ['rev-parse', '--show-prefix'], { allowFail: true });
