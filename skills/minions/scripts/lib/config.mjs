@@ -52,6 +52,8 @@ const FIXED = {
   'engine.gap': { def: 5, type: 'int' },
 };
 
+export const REPO_NAME = /^[A-Za-z0-9_.-]+$/;
+
 const PATTERNS = [
   [/^merge\.by\.[A-Za-z0-9_.-]+$/, { def: 'owner', values: ['owner', 'worker'] }],
   [/^checks\.[A-Za-z0-9_-]+\.cmd$/, {}],
@@ -140,7 +142,7 @@ export class Config {
     return name && this.check(name) ? name : null;
   }
   mergeBy(repo) {
-    return this.get(repo ? `merge.by.${repo}` : 'merge.by');
+    return this.get(repo ? `merge.by.${repo}` : 'merge.by') ?? 'owner';
   }
   review(cls) {
     return this.get(`review.${cls}`);

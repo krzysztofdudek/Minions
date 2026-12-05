@@ -4,7 +4,7 @@ import { NEXT, writerId } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { REC, isRecord } from './root.mjs';
 import { currentBranch, head, topLevel } from './git.mjs';
-import { parseValue, isOwnerOnlyKey } from './config.mjs';
+import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
 import { worktreePattern, takeoverQuestion } from './batches.mjs';
@@ -148,6 +148,7 @@ export function cmdSeries(ctx) {
 export function cmdRepo(ctx) {
   const [sub, name, p] = ctx.args.pos;
   if (sub !== 'add' || !name || !p) throw new UsageError('repo add needs a name and a path', `${ctx.m} repo add <name> <path>`);
+  if (!REPO_NAME.test(name)) throw new Refusal(`a repository's name is letters, digits, dots, dashes and underscores, so that merge.by.<name> can say who merges its pull requests: ${JSON.stringify(name)} is not`, ctx.cmd(`repo add ${name.replace(/[^A-Za-z0-9_.-]+/g, '-')} ${p}`));
   const abs = realpath(path.resolve(ctx.cwd, p));
   if (!topLevel(abs)) throw new Refusal(`${abs} is not a git repository`, ctx.retry());
   const file = ctx.local('repos.json');
