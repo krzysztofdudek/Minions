@@ -208,7 +208,7 @@ export function digest(ctx, { withRules = true } = {}) {
   const reviews = openReviewList(b);
   for (const r of reviews) lines.push(`review open: ${openReviewText(r)}`);
   const handed = handedList(ctx);
-  for (const x of handed) lines.push(`running: ${x.batch} · cards ${first(x.cards, 12)} · worker ${x.worker} · led by the session ${x.session}, which handed it out`);
+  for (const x of handed) lines.push(`running: ${x.batch} · cards ${first(x.cards, 12)} · worker ${x.worker}${x.waits ? ` · ${x.waits}` : ''} · led by the session ${x.session}, which handed it out`);
   const o = ownerCounts(b);
   const op = [];
   if (o.questions) op.push(`${o.questions} question${o.questions > 1 ? 's' : ''}${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`);

@@ -19,9 +19,11 @@ export function handedList(ctx) {
   const b = ctx.board();
   return handedOut(b).map((x) => {
     const session = holderName(b, x);
+    const lack = ctx.lacks(b.cardsOf(x.active));
+    const waits = lack.length ? `waits for a machine that reaches ${lack.join(' and ')}` : x.state === 'back' ? 'came back: its worker fixes it and reports again' : null;
     return {
       batch: `B${x.no}`, text: `worker ${x.worker} on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, worker: x.worker, session, model: x.model ?? null, at: x.at, cards: b.cardsOf(x.active).map((c) => c.no),
-      line: checkoutWait(x) ?? `at work, led by the session ${session}`,
+      waits, line: checkoutWait(x) ?? waits ?? `at work, led by the session ${session}`,
     };
   });
 }

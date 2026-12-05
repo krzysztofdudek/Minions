@@ -792,6 +792,7 @@ test('engine: a batch a session handed out by hand that came back stays the sess
   assert.doesNotMatch(tick(e), /started on B1/);
   assert.equal(of(e, 'agent.start').length, 0);
   assert.match(e.ok(['next']), /^1\. B1 came back: .*; it stays with the session lead: its worker fixes it and reports again +→ minions show B1$/m);
+  assert.match(e.ok(['next']), /^running: B1 · cards 1 · worker w1 · came back: its worker fixes it and reports again · led by the session lead, which handed it out$/m);
   const coming = e.json(['board']).next.find((x) => x.label === 'B1');
   assert.match(coming.text, /^worker w1 again on B1/);
   assert.match(coming.waits, /^the worker lead handed it to by hand, until it reports or goes stale/);
