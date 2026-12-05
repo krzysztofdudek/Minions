@@ -1053,18 +1053,20 @@ function beyondReport(ctx, batch, repoDir, commit, t, checked) {
 }
 
 function takenOut(repoDir, batch, commit, t) {
-  if (holds(repoDir, t.tip, batch.tip)) return null;
+  if (!isAncestor(repoDir, batch.tip, t.tip) && holds(repoDir, t.tip, batch.tip)) return null;
   const before = commit === batch.tip ? batch.green?.target ?? batch.base : commitInfo(repoDir, commit)?.parents[0];
   if (!before) return null;
   const changed = (a, b, files = []) => git(repoDir, ['diff', '--no-renames', '--name-only', a, b, '--', ...files], { allowFail: true }).out.split('\n').filter(Boolean);
   const files = changed(before, commit);
   if (!files.length) return null;
+  let out = null;
   for (const c of revList(repoDir, ['--first-parent', '--reverse', `${commit}..${t.tip}`])) {
     const differ = new Set(changed(before, c, files));
     const back = files.filter((f) => !differ.has(f));
-    if (back.length) return { commit: c, files: back };
+    if (back.length) out ??= { commit: c, files: back };
+    else if (out && !changed(commit, c, files).length) out = null;
   }
-  return null;
+  return out;
 }
 
 function landedRange(b, repoDir, batch, commit, green) {
