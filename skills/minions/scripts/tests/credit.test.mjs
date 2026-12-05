@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, SCRIPT } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
-import { limitIn } from '../lib/credit.mjs';
+import { limitIn, limitInLog } from '../lib/credit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 
 const S = JSON.stringify(SCRIPT);
@@ -62,6 +62,42 @@ test('credit: the claude and t3 presets name what their platform printed when th
   assert.equal(e.json(['config'])['runner.reviewer.limit'], PRESETS.t3.limit);
   e.ok(['runner', 'preset', 'codex', '--words', 'use codex']);
   assert.doesNotMatch(e.ok(['runner']), /limit/);
+}));
+
+test('credit: a runner set up without the limit setting takes the one of its platform, unless it is set to nothing', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'runner.worker.cmd', 'agent {prompt}', '--words', 'w']);
+  assert.doesNotMatch(e.ok(['runner']), /limit/);
+  const limit = () => e.json(['runner']).runners.worker.limit;
+  e.ok(['set', 'runner.worker.output', 't3-json', '--words', 'w']);
+  assert.equal(limit(), PRESETS.t3.limit);
+  e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'w']);
+  assert.equal(limit(), PRESETS.claude.limit);
+  e.ok(['set', 'runner.worker.output', 'text', '--words', 'w']);
+  e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'w']);
+  assert.equal(limit(), PRESETS.claude.limit);
+  e.ok(['set', 'runner.worker.limit', '', '--words', 'w']);
+  assert.equal(limit(), null);
+}));
+
+test('credit: only the platform\'s own final answer in a log counts, not what the agent read', withEnv({}, (e) => {
+  const file = path.join(e.base, 'agent.log');
+  const read = (output, ...lines) => {
+    fs.writeFileSync(file, lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n') + '\n');
+    return limitInLog(file, { output, usage: 'none', limit: PRESETS.t3.limit });
+  };
+  const quoted = { type: 'user', message: { content: [{ type: 'tool_result', content: CLAUDE_SAID }] } };
+  const result = (is_error, said) => ({ type: 'result', is_error, result: said });
+  assert.equal(read('claude-stream', quoted, result(true, CLAUDE_SAID)), CLAUDE_SAID);
+  assert.equal(read('claude-stream', quoted, result(true, '')), null);
+  assert.equal(read('claude-stream', quoted, result(false, CLAUDE_SAID)), null);
+  assert.equal(read('claude-stream', quoted), null);
+  assert.equal(read('claude-stream', CLAUDE_SAID), CLAUDE_SAID);
+  assert.equal(read('claude-stream', { type: 'x', pad: CLAUDE_SAID + 'x'.repeat(2 * 1024 * 1024) }, result(true, CLAUDE_SAID)), CLAUDE_SAID);
+  assert.equal(read('t3-json', JSON.stringify({ status: 'failed', reply: null, error: T3_SAID }, null, 2)), 'Claude API rate limit reached. Try again later.');
+  assert.equal(read('t3-json', { status: 'failed', reply: CLAUDE_SAID, error: 'the thread was interrupted' }), null);
+  assert.equal(read('t3-json', 'Claude API rate limit reached. Try again later.'), 'Claude API rate limit reached. Try again later.');
+  assert.equal(read('text', 'worked', CLAUDE_SAID), CLAUDE_SAID);
 }));
 
 test('credit: an agent that ends on the usage limit is no attempt; the engine holds new agents, says so in next, owner and the page, tries one again after the pause and goes on when it runs', withEnv({}, async (e) => {
