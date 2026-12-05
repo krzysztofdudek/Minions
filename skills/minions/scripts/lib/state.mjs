@@ -1212,7 +1212,7 @@ const HANDLERS = {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null,
-      doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
+      doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, markAt: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], findings: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
@@ -1308,6 +1308,7 @@ const HANDLERS = {
       if (!c) continue;
       c.mark = e.state === 'open' ? null : e.state;
       c.markWhy = e.why ?? null;
+      c.markAt = e.at;
     }
   },
   'card.rank'(b, e) {
@@ -1552,7 +1553,7 @@ const HANDLERS = {
   'batch.takeover'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.takeovers.push({ worker: e.worker, model: e.model ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by });
+    batch.takeovers.push({ worker: e.worker, model: e.model ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by, via: e.via ?? null, hand: !!e.hand });
     batch.worker = e.worker;
     batch.workers.push(e.worker);
     if (e.model) batch.model = e.model;

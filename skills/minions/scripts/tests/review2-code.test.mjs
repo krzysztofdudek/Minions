@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { withEnv, script, commitFile, codeOf } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, PATIENCE } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 function criticalReported(e) {
@@ -58,12 +58,12 @@ test('while the engine\'s reviewer runs, no file of the record holds its review 
   e.ok(['report', 'B1', '--done', 'all', '--note', 'done'], { cwd: wt });
   const started = path.join(e.base, 'reviewer-started');
   const go = path.join(e.base, 'reviewer-go');
-  const reviewer = script(e, 'reviewer.mjs', `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(started)}, String(process.pid));\nconst end = Date.now() + 20000;\nwhile (!fs.existsSync(${JSON.stringify(go)}) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));\n`);
+  const reviewer = script(e, 'reviewer.mjs', `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(started)}, String(process.pid));\nconst end = Date.now() + ${PATIENCE};\nwhile (!fs.existsSync(${JSON.stringify(go)}) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));\n`);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'use it']);
   e.ok(['set', 'runner.reviewer.cmd', `${reviewer} {prompt}`, '--words', 'use it']);
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['_engine', '--once']);
-  const until = Date.now() + 15000;
+  const until = Date.now() + PATIENCE;
   while (!fs.existsSync(started) && Date.now() < until) await new Promise((r) => setTimeout(r, 50));
   assert.ok(fs.existsSync(started), 'the engine started no reviewer');
   try {
@@ -80,7 +80,7 @@ test('while the engine\'s reviewer runs, no file of the record holds its review 
   } finally {
     fs.writeFileSync(go, 'go');
     const pid = Number(fs.readFileSync(started, 'utf8'));
-    const end = Date.now() + 15000;
+    const end = Date.now() + PATIENCE;
     while (pidAlive(pid) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
   }
 }));

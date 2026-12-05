@@ -27,6 +27,7 @@ const FIXED = {
   deliver: { def: 'local', values: ['local', 'pr'] },
   'deliver.remote': { def: 'origin' },
   'sync.push': { def: false, type: 'bool' },
+  'sync.keep': { def: 30, type: 'int' },
   'pr.depth': { def: 2, type: 'int' },
   'pr.open': { def: 3, type: 'int' },
   'pr.visit': { def: 30, type: 'int' },

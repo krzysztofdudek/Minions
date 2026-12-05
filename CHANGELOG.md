@@ -14,6 +14,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Added
 
+- A shared board's branch drops the pictures, run logs and probe files of finished or retired work after 30 days (`minions set sync.keep <days> --words "…"`). The clone that made them keeps its copies. The branch's history keeps them too, so the repository does not get smaller.
 - **See what a rule of yours let in.** `minions show D<n>` lists the cards the decision let into work, each with its column, also after you took it back.
 - **A sentence for you on what waits for your decision.** An agent that files a card without your words, or reports something it found, now writes one to three sentences for you: what goes wrong or what you gain. `minions owner`, `minions show` and the board page show it. A line with file names, card numbers and the like is refused.
 - **Overturn an agent's ruling in one move.** `minions owner`, `minions next` and the board page list the rulings agents made without asking since your last visit. `minions overturn D<n> --words "…" ["<what holds instead>"]` ends one and records yours in its place, and the page has an Overturn button for each. Briefs stop carrying the old ruling.
@@ -49,6 +50,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Fixed
 
+- The board page and the hub page took seconds to load and to refresh over a slow link, such as a phone reaching your machine through a VPN. The server now sends them compressed, the browser keeps the page and the fonts and asks only whether they changed, and the board's state is built again only when something changes or after 30 seconds.
 - A card that the other board handed back with `minions send` stayed held on the board that took it, so neither board worked it. It is now free to start there. A hand-over file written before this change frees nothing; use `minions send --back <cards>`.
 - A question about changes you did not ask for, put to you in Polish, read answers such as "zostaw" or "bez zmian" as going against its default and listed them for you. They now count as keeping it.
 - A board whose record held a line that cannot be read looked healthy everywhere but in `minions doctor`. `minions health`, `minions next`, `minions owner` and the board page now say how many lines are skipped, and they count the shared copy of the record too.

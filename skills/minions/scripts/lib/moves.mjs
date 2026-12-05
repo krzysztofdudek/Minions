@@ -131,9 +131,30 @@ export function byHand(b, x) {
   return x.by !== 'engine' && ![...b.agents.values()].some((a) => a.ref === x.id && a.by === 'engine');
 }
 
+export function handHolder(b, x) {
+  let n = x.n;
+  let holder = x.by !== 'engine' ? { by: x.by, via: x.via ?? null } : null;
+  for (const t of x.takeovers) {
+    if (t.n < n) continue;
+    n = t.n;
+    holder = t.hand ? { by: t.by, via: t.via ?? null } : null;
+  }
+  for (const a of b.agents.values()) {
+    if (a.ref !== x.id || a.by !== 'engine' || a.n < n) continue;
+    n = a.n;
+    holder = null;
+  }
+  return holder;
+}
+
 export function handHeld(b, x, nowMs = Date.now()) {
-  if (x.state !== 'open' || x.takeovers.length || x.reports.length || !byHand(b, x)) return false;
+  if ((x.state !== 'open' && x.state !== 'back') || !handHolder(b, x)) return false;
   return !isStale(b, x, nowMs);
+}
+
+export function holderName(b, x) {
+  const h = handHolder(b, x);
+  return h ? sessionName(h.by, h.via) : null;
 }
 
 export function sessionName(by, via) {
@@ -145,7 +166,7 @@ export function handedOut(b) {
 }
 
 export function handHeldText(b, x) {
-  return `the worker ${x.by} handed it to by hand, until it reports or goes stale (${b.config.get('stale')} min with no commit or event)`;
+  return `the worker ${handHolder(b, x)?.by ?? x.by} handed it to by hand, until it reports or goes stale (${b.config.get('stale')} min with no commit or event)`;
 }
 
 export function computeMoves(ctx, { engineOn } = {}) {
@@ -179,9 +200,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
       continue;
     }
     const used = b.attemptsUsed(x) >= b.config.get('attempts');
+    const held = handHeld(b, x);
     if (used && x.takeovers.length >= b.config.get('takeovers')) add(`B${x.no} came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: ${backReason(b, x)}; the owner decides`, `${m} cancel B${x.no} --why "…"`, { owner: true, engine: false });
-    else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
-    else add(`B${x.no} came back: ${backReason(b, x)}`, `${m} show B${x.no}`, { engine: true });
+    else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: !held });
+    else add(`B${x.no} came back: ${backReason(b, x)}${held ? `; it stays with the session ${holderName(b, x)}: its worker fixes it and reports again` : ''}`, `${m} show B${x.no}`, { engine: !held });
   }
   const reviewer = !!b.config.get('runner.reviewer.cmd');
   for (const x of b.openBatches()) {
@@ -208,7 +230,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const x of b.batches.values()) {
     if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });
   }
-  for (const r of b.openReviews().filter((x) => reviewStalled(b, x) && !(x.kind === 'batch' && ctx.noCheckout(b.batches.get(x.batch).repo)))) {
+  for (const r of b.openReviews().filter((x) => reviewStalled(b, x) && !ctx.noCheckout(x.kind === 'batch' ? b.batches.get(x.batch).repo : x.repo))) {
     const l = [...b.leads.values()].filter((x) => x.ref === r.id && x.situation === 'stalled').pop();
     const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
     add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}`, { engine: false });
@@ -230,6 +252,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const open = [...b.reviews.values()].some((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
     const cmd = ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`);
     if (open) continue;
+    if (ctx.noCheckout(repo) && (b.debtOver(d) || (d.cards && boardStill(b)))) {
+      add(`the debt of ${plural(d.cards, 'card')} in ${repo} waits for a review: no checkout of ${repo} here`, `${m} repo add ${repo} <its folder>`, { owner: true, engine: false });
+      continue;
+    }
     if (b.debtOver(d)) add(`review debt is over the threshold${repo ? ` in ${repo}` : ''}: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, cmd, { engine: reviewer });
     else if (d.cards && boardStill(b)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${repo ? ` in ${repo}` : ''}: review it so the board can finish`, cmd, { engine: reviewer });
   }

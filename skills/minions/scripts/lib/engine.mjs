@@ -618,7 +618,8 @@ function takeEngineLock(root) {
     try {
       return dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
     } catch (e) {
-      if (!(e instanceof Refusal) || engineDriver(root) || Date.now() > end) return null;
+      if (!(e instanceof Refusal)) throw e;
+      if (engineDriver(root) || Date.now() > end) return null;
     }
     sleepSync(200);
   }
@@ -631,7 +632,13 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     if (r.stop === 'elsewhere') log(elsewhereText(r.machine));
     return r;
   }
-  const release = takeEngineLock(root);
+  let release;
+  try {
+    release = takeEngineLock(root);
+  } catch (e) {
+    log(`the engine cannot take its lock ${engineLockDir(root)}: ${e.message}`);
+    return null;
+  }
   if (!release) {
     const d = engineDriver(root);
     log(`another engine runs for this record${d ? `: ${driverText(d)}` : ''}`);

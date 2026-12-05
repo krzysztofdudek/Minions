@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, BIN } from './helpers.mjs';
+import { withEnv, script, BIN, PATIENCE, jsonWhenWhole } from './helpers.mjs';
 
 const TOKEN = 'tok-3f9c1e7a5b';
 
@@ -20,12 +20,7 @@ fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ spec, token: process.
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['_engine', '--once'], { env: { MINIONS_TEST_TOKEN: TOKEN } });
-  const end = Date.now() + 20000;
-  while (!fs.existsSync(seen)) {
-    if (Date.now() > end) throw new Error('the worker did not start');
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  const got = JSON.parse(fs.readFileSync(seen, 'utf8'));
+  const got = await jsonWhenWhole(seen, 'the worker did not start');
   assert.equal(got.token, TOKEN, 'the agent inherits the environment');
   assert.equal(got.by, 'w1');
   assert.equal(got.path.split(path.delimiter)[0], BIN);
@@ -42,7 +37,7 @@ fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ spec, token: process.
 const oldFile = (spec) => JSON.stringify({ ...spec, set: undefined, env: { MINIONS_TEST_TOKEN: TOKEN } });
 
 async function until(done, what) {
-  const end = Date.now() + 20000;
+  const end = Date.now() + PATIENCE;
   while (!done()) {
     if (Date.now() > end) throw new Error(what);
     await new Promise((r) => setTimeout(r, 100));
@@ -54,7 +49,7 @@ test('a start file an older version left is removed once its agent is no longer 
   const go = path.join(e.base, 'go');
   const worker = script(e, 'worker.mjs', `import fs from 'node:fs';
 fs.writeFileSync(${JSON.stringify(started)}, 'x');
-const end = Date.now() + 20000;
+const end = Date.now() + ${PATIENCE};
 while (!fs.existsSync(${JSON.stringify(go)}) && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
 console.log(JSON.stringify({ usage: { input_tokens: 10, output_tokens: 3 } }));
 `);

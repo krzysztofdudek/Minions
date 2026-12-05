@@ -78,4 +78,28 @@ export function carriedFiles(root, b) {
   return out;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function spentFiles(b, now = Date.now()) {
+  const keep = b.config.get('sync.keep') * DAY_MS;
+  const old = (at) => !!at && now - Date.parse(at) >= keep;
+  const live = new Set();
+  const spent = new Set();
+  const name = (sha, isSpent) => {
+    if (sha) (isSpent ? spent : live).add(sha);
+  };
+  for (const p of b.probes.values()) for (const f of p.files ?? []) name(f.sha256, old(p.retired?.at));
+  for (const c of b.cards.values()) {
+    if (!c.exhibits.length) continue;
+    const ended = c.mark === 'dropped' ? c.markAt : b.isDone(c) ? c.landed?.at ?? c.done?.at : null;
+    for (const x of c.exhibits) name(x.sha, old(ended) && old(x.at));
+  }
+  for (const r of b.runs.values()) {
+    const busy = r.state === 'running' || (r.batch && b.batches.has(r.batch) && b.isOpenBatch(b.batches.get(r.batch)));
+    name(r.log, !busy && old(r.endAt ?? r.at));
+  }
+  for (const sha of live) spent.delete(sha);
+  return spent;
+}
+
 export { holds as holdsFile };
