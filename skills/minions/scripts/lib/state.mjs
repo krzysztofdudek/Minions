@@ -60,6 +60,7 @@ export class Board {
 
   get loop() { return this.init?.loop ?? null; }
   get target() { return this.config.get('target') ?? this.init?.target ?? null; }
+  branchOf(repo) { return (repo ? this.config.get(`target.${repo}`) : null) ?? this.target; }
   get mode() { return this.init?.mode ?? 'local'; }
 
   apply(e) {

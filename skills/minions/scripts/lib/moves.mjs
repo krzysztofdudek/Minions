@@ -57,7 +57,7 @@ export function backReason(b, batch) {
   if (!f) return 'came back';
   if (f.kind === 'red') return `landing check red (${b.label(f.run)})`;
   if (f.kind === 'guard') return `a standing probe turned red (${b.label(f.run)})`;
-  if (f.kind === 'conflict') return `conflict with ${b.config.get('deliver') === 'pr' ? `${b.config.get('deliver.remote')}/${b.target}` : b.target}${f.detail ? ` in ${f.detail}` : ''}`;
+  if (f.kind === 'conflict') return `conflict with ${b.config.get('deliver') === 'pr' ? `${b.config.get('deliver.remote')}/${b.branchOf(batch.repo ?? null)}` : b.branchOf(batch.repo ?? null)}${f.detail ? ` in ${f.detail}` : ''}`;
   if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${b.label(f.run)})` : ''}`;
   if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
   if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;
@@ -84,8 +84,8 @@ export function prText(b, batch) {
   if (batch.state !== 'reported' || b.config.get('deliver') !== 'pr') return null;
   const joined = b.joinedUnreported(batch);
   if (batch.pr && joined.length) return `in a pull request: ${batch.pr.url}, and card${joined.length > 1 ? 's' : ''} ${b.cardsOf(joined).map((c) => c.no).join(' ')} joined it from a remark: its worker commits the fix and reports again`;
-  if (batch.pr) return `in a pull request: ${batch.pr.url}${batch.pr.base && batch.pr.base !== b.target ? ` into ${batch.pr.base}` : ''}`;
-  if (batch.green && batch.green.tip === batch.tip) return `green on ${b.config.get('deliver.remote')}/${b.target}, waits for its pull request`;
+  if (batch.pr) return `in a pull request: ${batch.pr.url}${batch.pr.base && batch.pr.base !== b.branchOf(batch.repo ?? null) ? ` into ${batch.pr.base}` : ''}`;
+  if (batch.green && batch.green.tip === batch.tip) return `green on ${b.config.get('deliver.remote')}/${b.branchOf(batch.repo ?? null)}, waits for its pull request`;
   return null;
 }
 
@@ -94,7 +94,7 @@ export function heldText(b, batch) {
     const hold = batch.state === 'reported' ? b.batchHold(batch) : null;
     return hold ? `waits: card ${hold.card.no} is held by Q${hold.question.no}, so it is not merged` : null;
   }
-  return `waits: ${b.target} is red by itself; card ${b.targetWait(batch.repo ?? null).card.no} fixes it`;
+  return `waits: ${b.branchOf(batch.repo ?? null)} is red by itself; card ${b.targetWait(batch.repo ?? null).card.no} fixes it`;
 }
 
 function changedAt(root, file) {

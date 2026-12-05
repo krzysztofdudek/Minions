@@ -226,6 +226,7 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | Key | Default | Meaning |
 |---|---|---|
 | `target` | branch checked out at `init` | branch that work lands on |
+| `target.<name>` | `target` | branch that work lands on in the repository `repo add` named so, when its main line is named otherwise |
 | `intake` | `guarded` | who may put cards into Ready: `open`, `guarded`, `closed` (6.2) |
 | `mode` | `balanced` | review policy preset: `fast`, `balanced`, `strict` (6.6) |
 | `review.routine`, `review.standard`, `review.critical` | from `mode` | `none`, `checkpoint`, `before`; an explicit key overrides the preset |
@@ -279,7 +280,7 @@ An act of the owner is a command with `--words "<his exact words>"`, or an act o
 Agents cannot change what protects. These always need the owner's words:
 
 - `init` and the goal;
-- every configuration key except `wip`, `batch.max`, `stale`, `pr.open` and `pr.visit`. That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status` and `merge.by` with every `merge.by.<name>`;
+- every configuration key except `wip`, `batch.max`, `stale`, `pr.open` and `pr.visit`. That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, `target` with every `target.<name>`, and `merge.by` with every `merge.by.<name>`;
 - turning the engine on;
 - a decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of the owner;
 - accepting a card; dropping, putting away or reopening an accepted card; declaring, closing, reopening, putting away or bringing back a series;
@@ -455,7 +456,7 @@ When cards move, a system outside may owe a change that the tool does not make (
 - `init "<goal>" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…`
   Creates the record, in any folder: the top of a repository, a folder under it, or a folder in no repository. The target is `--target`, else the branch checked out in the folder's repository; a folder in no repository gets `main`, the branch its named repositories land on, and `init` says so. Prints the effective configuration in four lines, where the list of checks marks the landing check with `(landing)`: the first `--check`, unless `land.check` is set. When no landing check exists it says: `no landing check: work will land unverified by a machine (minions set checks.fast.cmd "<command>")`.
 - `series …` (6.5); `set <key> <value>`; `mode <fast|balanced|strict>`; `config`.
-- `repo add <name> <path>`: records the path in `local/repos.json`. A recorded path whose folder is gone counts as no checkout of that repository here (7.4); `repo add` again with its new folder brings it back. Its answer says who merges that repository's pull requests (`repository <name> at <path> · its pull requests are merged by the owner (merge.by.<name>; the owner's words change it)`, 7.7.1 item 11).
+- `repo add <name> <path>`: records the path in `local/repos.json`. A recorded path whose folder is gone counts as no checkout of that repository here (7.4); `repo add` again with its new folder brings it back. Its answer says who merges that repository's pull requests (`repository <name> at <path> · its pull requests are merged by the owner (merge.by.<name>; the owner's words change it)`, 7.7.1 item 11). When the repository has no branch named as its target (`target.<name>`, else `target`), a second line says so and gives `minions set target.<name> <branch> --words "…"`.
 
 ### 7.2 Filing and shaping
 

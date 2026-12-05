@@ -217,9 +217,9 @@ export class Ctx {
 
   targetCheckout(repo) {
     const dir = this.repoDir(repo);
-    const target = this.board().target;
+    const target = this.board().branchOf(repo ?? null);
     const co = checkoutOf(dir, target);
-    if (!co) throw new Refusal(`the target branch ${target} is not checked out anywhere in ${dir}`, `do: check out ${target} in a checkout of ${dir} (git worktree add <a new folder> ${target}), then run the command again`);
+    if (!co) throw new Refusal(`the target branch ${target} is not checked out anywhere in ${dir}`, `do: check out ${target} in a checkout of ${dir} (git worktree add <a new folder> ${target}), or name the branch ${repo ?? 'this repository'} lands on: ${this.cmd(`set ${repo ? `target.${repo}` : 'target'} <branch> --words "…"`)}`);
     return co;
   }
 

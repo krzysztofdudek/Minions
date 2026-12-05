@@ -7,8 +7,8 @@ import { median, plural, short, Refusal } from './util.mjs';
 export function targetTip(ctx, repo = null) {
   const b = ctx.board();
   const dir = ctx.repoDir(repo, { quiet: true });
-  if (!dir || !b.target) return null;
-  return revParse(dir, `refs/heads/${b.target}`);
+  if (!dir || !b.branchOf(repo)) return null;
+  return revParse(dir, `refs/heads/${b.branchOf(repo)}`);
 }
 
 export function sideWork(ctx) {

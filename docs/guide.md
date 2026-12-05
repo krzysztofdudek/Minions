@@ -38,7 +38,7 @@ Some things on a board are yours alone: its goal, its test command, how much is 
 
 A board does not have to sit at the top of a repository. Run `minions init` in any folder, for example one folder per piece of work in a notes repository, or a folder that git does not see at all. The record is `.minions/` in that folder, and you run the board's commands from there.
 
-- **Cards name their repository.** Tell the board where each one is checked out, `minions repo add api ~/code/api`, then file with `--repo api`. A card without `--repo` works the repository the board's folder is in. In a folder with no repository, such a card is worked in place: `minions dispatch <card> --here`.
+- **Cards name their repository.** Tell the board where each one is checked out, `minions repo add api ~/code/api`, then file with `--repo api`. When that repository's main line is not named like the board's target, name it once: `minions set target.api master --words "…"`. A card without `--repo` works the repository the board's folder is in. In a folder with no repository, such a card is worked in place: `minions dispatch <card> --here`.
 - **Each card is checked and merged in its own repository.** The board has one set of check commands and runs them in the batch's copy of that repository, so every repository has to answer to them.
 - **One target branch for all.** It is the branch checked out where you ran `init`, or `main` in a folder with no repository. `--target <branch>` picks another.
 - **Where the working copies go.** `minions set worktrees "{repo}.trees/{name}" --words "…"`. `{repo}` is the repository's folder name, and a relative path starts beside that repository.

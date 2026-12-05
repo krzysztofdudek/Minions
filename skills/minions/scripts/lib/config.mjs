@@ -55,6 +55,7 @@ const FIXED = {
 
 const PATTERNS = [
   [/^merge\.by\.[A-Za-z0-9_.-]+$/, { def: 'owner', values: ['owner', 'worker'] }],
+  [/^target\.[A-Za-z0-9_.-]+$/, { def: null }],
   [/^checks\.[A-Za-z0-9_-]+\.cmd$/, {}],
   [/^checks\.[A-Za-z0-9_-]+\.heavy$/, { def: false, type: 'bool' }],
   [/^checks\.[A-Za-z0-9_-]+\.exclusive$/, { def: false, type: 'bool' }],
