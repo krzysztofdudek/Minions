@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, git, commitFile, SCRIPT, script } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile, SCRIPT, script, PATIENCE } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
 
@@ -584,7 +584,7 @@ test('the hub runs sync for the shared boards it holds, on the period it is give
     one.m.ok(['add', 'filed on one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
     one.m.ok(['sync']);
     const seen = () => two.m.json(['list', 'cards']).cards.map((c) => c.title);
-    const until = Date.now() + 20000;
+    const until = Date.now() + PATIENCE;
     while (!seen().includes('filed on one') && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
     assert.deepEqual(seen(), ['filed on one']);
     assert.equal(git(two.dir, 'status', '--porcelain'), '');

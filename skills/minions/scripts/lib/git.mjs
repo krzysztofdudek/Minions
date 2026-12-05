@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { realpath, short } from './util.mjs';
+import { realpath, short, stopGroup } from './util.mjs';
 
 export function git(cwd, args, { allowFail = false, input, raw = false, env, timeout } = {}) {
   let full;
@@ -13,9 +13,7 @@ export function git(cwd, args, { allowFail = false, input, raw = false, env, tim
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', input, env: full, maxBuffer: 64 * 1024 * 1024, timeout, detached: group });
   const timedOut = r.error?.code === 'ETIMEDOUT';
   // git leaves its transport (ssh, a remote helper, a credential helper) running when it is killed
-  if (timedOut && group && r.pid) {
-    try { process.kill(-r.pid, 'SIGKILL'); } catch {}
-  }
+  if (timedOut && group && r.pid) stopGroup(r.pid);
   const res = { ok: r.status === 0, code: r.status, out: raw ? r.stdout ?? '' : (r.stdout ?? '').replace(/\n$/, ''), err: timedOut ? `no answer within ${Math.round(timeout / 1000)} s` : (r.stderr ?? '').trim(), timedOut };
   if (!res.ok && !allowFail) {
     const e = new Error(`git ${args.join(' ')} failed in ${cwd}: ${res.err || res.out}`);

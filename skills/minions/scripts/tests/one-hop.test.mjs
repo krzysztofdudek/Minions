@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -210,7 +210,7 @@ test('one hop with the engine: a debt review finds two proven defects, both land
   e.ok(['engine', 'on', '--words', 'drive']);
   const of = (kind) => e.events().filter((x) => x.do === kind);
   const settle = async () => {
-    const end = Date.now() + 30000;
+    const end = Date.now() + PATIENCE;
     for (;;) {
       const alive = of('agent.start').filter((a) => !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of('agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
       if (!alive.length) return;

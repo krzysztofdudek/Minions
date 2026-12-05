@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, SCRIPT } from './helpers.mjs';
+import { withEnv, script, git, SCRIPT, PATIENCE, until } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { reconcileRuns } from '../lib/runs.mjs';
@@ -40,7 +40,7 @@ function sleptForAnHour(e) {
   fs.writeFileSync(roundFile(e), JSON.stringify({ at: hourAgo(), busy: null, gap: null }));
 }
 
-async function settle(e, ms = 30000) {
+async function settle(e, ms = PATIENCE) {
   const end = Date.now() + ms;
   for (;;) {
     const alive = of(e, 'agent.start').filter((a) => a.pid && !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
@@ -211,14 +211,14 @@ test('gap: a detached check cut off by a gap is started again by the engine', wi
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(1)\n')}`]);
   e.ok(['run', 'fast', '--detach']);
   const result = path.join(e.dir, '.minions', 'local', 'runs', 'R1.result.json');
-  for (let i = 0; i < 300 && !fs.existsSync(result); i++) await new Promise((r) => setTimeout(r, 100));
+  await until('R1 ended', () => fs.existsSync(result));
   await new Promise((r) => setTimeout(r, 1000 - (Date.now() % 1000)));
   fs.writeFileSync(roundFile(e), JSON.stringify({ at: new Date().toISOString(), busy: null, gap: { from: hourAgo(), to: new Date().toISOString() } }));
   tick(e);
   assert.equal(of(e, 'run.end')[0].state, 'gap');
   assert.equal(of(e, 'run').length, 2);
   const second = path.join(e.dir, '.minions', 'local', 'runs', 'R2.result.json');
-  for (let i = 0; i < 300 && !fs.existsSync(second); i++) await new Promise((r) => setTimeout(r, 100));
+  await until('R2 ended', () => fs.existsSync(second) || of(e, 'run.end').length === 2);
   assert.doesNotMatch(e.ok(['next']), /R1 fast ended RED/);
   assert.equal(of(e, 'run').length, 2);
   assert.deepEqual(of(e, 'run.end').map((x) => x.state), ['gap', 'done']);
@@ -228,10 +228,10 @@ test('gap: two commands that reconcile a detached check cut off by a gap at once
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(1)\n')}`]);
   e.ok(['run', 'fast', '--detach']);
   const result = path.join(e.dir, '.minions', 'local', 'runs', 'R1.result.json');
-  for (let i = 0; i < 300 && !fs.existsSync(result); i++) await new Promise((r) => setTimeout(r, 100));
+  await until('R1 ended', () => fs.existsSync(result));
   fs.writeFileSync(roundFile(e), JSON.stringify({ at: new Date().toISOString(), busy: null, gap: { from: hourAgo(), to: new Date().toISOString() } }));
   const pid = of(e, 'run')[0].pid;
-  for (let i = 0; i < 300 && pidAlive(pid); i++) await new Promise((r) => setTimeout(r, 100));
+  await until('R1 is gone', () => !pidAlive(pid));
   const ctxA = engineCtx(e.dir, e.env());
   const ctxB = engineCtx(e.dir, e.env());
   ctxA.board();
@@ -241,5 +241,5 @@ test('gap: two commands that reconcile a detached check cut off by a gap at once
   assert.equal(of(e, 'run.end').length, 1);
   assert.equal(of(e, 'run').length, 2);
   const second = path.join(e.dir, '.minions', 'local', 'runs', 'R2.result.json');
-  for (let i = 0; i < 300 && !fs.existsSync(second); i++) await new Promise((r) => setTimeout(r, 100));
+  await until('R2 ended', () => fs.existsSync(second) || of(e, 'run.end').length === 2);
 }));

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, SCRIPT } from './helpers.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, PATIENCE } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { fold } from '../lib/state.mjs';
 import { visitPeriod, visitWhy } from '../lib/care.mjs';
@@ -62,7 +62,7 @@ function plan(e, args) {
   fs.writeFileSync(path.join(e.base, 'plan.json'), JSON.stringify(args));
 }
 
-async function settle(e, ms = 30000) {
+async function settle(e, ms = PATIENCE) {
   const end = Date.now() + ms;
   for (;;) {
     const alive = of(e, 'agent.start').filter((a) => !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));

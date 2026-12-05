@@ -92,7 +92,7 @@ export function cmdEnded(ctx) {
 
 export function cmdTakeover(ctx) {
   const batch = batchArg(ctx);
-  const lines = takeover(ctx, batch, { worker: ctx.args.get('worker'), model: ctx.args.get('model'), why: ctx.args.get('why') });
+  const lines = takeover(ctx, batch, { worker: ctx.args.get('worker'), model: ctx.args.get('model'), why: ctx.args.get('why'), hand: ctx.args.bool('hand') });
   lines.forEach((l) => ctx.out(l));
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, git, commitFile, SCRIPT } from './helpers.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, until } from './helpers.mjs';
 
 function setup(e, { check = true } = {}) {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nconsole.log('checking ' + process.cwd());\nif (fs.existsSync('BROKEN')) { console.log('BROKEN found'); process.exit(1); }\nconsole.log('all good');\n");
@@ -91,8 +91,10 @@ test('run records commit, exit, tail and log; dirty is flagged; detached runs fi
   git(e.dir, 'checkout', '--', 'README.md');
   const slow = script(e, 'slow.mjs', "setTimeout(() => { console.log('slow done'); process.exit(3); }, 300);\n");
   assert.match(e.ok(['run', 'bg', '--cmd', slow, '--detach']), /R4 bg started in the background/);
-  await new Promise((r) => setTimeout(r, 1200));
-  e.ok(['next']);
+  await until('R4 ended', () => {
+    e.ok(['next']);
+    return e.events().some((x) => x.do === 'run.end');
+  });
   const end = e.events().find((x) => x.do === 'run.end');
   assert.equal(end.exit, 3);
   assert.match(end.tail, /slow done/);

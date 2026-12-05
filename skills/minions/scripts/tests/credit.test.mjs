@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, SCRIPT } from './helpers.mjs';
+import { withEnv, script, SCRIPT, PATIENCE } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { limitIn, limitInLog, clock } from '../lib/credit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
@@ -32,7 +32,7 @@ process.stdout.write(r.stdout + r.stderr);
 const tick = (e) => e.ok(['_engine', '--once']);
 const of = (e, kind) => e.events().filter((x) => x.do === kind);
 
-async function settle(e, ms = 30000) {
+async function settle(e, ms = PATIENCE) {
   const end = Date.now() + ms;
   for (;;) {
     const alive = of(e, 'agent.start').filter((a) => a.pid && !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
