@@ -1556,6 +1556,7 @@ const HANDLERS = {
     if (!batch || !batch.bring || batch.adopted) return;
     batch.worktree = e.worktree ?? null;
     batch.branch = e.branch ?? null;
+    batch.machine = e.machine ?? batch.machine;
     batch.adopted = { by: e.by, n: e.n, at: e.at };
     touch(batch, e);
   },

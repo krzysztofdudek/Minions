@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { locateRoot, isRecord } from './root.mjs';
 import { digest, consoleRules } from './views.mjs';
 import { Ctx } from './context.mjs';
+import { awaitsFirstSync } from './store.mjs';
 import { parseArgs } from './args.mjs';
 
 const ENVELOPES = {
@@ -81,7 +82,7 @@ export async function cmdHook(ctx) {
     if (!found || !isRecord(found.root)) return;
     const hctx = new Ctx({ args: parseArgs([]), cwd, env: ctx.env, stdin: () => '', command: 'hook' });
     hctx.root = found.root;
-    const text = sessionContext(hctx);
+    const text = awaitsFirstSync(found.root) ? `Minions board at ${found.root}. This clone has not synced its record yet: run ${hctx.m} sync, then ${hctx.m} next.` : sessionContext(hctx);
     process.stdout.write(JSON.stringify(env(text)) + '\n');
   } catch {}
 }

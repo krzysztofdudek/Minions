@@ -13,6 +13,7 @@ What changed between versions of Minions, for the person who runs one version an
 - The engine now leaves a batch you handed out with `minions dispatch` to your own worker. It starts no worker on it until that worker reports, you run `minions takeover`, or the batch goes stale (the `stale` setting, 30 minutes by default). To let the engine carry it sooner, run `minions takeover`.
 - `minions repo add` now takes only letters, digits, dots, dashes and underscores in a name.
 - On a shared board (`--shared`), only the machine that drives it now gives numbers. What you file on another machine carries a label such as `gaia-3` until the driving machine syncs or its engine runs. An engine drives such a board on one machine only. `minions engine on --words "…"` on another machine moves it there, and `minions renumber --take --words "…"` moves the numbering when the old machine will not sync again. Upgrade every machine of the board before you file more on it.
+- A board you start with `--shared` now keeps its `events/` out of git; `minions sync` carries them to your other clones. Commit the board's folder once, allow the push with `minions set sync.push true --words "…"` and run `minions sync`. On another clone, run `minions sync` before any other command. A shared board from 0.1.0 keeps its events in git; `minions sync` prints the steps that take them out.
 
 ### Added
 

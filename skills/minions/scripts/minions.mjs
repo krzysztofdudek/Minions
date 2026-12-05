@@ -32,7 +32,11 @@ async function main(argv) {
     }
     let warning = null;
     if (spec.root !== false) {
-      void ctx.root;
+      const root = ctx.root;
+      if (command !== 'sync') {
+        const { awaitsFirstSync, unsyncedClone } = await import('./lib/store.mjs');
+        if (awaitsFirstSync(root)) throw unsyncedClone(root);
+      }
       const { reconcileRuns } = await import('./lib/runs.mjs');
       reconcileRuns(ctx);
       (await import('./lib/owed.mjs')).sweepOwed(ctx);

@@ -27,6 +27,26 @@ export function writerId(root) {
   return id;
 }
 
+export function loopFile(root) {
+  return path.join(recDir(root), 'loop');
+}
+
+export function sharedLoop(root) {
+  try {
+    return fs.readFileSync(loopFile(root), 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export function awaitsFirstSync(root) {
+  return !!sharedLoop(root) && !readEvents(root).length;
+}
+
+export function unsyncedClone(root) {
+  return new Refusal(`this clone has not synced the record yet: its events are on minions-record/${sharedLoop(root)}`, 'do: minions sync');
+}
+
 export function sharedEventsDir(root) {
   return localDir(root, 'shared', 'events');
 }
@@ -42,7 +62,6 @@ function parseEvent(line) {
 
 export function readEvents(root) {
   const dir = path.join(recDir(root), 'events');
-  if (!fs.existsSync(dir)) return [];
   const seen = new Set();
   const events = [];
   for (const d of [dir, sharedEventsDir(root)]) {
@@ -128,6 +147,7 @@ export function appendWith(root, who, build, env = process.env) {
     const events = readEvents(root);
     if (events.some((e) => e.do === 'close')) throw new Refusal('the board is closed: nothing more is recorded', 'do: read it with minions next, or start a new board with minions init');
     const items = build(events) ?? [];
+    if (items.length && !events.length && sharedLoop(root)) throw unsyncedClone(root);
     let n = events.reduce((m, e) => Math.max(m, e.n), 0);
     let seq = events.reduce((m, e) => {
       const i = e.id.lastIndexOf('.');

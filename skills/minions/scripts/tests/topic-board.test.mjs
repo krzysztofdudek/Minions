@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { withEnv, makeRepo, commitFile, git, codeOf } from './helpers.mjs';
+import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 
 const TOPIC = ['Topics', '2026.12.05 - Board per topic'];
@@ -287,6 +287,7 @@ test('a shared record in a topic folder is committed and pulled between two clon
   a.ok(['set', 'worktrees', PATTERN, '--words', 'there']);
   a.ok(['repo', 'add', 'api', apiOne]);
   a.ok(['add', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
+  trackEvents(one, topicOne);
   save(one, 'board');
   git(one, 'push', '-q');
   pull(two);

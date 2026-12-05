@@ -258,7 +258,7 @@ export function adopt(ctx, batch) {
   const written = ctx.append([() => {
     const now = fold(readEvents(ctx.root)).batches.get(batch.id);
     if (!now || now.worktree) return null;
-    return { do: 'batch.adopt', batch: batch.id, worktree: top, branch };
+    return { do: 'batch.adopt', batch: batch.id, worktree: top, branch, machine: b.mode === 'shared' ? machineName(ctx.env) : undefined };
   }], { by: batch.worker });
   const nb = ctx.board().batches.get(batch.id);
   if (!written.length) return { batch: nb, lines: [] };
@@ -989,7 +989,7 @@ function holdRefusal(ctx, batch, hold) {
 }
 
 function awayRefusal(ctx, batch, away) {
-  return new Refusal(`B${batch.no} not landed here: its checkout ${batch.worktree} is on ${away}, the clone that opened it, and it lands there`, `do: land it on ${away}: ${ctx.cmd(`land B${batch.no}`)}`);
+  return new Refusal(`B${batch.no} not landed here: its checkout ${batch.worktree} is on ${away}${batch.adopted ? '' : ', the clone that opened it'}, and it lands there`, `do: land it on ${away}: ${ctx.cmd(`land B${batch.no}`)}`);
 }
 
 export function bringTip(ctx, batch, repoDir, t) {

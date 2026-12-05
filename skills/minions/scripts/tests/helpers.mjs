@@ -153,3 +153,11 @@ export async function stopServer(e, child) {
   clearTimeout(late);
   if (r.code !== 0) throw new Error(`serve --stop exited ${r.code}: ${r.all}`);
 }
+
+// A shared record started before its folder ignored events/: git still tracks its event files.
+export function trackEvents(repo, recordDir) {
+  const rec = path.join(recordDir, '.minions');
+  fs.writeFileSync(path.join(rec, '.gitignore'), 'local/\n');
+  fs.rmSync(path.join(rec, 'loop'));
+  git(repo, 'add', '--', rec);
+}

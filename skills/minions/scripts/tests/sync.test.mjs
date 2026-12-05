@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, git, commitFile, SCRIPT, script, codeOf, PATIENCE } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile, trackEvents, SCRIPT, script, codeOf, PATIENCE } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
 
@@ -44,7 +44,7 @@ function commit(dir, file, text, msg) {
   git(dir, 'commit', '-q', '-m', msg, '--', file);
 }
 
-function world(e, clones = ['one', 'two']) {
+function world(e, clones = ['one', 'two'], { tracked = false, join = true } = {}) {
   const seed = makeRepo(path.join(e.base, 'seed'));
   commit(seed, 'notes.md', 'notes\n', 'notes');
   commit(seed, [...TOPIC, 'plan.md'].join('/'), 'plan\n', 'plan');
@@ -57,11 +57,17 @@ function world(e, clones = ['one', 'two']) {
   }
   const [first, ...rest] = clones.map((n) => w[n]);
   first.m.ok(['init', 'shared topic', '--shared', '--words', 'go', '--check', 'fast=node -e 0']);
-  git(first.dir, 'add', '--', TOPIC.join('/'));
+  if (tracked) trackEvents(first.dir, first.m.dir);
+  else git(first.dir, 'add', '--', TOPIC.join('/'));
   git(first.dir, 'commit', '-q', '-m', 'the board');
   git(first.dir, 'push', '-q');
   for (const c of rest) git(c.dir, 'pull', '-q', '--no-rebase');
   w.line = `minions-record/${first.m.json(['board']).board.loop}`;
+  if (join && !tracked && rest.length) {
+    first.m.ok(['sync']);
+    git(first.dir, 'push', '-q', 'origin', `refs/${w.line}:refs/heads/${w.line}`);
+    for (const c of rest) c.m.ok(['sync']);
+  }
   return w;
 }
 
@@ -112,7 +118,7 @@ function sameBoard(...ms) {
 }
 
 test('sync carries the record on a line of its own and never touches the working copy: committed and fetched always, pushed only with the owner\'s words, pushed again when another clone pushed first', withEnv({ git: false }, (e) => {
-  const w = world(e, ['one', 'two', 'three']);
+  const w = world(e, ['one', 'two', 'three'], { join: false });
   const { one, two, three, origin, line } = w;
   one.m.ok(['add', 'from one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   const plan = [...TOPIC, 'plan.md'].join('/');
@@ -140,6 +146,8 @@ test('sync carries the record on a line of its own and never touches the working
   assert.match(second, /· nothing new from origin · pushed to origin$/m);
   assert.equal(remoteTip(origin, line), git(one.dir, 'rev-parse', `refs/${line}`));
   assert.equal(git(origin, 'rev-parse', 'main'), git(two.dir, 'rev-parse', 'HEAD'));
+  two.m.ok(['sync']);
+  three.m.ok(['sync']);
   const before2 = snapshot(one.dir);
 
   const hook = path.join(two.dir, '.git', 'hooks', 'pre-push');
@@ -562,6 +570,35 @@ test('a reported batch whose checkout is on another machine is not offered to la
   assert.match(mac.ok(['land', 'B1']), /^B1 landed/m);
 }));
 
+test('a batch whose checkout the platform made on another machine names that machine when it is not landed here', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  const code = makeRepo(path.join(e.base, 'code'));
+  const apiMac = clone(code, path.join(e.base, 'one', 'api'));
+  const apiGaia = clone(code, path.join(e.base, 'two', 'api'));
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  mac.ok(['repo', 'add', 'api', apiMac]);
+  mac.ok(['add', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
+  mac.ok(['dispatch', '1', '--bring']);
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  gaia.ok(['repo', 'add', 'api', apiGaia]);
+  const wt = path.join(e.base, 'two', 'platform checkout');
+  git(apiGaia, 'worktree', 'add', '-q', '-b', 'platform', wt);
+  const there = { cwd: wt, env: { ...ENV, MINIONS_HOME: path.join(e.base, 'home of Gaia') } };
+  e.ok(['brief', 'B1', '--root', gaia.dir], there);
+  commitFile(wt, 'page.txt', 'page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all', '--root', gaia.dir], there);
+  gaia.ok(['sync']);
+  mac.ok(['sync']);
+  const land = mac.run(['land', 'B1']);
+  assert.notEqual(land.code, 0);
+  assert.match(land.all, /B1 not landed here: its checkout .* is on Gaia, and it lands there/);
+  assert.doesNotMatch(land.all, /cancel|gone/);
+}));
+
 test('a batch worked in place on another machine stays that machine\'s to land, though this machine keeps its own checkout at the same path', withEnv({ git: false }, (e) => {
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
@@ -748,7 +785,7 @@ test('a sync leaves the repository\'s record of its last fetch as another sessio
 }));
 
 test('another session that stashes its own work rolls the clone\'s event file back: the board keeps every event, new events take fresh ids, and sync goes on', withEnv({ git: false }, (e) => {
-  const { one, two, line } = world(e);
+  const { one, two, line } = world(e, ['one', 'two'], { tracked: true });
   one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
   one.m.ok(['add', 'filed before the stash', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   one.m.ok(['sync']);
@@ -1035,3 +1072,71 @@ test('the line drops the pictures, run logs and probe files of finished and reti
   });
 }));
 
+test('a shared record leaves the working copy clean after sync, and a clone made from it reads the board after its first sync', withEnv({ git: false }, (e) => {
+  const w = world(e, ['one']);
+  const { one, origin } = w;
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['add', 'a card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  const synced = one.m.ok(['sync']);
+  assert.doesNotMatch(synced, /still tracks/);
+  assert.equal(git(one.dir, 'status', '--porcelain', '--untracked-files=all'), '');
+  assert.equal(git(one.dir, 'ls-files', '--', [...TOPIC, '.minions', 'events'].join('/')), '');
+
+  const dir = clone(origin, path.join(e.base, 'late', 'Workspace'));
+  const late = at(e, path.join(dir, ...TOPIC));
+  for (const args of [['next'], ['add', 'too early', '--c', '[run] there', '--area', 'b', '--words', 'w']]) {
+    const r = late.run(args);
+    assert.notEqual(r.code, 0);
+    assert.match(r.all, /this clone has not synced the record yet[\s\S]*do: minions sync/);
+  }
+  late.ok(['sync']);
+  assert.deepEqual(late.json(['list', 'cards']).cards.map((c) => c.title), ['a card']);
+  late.ok(['add', 'filed on the new clone', '--c', '[run] there', '--area', 'b', '--words', 'w']);
+  late.ok(['sync']);
+  assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=all'), '');
+  one.m.ok(['sync']);
+  assert.equal(one.m.json(['list', 'cards']).cards.length, 2);
+  assert.equal(git(one.dir, 'status', '--porcelain', '--untracked-files=all'), '');
+}));
+
+test('a first sync before anyone pushed the record says what is missing and records nothing', withEnv({ git: false }, (e) => {
+  const { one, two } = world(e, ['one', 'two'], { join: false });
+  const r = two.m.run(['sync']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /origin holds no minions-record\/\w+ yet: the clone that started the board has to push it/);
+  assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'events')));
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['sync']);
+  two.m.ok(['sync']);
+  assert.equal(two.m.json(['board']).board.goal, 'shared topic');
+}));
+
+test('a shared record whose events git still tracks is told how to stop tracking them', withEnv({ git: false }, (e) => {
+  const { one, line } = world(e, ['one'], { tracked: true });
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  assert.match(one.m.ok(['sync']), new RegExp(`^the repository still tracks this record's events, .*write ${line.split('/')[1]} to `, 'm'));
+}));
+
+test('a board whose events git tracked keeps every clone\'s events when they stop being tracked: a new clone reads them all after its first sync', withEnv({ git: false }, (e) => {
+  const w = world(e, ['one', 'two'], { tracked: true });
+  const { one, two, origin, line } = w;
+  two.m.ok(['add', 'filed on two, never synced there', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  git(two.dir, 'add', '--', TOPIC.join('/'));
+  git(two.dir, 'commit', '-q', '-m', 'two writes the board');
+  git(two.dir, 'push', '-q');
+  git(one.dir, 'pull', '-q', '--no-rebase');
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['sync']);
+  const rec = path.join(one.m.dir, '.minions');
+  fs.writeFileSync(path.join(rec, 'loop'), `${line.split('/')[1]}\n`);
+  fs.writeFileSync(path.join(rec, '.gitignore'), 'local/\n/events/\n');
+  git(rec, 'rm', '-r', '-q', '--cached', 'events');
+  git(one.dir, 'add', '--', TOPIC.join('/'));
+  git(one.dir, 'commit', '-q', '-m', 'events leave git');
+  git(one.dir, 'push', '-q');
+  const dir = clone(origin, path.join(e.base, 'late', 'Workspace'));
+  const late = at(e, path.join(dir, ...TOPIC));
+  late.ok(['sync']);
+  assert.deepEqual(late.json(['list', 'cards']).cards.map((c) => c.title), ['filed on two, never synced there']);
+  assert.equal(git(dir, 'status', '--porcelain', '--untracked-files=all'), '');
+}));

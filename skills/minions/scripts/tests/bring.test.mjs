@@ -383,7 +383,7 @@ test('bring: in a linked worktree the copy of a shared record is not the record;
   git(e.dir, 'add', '-A');
   git(e.dir, 'commit', '-q', '-m', 'records');
   const wt = own(e, 'feature');
-  assert.ok(fs.existsSync(path.join(wt, '.minions', 'events')));
+  assert.ok(fs.existsSync(path.join(wt, '.minions', 'loop')));
   const added = (dir) => fs.readdirSync(path.join(dir, '.minions', 'events'))
     .flatMap((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)))
     .filter((x) => x.do === 'card.add').map((x) => x.title);

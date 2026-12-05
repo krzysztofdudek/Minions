@@ -8,7 +8,7 @@ import readline from 'node:readline';
 import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
 import { sessionName } from './moves.mjs';
 import { engineDriver, driverText, drivenElsewhere, serverRecord } from './engine.mjs';
-import { readEvents, localDir } from './store.mjs';
+import { readEvents, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
 import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
@@ -102,6 +102,7 @@ export function boardSummary(root, hubPid = process.pid) {
   const name = path.basename(root) || root;
   const base = { key, name, root, url: `/b/${key}/` };
   try {
+    if (awaitsFirstSync(root)) throw unsyncedClone(root);
     const ctx = rootCtx(root);
     const b = ctx.board();
     const columns = Object.fromEntries(COLUMNS.map((c) => [c, b.cardsIn(c).length]));
