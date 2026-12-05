@@ -383,7 +383,11 @@ export function consideredText(b, card) {
 }
 
 function exhibitsJson(card) {
-  return card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: `exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}` }));
+  return card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: exhibitUrl(x) }));
+}
+
+export function exhibitUrl(x) {
+  return `exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}${x.sha ? `?v=${x.sha}` : ''}`;
 }
 
 export function cardShort(b, c, { everyClass = false } = {}) {

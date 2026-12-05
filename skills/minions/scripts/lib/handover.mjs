@@ -10,6 +10,7 @@ import { DIFFICULTIES } from './agents.mjs';
 import { refsOf } from './refs.mjs';
 import { evidence } from './views.mjs';
 import { Refusal, UsageError, cut, ensureDir, hasWords, plural, quote } from './util.mjs';
+import { exhibitFile } from './carried.mjs';
 
 const FORMAT = 'handover';
 const VERSION = 1;
@@ -42,7 +43,7 @@ function exhibitData(ctx, card, keep, missing) {
   for (const x of last.values()) {
     let data;
     try {
-      data = fs.readFileSync(ctx.local('exhibits', ...x.file.split('/')));
+      data = fs.readFileSync(exhibitFile(ctx.root, x));
     } catch {
       missing.push(x.file);
       continue;

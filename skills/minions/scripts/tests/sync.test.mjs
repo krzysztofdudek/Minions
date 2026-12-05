@@ -660,6 +660,32 @@ async function served(root, fn) {
   }
 }
 
+test('pictures and run logs travel with sync: the other clone shows the log and the picture, also when both clones attached a picture of one name to one card', withEnv({ git: false }, async (e) => {
+  const { one, two } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['add', 'the card', '--c', '[see] there', '--area', 'a', '--words', 'w']);
+  one.m.ok(['run', 'hello', '--cmd', 'node -e "console.log(42 * 1000 + 17)"']);
+  write(e.base, 'from one/shot.txt', 'the picture of one');
+  write(e.base, 'from two/shot.txt', 'the picture of two');
+  one.m.ok(['exhibit', '1', path.join(e.base, 'from one', 'shot.txt'), '--caption', 'one']);
+  one.m.ok(['sync']);
+  two.m.ok(['sync']);
+  assert.match(two.m.ok(['log', 'R1']), /^42017$/m);
+  two.m.ok(['exhibit', '1', path.join(e.base, 'from two', 'shot.txt'), '--caption', 'two']);
+  two.m.ok(['sync']);
+  one.m.ok(['sync']);
+  for (const m of [one.m, two.m]) {
+    await served(m.dir, async (get) => {
+      const card = JSON.parse((await get('state?card=1')).text).card;
+      const shown = {};
+      for (const x of card.exhibits) shown[x.caption] = (await get(x.url)).text;
+      assert.deepEqual(shown, { one: 'the picture of one', two: 'the picture of two' });
+      assert.match((await get('log/R1')).text, /^42017$/m);
+    });
+  }
+  assert.equal(git(one.dir, 'status', '--porcelain', '--untracked-files=all', '--', TOPIC.join('/')).split('\n').filter((l) => !/\.minions\/events\//.test(l) && l).length, 0);
+}));
+
 test('the page on a clone that does not drive adds a card that answers with its label, jumps to it, opens it by the label and sorts it after the numbers', withEnv({ git: false }, async (e) => {
   const { two } = world(e);
   two.m.ok(['sync']);

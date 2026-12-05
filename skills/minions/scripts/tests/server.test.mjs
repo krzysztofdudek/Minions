@@ -97,7 +97,7 @@ test('server: /state matches board --json; /events emits a change after an appen
     assert.deepEqual(series.rows.map((r) => r.no), [1]);
     const card = await (await fetch(new URL('state?card=1', url))).json();
     assert.equal(card.card.title, 'a card');
-    assert.equal(card.card.exhibits[0].url, 'exhibit/1/shot.txt');
+    assert.match(card.card.exhibits[0].url, /^exhibit\/1\/shot\.txt\?v=[0-9a-f]{64}$/);
     assert.ok(card.card.history.length >= 3);
     assert.equal((await fetch(new URL('state?card=99', url))).status, 404);
     const page = await (await fetch(url)).text();

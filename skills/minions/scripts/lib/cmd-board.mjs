@@ -16,7 +16,7 @@ import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
 import { changedSinceAgreed, builtToEarlier } from './state.mjs';
-import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
+import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -944,12 +944,17 @@ export function cmdExhibit(ctx) {
 export function addExhibit(ctx, card, src, caption, extra = {}) {
   if (!fs.existsSync(src)) throw new Refusal(`no file ${src}`, ctx.retry());
   const dir = ensureDir(ctx.local('exhibits', String(card.no)));
-  const name = path.basename(src);
+  const digest = sha256File(src);
+  const base = path.basename(src);
+  const ext = path.extname(base);
+  let name = base;
+  const taken = (n) => fs.existsSync(path.join(dir, n)) && sha256File(path.join(dir, n)) !== digest;
+  for (let len = 6; taken(name); len += 6) name = `${base.slice(0, base.length - ext.length)}-${digest.slice(0, len)}${ext}`;
   fs.copyFileSync(src, path.join(dir, name));
   const rel = `${card.no}/${name}`;
   const b = ctx.board();
   const ob = b.inOpenBatch(card) ? b.batchOf(card) : null;
-  ctx.append([{ do: 'exhibit', card: card.id, file: rel, caption: caption ?? undefined, batch: ob?.id, ...extra }]);
+  ctx.append([{ do: 'exhibit', card: card.id, file: rel, caption: caption ?? undefined, batch: ob?.id, sha: digest, ...extra }]);
   return rel;
 }
 

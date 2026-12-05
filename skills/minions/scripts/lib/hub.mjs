@@ -67,7 +67,7 @@ function leadOf(ctx, b) {
   return { who: null, line: `nobody${deciding}`, at: null };
 }
 
-const exhibitUrl = (key, file) => `/b/${key}/exhibit/${file.split('/').map(encodeURIComponent).join('/')}`;
+const exhibitUrl = (key, file, sha) => `/b/${key}/exhibit/${file.split('/').map(encodeURIComponent).join('/')}${sha ? `?v=${sha}` : ''}`;
 
 function itemId(w) {
   if (w.kind === 'question') return w.label;
@@ -86,7 +86,7 @@ function queueItems(ctx, b, key, name) {
     const cards = nos.map((n) => byNo.get(n)).filter(Boolean);
     const series = [...new Set([...(w.series ? [w.series] : []), ...cards.flatMap((c) => c.tags ?? [])])].sort();
     const refs = [...new Set(cards.flatMap((c) => c.refs ?? []))].sort();
-    const exhibits = cards.flatMap((c) => (c.exhibits ?? []).map((x) => ({ card: c.no, file: x.file, caption: x.caption ?? null, url: exhibitUrl(key, x.file) })));
+    const exhibits = cards.flatMap((c) => (c.exhibits ?? []).map((x) => ({ card: c.no, file: x.file, caption: x.caption ?? null, url: exhibitUrl(key, x.file, x.sha) })));
     const plain = w.kind === 'question' || w.kind === 'markers' ? w.title : cards.length === 1 ? cards[0].plain ?? cards[0].title : w.title;
     return {
       board: key, boardName: name, queue: QUEUE_OF[w.kind] ?? 'himself', kind: w.kind, label: w.label, title: w.title, plain,

@@ -12,6 +12,7 @@ import { sweepShown } from './batches.mjs';
 import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
 import { brief } from './briefs.mjs';
+import { exhibitFile, runLogFile } from './carried.mjs';
 import { runnerOf } from './runners.mjs';
 import { engineDriver, driverText } from './engine.mjs';
 import { readMessages, LIMIT } from './agentlog.mjs';
@@ -386,7 +387,8 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
       let m;
       if (req.method === 'GET' && (m = p.match(/^\/log\/([RrAa])(\d+)$/))) {
         const kind = m[1].toUpperCase();
-        const file = path.join(root, '.minions', 'local', kind === 'R' ? 'runs' : 'agents', `${kind}${m[2]}.log`);
+        const run = kind === 'R' ? rootCtx(root).board().find('run', Number(m[2])) : null;
+        const file = (run && runLogFile(root, run)) ?? path.join(root, '.minions', 'local', kind === 'R' ? 'runs' : 'agents', `${kind}${m[2]}.log`);
         let text;
         try { text = readText(file); } catch { return send(res, 404, 'no log'); }
         if (kind === 'A' && url.searchParams.get('as') === 'messages') return sendJson(res, 200, agentMessages(root, `A${m[2]}`, text, url.searchParams.get('after')));
@@ -405,7 +407,15 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         const text = brief(ctx, ent, { code: null });
         return send(res, 200, [...ctx.lines, text].join('\n') + '\n');
       }
-      if (req.method === 'GET' && p.startsWith('/exhibit/')) return sendFileUnder(res, path.join(root, '.minions', 'local', 'exhibits'), p.slice(9), EXHIBIT_HEADERS);
+      if (req.method === 'GET' && p.startsWith('/exhibit/')) {
+        const v = url.searchParams.get('v');
+        const rel = p.slice(9).split('/').filter(Boolean).map((x) => decodeURIComponent(x)).join('/');
+        const base = path.resolve(root, '.minions', 'local', 'exhibits');
+        const inside = path.resolve(base, ...rel.split('/')).startsWith(base + path.sep);
+        const file = v && /^[0-9a-f]{64}$/.test(v) && inside ? exhibitFile(root, { file: rel, sha: v }) : null;
+        if (file) return send(res, 200, fs.readFileSync(file), typeOf(rel), EXHIBIT_HEADERS);
+        return sendFileUnder(res, base, p.slice(9), EXHIBIT_HEADERS);
+      }
       if (req.method === 'POST' && p === '/act') {
         const why = actAllowed(req, token);
         if (why) return sendJson(res, 403, { ok: false, said: why });

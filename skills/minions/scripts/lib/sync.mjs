@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { carriedFiles, sharedFile, holdsFile } from './carried.mjs';
 import { git as plainGit, remoteGit as plainRemoteGit, topLevel, currentBranch, revParse, isAncestor } from './git.mjs';
 import { writerId, sharedEventsDir, localDir } from './store.mjs';
 import { REC } from './root.mjs';
@@ -204,6 +205,11 @@ function advance(ctx, top, ref, tips, writer) {
   const there = files.has(own) ? blob(top, files.get(own)) : '';
   const text = withOwn(there, readText(path.join(ctx.rec, 'events', `${writer}.jsonl`)), own);
   if (text !== there) files.set(own, git(top, ['hash-object', '-w', '--stdin'], { input: text }).out);
+  for (const { sha, file } of carriedFiles(ctx.root, ctx.board())) {
+    const p = `files/${sha}`;
+    if (files.has(p) || !holdsFile(file, sha)) continue;
+    files.set(p, git(top, ['hash-object', '-w', '--no-filters', '--', file]).out);
+  }
   const tree = mkTree(top, files);
   const old = revParse(top, ref);
   let tip = parents.length === 1 && git(top, ['rev-parse', `${parents[0]}^{tree}`]).out === tree ? parents[0] : null;
@@ -285,6 +291,11 @@ function materialize(ctx, top, ref, writer) {
   const dir = sharedEventsDir(ctx.root);
   ensureDir(dir);
   for (const [p, oid] of joined(top, [tip])) {
+    const f = p.match(/^files\/([0-9a-f]{64})$/);
+    if (f) {
+      takeFile(top, oid, sharedFile(ctx.root, f[1]));
+      continue;
+    }
     const m = p.match(/^events\/([^/]+\.jsonl)$/);
     if (!m) continue;
     const file = path.join(dir, m[1]);
@@ -295,6 +306,16 @@ function materialize(ctx, top, ref, writer) {
     fs.writeFileSync(tmp, text);
     fs.renameSync(tmp, file);
   }
+}
+
+function takeFile(top, oid, file) {
+  if (fs.existsSync(file)) return;
+  const r = spawnSync('git', ['cat-file', 'blob', oid], { cwd: top, maxBuffer: 256 * 1024 * 1024 });
+  if (r.status !== 0) return;
+  ensureDir(path.dirname(file));
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, r.stdout);
+  fs.renameSync(tmp, file);
 }
 
 function blob(top, oid) {
