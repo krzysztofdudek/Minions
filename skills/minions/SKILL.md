@@ -72,6 +72,7 @@ With the engine off, one turn of yours is: `minions next`, make the first move, 
 - The worker hands in with one `minions report`. The tool lands the batch itself when the checks and probes are green, or sends it back with the reason.
 - `minions review <B>` (a batch that must be reviewed before it lands) and `minions review --debt` (everything landed since the last review) print the prompt for a fresh reviewer. The prompt carries the review's one-time code: pass it on unchanged, and never to the worker. Never review what you wrote.
 - When your platform gives every helper a checkout of its own (a T3 thread, a subagent with its own isolation), dispatch with `minions dispatch <cards> --bring`. The tool then makes no branch and no worktree: the helper's first `minions brief` takes its checkout for the batch.
+- A helper that ended without the tool's last line: pass on what its platform printed, `minions ended <B|V|L> --said "…"`. When credit or a usage limit ran out, the tool says so and when to try again; that is no attempt.
 - Work you did yourself goes on the board the same way: `minions dispatch <cards> --here`, or after the fact `minions land --here <cards>`.
 
 ## Leaving it to the engine
