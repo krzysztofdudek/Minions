@@ -27,7 +27,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Fixed
 
-- A probe you added to a finished card with `minions probe` was never run again, so the card stayed in checking for good. `minions probe --at` now runs it on the target branch at once. Each landing in that repository and `minions gate` run it again until it passes, and the card goes back to done.
+- A probe you added to a finished card with `minions probe` was never run again, so the card stayed in checking for good. `minions probe --at` now runs it on the target branch at once. Later landings in that repository (unless `land.probes` is `batch`) and `minions gate` run it until it passes, and the card goes back to done.
 - On a tablet, a tap on the area or reference filter of the board page opened its list and closed it again, over and over, while agents were at work. The list now stays open until you tap outside it, press `Esc` or tap `Done`.
 - The series filter of the board page was a row of chips that scrolled sideways on a tablet. The filters now wrap onto a second line instead.
 - `minions serve --stop` and `minions hub --stop` printed `not running` for a server started with `--host` on another address of the machine. They removed its record and left it running. Both now ask at that address. When the recorded process runs and does not answer, `--stop` fails and keeps the record, and `--status` prints `no answer from <url>` instead of `not running`.

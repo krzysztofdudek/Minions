@@ -798,7 +798,7 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, keep
     const warn = removeWorktree(ctx, repoDir, batch.worktree, batch.branch);
     if (warn) lines.push(warn);
   }
-  const waited = commit ? runWaitingProbes(ctx, (c) => (c.repo ?? null) === (batch.repo ?? null)) : [];
+  const waited = commit && ctx.board().config.get('land.probes') === 'all' ? runWaitingProbes(ctx, (c) => (c.repo ?? null) === (batch.repo ?? null)) : [];
   const nb = ctx.board().batches.get(batch.id);
   const lc = v.check ? `${v.check.check} green in ${secs(v.check.secs)} (R${v.check.no})` : 'no landing check';
   lines.unshift(`B${batch.no} landed at ${short(commit)} · ${lc}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`);

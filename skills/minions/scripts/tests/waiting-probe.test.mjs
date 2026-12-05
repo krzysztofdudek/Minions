@@ -46,3 +46,14 @@ test('gate runs the probe a finished card waits on and counts the card by the re
   assert.doesNotMatch(e.run(['gate']).out, /open: /);
   assert.equal(column(e, 1), 'done');
 }));
+
+test('with land.probes set to batch a landing leaves the probe of a finished card to the gate', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['set', 'land.probes', 'batch', '--words', 'w']);
+  land(e, 1, 'B1', 'fix.txt');
+  e.ok(['probe', '1', has('later.txt')]);
+  assert.doesNotMatch(land(e, 2, 'B2', 'later.txt'), /^P1 of card 1/m);
+  assert.equal(column(e, 1), 'checking');
+  e.run(['gate']);
+  assert.equal(column(e, 1), 'done');
+}));
