@@ -1,4 +1,4 @@
-import { KINDS, KIND_BY_DO, label, compareNos, parseLabel } from './ids.mjs';
+import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
@@ -60,6 +60,7 @@ export class Board {
 
   get loop() { return this.init?.loop ?? null; }
   get target() { return this.config.get('target') ?? this.init?.target ?? null; }
+  branchOf(repo) { return (repo ? this.config.get(`target.${repo}`) : null) ?? this.target; }
   get mode() { return this.init?.mode ?? 'local'; }
 
   apply(e) {
@@ -1337,7 +1338,7 @@ const HANDLERS = {
     }
   },
   exhibit(b, e) {
-    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, ...(e.board ? { board: e.board, sha: e.sha } : {}) });
+    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0], ...(e.board ? { board: e.board } : {}) });
   },
   'probe.add'(b, e) {
     const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null });
@@ -1552,7 +1553,7 @@ const HANDLERS = {
       check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, review: e.review ?? null,
       probe: e.probe ?? null, commit: e.commit ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
-      tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null,
+      tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null,
       configured: !e.probe && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
     });
     const batch = r.batch ? b.batches.get(r.batch) : null;
@@ -1565,13 +1566,14 @@ const HANDLERS = {
     r.exit = e.exit ?? null;
     r.secs = e.secs ?? r.secs;
     r.tail = e.tail ?? r.tail;
+    r.log = e.log ?? r.log;
     r.endN = e.n;
     r.endAt = e.at;
     r.endCommit = e.commit ?? null;
   },
   'review.open'(b, e) {
     const r = b.create('review', e, {
-      kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, area: e.area ?? null,
+      kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, paths: e.paths ?? null, area: e.area ?? null,
       reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, borrowed: !!e.borrowed, round: e.round ?? 1, passed: e.passed ?? null, merged: e.merged ?? null, verdict: null, covered: [], code: e.code ?? null,
       opener: e.by,
     });

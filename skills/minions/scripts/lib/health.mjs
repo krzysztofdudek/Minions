@@ -8,8 +8,8 @@ import { median, plural, short, Refusal } from './util.mjs';
 export function targetTip(ctx, repo = null) {
   const b = ctx.board();
   const dir = ctx.repoDir(repo, { quiet: true });
-  if (!dir || !b.target) return null;
-  return revParse(dir, `refs/heads/${b.target}`);
+  if (!dir || !b.branchOf(repo)) return null;
+  return revParse(dir, `refs/heads/${b.branchOf(repo)}`);
 }
 
 export function sideWork(ctx) {
@@ -27,6 +27,7 @@ export function sideWork(ctx) {
     if (rr.ok) rr.out.split('\n').filter(Boolean).forEach((h) => inHere.add(h));
   }
   const recRel = recordRel(ctx);
+  const folder = boardFolder(ctx);
   const commits = [];
   for (const h of r.out.split('\n').filter(Boolean)) {
     if (inHere.has(h)) continue;
@@ -34,11 +35,19 @@ export function sideWork(ctx) {
     if (info?.trailers['Minions-Batch']) continue;
     if (recRel != null) {
       const files = git(dir, ['diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--first-parent', h], { allowFail: true }).out.split('\n').filter(Boolean);
-      if (files.length && files.every((f) => f === recRel || f.startsWith(recRel + '/'))) continue;
+      const outsideRecord = files.filter((f) => !(f === recRel || f.startsWith(recRel + '/')));
+      if (files.length && !outsideRecord.length) continue;
+      if (folder && !outsideRecord.some((f) => f.startsWith(folder + '/'))) continue;
     }
     commits.push(h);
   }
   return { count: commits.length, commits };
+}
+
+export function boardFolder(ctx) {
+  const pre = git(ctx.root, ['rev-parse', '--show-prefix'], { allowFail: true });
+  if (!pre.ok) return null;
+  return pre.out.replace(/\/+$/, '') || null;
 }
 
 function recordRel(ctx) {

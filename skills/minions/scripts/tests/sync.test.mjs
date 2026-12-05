@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, git, commitFile, SCRIPT } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile, SCRIPT, script } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
 
@@ -237,6 +237,36 @@ test('only the clone that drives a shared board gives card numbers: another file
     assert.equal(m.json(['show', 'gaia-box-1']).title, 'card of two');
   }
   assert.match(one.ok(['sync']), /^sync: nothing new in the record · nothing new from origin · in step with origin$/m);
+}));
+
+test('when the machine that drove a shared board never syncs again, the owner takes the numbering over on the new one: its labels get numbers there and later cards are numbered at once', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const one = onMachine(e, w.one.m, 'Mac');
+  const two = onMachine(e, w.two.m, 'Gaia');
+  one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.ok(['add', 'card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  one.ok(['sync']);
+  two.ok(['sync']);
+  two.ok(['runner', 'preset', 'claude', '--words', 'w']);
+  two.ok(['engine', 'on', '--words', 'drive it from gaia']);
+  assert.match(two.ok(['add', 'filed after the move', '--c', '[run] there', '--area', 'b', '--words', 'w']), /gaia-1/);
+  assert.match(two.ok(['renumber']), /if it will not sync again, the owner takes the numbering here: minions renumber --take --words/);
+
+  assert.match(two.run(['renumber', '--take']).all, /taking the numbering is the owner's: it needs his exact words/);
+  assert.match(one.run(['renumber', '--take', '--words', 'here']).all, /this clone gives the numbers already \(Mac\)/);
+  const took = two.ok(['renumber', '--take', '--words', 'the mac is gone, number here']);
+  assert.match(took, /^numbering taken by Gaia\b/m);
+  assert.match(took, /^numbered: gaia-1 → 2$/m);
+  assert.match(two.ok(['add', 'numbered at once', '--c', '[run] there', '--area', 'b', '--words', 'w']), /\b3\b/);
+  assert.match(two.run(['renumber', '--take', '--words', 'again']).all, /this clone gives the numbers already \(Gaia\)/);
+
+  two.ok(['sync']);
+  one.ok(['sync']);
+  assert.match(one.ok(['add', 'the mac came back', '--c', '[run] there', '--area', 'a', '--words', 'w']), /mac-1/);
+  one.ok(['sync']);
+  assert.match(two.ok(['sync']), /^numbered: mac-1 → 4$/m);
+  one.ok(['sync']);
+  for (const m of [one, two]) assert.deepEqual(numbered(m), ['1 card of one', '2 filed after the move', '3 numbered at once', '4 the mac came back']);
 }));
 
 test('two batches opened on one card in two clones show as a conflict to settle on both, which clears when one of them is cancelled', withEnv({ git: false }, (e) => {
@@ -562,6 +592,49 @@ test('the hub runs sync for the shared boards it holds, on the period it is give
   }
 }));
 
+test('a background sync of the hub that hangs is stopped after its time limit: the board stands unsynced with why, nothing it started runs on, and the next period carries the board again', withEnv({ git: false }, async (e) => {
+  const { one, two } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['sync']);
+  two.m.ok(['sync']);
+  const pids = path.join(e.base, 'ssh-pids');
+  const ssh = script(e, 'ssh.mjs', `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`);
+  const url = git(two.dir, 'remote', 'get-url', 'origin');
+  git(two.dir, 'remote', 'set-url', 'origin', 'ssh://nowhere.invalid/repo.git');
+  git(two.dir, 'config', 'core.sshCommand', ssh);
+  e.ok(['hub', 'find', 'add', path.join(e.base, 'two', 'Workspace', 'Topics', '*')], { cwd: e.base, env: ENV });
+  const { server } = makeHub({ env: e.env(ENV), syncEvery: 300, syncLimit: 2000 });
+  const wait = async (ok, ms) => {
+    const until = Date.now() + ms;
+    while (!ok() && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
+    return ok();
+  };
+  try {
+    const stopped = /^record unsynced since \S+: the sync gave no answer within 2 s and was stopped/m;
+    assert.ok(await wait(() => stopped.test(two.m.ok(['next'])), 15000), 'the hung sync shows on the board');
+    const alive = (pid) => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const started = fs.readFileSync(pids, 'utf8').split('\n').filter(Boolean).map(Number);
+    assert.ok(started.length >= 1);
+    assert.ok(await wait(() => !started.some(alive), 5000), 'nothing the stopped sync started runs on');
+
+    git(two.dir, 'remote', 'set-url', 'origin', url);
+    one.m.ok(['add', 'filed on one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+    one.m.ok(['sync']);
+    const seen = () => two.m.json(['list', 'cards']).cards.map((c) => c.title);
+    assert.ok(await wait(() => seen().includes('filed on one'), 15000), 'the next period carries the board');
+    assert.ok(await wait(() => !/record unsynced/.test(two.m.ok(['next'])), 5000));
+  } finally {
+    server.close();
+  }
+}));
+
 test('sync refuses a local record and a repository with no remote', withEnv({ git: true }, (e) => {
   e.ok(['init', 'local board', '--words', 'go']);
   assert.match(e.run(['sync']).all, /the record is local: only a shared record travels through git/);
@@ -586,6 +659,49 @@ async function served(root, fn) {
     await new Promise((r) => server.close(r));
   }
 }
+
+test('pictures and run logs travel with sync: the other clone shows the log and the picture, also when both clones attached a picture of one name to one card', withEnv({ git: false }, async (e) => {
+  const { one, two } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['add', 'the card', '--c', '[see] there', '--area', 'a', '--words', 'w']);
+  one.m.ok(['run', 'hello', '--cmd', 'node -e "console.log(42 * 1000 + 17)"']);
+  write(e.base, 'from one/shot.txt', 'the picture of one');
+  write(e.base, 'from two/shot.txt', 'the picture of two');
+  one.m.ok(['exhibit', '1', path.join(e.base, 'from one', 'shot.txt'), '--caption', 'one']);
+  one.m.ok(['sync']);
+  two.m.ok(['sync']);
+  assert.match(two.m.ok(['log', 'R1']), /^42017$/m);
+  two.m.ok(['exhibit', '1', path.join(e.base, 'from two', 'shot.txt'), '--caption', 'two']);
+  two.m.ok(['sync']);
+  one.m.ok(['sync']);
+  for (const m of [one.m, two.m]) {
+    await served(m.dir, async (get) => {
+      const card = JSON.parse((await get('state?card=1')).text).card;
+      const shown = {};
+      for (const x of card.exhibits) shown[x.caption] = (await get(x.url)).text;
+      assert.deepEqual(shown, { one: 'the picture of one', two: 'the picture of two' });
+      assert.match((await get('log/R1')).text, /^42017$/m);
+    });
+  }
+  assert.equal(git(one.dir, 'status', '--porcelain', '--untracked-files=all', '--', TOPIC.join('/')).split('\n').filter((l) => !/\.minions\/events\//.test(l) && l).length, 0);
+}));
+
+test('probe files travel with sync: a probe registered on one clone runs on the other from what sync brought, without a commit of its file', withEnv({ git: false }, (e) => {
+  const { one, two } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['add', 'make a', '--c', '[run] works', '--area', 'a', '--words', 'w']);
+  write(one.m.dir, '.minions/probes/x/has-a.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
+  assert.match(one.m.ok(['probe', '1', 'node {probes}/x/has-a.mjs']), /P1 guards card 1: red now/);
+  one.m.ok(['sync']);
+  two.m.ok(['sync']);
+  assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'probes', 'x', 'has-a.mjs')));
+  two.m.ok(['dispatch', '1', '--here']);
+  commit(two.dir, 'b.txt', 'b\n', '1: wrong file');
+  assert.match(two.m.ok(['report', 'B1', '--done', 'all']), /B1 back to you: P1 still fails/);
+  commit(two.dir, 'a.txt', 'a\n', '1: a');
+  assert.match(two.m.ok(['report', 'B1', '--done', 'all']), /B1 landed at .* · probes 1\/1/);
+  assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'probes', 'x', 'has-a.mjs')), 'sync wrote nothing into the working copy');
+}));
 
 test('the page on a clone that does not drive adds a card that answers with its label, jumps to it, opens it by the label and sorts it after the numbers', withEnv({ git: false }, async (e) => {
   const { two } = world(e);

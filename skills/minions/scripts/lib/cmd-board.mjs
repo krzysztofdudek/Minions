@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT, writerId } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { REC, isRecord } from './root.mjs';
-import { currentBranch, head, topLevel } from './git.mjs';
+import { currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
@@ -16,7 +16,7 @@ import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
 import { changedSinceAgreed, builtToEarlier, keepsDefault } from './state.mjs';
-import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
+import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -156,8 +156,11 @@ export function cmdRepo(ctx) {
   const repos = readJson(file, {});
   repos[name] = abs;
   writeJson(file, repos);
-  const by = ctx.board().config.mergeBy(name);
+  const b = ctx.board();
+  const by = b.config.mergeBy(name);
   ctx.out(`repository ${name} at ${abs} · its pull requests are merged by ${by === 'worker' ? 'the worker that stays with them' : 'the owner'} (merge.by.${name}; the owner's words change it)`);
+  const branch = b.branchOf(name);
+  if (branch && !revParse(abs, `refs/heads/${branch}`)) ctx.out(`${name} has no branch ${branch}, where its work would land: name the one it lands on: ${ctx.cmd(`set target.${name} <branch> --words "<the owner's exact words>"`)}`);
 }
 
 export function cmdReach(ctx) {
@@ -991,12 +994,17 @@ export function cmdExhibit(ctx) {
 export function addExhibit(ctx, card, src, caption, extra = {}) {
   if (!fs.existsSync(src)) throw new Refusal(`no file ${src}`, ctx.retry());
   const dir = ensureDir(ctx.local('exhibits', String(card.no)));
-  const name = path.basename(src);
+  const digest = sha256File(src);
+  const base = path.basename(src);
+  const ext = path.extname(base);
+  let name = base;
+  const taken = (n) => fs.existsSync(path.join(dir, n)) && sha256File(path.join(dir, n)) !== digest;
+  for (let len = 6; taken(name); len += 6) name = `${base.slice(0, base.length - ext.length)}-${digest.slice(0, len)}${ext}`;
   fs.copyFileSync(src, path.join(dir, name));
   const rel = `${card.no}/${name}`;
   const b = ctx.board();
   const ob = b.inOpenBatch(card) ? b.batchOf(card) : null;
-  ctx.append([{ do: 'exhibit', card: card.id, file: rel, caption: caption ?? undefined, batch: ob?.id, ...extra }]);
+  ctx.append([{ do: 'exhibit', card: card.id, file: rel, caption: caption ?? undefined, batch: ob?.id, sha: digest, ...extra }]);
   return rel;
 }
 
@@ -1281,6 +1289,7 @@ export function cmdReturn(ctx) {
 }
 
 export function cmdRenumber(ctx) {
+  if (ctx.args.bool('take')) return takeNumbers(ctx);
   const lines = renumber(ctx);
   const handed = handNumbers(ctx);
   const given = giveNumbers(ctx);
@@ -1290,12 +1299,24 @@ export function cmdRenumber(ctx) {
   if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; cards ${unnumbered(ctx.board()).map((c) => c.no).join(' ')} get their numbers ${waitText(numberingWriter(ctx.board().events))}`);
 }
 
+function takeNumbers(ctx) {
+  ctx.requireOwner('taking the numbering');
+  const who = numberingWriter(ctx.board().events);
+  if (!who) throw new Refusal('the record is local: its numbers come from this clone already', ctx.cmd('renumber'));
+  const here = machineName(ctx.env);
+  if (who.writer === writerId(ctx.root)) throw new Refusal(`this clone gives the numbers already (${who.machine ?? here})`, ctx.cmd('renumber'));
+  ctx.append([{ do: 'numbers.take', machine: here, from: who.machine ?? undefined }]);
+  ctx.out(`numbering taken by ${here}${who.machine ? ` from ${who.machine}` : ''}: cards filed here get numbers at once, and labels filed elsewhere get theirs here`);
+  const given = giveNumbers(ctx);
+  if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
+}
+
 export function handedText(machine) {
   return `numbering handed to ${machine}: the cards filed here from now on take a label until ${machine} numbers them`;
 }
 
 function waitText(who) {
-  return who?.pending ? `on ${who.pending.machine} once ${who.machine ?? 'the clone that drove the board'} has seen the board move and hands the numbering over at its next sync` : 'from the clone that drives the board';
+  return who?.pending ? `on ${who.pending.machine} once ${who.machine ?? 'the clone that drove the board'} has seen the board move and hands the numbering over at its next sync; if it will not sync again, the owner takes the numbering here: minions renumber --take --words "…"` : 'from the clone that drives the board';
 }
 
 export function unnumbered(b) {
