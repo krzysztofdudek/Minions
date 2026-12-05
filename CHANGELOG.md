@@ -44,6 +44,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 - Cards can name the tickets, meetings or mails they are about (`--ref jira:ABC-12`). `minions show ref`, `minions list refs` and `minions filed --ref` say what the board holds for one, the board page filters by it, `--once` refuses a card whose title and reference the board holds already, and a rule can let such cards in (`--accepts "ref:jira"`).
 - `minions ask "…" --blocks jira:ABC-12` holds every card of a ticket.
+- Once one card on the board carries a reference, a card in Ready or in work that is to be merged needs one reference to go out under. Cards with none, or with several and none chosen, are listed as waiting on you. `--out <system>:<key>` on `minions add` or `minions edit` chooses one of a card's references.
 - Your own table of what a tracker is owed as cards move (`minions owed`). The tool never contacts the tracker. It lists what is owed (`minions duties`), and an agent with access does it and marks it.
 - A session that only feeds or reads a board, such as a daily pass over your tracker, has instructions of its own in the skill and the [guide](docs/guide.md#a-session-that-is-not-the-console). Give it a name with `MINIONS_BY=<name>`.
 
