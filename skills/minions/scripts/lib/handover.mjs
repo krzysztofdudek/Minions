@@ -175,7 +175,8 @@ export function cmdSend(ctx) {
     lines.push(`results of card${cards.length > 1 ? 's' : ''} ${nos} for ${boardName(boards[0])}${found.length ? ` · ${plural(found.length, 'card')} found while working them: ${found.map((f) => f.card.no).join(' ')}` : ''} · ${plural(count, 'exhibit')}`);
   } else {
     if (!b.loop) throw new Refusal('this board has no id of its own, so nothing could come back to it', ctx.cmd('doctor'));
-    value = { minions: FORMAT, version: VERSION, kind: 'cards', from: myself(b), cards: cards.map((c) => cardEntry(ctx, b, c, () => true, missing)) };
+    const hop = (c) => (c.sent ? c.sent.hop : startable(c) ? c.hop + 1 : null);
+    value = { minions: FORMAT, version: VERSION, kind: 'cards', from: myself(b), cards: cards.map((c) => ({ ...cardEntry(ctx, b, c, () => true, missing), ...(hop(c) ? { hop: hop(c) } : {}) })) };
     count = value.cards.reduce((s, c) => s + c.exhibits.length, 0);
     lines.push(`card${cards.length > 1 ? 's' : ''} ${nos} · ${plural(count, 'exhibit')}`);
     const sent = new Set(cards.map((c) => c.id));
@@ -189,7 +190,7 @@ export function cmdSend(ctx) {
   for (const l of lines) ctx.out(l);
   const hold = results ? [] : cards.filter((c) => !c.sent && startable(c));
   if (hold.length) {
-    ctx.append([{ do: 'card.sent', cards: hold.map((c) => c.id), file: path.basename(file) }]);
+    ctx.append([{ do: 'card.sent', cards: hold.map((c) => c.id), file: path.basename(file), hops: hold.map((c) => c.hop + 1) }]);
     ctx.out(`held here: card${hold.length > 1 ? 's' : ''} ${hold.map((c) => c.no).join(' ')} ${hold.length > 1 ? 'are' : 'is'} not started on this board, so the work is not done twice; to work ${hold.length > 1 ? 'them' : 'it'} here after all: ${backCmd(ctx, hold)}`);
     const going = hold.filter((c) => b.inOpenBatch(c));
     if (going.length) ctx.out(`in work here already: ${going.map((c) => `${c.no} in ${b.label(c.batch)}`).join(', ')}; that batch goes on`);
@@ -283,7 +284,7 @@ function readHandover(ctx, file) {
       refs, out, doc: doc ? normDoc(doc) : null, ...links,
       for: c.for ?? null, needs: [...new Set(needs)], result: result === 'merge' ? null : result, on,
       linked: Object.fromEntries(Object.entries(linked).filter(([k, v]) => CARD_ID.test(k) && obj(v)).map(([k, v]) => [k, { no: cardNo(v.no), title: oneLine(str(v.title, at, 'title') ?? ''), origin: origin(v.origin, at) }])),
-      origin: origin(c.origin, at), exhibits: exhibits(c.exhibits, at),
+      origin: origin(c.origin, at), exhibits: exhibits(c.exhibits, at), hop: num(c.hop),
     };
   };
   const cards = list(data.cards, 'the file', 'cards');
@@ -321,6 +322,7 @@ function addEvents(ctx, events, from, entries, extra = {}) {
   const fresh = new Map();
   const dropped = new Map();
   const reclaimed = [];
+  const released = [];
   let rank = b.maxRank();
   for (const x of entries) {
     const have = here(x.id, x.origin);
@@ -328,6 +330,11 @@ function addEvents(ctx, events, from, entries, extra = {}) {
       if (x.origin?.board === b.loop && !have.origin) {
         items.push({ do: 'card.origin', card: have.id, origin: { ...from, card: x.id, no: x.no } });
         reclaimed.push(have.id);
+      }
+      // Only a hand-over newer than the last one seen here counts: an old file taken again must not free a card that has been sent on since.
+      if (x.hop > have.hop) {
+        items.push({ do: 'card.handed', card: have.id, hop: x.hop });
+        if (have.sent) released.push(have.id);
       }
       continue;
     }
@@ -344,7 +351,7 @@ function addEvents(ctx, events, from, entries, extra = {}) {
     rank += 1;
     items.push({
       do: 'card.add', no: NEXT, title: x.title, why: x.why ?? undefined, plain: x.plain ?? undefined, criteria: x.criteria, class: x.class ?? undefined, difficulty: x.difficulty ?? undefined, kind: x.kind ?? 'task',
-      area: x.area ?? undefined, tags, after: [], caused_by: [], repo: repo ?? undefined, rank, doc: x.doc ?? undefined, ...(x.refs.length ? { refs: x.refs } : {}), ...(x.out ? { out: x.out } : {}),
+      area: x.area ?? undefined, hop: x.hop ?? undefined, tags, after: [], caused_by: [], repo: repo ?? undefined, rank, doc: x.doc ?? undefined, ...(x.refs.length ? { refs: x.refs } : {}), ...(x.out ? { out: x.out } : {}),
       for: x.for ?? undefined, needs: x.needs.length ? x.needs : undefined, result: x.result ?? undefined, on: x.on ?? undefined,
       origin: {
         ...from, card: x.id, no: x.no,
@@ -370,7 +377,7 @@ function addEvents(ctx, events, from, entries, extra = {}) {
       return Object.keys(set).length ? { do: 'card.edit', card: self, set, by: `board:${from.board}` } : null;
     });
   }
-  return { items, fresh: [...fresh.keys()], reclaimed, dropped };
+  return { items, fresh: [...fresh.keys()], reclaimed, released, dropped };
 }
 
 function fileFrom(ctx, from, entries, extra) {
@@ -382,7 +389,7 @@ function fileFrom(ctx, from, entries, extra) {
   const b = ctx.board();
   const here = finder(b, from.board);
   const cardOf = new Map(entries.map((x) => [x.id, here(x.id, x.origin)]));
-  return { cardOf, fresh: new Set(plan.fresh), reclaimed: new Set(plan.reclaimed), dropped: plan.dropped };
+  return { cardOf, fresh: new Set(plan.fresh), reclaimed: new Set(plan.reclaimed), released: new Set(plan.released), dropped: plan.dropped };
 }
 
 function takeExhibits(ctx, card, from, exhibits) {
@@ -436,11 +443,17 @@ function takeCards(ctx, data) {
     exhibits += added;
     const now = ctx.board().cards.get(card.id);
     if (r.fresh.has(x.id)) ctx.out(filedLine(ctx, x, now, from, r.dropped));
-    else if (r.reclaimed.has(card.id)) ctx.out(`${card.no} is the card ${boardName(from)} sends: its results can go back now${added ? ` · ${plural(added, 'exhibit')} added` : ''}`);
+    else if (r.reclaimed.has(card.id) || r.released.has(card.id)) {
+      const what = [
+        ...(r.reclaimed.has(card.id) ? [`is the card ${boardName(from)} sends: its results can go back now`] : []),
+        ...(r.released.has(card.id) ? [`was handed back by ${boardName(from)}: it is no longer held here`] : []),
+      ].join(' · ');
+      ctx.out(`${card.no} ${what}${added ? ` · ${plural(added, 'exhibit')} added` : ''}`);
+    }
     else ctx.out(`${card.no} is here already${added ? ` · ${plural(added, 'exhibit')} added` : ': nothing changes'}`);
     out.push({ no: card.no, column: ctx.board().column(now), filed: r.fresh.has(x.id), exhibits: added });
   }
-  if (!r.fresh.size && !r.reclaimed.size && !exhibits) ctx.out('nothing new in this file');
+  if (!r.fresh.size && !r.reclaimed.size && !r.released.size && !exhibits) ctx.out('nothing new in this file');
   return { kind: 'cards', cards: out };
 }
 

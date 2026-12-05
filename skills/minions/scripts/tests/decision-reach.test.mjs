@@ -1,3 +1,4 @@
+import { keepsDefault } from '../lib/state.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, script, commitFile } from './helpers.mjs';
@@ -160,6 +161,11 @@ test('an answer that keeps the default in other words holds nothing; a yes that 
   assert.doesNotMatch(moves, /Q1 answered against its default/);
   assert.match(moves, /Q2 answered against its default/);
 }));
+
+test('the Polish default of the tool\'s own drift question is kept by a Polish "leave it" in other words, not by one that changes it', () => {
+  for (const answer of ['zostawić jak jest', 'zostaw', 'zostaw jak jest', 'zostaw to jak jest.', 'bez zmian', 'niech zostanie']) assert.equal(keepsDefault('zostawić jak jest', answer), true, answer);
+  for (const answer of ['zostaw, ale popraw stopkę', 'zostaw jak było', 'usuń to']) assert.equal(keepsDefault('zostawić jak jest', answer), false, answer);
+});
 
 test('a default that names no card is built under by no batch: an answer against it sends no work back', withEnv({}, (e) => {
   setup(e);
