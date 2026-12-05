@@ -747,7 +747,7 @@ const HANDLERS = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no,
       doc: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
-      exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0,
+      exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {},
     };
     setCard(card, e);
     card.classGiven = e.class != null;
@@ -759,6 +759,14 @@ const HANDLERS = {
     if (!c || !e.set) return;
     setCard(c, e.set);
     if (e.set.class != null) c.classGiven = true;
+  },
+  'card.origin'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c && e.origin) c.origin = e.origin;
+  },
+  'card.said'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c && e.board) c.said[e.board] = { board: e.board, name: e.name ?? '', state: e.state, proof: e.proof ?? null, note: e.note ?? null, done_when: e.done_when ?? [], digest: e.digest, at_n: e.at_n, n: e.n, at: e.at };
   },
   'card.accept'(b, e) {
     for (const id of e.cards ?? []) {
@@ -814,7 +822,7 @@ const HANDLERS = {
     else b.cards.get(e.card)?.ticks.add(idx);
   },
   exhibit(b, e) {
-    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by });
+    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, ...(e.board ? { board: e.board, sha: e.sha } : {}) });
   },
   'probe.add'(b, e) {
     const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null });
