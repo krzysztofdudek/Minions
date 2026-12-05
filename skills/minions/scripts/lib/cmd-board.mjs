@@ -6,7 +6,7 @@ import { REC, isRecord } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
+import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -17,6 +17,7 @@ import { refsArg, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
+import { parseActs, runOptionAct, actText, actDoing } from './optacts.mjs';
 import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText, byRank } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
 
@@ -1056,6 +1057,7 @@ function probeAt(ctx, card, cmd, at) {
   }
   if (r.passes) throw new Refusal(`the probe passes at ${at} too (R${r.run.no}): it shows nothing there`, retry);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red at ${at} (R${r.run.no}, exit ${r.run.exit})`);
+  for (const line of runWaitingProbes(ctx, (c) => c.id === card.id)) ctx.out(line);
 }
 
 function probeRetire(ctx) {
@@ -1269,8 +1271,9 @@ export function cmdAsk(ctx) {
   const parts = {
     text, context: a.get('context')?.trim(), options: a.all('option').map((o) => String(o).trim()).filter(Boolean).map(splitOption),
     recommend: a.get('recommend'), because: a.get('because')?.trim(), meanwhile: a.has('meanwhile') ? a.get('meanwhile') : null,
-    held: a.has('blocks') ? tokens.join(',') : null, nothing: a.bool('nothing-waits'), look,
+    held: a.has('blocks') ? tokens.join(',') : null, nothing: a.bool('nothing-waits'), look, actSpecs: a.all('act').map(String),
   };
+  if (parts.actSpecs.length && to !== 'owner') throw new Refusal(`--act lets the owner's pick do an act of his: this question is to the ${to}`, ctx.retry('', { drop: ['act'] }));
   let old = null;
   if (a.has('rewrites')) {
     old = ctx.resolve(a.get('rewrites'), ['question']);
@@ -1291,6 +1294,7 @@ export function cmdAsk(ctx) {
     if (!Number.isInteger(m) || m < 1 || m > parts.options.length) throw new Refusal(`--meanwhile names the option the work goes on with: give one from 1 to ${parts.options.length}${parts.options.length ? '' : ' (there is no --option)'}`, ctx.retry());
     if (a.has('default')) throw new Refusal('--meanwhile and --default both say what happens meanwhile: give one', ctx.retry('', { drop: ['default'] }));
   }
+  parts.acts = parts.actSpecs.length ? parseActs(ctx, parts.actSpecs, parts.options.length) : undefined;
   let remark = null;
   if (a.has('remark')) {
     if (to !== 'owner') throw new Refusal(`a remark on a pull request is the owner's to answer: it goes --to owner, not to the ${to}`, ctx.retry('', { drop: ['to'] }));
@@ -1309,14 +1313,57 @@ export function cmdAsk(ctx) {
   return q;
 }
 
+function pickArg(ctx, q, raw, { none = false } = {}) {
+  if (none && /^none$/i.test(raw)) return 0;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > q.options.length) throw new Refusal(`--pick names the option the owner picked: give one from 1 to ${q.options.length}${q.options.length ? '' : ` (Q${q.no} has no options)`}${none ? ', or none' : ''}`, ctx.retry('', { drop: ['pick'] }));
+  return n;
+}
+
+function tryAct(ctx, q, pick) {
+  const act = pick ? q.acts[pick - 1] : null;
+  if (!act) return { act: null };
+  const b = ctx.board();
+  const doing = actDoing(b, act);
+  const done = actText(b, act);
+  try {
+    return { act, lines: runOptionAct(ctx, act, ctx.who.words), done, doing };
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e;
+    return { act, refused: cut(e.message, 200), doing };
+  }
+}
+
+function settlePick(ctx, q, raw) {
+  ctx.requireOwner(`the act on the answer to Q${q.no}`);
+  if (!['open', 'refused'].includes(q.answer.act)) throw new Refusal(`Q${q.no} is answered${q.answer.pick ? ` with option ${q.answer.pick}` : ''} and has no act left to do: "${cut(q.answer.text, 80)}"`, ctx.cmd(`show Q${q.no}`));
+  const pick = pickArg(ctx, q, raw, { none: true });
+  if (!pick) {
+    ctx.append([{ do: 'answer.act', question: q.id }]);
+    ctx.out(`Q${q.no}: no act of its options is done; the answer stands as recorded`);
+    return;
+  }
+  if (!q.acts[pick - 1]) throw new Refusal(`option ${pick} of Q${q.no} carries no act: give the option whose act his answer asks for, or none`, ctx.retry('', { drop: ['pick'] }));
+  const r = tryAct(ctx, q, pick);
+  if (r.refused) throw new Refusal(`${r.doing} was not done: ${r.refused}`, ctx.cmd(`show Q${q.no}`));
+  ctx.append([{ do: 'answer.act', question: q.id, pick }]);
+  ctx.out(`Q${q.no}: option ${pick} ${r.done}`);
+  r.lines.forEach((l) => ctx.out(l));
+}
+
 export function cmdAnswer(ctx) {
   const a = ctx.args;
   const [qText, ...rest] = a.pos;
-  const text = rest.join(' ');
-  if (!qText || !text) throw new UsageError('answer needs the question and the answer', `${ctx.m} answer <Q> "<answer>"`);
+  if (!qText) throw new UsageError('answer needs the question and the answer', `${ctx.m} answer <Q> "<answer>"`);
   const q = ctx.resolve(qText, ['question']);
+  const pickRaw = a.has('pick') ? String(a.get('pick')).trim() : null;
+  if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope …`));
   if (q.to === 'owner') ctx.requireOwner(`the answer to Q${q.no}`);
+  if (pickRaw != null && q.to !== 'owner') throw new Refusal(`--pick is the owner's pick of an option: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['pick'] }));
+  const pick = pickRaw != null ? pickArg(ctx, q, pickRaw) : null;
+  const text = rest.join(' ') || (pick ? q.options[pick - 1] : '');
+  if (!text) throw new UsageError('answer needs the question and the answer', `${ctx.m} answer <Q> "<answer>"`);
   const who = a.get('who')?.trim() || undefined;
   if (q.to === 'outside' && !who) throw new Refusal(`Q${q.no} is asked to someone outside: say who gave the answer`, ctx.retry('--who "<who gave it>"', { drop: ['who'] }));
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
@@ -1325,12 +1372,18 @@ export function cmdAnswer(ctx) {
   const against = !!q.default && !keepsDefault(q.default, text);
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const [, d] = ctx.append([
-    { do: 'answer', question: q.id, text, scope, who },
+    { do: 'answer', question: q.id, text, scope, who, pick: pick ?? undefined },
     { do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id },
     ...held.events,
   ]);
+  const r = tryAct(ctx, ctx.board().questions.get(q.id), pick);
+  if (r.refused) ctx.append([{ do: 'answer.act', question: q.id, pick, refused: r.refused }]);
   const freed = ctx.board().cardsOf(heldBefore).filter((c) => !ctx.board().holdsOn(c).length).map((c) => c.no);
-  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}`);
+  const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
+  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
+  if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
+  (r.lines ?? []).forEach((l) => ctx.out(l));
+  if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);
   if (against) {
     ctx.out(`the default was in force since ${q.at}: file what must be undone (${ctx.m} add … --kind defect --from Q${q.no})`);
     held.lines.forEach((l) => ctx.out(l));

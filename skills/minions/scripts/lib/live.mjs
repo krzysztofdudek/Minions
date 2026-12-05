@@ -1,4 +1,5 @@
 import { compareNos } from './ids.mjs';
+import { CONSOLE_LEADS } from './flags.mjs';
 import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
@@ -87,7 +88,9 @@ export function enginePlan(ctx, { gated = true } = {}) {
     if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), leadWait(q.id));
   }
   for (const l of b.leads.values()) {
-    if (l.state === 'open' && !liveAgent(b, l.id)) add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, refCards(b, l.id), leadWait(l.id));
+    if (l.state !== 'open' || liveAgent(b, l.id)) continue;
+    const byConsole = CONSOLE_LEADS.has(l.situation) && !leadStarts(b, l.id);
+    add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, refCards(b, l.id), byConsole ? 'the session' : leadWait(l.id), byConsole ? { hand: true } : {});
   }
   const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
   for (const repo of repos) {

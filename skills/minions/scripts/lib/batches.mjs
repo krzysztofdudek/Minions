@@ -6,7 +6,7 @@ import { NEXT, readEvents, writerId } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { runProbe } from './probes.mjs';
+import { runProbe, runWaitingProbes } from './probes.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
 import { farParts, boardKey } from './boards.mjs';
@@ -15,7 +15,7 @@ import { plainProblem } from './plain.mjs';
 import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
-import { fold, MARKERS_ITEM, blockerText, twinText, twinToCancel } from './state.mjs';
+import { fold, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords } from './util.mjs';
@@ -744,8 +744,8 @@ export function tidyLandedElsewhere(ctx) {
   return lines;
 }
 
-function withMarkers(prot, markers) {
-  if (markers.length) prot.items.push(`${MARKERS_ITEM}${markersShown(markers)}`);
+function withMarkers(prot, markers, batch) {
+  if (markers.length) prot.items.push(`${batch?.markersFine?.review ? MARKERS_REVIEWED : MARKERS_ITEM}${markersShown(markers)}`);
   return prot;
 }
 
@@ -798,10 +798,12 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, keep
     const warn = removeWorktree(ctx, repoDir, batch.worktree, batch.branch);
     if (warn) lines.push(warn);
   }
+  const waited = commit && ctx.board().config.get('land.probes') === 'all' ? runWaitingProbes(ctx, (c) => (c.repo ?? null) === (batch.repo ?? null)) : [];
   const nb = ctx.board().batches.get(batch.id);
   const lc = v.check ? `${v.check.check} green in ${secs(v.check.secs)} (R${v.check.no})` : 'no landing check';
   lines.unshift(`B${batch.no} landed at ${short(commit)} · ${lc}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`);
   if (prot.items.length) lines.push(`protection changes: ${prot.items.join('; ')}`);
+  lines.push(...waited);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
   return { lines, batch: nb, landed: true };
@@ -837,7 +839,7 @@ export function recoverLanding(ctx, repoDir, repo = null) {
   if (!batch || batch.state !== 'reported' || [...b.batches.values()].some((x) => x.landed?.commit === info.hash)) return [];
   const v = greenAtCommit(ctx, batch, info.hash);
   if (!v) return [`${b.branchOf(repo)} is at ${short(info.hash)}, a merge of B${batch.no} with no green landing check recorded: not recorded`];
-  const prot = withMarkers(protection(repoDir, info.parents[0], info.hash, b.config.get('land.size')), conflictMarkers(repoDir, info.parents[0], info.hash));
+  const prot = withMarkers(protection(repoDir, info.parents[0], info.hash, b.config.get('land.size')), conflictMarkers(repoDir, info.parents[0], info.hash), batch);
   const later = afterReport(repoDir, batch);
   const r = finishGreen(ctx, batch, { commit: info.hash, v, auto: false, repoDir, prot, keep: later > 0, dirty: uncommitted(ctx, batch) });
   if (later) r.lines.push(laterLine(batch, later));
@@ -1000,7 +1002,7 @@ function landInWorktree(ctx, batch, { repoDir, auto }) {
     }
     const move = moveTarget(ctx, repoDir, commit, tip, batch.repo ?? null);
     if (move.ok) {
-      const prot = withMarkers(protection(repoDir, tip, commit, b.config.get('land.size')), markers);
+      const prot = withMarkers(protection(repoDir, tip, commit, b.config.get('land.size')), markers, batch);
       const later = afterReport(repoDir, batch);
       const res = finishGreen(ctx, batch, { commit, v, auto, repoDir, prot, keep: later > 0, dirty });
       if (later) res.lines.push(laterLine(batch, later));
@@ -1401,7 +1403,7 @@ function landPr(ctx, batch, { repoDir, auto, named, away }) {
     lines.push(green ? `${t.name} moved since the check: checked again on ${short(commit)}, where its work is` : `${t.name} held its work before the tool checked it: checked on ${short(commit)}, where its work is`);
   }
   const [from, to] = landedRange(b, repoDir, batch, commit, greenHere);
-  const prot = withMarkers(protection(repoDir, from, to, b.config.get('land.size')), conflictMarkers(repoDir, from, to));
+  const prot = withMarkers(protection(repoDir, from, to, b.config.get('land.size')), conflictMarkers(repoDir, from, to), batch);
   const later = afterReport(repoDir, batch);
   const res = finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, keep: later > 0, dirty, away });
   res.lines.splice(1, 0, `found in ${t.name}: ${how}`);
@@ -1529,7 +1531,7 @@ function landHereBatch(ctx, batch, { repoDir, auto }) {
     if (v.red.run.tail) lines.push(cut(v.red.run.tail, 1500));
     return { lines, batch: ctx.board().batches.get(batch.id), back: true };
   }
-  const prot = withMarkers(batch.base ? protection(tc, batch.base, commit, ctx.board().config.get('land.size')) : { items: [], lines: 0 }, markers);
+  const prot = withMarkers(batch.base ? protection(tc, batch.base, commit, ctx.board().config.get('land.size')) : { items: [], lines: 0 }, markers, batch);
   return finishGreen(ctx, batch, { commit, v, auto, repoDir, prot });
 }
 

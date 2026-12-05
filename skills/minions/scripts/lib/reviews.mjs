@@ -7,10 +7,13 @@ import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from '
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
+import { openLeadEvent } from './briefs.mjs';
 import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
 import { boardFolder } from './health.mjs';
+import { reviewersClear, debtFlags, flagAuthors, flagSettled } from './flags.mjs';
+import { protection } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 
 function refuseWorker(ctx, batches) {
@@ -31,7 +34,7 @@ function ownCheckoutAt(ctx, repoDir, commit) {
   return head(top) === commit ? top : null;
 }
 
-export const DRIFT_HOW = 'Each drift entry is a question to the owner with five parts, written for him: {"question": "<one question>?", "context": "<what he needs to know>", "options": ["<choice> => <what it leads to>", …two to four], "recommend": <n>, "because": "<why>", and "meanwhile": <n> (the option things stay with until he answers) or "nothing_waits": true}';
+export const DRIFT_HOW = 'Each drift entry goes to the lead as a question the owner could be asked, with five parts written for him: {"question": "<one question>?", "context": "<what he needs to know>", "options": ["<choice> => <what it leads to>", …two to four], "recommend": <n>, "because": "<why>", and "meanwhile": <n> (the option things stay with until he answers) or "nothing_waits": true}';
 
 function driftParts(d) {
   const str = (v) => (v == null ? undefined : String(v).trim());
@@ -45,6 +48,11 @@ export function reviewCheckout(ctx, review) {
   const repoDir = ctx.repoDir(review.repo ?? null, { quiet: true });
   const own = ownCheckoutAt(ctx, repoDir, review.to);
   return own && !samePath(own, review.worktree) ? own : review.worktree;
+}
+
+function driftEntry(p) {
+  const { text, context, options, recommend, because, meanwhile } = partsEvent(p);
+  return { question: text, context, options, recommend, because, meanwhile };
 }
 
 function codeEvent(code) {
@@ -92,6 +100,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   const prev = reviews[reviews.length - 1];
   const dir = ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? batch.worktree;
   const scope = scopeFrom(dir, pass?.tip ?? prev?.to ?? batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null);
+  const flags = reviewersClear(b) ? batchFlags(ctx, batch, dir) : [];
   const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
     const no = nextNo('review');
@@ -100,7 +109,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
     if (scope.made) git(dir, ['update-ref', `refs/minions/${b.loop}/V${no}-from`, scope.from]);
     return {
       do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from: scope.from, to: batch.tip, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: spent + 1,
-      passed: pass ? { review: pass.review.id, tip: pass.tip, probes: pass.probes || undefined } : undefined, merged: scope.merged ?? undefined,
+      passed: pass ? { review: pass.review.id, tip: pass.tip, probes: pass.probes || undefined } : undefined, merged: scope.merged ?? undefined, flags: flags.length ? flags : undefined,
     };
   }, ...(code ? [codeEvent(code)] : [])]);
   ensureDir(ctx.local('inbox'));
@@ -110,6 +119,15 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
     model, cards: b.cardsOf(batch.active), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
   });
   return Object.assign(lines, { review: r, code });
+}
+
+function batchFlags(ctx, batch, dir) {
+  const b = ctx.board();
+  if (flagSettled(b, batch.id)) return [];
+  const whole = batch.base && batch.tip ? scopeFrom(dir, batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null) : null;
+  const items = whole ? protection(dir, whole.from, batch.tip, b.config.get('land.size')).items : [];
+  if (b.markersWaiting(batch)) items.push(`conflict markers in ${batch.lastBack.detail}, which sent it back`);
+  return items.length ? [{ ref: batch.id, items }] : [];
 }
 
 function debtPaths(ctx, repoDir, batches) {
@@ -133,21 +151,23 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   if (ctx.noCheckout(repo)) throw new Refusal(`no checkout of ${repo} here: its debt cannot be reviewed on this machine`, `do: tell the record where ${repo} is checked out: ${ctx.cmd(`repo add ${repo} <its folder>`)}`);
   const stale = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (engine ? !r.code : handTakes(b, r)) && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null));
   if (stale && !engine) return reissue(ctx, stale, `V${stale.no} open: the debt · reviewer ${stale.reviewer} · ${stale.worktree} · a new code${takenText(stale)}`, model, stale.covered.flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? [])));
-  if (!d.batches.length) throw new Refusal(`nothing landed${area ? ` in area ${area}` : ''} is waiting for a debt review`, ctx.cmd('next'));
+  const flags = reviewersClear(b) ? debtFlags(b, repo ?? null, area ?? null) : [];
+  if (!engine) refuseWorker(ctx, flags.map((f) => b.batches.get(f.ref)).filter(Boolean));
+  if (!d.batches.length && !flags.length) throw new Refusal(`nothing landed${area ? ` in area ${area}` : ''} is waiting for a debt review`, ctx.cmd('next'));
   const repoDir = ctx.repoDir(repo ?? null, { quiet: true });
   const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null)).pop();
   const first = [...d.batches].sort((x, y) => x.landed.n - y.landed.n)[0];
-  const from = last?.to ?? ((repo ?? null) === null ? b.init?.commit : null) ?? first.base;
+  const from = last?.to ?? ((repo ?? null) === null ? b.init?.commit : null) ?? first?.base ?? null;
   const t = repoDir && b.target ? freshTarget(ctx, repoDir, { repo: repo ?? null }) : null;
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const to = t?.tip ?? null;
   const paths = (repo ?? null) === null && repoDir ? debtPaths(ctx, repoDir, d.batches) : null;
-  const workers = new Set(d.batches.flatMap((x) => x.workers));
+  const workers = new Set([...d.batches.flatMap((x) => x.workers), ...flagAuthors(b, flags)]);
   const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
     const no = nextNo('review');
     const name = reviewer ?? `r${no}`;
-    if (workers.has(name)) throw new Refusal(`${name} worked a batch in scope: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
+    if (workers.has(name)) throw new Refusal(`${name} worked a batch in scope or made a change it would judge: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
     let wt = ctx.root;
     const own = ownCheckoutAt(ctx, repoDir, to);
     if (own) wt = own;
@@ -159,7 +179,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
       wt = realpath(wt);
       writeRootPointer(wt, ctx.root);
     }
-    return { do: 'review.open', no: NEXT, kind: 'debt', repo: repo ?? undefined, from, to, paths: paths ?? undefined, area: area ?? undefined, reviewer: name, model: model ?? undefined, worktree: wt, borrowed: own ? true : undefined, round: 1 };
+    return { do: 'review.open', no: NEXT, kind: 'debt', repo: repo ?? undefined, from, to, paths: paths ?? undefined, area: area ?? undefined, reviewer: name, model: model ?? undefined, worktree: wt, borrowed: own ? true : undefined, round: 1, flags: flags.length ? flags : undefined };
   }, ...(code ? [codeEvent(code)] : [])]);
   ensureDir(ctx.local('inbox'));
   const r = ctx.board().reviews.get(ev.id);
@@ -181,6 +201,43 @@ function aboutCard(b, f, review) {
     if (c) return { card: null, first, outside: c };
   }
   return { card: first, first };
+}
+
+export const FLAGS_HOW = 'give "flags" one entry for each change listed under What the tool saw: {"flag": "<its label>", "clear": "<why the change is right>"} or {"flag": "<its label>", "doubt": "<one plain line for the owner: what was loosened and what he may lose>"}';
+
+function flagJudgments(ctx, review, given) {
+  const b = ctx.board();
+  const listed = review.flags ?? [];
+  if (!listed.length || !b.config.get('review.clears')) return [];
+  const fix = `do: ${FLAGS_HOW}, then ${ctx.retry()}`;
+  const entries = Array.isArray(given) ? given : [];
+  const byRef = new Map();
+  entries.forEach((j, i) => {
+    const label = j && typeof j === 'object' ? String(j.flag ?? '').trim() : '';
+    const f = listed.find((x) => b.label(x.ref) === label);
+    if (!f) throw new Refusal(`flag entry ${i + 1} names ${label ? `"${cut(label, 30)}"` : 'no change'}, which is not one listed for V${review.no} (${listed.map((x) => b.label(x.ref)).join(' ')}); nothing is recorded`, fix);
+    if (byRef.has(f.ref)) throw new Refusal(`${label} is judged twice; nothing is recorded`, fix);
+    const clear = typeof j.clear === 'string' ? j.clear.trim() : '';
+    const doubt = typeof j.doubt === 'string' ? j.doubt.trim() : '';
+    if (!!clear === !!doubt) throw new Refusal(`${label} needs one judgment: "clear" with a reason, or "doubt" with a plain line; nothing is recorded`, fix);
+    if (doubt) {
+      const problem = plainProblem(doubt);
+      if (problem) throw plainRefusal(`the doubt on ${label}, which reaches the owner,`, problem, fix);
+    }
+    if (clear && !/[\p{L}\p{N}]/u.test(clear)) throw new Refusal(`the reason that clears ${label} holds no letter or digit; nothing is recorded`, fix);
+    byRef.set(f.ref, clear ? { ref: f.ref, clear } : { ref: f.ref, doubt });
+  });
+  const missing = listed.filter((f) => !byRef.has(f.ref));
+  if (missing.length) throw new Refusal(`V${review.no} leaves ${plural(missing.length, 'change')} to what protects unjudged (${missing.map((f) => b.label(f.ref)).join(' ')}); nothing is recorded`, fix);
+  return listed.map((f) => ({ ...byRef.get(f.ref), items: f.items }));
+}
+
+function flagsText(b, reviewId, judgments) {
+  if (!judgments.length) return '';
+  const cleared = judgments.filter((j) => j.clear).map((j) => b.label(j.ref));
+  const calls = [...b.leads.values()].filter((l) => l.situation === 'doubt' && l.ref === reviewId).map((l) => `L${l.no}`);
+  const doubted = judgments.filter((j) => j.doubt).map((j) => b.label(j.ref));
+  return `${cleared.length ? ` · cleared ${cleared.join(' ')}` : ''}${doubted.length ? ` · doubts ${doubted.join(' ')} to the lead (${calls.join(' ')})` : ''}`;
 }
 
 export function reviewCode(ctx) {
@@ -238,10 +295,11 @@ export function verdict(ctx, review, data, code) {
   });
   const drift = (Array.isArray(data.drift) ? data.drift : []).filter(Boolean).map((d) => (d && typeof d === 'object' ? driftParts(d) : { text: String(d) }));
   drift.forEach((p, i) => {
-    if (p.held) throw new Refusal(`drift entry ${i + 1} ("${cut(String(p.text ?? ''), 50)}") holds cards: a drift question holds none, so give "meanwhile": <n> or "nothing_waits": true; nothing is recorded`, `do: change that entry in the verdict, then ${ctx.retry()}`);
+    if (p.held) throw new Refusal(`drift entry ${i + 1} ("${cut(String(p.text ?? ''), 50)}") holds cards: a drift entry holds none, so give "meanwhile": <n> or "nothing_waits": true; nothing is recorded`, `do: change that entry in the verdict, then ${ctx.retry()}`);
     const problem = partsProblem(p);
-    if (problem) throw new Refusal(`drift entry ${i + 1} ("${cut(String(p.text ?? ''), 50)}") becomes a question to the owner, and ${problem.part} does not stand: ${problem.problem}. ${DRIFT_HOW}; nothing is recorded`, `do: write that entry in the verdict, then ${ctx.retry()}`);
+    if (problem) throw new Refusal(`drift entry ${i + 1} ("${cut(String(p.text ?? ''), 50)}") may reach the owner, and ${problem.part} does not stand: ${problem.problem}. ${DRIFT_HOW}; nothing is recorded`, `do: write that entry in the verdict, then ${ctx.retry()}`);
   });
+  const judgments = flagJudgments(ctx, review, data.flags);
   for (const raw of Array.isArray(data.findings) ? data.findings : []) {
     if (!raw || !raw.title) continue;
     const about = aboutCard(b, raw, review);
@@ -292,10 +350,11 @@ export function verdict(ctx, review, data, code) {
   }
   const confirmed = findings.filter((f) => f.confirmed);
   const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';
-  const qs = drift.map((d) => ({ do: 'question', no: NEXT, ...partsEvent(d), blocks: [], to: 'owner', review: review.id }));
   const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(added ? { adds_to: added } : {}) }));
-  ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map((d) => d.text) }, ...qs], who);
+  ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined }, ...drift.map((d, i) => openLeadEvent('drift', review.id, i + 1)), ...judgments.flatMap((j, i) => (j.doubt ? [openLeadEvent('doubt', review.id, i + 1)] : []))], who);
   b = ctx.board();
+  const calls = b.driftCalls(review.id).map((l) => b.label(l));
+  const driftText = (calls.length ? ` · ${plural(calls.length, 'drift entry', 'drift entries')} to the lead (${calls.join(' ')})` : '') + flagsText(b, review.id, judgments);
   const filed = findings.filter((f) => f.card).map((f) => b.cards.get(f.card).no);
   const filedText = filed.length ? ` · ${filed.length} card${filed.length > 1 ? 's' : ''} filed (${filed.join(' ')})` : '';
   if (review.kind === 'debt') {
@@ -310,16 +369,16 @@ export function verdict(ctx, review, data, code) {
     const blockerCards = confirmed.map((f) => b.cards.get(f.card)).filter(Boolean);
     const blockers = blockerCards.map((c) => c.no);
     const where = blockerCards.some((c) => ['ideas', 'considering'].includes(b.column(c))) ? 'wait for the owner in ideas' : 'first in Ready';
-    lines.unshift(`V${review.no} findings: ${plural(rr.covered.length, 'batch', 'batches')} ${rr.covered.length === 1 ? 'leaves' : 'leave'} the debt${filedText}${blockers.length ? ` · blocker${blockers.length > 1 ? 's' : ''} ${blockers.join(' ')} ${where}` : ''}${qs.length ? ` · ${qs.length} drift question${qs.length > 1 ? 's' : ''} to the owner` : ''}`);
+    lines.unshift(`V${review.no} findings: ${plural(rr.covered.length, 'batch', 'batches')} ${rr.covered.length === 1 ? 'leaves' : 'leave'} the debt${filedText}${blockers.length ? ` · blocker${blockers.length > 1 ? 's' : ''} ${blockers.join(' ')} ${where}` : ''}${driftText}`);
     return { lines, verdict: word };
   }
   const nb = b.batches.get(batch.id);
   if (word === 'changes') {
     const ps = confirmed.map((f) => (f.probe ? b.label(f.probe) : 'no probe'));
-    lines.unshift(`V${review.no} changes: B${batch.no} back to ${nb.worker} · ${confirmed.length} confirmed finding${confirmed.length > 1 ? 's' : ''} (${ps.join(', ')})${filedText}`);
+    lines.unshift(`V${review.no} changes: B${batch.no} back to ${nb.worker} · ${confirmed.length} confirmed finding${confirmed.length > 1 ? 's' : ''} (${ps.join(', ')})${filedText}${driftText}`);
     return { lines, verdict: word };
   }
-  lines.unshift(`V${review.no} approve: B${batch.no}${filedText}`);
+  lines.unshift(`V${review.no} approve: B${batch.no}${filedText}${driftText}`);
   if (nb.state === 'reported' && b.config.get('land.auto')) {
     try {
       lines.push(...land(ctx, nb, { auto: true }).lines);
