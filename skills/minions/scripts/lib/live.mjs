@@ -314,7 +314,7 @@ function rules(b) {
     const inReviews = reviews.filter((r) => b.reaches(d, 'reviewer', r.batch ? b.cardsOf(b.batches.get(r.batch)?.active ?? []) : r.covered.flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? [])))).length;
     return {
       label: `D${d.no}`, text: d.text, scope: d.scope.map((s) => (s.startsWith('card:') ? `card:${b.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s)),
-      boundary: d.boundary, by: d.by, words: d.words ?? null, via: d.via ?? null, at: d.at, accepts: d.accepts, until: d.until ? b.label(d.until) : null,
+      boundary: d.boundary, by: d.by, words: d.words ?? null, via: d.via ?? null, at: d.at, accepts: d.accepts, until: d.until ? (b.endDate(d) ?? b.label(d.until)) : null,
       answers: d.answers ? b.label(d.answers) : null, reach: reachText(b, d), now: { batches: inBatches, reviews: inReviews, lead: b.reaches(d, 'lead', []) }, holds: b.heldIfEnded(d.id).length,
     };
   });

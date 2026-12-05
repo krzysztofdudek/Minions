@@ -5,7 +5,7 @@ import { KINDS, DOC_MAX, normDoc } from './cmd-board.mjs';
 import { parseRef } from './refs.mjs';
 import { readJarlLoop, readScope, JARL_FORMAT } from './jarl.mjs';
 import { snapshot, bringUpToDate } from './reimport.mjs';
-import { Refusal, UsageError, plural, cut, nowIso } from './util.mjs';
+import { Refusal, UsageError, plural, cut, nowIso, localDay } from './util.mjs';
 
 export const TABLE_FILE = 'Jarl import.md';
 const DEFAULT_KINDS = { bug: 'defect' };
@@ -68,6 +68,13 @@ function signOffs(i) {
   return i.ownerLines.map((text) => ({ text, by: 'owner' }));
 }
 
+// The board stops a decision at the start of its date, and Jarl holds a rule through the one it names.
+function dayAfter(date) {
+  const at = new Date(`${date}T00:00:00Z`);
+  at.setUTCDate(at.getUTCDate() + 1);
+  return Number.isNaN(at.getTime()) || at.getUTCFullYear() > 9999 ? null : at.toISOString().slice(0, 10);
+}
+
 function scopeOf(r, cardOrigin, issueAt) {
   if (!r.appliesTo) return { scope: ['once'], nobody: 'it has no scope' };
   const s = readScope(r.appliesTo);
@@ -77,9 +84,10 @@ function scopeOf(r, cardOrigin, issueAt) {
   const until = s.until?.issue != null ? cardOrigin(s.until.issue) : null;
   const waited = until ? issueAt(s.until.issue) : null;
   if (waited && waited.state !== 'open') return { scope: ['once'], nobody: `it ended when issue ${waited.no} closed in the loop (${waited.status})`, closedIssue: true };
-  const end = s.until?.date ? `it ends on ${s.until.date} in the loop, and the board ends a decision only by a card or a series` : s.until && !until ? `it ends when issue ${s.until.issue} closes, which is not in the loop` : null;
+  const day = s.until?.date ? dayAfter(s.until.date) : null;
+  const end = day ? `it holds through ${s.until.date}, as in the loop, and ends at the start of ${day}` : s.until?.issue != null && !until ? `it ends when issue ${s.until.issue} closes, which is not in the loop` : null;
   const lost = (why) => ({ scope: ['once'], nobody: why });
-  if (flat.length === 1 && flat[0].word === 'loop') return { scope: ['all'], until, end };
+  if (flat.length === 1 && flat[0].word === 'loop') return { scope: ['all'], until, day, end };
   if (flat.length === 1 && flat[0].word === 'history') return lost('a one-off decision in the loop');
   const roles = [];
   const filters = [];
@@ -94,7 +102,7 @@ function scopeOf(r, cardOrigin, issueAt) {
     else if (x.word === 'issue' && cardOrigin(Number(String(x.value).replace(/^#/, '')))) cards.push(cardOrigin(Number(String(x.value).replace(/^#/, ''))));
     else return lost(`the board has no scope for ${x.value == null ? x.word : `${x.word} ${x.value}`}`);
   }
-  return { scope: [...new Set(roles)], filters, cards, until, end };
+  return { scope: [...new Set(roles)], filters, cards, until, day, end };
 }
 
 function scopeFor(d, cardIdOf) {
@@ -130,8 +138,13 @@ function plan(ctx, loop, kinds, patterns) {
   for (const d of reach) {
     const old = decided.get(d.origin);
     if (!old) continue;
+    const moved = (d.day ?? null) !== b.endDate(old);
     if (b.decisionInForce(old)) {
-      if (!d.closedIssue && !sameScope(old.scope, scopeFor(d, (o) => onBoard.get(o)?.id ?? null))) renewed.push({ ...d, old, change: 'scope' });
+      if (d.closedIssue) continue;
+      if (!sameScope(old.scope, scopeFor(d, (o) => onBoard.get(o)?.id ?? null))) renewed.push({ ...d, old, change: 'scope' });
+      else if (moved) renewed.push({ ...d, old, change: 'end' });
+    } else if (!old.ended && b.endDate(old)) {
+      if (moved && d.day && d.day > localDay()) renewed.push({ ...d, old, change: 'end' });
     } else if (old.ended && supersessionTakenBack(loop, b, old, d)) renewed.push({ ...d, old, change: 'restored' });
   }
   const known = loop.issues.filter((i) => onBoard.has(issueOrigin(i))).map((i) => ({ i, card: onBoard.get(issueOrigin(i)) }));
@@ -193,14 +206,14 @@ export function cmdImport(ctx) {
     const owner = r.by === 'owner';
     return {
       do: 'decision', no: NEXT, by: owner ? 'owner' : r.by || IMPORTER, ...(owner && r.quote ? { words: r.quote, via: 'jarl' } : {}),
-      imported: d.origin, text: text || r.slug, scope: scopeFor(d, (o) => idOf(o, written)), replaces, until: d.until ? idOf(d.until, written) : undefined,
+      imported: d.origin, text: text || r.slug, scope: scopeFor(d, (o) => idOf(o, written)), replaces, until: d.day ? `date:${d.day}` : d.until ? idOf(d.until, written) : undefined,
     };
   };
   for (const d of p.rulings) {
     items.push((written) => ruling(d, written, d.r.supersedes.map((slug) => loop.rulings.find((x) => x.slug === slug)).filter(Boolean).map((x) => idOf(rulingOrigin(x), written)).filter(Boolean)));
   }
   for (const d of p.renewed) {
-    items.push((written) => ruling(d, written, d.change === 'scope' ? [d.old.id] : []));
+    items.push((written) => ruling(d, written, d.change === 'restored' ? [] : [d.old.id]));
   }
   const written = items.length ? ctx.append(items) : [];
   const nb = ctx.board();
@@ -234,7 +247,7 @@ function report(ctx, loop, p, kindsText, table) {
   if (renewed.length) {
     ctx.out(`${dry ? 'would bring' : 'brought'} up to date: ${plural(renewed.length, 'decision')}`);
     for (const d of renewed) {
-      const why = d.change === 'scope' ? 'the loop changed who it applies to' : 'the loop no longer has it superseded';
+      const why = { scope: 'the loop changed who it applies to', end: 'the loop has another end date for it than the board', restored: 'the loop no longer has it superseded' }[d.change];
       const now = dry ? 'would be filed again' : `filed again as D${p.written.find((e) => e.do === 'decision' && e.imported === d.origin).no}`;
       ctx.out(`  D${d.old.no} ${d.r.slug}: ${why}; ${now}`);
     }

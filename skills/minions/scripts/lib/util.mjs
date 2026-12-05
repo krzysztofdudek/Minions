@@ -30,6 +30,12 @@ export function nowIso(date = new Date()) {
   return date.toISOString().slice(0, 19) + 'Z';
 }
 
+export function localDay(at = new Date()) {
+  const d = new Date(at);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
 export function randomBase36(len) {
   const bytes = crypto.randomBytes(len);
   let s = '';

@@ -37,6 +37,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 - `minions owner` and the board page list the rulings agents made without asking. The list holds those still in force since you last pressed "I have seen these…" on the page, and reading it does not clear it. `minions overturn D<n> --words "…"` ends a ruling and records yours, and the page has a button for it.
 - When you overturn a ruling or answer a question against its default, the tool lists the batches built under the old one. Those not landed yet go back to their worker. The page's Overturn button says how many batches that holds.
+- A ruling can end on a date: `minions decide … --until 2027-03-01` stops it at the start of that day. A rule with an end date brought over from a Jarl loop ends after the same day it ends there.
 - A ruling scoped to a card (`--scope card:<cards>`) also reaches every card that came from it. `minions show <card>` lists the rulings about it, `minions show D<n>` lists the cards a ruling let into work, and `minions decide` names the rulings it overlaps.
 - A question to someone outside, such as your bank: `minions ask "…" --to outside --who "…" --default "…"`. The work goes on with the default, nothing waits on you, and a release does not wait for it.
 - `minions edit <card> --after none` takes off every card it was set to wait for.
