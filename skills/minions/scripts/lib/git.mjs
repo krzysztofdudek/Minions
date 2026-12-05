@@ -37,6 +37,7 @@ export function git(cwd, args, { allowFail = false, input, raw = false, env, tim
   const r = wrapped
     ? spawnSync(process.execPath, [BOUNDED, String(timeout), ...argv], opts)
     : spawnSync('git', argv, { ...opts, timeout, detached: group });
+  if (movesPlaces(args)) forgetPlaces();
   const timedOut = wrapped ? r.status === BOUNDED_TIMED_OUT : r.error?.code === 'ETIMEDOUT';
   // git leaves its transport (ssh, a remote helper, a credential helper) running when it is killed
   if (timedOut && group && r.pid) stopGroup(r.pid);
@@ -54,20 +55,45 @@ export function remoteGit(b, cwd, args, opts = {}) {
   return git(cwd, args, { ...opts, allowFail: true, timeout: secs > 0 ? secs * 1000 : undefined });
 }
 
+const places = new Map();
+// another process can add or remove a checkout at any moment: an answer is kept only while one command works
+const PLACE_LIFE = 2000;
+
+export function forgetPlaces() {
+  places.clear();
+}
+
+function movesPlaces(args) {
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '-c' || args[i] === '-C') i++;
+    else if (!args[i].startsWith('-')) return ['init', 'clone', 'submodule'].includes(args[i]) || (args[i] === 'worktree' && args[i + 1] !== 'list');
+  }
+  return false;
+}
+
+export function place(dir) {
+  const key = path.resolve(dir);
+  const kept = places.get(key);
+  if (kept && Date.now() - kept.at < PLACE_LIFE) return kept.place;
+  // --show-toplevel last: in a git folder or a bare repository it fails after the other two are printed
+  const r = git(dir, ['rev-parse', '--absolute-git-dir', '--git-common-dir', '--show-toplevel'], { allowFail: true });
+  const [gd, cd, top] = r.out.split('\n');
+  const found = gd && cd ? { gitDir: gd, commonDir: realpath(path.resolve(dir, cd)), top: r.ok && top ? realpath(top) : null } : null;
+  // git did not start, as in a folder not made yet: nothing is known about it
+  if (r.code !== null) places.set(key, { place: found, at: Date.now() });
+  return found;
+}
+
 export function topLevel(dir) {
-  const r = git(dir, ['rev-parse', '--show-toplevel'], { allowFail: true });
-  return r.ok && r.out ? realpath(r.out) : null;
+  return place(dir)?.top ?? null;
 }
 
 export function gitDir(dir) {
-  const r = git(dir, ['rev-parse', '--absolute-git-dir'], { allowFail: true });
-  return r.ok ? r.out : null;
+  return place(dir)?.gitDir ?? null;
 }
 
 export function commonDir(dir) {
-  const r = git(dir, ['rev-parse', '--git-common-dir'], { allowFail: true });
-  if (!r.ok) return null;
-  return realpath(path.resolve(dir, r.out));
+  return place(dir)?.commonDir ?? null;
 }
 
 export function mainCheckout(dir) {

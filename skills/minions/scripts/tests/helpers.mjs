@@ -47,8 +47,14 @@ export function git(cwd, ...args) {
   return r.stdout.trim();
 }
 
-export function makeRepo(dir) {
-  fs.mkdirSync(dir, { recursive: true });
+let template = null;
+
+function templateRepo() {
+  if (template) return template;
+  const base = tmpDir('minions-template-');
+  process.once('exit', () => fs.rmSync(base, { recursive: true, force: true }));
+  const dir = path.join(base, 'repo');
+  fs.mkdirSync(dir);
   git(dir, 'init', '-q', '-b', 'main');
   git(dir, 'config', 'user.name', 'Test');
   git(dir, 'config', 'user.email', 'test@example.com');
@@ -57,6 +63,14 @@ export function makeRepo(dir) {
   fs.writeFileSync(path.join(dir, 'README.md'), 'hello\n');
   git(dir, 'add', '-A');
   git(dir, 'commit', '-q', '-m', 'start');
+  template = dir;
+  return dir;
+}
+
+// a copy of one repository made per test file: on macOS and Windows every git start is slow
+export function makeRepo(dir) {
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  fs.cpSync(templateRepo(), dir, { recursive: true, errorOnExist: true, force: false });
   return dir;
 }
 
