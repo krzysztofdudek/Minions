@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, git, commitFile, trackEvents, SCRIPT, script, codeOf, PATIENCE } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile, trackEvents, SCRIPT, script, codeOf, PATIENCE, cloneRepo } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
 import { tamperedFile } from '../lib/probes.mjs';
@@ -29,7 +29,7 @@ function identify(dir) {
 }
 
 function clone(origin, to) {
-  git(path.dirname(origin), 'clone', '-q', origin, to);
+  cloneRepo(origin, to);
   identify(to);
   return to;
 }

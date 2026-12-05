@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents } from './helpers.mjs';
+import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
+import { quote } from '../lib/util.mjs';
 
 const TOPIC = ['Topics', '2026.12.05 - Board per topic'];
 const PATTERN = '{repo}.trees/{name}';
@@ -122,7 +123,7 @@ test('a record in a folder under a repository\'s top works whole: add, dispatch,
 
   const own = path.join(e.base, 'own checkout');
   const asked = m.ok(['dispatch', '4', '--bring']);
-  assert.ok(asked.includes(`In your own checkout of ${api}`) && asked.includes(topic));
+  assert.ok(asked.includes(`In your own checkout of ${api}`) && asked.includes(`--root ${quote(topic)}`));
   git(api, 'worktree', 'add', '-q', '-b', 'mine', own, 'main');
   assert.match(m.ok(['brief', 'B4', '--root', topic], own), /^B4 lives here now: /m);
   commitFile(own, 'list.txt', 'list\n', '4: list');
@@ -265,7 +266,7 @@ function identify(dir) {
 }
 
 function clone(from, to) {
-  git(path.dirname(from), 'clone', '-q', from, to);
+  cloneRepo(from, to);
   identify(to);
   return to;
 }

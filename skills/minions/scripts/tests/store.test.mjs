@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, git, script, commitFile, codeOf, trackEvents, SCRIPT } from './helpers.mjs';
+import { withEnv, git, script, commitFile, codeOf, trackEvents, SCRIPT, cloneRepo } from './helpers.mjs';
 import { tamperedFile } from '../lib/probes.mjs';
 import { maxNumbers, parseLabel, label } from '../lib/ids.mjs';
 import { fold } from '../lib/state.mjs';
@@ -64,7 +64,7 @@ test('two writers: event files merge, a number given twice while the board chang
   git(e.dir, 'add', '-A');
   git(e.dir, 'commit', '-q', '-m', 'record');
   const b = path.join(e.base, 'clone');
-  git(e.base, 'clone', '-q', e.dir, b);
+  cloneRepo(e.dir, b);
   git(b, 'config', 'user.name', 'B');
   git(b, 'config', 'user.email', 'b@example.com');
   e.ok(['runner', 'preset', 'claude', '--words', 'w'], { cwd: b });
@@ -105,7 +105,7 @@ test("two writers each open a review: the one that does not number takes a label
   git(e.dir, 'add', '-A');
   git(e.dir, 'commit', '-q', '-m', 'record');
   const b = path.join(e.base, 'clone');
-  git(e.base, 'clone', '-q', e.dir, b);
+  cloneRepo(e.dir, b);
   git(b, 'config', 'user.name', 'B');
   git(b, 'config', 'user.email', 'b@example.com');
 
