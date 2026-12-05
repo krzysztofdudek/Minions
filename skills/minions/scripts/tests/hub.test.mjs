@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, SCRIPT, PATIENCE } from './helpers.mjs';
+import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand } from './helpers.mjs';
 
 function raw(url, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
   const u = new URL(url);
@@ -35,12 +35,7 @@ function startHub(e) {
 
 async function stopHub(e, child) {
   if (child.exitCode != null || child.signalCode != null) return;
-  const closed = new Promise((r) => child.once('close', r));
-  const r = e.run(['hub', '--stop'], { cwd: e.base });
-  const late = setTimeout(() => child.kill('SIGKILL'), PATIENCE);
-  await closed;
-  clearTimeout(late);
-  assert.equal(r.code, 0, r.all);
+  await stopByCommand(e, child, ['hub', '--stop'], { cwd: e.base });
 }
 
 function board(e, name, goal) {

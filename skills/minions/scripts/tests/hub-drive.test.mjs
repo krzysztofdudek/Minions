@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, script, git, commitFile, SCRIPT, PATIENCE } from './helpers.mjs';
+import { withEnv, makeRepo, script, git, commitFile, SCRIPT, PATIENCE, stopByCommand } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { engineDriver } from '../lib/engine.mjs';
 import { rootCtx } from '../lib/server.mjs';
@@ -60,13 +60,7 @@ function startHub(e, home, extra = []) {
 
 async function stopHub(e, home, child) {
   if (child.exitCode != null || child.signalCode != null) return '';
-  const closed = new Promise((r) => child.once('close', r));
-  const r = e.run(['hub', '--stop'], { cwd: e.base, env: { MINIONS_HOME: home } });
-  const late = setTimeout(() => child.kill('SIGKILL'), PATIENCE);
-  await closed;
-  clearTimeout(late);
-  assert.equal(r.code, 0, r.all);
-  return r.out;
+  return stopByCommand(e, child, ['hub', '--stop'], { cwd: e.base, env: { MINIONS_HOME: home } });
 }
 
 async function until(what, fn, ms = PATIENCE) {

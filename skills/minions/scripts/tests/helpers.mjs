@@ -149,14 +149,24 @@ export function codeOf(out) {
   return out.match(/--code ([a-z0-9]+)/)?.[1];
 }
 
-export async function stopServer(e, child) {
-  if (child.exitCode != null || child.signalCode != null) return;
+export async function stopByCommand(e, child, args, opts, ms = PATIENCE) {
   const closed = new Promise((r) => child.once('close', r));
-  const r = e.run(['serve', '--stop']);
-  const late = setTimeout(() => child.kill('SIGKILL'), PATIENCE);
+  const r = e.run(args, opts);
+  let killed = false;
+  const late = setTimeout(() => {
+    killed = true;
+    child.kill('SIGKILL');
+  }, ms);
   await closed;
   clearTimeout(late);
-  if (r.code !== 0) throw new Error(`serve --stop exited ${r.code}: ${r.all}`);
+  if (killed) throw new Error(`${args.join(' ')} left its process running and the test had to kill it: ${r.all}`);
+  if (r.code !== 0) throw new Error(`${args.join(' ')} exited ${r.code}: ${r.all}`);
+  return r.out;
+}
+
+export async function stopServer(e, child, ms) {
+  if (child.exitCode != null || child.signalCode != null) return;
+  await stopByCommand(e, child, ['serve', '--stop'], undefined, ms);
 }
 
 // A shared record started before its folder ignored events/: git still tracks its event files.
