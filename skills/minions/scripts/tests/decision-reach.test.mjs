@@ -167,6 +167,15 @@ test('the Polish default of the tool\'s own drift question is kept by a Polish "
   for (const answer of ['zostaw, ale popraw stopkę', 'zostaw jak było', 'usuń to']) assert.equal(keepsDefault('zostawić jak jest', answer), false, answer);
 });
 
+test('a default that leaves things as they are is kept by the same in other words, in English and Polish, but not by an answer that asks for something else', () => {
+  for (const answer of ['leave it as is', 'keep it as is', 'leave it as it is']) assert.equal(keepsDefault('leave it', answer), true, answer);
+  for (const answer of ['niech tak zostanie', 'zostaw to tak jak jest', 'zostawmy to', 'zostawić jak jest']) assert.equal(keepsDefault('zostawić jak jest', answer), true, answer);
+  for (const answer of ['leave it as it was', 'keep the old footer', 'leave it, fix the footer', 'keep it as is, but in blue']) assert.equal(keepsDefault('leave it', answer), false, answer);
+  for (const answer of ['niech tak zostanie, ale popraw stopkę', 'zostawmy to, zmień kolor', 'zostaw jak było']) assert.equal(keepsDefault('zostawić jak jest', answer), false, answer);
+  assert.equal(keepsDefault('gold', 'gold'), true);
+  assert.equal(keepsDefault('gold', 'blue'), false);
+});
+
 test('a default that names no card is built under by no batch: an answer against it sends no work back', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);

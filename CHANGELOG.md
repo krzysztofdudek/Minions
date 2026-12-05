@@ -94,7 +94,7 @@ What changed between versions of Minions, for the person who runs one version an
 - `minions serve --drive` did nothing when the board page was already served.
 - An engine stopped while starting could block every later one, and the next said another engine runs. An engine that cannot start for another reason now names it.
 - `minions review` opened a review for a repository that is not checked out on this machine. It now refuses.
-- `minions answer` said you had answered against the default unless your answer started with yes, ok or tak, also when you repeated the default.
+- `minions answer` said you had answered against the default unless your answer started with yes, ok or tak, also when you repeated the default. When the default is to leave things as they are, saying so in other words, such as `leave it as is` or `zostawmy to`, no longer counts as an answer against it.
 - Questions to you, from agents and from the tool itself, named files, batches and error messages. They now say what you decide, and the tool's own are in Polish when your latest words are.
 - A board with lines in its record that cannot be read looked healthy everywhere but in `minions doctor`.
 - A board in a folder below the top of its repository, with a space or an apostrophe in its path, could not start agents as T3 threads.
