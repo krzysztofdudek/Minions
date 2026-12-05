@@ -10,6 +10,7 @@ import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs
 import { worktreePattern, takeoverQuestion } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel } from './ids.mjs';
+import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
@@ -261,12 +262,12 @@ function docFromFlag(ctx) {
 
 export function linkTokens(v) {
   if (v == null || v === '') return [];
-  return splitTokens([v].flat().map(String));
+  return [v].flat().flatMap((s) => String(s).split(',')).flatMap((part) => (farParts(part) ? [part.trim()] : splitTokens([part])));
 }
 
 export function linkRefs(ctx, from, related, { fix, self } = {}) {
   const b = ctx.board();
-  const out = { from: null, cards: [], related: [] };
+  const out = { from: null, cards: [], related: [], far: { from: [], related: [] } };
   const missing = [];
   const others = [];
   const redo = fix ?? (() => ctx.retry());
@@ -276,13 +277,35 @@ export function linkRefs(ctx, from, related, { fix, self } = {}) {
     if (self && c.id === self.id) throw new Refusal(`card ${c.no} cannot link to itself`, redo([t]));
     if (!list.includes(c.id)) list.push(c.id);
   };
+  let boards = null;
+  const takeFar = (t, far, list, far_list) => {
+    boards ??= knownBoards(ctx.env);
+    const here = realpath(ctx.root);
+    const hit = boardsNamed(boards, far.name);
+    if (!hit.length) throw new Refusal(`the hub knows no board ${far.name}: a card of another board is written <board>#<number>, and the hub finds boards by its patterns`, `do: ${ctx.m} hub find list, then ${redo([t])}`);
+    if (hit.length > 1) throw new Refusal(`${far.name} names ${hit.length} boards: write ${hit.map((x) => `${x.key}#${far.no}`).join(' or ')}`, redo([t]));
+    if (hit[0].root === here) return take(String(far.no), list);
+    const other = readBoard(hit[0].root);
+    if (!other?.find('card', far.no)) throw new Refusal(`the board ${hit[0].name} has no card ${far.no}`, redo([t]));
+    if (!far_list.some((x) => x.board === other.loop && x.no === far.no)) far_list.push({ board: other.loop, name: hit[0].name, no: far.no });
+  };
   for (const t of linkTokens(from)) {
+    const far = farParts(t);
+    if (far) {
+      takeFar(t, far, out.cards, out.far.from);
+      continue;
+    }
     const p = parseLabel(t);
     if (!p) throw new Refusal(`--from takes cards and labels such as V2, B3, R7, Q1 or D4, got ${t}`, redo([t]));
     if (p.kind === 'card') take(t, out.cards);
     else others.push(t);
   }
   for (const t of linkTokens(related)) {
+    const far = farParts(t);
+    if (far) {
+      takeFar(t, far, out.related, out.far.related);
+      continue;
+    }
     const p = parseLabel(t);
     if (!p || p.kind !== 'card') throw new Refusal(`--related takes cards, got ${t}`, redo([t]));
     take(t, out.related);
@@ -450,6 +473,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
       do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : undefined, criteria, class: inp.class ?? undefined, difficulty: inp.difficulty ?? undefined, kind: inp.kind ?? 'task',
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
+      far_from: links.far.from.length ? links.far.from : undefined, far_related: links.far.related.length ? links.far.related : undefined,
       repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1, doc: doc || undefined,
       for: forWho ?? undefined, needs: needs.length ? needs : undefined, result: res.result ?? undefined, on: res.on ?? undefined,
       ...(inp.refs?.length ? { refs: inp.refs } : {}),
@@ -661,7 +685,11 @@ export function cmdEdit(ctx) {
   if (a.has('caused-by')) set.caused_by = refList(ctx, a.all('caused-by'));
   if (a.has('from') || a.has('related')) {
     const l = linkRefs(ctx, a.all('from'), a.all('related'), { fix: linkFix(ctx), self: card });
-    if (a.has('from') && (l.from || !l.cards.length)) set.from = l.from;
+    if (a.has('from') && (l.from || (!l.cards.length && !l.far.from.length))) set.from = l.from;
+    for (const [field, add] of [['far_from', l.far.from], ['far_related', l.far.related]]) {
+      const fresh = add.filter((x) => !card[field].some((y) => y.board === x.board && y.no === x.no));
+      if (fresh.length) set[field] = [...card[field], ...fresh];
+    }
     if (l.cards.some((id) => !card.from_cards.includes(id))) set.from_cards = [...new Set([...card.from_cards, ...l.cards])];
     if (l.related.some((id) => !card.related.includes(id))) set.related = [...new Set([...card.related, ...l.related])];
   }
