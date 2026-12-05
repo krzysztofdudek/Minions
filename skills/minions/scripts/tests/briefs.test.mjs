@@ -33,7 +33,7 @@ test('decisions reach exactly the briefs their scope names; --until ends one; a 
   e.ok(['decide', 'until api done', '--scope', 'all', '--until', '2']);
   e.ok(['decide', 'never push', '--boundary', '--words', 'nie pushuj']);
   assert.match(e.ok(['decide', 'note to self', '--scope', 'once']), /reaches nobody/);
-  e.ok(['decide', 'lead rule']);
+  e.ok(['decide', 'lead rule', '--scope', 'lead']);
   const w1 = wtOf(e.ok(['dispatch', '1']));
   const w2 = wtOf(e.ok(['dispatch', '2']));
   const b1 = e.ok(['brief', 'B1']);
@@ -110,7 +110,7 @@ test('the budgets of 8.5: static brief text under 2750 characters, the digest of
   const f = path.join(e.base, 'many.json');
   fs.writeFileSync(f, JSON.stringify(cards));
   e.ok(['add', '--file', f, '--words', 'all']);
-  for (let i = 0; i < 6; i++) e.ok(['decide', `rule number ${i} that is somewhat long to read in the digest of the board`]);
+  for (let i = 0; i < 6; i++) e.ok(['decide', `rule number ${i} that is somewhat long to read in the digest of the board`, '--scope', 'lead']);
   e.ok(['ask', 'a question?', '--default', 'yes']);
   const d = e.ok(['next']);
   assert.ok(d.length < 3000, `digest ${d.length}`);

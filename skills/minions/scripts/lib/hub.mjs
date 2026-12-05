@@ -5,13 +5,21 @@ import path from 'node:path';
 import http from 'node:http';
 import { isRecord, locateRoot } from './root.mjs';
 import { ownerItems } from './views.mjs';
-import { engineStatus } from './live.mjs';
-import { serverRecord } from './engine.mjs';
+import { spawn } from 'node:child_process';
+import readline from 'node:readline';
+import { engineStatus, standsOn, STANDS } from './live.mjs';
+import { engineDriver, driverText, drivenElsewhere, serverRecord } from './engine.mjs';
+import { readEvents } from './store.mjs';
+import { SCRIPT } from './context.mjs';
 import {
-  PAGE_DIR, FONTS_DIR, TYPES, NO_FRAMES, FIRST_PORT, send, sendJson, sendFileUnder, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer,
+  PAGE_DIR, FONTS_DIR, TYPES, NO_FRAMES, send, sendJson, sendFileUnder, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer,
 } from './server.mjs';
+import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { readJson, writeJson, nowIso, randomBase36, realpath, Refusal, UsageError, plural } from './util.mjs';
 
+export { userDir };
+
+export const HUB_PORT = 4516;
 export const HUB_PAGE = path.join(PAGE_DIR, 'hub.html');
 export const COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked'];
 
@@ -24,19 +32,7 @@ export const QUEUE_OF = {
   ideas: 'ready', considering: 'ready', agreed: 'ready', requirement: 'ready',
 };
 
-export function userDir(env = process.env) {
-  if (env.MINIONS_HOME) return path.resolve(env.MINIONS_HOME);
-  if (process.platform === 'win32' && env.APPDATA) return path.join(env.APPDATA, 'minions');
-  return path.join(env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'minions');
-}
-
-const settingsFile = (env) => path.join(userDir(env), 'settings.json');
 export const hubFile = (env) => path.join(userDir(env), 'hub.json');
-
-export function readSettings(env) {
-  const s = readJson(settingsFile(env), {});
-  return s && typeof s === 'object' && !Array.isArray(s) ? s : {};
-}
 
 export function patternsOf(env) {
   const find = readSettings(env).hub?.find;
@@ -171,10 +167,12 @@ function leadOf(ctx, b) {
   const eng = engineStatus(ctx);
   const leads = [...(b.leads?.values() ?? [])].filter((l) => l.state === 'open');
   const deciding = leads.length ? ` · ${plural(leads.length, 'lead agent')} deciding: ${leads.map((l) => `L${l.no}`).join(' ')}` : '';
-  if (eng.on && serverRecord(ctx)) return { who: 'engine', line: `the engine: ${eng.why ?? 'at work'}${deciding}`, at: b.engine.at ?? null };
+  const away = drivenElsewhere(b, ctx.env);
+  if (away) return { who: 'engine', line: `the engine on ${away}${deciding}`, at: b.engine.at ?? null };
+  if (eng.on && (serverRecord(ctx) || engineDriver(ctx.root))) return { who: 'engine', line: `the engine: ${eng.why ?? 'at work'}${deciding}`, at: b.engine.at ?? null };
   const agents = agentNames(b);
   const last = [...b.events].reverse().find((e) => e.by && !agents.has(e.by) && e.by !== 'owner');
-  if (eng.on) return { who: null, line: `nobody: the engine is on, but no server runs it${deciding}`, at: b.engine.at ?? null };
+  if (eng.on) return { who: null, line: `nobody: the engine is on, but nothing drives it${deciding}`, at: b.engine.at ?? null };
   if (last) return { who: last.by, line: `${last.by} at the console${deciding}`, at: last.at };
   return { who: null, line: `nobody yet${deciding}`, at: null };
 }
@@ -209,7 +207,7 @@ function queueItems(ctx, b, key, name) {
   });
 }
 
-export function boardSummary(root) {
+export function boardSummary(root, hubPid = process.pid) {
   const key = boardKey(root);
   const name = path.basename(root) || root;
   const base = { key, name, root, url: `/b/${key}/` };
@@ -219,29 +217,33 @@ export function boardSummary(root) {
     const columns = Object.fromEntries(COLUMNS.map((c) => [c, b.cardsIn(c).length]));
     const items = queueItems(ctx, b, key, name);
     const series = [...new Set([...b.series.keys(), ...[...b.cards.values()].flatMap((c) => c.tags ?? [])])].sort();
+    const d = engineDriver(root);
+    const driver = d ? { via: d.via, url: d.url, pid: d.parent ?? d.pid, here: d.parent === hubPid, text: driverText(d) } : null;
     return {
       ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), waiting: items.length,
-      engine: { on: !!b.engine.on }, series, items, error: null,
+      engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), series, items, error: null,
     };
   } catch (e) {
-    return { ...base, goal: null, columns: null, lead: null, waiting: 0, series: [], items: [], error: e.message || String(e) };
+    return { ...base, goal: null, columns: null, lead: null, waiting: 0, engine: null, stands: null, series: [], items: [], error: e.message || String(e) };
   }
 }
 
 function hubSignature(roots) {
   return roots.map((r) => {
     let srv = '';
-    try { srv = String(fs.statSync(path.join(r, '.minions', 'local', 'server.json')).mtimeMs); } catch {}
+    for (const f of [['server.json'], ['engine.lock', 'holder.json']]) {
+      try { srv += `${fs.statSync(path.join(r, '.minions', 'local', ...f)).mtimeMs};`; } catch {}
+    }
     return `${r}#${changeSignature(r)}#${srv}`;
   }).join('\n');
 }
 
-export function hubState(roots, cache = new Map(), patterns = []) {
+export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid) {
   const boards = roots.map((root) => {
     const sig = hubSignature([root]);
     const hit = cache.get(root);
     if (hit && hit.sig === sig && Date.now() - hit.at < 15000) return hit.summary;
-    const summary = boardSummary(root);
+    const summary = boardSummary(root, hubPid);
     cache.set(root, { sig, at: Date.now(), summary });
     return summary;
   });
@@ -249,13 +251,50 @@ export function hubState(roots, cache = new Map(), patterns = []) {
   const items = boards.flatMap((b) => b.items);
   const order = (x, y) => y.holds - x.holds || String(x.since ?? '').localeCompare(String(y.since ?? ''));
   return {
-    at: nowIso(), patterns,
+    at: nowIso(), patterns, machine: machineStands(boards),
     boards: boards.map(({ items: _i, ...b }) => b),
     queues: {
       himself: items.filter((i) => i.queue === 'himself').sort(order),
       ready: items.filter((i) => i.queue !== 'himself').sort(order),
     },
   };
+}
+
+export function machineStands(boards, name = machineName()) {
+  const read = boards.filter((b) => b.stands);
+  const counts = Object.fromEntries(STANDS.map((k) => [k, read.reduce((n, b) => n + (b.stands.counts[k] ?? 0), 0)]));
+  const agents = read.reduce((n, b) => n + b.stands.agents, 0);
+  const stale = read.flatMap((b) => b.stands.stale.map((x) => ({ ...x, board: b.key, boardName: b.name })));
+  const live = read.filter((b) => b.engine?.on);
+  const held = (k) => live.filter((b) => b.stands.on === k);
+  const heldBy = (why) => read.filter((b) => b.stands.held === why).length;
+  const starting = live.filter((b) => b.stands.starting).length;
+  const off = heldBy('off');
+  let on = STANDS.find((k) => held(k).length) ?? (agents || starting ? 'nothing' : off ? 'owner' : 'nothing');
+  const owner = () => {
+    const parts = [
+      counts.owner ? plural(counts.owner, 'thing') : null,
+      heldBy('undriven') ? `${plural(heldBy('undriven'), 'board')} with the engine on that nothing drives` : null,
+      off ? `${plural(off, 'board')} with work left and the engine off` : null,
+    ].filter(Boolean);
+    return `the owner: ${parts.join(', ')}`;
+  };
+  const say = {
+    credit: () => 'credit',
+    owner,
+    gates: () => `the gates of ${plural(counts.gates, 'pull request')}`,
+    outside: () => `people outside: ${plural(counts.outside, 'question')}`,
+    away: () => 'a place this machine cannot reach',
+  };
+  const holding = on === 'owner' ? read.filter((b) => b.stands.on === 'owner').length : held(on).length;
+  let line;
+  if (on !== 'nothing') line = `${say[on]()}${read.length > 1 ? ` · holds ${holding} of ${plural(read.length, 'board')}` : ''}`;
+  else if (agents) line = `nothing: ${plural(agents, 'agent')} at work`;
+  else if (starting) line = `nothing: work is starting on ${plural(starting, 'board')}`;
+  else line = read.length ? 'nothing: nothing is left to do' : 'nothing: no board yet';
+  const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => (k === 'owner' ? `the owner: ${plural(counts.owner, 'thing')}` : say[k]()));
+  const driven = read.filter((b) => b.engine?.driver?.here).length;
+  return { name, on, line: `${name} stands on ${line}${also.length ? ` · also ${also.join(', ')}` : ''}`, counts, agents, driven, stale };
 }
 
 function framed(headers) {
@@ -267,7 +306,87 @@ export function hubPage() {
   return fs.readFileSync(HUB_PAGE, 'utf8');
 }
 
-export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY } = {}) {
+function engineWanted(root, cache, env) {
+  const sig = changeSignature(root);
+  const hit = cache.get(root);
+  if (hit && hit.sig === sig) return hit;
+  let on = false;
+  let mode = 'local';
+  let machine = null;
+  let last = -1;
+  try {
+    for (const e of readEvents(root)) {
+      if (e.do === 'init') mode = e.mode ?? mode;
+      if (e.do === 'engine' && e.n > last) {
+        last = e.n;
+        on = !!e.on;
+        machine = e.machine ?? null;
+      }
+    }
+  } catch {
+    on = false;
+  }
+  const v = { sig, on, elsewhere: drivenElsewhere({ mode, engine: { on, machine } }, env) };
+  cache.set(root, v);
+  return v;
+}
+
+export function makeDriver({ env = process.env, log = () => {} } = {}) {
+  const engines = new Map();
+  const wanted = new Map();
+  let url = null;
+  const say = (root, line) => log(`${path.basename(root)}: ${line}`);
+
+  const stop = (root) => {
+    const e = engines.get(root);
+    if (e?.child && e.child.exitCode == null && e.child.signalCode == null) e.child.kill();
+  };
+
+  const start = (root) => {
+    const key = boardKey(root);
+    const child = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--via', 'hub', '--url', `${url}b/${key}/`], {
+      cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env,
+    });
+    const e = engines.get(root) ?? { fails: 0, next: 0 };
+    Object.assign(e, { child, started: Date.now() });
+    engines.set(root, e);
+    for (const stream of [child.stdout, child.stderr]) readline.createInterface({ input: stream }).on('line', (l) => say(root, l));
+    child.once('exit', () => {
+      const lived = Date.now() - e.started;
+      e.fails = lived < 30000 ? e.fails + 1 : 0;
+      e.next = Date.now() + (e.fails ? Math.min(60000, 1000 * 2 ** e.fails) : 0);
+      e.child = null;
+    });
+  };
+
+  const pass = (roots) => {
+    if (!url) return;
+    for (const root of [...engines.keys()]) if (!roots.includes(root)) stop(root);
+    for (const root of roots) {
+      const w = engineWanted(root, wanted, env);
+      const mine = engines.get(root);
+      const live = !!mine?.child;
+      if (!w.on || w.elsewhere) {
+        if (live) stop(root);
+        continue;
+      }
+      if (live || Date.now() < (mine?.next ?? 0)) continue;
+      if (engineDriver(root)) continue;
+      start(root);
+    }
+    for (const k of wanted.keys()) if (!roots.includes(k)) wanted.delete(k);
+  };
+
+  const close = () => {
+    const kids = [...engines.values()].map((e) => e.child).filter(Boolean);
+    for (const c of kids) c.kill();
+    return Promise.all(kids.map((c) => (c.exitCode != null || c.signalCode != null ? null : new Promise((r) => c.once('exit', r)))));
+  };
+
+  return { pass, close, begin: (u) => { url = u; }, driving: () => [...engines].filter(([, e]) => e.child).map(([root]) => root) };
+}
+
+export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null } = {}) {
   let roots = [];
   let byKey = new Map();
   let lastScan = 0;
@@ -285,6 +404,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       s.changes.close();
       served.delete(key);
     }
+    driver?.pass(roots);
   };
   const fresh = () => {
     if (Date.now() - lastScan >= scanEvery) scan();
@@ -344,7 +464,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
         return;
       }
       if (req.method !== 'GET') return send(res, 404, 'not found');
-      if (p === '/ping') return sendJson(res, 200, { id, hub: true });
+      if (p === '/ping') return sendJson(res, 200, { id, hub: true, pid: process.pid });
       if (p === '/' || p === '/index.html') return send(res, 200, hubPage(), TYPES['.html']);
       if (p === '/icon.svg') return sendFileUnder(res, PAGE_DIR, 'yggdrasil.svg');
       if (p.startsWith('/fonts/')) return sendFileUnder(res, FONTS_DIR, p.slice(7));
@@ -374,6 +494,33 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     served.clear();
   });
   return { server, token, id, boards: () => roots, scan };
+}
+
+function hubAt(port) {
+  return new Promise((resolve) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/ping', headers: { host: `127.0.0.1:${port}` }, timeout: 1500 }, (res) => {
+      let data = '';
+      res.on('data', (d) => (data += d));
+      res.on('end', () => {
+        try {
+          const p = JSON.parse(data);
+          resolve(p.hub ? `http://127.0.0.1:${port}/ (pid ${p.pid ?? '?'})` : null);
+        } catch {
+          resolve(null);
+        }
+      });
+    });
+    req.on('timeout', () => req.destroy());
+    req.on('error', () => resolve(null));
+  });
+}
+
+function driveText(b) {
+  const e = b.engine;
+  if (!e?.on) return 'engine off';
+  if (e.elsewhere) return `driven on ${e.elsewhere}`;
+  if (!e.driver) return 'engine on, nothing drives it';
+  return e.driver.here ? 'driven by this hub' : `driven by ${e.driver.text}`;
 }
 
 export async function runningHub(env = process.env) {
@@ -438,9 +585,13 @@ export async function cmdHub(ctx) {
       return { running: false };
     }
     const roots = findBoards(patternsOf(env), env);
+    const st = hubState(roots, new Map(), patternsOf(env), running.pid);
     ctx.out(running.url);
-    ctx.out(`holds ${plural(roots.length, 'board')} · patterns in ${settingsFile(env)}`);
-    return { url: running.url, pid: running.pid, port: running.port, started: running.started, boards: roots.length };
+    ctx.out(`holds ${plural(roots.length, 'board')}, drives ${st.machine.driven} · patterns in ${settingsFile(env)}`);
+    ctx.out(st.machine.line);
+    for (const b of st.boards) ctx.out(`- ${b.name}: ${b.error ? `cannot be read: ${b.error}` : `${driveText(b)} · stands on ${b.stands.line}`}`);
+    for (const x of st.machine.stale) ctx.out(`stale: ${x.boardName}: ${x.text}   → ${x.move}`);
+    return { url: running.url, pid: running.pid, port: running.port, started: running.started, boards: roots.length, machine: st.machine, stands: st.boards.map((b) => ({ key: b.key, name: b.name, engine: b.engine, stands: b.stands })) };
   }
   if (a.bool('stop')) {
     if (!running) {
@@ -450,7 +601,7 @@ export async function cmdHub(ctx) {
     }
     stopPid(running.pid);
     fs.rmSync(file, { force: true });
-    ctx.out(`stopped the hub at ${running.url}`);
+    ctx.out(`stopped the hub at ${running.url}; every engine stays on in its record`);
     return { stopped: running.url };
   }
   if (running) {
@@ -458,32 +609,37 @@ export async function cmdHub(ctx) {
     return { url: running.url, pid: running.pid, port: running.port, started: running.started };
   }
   const host = a.get('host') ?? '127.0.0.1';
-  let port = null;
-  if (a.has('port')) {
-    port = Number(a.get('port'));
-    if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError(`--port is a number, got ${a.get('port')}`, ctx.retry('--port 4517', { drop: ['port'] }));
-  }
+  const raw = a.get('port') ?? readSettings(env).hub?.port ?? HUB_PORT;
+  let port = Number(raw);
+  if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError(`--port is a number, got ${raw}`, ctx.retry(`--port ${HUB_PORT}`, { drop: ['port'] }));
   const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
   const allowHosts = [...a.all('allow-host').map(String).filter(Boolean), shown];
-  const { server, id } = makeHub({ env, allowHosts });
+  const driver = makeDriver({ env, log: (l) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${l}\n`) });
+  const hub = makeHub({ env, allowHosts, driver });
+  const { server, id } = hub;
   try {
     port = await listenFree(server, host, port);
   } catch (e) {
     server.close();
-    throw new Refusal(`cannot listen on ${host}:${port ?? FIRST_PORT}: ${e.code ?? e.message}`, ctx.retry('--port <another port>', { drop: ['port'] }));
+    const first = e.code === 'EADDRINUSE' ? await hubAt(port) : null;
+    if (first) throw new Refusal(`another hub runs on port ${port}: ${first}`, `do: stop that one first, or ${ctx.retry('--port <another port>', { drop: ['port'] })}`);
+    throw new Refusal(`cannot listen on ${host}:${port}: ${e.code ?? e.message}`, ctx.retry('--port <another port>', { drop: ['port'] }));
   }
   const url = `http://${shown}:${port}/`;
   fs.mkdirSync(userDir(env), { recursive: true });
   writeJson(file, { pid: process.pid, port, url, started: nowIso(), id, hub: true });
   process.stdout.write(`${url}\n`);
   if (!patternsOf(env).length) process.stdout.write(`no patterns yet: ${ctx.m} hub find add "<folder pattern>"\n`);
+  driver.begin(url);
+  driver.pass(hub.boards());
   ctx.quiet = true;
   await new Promise((resolve) => {
     const stop = () => {
       const cur = readJson(file, null);
       if (cur?.pid === process.pid) fs.rmSync(file, { force: true });
       server.closeAllConnections?.();
-      server.close(() => resolve());
+      const closed = new Promise((r) => server.close(r));
+      Promise.all([closed, driver.close()]).then(() => resolve());
       setTimeout(resolve, 5000).unref();
     };
     process.once('SIGINT', stop);

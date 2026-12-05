@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import { withEnv, script, git, commitFile } from './helpers.mjs';
 
 function board(e) {
@@ -85,4 +86,18 @@ test('a record written before questions held references and cards named one read
   assert.equal(e.events().find((x) => x.do === 'card.add').out, undefined);
   assert.match(e.ok(['show', 'Q1']), /^holds: 1$/m);
   assert.match(e.ok(['show', '1']), /^goes out under: jira:A-1$/m);
+}));
+
+test('with deliver pr the reference a card goes out under is its request: a card with two may share a pull request once one of them is chosen', withEnv({}, (e) => {
+  board(e);
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'clone', '-q', '--bare', e.dir, origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  git(e.dir, 'fetch', '-q', 'origin');
+  e.ok(['set', 'deliver', 'pr', '--words', 'pull requests']);
+  e.ok(['add', 'one', '--c', '[run] green', '--area', 'a', '--ref', 'jira:A-1', '--words', 'w']);
+  e.ok(['add', 'two', '--c', '[run] green', '--area', 'a', '--ref', 'jira:A-1', '--ref', 'meet:x', '--words', 'w']);
+  assert.match(e.run(['dispatch', '1,2']).err, /these cards are of 2/);
+  e.ok(['edit', '2', '--out', 'jira:A-1']);
+  assert.match(e.ok(['dispatch', '1,2']), /^B1 open/m);
 }));

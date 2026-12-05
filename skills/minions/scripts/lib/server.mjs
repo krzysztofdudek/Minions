@@ -12,6 +12,7 @@ import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
 import { brief } from './briefs.mjs';
 import { runnerOf } from './runners.mjs';
+import { engineDriver, driverText } from './engine.mjs';
 import { readMessages, LIMIT } from './agentlog.mjs';
 import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync, randomBase36 } from './util.mjs';
 
@@ -124,7 +125,7 @@ function need(v, what) {
 const LABELS = {
   keep: 'Keep the default', tick: 'This is it', accept: 'Accept selected', drop: 'Drop', park: 'Put away', unpark: 'Bring back',
   move: 'Move', seen: 'I have seen these', engineOn: 'Resume', engineOff: 'Pause', stop: 'Stop', fine: 'It is fine',
-  close: 'Close series', reopen: 'Reopen series', end: 'End', edit: 'Save card',
+  close: 'Close series', reopen: 'Reopen series', end: 'End', edit: 'Save card', overturn: 'Overturn',
 };
 
 function ctx0(root) {
@@ -197,6 +198,11 @@ async function runAct(root, act) {
       const d = rootCtx(root).resolve(rule, ['decision']);
       return call('decide', B.cmdDecide, [`Ended D${d.no}: ${d.text}`, '--scope', 'once', '--replaces', `D${d.no}`, ...w(LABELS.end)]);
     }
+    case 'overturn': {
+      const rule = String(need(act.rule, 'rule'));
+      const instead = act.text != null && String(act.text).trim() ? [String(act.text)] : [];
+      return call('overturn', B.cmdOverturn, [rule, ...instead, ...w(LABELS.overturn)]);
+    }
     case 'series': {
       const tag = need(act.tag, 'tag');
       const state = need(act.state, 'state');
@@ -234,7 +240,7 @@ async function runAct(root, act) {
     case 'fine':
       return call('fine', B.cmdFine, [String(need(act.label, 'label')), ...w(LABELS.fine)]);
     default:
-      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|tick|return|accept|drop|park|unpark|move|add|edit|decide|end|series|engine|stop|fine|seen", …}');
+      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|tick|return|accept|drop|park|unpark|move|add|edit|decide|end|overturn|series|engine|stop|fine|seen", …}');
   }
 }
 
@@ -518,12 +524,18 @@ export async function cmdServe(ctx) {
     const b = ctx.board();
     ctx.requireOwner('turning the engine on');
     if (!runnerOf(b, 'worker')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <claude|codex|copilot|cursor|t3> --words "<the owner's exact words>"`));
-    driven = b.engine.on ? '; the engine was on already' : '; the engine is on now';
-    if (!b.engine.on) ctx.append([{ do: 'engine', on: true }]);
+    const { engineOnHere } = await import('./cmd-board.mjs');
+    const r = engineOnHere(ctx);
+    driven = r.moved ? `; the engine moved here from ${r.moved}` : r.was ? '; the engine was on already' : '; the engine is on now';
   }
   if (running) {
     ctx.out(`a server runs already for this record: ${running.url}${driven}`);
     return { url: running.url, pid: running.pid, port: running.port, started: running.started };
+  }
+  const driver = engineDriver(ctx.root);
+  if (driver) {
+    ctx.out(`${driverText(driver)} drives this board; nothing more is started${driven}`);
+    return { url: driver.url, driver };
   }
   if (!a.bool('drive') && !ctx.board().engine.on) {
     const { hubHolding } = await import('./hub.mjs');
@@ -549,7 +561,7 @@ export async function cmdServe(ctx) {
     throw new Refusal(`cannot listen on ${host}:${port ?? FIRST_PORT}: ${e.code ?? e.message}`, ctx.retry('--port <another port>', { drop: ['port'] }));
   }
   const url = `http://${shown}:${port}/`;
-  const engine = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid)], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true, env: process.env });
+  const engine = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--via', 'serve', '--url', url], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true, env: process.env });
   const engineGone = new Promise((r) => engine.once('exit', r));
   writeJson(file, { pid: process.pid, engine: engine.pid, port, url, started: nowIso(), id });
   process.stdout.write(`${url}\n`);
