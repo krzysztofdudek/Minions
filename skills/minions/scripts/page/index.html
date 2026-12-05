@@ -2692,7 +2692,9 @@ async function doAct(body, opts) {
   const asked = opts.ask && askedAgain(body) ? body : null;
   const id = opts.quiet ? null : doneAdd(said, ub, opts.undone, expect, asked);
   const undo = opts.ask ? opts.ask : ub ? () => runUndo({ id, undo: ub, undone: opts.undone, expect }) : null;
-  if (!opts.quiet) { toast(said, undo); if (UNDO && undo && !opts.ask) UNDO.id = id; }
+  // Only cards are checked from the note: the engine and series checks read the board's state, which is not loaded again yet.
+  const noted = asked && asked.cards ? () => runUndo({ id, asked }) : undo;
+  if (!opts.quiet) { toast(said, noted); if (UNDO && undo && !opts.ask) UNDO.id = id; }
   await loadState('act');
   return r;
 }

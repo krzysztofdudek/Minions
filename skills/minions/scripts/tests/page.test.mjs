@@ -723,6 +723,31 @@ test('page: dropping several ideas leaves an Undo in what was done today, which 
   assert.equal(h.askedAgain({ do: 'drop', cards: [1] }), false, 'one dropped card has its own one-tap undo');
 });
 
+test('page: the Undo in the note after several ideas are put away or dropped checks the cards before it asks', async () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  for (const [act, col] of [['park', 'parked'], ['drop', 'dropped']]) {
+    const h = new Function(`
+      const S = { M: {} }; const COLNAME = { ready: 'Ready', parked: 'Put away', dropped: 'Dropped' };
+      const calls = []; let cols = {}; let note = null; let UNDO = null;
+      const getJson = async (u) => ({ card: { column: cols[decodeURIComponent(u.split('=')[1])] } });
+      const cardName = (n) => 'card ' + n;
+      const endUndo = () => {}; const post = async () => ({ ok: true, said: '' }); const loadState = async () => {};
+      const doneAdd = () => 'a'; const doneMark = (id, st) => calls.push(['mark', id, st]); const render = () => {};
+      const toast = (t, undo) => { if (undo) note = undo; else calls.push(['toast', t]); };
+      const askBringBack = (cards) => calls.push(['ask', cards.join(' ')]);
+      ${['askedAgain', 'undoAsk', 'undoMoved', 'runUndo', 'doAct'].map((n) => pageCode(html, n)).join('\n')}
+      return { doAct, calls, undo: () => note(), setCols: (c) => { cols = c; } };`)();
+    await h.doAct({ do: act, cards: [1, 2] }, { ask: () => h.calls.push(['unchecked']), text: 'done' });
+    h.setCols({ 1: col, 2: col });
+    await h.undo();
+    assert.deepEqual(h.calls, [['ask', '1 2']], `${act}: the cards are where the act left them, so the question opens`);
+    h.calls.length = 0;
+    h.setCols({ 1: col, 2: 'ready' });
+    await h.undo();
+    assert.deepEqual(h.calls, [['mark', 'a', 'gone'], ['toast', 'Not undone: card 2 has moved on since (ready).']], `${act}: a card moved since, so nothing is asked`);
+  }
+});
+
 test('page: what was done here today is kept by the board, so another browser lists it and sees it undone', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const { server, token } = makeServer(e.dir);
