@@ -637,7 +637,7 @@ function greenAtCommit(ctx, batch, commit) {
   return { check, probes: { total: probes.length, green: probes.filter((r) => r.exit === 0 && !r.tampered).length } };
 }
 
-const PROTECT_PATH = /(^|\/)(tests?|__tests__|e2e)\/|(^|\/)\.github\/workflows\/|(^|\/)[^/]*\.(test|spec)\.[^/.]+$/i;
+const PROTECT_PATH = /(^|\/)(tests?|specs?|__tests__|e2e|[^/]+\.tests?)\/|(^|\/)\.github\/workflows\/|(^|\/)([^/]*(\.(test|spec)|_(test|spec))\.[^/.]+|test_[^/]*\.py)$/i;
 const SKIP_RE = /(\.skip\(|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip\(|#\[ignore\])/;
 
 export function protection(dir, from, to, maxSize = null) {
