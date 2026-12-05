@@ -701,8 +701,8 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the series');
   ok(/^Put away the series clients: \d+ cards? left the board\.$/.test(await toast(page)), 'the note says what left: ' + await toast(page));
   await page.click('#toast-u');
-  const back = await confirmText(page);
-  ok(/^Bring back \d+ cards?$/.test(back), 'Undo of putting a series away asks the counted question again: ' + back);
+  const again = await confirmText(page);
+  ok(/^Bring back \d+ cards?$/.test(again), 'Undo of putting a series away asks the counted question again: ' + again);
   await sleep(800);
   ok((await ask('series')).series.find((s) => s.tag === 'clients').state === 'parked', 'nothing is sent before the answer');
   await confirmYes(page);
