@@ -331,7 +331,7 @@ export function cmdShow(ctx) {
         out.push('done when:');
         ev.forEach((e, i) => out.push(`  ${i + 1}. ${e.level}: ${e.text}`));
       }
-      const bl = b.blockers(c);
+      const bl = b.dispatchBlockers(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => (x.kind === 'after' ? `card ${x.card.no}` : `Q${x.question.no}`)).join(', ')}`);
       if (b.column(c) === 'ready' && ctx.noCheckout(c.repo)) out.push(`no checkout of ${c.repo} here: it stays in Ready (${ctx.m} repo add ${c.repo} <its folder>)`);
       if (c.batch) out.push(`batch: ${batchLine(ctx, b.batches.get(c.batch))}`);

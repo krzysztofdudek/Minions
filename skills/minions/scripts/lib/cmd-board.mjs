@@ -314,7 +314,7 @@ export function cardLine(ctx, card) {
   if (col === 'ready') {
     const why = acceptReason(ctx, card);
     const extra = [];
-    const bl = b.blockers(card);
+    const bl = b.dispatchBlockers(card);
     if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'after' ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);

@@ -512,7 +512,7 @@ export class Board {
   }
 
   blocked(card) {
-    return this.blockers(card).length > 0;
+    return this.dispatchBlockers(card).length > 0;
   }
 
   unshaped(card) {
