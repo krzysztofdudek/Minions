@@ -620,7 +620,38 @@ export class Board {
     const cut = this.ledTo(card).filter((c) => c.mark !== 'dropped');
     const done = cut.filter((c) => this.isDone(c));
     const seen = cut.filter((c) => this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run')));
-    return { cut, done, seen, delivered: cut.length > 0 && done.length === cut.length };
+    const earlier = cut.filter((c) => builtToEarlier(c, card));
+    const changed = changedSinceAgreed(card);
+    const ticked = !!card.tickedDelivered && !!card.agreed && card.tickedDelivered.n > card.agreed.n;
+    const cutFinished = card.cutDone ?? null;
+    const own = this.ownProof(card, cut);
+    const byProof = !!cutFinished && done.length === cut.length && own.ok;
+    const delivered = !!card.accepted && !changed && (ticked || byProof);
+    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, by: delivered ? (byProof ? 'proof' : 'tick') : null };
+  }
+
+  ownProof(card, cut) {
+    const since = Math.max(card.agreed?.n ?? 0, card.cutDone?.n ?? 0, ...cut.map((c) => c.landed?.n ?? c.done?.n ?? 0));
+    const landCheck = this.landCheckName();
+    const items = card.criteria.map((c, i) => {
+      if (c.by === 'run') {
+        const check = c.check || landCheck;
+        let run = null;
+        for (const r of this.runs.values()) {
+          if (r.n <= since || r.probe || r.check !== check || !r.configured || r.state !== 'done' || r.exit !== 0 || r.expect === 'fail' || r.dirty || r.tampered) continue;
+          if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
+          run = r;
+        }
+        return { c, index: i, ok: !!run, run, check };
+      }
+      if (c.by === 'see') {
+        const s = card.sees.filter((x) => x.n > since).pop() ?? null;
+        return { c, index: i, ok: !!s, see: s };
+      }
+      return { c, index: i, ok: card.ticks.has(i) || card.ticks.has('all') };
+    });
+    const checkable = card.criteria.some((c) => c.by === 'run' || c.by === 'see');
+    return { items, checkable, since, ok: checkable && items.every((x) => x.ok) };
   }
 
   requirementsOf(card) {
@@ -632,6 +663,9 @@ export class Board {
     for (const id of card.after) {
       const a = this.cards.get(id);
       if (a && a.mark !== 'dropped' && !this.isDone(a)) out.push({ kind: 'after', card: a });
+    }
+    if (!(card.landed || card.done || this.inOpenBatch(card))) {
+      for (const r of this.requirementsOf(card)) if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });
     }
     for (const q of this.holdsOn(card)) out.push({ kind: 'question', question: q });
     return out;
@@ -1004,8 +1038,54 @@ function acceptAtAdd(b, card, e) {
   return null;
 }
 
+export function blockerText(x) {
+  if (x.kind === 'after') return `card ${x.card.no}`;
+  if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
+  return `Q${x.question.no}`;
+}
+
+export function agreedText(card) {
+  return [
+    `title: ${card.title}`,
+    ...(card.plain ? [`for the owner: ${card.plain}`] : []),
+    ...card.criteria.map((c) => `criterion: [${c.by}${c.by === 'run' && c.check ? `:${c.check}` : ''}] ${c.text}`),
+    ...(card.doc ? ['document:', ...card.doc.split('\n')] : []),
+  ].join('\n');
+}
+
+export function changedSinceAgreed(card) {
+  return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
+}
+
+export function builtToEarlier(card, requirement) {
+  const t = card.builtTo?.[requirement.id];
+  return !!t && t.text !== agreedText(requirement);
+}
+
+const AGREED_PARTS = ['title', 'plain', 'criteria', 'doc'];
+
+function agreedParts(card, keys = AGREED_PARTS) {
+  return Object.fromEntries(keys.map((k) => [k, k === 'criteria' ? [...card.criteria] : card[k] ?? null]));
+}
+
+function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
+  if (card.kind !== 'requirement' || !card.accepted || (!again && card.agreed)) return;
+  const parts = { ...(card.agreed?.parts ?? agreedParts(card)), ...agreedParts(card, keys) };
+  card.agreed = { text: agreedText(parts), parts, by: e.by, n: e.n, at: e.at, ...(again ? { again: true } : {}) };
+}
+
+function markBuiltToEarlier(b, req, was, e) {
+  for (const c of b.cards.values()) {
+    if (c.mark === 'dropped' || !c.from_cards.includes(req.id) || c.id === req.id) continue;
+    if (!(c.landed || c.done || b.inOpenBatch(c))) continue;
+    c.builtTo ??= {};
+    if (!c.builtTo[req.id]) c.builtTo[req.id] = { text: was, n: e.n };
+  }
+}
+
 function accept(b, card, e) {
   card.accepted = acceptAtAdd(b, card, e);
+  pinAgreed(card, e);
   if (card.accepted?.rule === 'defect' && !card.classGiven) {
     card.class = b.cardsOf(card.caused_by).some((c) => c.class === 'critical') ? 'critical' : 'routine';
   }
@@ -1065,7 +1145,7 @@ const HANDLERS = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null,
       doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
-      exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {},
+      exhibits: [], returns: [], findings: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {},
     };
     setCard(card, e);
     card.remark = remarkOf(e);
@@ -1077,10 +1157,41 @@ const HANDLERS = {
   'card.edit'(b, e) {
     const c = b.cards.get(e.card);
     if (!c || !e.set) return;
+    const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
     const had = c.refs;
     setCard(c, e.set);
     for (const ref of [...had, ...c.refs]) if (had.includes(ref) !== c.refs.includes(ref)) b.repointed.set(ref, e.n);
     if (e.set.class != null) c.classGiven = true;
+    pinAgreed(c, e);
+    if (was != null && c.kind === 'requirement' && agreedText(c) !== was) {
+      markBuiltToEarlier(b, c, was, e);
+      c.cutDone = null;
+      if (e.by === 'owner' || e.filing) pinAgreed(c, e, true, AGREED_PARTS.filter((k) => k in e.set));
+    }
+  },
+  'card.agree'(b, e) {
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (c) pinAgreed(c, e, true);
+    }
+  },
+  'card.confirm'(b, e) {
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (!c?.builtTo) continue;
+      for (const rid of Object.keys(c.builtTo)) {
+        const r = b.cards.get(rid);
+        if (r && builtToEarlier(c, r)) c.builtTo[rid] = { text: agreedText(r), n: e.n, confirmed: { by: e.by, note: e.note ?? null, n: e.n, at: e.at } };
+      }
+    }
+  },
+  'card.finding'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c) (c.findings ??= []).push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? 'defect', from: e.from ?? null, requirement: e.requirement ?? null, by: e.by, n: e.n, at: e.at });
+  },
+  'card.cut'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c?.kind === 'requirement') c.cutDone = e.open ? null : { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
   },
   'card.origin'(b, e) {
     const c = b.cards.get(e.card);
@@ -1094,6 +1205,7 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n };
+      if (c) pinAgreed(c, e);
     }
   },
   'card.consider'(b, e) {
@@ -1137,11 +1249,17 @@ const HANDLERS = {
     c.backN = e.n;
     c.rank = b.minRank() - 1;
     c.mark = null;
+    c.builtTo = null;
+    c.tickedDelivered = null;
   },
   tick(b, e) {
     const idx = e.index == null ? 'all' : e.index;
     if (e.series) b.series.get(e.series)?.ticks.add(idx);
-    else b.cards.get(e.card)?.ticks.add(idx);
+    else {
+      const c = b.cards.get(e.card);
+      c?.ticks.add(idx);
+      if (c?.kind === 'requirement' && idx === 'all') c.tickedDelivered = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+    }
   },
   exhibit(b, e) {
     b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, ...(e.board ? { board: e.board, sha: e.sha } : {}) });
@@ -1162,7 +1280,7 @@ const HANDLERS = {
     const first = b.cards.get(cards[0]);
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
-      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null,
+      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, machine: e.machine ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null,
       state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [],
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,

@@ -20,8 +20,8 @@ import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
-import { giveNumbers } from './cmd-board.mjs';
-import { dirLock, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
+import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
+import { dirLock, OWNERLESS_MS, sleepSync, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
 
 export const TICK_SECS = 15;
 
@@ -308,7 +308,7 @@ export class Tick {
 
   merged() {
     const b = this.b;
-    const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo));
+    const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo) && !this.ctx.awayBatch(x));
     const targets = new Map();
     for (const batch of waiting) {
       const repoDir = this.ctx.repoDir(batch.repo ?? null, { quiet: true });
@@ -360,7 +360,7 @@ export class Tick {
     const b = this.b;
     if (!deliversPr(b)) return;
     for (const batch of b.openBatches()) {
-      if (batch.here || this.away(batch.repo) || b.orphanOf(batch) || !batch.worktree) continue;
+      if (batch.here || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch) || !batch.worktree) continue;
       if (liveAgent(b, batch.id)) continue;
       const why = visitWhy(this.b, this.b.batches.get(batch.id));
       if (!why) continue;
@@ -385,7 +385,7 @@ export class Tick {
   reviews() {
     const b = this.b;
     for (const batch of b.openBatches()) {
-      if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo) || b.orphanOf(batch)) continue;
+      if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch)) continue;
       let review = b.openReview(batch);
       if (!review) {
         if (roundsUsed(b, batch)) {
@@ -419,7 +419,7 @@ export class Tick {
     const b = this.b;
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
-      if (batch.state === 'reported' || this.away(batch.repo) || b.orphanOf(batch)) continue;
+      if (batch.state === 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch)) continue;
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
       if (liveAgent(b, batch.id) || handHeld(b, batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
@@ -504,7 +504,7 @@ export class Tick {
       if (!freshTarget(this.ctx, dir, { repo }).unfetched) this.say(`${down.remote} answers again`);
     }
     for (const batch of this.b.openBatches()) {
-      if (batch.state !== 'reported' || !batch.remote || this.away(batch.repo) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
+      if (batch.state !== 'reported' || !batch.remote || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
       this.ctx.append([{ do: 'batch.retry', batch: batch.id }]);
       try {
         this.say(land(this.ctx, this.b.batches.get(batch.id), { auto: true }).lines[0]);
@@ -540,6 +540,8 @@ export class Tick {
   }
 
   round() {
+    const handed = handNumbers(this.ctx);
+    if (handed) this.say(handedText(handed));
     const given = giveNumbers(this.ctx);
     if (given.length) this.say(`numbered: ${given.join(', ')}`);
     this.reconcile();
@@ -599,6 +601,19 @@ export function driverText(d) {
   return `${who}${d.url ? ` at ${d.url}` : ''} (pid ${d.parent ?? d.pid})`;
 }
 
+// a lock with no live engine in it is one being taken or left by a process killed while taking it: wait until it can be taken
+function takeEngineLock(root) {
+  const end = Date.now() + OWNERLESS_MS + 5000;
+  for (;;) {
+    try {
+      return dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
+    } catch (e) {
+      if (!(e instanceof Refusal) || engineDriver(root) || Date.now() > end) return null;
+    }
+    sleepSync(200);
+  }
+}
+
 export async function engineLoop(root, { once = false, log = () => {}, signal, parent, via = null, url = null } = {}) {
   if (once) {
     const r = engineTick(engineCtx(root));
@@ -606,10 +621,8 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     if (r.stop === 'elsewhere') log(elsewhereText(r.machine));
     return r;
   }
-  let release;
-  try {
-    release = dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
-  } catch {
+  const release = takeEngineLock(root);
+  if (!release) {
     const d = engineDriver(root);
     log(`another engine runs for this record${d ? `: ${driverText(d)}` : ''}`);
     return null;
@@ -654,9 +667,8 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     } catch {}
   }
   const interval = setInterval(tick, TICK_SECS * 1000);
-  tick();
   let watch = null;
-  await new Promise((resolve) => {
+  const ended = new Promise((resolve) => {
     const stop = () => {
       if (stopped) return;
       stopped = true;
@@ -676,6 +688,9 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     process.once('SIGTERM', stop);
     process.once('SIGINT', stop);
   });
+  // a stop asked for during this first round waits for its end, so the round never stops halfway with a lock held
+  tick();
+  await ended;
   return null;
 }
 

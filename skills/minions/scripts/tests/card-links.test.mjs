@@ -112,3 +112,14 @@ test('a report\'s found entries take cards in from and related; anything else is
   assert.match(three, /^came from: 2 a meeting note \(ready\)$/m);
   assert.match(three, /^related: 1 page/m);
 }));
+
+test('an edit that only links a missing card is not told to run an empty edit', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'one', '--plain', PLAIN]);
+  for (const flag of ['--from', '--related']) {
+    const r = e.run(['edit', '1', flag, '99']);
+    assert.equal(r.code, 1);
+    assert.match(r.all, new RegExp(`^try: minions edit 1 ${flag} "<a card on the board>"$`, 'm'));
+  }
+  assert.match(e.run(['edit', '1', '--from', '99', '--title', 'two']).all, /^try: minions edit 1 --title two$/m);
+}));

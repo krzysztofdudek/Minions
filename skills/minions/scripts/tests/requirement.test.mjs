@@ -13,9 +13,9 @@ test('a requirement moves through ideas, considering and agreed; only the owner\
   assert.equal(e.json(['show', '1']).column, 'considering');
   assert.match(e.ok(['accept', '1', '--words', 'agreed with the client']), /^accepted 1: agreed/m);
   assert.equal(e.json(['show', '1']).column, 'agreed');
-  assert.match(e.ok(['show', '1']), /^requirement: agreed · nothing cut from it yet$/m);
+  assert.match(e.ok(['show', '1']), /^requirement: agreed · nothing cut from it yet · cutting not finished · no \[run\] or \[see\] criterion of its own: only the owner's tick delivers it$/m);
   e.ok(['decide', 'agreed requirements come in', '--accepts', 'kind:requirement', '--words', 'let them in']);
-  assert.match(e.ok(['add', 'credit notes show the tax', '--kind', 'requirement', '--plain', PLAIN]), /^2 agreed \(rule D1\) · nothing cut from it yet$/m);
+  assert.match(e.ok(['add', 'credit notes show the tax', '--kind', 'requirement', '--plain', PLAIN]), /^2 agreed \(rule D1\) · nothing cut from it yet · /m);
   assert.match(e.ok(['add', 'a task', '--plain', PLAIN, '--c', '[see] it works']), /^3 ready \(open intake\)/m);
 }));
 
@@ -30,29 +30,32 @@ test('dispatch and land --here refuse a requirement, the moves and the engine\'s
   }
   const done = e.run(['done', '1', '--note', 'x']);
   assert.equal(done.code, 1);
-  assert.match(done.err, /card 1 is a requirement: it is delivered by itself/);
+  assert.match(done.err, /card 1 is a requirement: it is delivered when cutting it is finished and its own criteria are proven on the target, or by the owner's tick/);
   assert.doesNotMatch(e.ok(['next']), /dispatch 1/);
   const state = e.json(['board']);
   assert.ok(!state.next.some((x) => x.cards.includes(1)), JSON.stringify(state.next));
   assert.deepEqual(state.columns.ready, []);
 }));
 
-test('a requirement is delivered by itself when every card cut from it is done; until then its line counts the done ones and the ones the tool saw proved', withEnv({}, (e) => {
+test('every card cut from a requirement done does not deliver it: its line counts the done ones and the ones the tool saw proved beside what it still lacks', withEnv({}, (e) => {
   e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
-  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--words', 'agreed']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax tests pass', '--words', 'agreed']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[run] the tests pass', '--words', 'w']);
   e.ok(['add', 'the tax total', '--from', '1', '--c', '[see] the total is right', '--words', 'w']);
   e.ok(['add', 'a dropped idea', '--from', '1', '--kind', 'idea', '--words', 'w']);
   e.ok(['drop', '4', '--why', 'not needed', '--words', 'drop it']);
-  assert.match(e.ok(['show', '1']), /^requirement: agreed · 2 cards came from it: 0 done, 0 with a proof the tool saw$/m);
+  assert.match(e.ok(['show', '1']), /^requirement: agreed · 2 cards came from it: 0 done, 0 with a proof the tool saw · cutting not finished · its own criteria not proven on the target$/m);
   e.ok(['done', '2', '--note', 'built']);
   e.ok(['run', 'fast']);
-  assert.match(e.ok(['list', 'cards']), /^1 · invoices show the tax .* · agreed: 2 cards came from it: 1 done, 1 with a proof the tool saw$/m);
+  assert.match(e.ok(['list', 'cards']), /^1 · invoices show the tax .* · agreed: 2 cards came from it: 1 done, 1 with a proof the tool saw · cutting not finished$/m);
   e.ok(['done', '3', '--note', 'built']);
   e.ok(['see', '3', '--note', 'looked', '--by', 'tester']);
+  assert.equal(e.json(['show', '1']).column, 'agreed');
+  assert.match(e.ok(['list', 'cards']), /^1 · .* · agreed: 2 cards came from it, all done · cutting not finished · its own criteria not proven on the target$/m);
+  e.ok(['cut', '1', '--finished', '--note', 'the line and the total are all of it']);
+  e.ok(['run', 'fast']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
-  assert.match(e.ok(['list', 'cards']), /^1 · .* · delivered: 2 cards came from it, all done$/m);
-  assert.match(e.ok(['board']), /^REQUIREMENTS \(1\)\n {2}1 · invoices show the tax {3}\[requirement\] · delivered: 2 cards came from it, all done\n {4}2 · the tax line \(done\)\n {4}3 · the tax total \(done\)$/m);
+  assert.match(e.ok(['board']), /^REQUIREMENTS \(1\)\n {2}1 · invoices show the tax {3}\[requirement\] · delivered: its own criteria proven on the target · 2 cards came from it, all done\n {4}2 · the tax line \(done\)\n {4}3 · the tax total \(done\)$/m);
 }));
 
 test('gate and health count requirements: agreed with nothing cut, in work, delivered; the board state gives the lane with the cards of each, and the page draws it', withEnv({ git: false }, (e) => {
@@ -70,7 +73,7 @@ test('gate and health count requirements: agreed with nothing cut, in work, deli
   assert.deepEqual([h.nothingCut, h.inWork, h.delivered], [1, 1, 0]);
   const state = e.json(['board']);
   assert.deepEqual(state.requirements.map((r) => [r.no, r.column, r.cut.map((c) => c.no)]), [[1, 'agreed', []], [2, 'agreed', [3]]]);
-  assert.equal(state.requirements[1].line, '1 card came from it: 0 done, 0 with a proof the tool saw');
+  assert.match(state.requirements[1].line, /^1 card came from it: 0 done, 0 with a proof the tool saw · /);
   assert.deepEqual(state.columns.ideas.map((c) => c.no), [4]);
   const page = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(page, /\{ id: 'requirements', name: 'Requirements'/);

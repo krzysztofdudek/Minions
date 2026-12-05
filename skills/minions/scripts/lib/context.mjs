@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readEvents, append, appendWith, localDir, recDir } from './store.mjs';
+import { readEvents, append, appendWith, localDir, recDir, writerId } from './store.mjs';
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, isAncestor, checkoutOf } from './git.mjs';
 import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords } from './util.mjs';
-import { parseLabel, KINDS } from './ids.mjs';
+import { parseLabel, KINDS, splitId } from './ids.mjs';
+import { machineName } from './machine.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
@@ -191,6 +192,13 @@ export class Ctx {
     if (quiet) return null;
     if (repos[name]) throw new Refusal(`no checkout of ${name} here: its folder ${repos[name]} is gone`, `do: tell the record where ${name} is checked out now: ${this.cmd(`repo add ${name} <its folder>`)}`);
     throw new Refusal(`no repository named ${name} on this machine`, `do: tell the record where ${name} is checked out: ${this.cmd(`repo add ${name} <its folder>`)}`);
+  }
+
+  awayBatch(batch) {
+    if (this.board().mode !== 'shared' || !batch?.worktree) return null;
+    if (batch.machine && batch.machine !== machineName(this.env)) return batch.machine;
+    if (fs.existsSync(batch.worktree) || splitId(batch.id)[0] === writerId(this.root)) return null;
+    return batch.machine ?? 'another clone';
   }
 
   noCheckout(repo) {

@@ -159,12 +159,22 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const filed = [...b.cards.values()].some((c) => c.from === q.id);
     if (!filed) add(`Q${q.no} answered against its default: "${cut(q.answer.text, 40)}"`, `${m} show Q${q.no}`, { owner: true, engine: false });
   }
+  for (const r of b.cardsIn('agreed')) {
+    const st = b.requirementState(r);
+    if (st.changed) add(`requirement ${r.no} changed since agreed: its cards not started wait until the owner agrees it again`, `${m} show ${r.no}`, { owner: true, engine: false });
+    for (const c of st.earlier) add(`card ${c.no} was built to the earlier text of requirement ${r.no}: someone confirms it holds to the text as it reads now`, `${m} confirm ${c.no} --note "…"`, { engine: false });
+  }
   for (const x of b.openBatches()) {
-    if (x.state !== 'back') continue;
+    if (x.state !== 'back' || ctx.awayBatch(x)) continue;
     if (b.markersWaiting(x)) {
       add(`B${x.no} came back: ${backReason(b, x)}; the owner says whether they are meant to be there`, `${m} fine B${x.no} --words "…"`, { owner: true, engine: false });
       const out = leftoverMove(b, x);
       add(`B${x.no}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}`, `${m} ${out.args}`, { owner: true, engine: false });
+      continue;
+    }
+    const lack = ctx.lacks(b.cardsOf(x.active));
+    if (lack.length) {
+      add(`B${x.no} came back: ${backReason(b, x)}; it waits for a machine that reaches ${lack.join(' and ')}`, `${m} show B${x.no}`, { engine: false });
       continue;
     }
     const used = b.attemptsUsed(x) >= b.config.get('attempts');
@@ -174,7 +184,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   const reviewer = !!b.config.get('runner.reviewer.cmd');
   for (const x of b.openBatches()) {
-    if (x.state !== 'reported') continue;
+    if (x.state !== 'reported' || ctx.awayBatch(x)) continue;
     if (b.needsReview(x)) {
       const open = b.openReview(x);
       if (ctx.noCheckout(x.repo)) add(`B${x.no} ${open ? `is in review ${b.label(open)}` : 'is reported and needs a review'}: no checkout of ${x.repo} here`, `${m} repo add ${x.repo} <its folder>`, { owner: true, engine: false });
@@ -209,7 +219,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const lower = b.orphanOf(x);
     add(`B${x.no} stands on B${lower.no}, which was ${lower.state}, and holds its work: cancel it so its cards start again from the target`, `${m} cancel B${x.no} --why "B${lower.no}, which it stood on, was ${lower.state}"`, { engine: false });
   }
-  for (const x of staleBatches(b)) add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
+  for (const x of staleBatches(b).filter((y) => !ctx.awayBatch(y))) add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
   const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
   for (const repo of repos) {
     const d = b.debt(repo);
