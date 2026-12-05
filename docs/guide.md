@@ -191,6 +191,8 @@ D2 recorded: reaches the lead · replaces D1
 | hand out and hand in by hand | `minions dispatch <cards>` · `minions report <batch>` |
 | review | `minions review <batch>` · `minions review --debt` |
 | let the engine do it | `minions serve --drive --words "…"` · `minions serve --stop` |
+| record a batch's pull request, with delivery through pull requests | `minions pr <batch> <address>` |
+| land a batch by hand, after its pull request is merged too | `minions land <batch>` · after a squash or a rebase: `minions land <batch> --commit <commit>` |
 | undo a landing | `minions revert <batch> --why "…"` |
 | end a board | `minions close --words "…"` |
 
