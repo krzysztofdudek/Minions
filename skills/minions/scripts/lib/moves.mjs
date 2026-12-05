@@ -202,7 +202,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const used = b.attemptsUsed(x) >= b.config.get('attempts');
     const held = handHeld(b, x);
     if (used && x.takeovers.length >= b.config.get('takeovers')) add(`B${x.no} came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: ${backReason(b, x)}; the owner decides`, `${m} cancel B${x.no} --why "…"`, { owner: true, engine: false });
-    else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: !held });
+    else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name>${held ? ' --hand' : ''} --why "…"`, { engine: !held });
     else add(`B${x.no} came back: ${backReason(b, x)}${held ? `; it stays with the session ${holderName(b, x)}: its worker fixes it and reports again` : ''}`, `${m} show B${x.no}`, { engine: !held });
   }
   const reviewer = !!b.config.get('runner.reviewer.cmd');
@@ -279,6 +279,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const inPrs = b.openBatches().filter((x) => b.prWaits(x));
   if (held.length && b.deliversPr() && inPrs.length >= b.config.get('pr.open')) {
     add(`card${held.length > 1 ? 's' : ''} ${held.slice(0, 6).join(' ')}${held.length > 6 ? ' …' : ''} stay${held.length > 1 ? '' : 's'} in Ready: ${plural(inPrs.length, 'pull request')} ${inPrs.length > 1 ? 'wait' : 'waits'} to be merged (${inPrs.map((x) => `B${x.no}`).join(' ')}) and pr.open is ${b.config.get('pr.open')}: nothing new starts until one lands`, `${m} owner`, { owner: true, engine: false });
+  } else if (held.length && b.config.get('wip') === 0) {
+    add(`card${held.length > 1 ? 's' : ''} ${held.slice(0, 6).join(' ')}${held.length > 6 ? ' …' : ''} stay${held.length > 1 ? '' : 's'} in Ready: wip is 0: nothing starts until the owner raises it`, `${m} set wip <n> --words "…"`, { owner: true, engine: false });
   } else if (held.length && !slots && b.slotBatches().length >= b.config.get('wip')) {
     const busy = b.slotBatches();
     add(`card${held.length > 1 ? 's' : ''} ${held.slice(0, 6).join(' ')}${held.length > 6 ? ' …' : ''} stay${held.length > 1 ? '' : 's'} in Ready: ${plural(busy.length, 'batch', 'batches')} ${busy.length === 1 ? 'is' : 'are'} open (${busy.map((x) => `B${x.no}`).join(' ')}) and wip is ${b.config.get('wip')}: nothing new starts until ${busy.length === 1 ? 'it' : 'one of them'} ${b.deliversPr() ? 'waits in its pull request' : 'lands'}`, `${m} list batches`, { engine: false });
