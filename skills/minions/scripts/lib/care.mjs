@@ -18,13 +18,17 @@ export function ageText(at, nowMs = Date.now()) {
 }
 
 export function lookWho(look, nowMs = Date.now()) {
-  return `${look.tool ? 'seen by the tool (pr.status)' : `said by ${look.by}`} ${ageText(look.at, nowMs)}`;
+  return `${lookParts(look).who} ${ageText(look.at, nowMs)}`;
+}
+
+export function lookParts(look) {
+  const remarks = look.remarks.length ? plural(look.remarks.length, 'remark') : 'no remark';
+  return { who: look.tool ? 'seen by the tool (pr.status)' : `said by ${look.by}`, at: look.at, rest: `gates ${look.gates} · ${remarks} · ${look.mergeable ? 'can be merged' : 'cannot be merged yet'}` };
 }
 
 export function lookText(b, look, nowMs = Date.now()) {
   if (!look) return 'not looked at yet';
-  const remarks = look.remarks.length ? plural(look.remarks.length, 'remark') : 'no remark';
-  return `${lookWho(look, nowMs)}: gates ${look.gates} · ${remarks} · ${look.mergeable ? 'can be merged' : 'cannot be merged yet'}`;
+  return `${lookWho(look, nowMs)}: ${lookParts(look).rest}`;
 }
 
 export function mergeByText(b, repo) {

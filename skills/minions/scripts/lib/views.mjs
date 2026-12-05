@@ -19,7 +19,7 @@ import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
-import { lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
+import { lookText, lookParts, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -141,7 +141,7 @@ export function merges(b) {
       const look = b.lastLook(x);
       return {
         batch: `B${x.no}`, url: x.pr.url, base: x.pr.base ?? b.target, area: x.area, repo: x.repo, on: b.standsOn(x) ? `B${b.standsOn(x).no}` : null, cards: b.cardsOf(x.active).map((c) => c.no),
-        can: b.mergeWaitsOnOwner(x), look: look ? { gates: look.gates, remarks: look.remarks.length, mergeable: look.mergeable, tool: look.tool, by: look.by, at: look.at, line: lookText(b, look) } : null,
+        can: b.mergeWaitsOnOwner(x), look: look ? { gates: look.gates, remarks: look.remarks.length, mergeable: look.mergeable, tool: look.tool, by: look.by, at: look.at, line: lookText(b, look), parts: lookParts(look) } : null,
         joined: b.cardsOf(b.joinedUnreported(x)).map((c) => c.no),
         blind: blindSince(b, x) ? blindText(blindSince(b, x)) : null,
       };
@@ -679,7 +679,7 @@ export function ownerItems(ctx) {
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y))) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
     const look = b.lastLook(x);
-    items.push({ kind: 'merge', label: `B${x.no}`, title: `B${x.no} can be merged: ${x.pr.url}`, url: x.pr.url, base: x.pr.base ?? b.target, default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.target) !== b.target ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
+    items.push({ kind: 'merge', label: `B${x.no}`, title: `B${x.no} can be merged: ${x.pr.url}`, url: x.pr.url, base: x.pr.base ?? b.target, default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.target) !== b.target ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
   const unnamed = b.noOneRef();
   if (unnamed.length) {

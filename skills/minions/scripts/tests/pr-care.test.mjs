@@ -133,6 +133,9 @@ test('the engine starts a visit that opens the pull request and records what it 
   assert.equal(item.label, 'B1');
   assert.equal(item.url, 'https://forge.example/pull/1');
   assert.match(item.line, /^B1 \(card 1\) can be merged: https:\/\/forge\.example\/pull\/1 · said by w1 /);
+  assert.deepEqual(Object.keys(item.lookParts), ['who', 'at', 'rest']);
+  assert.equal(item.lookParts.at, of(e, 'pr.seen').pop().at, 'the page gets the time of the look, and ticks its age itself');
+  assert.equal(owner.merges.batches[0].look.parts.who, 'said by w1');
   assert.equal(owner.merges.batches[0].can, true);
   assert.match(e.ok(['owner']), /^\s+can be merged now: said by w1 /m);
   assert.equal(e.json(['board']).waiting.find((w) => w.kind === 'merge').label, 'B1');
