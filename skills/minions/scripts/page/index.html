@@ -1338,7 +1338,7 @@ function mergesBlock(L) {
   const mg = mergesOf(L.st);
   if (!mg.count) return '';
   const row = (x) => {
-    const notes = [x.area ? 'area ' + esc(x.area) : '', x.on ? 'stands on ' + esc(x.on) : '', x.look ? 'in care: ' + esc(x.look.line) : ''];
+    const notes = [x.area ? 'area ' + esc(x.area) : '', x.on ? 'stands on ' + esc(x.on) : '', x.look ? 'in care: ' + lookHtml(x.look.parts, x.look.line) : '', x.blind ? esc(x.blind) : ''];
     if (/^https?:\/\//.test(x.url || '')) notes.push('<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">open the pull request</a>');
     return '<li data-k="merge-' + esc(x.batch) + '"><b>' + esc(x.batch) + '</b> ' + esc(cardsTag(x.cards)) + '<span class="oc">' + notes.filter(Boolean).join(' · ') + '</span></li>';
   };
@@ -1658,11 +1658,12 @@ function stAway(it) {
     ['minions repo add ' + it.repo + ' <its folder>'],
     'Open the card');
 }
+function lookHtml(p, line) { return p && p.who && p.at ? esc(p.who) + ' ' + tm(p.at) + ': ' + esc(p.rest) : esc(line || ''); }
 function stMerge(it) {
   const link = /^https?:\/\//.test(it.url) ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">' + esc(it.url) + '</a>' : '<span class="mono">' + esc(it.url) + '</span>';
   return stTerminal(it,
     '<span class="ref">' + esc(it.label) + '</span><span>' + (it.cards.length === 1 ? 'card ' : 'cards ') + it.cards.join(' ') + '</span><span>· looked at ' + tm(new Date(it.since).toISOString()) + '</span>',
-    'The pull request ' + link + ' can be merged: ' + esc(it.look) + '. Nobody merges it but you.',
+    'The pull request ' + link + ' can be merged: ' + lookHtml(it.lookParts, it.look) + '. Nobody merges it but you.',
     'Merge it on the forge. The board lands it when it finds the work in the target.',
     ['minions land ' + it.label],
     'Open the batch');

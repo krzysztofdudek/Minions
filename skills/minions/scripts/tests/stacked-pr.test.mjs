@@ -259,3 +259,85 @@ test('a batch that stands on a cancelled batch holds its work: report, pr and la
   e.ok(['cancel', 'B2', '--why', 'B1, which it stood on, was cancelled']);
   assert.equal(e.json(['show', '2']).column, 'ready');
 }));
+
+function stack(e) {
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', 'more of the page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const b2 = work(e, 2, [['more.txt', 'more\n']]);
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: b2.wt });
+  e.ok(['pr', 'B2', 'https://forge.example/pull/2']);
+  return { b1, b2 };
+}
+
+test('a batch records the tip it stands on; a new report below sends it back to its worker at no attempt, shows it, and takes its report only once it holds the new tip', withEnv({}, (e) => {
+  prBoard(e);
+  const { b1, b2 } = stack(e);
+  assert.equal(e.events().find((x) => x.do === 'batch.open' && x.no === 2).on_tip, b1.tip);
+  assert.equal(e.json(['show', 'B2']).onTip, b1.tip);
+  assert.match(e.ok(['show', 'B2']), new RegExp(`^stands on B1 at ${b1.tip.slice(0, 7)}$`, 'm'));
+
+  e.ok(['set', 'attempts', '1', '--words', 'one attempt each']);
+  const fixed = commitFile(b1.wt, 'page.txt', 'the page, reviewed\n', '1: page reviewed');
+  const again = e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  assert.match(again, new RegExp(`^B2 stood on B1 at ${b1.tip.slice(0, 7)} and goes back to its worker: it merges ${b1.branch} at ${fixed.slice(0, 7)} into ${b2.branch} and reports again$`, 'm'));
+  const back = e.json(['show', 'B2']);
+  assert.equal(back.state, 'back');
+  assert.equal(e.events().filter((x) => x.do === 'batch.fail' && x.kind === 'below').length, 1);
+  assert.match(e.ok(['show', 'B2']), new RegExp(`^stands on B1 at ${b1.tip.slice(0, 7)}, an older state: B1 was reported again at ${fixed.slice(0, 7)}$`, 'm'));
+  assert.match(e.ok(['next']), new RegExp(`B2 came back: B1, which it stands on, was reported again at ${fixed.slice(0, 7)}: merge ${b1.branch} into ${b2.branch}`));
+  assert.match(e.ok(['brief', 'B2'], { cwd: b2.wt }), new RegExp(`B1 was reported again at ${fixed.slice(0, 7)} since this batch stood on it at ${b1.tip.slice(0, 7)}: merge ${b1.branch} into yours`));
+  assert.equal(e.json(['show', 'B2']).fails.length, 1);
+  assert.ok(e.json(['next']).moves.some((m) => /show B2$/.test(m.cmd)) && !e.json(['next']).moves.some((m) => /takeover B2/.test(m.cmd)), 'going back for the batch below costs no attempt');
+
+  const refused = e.run(['report', 'B2', '--done', 'all'], { cwd: b2.wt });
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.all, new RegExp(`B2 not taken: it stands on B1, and its branch does not hold B1's reported tip ${fixed.slice(0, 7)}: B1 was reported again since this batch stood on it at ${b1.tip.slice(0, 7)}`));
+  git(b2.wt, 'merge', '-q', '--no-edit', b1.branch);
+  assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: b2.wt }), /^B2 green on origin\/main/m);
+  assert.equal(e.json(['show', 'B2']).onTip, fixed);
+  assert.doesNotMatch(e.ok(['show', 'B2']), /an older state/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.fail' && x.kind === 'below').length, 1);
+}));
+
+test('the upper batch never lands before the bottom; after the bottom lands by a squash the tool prints the exact rebase, refuses a report that still carries the bottom\'s commits, and lands the rebased one with only its own change', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  const { b1, b2 } = stack(e);
+  forgePushes(e, forge, b2.branch);
+  forgeMerges(e, forge, b2.branch);
+  const early = e.run(['land', 'B2']);
+  assert.notEqual(early.code, 0);
+  assert.match(early.all, /B2 not landed: it stands on B1, which has not landed yet: https:\/\/forge\.example\/pull\/1 is merged and B1 lands first/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
+  git(forge, 'reset', '-q', '--hard', 'HEAD~1');
+  git(forge, 'push', '-q', '-f', 'origin', 'main');
+
+  const squash = forgeMerges(e, forge, b1.branch, { squash: true, msg: 'A page (#1)' });
+  const landed = e.ok(['land', 'B1', '--commit', squash]);
+  assert.match(landed, /^B1 landed at /m);
+  const rebase = `git fetch origin, then git rebase --onto origin/main ${b1.tip} ${b2.branch}, which keeps only its own commits, then git push --force-with-lease origin ${b2.branch}`;
+  assert.ok(landed.includes(`B2 stood on B1, which landed at ${squash.slice(0, 7)} as new commits (a squash or a rebase), so B1's own commits on ${b2.branch} are not in origin/main: never merge origin/main in, rebase instead: ${rebase}; report again`), landed);
+  assert.ok(e.ok(['brief', 'B2'], { cwd: b2.wt }).includes(rebase));
+  assert.match(landed, /^B2 goes back to its worker: its pull request would bring B1's commits from before the squash, so it is rebased and reported again before it can be merged$/m);
+  assert.equal(e.json(['show', 'B2']).state, 'back', 'B2 waited in its own pull request: it goes back, so nobody merges it with B1\'s old commits');
+  assert.equal(e.events().filter((x) => x.do === 'batch.fail' && x.kind === 'below').length, 1);
+
+  git(b2.wt, 'fetch', '-q', 'origin');
+  git(b2.wt, 'merge', '-q', '--no-edit', 'origin/main');
+  const carried = e.run(['report', 'B2', '--done', 'all'], { cwd: b2.wt });
+  assert.notEqual(carried.code, 0);
+  assert.match(carried.all, /B2 not taken: its change against origin\/main is not only its own: it carries 1 commit of B1 \([0-9a-f]{7}\) that origin\/main does not hold/);
+  assert.ok(carried.all.includes(rebase));
+
+  git(b2.wt, 'reset', '-q', '--hard', 'HEAD~1');
+  git(b2.wt, 'rebase', '-q', '--onto', 'origin/main', b1.tip, b2.branch);
+  const rep = e.ok(['report', 'B2', '--done', 'all'], { cwd: b2.wt });
+  assert.match(rep, /^B2 green on origin\/main/m);
+  assert.equal(e.json(['show', 'B2']).base, squash, 'the rebased batch starts where it meets the target');
+  e.ok(['pr', 'B2', 'https://forge.example/pull/2', '--base', 'main']);
+  const merged = forgeMerges(e, forge, b2.branch, { squash: true, msg: 'More of the page (#2)' });
+  assert.match(e.ok(['land', 'B2', '--commit', merged]), /^B2 landed at .* · cards 2 done$/m);
+  assert.equal(e.events().filter((x) => x.do === 'batch.land').pop().lines, 1, 'only the line of B2 counts');
+}));

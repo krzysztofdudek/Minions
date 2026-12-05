@@ -4,6 +4,23 @@ import { Refusal, realpath } from './util.mjs';
 import { readRootPointer, gitDir, commonDir, mainCheckout, topLevel } from './git.mjs';
 
 export const REC = '.minions';
+const NAMES = 'minions-records';
+
+export function nameRecord(repoDir, id, root) {
+  const cd = repoDir && commonDir(repoDir);
+  if (!cd) return false;
+  fs.mkdirSync(path.join(cd, NAMES), { recursive: true });
+  fs.writeFileSync(path.join(cd, NAMES, id), root + '\n');
+  return true;
+}
+
+function namedRecord(cwd, id) {
+  const cd = /^[\w-]+$/.test(id) ? commonDir(cwd) : null;
+  try {
+    if (cd) return fs.readFileSync(path.join(cd, NAMES, id), 'utf8').trim();
+  } catch {}
+  throw new Refusal(`this folder knows no record named ${id}`, 'do: run the command in a checkout of the repository your prompt names, or name the folder with --root');
+}
 
 export function isRecord(dir) {
   try {
@@ -26,8 +43,9 @@ function twinIn(main, top, dir) {
   return twin !== dir && isRecord(twin) ? realpath(twin) : null;
 }
 
-export function locateRoot({ cwd, flagRoot, env }) {
+export function locateRoot({ cwd, flagRoot, flagRecord, env }) {
   if (flagRoot) return { root: normalize(flagRoot, cwd), how: '--root' };
+  if (flagRecord) return { root: normalize(namedRecord(cwd, flagRecord), cwd), how: '--record' };
   const named = env.MINIONS_ROOT ? { root: normalize(env.MINIONS_ROOT, cwd), how: 'MINIONS_ROOT' } : null;
   // MINIONS_DIR marks a check's process: a board the check built for itself must win there, or it writes into the owner's.
   if (named && !env.MINIONS_DIR) return named;
