@@ -9,7 +9,7 @@ import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
 import { worktreePattern, takeoverQuestion } from './batches.mjs';
 import { probesDir } from './runs.mjs';
-import { parseLabel } from './ids.mjs';
+import { parseLabel, compareNos, numberingWriter } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
@@ -289,8 +289,9 @@ export function linkRefs(ctx, from, related, { fix, self } = {}) {
     if (hit.length > 1) throw new Refusal(`${far.name} names ${hit.length} boards: write ${hit.map((x) => `${x.key}#${far.no}`).join(' or ')}`, redo([t]));
     if (hit[0].root === here) return take(String(far.no), list);
     const other = readBoard(hit[0].root);
-    if (!other?.find('card', far.no)) throw new Refusal(`the board ${hit[0].name} has no card ${far.no}`, redo([t]));
-    if (!far_list.some((x) => x.board === other.loop && x.no === far.no)) far_list.push({ board: other.loop, name: hit[0].name, no: far.no });
+    const oc = other?.find('card', far.no);
+    if (!oc) throw new Refusal(`the board ${hit[0].name} has no card ${far.no}`, redo([t]));
+    if (!far_list.some((x) => x.board === other.loop && (x.no === oc.no || x.no === oc.alias))) far_list.push({ board: other.loop, name: hit[0].name, no: oc.no });
   };
   for (const t of linkTokens(from)) {
     const far = farParts(t);
@@ -585,7 +586,7 @@ function addToCard(ctx, card, inp) {
 
 function refuseDuplicates(ctx, inputs) {
   const b = ctx.board();
-  const open = [...b.cards.values()].filter((c) => !['done', 'dropped'].includes(b.column(c))).sort((x, y) => x.no - y.no);
+  const open = [...b.cards.values()].filter((c) => !['done', 'dropped'].includes(b.column(c))).sort(compareNos);
   const listed = new Set();
   for (const inp of inputs) {
     if (!inp.title || !String(inp.title).trim()) continue;
@@ -996,7 +997,7 @@ function overlapLines(b, d) {
 
 export function heldUnder(ctx, ids, why) {
   const b = ctx.board();
-  const batches = [...new Map(ids.flatMap((id) => b.builtUnder(id)).map((x) => [x.id, x])).values()].sort((x, y) => x.no - y.no);
+  const batches = [...new Map(ids.flatMap((id) => b.builtUnder(id)).map((x) => [x.id, x])).values()].sort(compareNos);
   const events = [];
   const lines = [];
   const cards = (x) => b.cardsOf(x.active.length ? x.active : x.cards).map((c) => c.no).join(' ');
@@ -1031,7 +1032,7 @@ export function cmdDecide(ctx) {
   if (a.has('until')) {
     const u = a.get('until');
     const p = parseLabel(u);
-    until = p && p.kind === 'card' ? ctx.resolve(u, ['card']).id : 'tag:' + u.replace(/^tag:/, '');
+    until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + u.replace(/^tag:/, '');
   }
   const held = replaces.length ? heldUnder(ctx, replaces.map((x) => x.id), `${replaces.map((x) => 'D' + x.no).join(' ')}, which it was built under, no longer holds`) : { events: [], lines: [] };
   const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }, ...held.events]);
@@ -1178,7 +1179,7 @@ export function cmdTick(ctx) {
   ctx.requireOwner('a tick');
   const idx = n != null ? Number(n) - 1 : null;
   const p = parseLabel(target);
-  if (p && p.kind === 'card') {
+  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
     const card = ctx.resolve(target, ['card']);
     const owners = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner');
     if (card.for === 'owner' && !card.done && !card.landed && idx == null) {
@@ -1218,17 +1219,25 @@ export function cmdReturn(ctx) {
 
 export function cmdRenumber(ctx) {
   const lines = renumber(ctx);
-  ctx.out(lines.length ? `renumbered: ${lines.join(', ')}` : 'no duplicate numbers');
+  const given = giveNumbers(ctx);
+  if (lines.length) ctx.out(`renumbered: ${lines.join(', ')}`);
+  if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
+  if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; cards ${unnumbered(ctx.board()).map((c) => c.no).join(' ')} get their numbers from the clone that drives the board`);
 }
 
-export function renumber(ctx) {
+export function unnumbered(b) {
+  return [...b.cards.values()].filter((c) => typeof c.no === 'string');
+}
+
+export function renumber(ctx, { cards = true } = {}) {
   const b = ctx.board();
-  if (!b.dups.length) return [];
+  const dups = b.dups.filter((x) => cards || x.kind_ !== 'card');
+  if (!dups.length) return [];
   const max = {};
-  for (const k of Object.keys(b.nos)) max[k] = Math.max(0, ...b.nos[k].keys());
+  for (const k of Object.keys(b.nos)) max[k] = Math.max(0, ...[...b.nos[k].keys()].filter((x) => typeof x === 'number'));
   const evs = [];
   const lines = [];
-  for (const ent of b.dups) {
+  for (const ent of dups) {
     const k = ent.kind_;
     max[k] += 1;
     evs.push({ do: 'renumber', target: ent.id, no: max[k] });
@@ -1236,6 +1245,20 @@ export function renumber(ctx) {
   }
   ctx.append(evs);
   return lines;
+}
+
+export function numbersHere(ctx) {
+  const who = numberingWriter(ctx.board().events);
+  return !who || who.writer === writerId(ctx.root);
+}
+
+export function giveNumbers(ctx) {
+  if (!numbersHere(ctx)) return [];
+  const b = ctx.board();
+  const waiting = unnumbered(b);
+  if (!waiting.length) return [];
+  const evs = ctx.append(waiting.map((c) => ({ do: 'number', target: c.id, no: NEXT })));
+  return evs.map((e, i) => `${waiting[i].alias} → ${e.no}`);
 }
 
 export function cmdSeen(ctx) {

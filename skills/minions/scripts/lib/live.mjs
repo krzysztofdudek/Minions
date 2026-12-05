@@ -1,3 +1,4 @@
+import { compareNos } from './ids.mjs';
 import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
@@ -374,7 +375,7 @@ function proofOf(b, card) {
 export function seriesState(ctx, tag) {
   const b = ctx.board();
   const s = b.series.get(tag);
-  const cards = [...b.cards.values()].filter((c) => c.tags.includes(tag)).sort((x, y) => x.no - y.no);
+  const cards = [...b.cards.values()].filter((c) => c.tags.includes(tag)).sort(compareNos);
   if (!s && !cards.length) throw new Refusal(`there is no series or tag ${tag}`, ctx.cmd('series'));
   const p = b.seriesProgress(tag);
   return {
@@ -400,7 +401,7 @@ function cardEvents(b, card) {
 
 export function cardState(ctx, no, { hubbed = false } = {}) {
   const b = ctx.board();
-  const card = b.find('card', Number(String(no).replace(/^#/, '')));
+  const card = b.cardOf(no);
   if (!card) throw new Refusal(`there is no card ${no}`, ctx.cmd('list cards'));
   const batch = card.batch ? b.batches.get(card.batch) : null;
   const probes = card.probes.map((id) => b.probes.get(id)).filter(Boolean).map((p) => ({

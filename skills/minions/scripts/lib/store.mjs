@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REC } from './root.mjs';
-import { compareEvents, maxNumbers, KIND_BY_DO } from './ids.mjs';
+import { compareEvents, maxNumbers, KIND_BY_DO, numberingWriter, aliasPrefix, aliasSeq } from './ids.mjs';
+import { machineName } from './machine.mjs';
 import { dirLock, ensureDir, nowIso, randomBase36, Refusal, hasWords } from './util.mjs';
 
 export const NEXT = '+';
@@ -109,11 +110,11 @@ export function withRecordLock(root, fn) {
   }
 }
 
-export function append(root, who, items) {
-  return appendWith(root, who, () => items);
+export function append(root, who, items, env) {
+  return appendWith(root, who, () => items, env);
 }
 
-export function appendWith(root, who, build) {
+export function appendWith(root, who, build, env = process.env) {
   const writer = writerId(root);
   const file = path.join(recDir(root), 'events', `${writer}.jsonl`);
   return withRecordLock(root, () => {
@@ -126,6 +127,15 @@ export function appendWith(root, who, build) {
       return e.id.slice(0, i) === writer ? Math.max(m, Number(e.id.slice(i + 1))) : m;
     }, 0);
     const max = maxNumbers(events);
+    const numberer = numberingWriter(events);
+    let alias = null;
+    const nextAlias = () => {
+      if (!alias) {
+        const prefix = aliasPrefix(machineName(env));
+        alias = { prefix, seq: events.reduce((m, e) => (e.do === 'card.add' ? Math.max(m, aliasSeq(e.no, prefix)) : m), 0) };
+      }
+      return `${alias.prefix}-${++alias.seq}`;
+    };
     const written = [];
     for (const item of items) {
       const body = typeof item === 'function' ? item(written, (kind) => (max[kind] ?? 0) + 1) : item;
@@ -143,8 +153,9 @@ export function appendWith(root, who, build) {
         if (k === 'by' || k === 'via' || k === 'words' || v === undefined) continue;
         ev[k] = v;
       }
-      const kind = KIND_BY_DO[ev.do];
-      if (kind && ev.no === NEXT) {
+      const kind = ev.do === 'number' ? 'card' : KIND_BY_DO[ev.do];
+      if (kind === 'card' && ev.no === NEXT && ev.do === 'card.add' && numberer && numberer.writer !== writer) ev.no = nextAlias();
+      else if (kind && ev.no === NEXT) {
         max[kind] = (max[kind] ?? 0) + 1;
         ev.no = max[kind];
       }
