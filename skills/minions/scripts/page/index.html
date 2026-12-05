@@ -1302,9 +1302,17 @@ function loadBrief(ref) {
 }
 
 let source = null, retry = null;
+function catchUp(e) {
+  let n = 0;
+  try { n = JSON.parse(e.data).n; } catch (x) { /* a greeting with no number asks for nothing */ }
+  const behind = () => { if (S.data && S.data.n < n) loadState('event'); };
+  if (loading) loading.then(behind);
+  else if (S.data) behind();
+  else loadState('first');
+}
 function connect() {
   try { source = new EventSource('events'); } catch (e) { disconnected(); return; }
-  source.addEventListener('hello', () => { const was = S.connected; S.connected = true; S.everConnected = true; S.asOf = null; loadState(was ? 'event' : 'event'); if (!was && S.ready) { renderRail(); renderHeader(); } });
+  source.addEventListener('hello', (e) => { const was = S.connected, first = !S.everConnected; S.connected = true; S.everConnected = true; S.asOf = null; if (first) catchUp(e); else loadState('event'); if (!was && S.ready) { renderRail(); renderHeader(); } });
   source.addEventListener('change', () => { S.connected = true; loadState('event'); });
   source.onerror = () => { disconnected(); };
 }

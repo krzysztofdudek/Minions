@@ -591,3 +591,50 @@ test('page: one agent finishes, and an undone put-away names the lane it went ba
   assert.equal(backWhere(undefined), 'in its place');
   assert.match(pageCode(html, 'ACT'), /^  park: [^\n]*const back = backWhere\(M\(\)\.cards\[n\]\);[^\n]*undone: 'Undone: ' \+ name \+ ' is back ' \+ back \+ '\.'/m);
 });
+
+test('page: the first greeting of the event stream fetches the state again only when the record has moved on', async () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const h = new Function(`
+    let loading = null;
+    const S = { data: null };
+    let asked = 0;
+    const loadState = () => { asked += 1; };
+    ${pageCode(html, 'catchUp')}
+    return { S, catchUp, asked: () => asked, set: (p) => { loading = p; } };`)();
+  const greet = (n) => ({ data: JSON.stringify({ n }) });
+  let done;
+  h.set(new Promise((r) => { done = r; }));
+  h.catchUp(greet(5));
+  h.S.data = { n: 5 };
+  h.set(null);
+  done();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(h.asked(), 0, 'the first load in flight is enough');
+  h.catchUp(greet(5));
+  assert.equal(h.asked(), 0);
+  h.catchUp(greet(6));
+  assert.equal(h.asked(), 1, 'a record that moved on after the state was read is read again');
+  h.S.data = null;
+  h.catchUp(greet(6));
+  assert.equal(h.asked(), 2, 'with no state at all it is read');
+  assert.match(html, /const was = S\.connected, first = !S\.everConnected;[^\n]*if \(first\) catchUp\(e\); else loadState\('event'\);/);
+});
+
+test('page: the state carries the number the event stream greets with', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a card', '--words', 'w']);
+  const { server } = makeServer(e.dir);
+  try {
+    const port = await listenFree(server, '127.0.0.1', 0);
+    const base = `http://127.0.0.1:${port}`;
+    const state = await (await fetch(`${base}/state`)).json();
+    const stream = await fetch(`${base}/events`);
+    const first = await stream.body.getReader().read();
+    const hello = new TextDecoder().decode(first.value);
+    assert.equal(JSON.parse(hello.match(/data: (.*)/)[1]).n, state.n);
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+    server.changes?.close();
+  }
+}));
