@@ -157,13 +157,22 @@ export function readJson(file, fallback) {
 }
 
 // another process reads these files at any moment: it must see the old whole file or the new one, never one half written
+// a rename replaces a link the user keeps (a dotfiles repository) and gives the file the default mode: write through to the link's target, with the mode it has
 export function writeJson(file, value, { mode, make = true } = {}) {
   if (make) ensureDir(path.dirname(file));
-  const part = `${file}.${process.pid}.${randomBase36(8)}.part`;
+  const target = linkTarget(file);
+  if (make && target !== file) ensureDir(path.dirname(target));
+  if (mode == null) {
+    try {
+      mode = fs.statSync(target).mode & 0o7777;
+    } catch {}
+  }
+  const part = `${target}.${process.pid}.${randomBase36(8)}.part`;
   fs.writeFileSync(part, JSON.stringify(value, null, 2) + '\n', mode == null ? undefined : { mode });
+  if (mode != null && process.platform !== 'win32') fs.chmodSync(part, mode);
   for (let i = 0; ; i++) {
     try {
-      fs.renameSync(part, file);
+      fs.renameSync(part, target);
       return;
     } catch (e) {
       // on Windows a file another process has open cannot be replaced for a moment
@@ -175,6 +184,21 @@ export function writeJson(file, value, { mode, make = true } = {}) {
       throw e;
     }
   }
+}
+
+function linkTarget(file) {
+  let at = file;
+  for (let hops = 0; hops < 40; hops++) {
+    let st;
+    try {
+      st = fs.lstatSync(at);
+    } catch {
+      return at;
+    }
+    if (!st.isSymbolicLink()) return at;
+    at = path.resolve(path.dirname(at), fs.readlinkSync(at));
+  }
+  return at;
 }
 
 export function ownerOnlyDir(dir) {
