@@ -6,7 +6,7 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
-import { dispatch, targetOf, deliversPr, freshTarget, land, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
+import { dispatch, targetOf, deliversPr, freshTarget, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
@@ -284,12 +284,10 @@ export class Tick {
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
     for (const repo of repos) {
       const dir = ctx.repoDir(repo, { quiet: true });
-      if (!dir || !b.target) continue;
-      const lock = commonDir(dir);
-      if (!lock) continue;
+      if (!dir || !b.target || !commonDir(dir)) continue;
       let release;
       try {
-        release = dirLock(path.join(lock, 'minions-land.lock'), { waitMs: 0, staleMs: null, pidCheck: true });
+        release = landLock(ctx, dir, { wait: false });
       } catch {
         continue;
       }
