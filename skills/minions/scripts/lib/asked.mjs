@@ -266,7 +266,12 @@ export function partsJson(b, q) {
 
 export function waitsText(b, q) {
   if (q.waits === 'option') return `meanwhile the work goes on with option ${q.meanwhile}: ${q.options[q.meanwhile - 1]}`;
-  if (q.waits === 'held') return `meanwhile ${[...q.refs, ...b.heldCards(q).map((c) => c.no)].join(' ') || 'nothing'} wait${q.refs.length + b.heldCards(q).length === 1 ? 's' : ''}`;
+  if (q.waits === 'held') {
+    const cards = b.heldCards(q).map((c) => c.no);
+    const named = [cards.length ? `${cards.length === 1 ? 'card' : 'cards'} ${cards.join(' ')}` : null, q.refs.length ? q.refs.join(' ') : null].filter(Boolean);
+    if (!named.length) return 'meanwhile nothing waits';
+    return `meanwhile ${named.join(' and ')} wait${cards.length + q.refs.length === 1 ? 's' : ''}`;
+  }
   if (q.waits === 'nothing') return 'nothing waits for the answer';
   return null;
 }
