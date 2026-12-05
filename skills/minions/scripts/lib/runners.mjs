@@ -280,7 +280,30 @@ export function reconcileAgents(ctx) {
     }
   }
   if (ends.length) ctx.append(ends);
+  for (const end of ends) {
+    const a = ctx.board().agents.get(end.agent);
+    if (a?.role === 'visit' && a.checkout) {
+      const said = dropVisitCheckout(ctx, a);
+      if (said) ctx.out?.(said);
+    }
+  }
   return ends;
+}
+
+function dropVisitCheckout(ctx, a) {
+  const b = ctx.board();
+  const batch = b.batches.get(a.checkout.batch);
+  const repoDir = ctx.repoDir(batch?.repo ?? null, { quiet: true });
+  const { path: dir, branch } = a.checkout;
+  if (!repoDir || !fs.existsSync(dir)) return null;
+  const run = (cwd, args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const keep = [batch?.branch, batch?.tip].filter(Boolean).map((x) => `^${x}`);
+  const own = branch ? run(repoDir, ['rev-list', `refs/heads/${branch}`, ...keep]).stdout.trim() : '';
+  if (own) return `the checkout ${dir} that the visit A${a.no} ran in stays: its branch ${branch} holds commits that are nowhere else`;
+  const r = run(repoDir, ['worktree', 'remove', dir]);
+  if (r.status !== 0) return `the checkout ${dir} that the visit A${a.no} ran in stays: ${String(r.stderr || r.stdout).trim().split('\n')[0]}`;
+  if (branch) run(repoDir, ['branch', '-D', branch]);
+  return null;
 }
 
 export function cmdRunner(ctx) {

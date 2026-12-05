@@ -393,3 +393,58 @@ test('without pr.status a pull request that waits on someone is visited less oft
   seen('--gates', 'red', '--mergeable', 'no');
   assert.equal(period(), 30, 'a red gate is no wait on someone');
 }));
+
+const T3LIKE = `import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+const [repo, ref, prompt] = process.argv.slice(2);
+const label = prompt.match(/minions visit (B\\d+)/)[1];
+const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
+const m = (cwd, ...a) => spawnSync(process.execPath, [${S}, ...a], { cwd, encoding: 'utf8' });
+const out = path.join(process.env.MINIONS_ROOT, '..');
+const dir = path.join(out, 'platform', label + '-' + process.pid);
+git(repo, 'worktree', 'add', '-q', '-b', 'platform-' + process.pid, dir, ref);
+fs.appendFileSync(path.join(out, 'made.txt'), dir + '\\n');
+m(dir, 'visit', label);
+if (fs.existsSync(path.join(out, 'commit-there'))) {
+  fs.writeFileSync(path.join(dir, 'stray.txt'), 'x\\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'stray');
+}
+const plan = JSON.parse(fs.readFileSync(path.join(out, 'plan.json'), 'utf8'));
+m(dir, 'pr', label, '--seen', ...plan);
+`;
+
+test('a visit started by a platform that makes a checkout of its own leaves none behind: the checkout and its branch go when the visit ends, unless they hold commits that are nowhere else', withEnv({}, async (e) => {
+  prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'platform.mjs', T3LIKE)} {repo} {ref} {prompt}`, '--words', 'use the platform']);
+  e.ok(['set', 'pr.visit', '0']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  plan(e, ['--gates', 'pending', '--mergeable', 'no']);
+  const made = () => fs.readFileSync(path.join(e.base, 'made.txt'), 'utf8').trim().split('\n');
+  const worktrees = () => git(e.dir, 'worktree', 'list', '--porcelain');
+
+  assert.match(tick(e), /A1 visit w1 started on B1/);
+  await settle(e);
+  const first = made()[0];
+  assert.equal(of(e, 'visit.checkout').length, 1);
+  assert.equal(fs.realpathSync(of(e, 'visit.checkout')[0].path), fs.realpathSync(first));
+  fs.writeFileSync(path.join(e.base, 'commit-there'), '');
+  assert.match(tick(e), /A2 visit w1 started on B1/, 'the round that ends A1 starts the next visit, since pr.visit is 0');
+  assert.ok(!fs.existsSync(first), 'the checkout the platform made is gone');
+  assert.doesNotMatch(worktrees(), new RegExp(path.basename(first)));
+  const firstBranch = of(e, 'visit.checkout')[0].branch;
+  assert.match(firstBranch, /^platform-\d+$/);
+  assert.equal(git(e.dir, 'branch', '--list', firstBranch), '', 'and so is its branch');
+  assert.ok(fs.existsSync(b1.wt), 'the batch\'s own checkout stays');
+
+  await settle(e);
+  tick(e);
+  const second = made()[1];
+  assert.ok(fs.existsSync(second), 'a checkout whose branch holds a commit that is nowhere else stays');
+  assert.match(git(e.dir, 'branch', '--list', of(e, 'visit.checkout')[1].branch), /platform-/);
+}));

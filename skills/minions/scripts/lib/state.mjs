@@ -1430,6 +1430,10 @@ const HANDLERS = {
     const batch = e.ref ? b.batches.get(e.ref) : null;
     if (batch) touch(batch, e);
   },
+  'visit.checkout'(b, e) {
+    const a = b.agents.get(e.agent);
+    if (a) a.checkout = { path: e.path, branch: e.branch ?? null, batch: e.batch ?? a.ref };
+  },
   'agent.end'(b, e) {
     const a = b.agents.get(e.agent);
     if (!a) return;
