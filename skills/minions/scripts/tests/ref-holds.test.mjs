@@ -123,3 +123,14 @@ test('with deliver pr a held pull request is not offered to the owner to merge, 
   e.ok(['answer', 'Q1', 'go', '--words', 'go']);
   assert.match(e.ok(['visit', 'B1'], { cwd: batch.worktree }), /^6\. Merge it only when the forge reports that it can be merged/m);
 }));
+
+test('a question with --blocks tag:<t> holds the cards of that series, beside the references it names', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'login form', '--c', '[run] green', '--tag', 'auth', '--words', 'w']);
+  e.ok(['add', 'logout', '--c', '[run] green', '--tag', 'auth', '--words', 'w']);
+  e.ok(['add', 'pay', '--c', '[run] green', '--ref', 'jira:A-1', '--words', 'w']);
+  e.ok(['add', 'other', '--c', '[run] green', '--words', 'w']);
+  assert.match(e.ok(['ask', 'Should sign-in wait for the new provider?', '--blocks', 'tag:auth', '--blocks', 'jira:A-1']), /^Q1 asked to the owner: holds jira:A-1 \(cards 1 2 3\)$/m);
+  for (const id of ['1', '2', '3']) assert.match(e.run(['dispatch', id]).err, new RegExp(`card ${id} is blocked by Q1`));
+  e.ok(['dispatch', '4']);
+}));

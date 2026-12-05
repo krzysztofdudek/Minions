@@ -1102,8 +1102,9 @@ export function cmdAsk(ctx) {
     if (!a.get('default')?.trim()) throw new Refusal('a question to someone outside needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
   } else if (a.has('who')) throw new Refusal(`--who goes with --to outside: this question is to the ${to}`, ctx.retry('', { drop: ['who'] }));
   const tokens = a.has('blocks') ? splitTokens(a.all('blocks')) : [];
-  const refs = refsArg(ctx, tokens.filter((t) => t.includes(':')));
-  const cardTokens = tokens.filter((t) => !t.includes(':'));
+  const isRef = (t) => t.includes(':') && !/^#?tag:/i.test(t);
+  const refs = refsArg(ctx, tokens.filter(isRef));
+  const cardTokens = tokens.filter((t) => !isRef(t));
   const blocks = cardTokens.length || (a.has('blocks') && !refs.length) ? parseCards(ctx, cardTokens) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
   const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
