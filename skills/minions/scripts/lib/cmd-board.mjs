@@ -148,7 +148,7 @@ export function cmdTag(ctx) {
     ctx.requireOwner(`giving the tag ${tag} a title or criteria`);
     ctx.append([{ do: 'tag', tag, title: a.get('title') ?? s?.title ?? null, criteria: criteria.length ? criteria : s?.criteria ?? [], state: s?.state ?? 'open', declare: true }]);
     const p = ctx.board().seriesProgress(tag);
-    ctx.out(`tag ${tag} declared: ${p.done}/${p.total} done${criteria.length ? ` · ${criteria.length} criteria of its own` : ''}`);
+    ctx.out(`tag ${tag} declared: ${p.done}/${p.total} done${criteria.length ? ` · ${plural(criteria.length, 'criterion', 'criteria')} of its own` : ''}`);
     return;
   }
   return showTag(ctx, tag);
