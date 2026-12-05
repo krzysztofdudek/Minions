@@ -14,6 +14,7 @@ import { freshTarget } from './batches.mjs';
 import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
+import { clockMs } from './clock.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
 
@@ -251,7 +252,7 @@ function mtime(file) {
   try {
     return fs.statSync(file).mtimeMs;
   } catch {
-    return Date.now();
+    return clockMs();
   }
 }
 
@@ -275,7 +276,7 @@ export function reconcileAgents(ctx) {
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     } else if (!pidAlive(a.pid)) {
       stopAgentTree(ctx, a);
-      ends.push({ do: 'agent.end', agent: a.id, state: 'lost', exit: null, secs: Math.round((Date.now() - Date.parse(a.at)) / 1000), ...excuse(ctx, a, Date.now()) });
+      ends.push({ do: 'agent.end', agent: a.id, state: 'lost', exit: null, secs: Math.round((clockMs() - Date.parse(a.at)) / 1000), ...excuse(ctx, a, clockMs()) });
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     }

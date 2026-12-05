@@ -1,9 +1,10 @@
 import { readJson, writeJson } from './util.mjs';
+import { clockMs, clockNow } from './clock.mjs';
 
 const file = (ctx) => ctx.local('engine.round.json');
 const longest = (ctx) => ctx.board().config.get('engine.gap') * 60 * 1000;
 
-export function beginRound(ctx, nowMs = Date.now()) {
+export function beginRound(ctx, nowMs = clockMs()) {
   const r = readJson(file(ctx), null);
   const most = longest(ctx);
   const gap = most && r && nowMs - Date.parse(r.at) > most ? { from: r.at, to: new Date(nowMs).toISOString() } : r?.gap ?? null;
@@ -12,7 +13,7 @@ export function beginRound(ctx, nowMs = Date.now()) {
 
 export function endRound(ctx) {
   const r = readJson(file(ctx), null);
-  writeJson(file(ctx), { at: new Date().toISOString(), busy: null, gap: r?.gap ?? null });
+  writeJson(file(ctx), { at: clockNow().toISOString(), busy: null, gap: r?.gap ?? null });
 }
 
 // what ends soon after the engine is back was cut by the same sleep or outage

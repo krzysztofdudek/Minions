@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, script, codeOf } from './helpers.mjs';
+import { withEnv, git, script, codeOf, PATIENCE } from './helpers.mjs';
 import { at, clone, world, sameBoard, onMachine, numbered } from './sync-kit.mjs';
 
 test('two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards', withEnv({ git: false }, (e) => {
@@ -352,7 +352,7 @@ test('an agent started on a clone that does not number the board yet keeps its l
   assert.equal(gaia.json(['show', agent]).label, 'A1');
   assert.equal(gaia.json(['show', 'A1']).state, 'running');
   fs.writeFileSync(gate, '');
-  const end = Date.now() + 20000;
+  const end = Date.now() + PATIENCE;
   while (gaia.json(['show', 'A1']).state === 'running') {
     if (Date.now() > end) throw new Error('the agent did not end');
     await new Promise((r) => setTimeout(r, 100));

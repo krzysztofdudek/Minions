@@ -11,6 +11,7 @@ import { renumber, giveNumbers, handNumbers, handedText, markClone } from './cmd
 import { tidyLandedElsewhere } from './batches.mjs';
 import { unrecordedHelpers } from './probes.mjs';
 import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock } from './util.mjs';
+import { realMs } from './clock.mjs';
 
 const TRIES = 5;
 const LOCK_WAIT_MS = 10 * 60 * 1000;
@@ -21,7 +22,7 @@ const BACKSTOP_MS = 15000;
 
 function remoteGit(b, cwd, args, deadline) {
   if (!deadline) return plainRemoteGit(b, cwd, args, { env: PLAIN_C });
-  const left = deadline.at - Date.now();
+  const left = deadline.at - realMs();
   if (left <= 0) throw new Stop(deadline.why);
   const secs = b.config.get('remote.timeout');
   const own = secs > 0 ? secs * 1000 : Infinity;
@@ -30,7 +31,7 @@ function remoteGit(b, cwd, args, deadline) {
   return r;
 }
 
-export function deadlineOf(env, start = Date.now()) {
+export function deadlineOf(env, start = realMs()) {
   const secs = Number(env[WITHIN]);
   return secs > 0 ? { at: start + secs * 1000, why: stoppedWhy(secs) } : null;
 }
@@ -114,7 +115,7 @@ export function cmdSync(ctx) {
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd('sync')}`);
 
   const deadline = deadlineOf(ctx.env);
-  const release = dirLock(localDir(ctx.root, 'sync.lock'), { waitMs: deadline ? Math.max(0, Math.min(LOCK_WAIT_MS, deadline.at - Date.now())) : LOCK_WAIT_MS, staleMs: null, pidCheck: true });
+  const release = dirLock(localDir(ctx.root, 'sync.lock'), { waitMs: deadline ? Math.max(0, Math.min(LOCK_WAIT_MS, deadline.at - realMs())) : LOCK_WAIT_MS, staleMs: null, pidCheck: true });
   try {
     return syncLocked(ctx, top, remote, loop, deadline);
   } finally {

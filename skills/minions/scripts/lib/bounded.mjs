@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
 import { pidAlive, sleepSync } from './util.mjs';
+import { realMs } from './clock.mjs';
 
 // git.mjs reads this exit code as a call stopped at its limit
 const TIMED_OUT = 124;
@@ -37,9 +38,9 @@ function signal(pids, name) {
 }
 
 function gone(pids, ms) {
-  const end = Date.now() + ms;
+  const end = realMs() + ms;
   while (pids.some((pid) => pidAlive(pid))) {
-    if (Date.now() > end) return false;
+    if (realMs() > end) return false;
     sleepSync(20);
   }
   return true;

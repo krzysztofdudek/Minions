@@ -44,8 +44,13 @@ test('a background sync of the hub that hangs is stopped after its time limit: t
     return ok();
   };
   try {
-    const stopped = /^record unsynced since \S+: the sync gave no answer within 2 s and was stopped/m;
-    assert.ok(await wait(() => stopped.test(two.m.ok(['next']))), 'the hung sync shows on the board');
+    // a busy machine may not start git's ssh within the time limit: the limit grows until ssh runs when it strikes
+    for (;;) {
+      const stopped = new RegExp(`^record unsynced since \\S+: the sync gave no answer within ${limit / 1000} s and was stopped`, 'm');
+      assert.ok(await wait(() => stopped.test(two.m.ok(['next']))), 'the hung sync shows on the board');
+      if (fs.existsSync(pids) || limit >= PATIENCE) break;
+      limit *= 2;
+    }
     const alive = (pid) => {
       try {
         process.kill(pid, 0);

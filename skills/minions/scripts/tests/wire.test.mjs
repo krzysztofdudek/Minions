@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { testClock } from '../lib/clock.mjs';
 import { withEnv, git } from './helpers.mjs';
 import { makeServer, listenFree, FONTS_DIR, PAGE_FILE } from '../lib/server.mjs';
 import { encodingOf } from '../lib/wire.mjs';
@@ -86,7 +87,7 @@ test('wire: the state is built once while nothing changes and again after the re
   await serving(e.dir, 'token', async (port) => {
     const state = async () => JSON.parse((await get(port, '/state')).body);
     const first = await state();
-    await new Promise((r) => setTimeout(r, 1100));
+    testClock.shift(2000);
     assert.equal((await state()).at, first.at);
     e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
     const second = await state();

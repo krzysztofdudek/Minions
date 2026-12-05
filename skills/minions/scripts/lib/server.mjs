@@ -22,6 +22,7 @@ import { engineDriver, driverText } from './engine.mjs';
 import { readMessages, LIMIT } from './agentlog.mjs';
 import { parseLabel } from './ids.mjs';
 import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync, randomBase36 } from './util.mjs';
+import { realMs } from './clock.mjs';
 
 export const PAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'page');
 export const PAGE_FILE = path.join(PAGE_DIR, 'index.html');
@@ -366,9 +367,9 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE } = {}) {
   let held = null;
   const fresh = () => {
     const sig = stateSignature(root);
-    if (held && held.sig === sig && Date.now() - held.at < maxAge) return held;
+    if (held && held.sig === sig && realMs() - held.at < maxAge) return held;
     const board = boardJson(rootCtx(root));
-    held = { sig, at: Date.now(), board, sent: null };
+    held = { sig, at: realMs(), board, sent: null };
     return held;
   };
   return {
@@ -376,7 +377,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE } = {}) {
     warm: () => { fresh(); },
     send: (res) => {
       const h = fresh();
-      const age = Math.round((Date.now() - h.at) / 1000);
+      const age = Math.round((realMs() - h.at) / 1000);
       if (h.sent?.age !== age) h.sent = { age, json: JSON.stringify(aged(h.board, age * 1000)), packs: new Map() };
       sendPacked(res, h.sent.json, h.sent.packs);
     },
