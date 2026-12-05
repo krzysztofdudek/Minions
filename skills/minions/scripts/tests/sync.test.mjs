@@ -455,6 +455,39 @@ test('what a clone that does not drive the board opens takes a label until the d
   assert.match(gaia.ok(['log', gaiaDetached]), /ended on gaia/);
 }));
 
+test('an agent started on a clone that does not number the board yet keeps its log and its end under its label after the number comes', withEnv({ git: false }, async (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  mac.ok(['add', 'the card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  const gate = path.join(e.base, 'let the worker end');
+  const worker = script(e, 'worker.mjs', `import fs from 'node:fs';\nconsole.log('the worker began');\nconst wait = () => (fs.existsSync(${JSON.stringify(gate)}) ? console.log('the worker ended') : setTimeout(wait, 50));\nwait();\n`);
+  gaia.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'use the script']);
+  gaia.ok(['engine', 'on', '--words', 'drive it from gaia']);
+  gaia.ok(['_engine', '--once']);
+  const agent = gaia.json(['list', 'agents']).agents?.[0]?.label;
+  assert.match(String(agent), /^Agaia-a1$/);
+  gaia.ok(['sync']);
+  assert.match(mac.ok(['sync']), /^numbering handed to Gaia/m);
+  const given = gaia.ok(['sync']);
+  assert.doesNotMatch(given, /^renumbered/m);
+  assert.match(given, new RegExp(`^numbered: .*\\b${agent} → A1\\b`, 'm'));
+  assert.equal(gaia.json(['show', agent]).label, 'A1');
+  assert.equal(gaia.json(['show', 'A1']).state, 'running');
+  fs.writeFileSync(gate, '');
+  const end = Date.now() + 20000;
+  while (gaia.json(['show', 'A1']).state === 'running') {
+    if (Date.now() > end) throw new Error('the agent did not end');
+    await new Promise((r) => setTimeout(r, 100));
+    gaia.ok(['_engine', '--once']);
+  }
+  assert.equal(gaia.json(['show', 'A1']).state, 'done');
+  assert.match(gaia.ok(['log', 'A1', '--raw']), /the worker began[\s\S]*the worker ended/);
+}));
+
 test('a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone', withEnv({ git: false }, (e) => {
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');

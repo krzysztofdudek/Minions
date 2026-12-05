@@ -275,7 +275,7 @@ function removeOldStartFiles(dir, pattern, keep = new Set()) {
 
 function runningAgentFiles(b, writer) {
   const running = [...b.agents.values()].filter((a) => a.state === 'running' && splitId(a.id)[0] === writer && pidAlive(a.pid));
-  return new Set(running.map((a) => `A${a.no}.json`));
+  return new Set(running.map((a) => `A${a.first}.json`));
 }
 
 export function reconcileRuns(ctx) {
@@ -287,7 +287,7 @@ export function reconcileRuns(ctx) {
     return;
   }
   const writer = writerId(ctx.root);
-  removeOldStartFiles(ctx.local('agents'), /^A\d+\.json$/, runningAgentFiles(b, writer));
+  removeOldStartFiles(ctx.local('agents'), /^A[a-z0-9-]+\.json$/, runningAgentFiles(b, writer));
   const ends = [];
   // the record keeps whole seconds: a run started in the second a gap ended would look cut by it
   const cutByGap = (r, spec, green) => !green && !!spec?.cwd && gapDuring(ctx, spec.started ?? Date.parse(r.at), Date.now());

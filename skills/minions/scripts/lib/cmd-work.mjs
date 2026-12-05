@@ -149,7 +149,7 @@ export function cmdRuns(ctx) {
 export function cmdLog(ctx) {
   const a = ctx.args;
   const ent = ctx.resolve(a.pos[0] ?? '', ['run', 'agent']);
-  const file = ent.kind_ === 'run' ? runLogFile(ctx.root, ent) ?? ctx.local('runs', `R${ent.first}.log`) : ctx.local('agents', `A${ent.no}.log`);
+  const file = ent.kind_ === 'run' ? runLogFile(ctx.root, ent) ?? ctx.local('runs', `R${ent.first}.log`) : ctx.local('agents', `A${ent.first}.log`);
   let text;
   try {
     text = readText(file);

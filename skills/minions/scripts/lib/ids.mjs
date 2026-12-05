@@ -18,7 +18,7 @@ export function label(kind, no) {
   return `${KINDS[kind].prefix}${no}`;
 }
 
-export const LABELLED = new Set(['card', 'batch', 'review', 'question', 'decision', 'run']);
+export const LABELLED = new Set(['card', 'batch', 'review', 'question', 'decision', 'run', 'agent']);
 
 export function parseLabel(text) {
   const t = String(text).trim().replace(/^#/, '');
