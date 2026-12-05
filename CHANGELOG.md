@@ -10,14 +10,21 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Changed
 
-- On a tablet held upright and on a phone, Your turn now says under `Where the work stands` who leads the board, what the engine does, how much of the day's budget is used and when the page was last updated. The narrow side rail no longer shows cut-off words and bare dots. On a wide screen the bottom of the rail says the same in fuller words, such as `Agents started today` and `Page updated 15 s ago`.
+- On a phone, and on a tablet held upright, the board page scrolls as a whole, so its header leaves the screen with it and the browser's bars can shrink. A card, an item of Your turn and an agent's output open as full pages, with `Back` at the top and one main button and `More` at the bottom. The board shows one column at a time, picked from the tabs or with a swipe.
+- A tablet held upright now gets the same layout as a large phone, with a side rail. The floating buttons that jumped to the next column are gone at every width.
+- Every card says where it stands in one line, worded the same on the board, in the card, on Live and in the series register, such as `Ready · waits for a worker` or `In pull request #42 · checks running`. A card in a pull request has a button that opens it.
+- A Live tile of work in progress shows the last thing heard from it. On a phone and an upright tablet, a tap on a running agent opens its output with `Output`, `Brief` and `Events`.
+- On a touch screen no text on the board page or the hub is smaller than 12 px.
+- On a tablet held upright and on a phone, Your turn now says under `Where the work stands` who leads the board, what the engine does, how much of the day's budget is used and when the page was last updated. The narrow side rail names every screen and no longer shows cut-off words. On a wide screen the bottom of the rail says the same in fuller words, such as `Agents started today` and `Page updated 15 s ago`.
 - When a session drives the board by hand, the Minions skill now has it raise each agent by a means that outlives the session's turn and gives the agent its own checkout, such as a thread in T3 Code. A subagent is left for platforms with nothing else. Your own rules on raising agents come first. What a helper hands in is read from the board, not from the message the platform shows when it ends.
-- The filters on the board page (series, area, reference) and on the hub (board, series, reference) now take several values at once, with a search field and the chosen values shown as chips. The board page and the hub keep them after a reload, in the same browser. On a phone the board's filters sit behind a `Filters` button that counts the active ones.
+- The filters on the board page (series, area, reference) and on the hub (board, series, reference) now take several values at once, with a search field and the chosen values shown as chips. The board page and the hub keep them after a reload, in the same browser. Below 1000 px wide the board's filters sit behind a `Filters` button that counts the active ones.
 
 ### Fixed
 
 - On a tablet, a tap on the area or reference filter of the board page opened its list and closed it again, over and over, while agents were at work. The list now stays open until you tap outside it, press `Esc` or tap `Done`.
-- The series filter of the board page was a row of chips that scrolled sideways on a tablet. The filters now wrap onto a second line instead.
+- The series filter of the board page was a row of chips that scrolled sideways on a tablet. From 1000 px wide the filters now wrap onto a second line, and below that they open in a sheet.
+- A `To merge` item on Your turn showed no address for its pull request. It now names the pull request by its number and has a button that opens it.
+- While an agent looked after a pull request, the board page could show its raw output as the last thing it said. It now shows the words.
 - `minions serve --stop` and `minions hub --stop` printed `not running` for a server started with `--host` on another address of the machine. They removed its record and left it running. Both now ask at that address. When the recorded process runs and does not answer, `--stop` fails and keeps the record, and `--status` prints `no answer from <url>` instead of `not running`.
 - With the engine on and no server or hub running, `minions next` said the engine makes the other moves itself. Nothing was driving it, so the moves waited. It now says that no server or hub drives the engine, and names `minions serve` or `minions hub` as the way to start one.
 
