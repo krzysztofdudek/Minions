@@ -64,6 +64,9 @@ export function numberingWriter(events) {
         numberer = { writer, machine: e.machine };
         pending = null;
       } else pending = { writer, machine: e.machine, engine: e.id };
+    } else if (e.do === 'numbers.take' && e.by === 'owner') {
+      numberer = { writer: splitId(e.id)[0], machine: e.machine ?? null };
+      pending = null;
     } else if (e.do === 'numbers.hand' && pending && e.engine === pending.engine && splitId(e.id)[0] === numberer.writer) {
       numberer = { writer: pending.writer, machine: pending.machine };
       pending = null;

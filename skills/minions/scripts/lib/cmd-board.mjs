@@ -1230,6 +1230,7 @@ export function cmdReturn(ctx) {
 }
 
 export function cmdRenumber(ctx) {
+  if (ctx.args.bool('take')) return takeNumbers(ctx);
   const lines = renumber(ctx);
   const handed = handNumbers(ctx);
   const given = giveNumbers(ctx);
@@ -1239,12 +1240,24 @@ export function cmdRenumber(ctx) {
   if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; cards ${unnumbered(ctx.board()).map((c) => c.no).join(' ')} get their numbers ${waitText(numberingWriter(ctx.board().events))}`);
 }
 
+function takeNumbers(ctx) {
+  ctx.requireOwner('taking the numbering');
+  const who = numberingWriter(ctx.board().events);
+  if (!who) throw new Refusal('the record is local: its numbers come from this clone already', ctx.cmd('renumber'));
+  const here = machineName(ctx.env);
+  if (who.writer === writerId(ctx.root)) throw new Refusal(`this clone gives the numbers already (${who.machine ?? here})`, ctx.cmd('renumber'));
+  ctx.append([{ do: 'numbers.take', machine: here, from: who.machine ?? undefined }]);
+  ctx.out(`numbering taken by ${here}${who.machine ? ` from ${who.machine}` : ''}: cards filed here get numbers at once, and labels filed elsewhere get theirs here`);
+  const given = giveNumbers(ctx);
+  if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
+}
+
 export function handedText(machine) {
   return `numbering handed to ${machine}: the cards filed here from now on take a label until ${machine} numbers them`;
 }
 
 function waitText(who) {
-  return who?.pending ? `on ${who.pending.machine} once ${who.machine ?? 'the clone that drove the board'} has seen the board move and hands the numbering over at its next sync` : 'from the clone that drives the board';
+  return who?.pending ? `on ${who.pending.machine} once ${who.machine ?? 'the clone that drove the board'} has seen the board move and hands the numbering over at its next sync; if it will not sync again, the owner takes the numbering here: minions renumber --take --words "…"` : 'from the clone that drives the board';
 }
 
 export function unnumbered(b) {

@@ -36,7 +36,7 @@ export const COMMANDS = {
   cut: { usage: 'cut <requirement> --finished --note "…"   or   cut <requirement> --open --why "…"', booleans: ['finished', 'open'], run: lazy(B, 'cmdCut') },
   tick: { usage: 'tick <card or tag> [<n>] --words "…"', run: lazy(B, 'cmdTick') },
   return: { usage: 'return <card> --words "…"', run: lazy(B, 'cmdReturn') },
-  renumber: { usage: 'renumber', run: lazy(B, 'cmdRenumber') },
+  renumber: { usage: 'renumber   or   renumber --take --words "…"', booleans: ['take'], run: lazy(B, 'cmdRenumber') },
   sync: { usage: 'sync', run: lazy('./sync.mjs', 'cmdSync') },
   owed: { usage: 'owed   or   owed <system> enter:<column>|leave:<column>|done|back "<text with {ref} or {key}>" --words "…"   or   owed <system> <moment> --off --words "…"', booleans: ['off'], run: lazy('./owed.mjs', 'cmdOwed') },
   duties: { usage: 'duties [--all]', booleans: ['all'], read: true, run: lazy('./owed.mjs', 'cmdDuties') },

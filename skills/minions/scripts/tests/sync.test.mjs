@@ -239,6 +239,36 @@ test('only the clone that drives a shared board gives card numbers: another file
   assert.match(one.ok(['sync']), /^sync: nothing new in the record · nothing new from origin · in step with origin$/m);
 }));
 
+test('when the machine that drove a shared board never syncs again, the owner takes the numbering over on the new one: its labels get numbers there and later cards are numbered at once', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const one = onMachine(e, w.one.m, 'Mac');
+  const two = onMachine(e, w.two.m, 'Gaia');
+  one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.ok(['add', 'card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  one.ok(['sync']);
+  two.ok(['sync']);
+  two.ok(['runner', 'preset', 'claude', '--words', 'w']);
+  two.ok(['engine', 'on', '--words', 'drive it from gaia']);
+  assert.match(two.ok(['add', 'filed after the move', '--c', '[run] there', '--area', 'b', '--words', 'w']), /gaia-1/);
+  assert.match(two.ok(['renumber']), /if it will not sync again, the owner takes the numbering here: minions renumber --take --words/);
+
+  assert.match(two.run(['renumber', '--take']).all, /taking the numbering is the owner's: it needs his exact words/);
+  assert.match(one.run(['renumber', '--take', '--words', 'here']).all, /this clone gives the numbers already \(Mac\)/);
+  const took = two.ok(['renumber', '--take', '--words', 'the mac is gone, number here']);
+  assert.match(took, /^numbering taken by Gaia\b/m);
+  assert.match(took, /^numbered: gaia-1 → 2$/m);
+  assert.match(two.ok(['add', 'numbered at once', '--c', '[run] there', '--area', 'b', '--words', 'w']), /\b3\b/);
+  assert.match(two.run(['renumber', '--take', '--words', 'again']).all, /this clone gives the numbers already \(Gaia\)/);
+
+  two.ok(['sync']);
+  one.ok(['sync']);
+  assert.match(one.ok(['add', 'the mac came back', '--c', '[run] there', '--area', 'a', '--words', 'w']), /mac-1/);
+  one.ok(['sync']);
+  assert.match(two.ok(['sync']), /^numbered: mac-1 → 4$/m);
+  one.ok(['sync']);
+  for (const m of [one, two]) assert.deepEqual(numbered(m), ['1 card of one', '2 filed after the move', '3 numbered at once', '4 the mac came back']);
+}));
+
 test('two batches opened on one card in two clones show as a conflict to settle on both, which clears when one of them is cancelled', withEnv({ git: false }, (e) => {
   const w = world(e);
   const one = onMachine(e, w.one.m, 'Mac');
