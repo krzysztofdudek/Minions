@@ -212,7 +212,9 @@ export function visitBrief(ctx, batch) {
     `3. A gate red, or a card joined since the last report: fix it here, commit (the message starts with the card number), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
     `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is his to answer: ${ctx.cmd(`ask "<what the person asks, and the answer you propose>" --from B${n} --remark <address>`)}`,
     '5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.',
-    worker
+    worker && b.standsOn(batch)
+      ? `6. Never merge it while B${b.standsOn(batch).no}, whose branch it goes into, has not landed: that pull request is merged first. Once it has, merge it only when the forge reports that it can be merged, as the rules of the forge say, and never bypass one; then: ${ctx.cmd(`land B${n}`)}.`
+      : worker
       ? `6. Merge it only when the forge reports that it can be merged: every required check green, every required approval given, no conflict. Use the forge's own merge with the method the repository requires; never bypass a rule of the forge. Then: ${ctx.cmd(`land B${n}`)} (after a squash or a rebase: ${ctx.cmd(`land B${n} --commit <commit>`)}); the tool lands it only when it finds the work in ${targetOf(b).name}.`
       : '6. Never merge it: the owner merges it. When the forge reports that it can be merged, record that (step 7) and stop.',
     `7. Last, record what you saw: ${ctx.cmd(`pr B${n} --seen --gates green|red|pending --remark <address>… --mergeable yes|no`)}, one --remark for each remark not resolved. Your last message is the tool's answer line and nothing else.`);

@@ -99,7 +99,7 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 
   *Conflict markers* (a batch that came back for them and waits for the owner's word, one item per batch): the batch, its worker, since when and where the markers are. Two commands to type in a terminal: `fine` when they are meant to be there, `takeover` when they are leftovers (`cancel` once no takeover is left). Primary `Open the batch` (`Enter` or `O`).
 
-  *To merge* (a pull request that waits only on the owner's merge, one item per batch): the batch, its cards, the address as a link, and the last look with who made it and how long ago. One command to type in a terminal: `land`, for after the merge; with the engine on the board finds the merge itself. Primary `Open the batch` (`Enter` or `O`).
+  *To merge* (a pull request that waits only on the owner's merge, one item per batch): the batch, its cards, the address as a link, and the last look with who made it and how long ago. One command to type in a terminal: `land`, for after the merge; with the engine on the board finds the merge itself. Primary `Open the batch` (`Enter` or `O`). Such a pull request is counted and shown once, as this item: the block of pull requests to merge under the queue lists only the owner's pull requests that are still in care, each with its last look.
 
   *Sent back to you by a reviewer or the lead* (a drift note, a budget reached, a protection changed): the fact, the two or three choices as buttons, the first one primary.
 - **Context** (320 px): **Holds**, the cards that wait on this item; **About**, the card, batch and agent involved; **Trace**, the related events in small mono type.

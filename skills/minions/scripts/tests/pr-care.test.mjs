@@ -284,3 +284,18 @@ test('with pr.status the engine looks by itself and starts a visit only for what
   assert.match(tick(e), /visit w1 started on B1/, 'its worker merges it: the visit merges');
   await settle(e);
 }));
+
+test('a pull request that goes into the branch of a batch below is never merged by its worker before that batch lands', withEnv({}, (e) => {
+  prBoard(e);
+  e.ok(['set', 'merge.by', 'worker', '--words', 'merge them yourselves']);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const b2 = work(e, 2, [['style.txt', 'bold\n']]);
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: b2.wt });
+  e.ok(['pr', 'B2', 'https://forge.example/pull/2']);
+  assert.match(e.ok(['visit', 'B2']), /^6\. Never merge it while B1, whose branch it goes into, has not landed: that pull request is merged first\./m);
+  assert.match(e.ok(['visit', 'B1']), /^6\. Merge it only when the forge reports that it can be merged/m);
+}));

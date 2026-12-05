@@ -1327,14 +1327,15 @@ function ownerWait(st) {
 }
 function mergesOf(st) {
   const m = (st && st.merges) || {};
-  return { count: m.count || 0, batches: m.batches || [] };
+  const batches = (m.batches || []).filter((x) => !x.can);
+  return { count: m.batches ? batches.length : m.count || 0, batches };
 }
 function thingsOnYou(L) { return L.queue.length + mergesOf(L.st).count; }
 function mergesBlock(L) {
   const mg = mergesOf(L.st);
   if (!mg.count) return '';
   const row = (x) => {
-    const notes = [x.area ? 'area ' + esc(x.area) : '', x.on ? 'stands on ' + esc(x.on) : ''];
+    const notes = [x.area ? 'area ' + esc(x.area) : '', x.on ? 'stands on ' + esc(x.on) : '', x.look ? 'in care: ' + esc(x.look.line) : ''];
     if (/^https?:\/\//.test(x.url || '')) notes.push('<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">open the pull request</a>');
     return '<li data-k="merge-' + esc(x.batch) + '"><b>' + esc(x.batch) + '</b> ' + esc(cardsTag(x.cards)) + '<span class="oc">' + notes.filter(Boolean).join(' · ') + '</span></li>';
   };

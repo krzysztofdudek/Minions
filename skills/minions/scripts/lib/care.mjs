@@ -131,7 +131,7 @@ export function visitWhy(b, batch, nowMs = Date.now()) {
     if (!seen || seen.n < sinceN) return null;
     if (seen.gates === 'red') return 'a gate is red';
     if (seen.remarks.some((u) => !b.remarkFiled(u))) return 'a remark is not filed yet';
-    if (seen.mergeable && seen.gates === 'green' && !b.ownerMerges(batch)) return 'it can be merged';
+    if (seen.mergeable && seen.gates === 'green' && !b.ownerMerges(batch) && !b.standsOn(batch)) return 'it can be merged';
     return null;
   }
   if (b.mergeWaitsOnOwner(batch)) return null;
