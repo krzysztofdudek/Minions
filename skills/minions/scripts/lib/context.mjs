@@ -7,6 +7,7 @@ import { requireRoot } from './root.mjs';
 import { topLevel, isAncestor, checkoutOf } from './git.mjs';
 import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords } from './util.mjs';
 import { parseLabel, KINDS, splitId } from './ids.mjs';
+import { machineName } from './machine.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
@@ -194,8 +195,9 @@ export class Ctx {
   }
 
   awayBatch(batch) {
-    if (this.board().mode !== 'shared' || !batch?.worktree || fs.existsSync(batch.worktree)) return null;
-    if (splitId(batch.id)[0] === writerId(this.root)) return null;
+    if (this.board().mode !== 'shared' || !batch?.worktree) return null;
+    if (batch.machine && batch.machine !== machineName(this.env)) return batch.machine;
+    if (fs.existsSync(batch.worktree) || splitId(batch.id)[0] === writerId(this.root)) return null;
     return batch.machine ?? 'another clone';
   }
 

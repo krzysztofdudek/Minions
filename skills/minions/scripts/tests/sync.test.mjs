@@ -334,6 +334,39 @@ test('a reported batch whose checkout is on another machine is not offered to la
   assert.match(mac.ok(['land', 'B1']), /^B1 landed/m);
 }));
 
+test('a batch worked in place on another machine stays that machine\'s to land, though this machine keeps its own checkout at the same path', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  const codeOrigin = path.join(e.base, 'code.git');
+  git(e.base, 'clone', '-q', '--bare', makeRepo(path.join(e.base, 'code')), codeOrigin);
+  const same = clone(codeOrigin, path.join(e.base, 'repos', 'api'));
+  const apiMac = clone(codeOrigin, path.join(e.base, 'mac api'));
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  mac.ok(['repo', 'add', 'api', apiMac]);
+  mac.ok(['add', 'api page', '--c', '[see] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  gaia.ok(['repo', 'add', 'api', same]);
+  gaia.ok(['dispatch', '1', '--here', '--worker', 'w-gaia']);
+  commitFile(same, 'page.txt', 'page\n', '1: page');
+  const file = path.join(e.base, 'report.json');
+  fs.writeFileSync(file, JSON.stringify({ cards: { 1: { state: 'done', proof: 'look at page.txt' } }, not_covered: 'nothing' }));
+  e.ok(['report', 'B1', '--file', file, '--root', gaia.dir], { cwd: same, env: { ...ENV, MINIONS_HOME: path.join(e.base, 'home of Gaia') } });
+  gaia.ok(['sync']);
+  mac.ok(['sync']);
+  fs.renameSync(same, `${same} on gaia`);
+  fs.renameSync(apiMac, same);
+  mac.ok(['repo', 'add', 'api', same]);
+  assert.doesNotMatch(mac.ok(['next']), /land B1|cancel B1/);
+  const land = mac.run(['land', 'B1']);
+  assert.notEqual(land.code, 0);
+  assert.match(land.all, /B1 not landed here: its checkout .* is on Gaia, the clone that opened it, and it lands there/);
+  assert.equal(mac.json(['show', 'B1']).state, 'reported');
+  assert.ok(!fs.existsSync(path.join(same, 'page.txt')));
+}));
+
 test('two batches on one card that never saw each other stay a conflict after one of them landed: the other is held, not landed again', withEnv({ git: false }, (e) => {
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
