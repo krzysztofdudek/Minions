@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, SCRIPT, stopServer } from './helpers.mjs';
+import { withEnv, script, SCRIPT, stopServer, codeOf } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const S = JSON.stringify(SCRIPT);
@@ -609,6 +609,13 @@ test('engine: a review whose reviewer ends as often as attempts allows with no v
   assert.match(owner, /^- V1 of B1 · cards 1 · reviewer r1 · stalled: /m);
   const h = e.json(['health']).stalled;
   assert.deepEqual([h.value, h.level, h.detail], [1, 'warn', 'V1']);
+  const view = e.json(['board']);
+  assert.equal(view.board.engine.waitsOnOwner, 2);
+  assert.equal(view.titles['1'], view.columns.doing[0].cards[0].title);
+  assert.deepEqual(view.agents.map((a) => a.cards), view.agents.map(() => [1]));
+  assert.deepEqual(view.agents.map((a) => [a.role, a.name]).slice(0, 2), [['worker', 'w1'], ['reviewer', 'r1']]);
+  assert.equal(view.roles.w1, 'worker');
+  assert.ok(view.feed.some((f) => /^worker A1 started on B1$/.test(f.text) && f.cards[0] === 1));
   e.ok(['set', 'attempts', '3', '--words', 'one more try']);
   assert.match(tick(e), /A4 reviewer r1 started on V1/);
 }));
@@ -650,4 +657,71 @@ test('engine: a batch sent back for conflict markers gets no new worker until th
   assert.match(tick(e), /A2 worker w1 started on B1/);
   await settle(e);
   assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('engine: a batch a session handed out by hand gets no second worker from the engine until it goes stale', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'other', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const t1 = tick(e);
+  assert.doesNotMatch(t1, /started on B1/);
+  assert.match(t1, /B2 dispatched/);
+  await settle(e);
+  assert.doesNotMatch(tick(e), /started on B1/);
+  assert.deepEqual(of(e, 'agent.start').map((a) => a.ref), [of(e, 'batch.open')[1].id]);
+  const coming = e.json(['board']).next.find((x) => x.label === 'B1');
+  assert.match(coming.waits, /^the worker lead handed it to by hand, until it reports or goes stale/);
+  e.ok(['set', 'stale', '0']);
+  assert.match(tick(e), /A2 worker w1 started on B1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+}));
+
+test('engine: a batch handed out by hand and then taken over is the engine\'s to start', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  assert.doesNotMatch(tick(e), /started on B1/);
+  e.ok(['takeover', 'B1', '--why', 'the session lets the engine have it']);
+  assert.match(tick(e), /A1 worker w1-2 started on B1/);
+  await settle(e);
+}));
+
+test('engine: a stalled review the engine opened is taken over by hand: review gives it a new code, the verdict lands the batch, the engine starts no more reviewers on it', withEnv({}, async (e) => {
+  setup(e);
+  await stallReview(e);
+  tick(e);
+  assert.match(e.ok(['next']), /V1 of B1 is stalled: .*→ minions show L1/);
+  assert.match(e.ok(['brief', 'L1']), /have a fresh reviewer finish it by hand: minions review B1 gives V1 a new code/);
+  const noCode = e.run(['verdict', 'V1', '--code', 'nope']);
+  assert.notEqual(noCode.code, 0);
+  assert.match(noCode.all, /minions review B1 takes V1 over with a new code/);
+  const out = e.ok(['review', 'B1']);
+  assert.match(out, /^V1 open: batch B1 · reviewer r1 · .* · a new code · taken over from the engine, which starts it no more$/m);
+  const code = codeOf(out);
+  assert.ok(code);
+  e.ok(['set', 'attempts', '5', '--words', 'more tries']);
+  assert.doesNotMatch(tick(e), /reviewer r1 started/);
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], covered: 'everything' }));
+  e.ok(['verdict', 'V1', '--code', code]);
+  tick(e);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
+}));
+
+test('engine: review refuses to take over a review whose engine reviewer is still at work', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'slow.mjs', `${HEAD}await new Promise((r) => setTimeout(r, 4000));\n`), '--words', 'use the script']);
+  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  assert.match(tick(e), /A2 reviewer r1 started on V1/);
+  const r = e.run(['review', 'B1']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /V1 is open on B1 and its reviewer A2 is at work/);
+  await settle(e);
 }));

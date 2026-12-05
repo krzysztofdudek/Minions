@@ -266,7 +266,7 @@ export function leadSituation(ctx, lead) {
     const usedRounds = !!batch && b.roundsSpent(batch) >= rounds && batch.lastBack?.kind === 'changes';
     let text;
     const since = batch?.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    const died = batch ? [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since && a.state !== 'running') : [];
+    const died = batch ? [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since && a.state !== 'running' && a.state !== 'limit') : [];
     if (usedRounds) text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}) has used its ${rounds} review rounds.`;
     else if (batch && batch.state === 'open' && died.length) {
       text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}): ${plural(died.length, 'worker')} ended without a report (last: ${died[died.length - 1].state}).`;
@@ -295,6 +295,7 @@ export function leadSituation(ctx, lead) {
       text: `Review V${r?.no ?? '?'} ${what} (cards ${cards.map((c) => c.no).join(' ')}) is stalled: ${r ? stallText(b, r) : 'its reviewer ended without a verdict'}. The engine starts it no more; nothing lands meanwhile.`,
       moves: [
         ...(last ? [`read what the last reviewer printed: ${ctx.cmd(`log A${last.no}`)}`] : []),
+        `have a fresh reviewer finish it by hand: ${ctx.cmd(r?.kind === 'debt' ? `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}` : `review B${batches[0]?.no ?? '?'}`)} gives V${r?.no ?? '?'} a new code and prints the reviewer's prompt; the engine then starts it no more`,
         `ask the owner, with what you found: ${ctx.cmd('ask "…" --default "…"')}. His moves: raise attempts, so the engine starts the reviewer again; change the reviewer runner; or cancel the batch`,
       ],
     };

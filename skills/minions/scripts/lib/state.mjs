@@ -139,7 +139,7 @@ export class Board {
 
   workerAttempts(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    const workers = [...this.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since).sort((x, y) => x.n - y.n);
+    const workers = [...this.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.state !== 'limit' && a.n > since).sort((x, y) => x.n - y.n);
     const free = new Set();
     const tips = new Set();
     let owed = 0;
@@ -157,7 +157,7 @@ export class Board {
 
   attemptsUsed(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && a.n > since)) return this.workerAttempts(batch);
+    if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && a.state !== 'limit' && a.n > since)) return this.workerAttempts(batch);
     const backs = batch.backList.filter((f) => f.n > since);
     const tips = new Set();
     let free = 0;
@@ -650,7 +650,7 @@ function accept(b, card, e) {
   }
 }
 
-const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'repo', 'rank'];
+const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'repo', 'rank'];
 const CARD_LISTS = ['refs'];
 
 function setCard(card, set) {
@@ -665,6 +665,7 @@ function setCard(card, set) {
     if (k in set) card[k] = Array.isArray(set[k]) ? set[k].filter((x) => typeof x === 'string') : [];
   }
   card.class ??= 'standard';
+  card.difficulty ??= 'ordinary';
   card.kind ??= 'task';
 }
 
@@ -699,7 +700,7 @@ const HANDLERS = {
   },
   'card.add'(b, e) {
     const card = {
-      title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', kind: 'task', area: null, tags: [], after: [],
+      title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, repo: null, rank: e.rank ?? e.no,
       accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0,
@@ -955,12 +956,12 @@ const HANDLERS = {
     }
   },
   question(b, e) {
-    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', card: e.card ?? null, lead: e.lead ?? null, answer: null });
+    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, answer: null });
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
     if (!q || q.answer) return;
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, n: e.n, at: e.at, id: e.id };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id };
     const l = q.lead ? b.leads.get(q.lead) : null;
     if (l && l.state === 'open') {
       l.state = 'closed';
@@ -1020,6 +1021,7 @@ const HANDLERS = {
     a.exit = e.exit ?? null;
     a.secs = e.secs ?? null;
     a.usage = e.usage ?? null;
+    a.limit = e.limit ?? null;
     a.endAt = e.at;
     a.endN = e.n;
   },

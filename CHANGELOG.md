@@ -6,6 +6,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Added
 
+- **Questions to someone outside.** `minions ask "…" --to outside --who "…" --default "…"` asks a question that someone other than you answers, such as a bank or your finance office. The work goes on with the default until the answer comes in. `minions answer Q<n> "…" --who "…"` records the answer, and anyone may record it. The questions are listed on their own in `minions next`, `minions owner`, `minions board --json` and on the board page. They never appear in what waits on you.
 - **References to things outside.** A card can name the tickets, meetings or mails it is about: `minions add … --ref jira:ABC-12`, as many as it needs, and one ticket can stand behind many cards. The tool only records the name and the key; it never contacts the tracker.
 - `minions show ref jira:ABC-12` lists the cards for one ticket by column, with one line that says whether nothing is accepted, the work is going on, or all of it is done. `minions list refs` gives that line for every reference.
 - A daily pass that files cards from a tracker asks `minions filed --ref jira:ABC-12` first, and `minions add … --once` refuses a card with the same title and reference as one already on the board, done or dropped included.

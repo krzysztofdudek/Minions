@@ -1,0 +1,122 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, git, commitFile, codeOf } from './helpers.mjs';
+import { PRESETS } from '../lib/presets.mjs';
+import { buildArgv, agentVars } from '../lib/runners.mjs';
+import { DIFFICULTIES, parseEntry } from '../lib/agents.mjs';
+
+const words = ['--words', 'go'];
+const show = (e, no) => e.json(['show', String(no)]).difficulty;
+const lines = (out) => out.split('\n').filter((l) => l.startsWith('model: '));
+
+test('difficulty: add, a list and edit take it, ordinary when not given, another value is refused', withEnv({}, (e) => {
+  e.ok(['init', 'g', ...words]);
+  e.ok(['add', 'plain card', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'a hard card', '--c', '[see] ok', '--difficulty', 'hard', ...words]);
+  const file = path.join(e.base, 'cards.json');
+  fs.writeFileSync(file, JSON.stringify({ defaults: { difficulty: 'mechanical' }, cards: [{ title: 'listed one', criteria: ['[see] ok'] }, { title: 'listed two', criteria: ['[see] ok'], difficulty: 'hardest' }] }));
+  e.ok(['add', '--file', file, ...words]);
+  assert.deepEqual([1, 2, 3, 4].map((n) => show(e, n)), ['ordinary', 'hard', 'mechanical', 'hardest']);
+  assert.match(e.ok(['show', '2']), /difficulty hard/);
+  assert.doesNotMatch(e.ok(['show', '1']), /difficulty/);
+  e.ok(['edit', '1', '--difficulty', 'mechanical']);
+  assert.equal(show(e, 1), 'mechanical');
+  assert.match(e.run(['add', 'x', '--c', '[see] ok', '--difficulty', 'easy', ...words]).err, /difficulty is mechanical, ordinary, hard or hardest, got easy/);
+  assert.match(e.run(['edit', '1', '--difficulty', 'easy']).err, /difficulty is mechanical/);
+}));
+
+test('difficulty: a found entry carries it; a batch takes the hardest card; a reviewer takes the step above; dispatch names the line', withEnv({}, (e) => {
+  e.ok(['init', 'g', ...words]);
+  for (const d of DIFFICULTIES) {
+    e.ok(['set', `agents.worker.${d}`, `w-${d} effort=low`, ...words]);
+    e.ok(['set', `agents.reviewer.${d}`, `r-${d} provider=p1 effort=high`, ...words]);
+  }
+  e.ok(['add', 'one', '--c', '[see] ok', '--difficulty', 'mechanical', '--class', 'critical', ...words]);
+  e.ok(['add', 'two', '--c', '[see] ok', '--difficulty', 'ordinary', ...words]);
+  const out = e.ok(['dispatch', '1', '2']);
+  assert.deepEqual(lines(out), ['model: w-ordinary · effort=low · from agents.worker.ordinary']);
+  const wt = out.match(/^B1 open: .* · (.+)$/m)[1];
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({
+    cards: { 1: { state: 'done', proof: 'a' }, 2: { state: 'done', proof: 'a' } },
+    found: [{ title: 'seen on the way', plain: 'The owner would lose time.', difficulty: 'hardest' }],
+  }));
+  e.ok(['report', 'B1'], { cwd: wt });
+  assert.equal(show(e, 3), 'hardest');
+  const review = e.ok(['review', 'B1']);
+  assert.ok(codeOf(review));
+  assert.deepEqual(lines(review), ['model: r-hard · provider=p1 · effort=high · from agents.reviewer.hard']);
+  assert.match(e.ok(['takeover', 'B1', '--why', 'again', '--model', 'mine']), /^model: mine$/m);
+}));
+
+test('difficulty: a bad found entry records nothing; a bad table entry is refused', withEnv({}, (e) => {
+  e.ok(['init', 'g', ...words]);
+  e.ok(['add', 'one', '--c', '[see] ok', ...words]);
+  const wt = e.ok(['dispatch', '1']).match(/^B1 open: .* · (.+)$/m)[1];
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'x', plain: 'The owner would lose time.', difficulty: 'easy' }] }));
+  assert.match(e.run(['report', 'B1'], { cwd: wt }).err, /found entry 1: difficulty is mechanical, ordinary, hard or hardest/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
+  assert.match(e.run(['set', 'agents.worker.hard', 'one two', ...words]).err, /names two models/);
+  assert.equal(e.run(['set', 'agents.worker.hard', 'one']).code, 1);
+}));
+
+test('difficulty: a board with only models keys is read by class as before, also after runner preset', withEnv({}, (e) => {
+  e.ok(['init', 'g', ...words]);
+  e.ok(['set', 'models.worker.critical', 'old-big', ...words]);
+  e.ok(['add', 'one', '--c', '[see] ok', '--class', 'critical', '--difficulty', 'mechanical', ...words]);
+  const preset = e.ok(['runner', 'preset', 'claude', ...words]);
+  assert.match(preset, /kept as you set them: models\.worker\.\*/);
+  const config = e.json(['config']);
+  assert.equal(config['agents.worker.mechanical'], undefined);
+  assert.equal(config['agents.reviewer.hard'], PRESETS.claude.table.hard);
+  assert.deepEqual(lines(e.ok(['dispatch', '1'])), ['model: old-big · from models.worker.critical']);
+}));
+
+test('difficulty: every preset ships a full table with the day it was looked at; a preset replaces shipped lines and keeps the user\'s own', withEnv({}, (e) => {
+  for (const [name, p] of Object.entries(PRESETS)) {
+    assert.match(p.looked, /^\d{4}-\d{2}-\d{2}$/, name);
+    assert.deepEqual(Object.keys(p.table), DIFFICULTIES, name);
+    for (const v of Object.values(p.table)) assert.equal(parseEntry(v).error, undefined, `${name}: ${v}`);
+  }
+  e.ok(['init', 'g', ...words]);
+  const out = e.ok(['runner', 'preset', 'claude', ...words]);
+  assert.match(out, new RegExp(`defaults of the claude preset, looked at ${PRESETS.claude.looked}`));
+  e.ok(['set', 'agents.worker.hard', 'mine effort=high', ...words]);
+  const again = e.ok(['runner', 'preset', 'codex', ...words]);
+  assert.match(again, /kept as you set them: agents\.worker\.hard/);
+  const config = e.json(['config']);
+  assert.equal(config['agents.worker.hard'], 'mine effort=high');
+  assert.equal(config['agents.worker.ordinary'], PRESETS.codex.table.ordinary);
+}));
+
+test('difficulty: the runner templates take model, provider and options, and drop what the entry does not name', () => {
+  const argv = (name, entry) => buildArgv(PRESETS[name].cmd, { prompt: 'p', dir: '/d', root: '/r', usage: '/u', repo: '/repo', ref: 'main', title: 't', ...agentVars(entry == null ? null : parseEntry(entry).entry) }).join(' ');
+  assert.match(argv('claude', 'opus effort=high'), /--model opus --effort high /);
+  assert.doesNotMatch(argv('claude', null), /--model|--effort/);
+  assert.match(argv('codex', 'effort=low'), /-c model_reasoning_effort=low p$/);
+  assert.doesNotMatch(argv('codex', null), / -c |--model|reasoning/);
+  assert.match(argv('copilot', 'effort=low'), /--reasoning-effort low /);
+  assert.doesNotMatch(argv('copilot', 'effort=low'), /--model/);
+  assert.match(argv('cursor', 'm effort=low'), /-m m --effort low /);
+  assert.match(argv('t3', 'x provider=codex reasoningEffort=high fastMode=true'), /--provider codex --model x --option reasoningEffort=high --option fastMode=true --worktree/);
+  assert.match(argv('t3', 'x'), /--provider claudeAgent --model x --worktree/);
+});
+
+test('difficulty: the engine starts what the table names for the batch and says from which line', withEnv({}, async (e) => {
+  e.ok(['init', 'g', ...words]);
+  const seen = path.join(e.base, 'argv.json');
+  const fake = script(e, 'fake.mjs', `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)));\n`);
+  e.ok(['set', 'runner.worker.cmd', `${fake} {prompt} --model {model} --effort {effort}`, ...words]);
+  e.ok(['set', 'agents.worker.hard', 'big provider=p1 effort=high', ...words]);
+  e.ok(['add', 'one', '--c', '[see] ok', '--difficulty', 'hard', ...words]);
+  e.ok(['engine', 'on', ...words]);
+  const out = e.ok(['_engine', '--once']);
+  assert.match(out, /A1 worker w1 started on B1 · model: big · provider=p1 · effort=high · from agents\.worker\.hard · the runner command takes no provider/);
+  for (let i = 0; i < 100 && !fs.existsSync(seen); i++) await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(JSON.parse(fs.readFileSync(seen, 'utf8')).slice(1), ['--model', 'big', '--effort', 'high']);
+  const result = path.join(e.dir, '.minions', 'local', 'agents', 'A1.result.json');
+  for (let i = 0; i < 100 && !fs.existsSync(result); i++) await new Promise((r) => setTimeout(r, 100));
+}));

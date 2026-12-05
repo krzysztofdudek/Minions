@@ -85,23 +85,33 @@ function changedAt(root, file) {
   }
 }
 
-export function staleBatches(b, repoDirOf, nowMs = Date.now()) {
+export function isStale(b, x, nowMs = Date.now()) {
   const limit = b.config.get('stale') * 60 * 1000;
-  const out = [];
-  for (const x of b.openBatches()) {
-    if (x.state === 'reported') continue;
-    if (liveAgent(b, x.id)) continue;
-    if (nowMs - Date.parse(x.lastEventAt) < limit) continue;
-    let lastCommit = null;
-    if (x.worktree && !x.here) {
-      const info = commitInfo(x.worktree, 'HEAD');
-      if (info) lastCommit = info.time * 1000;
-    }
-    if (lastCommit && nowMs - lastCommit < limit && lastCommit > Date.parse(x.at)) continue;
-    if (x.worktree && !x.here && uncommittedPaths(x.worktree).some((f) => nowMs - changedAt(x.worktree, f) < limit)) continue;
-    out.push(x);
+  if (!b.isOpenBatch(x) || x.state === 'reported') return false;
+  if (liveAgent(b, x.id)) return false;
+  if (nowMs - Date.parse(x.lastEventAt) < limit) return false;
+  let lastCommit = null;
+  if (x.worktree && !x.here) {
+    const info = commitInfo(x.worktree, 'HEAD');
+    if (info) lastCommit = info.time * 1000;
   }
-  return out;
+  if (lastCommit && nowMs - lastCommit < limit && lastCommit > Date.parse(x.at)) return false;
+  if (x.worktree && !x.here && uncommittedPaths(x.worktree).some((f) => nowMs - changedAt(x.worktree, f) < limit)) return false;
+  return true;
+}
+
+export function staleBatches(b, repoDirOf, nowMs = Date.now()) {
+  return b.openBatches().filter((x) => isStale(b, x, nowMs));
+}
+
+export function handHeld(b, x, nowMs = Date.now()) {
+  if (x.state !== 'open' || x.by === 'engine' || x.takeovers.length || x.reports.length) return false;
+  if ([...b.agents.values()].some((a) => a.ref === x.id && a.by === 'engine')) return false;
+  return !isStale(b, x, nowMs);
+}
+
+export function handHeldText(b, x) {
+  return `the worker ${x.by} handed it to by hand, until it reports or goes stale (${b.config.get('stale')} min with no commit or event)`;
 }
 
 export function computeMoves(ctx, { engineOn } = {}) {
@@ -143,7 +153,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   for (const r of b.openReviews().filter((x) => reviewStalled(b, x))) {
     const l = [...b.leads.values()].filter((x) => x.ref === r.id && x.situation === 'stalled').pop();
-    add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l ? `${m} show L${l.no}` : `${m} show ${b.label(r)}`, { owner: !l || l.state !== 'open', engine: false });
+    const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
+    add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}`, { engine: false });
   }
   for (const r of b.runs.values()) {
     if (!r.detached || r.state === 'running') continue;

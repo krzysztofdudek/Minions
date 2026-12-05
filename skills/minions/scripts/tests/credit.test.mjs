@@ -1,0 +1,186 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, SCRIPT } from './helpers.mjs';
+import { pidAlive } from '../lib/util.mjs';
+import { limitIn, limitInLog } from '../lib/credit.mjs';
+import { PRESETS } from '../lib/presets.mjs';
+
+const S = JSON.stringify(SCRIPT);
+const CLAUDE_SAID = "You've hit your weekly limit · resets 2am (Europe/Warsaw)";
+const T3_SAID = `Delegated task (Minions B55: a plain line for the owner) [failed]:\nClaude API rate limit reached. Try again later.\n\nLast assistant message before the run failed:\n\n${CLAUDE_SAID}`;
+
+const WORKER = `import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+const label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];
+const flag = path.join(process.env.MINIONS_ROOT, '..', 'out-of-credit');
+if (fs.existsSync(flag)) {
+  console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: ${JSON.stringify(CLAUDE_SAID)} }] } }));
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: ${JSON.stringify(CLAUDE_SAID)} }));
+  process.exit(1);
+}
+const git = (...a) => spawnSync('git', a, { stdio: 'ignore' });
+fs.writeFileSync('work-' + label + '.txt', 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work ' + label);
+const r = spawnSync(process.execPath, [${S}, 'report', label, '--done', 'all', '--note', 'done'], { encoding: 'utf8' });
+process.stdout.write(r.stdout + r.stderr);
+`;
+
+const tick = (e) => e.ok(['_engine', '--once']);
+const of = (e, kind) => e.events().filter((x) => x.do === kind);
+
+async function settle(e, ms = 30000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const alive = of(e, 'agent.start').filter((a) => a.pid && !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
+    if (!alive.length) return;
+    if (Date.now() > end) throw new Error(`agents still running: ${alive.map((a) => `A${a.no}`).join(' ')}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+function setup(e) {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'use the script']);
+  e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'w']);
+  e.ok(['set', 'runner.worker.limit', PRESETS.claude.limit, '--words', 'w']);
+  e.ok(['set', 'attempts', '1', '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+}
+
+test('credit: the claude and t3 presets name what their platform printed when the weekly limit ran out', withEnv({}, (e) => {
+  assert.equal(limitIn(`{"type":"result","is_error":true,"result":${JSON.stringify(CLAUDE_SAID)}}`, [PRESETS.claude.limit]), CLAUDE_SAID);
+  assert.equal(limitIn(JSON.stringify({ status: 'failed', error: T3_SAID }), [PRESETS.t3.limit]), 'Claude API rate limit reached. Try again later.');
+  assert.equal(limitIn('the tests failed: 3 of 200', [PRESETS.claude.limit, PRESETS.t3.limit]), null);
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['runner', 'preset', 'claude', '--words', 'use claude']);
+  assert.match(e.ok(['runner']), /^worker: claude -p .* · limit \/You've hit your \\w\+ limit\/$/m);
+  e.ok(['runner', 'preset', 't3', '--words', 'use t3']);
+  assert.equal(e.json(['config'])['runner.reviewer.limit'], PRESETS.t3.limit);
+  e.ok(['runner', 'preset', 'codex', '--words', 'use codex']);
+  assert.doesNotMatch(e.ok(['runner']), /limit/);
+}));
+
+test('credit: a runner set up without the limit setting takes the one of its platform, unless it is set to nothing', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'runner.worker.cmd', 'agent {prompt}', '--words', 'w']);
+  assert.doesNotMatch(e.ok(['runner']), /limit/);
+  const limit = () => e.json(['runner']).runners.worker.limit;
+  e.ok(['set', 'runner.worker.output', 't3-json', '--words', 'w']);
+  assert.equal(limit(), PRESETS.t3.limit);
+  e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'w']);
+  assert.equal(limit(), PRESETS.claude.limit);
+  e.ok(['set', 'runner.worker.output', 'text', '--words', 'w']);
+  e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'w']);
+  assert.equal(limit(), PRESETS.claude.limit);
+  e.ok(['set', 'runner.worker.limit', '', '--words', 'w']);
+  assert.equal(limit(), null);
+}));
+
+test('credit: only the platform\'s own final answer in a log counts, not what the agent read', withEnv({}, (e) => {
+  const file = path.join(e.base, 'agent.log');
+  const read = (output, ...lines) => {
+    fs.writeFileSync(file, lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n') + '\n');
+    return limitInLog(file, { output, usage: 'none', limit: PRESETS.t3.limit });
+  };
+  const quoted = { type: 'user', message: { content: [{ type: 'tool_result', content: CLAUDE_SAID }] } };
+  const result = (is_error, said) => ({ type: 'result', is_error, result: said });
+  assert.equal(read('claude-stream', quoted, result(true, CLAUDE_SAID)), CLAUDE_SAID);
+  assert.equal(read('claude-stream', quoted, result(true, '')), null);
+  assert.equal(read('claude-stream', quoted, result(false, CLAUDE_SAID)), null);
+  assert.equal(read('claude-stream', quoted), null);
+  assert.equal(read('claude-stream', CLAUDE_SAID), CLAUDE_SAID);
+  assert.equal(read('claude-stream', { type: 'x', pad: CLAUDE_SAID + 'x'.repeat(2 * 1024 * 1024) }, result(true, CLAUDE_SAID)), CLAUDE_SAID);
+  assert.equal(read('t3-json', JSON.stringify({ status: 'failed', reply: null, error: T3_SAID }, null, 2)), 'Claude API rate limit reached. Try again later.');
+  assert.equal(read('t3-json', { status: 'failed', reply: CLAUDE_SAID, error: 'the thread was interrupted' }), null);
+  assert.equal(read('t3-json', 'Claude API rate limit reached. Try again later.'), 'Claude API rate limit reached. Try again later.');
+  assert.equal(read('text', 'worked', CLAUDE_SAID), CLAUDE_SAID);
+}));
+
+test('credit: an agent that ends on the usage limit is no attempt; the engine holds new agents, says so in next, owner and the page, tries one again after the pause and goes on when it runs', withEnv({}, async (e) => {
+  setup(e);
+  const flag = path.join(e.dir, '..', 'out-of-credit');
+  fs.writeFileSync(flag, '');
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'other', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  const t1 = tick(e);
+  assert.match(t1, /A1 worker w1 started on B1/);
+  assert.match(t1, /A2 worker w2 started on B2/);
+  await settle(e);
+  const t2 = tick(e);
+  assert.match(t2, /A1 ended: limit/);
+  assert.doesNotMatch(t2, /started|escalated|Q\d/);
+  const end = of(e, 'agent.end')[0];
+  assert.deepEqual([end.state, end.limit], ['limit', CLAUDE_SAID]);
+  const line = /^agents cannot run for lack of credit or a usage limit since \d{4}-\d\d-\d\d \d\d:\d\d \(A\d on B\d: "You've hit your weekly limit · resets 2am \(Europe\/Warsaw\)"\); the next try is due at \d{4}-\d\d-\d\d \d\d:\d\d$/m;
+  assert.match(e.ok(['next']), line);
+  assert.match(e.ok(['owner']), line);
+  const board = e.json(['board']).board;
+  assert.match(board.credit.line, line);
+  assert.match(board.credit.short, /^no credit or usage left since /);
+  assert.match(board.engine.why ?? '', /^$|agents cannot run|no server/);
+  assert.equal(of(e, 'lead.open').length, 0);
+  assert.equal(of(e, 'question').length, 0);
+  e.ok(['set', 'credit.pause', '0', '--words', 'try at once']);
+  const t3 = tick(e);
+  assert.match(t3, /A3 worker w\d started on B\d/);
+  assert.doesNotMatch(t3, /A4/);
+  assert.equal(of(e, 'agent.start')[2].attempt, 1);
+  await settle(e);
+  e.ok(['set', 'credit.pause', '30', '--words', 'wait again']);
+  const t4 = tick(e);
+  assert.match(t4, /A3 ended: limit/);
+  assert.doesNotMatch(t4, /started/);
+  fs.rmSync(flag);
+  e.ok(['set', 'credit.pause', '0', '--words', 'try at once']);
+  const t5 = tick(e);
+  assert.match(t5, /A4 worker w\d started/);
+  assert.doesNotMatch(t5, /A5/);
+  assert.match(e.ok(['next']), /; A4 tries now$/m);
+  await settle(e);
+  tick(e);
+  await settle(e);
+  tick(e);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  assert.equal(e.json(['show', 'B2']).state, 'landed');
+  assert.doesNotMatch(e.ok(['next']), /cannot run/);
+  assert.equal(e.json(['board']).board.credit, null);
+  assert.equal(of(e, 'lead.open').length, 0);
+}));
+
+test('credit: a reviewer that ends on the usage limit is no attempt: the review does not stall', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', `console.log(${JSON.stringify(CLAUDE_SAID)}); process.exit(1);\n`)} {prompt}`, '--words', 'use the script']);
+  e.ok(['set', 'runner.reviewer.limit', PRESETS.claude.limit, '--words', 'w']);
+  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  assert.match(tick(e), /A2 reviewer r1 started on V1/);
+  await settle(e);
+  const t = tick(e);
+  assert.match(t, /A2 ended: limit/);
+  assert.doesNotMatch(t, /stalled|L\d/);
+  assert.doesNotMatch(e.ok(['next']), /is stalled/);
+  assert.equal(e.json(['health']).stalled.value, 0);
+}));
+
+test('credit: a session that leads by hand tells the tool what its child printed and gets the same line', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const not = e.ok(['ended', 'B1', '--said', 'the worker crashed on a test']);
+  assert.match(not, /not what a platform prints when credit or a usage limit ran out: nothing recorded on B1/);
+  assert.equal(of(e, 'agent.start').length, 0);
+  const out = e.ok(['ended', 'B1', '--said', T3_SAID]);
+  assert.match(out, /^agents cannot run for lack of credit or a usage limit since .* \(A1 on B1: "Claude API rate limit reached\. Try again later\."\); the next try is due at /m);
+  assert.match(out, /counts as no attempt on B1/);
+  assert.match(e.ok(['next']), /^agents cannot run for lack of credit/m);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+  e.ok(['report', 'B1', '--done', 'all', '--note', 'a later child did it'], { cwd: e.json(['show', 'B1']).worktree });
+  assert.doesNotMatch(e.ok(['next']), /cannot run/);
+}));

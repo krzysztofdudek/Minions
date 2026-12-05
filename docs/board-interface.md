@@ -81,6 +81,7 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 
 - **Header**: `YOUR TURN` · "3 things wait on you" · "Since your last visit 2 h ago: 9 cards landed · 1 landing came back red and was fixed · 3 acts were recorded in your name (review)". At the right: `1 of 3` with previous and next.
 - **Queue** (280 px): ordered by how many cards each item holds, then by age. Each item: an icon for its kind, the title in two lines, and one line of consequence: `holds 2 cards` in gold, or `holds nothing` in gray, and `on its default for 40 min` where a default is in force.
+- **Waiting outside** (under the queue, read-only; not in the queue, its count or the header, and shown under the empty state too): the questions to someone outside, each with who it waits on, its default and since when, and the command that records the answer. The owner answers nothing here.
 - **Stage** (the middle, at most 760 px wide): one item, composed for its kind.
 
   *Question*: kind, reference, who asks and about what, since when. The question as the title. "Asked because" in one or two lines. A block **Default in force**: what the agents do meanwhile, and since when. The options the asker listed, as large choices with keys `1`, `2`. A text field for the owner's own words. Primary `Answer` (`⌘ Enter`). Secondary `Keep the default` (`K`). Tertiary `Open the card` (`O`).
