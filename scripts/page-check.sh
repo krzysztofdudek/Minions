@@ -20,6 +20,13 @@ check() {
   docker cp "$cid:$box/." "$shots/" 2>/dev/null || true
 }
 
+check_touch() {
+  kind=$1
+  shift
+  in_dev env SHOTS="$box" TOUCH="$kind" "$@" node scripts/touch-check.cjs || status=1
+  docker cp "$cid:$box/." "$shots/" 2>/dev/null || true
+}
+
 port=4610
 status=0
 for size in $sizes; do
@@ -133,6 +140,28 @@ if ! grep -q "^http://" "$work/stalled.log"; then echo "the board with a stalled
 for size in $sizes; do
   echo "== $size: a stalled review, a card with no checkout and conflict markers"
   check STALLED=1 BASE="http://127.0.0.1:$port/" SIZE="$size"
+done
+stop_board
+sleep 1
+port=$((port + 2))
+touch_sizes=${TOUCH_SIZES:-390x844 360x740 820x1180 1180x820}
+in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid; exec sh scripts/touch-board.sh $port" > "$work/touch.log" 2>&1 &
+i=0
+until grep -q "^ready" "$work/touch.log" || [ $i -ge 180 ]; do i=$((i + 1)); sleep 1; done
+if ! grep -q "^ready" "$work/touch.log"; then echo "the crowded board did not start:"; cat "$work/touch.log"; exit 1; fi
+for size in $touch_sizes; do
+  echo "== $size: touch, a crowded board and the hub"
+  check_touch crowded BASE="http://127.0.0.1:$port/" HUB="http://127.0.0.1:$((port + 1))/" SIZE="$size"
+done
+stop_board
+sleep 1
+port=$((port + 3))
+in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid; exec sh scripts/demo.sh $port" > "$work/touch-demo.log" 2>&1 &
+i=0
+until grep -q "^http://" "$work/touch-demo.log" || [ $i -ge 120 ]; do i=$((i + 1)); sleep 1; done
+for size in $touch_sizes; do
+  echo "== $size: touch, the demo board"
+  check_touch demo BASE="http://127.0.0.1:$port/" SIZE="$size"
 done
 stop_board
 echo "screenshots: $shots"
