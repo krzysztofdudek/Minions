@@ -99,6 +99,7 @@ What changed between versions of Minions, for the person who runs one version an
 - A review the engine opened and no reviewer finished could not be finished by hand. `minions review` now takes it over.
 - `minions serve --drive` did nothing when the board page was already served.
 - An engine stopped while starting could block every later one, and the next said another engine runs. An engine that cannot start for another reason now names it.
+- An agent whose helper process was killed right after starting it kept running unseen while the engine started another one on the same batch.
 - `minions serve --stop` said `not running` when the server was too busy to answer within a second and a half, and left it and its engine running. It now waits for a busy server to answer.
 - A server started right after another one stopped could run with no engine, because the old engine was still finishing its round. The new engine now waits for it to end.
 - `minions review` opened a review for a repository that is not checked out on this machine. It now refuses.
