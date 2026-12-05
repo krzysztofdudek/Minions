@@ -1341,7 +1341,14 @@ function stackedLines(ctx, batch) {
   const b = ctx.board();
   const landed = b.batches.get(batch.id);
   if (!landed?.landed) return [];
-  return b.openBatches().filter((x) => x.on === batch.id && (x.result ?? 'merge') === 'merge').map((x) => mergeInLine(ctx, x, landed));
+  const uppers = b.openBatches().filter((x) => x.on === batch.id && (x.result ?? 'merge') === 'merge');
+  const apart = landedApart(ctx, landed);
+  const lines = uppers.map((x) => mergeInLine(ctx, x, landed));
+  for (const x of uppers.filter((y) => apart && y.state === 'reported')) {
+    ctx.append([{ do: 'batch.fail', batch: x.id, kind: 'below', commit: landed.landed.commit, detail: `B${landed.no}, which it stood on, landed at ${short(landed.landed.commit)} as new commits (a squash or a rebase): rebase, never merge: ${rebaseLine(ctx, x, landed)}; report again` }]);
+    lines.push(`B${x.no} goes back to its worker: its pull request would bring B${landed.no}'s commits from before the squash, so it is rebased and reported again before it can be merged`);
+  }
+  return lines;
 }
 
 export function recordPr(ctx, batch, url, base = null) {

@@ -320,6 +320,9 @@ test('the upper batch never lands before the bottom; after the bottom lands by a
   const rebase = `git fetch origin, then git rebase --onto origin/main ${b1.tip} ${b2.branch}, which keeps only its own commits, then git push --force-with-lease origin ${b2.branch}`;
   assert.ok(landed.includes(`B2 stood on B1, which landed at ${squash.slice(0, 7)} as new commits (a squash or a rebase), so B1's own commits on ${b2.branch} are not in origin/main: never merge origin/main in, rebase instead: ${rebase}; report again`), landed);
   assert.ok(e.ok(['brief', 'B2'], { cwd: b2.wt }).includes(rebase));
+  assert.match(landed, /^B2 goes back to its worker: its pull request would bring B1's commits from before the squash, so it is rebased and reported again before it can be merged$/m);
+  assert.equal(e.json(['show', 'B2']).state, 'back', 'B2 waited in its own pull request: it goes back, so nobody merges it with B1\'s old commits');
+  assert.equal(e.events().filter((x) => x.do === 'batch.fail' && x.kind === 'below').length, 1);
 
   git(b2.wt, 'fetch', '-q', 'origin');
   git(b2.wt, 'merge', '-q', '--no-edit', 'origin/main');
