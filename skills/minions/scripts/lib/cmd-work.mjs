@@ -215,7 +215,7 @@ export function cmdPr(ctx) {
     closedPr(ctx, batch, why).forEach((l) => ctx.out(l));
     return;
   }
-  recordPr(ctx, batch, a.pos[1]).forEach((l) => ctx.out(l));
+  recordPr(ctx, batch, a.pos[1], a.get('base') ?? null).forEach((l) => ctx.out(l));
 }
 
 export function cmdRevert(ctx) {

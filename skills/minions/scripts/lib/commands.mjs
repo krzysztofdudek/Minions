@@ -61,7 +61,7 @@ export const COMMANDS = {
   report: { usage: 'report <B> [-|--file <path>]   or   report <B> --done all [--note "…"]', run: lazy(W, 'cmdReport') },
   land: { usage: 'land <B> [--commit <commit>]   or   land --here <cards> [--since <commit>]', booleans: ['here'], run: lazy(W, 'cmdLand') },
   keep: { usage: 'keep <B> --words "…"', run: lazy(W, 'cmdKeep') },
-  pr: { usage: 'pr <B> <address>   or   pr <B> --closed --why "…"', booleans: ['closed'], run: lazy(W, 'cmdPr') },
+  pr: { usage: 'pr <B> <address> [--base <branch>]   or   pr <B> --closed --why "…"', booleans: ['closed'], run: lazy(W, 'cmdPr') },
   revert: { usage: 'revert <B> --why "…" [--commit <commit>]', run: lazy(W, 'cmdRevert') },
   review: { usage: 'review <B> [--reviewer <name>] [--model "<text>"]   or   review --debt [--area <a>] [--repo <name>]', booleans: ['debt'], run: lazy(W, 'cmdReview') },
   verdict: { usage: 'verdict <V> --code <code> [-|--file <path>]', run: lazy(W, 'cmdVerdict') },

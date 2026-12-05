@@ -1,9 +1,9 @@
-import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, sessionName } from './moves.mjs';
+import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
-import { clock } from './credit.mjs';
+import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
-import { budgetUse, budgetReached, serverRecord, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
-import { cardJson, evidence, feedLine, ownerItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
+import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
+import { cardJson, evidence, feedLine, ownerItems, outsideItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { criterionText } from './input.mjs';
 import { runLine } from './runs.mjs';
@@ -126,6 +126,7 @@ export function heldByOwner(ctx) {
     [boardStill(b) ? b.cardsIn('considering').length : 0, 'card in consideration', 'cards in consideration'],
     [b.cardsIn('owner').filter((c) => [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],
     [markersHeld(b).length, 'batch with conflict markers', 'batches with conflict markers'],
+    [b.prBatches().length, 'pull request to merge', 'pull requests to merge'],
     [b.openReviews().filter((r) => reviewStalled(b, r)).length, 'stalled review'],
     [awayCards(ctx).length, 'repository with no checkout', 'repositories with no checkout'],
   ].filter(([n]) => n);
@@ -141,7 +142,8 @@ export function engineStatus(ctx) {
   let why;
   if (!on) why = 'the engine is off';
   else if (!runnerOf(b, 'worker')) why = 'no worker runner';
-  else if (!serverRecord(ctx)) why = `no server runs the engine: ${ctx.m} serve`;
+  else if (drivenElsewhere(b, ctx.env)) why = `it runs on ${b.engine.machine}`;
+  else if (!serverRecord(ctx) && !engineDriver(ctx.root)) why = `no server runs the engine: ${ctx.m} serve, or ${ctx.m} hub`;
   else if (holds(b).some((h) => h.stops)) why = holds(b).find((h) => h.stops).line(clock);
   else if (x) why = `the daily budget of ${x} is used`;
   else if (live.length) why = `${plural(live.length, 'agent')} at work`;
@@ -154,6 +156,73 @@ export function engineStatus(ctx) {
     why = waiting ? `nothing to start: ${plural(waiting, 'thing')} ${waiting === 1 ? 'waits' : 'wait'} on the owner` : 'nothing to start';
   }
   return { on, idle, why, waitsOnOwner: held.total };
+}
+
+export const STANDS = ['credit', 'owner', 'gates', 'outside', 'away'];
+
+export function standsOn(ctx) {
+  const b = ctx.board();
+  const m = ctx.m;
+  const agents = running(b).length;
+  const elsewhere = drivenElsewhere(b, ctx.env);
+  const driven = !!(serverRecord(ctx) || engineDriver(ctx.root));
+  const left = enginePlan(ctx, { gated: false }).some((p) => !p.waits || p.waits === 'a free slot');
+  const credit = creditOut(b);
+  const budget = budgetReached(b);
+  const away = awayCards(ctx);
+  const remotes = holds(b).filter((h) => h.kind === 'remote');
+  const counts = {
+    credit: credit || budget ? 1 : 0,
+    owner: ownerItems(ctx).length,
+    gates: b.openBatches().filter((x) => prText(b, x)).length,
+    outside: outsideItems(ctx).length,
+    away: away.length + remotes.length,
+  };
+  const things = counts.owner ? `${plural(counts.owner, 'thing')} ${counts.owner === 1 ? 'waits' : 'wait'} on the owner` : '';
+  const text = {
+    credit: credit ? `credit: ${creditLine(b, credit)}` : budget ? `credit: the daily budget of ${budget} is used` : '',
+    owner: `the owner: ${plural(counts.owner, 'thing')}`,
+    gates: `the gates of ${plural(counts.gates, 'pull request')}`,
+    outside: `people outside: ${plural(counts.outside, 'question')}`,
+    away: `a place this machine cannot reach: ${[...away.map((x) => `${x.repo} (${plural(x.cards.length, 'card')})`), ...remotes.map((h) => h.short(clock))].join(', ')}`,
+  };
+  let on;
+  let line;
+  let held = null;
+  if (!b.engine.on) {
+    on = left || counts.owner ? 'owner' : 'nothing';
+    held = on === 'owner' && left ? 'off' : null;
+    line = on === 'owner' ? `the owner: the engine is off${things ? `, ${things}` : ''}` : 'nothing: the engine is off and nothing is left to do';
+  } else if (elsewhere) {
+    on = 'nothing';
+    line = `nothing here: it runs on ${elsewhere}`;
+  } else if (counts.credit) {
+    on = 'credit';
+    line = text.credit;
+  } else if (agents) {
+    on = 'nothing';
+    line = `nothing: ${plural(agents, 'agent')} at work`;
+  } else if (left && !driven) {
+    on = 'owner';
+    held = 'undriven';
+    line = `the owner: the engine is on, but nothing drives it${things ? `; ${things}` : ''}`;
+  } else if (left) {
+    on = 'nothing';
+    line = 'nothing: work is starting';
+  } else {
+    on = STANDS.find((k) => counts[k]) ?? 'nothing';
+    line = on === 'nothing' ? 'nothing: nothing is left to do' : text[on];
+  }
+  const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => text[k]);
+  const stale = [
+    ...staleBatches(b).map((x) => ({ label: `B${x.no}`, text: `B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, move: `${m} ${leftoverMove(b, x).args}` })),
+    ...b.openReviews().filter((r) => reviewStalled(b, r)).map((r) => {
+      const l = [...b.leads.values()].filter((x) => x.ref === r.id && x.situation === 'stalled').pop();
+      const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : 'review --debt';
+      return { label: `V${r.no}`, text: `V${r.no} is stalled: ${stallText(b, r)}`, move: l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}` };
+    }),
+  ];
+  return { on, line: also.length ? `${line} · also ${also.join(', ')}` : line, counts, agents, starting: on === 'nothing' && line === 'nothing: work is starting', held, stale };
 }
 
 function outcome(b, a) {

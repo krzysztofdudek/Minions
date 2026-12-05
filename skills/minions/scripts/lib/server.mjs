@@ -13,6 +13,7 @@ import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
 import { brief } from './briefs.mjs';
 import { runnerOf } from './runners.mjs';
+import { engineDriver, driverText } from './engine.mjs';
 import { readMessages, LIMIT } from './agentlog.mjs';
 import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync, randomBase36 } from './util.mjs';
 
@@ -520,12 +521,18 @@ export async function cmdServe(ctx) {
     const b = ctx.board();
     ctx.requireOwner('turning the engine on');
     if (!runnerOf(b, 'worker')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <claude|codex|copilot|cursor|t3> --words "<the owner's exact words>"`));
-    driven = b.engine.on ? '; the engine was on already' : '; the engine is on now';
-    if (!b.engine.on) ctx.append([{ do: 'engine', on: true }]);
+    const { engineOnHere } = await import('./cmd-board.mjs');
+    const r = engineOnHere(ctx);
+    driven = r.moved ? `; the engine moved here from ${r.moved}` : r.was ? '; the engine was on already' : '; the engine is on now';
   }
   if (running) {
     ctx.out(`a server runs already for this record: ${running.url}${driven}`);
     return { url: running.url, pid: running.pid, port: running.port, started: running.started };
+  }
+  const driver = engineDriver(ctx.root);
+  if (driver) {
+    ctx.out(`${driverText(driver)} drives this board; nothing more is started${driven}`);
+    return { url: driver.url, driver };
   }
   if (!a.bool('drive') && !ctx.board().engine.on) {
     const { hubHolding } = await import('./hub.mjs');
@@ -551,7 +558,7 @@ export async function cmdServe(ctx) {
     throw new Refusal(`cannot listen on ${host}:${port ?? FIRST_PORT}: ${e.code ?? e.message}`, ctx.retry('--port <another port>', { drop: ['port'] }));
   }
   const url = `http://${shown}:${port}/`;
-  const engine = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid)], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true, env: process.env });
+  const engine = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--via', 'serve', '--url', url], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true, env: process.env });
   const engineGone = new Promise((r) => engine.once('exit', r));
   writeJson(file, { pid: process.pid, engine: engine.pid, port, url, started: nowIso(), id });
   process.stdout.write(`${url}\n`);
