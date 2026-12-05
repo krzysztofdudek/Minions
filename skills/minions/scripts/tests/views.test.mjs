@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv, script, parts } from './helpers.mjs';
 
 const column = (e, no) => e.json(['show', String(no)]).column;
 
@@ -85,7 +85,7 @@ test('a plain folder: cards, decisions, questions, done, see, tick work; dispatc
   e.ok(['add', 'write notes', '--c', '[see] readable', '--c', '[owner] I like them', '--words', 'w']);
   e.ok(['add', 'second', '--c', '[see] ok', '--words', 'w']);
   e.ok(['decide', 'keep it short', '--scope', 'all']);
-  e.ok(['ask', 'which tone?', '--default', 'plain']);
+  e.ok(['ask', 'which tone?', ...parts({ meanwhile: 'plain' })]);
   const r = e.run(['dispatch', '1']);
   assert.equal(r.code, 1);
   assert.match(r.err, /try: minions dispatch 1 --here/);

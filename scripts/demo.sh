@@ -109,8 +109,8 @@ card "Multi-currency invoices" --c "[run] an invoice in euros and dollars" --are
 X=$NO
 m drop "$X" --why "Brindle bills in one currency at first" --words "One currency, for now." >/dev/null
 
-m ask "Which mail service sends the invoices: the built-in one, or the firm's own SMTP server?" --blocks "$J" --to owner >/dev/null
-m ask "Should a credit note keep the number of the invoice it corrects?" --default "credit notes get their own number" --option "keep the original number" --option "give the credit note a new number" --to owner >/dev/null
+m ask "Which mail service sends the invoices?" --context "Invoices go out by e-mail. The built-in sender works today; the firm's own mail server needs its address and password first." --option "the built-in one => invoices go out at once, from a shared sender address" --option "the firm's own server => invoices come from the firm's own address, once its details are set" --recommend 2 --because "customers trust mail from the firm's own address" --blocks "$J" --to owner >/dev/null
+m ask "Should a credit note keep the number of the invoice it corrects?" --context "A credit note corrects an invoice that was already sent, and both are kept for the tax office." --option "keep the original number => the two are easy to match, but one number stands on two papers" --option "give the credit note a new number => every paper has a number of its own" --recommend 2 --because "numbers that never repeat are what a tax office expects" --meanwhile 2 --to owner >/dev/null
 
 out=$(m dispatch "$A" "$B" "$C" --json)
 wt=$(printf '%s\n' "$out" | sed -n 's/.*"worktree":"\([^"]*\)".*/\1/p')

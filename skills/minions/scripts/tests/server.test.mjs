@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts } from './helpers.mjs';
 
 function startServer(e) {
   const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() });
@@ -137,8 +137,8 @@ test('server: each action records the owner\'s act with via board and his words'
   e.ok(['add', 'ready b', '--c', '[see] ok', '--tag', 'later', '--words', 'w']);
   e.ok(['add', 'returned', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '6', '--note', 'made']);
-  e.ok(['ask', 'which colour?', '--option', 'gold', '--option', 'bone']);
-  e.ok(['ask', 'which font?', '--default', 'Inter']);
+  e.ok(['ask', 'which colour?', ...parts({ options: ['gold', 'bone'] })]);
+  e.ok(['ask', 'which font?', ...parts({ meanwhile: 'Inter' })]);
   const { child, url } = await startServer(e);
   const cases = [
     [{ do: 'answer', q: 'Q1', text: 'gold' }, 'answer', 'gold'],

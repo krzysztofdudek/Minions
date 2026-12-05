@@ -105,9 +105,10 @@ test('a batch is taken over at most takeovers times; the owner raises the settin
   const r = e.run(['takeover', 'B1', '--why', 'three']);
   assert.equal(r.code, 1, r.all);
   assert.match(r.all, /B1 was taken over 2 times, the most the owner allows \(takeovers 2\): the owner decides what happens to it/);
-  const suggested = r.all.match(/minions ask "([^"]+)" --blocks 1/)[1];
-  assert.match(suggested, /^Work came back after being handed to a new worker 2 times, the most allowed: .* This is about: “menu”$/);
-  assert.match(e.ok(['ask', suggested, '--blocks', '1'], { env: { MINIONS_BY: 'w1' } }), /^Q1 asked to the owner/m);
+  const suggested = r.all.split('\n').find((l) => l.startsWith('try: minions ask '));
+  assert.match(suggested, /^try: minions ask "Work came back after being handed to a new worker 2 times, the most allowed: [^"]+\?" --context "[^"]+ This is about: “menu”" --option "drop it => [^"]+" --option "allow more tries => [^"]+" --recommend 2 --because "[^"]+" --blocks 1$/);
+  const args = [...suggested.slice('try: minions '.length).matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)].map((m) => (m[1] ?? m[2]).replace(/\\(.)/g, '$1'));
+  assert.match(e.ok(args, { env: { MINIONS_BY: 'w1' } }), /^Q1 asked to the owner: holds card 1$/m);
   assert.equal(e.run(['set', 'takeovers', '3']).code, 1);
   e.ok(['set', 'takeovers', '3', '--words', 'one more try']);
   assert.match(e.ok(['takeover', 'B1', '--why', 'three']), /^B1 taken over by /m);

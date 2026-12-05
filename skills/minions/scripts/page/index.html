@@ -291,6 +291,11 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .choice .rd { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--gray); margin-top: 2px; display: grid; place-items: center; }
 .choice[aria-checked="true"] .rd { border-color: var(--gold); }
 .choice[aria-checked="true"] .rd::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
+.qctx { margin-top: 6px; font-size: 14px; line-height: 1.5; }
+.qwhy { margin-top: 10px; font-size: 13px; color: var(--gray); line-height: 1.45; }
+.qwhy b { color: var(--bone); font-weight: 600; }
+.qlook { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.qlook a { color: var(--gold); overflow-wrap: anywhere; }
 .choice .dtag { font: 500 10.5px var(--mono); color: var(--gold-dim); border: 1px solid rgba(201,169,95,.4); border-radius: 20px; padding: 0 7px; white-space: nowrap; margin-top: 2px; }
 .field { display: block; width: 100%; background: var(--ink); border: 1px solid var(--lit); border-radius: 10px; padding: 9px 12px; font-size: 14px; line-height: 1.5; transition: border-color .15s var(--ease); }
 .field:focus { border-color: var(--gold-dim); }
@@ -1893,10 +1898,16 @@ function stQuestion(it) {
   const dflt = it.default
     ? '<section class="dflt" aria-label="Default in force"><div class="lbl">' + ev('you', '', ' ') + 'Default in force · since ' + clock(it.since) + '</div><p><b>' + esc(it.default) + '</b></p><small>' + (it.held.length ? cardsWord(it.held) + ' wait' + (it.held.length === 1 ? 's' : '') + ' for your answer; other work goes on.' : 'The agents work on this meanwhile; nothing waits on it.') + '</small></section>'
     : '<section class="dflt" aria-label="No default"><div class="lbl">' + ev('you', '', ' ') + 'No default</div><p>' + (it.held.length ? cardsWord(it.held) + ' wait' + (it.held.length === 1 ? 's' : '') + ' until you answer.' : 'Nothing waits on it, and nothing is done about it until you answer.') + '</p></section>';
+  const p = it.parts && it.parts.complete ? it.parts : null;
+  const leads = (i) => (p && p.options[i] && p.options[i].leads ? '<small>' + esc(p.options[i].leads) + '</small>' : '');
+  const tags = (o, i) => [p && p.recommend === i + 1 ? 'recommended' : '', it.default && o.trim().toLowerCase() === String(it.default).trim().toLowerCase() ? 'in force now' : ''].filter(Boolean);
+  const context = p ? '<section class="sec" aria-label="What you need to know"><h3 class="lbl">What you need to know</h3><p class="qctx">' + esc(p.context) + '</p></section>' : '';
   const choices = opts.length ? '<section class="sec"><h3 class="lbl" id="opt-h">Options ' + esc(whoText(it.by) || 'the asker') + ' listed</h3><div class="choices" role="radiogroup" aria-labelledby="opt-h">' +
-      opts.map((o, i) => '<button type="button" class="choice" role="radio" aria-checked="' + (a.choice === i) + '" data-act="choose" data-arg="' + i + '" data-k="choice-' + i + '">' + (i < 9 ? '<kbd>' + (i + 1) + '</kbd>' : '<span></span>') + '<span><b>' + esc(o) + '</b></span>' + (it.default && o.trim().toLowerCase() === String(it.default).trim().toLowerCase() ? '<span class="dtag">in force now</span>' : '<span></span>') + '</button>').join('') +
-    '</div></section>' : '';
-  return '<article class="stage" aria-labelledby="stage-title">' + head + dflt + choices +
+      opts.map((o, i) => '<button type="button" class="choice" role="radio" aria-checked="' + (a.choice === i) + '" data-act="choose" data-arg="' + i + '" data-k="choice-' + i + '">' + (i < 9 ? '<kbd>' + (i + 1) + '</kbd>' : '<span></span>') + '<span><b>' + esc(o) + '</b>' + leads(i) + '</span>' + (tags(o, i).length ? '<span class="dtag">' + tags(o, i).join(' · ') + '</span>' : '<span></span>') + '</button>').join('') +
+    '</div>' + (p ? '<p class="qwhy"><b>Recommended: option ' + p.recommend + '</b>, because ' + esc(p.because) + '</p>' : '') + '</section>' : '';
+  const exUrl = (f) => 'exhibit/' + String(f).split('/').map(encodeURIComponent).join('/');
+  const look = p && p.look && p.look.length ? '<section class="sec" aria-label="To look at"><h3 class="lbl">To look at</h3><ul class="qlook">' + p.look.map((l) => '<li><a href="' + esc(l.url || exUrl(l.exhibit)) + '" target="_blank" rel="noopener noreferrer">' + esc(l.url || l.exhibit) + '</a></li>').join('') + '</ul></section>' : '';
+  return '<article class="stage" aria-labelledby="stage-title">' + head + context + dflt + choices + look +
     '<section class="sec"><label class="flabel" for="ans-text">' + (opts.length ? 'Or in your own words' : 'Your answer') + ' <small>kept exactly as you type them</small></label><textarea class="field" id="ans-text" data-k="ans-text" placeholder="Type it the way you would say it">' + esc(a.text) + '</textarea></section>' +
     '<footer class="st-acts"><button type="button" class="btn primary" data-act="answer" data-k="act-answer"' + (can ? '' : ' aria-disabled="true"') + '>Answer <kbd>' + MOD + ' ↵</kbd></button>' + (it.default ? '<button type="button" class="btn" data-act="keep" data-k="act-keep">Keep the default</button>' : '') + (it.card || it.held.length ? '<button type="button" class="btn quiet tert" data-act="opencard" data-k="act-open">Open the card <kbd>O</kbd></button>' : '') + '<span class="hint" id="st-hint">' + (can ? 'Goes to ' + esc(it.by || 'the asker') + ' in your words' : opts.length ? 'Pick ' + (opts.length > 1 ? '1 to ' + Math.min(9, opts.length) : '1') + ', or type your words' : 'Type your answer') + '</span></footer></article>';
 }

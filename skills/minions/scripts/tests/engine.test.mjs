@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { withEnv, script, SCRIPT, stopServer, codeOf, commitFile, git, until, PATIENCE } from './helpers.mjs';
 import { pidAlive, readJson, OWNERLESS_MS } from '../lib/util.mjs';
 import { engineCtx, Tick, engineLoop } from '../lib/engine.mjs';
-import { plainProblem } from '../lib/plain.mjs';
+import { partsProblem } from '../lib/asked.mjs';
 import { Refusal } from '../lib/util.mjs';
 
 const S = JSON.stringify(SCRIPT);
@@ -159,8 +159,9 @@ test('engine: a worker that dies is started again, then the batch escalates; wit
   assert.match(t3, /L1 escalated on B1/);
   const qs = of(e, 'question');
   assert.equal(qs.length, 1);
-  assert.equal(qs[0].text, 'Work failed several times, and nobody is set up to decide it in your place. Should it be tried again another way, split into smaller pieces, or left? This is about: “make it”');
-  assert.equal(plainProblem(qs[0].text), null);
+  assert.equal(qs[0].text, 'Work failed several times: try again another way, split it into smaller pieces, or leave it?');
+  assert.equal(qs[0].context, 'It came back unfinished each time, and nobody is set up to decide it in your place. This is about: “make it”');
+  assert.equal(partsProblem({ ...qs[0], options: qs[0].options, nothing: qs[0].waits === 'nothing', held: qs[0].waits === 'held' }), null);
   assert.match(qs[0].detail, /^L1 needs a decision and no lead runner is set: Batch B1 \(cards 1\): 2 workers ended without a report \(last: failed\)\.$/);
   assert.match(e.ok(['show', 'Q1']), /^for agents: L1 needs a decision and no lead runner is set: /m);
   tick(e);
@@ -187,7 +188,8 @@ test('engine: a batch that comes back after its last allowed takeover goes to th
   const q = of(e, 'question')[0];
   assert.equal(q.to, 'owner');
   assert.match(q.text, /^Work came back after being handed to a new worker 2 times, the most allowed: /);
-  assert.equal(plainProblem(q.text), null);
+  assert.equal(q.waits, 'held');
+  assert.equal(partsProblem({ ...q, held: true }), null);
   tick(e);
   assert.equal(of(e, 'question').length, 1);
   assert.equal(of(e, 'agent.start').length, 2);
@@ -323,7 +325,7 @@ test('engine: a reached daily budget stops new agents and asks the owner once', 
   e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   const t1 = tick(e);
   assert.match(t1, /A1 worker w1 started on B1/);
-  assert.match(t1, /Q1 to the owner: the daily budget of agents is used: raise it or wait for tomorrow/);
+  assert.match(t1, /Q1 to the owner: Today's limit on helpers started is reached: raise it, or wait for tomorrow\?/);
   await settle(e);
   tick(e);
   tick(e);
@@ -460,7 +462,7 @@ test('engine: the budget question is withdrawn when nothing is left to start, an
   assert.equal(tick(e), '');
   assert.equal(e.events().length, before);
   e.ok(['add', 'three', '--c', 'works', '--area', 'c', '--words', 'w']);
-  assert.match(tick(e), /Q2 to the owner: the daily budget of agents is used/);
+  assert.match(tick(e), /Q2 to the owner: Today's limit on helpers started is reached/);
   assert.deepEqual(openQuestions(e), ['Q2']);
 }));
 
@@ -744,8 +746,9 @@ test('engine: a review whose reviewer ends as often as attempts allows with no v
   assert.match(t, /L1 stalled on V1/);
   assert.match(t, /Q1 to the owner: L1 needs a decision and no lead runner is set: Review V1 of batch B1 \(cards 1\)/);
   const q = of(e, 'question')[0];
-  assert.match(q.text, /^The check of finished work ended several times without a result, and nobody is set up to decide it in your place\. /);
-  assert.equal(plainProblem(q.text), null);
+  assert.equal(q.text, 'The check of finished work ended several times without a result: check it again, or drop that work?');
+  assert.match(q.context, /^Meanwhile that work goes no further, and nobody is set up to decide it in your place\. /);
+  assert.equal(partsProblem({ ...q, nothing: true }), null);
   assert.match(q.detail, /is stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)\. The engine starts it no more; nothing lands meanwhile\.$/);
   tick(e);
   assert.equal(of(e, 'question').length, 1);
@@ -981,10 +984,11 @@ test('engine: the questions the tool writes itself reach a Polish owner in Polis
   tick(e);
   const asked = of(e, 'question').map((q) => q.text);
   assert.deepEqual(asked, [
-    'Praca wróciła, a przekazanie jej nowemu wykonawcy nie jest dozwolone: porzucić ją czy pozwolić na więcej prób i przekazać ją jeszcze raz? Chodzi o: „Strona z fakturami będzie działać.”',
+    'Praca wróciła, a przekazanie jej nowemu wykonawcy nie jest dozwolone: porzucić ją czy pozwolić na więcej prób i przekazać ją jeszcze raz?',
     'Dzisiejszy limit uruchomień pomocników jest wyczerpany: podnieść go czy poczekać do jutra?',
   ]);
-  for (const text of asked) assert.equal(plainProblem(text), null);
+  assert.match(of(e, 'question')[0].context, / Chodzi o: „Strona z fakturami będzie działać\.”$/);
+  for (const q of of(e, 'question')) assert.equal(partsProblem({ ...q, held: q.waits === 'held', nothing: q.waits === 'nothing' }), null, q.text);
   e.ok(['set', 'budget.agents.day', '9', '--words', 'w']);
   assert.match(tick(e), /withdrawn: the daily budget of agents is no longer used up/);
 }));
@@ -1000,7 +1004,8 @@ test('engine: a runner that cannot start asks the owner in plain words once, and
   for (let i = 0; i < 2; i++) new Tick(ctx).start('reviewer', ctx.board().find('batch', 1).id, { cards: ctx.board().cardsOf([...ctx.board().cards.keys()]), prompt: refused });
   const qs = of(e, 'question');
   assert.equal(qs.length, 1);
-  assert.equal(qs[0].text, 'A helper to check finished work could not be started, so that work waits. Should someone repair how helpers are started on this machine, or should it be left waiting? This is about: “secure it”');
-  assert.equal(plainProblem(qs[0].text), null);
+  assert.equal(qs[0].text, 'A helper to check finished work could not be started, so that work waits: repair how helpers start on this machine, or leave it waiting?');
+  assert.match(qs[0].context, / This is about: “secure it”$/);
+  assert.equal(partsProblem({ ...qs[0], nothing: qs[0].waits === 'nothing' }), null);
   assert.equal(qs[0].detail, "the reviewer runner cannot start on B1: the record's path /a b holds a character that a runner prompt cannot carry");
 }));

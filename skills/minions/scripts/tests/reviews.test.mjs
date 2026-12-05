@@ -124,7 +124,7 @@ test('debt accrues, a debt review clears it, its blocker leads Ready with the pr
   assert.match(brief, /6\. Drift: does every change serve a card/);
   assert.match(brief, /A confirmed blocking finding becomes the first card in Ready and holds the release\./);
   const probe = probeFile(e, 'V1/no-two.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('two.txt') ? 1 : 0);\n");
-  inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }], drift: ['The login page changed although you never asked for it.'] });
+  inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }], drift: [{ question: 'The login page changed although you never asked for it: keep the change?', context: 'The sign-in screen got a new layout while other work was done.', options: ['leave it => the new layout stays', 'undo it => the sign-in screen goes back to how it was'], recommend: 1, because: 'nothing on it broke', meanwhile: 1 }] });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   assert.match(v, /V1 findings: 2 batches leave the debt · 1 card filed \(4\) · blocker 4 first in Ready · 1 drift question to the owner/);
   assert.ok(!fs.existsSync(wt));
@@ -134,22 +134,31 @@ test('debt accrues, a debt review clears it, its blocker leads Ready with the pr
   assert.equal(ready[0].no, 4);
   assert.ok(ready[0].tags.includes('blocker'));
   assert.match(e.ok(['show', '4']), /probe P1/);
-  assert.match(e.ok(['list', 'questions']), /^Q1 to the owner: The login page changed although you never asked for it\. · default: leave it · drift seen by V1$/m);
+  assert.match(e.ok(['list', 'questions']), /^Q1 to the owner: The login page changed although you never asked for it: keep the change\? · default: leave it · drift seen by V1$/m);
   assert.match(e.ok(['health']), /debt: 0 cards/);
 }));
 
-test('a drift line that speaks to agents is refused, and nothing of the verdict is recorded', withEnv({}, (e) => {
+test('a drift entry that speaks to agents, or lacks a part, is refused, and nothing of the verdict is recorded', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'login', '--c', 'works', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'login.txt', 'login\n', '1: login');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const rv = e.ok(['review', 'B1']);
-  inbox(e, 'V1', { findings: [], drift: ['Cards 63 and 75 each changed the changelog.'] });
+  const entry = { question: 'Cards 63 and 75 each changed the changelog: keep both?', context: 'The list of changes was written twice.', options: ['keep both => the list stays as it is', 'keep one => one of the two goes'], recommend: 2, because: 'one list is easier to read', meanwhile: 1 };
   const before = e.events().length;
-  const r = e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
-  assert.equal(r.code, 1);
-  assert.match(r.err, /drift line 1 \("Cards 63 and 75 each changed the changelog\."\), which becomes a question to the owner, needs a plain line for the owner, and it holds a card or batch number/);
+  for (const [drift, what] of [
+    [[entry], /drift entry 1 \("Cards 63 and 75 each changed the changelog: keep …"\) becomes a question to the owner, and the question does not stand: it holds a card or batch number/],
+    [['The changelog was rewritten twice: keep both?'], /drift entry 1 \("The changelog was rewritten twice: keep both\?"\) becomes a question to the owner, and the context does not stand: it is missing/],
+    [[{ ...entry, question: 'The list of changes was written twice: keep both?', meanwhile: undefined }], /what happens meanwhile does not stand: it is not said/],
+    [[{ ...entry, question: 'The list of changes was written twice: keep both?', meanwhile: undefined, blocks: [1] }], /holds cards: a drift question holds none/],
+  ]) {
+    inbox(e, 'V1', { findings: [], drift });
+    const r = e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
+    assert.equal(r.code, 1);
+    assert.match(r.err, what);
+    assert.match(r.err, /nothing is recorded/);
+  }
   assert.equal(e.events().length, before);
 }));
 
@@ -242,14 +251,14 @@ test('a finding filed from a review before its verdict is not accepted; after th
   assert.equal(e.json(['show', '2']).column, 'ideas');
 }));
 
-test('a drift question to a Polish owner has its default in Polish', withEnv({}, (e) => {
+test('a drift question goes on meanwhile with the option the reviewer names, written in the owner\'s language', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'Zróbcie to porządnie od początku']);
   e.ok(['add', 'a page', '--c', '[see] ok', '--words', 'Chcę zobaczyć nową stronę']);
   const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
   commitFile(wt, 'page.txt', 'page\n', '1: page');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const code = codeOf(e.ok(['review', '--debt']));
-  inbox(e, 'V1', { findings: [], drift: ['Zmieniła się strona logowania, o co nie prosisz.'] });
+  inbox(e, 'V1', { findings: [], drift: [{ question: 'Zmieniła się strona logowania, o co nie prosisz: zostawić tę zmianę?', context: 'Ekran logowania dostał nowy układ przy innej pracy.', options: ['zostawić jak jest => nowy układ zostaje', 'cofnąć => ekran wraca do poprzedniego wyglądu'], recommend: 1, because: 'nic się na nim nie zepsuło', nothing_waits: false, meanwhile: 1 }] });
   e.ok(['verdict', 'V1', '--code', code]);
-  assert.match(e.ok(['list', 'questions']), /o co nie prosisz\. · default: zostawić jak jest · drift seen by V1$/m);
+  assert.match(e.ok(['list', 'questions']), /o co nie prosisz: zostawić tę zmianę\? · default: zostawić jak jest · drift seen by V1$/m);
 }));
