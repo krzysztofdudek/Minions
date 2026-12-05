@@ -153,7 +153,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   for (const r of b.openReviews().filter((x) => reviewStalled(b, x))) {
     const l = [...b.leads.values()].filter((x) => x.ref === r.id && x.situation === 'stalled').pop();
-    add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l ? `${m} show L${l.no}` : `${m} show ${b.label(r)}`, { owner: !l || l.state !== 'open', engine: false });
+    const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
+    add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}`, { engine: false });
   }
   for (const r of b.runs.values()) {
     if (!r.detached || r.state === 'running') continue;

@@ -295,6 +295,7 @@ export function leadSituation(ctx, lead) {
       text: `Review V${r?.no ?? '?'} ${what} (cards ${cards.map((c) => c.no).join(' ')}) is stalled: ${r ? stallText(b, r) : 'its reviewer ended without a verdict'}. The engine starts it no more; nothing lands meanwhile.`,
       moves: [
         ...(last ? [`read what the last reviewer printed: ${ctx.cmd(`log A${last.no}`)}`] : []),
+        `have a fresh reviewer finish it by hand: ${ctx.cmd(r?.kind === 'debt' ? `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}` : `review B${batches[0]?.no ?? '?'}`)} gives V${r?.no ?? '?'} a new code and prints the reviewer's prompt; the engine then starts it no more`,
         `ask the owner, with what you found: ${ctx.cmd('ask "…" --default "…"')}. His moves: raise attempts, so the engine starts the reviewer again; change the reviewer runner; or cancel the batch`,
       ],
     };
