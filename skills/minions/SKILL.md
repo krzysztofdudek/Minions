@@ -66,6 +66,8 @@ One question at a time, with your default. A question never stops the work. Neve
 - **Before you propose, say what exists already and from which branch you read it.**
 - **A proposal beyond what he asked is filed as an idea** (`minions add … --kind idea`) and not argued in the conversation.
 - **Small points that can be undone you decide.** Record each as your own ruling (`minions decide "<text>" --scope <who it reaches>`, without `--words`) and list them to him; do not ask.
+- **One that changes what he sees or gets runs on your choice, and is asked.** Record it not as a ruling but as a question with its five parts whose `--meanwhile <n>` is your own choice, with `--card <card>`: the choice is in force at once, the work goes on with it, and an answer against it sends back what was built under it.
+- **Not yet.** A question he cannot answer yet waits until he can: `ask … --not-before <a date, a card or a tag>`. When he says "not yet" to anything that waits on him, `minions later <item> [--until <a date, a card or a tag>] --words "<his words>"` hides it until then, or until the next day.
 
 ## Shaping the board with the owner
 
@@ -151,7 +153,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 
 **Take an idea into consideration** while you look into it: `minions consider <cards> --note "…"`. It lets nothing into work. `--back` returns it to Ideas.
 
-**Record your rulings** with their reach: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. It is yours, under your name, and the briefs in that scope print it; `card:` also reaches every card that came from those cards. Without a scope the tool refuses it and names the scopes; `--scope once` records it for nobody. The owner sees your rulings as decided without asking and can overturn one: `minions overturn D<n> --words "…" ["<what holds instead>"]`. An overturn sends unlanded work built under the ruling back; ending or replacing a rule (`--replaces`) keeps that work.
+**Record your rulings** with their reach: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. It is yours, under your name, and the briefs in that scope print it; `card:` also reaches every card that came from those cards. Without a scope the tool refuses it and names the scopes; `--scope once` records it for nobody. A ruling that changes what the owner sees or gets is not for `decide`: ask it as a question to him with `--meanwhile <your choice>` and `--card <card>`, so it holds at once and he can answer against it. Your rulings stand in Rules and in `minions list decisions`, and he can overturn one: `minions overturn D<n> --words "…" ["<what holds instead>"]`. An overturn sends unlanded work built under the ruling back; ending or replacing a rule (`--replaces`) keeps that work.
 
 **Ask.** Someone outside: `minions ask "<question>" --to outside --who "<who>" --default "<what happens meanwhile>"`, and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<one question>?"` with its five parts and `--card <card>`, written the way you write `--plain`.
 
