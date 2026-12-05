@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, script, SCRIPT, stopServer, codeOf, commitFile, git } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
-import { engineCtx, Tick } from '../lib/engine.mjs';
+import { engineCtx, Tick, engineLoop } from '../lib/engine.mjs';
 
 const S = JSON.stringify(SCRIPT);
 const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
@@ -591,6 +591,41 @@ test('engine: serve --stop turns the engine off, a plain serve then starts no ag
     await stopServer(e, child);
   }
   assert.equal(e.json(['board']).board.engine.on, false);
+}));
+
+test('engine: an engine that finds the lock of the engine named by no one waits until it can take it, instead of leaving the board without one', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'off']);
+  const lock = path.join(e.dir, '.minions', 'local', 'engine.lock');
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'owner'), '');
+  const ac = new AbortController();
+  const said = [];
+  const loop = engineLoop(e.dir, { signal: ac.signal, log: (l) => said.push(l), via: 'test' });
+  try {
+    assert.equal(Number(fs.readFileSync(path.join(lock, 'owner'), 'utf8').split('\n')[0]), process.pid);
+    assert.deepEqual(said.filter((l) => /another engine/.test(l)), []);
+  } finally {
+    ac.abort();
+    await loop;
+  }
+  assert.ok(!fs.existsSync(lock));
+}));
+
+test('engine: an engine that finds a live engine holding the lock says so at once', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'off']);
+  const ac = new AbortController();
+  const first = engineLoop(e.dir, { signal: ac.signal, log: () => {}, via: 'test' });
+  try {
+    const started = Date.now();
+    const r = e.run(['_engine']);
+    assert.match(r.out, /another engine runs for this record: an engine \(pid \d+\)/);
+    assert.ok(Date.now() - started < 10000);
+  } finally {
+    ac.abort();
+    await first;
+  }
 }));
 
 const LEAD_SEES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);

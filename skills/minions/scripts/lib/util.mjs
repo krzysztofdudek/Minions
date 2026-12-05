@@ -145,6 +145,8 @@ export function plural(n, one, many) {
   return `${n} ${n === 1 ? one : many ?? one + 's'}`;
 }
 
+export const OWNERLESS_MS = 10000;
+
 export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false, onWait } = {}) {
   ensureDir(path.dirname(dir));
   const start = Date.now();
@@ -162,7 +164,9 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
   for (;;) {
     try {
       fs.mkdirSync(dir);
-      fs.writeFileSync(ownerFile(dir), `${process.pid}\n${nowIso()}\n${token}\n`);
+      const next = path.join(dir, `owner.${token}`);
+      fs.writeFileSync(next, `${process.pid}\n${nowIso()}\n${token}\n`);
+      fs.renameSync(next, ownerFile(dir));
       return () => {
         if ((readOwner(dir) ?? '').split('\n')[2] === token) fs.rmSync(dir, { recursive: true, force: true });
       };
@@ -173,10 +177,12 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
     const seen = readOwner(dir);
     try {
       const st = fs.statSync(dir);
-      if (staleMs != null && Date.now() - st.mtimeMs > staleMs) stale = true;
+      const age = Date.now() - st.mtimeMs;
+      if (staleMs != null && age > staleMs) stale = true;
+      // a process killed between making the lock and naming itself in it leaves a lock nobody holds
       if (pidCheck) {
         const owner = (seen ?? '').split('\n')[0];
-        if (owner && !pidAlive(Number(owner))) stale = true;
+        if (owner ? !pidAlive(Number(owner)) : age > OWNERLESS_MS) stale = true;
       }
     } catch (e) {
       if (e.code === 'ENOENT') continue;

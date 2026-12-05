@@ -212,7 +212,7 @@ To send the work through pull requests, run `minions set deliver pr --words "…
 - **A fix for a remark goes into the same pull request.** When you accept a card that came from a remark, it joins the batch of that pull request, and the next visit makes the fix there.
 - **Open pull requests have their own limit.** A batch that waits for its pull request frees its worker. `pr.open`, 3 by default, caps how many wait at once; while that many wait, nothing new starts.
 - **A closed pull request sends the batch back.** `minions pr B1 --closed --why "…"` sends the batch back to its worker and forgets the pull request.
-- **An unreachable remote holds the batch.** While the remote cannot be reached, the batch waits. With the engine on, the tool tries the remote again every `remote.pause` minutes, five by default. Once the remote answers, it tries the held landing again.
+- **An unreachable remote holds the batch.** While the remote cannot be reached, the batch waits. A remote that does not answer within `remote.timeout` seconds, 60 by default, counts as unreachable too. With the engine on, the tool tries the remote again every `remote.pause` minutes, five by default. Once the remote answers, it tries the held landing again.
 
 Undoing a batch takes a pull request too. `minions revert B1 --why "…"` makes the undo on a branch of its own, and your agent opens a pull request from it. When that is merged, run `minions revert B1` again, with `--commit <commit>` after a squash or a rebase. The cards go back to Ready once the target holds the undo.
 

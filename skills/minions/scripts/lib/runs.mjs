@@ -206,7 +206,7 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = path.join(runsDir, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: Date.now() }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
@@ -288,12 +288,8 @@ export function reconcileRuns(ctx) {
   const writer = writerId(ctx.root);
   removeOldStartFiles(ctx.local('agents'), /^A\d+\.json$/, runningAgentFiles(b, writer));
   const ends = [];
-  const again = [];
-  const cutByGap = (r, spec, green) => {
-    if (green || !spec?.cwd || !gapDuring(ctx, Date.parse(r.at), Date.now())) return false;
-    again.push({ r, spec });
-    return true;
-  };
+  // the record keeps whole seconds: a run started in the second a gap ended would look cut by it
+  const cutByGap = (r, spec, green) => !green && !!spec?.cwd && gapDuring(ctx, spec.started ?? Date.parse(r.at), Date.now());
   for (const r of b.runs.values()) {
     if (r.state !== 'running' || splitId(r.id)[0] !== writer) continue;
     const resultFile = ctx.local('runs', `R${r.no}.result.json`);
@@ -304,14 +300,26 @@ export function reconcileRuns(ctx) {
     if (res) {
       let out = '';
       try { out = readText(logFile); } catch {}
-      ends.push({ do: 'run.end', run: r.id, state: cutByGap(r, spec, res.exit === 0) ? 'gap' : 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), commit: res.commit ?? undefined });
-      fs.rmSync(resultFile, { force: true });
-      fs.rmSync(specFile, { force: true });
+      const cut = cutByGap(r, spec, res.exit === 0);
+      ends.push({ r, spec, cut, files: [resultFile, specFile], ev: { do: 'run.end', run: r.id, state: cut ? 'gap' : 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), commit: res.commit ?? undefined } });
     } else if (!pidAlive(r.pid)) {
-      ends.push({ do: 'run.end', run: r.id, state: cutByGap(r, spec, false) ? 'gap' : 'lost', exit: null, secs: null, tail: '' });
+      const cut = cutByGap(r, spec, false);
+      ends.push({ r, spec, cut, files: [], ev: { do: 'run.end', run: r.id, state: cut ? 'gap' : 'lost', exit: null, secs: null, tail: '' } });
     }
   }
-  if (ends.length) ctx.append(ends);
+  if (!ends.length) return;
+  // two commands that reconcile at once both see the run open: only the one that records its end starts it again
+  const written = new Set(ctx.appendBuilt((events) => {
+    const ended = new Set(events.filter((e) => e.do === 'run.end').map((e) => e.run));
+    return ends.filter((x) => !ended.has(x.r.id)).map((x) => x.ev);
+  }).map((e) => e.run));
+  ctx.wrote ||= written.size > 0;
+  const again = [];
+  for (const x of ends) {
+    if (!written.has(x.r.id)) continue;
+    for (const f of x.files) fs.rmSync(f, { force: true });
+    if (x.cut) again.push(x);
+  }
   for (const { r, spec } of again) {
     runCommand(ctx, {
       check: r.check, cmd: r.cmd, cwd: spec.cwd, repo: r.repo, where: r.where, batch: r.batch, review: r.review, probe: r.probe,
