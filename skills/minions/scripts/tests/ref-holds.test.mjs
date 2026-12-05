@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { withEnv, script, git, commitFile } from './helpers.mjs';
+import { withEnv, script, git, commitFile, parts } from './helpers.mjs';
 
 function board(e) {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
@@ -17,7 +17,7 @@ function worked(e, id, file) {
 
 test('a question on a reference holds every card that carries it, those filed later too, until it is answered', withEnv({}, (e) => {
   board(e);
-  assert.match(e.ok(['ask', 'Should this wait for the bank?', '--blocks', 'jira:A-1']), /^Q1 asked to the owner: holds jira:A-1 \(no card yet\)$/m);
+  assert.match(e.ok(['ask', 'Should this wait for the bank?', ...parts({ blocks: 'jira:A-1' })]), /^Q1 asked to the owner: holds jira:A-1 \(no card yet\)$/m);
   e.ok(['add', 'one', '--c', '[run] green', '--ref', 'jira:A-1', '--words', 'w']);
   e.ok(['add', 'two', '--c', '[run] green', '--ref', 'jira:B-2', '--words', 'w']);
   const refused = e.run(['dispatch', '1']);
@@ -34,7 +34,7 @@ test('a question asked while a batch is in work stops it from being merged, on i
   board(e);
   e.ok(['add', 'one', '--c', '[run] green', '--ref', 'jira:A-1', '--words', 'w']);
   const batch = worked(e, '1', 'a.txt');
-  e.ok(['ask', 'Should this wait for the bank?', '--blocks', 'jira:A-1']);
+  e.ok(['ask', 'Should this wait for the bank?', ...parts({ blocks: 'jira:A-1' })]);
   const before = git(e.dir, 'rev-parse', 'main');
   const reported = e.ok(['report', 'B1', '--done', 'all'], { cwd: batch.worktree });
   assert.match(reported, /B1 reported, not landed: card 1 is held by Q1/);
@@ -43,7 +43,7 @@ test('a question asked while a batch is in work stops it from being merged, on i
   assert.equal(land.code, 1);
   assert.match(land.err, /B1 not landed: card 1 is held by Q1/);
   assert.match(e.ok(['next']), /B1 waits: card 1 is held by Q1, so it is not merged/);
-  e.ok(['ask', 'Is the wording right?', '--blocks', '1']);
+  e.ok(['ask', 'Is the wording right?', ...parts({ blocks: '1' })]);
   e.ok(['answer', 'Q1', 'go', '--words', 'go']);
   assert.match(e.run(['land', 'B1']).err, /card 1 is held by Q2/);
   e.ok(['answer', 'Q2', 'yes', '--words', 'yes']);
@@ -80,7 +80,7 @@ test('a card goes out under one reference, and the cards that would go out under
 test('a record written before questions held references and cards named one reads as before', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--words', 'w']);
-  e.ok(['ask', 'Should this wait for the bank?', '--blocks', '1']);
+  e.ok(['ask', 'Should this wait for the bank?', ...parts({ blocks: '1' })]);
   const asked = e.events().find((x) => x.do === 'question');
   assert.equal(asked.refs, undefined);
   assert.equal(e.events().find((x) => x.do === 'card.add').out, undefined);
@@ -113,7 +113,7 @@ test('with deliver pr a held pull request is not offered to the owner to merge, 
   const batch = worked(e, '1', 'a.txt');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: batch.worktree });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1'], { cwd: batch.worktree });
-  e.ok(['ask', 'Should this wait for the bank?', '--blocks', 'jira:A-1']);
+  e.ok(['ask', 'Should this wait for the bank?', ...parts({ blocks: 'jira:A-1' })]);
   e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--mergeable', 'yes'], { cwd: batch.worktree });
   assert.equal(e.json(['owner']).waiting.filter((w) => w.kind === 'merge').length, 0);
   assert.doesNotMatch(e.ok(['owner']), /B1 can be merged/);
@@ -130,7 +130,7 @@ test('a question with --blocks tag:<t> holds the cards of that series, beside th
   e.ok(['add', 'logout', '--c', '[run] green', '--tag', 'auth', '--words', 'w']);
   e.ok(['add', 'pay', '--c', '[run] green', '--ref', 'jira:A-1', '--words', 'w']);
   e.ok(['add', 'other', '--c', '[run] green', '--words', 'w']);
-  assert.match(e.ok(['ask', 'Should sign-in wait for the new provider?', '--blocks', 'tag:auth', '--blocks', 'jira:A-1']), /^Q1 asked to the owner: holds jira:A-1 \(cards 1 2 3\)$/m);
+  assert.match(e.ok(['ask', 'Should sign-in wait for the new provider?', ...parts({ blocks: 'tag:auth' }), '--blocks', 'jira:A-1']), /^Q1 asked to the owner: holds jira:A-1 \(cards 1 2 3\)$/m);
   for (const id of ['1', '2', '3']) assert.match(e.run(['dispatch', id]).err, new RegExp(`card ${id} is blocked by Q1`));
   e.ok(['dispatch', '4']);
 }));
@@ -140,7 +140,7 @@ test('a reported batch that a question holds does not keep its area closed: anot
   e.ok(['add', 'one', '--c', '[run] green', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'two', '--c', '[run] green', '--area', 'a', '--words', 'w']);
   const batch = worked(e, '1', 'a.txt');
-  e.ok(['ask', 'Should this wait for the bank?', '--blocks', '1']);
+  e.ok(['ask', 'Should this wait for the bank?', ...parts({ blocks: '1' })]);
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: batch.worktree }), /B1 reported, not landed: card 1 is held by Q1/);
   assert.ok(e.json(['next']).moves.some((m) => /dispatch 2( |$)/.test(m.cmd)), 'the area is offered again while B1 waits for the answer');
   assert.match(e.ok(['dispatch', '2']), /^B2 open/m);
@@ -153,7 +153,7 @@ test('a batch still at work keeps its area closed while a question holds it', wi
   e.ok(['add', 'one', '--c', '[run] green', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'two', '--c', '[run] green', '--area', 'a', '--words', 'w']);
   worked(e, '1', 'a.txt');
-  e.ok(['ask', 'Should this wait for the bank?', '--blocks', '1']);
+  e.ok(['ask', 'Should this wait for the bank?', ...parts({ blocks: '1' })]);
   assert.match(e.run(['dispatch', '2']).err, /area a is held by B1/);
   assert.ok(!e.json(['next']).moves.some((m) => /dispatch 2( |$)/.test(m.cmd)));
 }));

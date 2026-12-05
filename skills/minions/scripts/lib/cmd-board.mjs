@@ -12,6 +12,7 @@ import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
+import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { DIFFICULTIES } from './agents.mjs';
@@ -1223,27 +1224,40 @@ export function askedTo(q) {
   return q.to === 'outside' ? `someone outside (${q.who})` : `the ${q.to}`;
 }
 
-function refuseAgentsQuestion(ctx, text, fallback, options) {
-  const b = ctx.board();
-  const said = [['the question', text], ['the default', fallback], ...options.map((o, i) => [`option ${i + 1}`, o])];
-  for (const [what, value] of said) {
-    const problem = value ? plainProblem(value) : null;
-    if (!problem) continue;
-    const sample = ownerSample(b);
-    throw new Refusal(`the owner reads a question to him, and ${what} is not written for him: ${problem}. Write ${QUESTION_HOW}${sample ? `. His words: "${sample}"` : ''}; nothing is recorded`, `do: say ${what} in plain words, then ask again`);
+function lookArg(ctx, list) {
+  const out = [];
+  for (const raw of list) {
+    const t = String(raw).trim();
+    if (/^https?:\/\/\S+$/i.test(t)) { out.push(t); continue; }
+    const slash = t.indexOf('/');
+    if (slash > 0 && /^#?[\w-]+$/.test(t.slice(0, slash))) {
+      const [card] = parseCards(ctx, [t.slice(0, slash)], { what: 'card' });
+      const file = `${card.no}/${t.slice(slash + 1)}`;
+      if (card.exhibits.some((e) => e.file === file)) { out.push(file); continue; }
+      throw new Refusal(`card ${card.no} has no exhibit ${t.slice(slash + 1)}${card.exhibits.length ? `: it has ${card.exhibits.map((e) => e.file).join(', ')}` : ''}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
+    }
+    throw new Refusal(`--look takes an exhibit of a card (<card>/<file>, as show lists it) or an http or https address, not ${t}; nothing is recorded`, ctx.retry('', { drop: ['look'] }));
   }
+  return out;
+}
+
+function partsRefusal(ctx, parts, problem, extra) {
+  const sample = ownerSample(ctx.board());
+  return new Refusal(`the owner reads a question to him, and ${problem.part} does not stand: ${problem.problem}. ${PARTS_HOW[0].toUpperCase()}${PARTS_HOW.slice(1)}; each part is written ${QUESTION_HOW.slice(3)}${sample ? `. His words: "${sample}"` : ''}; nothing is recorded`, askCommand(ctx, parts, extra));
 }
 
 export function cmdAsk(ctx) {
   const a = ctx.args;
-  const text = a.pos.join(' ');
-  if (!text) throw new UsageError('ask needs the question', `${ctx.m} ask "<question>" --default "<what happens meanwhile>"`);
+  const b = ctx.board();
+  const text = a.pos.join(' ').trim();
   const to = a.get('to') ?? 'owner';
   if (!['owner', 'lead', 'outside'].includes(to)) throw new Refusal(`--to is owner, lead or outside, got ${to}`, ctx.retry());
+  const strict = to === 'owner' && !ctx.isOwner;
+  if (!text && !strict) throw new UsageError('ask needs the question', `${ctx.m} ask "<question>" --default "<what happens meanwhile>"`);
   const who = a.get('who')?.trim() || undefined;
   if (to === 'outside') {
     if (!who) throw new Refusal('a question to someone outside names who: --who "<who>"', ctx.retry('--who "<who>"', { drop: ['who'] }));
-    if (!a.get('default')?.trim()) throw new Refusal('a question to someone outside needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
+    if (!a.get('default')?.trim() && !a.has('meanwhile')) throw new Refusal('a question to someone outside needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
   } else if (a.has('who')) throw new Refusal(`--who goes with --to outside: this question is to the ${to}`, ctx.retry('', { drop: ['who'] }));
   const tokens = a.has('blocks') ? splitTokens(a.all('blocks')) : [];
   const isRef = (t) => t.includes(':') && !/^#?tag:/i.test(t);
@@ -1251,19 +1265,47 @@ export function cmdAsk(ctx) {
   const cardTokens = tokens.filter((t) => !isRef(t));
   const blocks = cardTokens.length || (a.has('blocks') && !refs.length) ? parseCards(ctx, cardTokens) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
-  const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
-  if (to === 'owner' && !ctx.isOwner) refuseAgentsQuestion(ctx, text, a.get('default'), options);
+  const look = lookArg(ctx, a.all('look'));
+  const parts = {
+    text, context: a.get('context')?.trim(), options: a.all('option').map((o) => String(o).trim()).filter(Boolean).map(splitOption),
+    recommend: a.get('recommend'), because: a.get('because')?.trim(), meanwhile: a.has('meanwhile') ? a.get('meanwhile') : null,
+    held: a.has('blocks') ? tokens.join(',') : null, nothing: a.bool('nothing-waits'), look,
+  };
+  let old = null;
+  if (a.has('rewrites')) {
+    old = ctx.resolve(a.get('rewrites'), ['question']);
+    if (to !== 'owner') throw new Refusal(`--rewrites gives a question to the owner its five parts: this one is to the ${to}`, ctx.retry('', { drop: ['to'] }));
+    if (old.answer) throw new Refusal(`Q${old.no} is answered already: there is nothing to rewrite`, ctx.cmd(`show Q${old.no}`));
+    if (!b.toRewrite(old)) throw new Refusal(`Q${old.no} is not a question to rewrite: ${old.to !== 'owner' ? `it is to the ${old.to}` : old.by === 'owner' ? 'the owner asked it himself' : 'it has its five parts'}`, ctx.cmd(`show Q${old.no}`));
+  }
+  const extra = [
+    ...(card ? ['--card', String(card.no)] : []), ...(a.has('remark') ? ['--remark', quote(a.get('remark'))] : []), ...(a.has('from') ? ['--from', quote(a.get('from'))] : []),
+    ...(old ? ['--rewrites', `Q${old.no}`] : []),
+  ];
+  if (strict) {
+    if (a.has('default')) throw new Refusal('a question to the owner says what happens meanwhile with --meanwhile <n>, the option the work goes on with, not with --default; nothing is recorded', askCommand(ctx, parts, extra));
+    const problem = partsProblem(parts);
+    if (problem) throw partsRefusal(ctx, parts, problem, extra);
+  } else if (parts.meanwhile != null) {
+    const m = Number(parts.meanwhile);
+    if (!Number.isInteger(m) || m < 1 || m > parts.options.length) throw new Refusal(`--meanwhile names the option the work goes on with: give one from 1 to ${parts.options.length}${parts.options.length ? '' : ' (there is no --option)'}`, ctx.retry());
+    if (a.has('default')) throw new Refusal('--meanwhile and --default both say what happens meanwhile: give one', ctx.retry('', { drop: ['default'] }));
+  }
   let remark = null;
   if (a.has('remark')) {
     if (to !== 'owner') throw new Refusal(`a remark on a pull request is the owner's to answer: it goes --to owner, not to the ${to}`, ctx.retry('', { drop: ['to'] }));
     remark = remarkOn(ctx, a.get('remark'), a.has('from') ? ctx.resolve(a.get('from'), ['batch']).id : null);
   } else if (a.has('from')) throw new Refusal('--from goes with --remark: it names the batch whose pull request holds the remark', ctx.retry('', { drop: ['from'] }));
-  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id, ...(remark ? { remark } : {}) }]);
+  const ev = partsEvent(parts);
+  const carried = old ? { lead: old.lead ?? undefined, about: old.about ?? undefined, detail: old.detail ?? undefined, review: old.review ?? undefined, ...(old.remark && !remark ? { remark: old.remark } : {}) } : {};
+  const fallback = ev.default ?? a.get('default');
+  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id ?? (old?.card || undefined), ...carried, ...(remark ? { remark } : {}) }]);
+  if (old) ctx.append([{ do: 'answer', question: old.id, text: `rewritten as Q${q.no}`, rewritten: q.id }]);
   const nb = ctx.board();
   const held = nb.heldCards(nb.questions.get(q.id));
   const heldText = held.length ? `card${held.length > 1 ? 's' : ''} ${held.map((c) => c.no).join(' ')}` : '';
-  const hold = refs.length ? `holds ${refs.join(' ')} (${heldText || 'no card yet'})` : blocks.length ? `holds ${heldText}` : a.has('default') ? `holds nothing; meanwhile: ${a.get('default')}` : 'holds nothing';
-  ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}`);
+  const hold = refs.length ? `holds ${refs.join(' ')} (${heldText || 'no card yet'})` : blocks.length ? `holds ${heldText}` : fallback ? `holds nothing; meanwhile: ${fallback}` : 'holds nothing';
+  ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}${old ? ` · rewrites Q${old.no}, which is closed` : ''}`);
   return q;
 }
 

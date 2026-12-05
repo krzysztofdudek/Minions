@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, PATIENCE } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, PATIENCE, parts } from './helpers.mjs';
 import { actsText } from '../lib/views.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -87,7 +87,7 @@ test('the debt review does not wait on a card that cannot be dispatched', withEn
   e.ok(['add', 'no criterion', '--words', 'w']);
   land(e, 1, 'B1');
   assert.doesNotMatch(e.ok(['next']), /review --debt/);
-  e.ok(['ask', 'which colour?', '--blocks', '2']);
+  e.ok(['ask', 'which colour?', ...parts({ blocks: '2' })]);
   assert.match(e.ok(['next']), /nothing else moves and the debt holds 1 card/);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
   e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'idle2.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
@@ -99,8 +99,8 @@ test('an idle engine says what waits on the owner: questions that hold cards, ti
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
   e.ok(['add', 'asked about', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['ask', 'which colour?', '--blocks', '1']);
-  e.ok(['ask', 'keep the old name?', '--default', 'keep it']);
+  e.ok(['ask', 'which colour?', ...parts({ blocks: '1' })]);
+  e.ok(['ask', 'keep the old name?', ...parts({ meanwhile: 'keep it' })]);
   fakeServer(e);
   const engine = () => e.json(['board']).board.engine;
   assert.deepEqual(engine(), { on: false, idle: false, why: 'the engine is off', waitsOnOwner: 1 });
@@ -122,7 +122,7 @@ test('an engine with no reviewer runner and only a debt left does not claim to b
   e.ok(['add', 'landed', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'asked about', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
   land(e, 1, 'B1');
-  e.ok(['ask', 'which colour?', '--blocks', '2']);
+  e.ok(['ask', 'which colour?', ...parts({ blocks: '2' })]);
   e.ok(['engine', 'on', '--words', 'drive']);
   fakeServer(e);
   const st = e.json(['board']);

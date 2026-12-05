@@ -73,7 +73,7 @@ in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
   m init 'A board that waits' --words 'start'
   m set runner.worker.cmd 'node -e 0 {prompt}' --words 'a stand-in worker'
   m add 'Send the invoice by e-mail' --c '[see] it arrives' --words 'send it'
-  m ask 'Which mail service sends the invoices?' --blocks 1
+  m ask 'Which mail service sends the invoices?' --context 'Invoices go out by e-mail.' --option 'the built-in one => they go out at once' --option 'the firm server => they come from its own address' --recommend 2 --because 'customers trust that address' --blocks 1
   m add 'The header reads like paper' --c '[owner] the header is right' --done --words 'check the header'
   m add 'A dark theme' --kind idea --plain 'The page glares at night.'
   m add 'A log of exports' --kind idea --plain 'Nobody can tell what was sent.'

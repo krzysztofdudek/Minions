@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, SCRIPT, codeOf } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, codeOf, parts } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const inboxDir = (e) => path.join(e.dir, '.minions', 'local', 'inbox');
@@ -68,12 +68,12 @@ test('own name: outputs of several lines name the long form once; counts take si
 
 test('ask --option keeps the choices on the question for show, owner and the board JSON', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  assert.match(e.ok(['ask', 'which colour?', '--default', 'gold', '--option', 'gold', '--option', 'bone']), /Q1 asked to the owner/);
+  assert.match(e.ok(['ask', 'which colour?', ...parts({ options: ['gold', 'bone'], meanwhile: 'gold' })]), /Q1 asked to the owner/);
   const show = e.ok(['show', 'Q1']);
-  assert.match(show, /^option 1: gold$/m);
-  assert.match(show, /^option 2: bone$/m);
+  assert.match(show, /^option 1: gold => the work goes on that way$/m);
+  assert.match(show, /^option 2: bone => the work goes on that way$/m);
   assert.deepEqual(e.json(['show', 'Q1']).options, ['gold', 'bone']);
-  assert.match(e.ok(['owner']), /Q1: which colour\? · options: 1\) gold 2\) bone/);
+  assert.match(e.ok(['owner']), /Q1: which colour\?   → .*\n   context: .*\n   option 1: gold => the work goes on that way\n   option 2: bone => the work goes on that way\n/);
   const w = e.json(['board']).waiting.find((x) => x.label === 'Q1');
   assert.deepEqual(w.options, ['gold', 'bone']);
   assert.ok(!e.json(['board']).waiting.some((x) => x.kind === 'return'));

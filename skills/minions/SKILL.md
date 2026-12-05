@@ -59,6 +59,8 @@ One question at a time, with your default. A question never stops the work. Neve
 
 - **One decision at a time.** A message to him holds at most one open question.
 - **Each comes with its options and the one you would take.**
+- **Only what he can decide.** Ask him only what he could answer from knowing the product alone; what needs the code, the tool or the board to answer is yours or the lead's.
+- **A recorded question has five parts.** `minions ask "<one question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>" --option "…" --recommend <n> --because "<why>"` and what happens meanwhile: `--meanwhile <n>` (the work goes on with that option), `--blocks <cards or references>` (they wait) or `--nothing-waits`. `--look <card>/<exhibit>` or `--look <address>` names something to look at. The tool refuses a question without its words that lacks a part. One asked before this rule waits for you, not him: `minions next` lists it with the `ask … --rewrites Q<n>` that replaces it.
 - **Show, when it is about how something looks or behaves:** a screenshot, a page or a running example comes with the question.
 - **Results of work in the background wait until the open question is closed.** The work goes on; telling him about it waits.
 - **Before you propose, say what exists already and from which branch you read it.**
@@ -75,7 +77,7 @@ One question at a time, with your default. A question never stops the work. Neve
 6. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
 7. **Tags are series.** Use them the way the owner does: a release, a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`series <t> --park --words "<his words>"`).
 8. **Only accepted cards are worked.** His cards, defects that a failing command showed in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas for his yes: `minions accept <cards> --words "<his words>"`. A defect found in the fix of another defect waits in Ideas too, however well it is shown: work he did not ask for makes no more work by itself. A rule of his with `--accepts` (such as `kind:defect`) lets such defects in.
-9. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`. He reads it, so write the question, the default and each option the way you write `--plain`; the tool refuses file names, card and batch numbers and the like.
+9. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: it has its five parts (see Asking the owner), and `--meanwhile <n>` says which option the work goes on with. He reads it, so write each part the way you write `--plain`; the tool refuses file names, card and batch numbers and the like.
 10. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request. When `minions hub` runs on the machine, it shows every board found under his folder patterns on one page and drives every one whose engine is on, and `minions serve` prints the board's address there instead.
 
 ## Driving by hand
@@ -151,7 +153,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 
 **Record your rulings** with their reach: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. It is yours, under your name, and the briefs in that scope print it; `card:` also reaches every card that came from those cards. Without a scope the tool refuses it and names the scopes; `--scope once` records it for nobody. The owner sees your rulings as decided without asking and can overturn one: `minions overturn D<n> --words "…" ["<what holds instead>"]`. An overturn sends unlanded work built under the ruling back; ending or replacing a rule (`--replaces`) keeps that work.
 
-**Ask.** Someone outside: `minions ask "<question>" --to outside --who "<who>" --default "<what happens meanwhile>"`, and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<question>" --default "…" --card <card>`, written the way you write `--plain`.
+**Ask.** Someone outside: `minions ask "<question>" --to outside --who "<who>" --default "<what happens meanwhile>"`, and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<one question>?"` with its five parts and `--card <card>`, written the way you write `--plain`.
 
 **Do what is owed outside**, when you have access to that system: `minions duties`, make the change there, then `minions duty done <n> --note "<what you did>"`, or `minions duty skip <n> --why "…"`.
 
