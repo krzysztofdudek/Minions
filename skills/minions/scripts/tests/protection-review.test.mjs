@@ -114,6 +114,29 @@ test('a doubt goes to the lead, who asks the owner; the flag stays open until he
   assert.match(h.looked[0], /^B1 looked at: the owner answered Q1: restore them$/);
 }));
 
+test('the owner\'s fine on a doubted change closes the doubt: the lead call ends, and a question it asked leaves his list', withEnv({}, (e) => {
+  setup(e);
+  commitFile(e.dir, 'tests/b.test.mjs', 'one\ntwo\nthree\nfour\n', 'more tests');
+  landTrimmed(e, 1);
+  landTrimmed(e, 2, 'tests/b.test.mjs');
+  const d = e.ok(['review', '--debt']);
+  const doubt = 'Some checks of the import were removed, and nothing in the work asked for it.';
+  inbox(e, 'V1', { findings: [], flags: [{ flag: 'B1', doubt }, { flag: 'B2', doubt }] });
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /· doubts B1 B2 to the lead \(L1 L2\)$/m);
+  e.ok(['ask', 'Some checks of the import were removed without a reason: keep that?', '--context', 'Checks that guard the import were taken out while other work was done.', '--option', 'keep the change => the checks stay out', '--option', 'restore them => a card puts the checks back', '--recommend', '2', '--because', 'nothing asked for their removal', '--meanwhile', '1']);
+  e.ok(['lead', 'L2', '--asked', 'Q1', '--note', 'his checks']);
+  e.ok(['fine', 'B1', '--words', 'those checks went with the old import, it is fine']);
+  e.ok(['fine', 'B2', '--words', 'these too']);
+  assert.equal(health(e).value, 0);
+  const next = e.ok(['next']);
+  assert.doesNotMatch(next, /doubts the change to what protects/);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.doesNotMatch(e.ok(['owner']), /Some checks of the import/);
+  const shown = e.ok(['show', 'V1']);
+  assert.match(shown, /^protection B1: doubted: .* → closed: the owner said the change in B1 is fine$/m);
+  assert.match(shown, /^protection B2: doubted: .* → asked the owner as Q1, answered: the owner said the change in B2 is fine$/m);
+}));
+
 test('a batch reviewer clears what the batch changes before it lands; the cleared flag holds only for the tip it saw', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'trim', '--c', 'works', '--class', 'critical', '--area', 'a', '--words', 'w']);

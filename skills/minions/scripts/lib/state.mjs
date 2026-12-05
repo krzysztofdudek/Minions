@@ -1797,6 +1797,15 @@ const HANDLERS = {
   },
   fine(b, e) {
     if (e.by !== 'owner' || !e.ref) return;
+    for (const d of b.flagDoubts(e.ref)) {
+      const said = `the owner said the change in ${b.label(e.ref)} is fine`;
+      if (d.lead.state === 'open') {
+        d.lead.state = 'closed';
+        d.lead.note = said;
+        d.lead.closedAt = e.at;
+      }
+      if (d.question && !d.question.answer) d.question.answer = { text: said, scope: [], by: e.by, words: e.words, via: e.via, who: null, n: e.n, at: e.at, id: e.id, settled: true };
+    }
     const x = b.batches.get(e.ref);
     if (x && x.state !== 'landed') {
       if (b.markersWaiting(x)) x.markersFine = { files: markerFiles(x.lastBack), n: e.n };
