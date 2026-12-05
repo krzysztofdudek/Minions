@@ -842,6 +842,9 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 const app = document.getElementById('app');
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const CARD_LABEL = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+$/i;
+const cno = (x) => { const t = String(x == null ? '' : x).trim().replace(/^#/, ''); return /^\d+$/.test(t) ? +t : CARD_LABEL.test(t) ? t.toLowerCase() : null; };
+const byCardNo = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : typeof a === 'number' ? -1 : typeof b === 'number' ? 1 : String(a).localeCompare(String(b)));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TOKEN = (document.querySelector('meta[name="minions-token"]') || {}).content || '';
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
@@ -1026,12 +1029,13 @@ function queueItem(w) {
   let id;
   if (w.kind === 'question' || w.kind === 'stalled') id = w.label;
   else if (w.kind === 'markers') id = 'markers-' + w.label;
+  else if (w.kind === 'merge') id = 'merge-' + w.label;
   else if (w.kind === 'away') id = 'away-' + w.repo;
   else if (w.kind === 'tick') id = w.series ? 'S-' + w.series : 'T' + w.label;
   else if (w.kind === 'considering') id = 'considering';
   else if (w.kind === 'refs') id = 'refs';
   else id = w.release ? 'B' + w.label : 'ideas';
-  const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
+  const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || w.kind === 'merge' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   return Object.assign({}, w, { id, held, since: ms(w.since) });
 }
 function healthTiles(M) {
@@ -1108,7 +1112,7 @@ function applyUpdate(reason) {
   const scr = S.screen;
   const own = reason === 'act';
   const was = S.queueCount;
-  S.queueCount = S.M.queue.length;
+  S.queueCount = thingsOnYou(S.M);
   if (was != null && S.queueCount > was) announce(plural(S.queueCount, 'thing') + ' wait' + (S.queueCount === 1 ? 's' : '') + ' on you.');
   renderRail(); renderTabbar();
   if (!own) {
@@ -1138,7 +1142,7 @@ function sig(st, which) {
   const handed = (st.handed || []).map((h) => [h.batch, h.session, h.line]);
   const lead = (st.board || {}).lead;
   if (which === 'board') return JSON.stringify([handed, lead, (st.reviews || []).map((r) => r.label), cards(cols.ideas), cards(cols.ready), (cols.doing || []).map((b) => [b.batch, b.state, b.alive, cards(b.cards)]), cards(cols.checking), cards((cols.done || {}).latest), (cols.parked || {}).count]);
-  if (which === 'queue') return JSON.stringify(waitingOf(st).map((w) => [w.kind, w.label, w.holds, (w.cards || []).join(','), w.title]));
+  if (which === 'queue') return JSON.stringify([waitingOf(st).map((w) => [w.kind, w.label, w.holds, (w.cards || []).join(','), w.title]), mergesOf(st).batches.map((x) => [x.batch, x.url, x.cards])]);
   return JSON.stringify([handed, lead, (st.finished || []).map((a) => a.label), (st.reviews || []).map((r) => [r.label, r.stalled]), (st.agents || []).map((a) => [a.label, a.alive, a.state]), (st.next || []).map((x) => [x.kind, x.label, x.waits, (x.cards || []).join(',')])]);
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -1251,7 +1255,7 @@ function route() {
     S.phonePane.turn = p[1] ? 'stage' : (S.phonePane.turn || 'stage');
     const it = curItem(); if (it && it.card) loadCard(it.card);
   }
-  if (scr === 'board') { if (p[1] && /^\d+$/.test(p[1])) { S.sel = +p[1]; S.inspTab = ['overview', 'history', 'batch'].includes(p[2]) ? p[2] : 'overview'; loadCard(S.sel); } }
+  if (scr === 'board') { if (p[1] && cno(p[1]) != null) { S.sel = cno(p[1]); S.inspTab = ['overview', 'history', 'batch'].includes(p[2]) ? p[2] : 'overview'; loadCard(S.sel); } }
   if (scr === 'live') {
     const a = p[1] && agentByLabel(p[1]);
     if (a) S.liveSel = a.label; else if (!agentByLabel(S.liveSel)) S.liveSel = (S.MS.running[0] || S.MS.agents[0] || {}).label || null;
@@ -1264,7 +1268,7 @@ function route() {
     const tags = allSeriesTags();
     if (p[1] && tags.includes(p[1])) S.seriesSel = p[1];
     if (!tags.includes(S.seriesSel)) S.seriesSel = tags[0] || null;
-    if (p[2] && /^\d+$/.test(p[2])) { S.sel = +p[2]; loadCard(S.sel); }
+    if (p[2] && cno(p[2]) != null) { S.sel = cno(p[2]); loadCard(S.sel); }
     S.phonePane.series = p[1] ? 'detail' : 'list';
     if (S.seriesSel) loadSeries(S.seriesSel);
   }
@@ -1274,7 +1278,7 @@ function route() {
   render();
   if (S.sel) {
     const ae = document.activeElement;
-    if (ae && ae.dataset && ae.dataset.card && +ae.dataset.card !== S.sel) { const el = app.querySelector('[data-card="' + S.sel + '"]'); if (el) el.focus({ preventScroll: true }); else ae.blur(); }
+    if (ae && ae.dataset && ae.dataset.card && cno(ae.dataset.card) !== S.sel) { const el = app.querySelector('[data-card="' + S.sel + '"]'); if (el) el.focus({ preventScroll: true }); else ae.blur(); }
   }
   if (prev !== scr && S.booted) {
     const h = $('#h1');
@@ -1314,7 +1318,7 @@ function renderBodyKeep() { if (!S.ready || layerOpen()) return; const v = snaps
 
 function navInd(id) {
   const L = S.M;
-  if (id === 'turn') { const n = L.queue.length; return n ? '<span class="ind"><span class="badge">' + n + '</span><span class="sr"> waiting</span></span>' : ''; }
+  if (id === 'turn') { const n = thingsOnYou(L); return n ? '<span class="ind"><span class="badge">' + n + '</span><span class="sr"> waiting</span></span>' : ''; }
   if (id === 'live') { const n = atWork(L); return n ? '<span class="ind"><span class="cnt"><i class="pulse" aria-hidden="true"></i>' + n + '</span><span class="sr"> running</span></span>' : ''; }
   if (id === 'health') { const l = healthLevel(L); return l ? '<span class="ind"><i class="hdot ' + l + '" aria-hidden="true"></i><span class="sr">' + (l === 'bad' ? 'red right now' : 'needs a look') + '</span></span>' : ''; }
   return '';
@@ -1323,6 +1327,28 @@ function ownerWait(st) {
   const e = ((st.board || {}).engine) || {};
   const m = e.on && /^waits on the owner: (.+)$/.exec(e.why || '');
   return m ? { text: m[1], n: e.waitsOnOwner } : null;
+}
+function mergesOf(st) {
+  const m = (st && st.merges) || {};
+  const batches = (m.batches || []).filter((x) => !x.can);
+  return { count: m.batches ? batches.length : m.count || 0, batches };
+}
+function thingsOnYou(L) { return L.queue.length + mergesOf(L.st).count; }
+function mergesBlock(L) {
+  const mg = mergesOf(L.st);
+  if (!mg.count) return '';
+  const row = (x) => {
+    const notes = [x.area ? 'area ' + esc(x.area) : '', x.on ? 'stands on ' + esc(x.on) : '', x.look ? 'in care: ' + esc(x.look.line) : ''];
+    if (/^https?:\/\//.test(x.url || '')) notes.push('<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">open the pull request</a>');
+    return '<li data-k="merge-' + esc(x.batch) + '"><b>' + esc(x.batch) + '</b> ' + esc(cardsTag(x.cards)) + '<span class="oc">' + notes.filter(Boolean).join(' · ') + '</span></li>';
+  };
+  return '<section class="outside merges" aria-labelledby="mg-h"><h2 class="lbl" id="mg-h">Pull requests to merge · ' + mg.count + '</h2><ul class="olist">' + mg.batches.map(row).join('') + '</ul><p class="onote">Merge each one on its page. The engine lands its batch by itself once it is merged.</p></section>';
+}
+function mergesRail(L, wait) {
+  const mg = mergesOf(L.st);
+  if (!mg.count || (wait && /pull requests? to merge/.test(wait.text))) return '';
+  const text = plural(mg.count, 'pull request') + ' to merge';
+  return '<a class="eng-wait" href="#/turn" data-k="rail-merges" title="' + esc(text) + '. Open Your turn" aria-label="' + esc(text) + '. Open Your turn"><span class="eng-row"><span class="lamp you" aria-hidden="true"></span><b>Waits on you</b></span><span class="eng-sub">' + esc(text) + '</span><span class="eng-go">Open Your turn</span></a>';
 }
 function engineText(L) {
   const b = L.st.board || {}, e = b.engine || {};
@@ -1383,7 +1409,7 @@ function renderRail() {
     '<div class="loop" title="' + esc(loopName(st) + ' · ' + (b.root || '')) + '"><b>' + esc(loopName(st)) + '</b><small>' + esc(shortPath(b.root)) + '</small></div>' +
     '<nav class="nav" aria-label="Screens">' + SCREENS.map((s) => '<a href="#/' + s.id + '" data-k="nav-' + s.id + '"' + (S.screen === s.id ? ' aria-current="page"' : '') + ' title="' + s.label + ' · G then ' + s.key.toUpperCase() + '">' + ic(s.id) + '<span class="nl">' + s.label + '</span>' + navInd(s.id) + '<kbd class="hk" aria-hidden="true">G ' + s.key.toUpperCase() + '</kbd></a>').join('') + '</nav>' +
     '<div class="railfoot">' +
-      '<section class="eng' + (wait ? ' you' : '') + '" aria-label="Engine">' + leadHtml(L) + engState +
+      '<section class="eng' + (wait ? ' you' : '') + '" aria-label="Engine">' + leadHtml(L) + engState + mergesRail(L, wait) +
       '<button type="button" class="btn sm" data-act="engine" data-k="rail-engine" title="' + (on ? 'Pause the engine' : 'Resume the engine') + ' (Shift P)" aria-label="' + (on ? 'Pause the engine' : 'Resume the engine') + '">' + ic(on ? 'pause' : 'play') + '<span>' + (on ? 'Pause' : 'Resume') + '</span><kbd>⇧P</kbd></button></section>' +
       budgetLine(L) + unsyncedHtml(L) + connHtml() +
     '</div>';
@@ -1392,7 +1418,7 @@ function renderTabbar() {
   if (S.mode !== 'phone') { $('#tabbar').innerHTML = ''; return; }
   const L = S.M;
   const item = (id, label, extra) => '<a href="#/' + id + '"' + (S.screen === id ? ' aria-current="page"' : '') + ' data-k="tb-' + id + '">' + ic(id) + label + (extra || '') + '</a>';
-  const n = L.queue.length, r = atWork(L), hl = healthLevel(L);
+  const n = thingsOnYou(L), r = atWork(L), hl = healthLevel(L);
   $('#tabbar').innerHTML = item('turn', 'Your turn', n ? '<span class="badge">' + n + '</span>' : '') + item('board', 'Board') + item('live', 'Live', r ? '<span class="cnt"><i class="pulse"></i>' + r + '</span>' : '') + item('series', 'Series') +
     '<button type="button" data-act="more" data-k="tb-more"' + (S.screen === 'rules' || S.screen === 'health' ? ' aria-current="page"' : '') + ' aria-haspopup="dialog">' + ic('more') + 'More' + (hl ? '<i class="hdot ' + hl + '"></i>' : '') + '</button>';
 }
@@ -1431,7 +1457,8 @@ function renderHeader() {
     const n = q.length;
     const idx = it ? q.indexOf(it) : -1;
     const tools = n ? '<div class="posn" aria-label="Item ' + (idx + 1) + ' of ' + n + '"><button type="button" class="btn sm icon quiet" data-act="prev" data-k="h-prev" title="Previous (K)" aria-label="Previous item, K"' + (idx <= 0 ? ' disabled' : '') + '>' + ic('left') + '</button><b>' + (idx + 1) + ' of ' + n + '</b><button type="button" class="btn sm icon quiet" data-act="next" data-k="h-next" title="Next (J)" aria-label="Next item, J"' + (idx >= n - 1 ? ' disabled' : '') + '>' + ic('right') + '</button></div>' : '';
-    hdr('Your turn', n ? plural(n, 'thing') + ' wait' + (n === 1 ? 's' : '') + ' on you' : 'Nothing waits on you', sinceLine(L), tools);
+    const total = n + mergesOf(M().st).count;
+    hdr('Your turn', total ? plural(total, 'thing') + ' wait' + (total === 1 ? 's' : '') + ' on you' : 'Nothing waits on you', sinceLine(L), tools);
   } else if (s === 'board') {
     const doing = L.doing.reduce((k, x) => k + x.cards.length, 0);
     hdr('Board', '<span title="' + esc(b.goal || '') + '">' + esc(loopName(st)) + '</span>', L.ready.length + ' ready' + SEP + doing + ' doing' + SEP + L.checking.length + ' checking' + SEP + L.doneCount + ' done' + ((st.reviews || []).length ? SEP + plural(st.reviews.length, 'review') + ' open' : ''), primaryBtn('New card', 'newcard', 'N', { icon: 'plus' }));
@@ -1465,7 +1492,7 @@ function renderHeader() {
   }
 }
 
-const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'], refs: ['References', 'box'] };
+const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'], refs: ['References', 'box'], merge: ['To merge', 'check'] };
 function itemTitle(w) {
   if (w.kind === 'ideas' && !w.release) { const n = (w.cards || []).length; return plural(n, 'idea') + ' wait' + (n === 1 ? 's' : '') + ' for your word'; }
   if (w.kind === 'ideas' && w.release) return w.title;
@@ -1479,6 +1506,7 @@ function consequence(w) {
   if (w.kind === 'stalled') s += ' · no verdict';
   if (w.kind === 'away') s += ' · stays in Ready';
   if (w.kind === 'markers') s += ' · no worker until you say';
+  if (w.kind === 'merge') s += ' · you merge it';
   if (w.kind === 'question') s += w.default ? ' · on its default for ' + sinceText(w.since) : ' · no default';
   if (w.kind === 'tick') s += w.series ? ' · ' + plural((w.pending || []).length, 'criterion', 'criteria') + ' of yours' : (w.exhibits || []).length ? ' · ' + plural(w.exhibits.length, 'exhibit') + (w.by ? ' from ' + esc(whoText(w.by)) : '') : ' · no exhibit';
   if (w.kind === 'ideas') s += w.release ? ' · holds the release' : ' · ' + plural((w.cards || []).length, 'proposed card');
@@ -1524,12 +1552,13 @@ function vTurn() {
   const q = queue();
   if (!q.length) {
     $('#body').classList.add('one');
-    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing waits on you.</h2><p>' + esc(anyWorking(L)) + ' New questions, ticks and ideas appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + ownBlock(L) + outsideBlock(L) + owedBlock(L);
+    const mg = mergesOf(L.st);
+    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>' + (mg.count ? plural(mg.count, 'pull request') + ' wait' + (mg.count === 1 ? 's' : '') + ' for your merge.' : 'Nothing waits on you.') + '</h2><p>' + esc(anyWorking(L)) + ' New questions, ticks and ideas appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L);
   }
   const it = curItem();
   const pillQ = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
   const list = '<section class="pane" aria-labelledby="q-h" data-hold="queue"><div class="pane-h"><h2 class="lbl" id="q-h">Queue</h2><span class="n">' + q.length + '</span><span class="grow"></span>' + pillQ + '</div>' +
-    '<div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column"><ol class="qlist" data-list="queue">' + q.map((w) => '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>').join('') + '</ol>' + ownBlock(L) + outsideBlock(L) + owedBlock(L) + '<p class="qnote">First what holds the most cards, then the oldest. <kbd>J</kbd> <kbd>K</kbd> move.</p></div></section>';
+    '<div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column"><ol class="qlist" data-list="queue">' + q.map((w) => '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>').join('') + '</ol>' + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L) + '<p class="qnote">First what holds the most cards, then the oldest. <kbd>J</kbd> <kbd>K</kbd> move.</p></div></section>';
   const ctx = '<aside class="pane ctx" aria-label="Context of this item"><div class="pane-b" data-scroll="ctx">' + ctxHtml(it) + '</div></aside>';
   S.stageKey = stageKey(it);
   if (S.mode === 'wide') return list + '<div class="stage-col"><div class="stage-wrap" data-scroll="stage">' + stageHtml(it) + '</div></div>' + ctx;
@@ -1601,6 +1630,7 @@ function stageHtml(it) {
   if (it.kind === 'stalled') return stStalled(it);
   if (it.kind === 'away') return stAway(it);
   if (it.kind === 'markers') return stMarkers(it);
+  if (it.kind === 'merge') return stMerge(it);
   if (it.kind === 'refs') return stRefs(it);
   return stIdeas(it);
 }
@@ -1627,6 +1657,15 @@ function stAway(it) {
     'Tell the board where ' + esc(it.repo) + ' is checked out.',
     ['minions repo add ' + it.repo + ' <its folder>'],
     'Open the card');
+}
+function stMerge(it) {
+  const link = /^https?:\/\//.test(it.url) ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">' + esc(it.url) + '</a>' : '<span class="mono">' + esc(it.url) + '</span>';
+  return stTerminal(it,
+    '<span class="ref">' + esc(it.label) + '</span><span>' + (it.cards.length === 1 ? 'card ' : 'cards ') + it.cards.join(' ') + '</span><span>· looked at ' + tm(new Date(it.since).toISOString()) + '</span>',
+    'The pull request ' + link + ' can be merged: ' + esc(it.look) + '. Nobody merges it but you.',
+    'Merge it on the forge. The board lands it when it finds the work in the target.',
+    ['minions land ' + it.label],
+    'Open the batch');
 }
 function stRefs(it) {
   return stTerminal(it,
@@ -1946,8 +1985,10 @@ function inspBody(c) {
   let h = '<section>' + why + words.join('') + (c.accepted ? '<p class="muted" style="font-size:12px;margin-top:8px">In Ready by: ' + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + '</section>';
   if (c.doc) h += '<section data-k="card-doc"><span class="lbl">Document</span><div class="md">' + mdHtml(c.doc) + '</div></section>';
   const lk = c.linked || {};
-  const lkRows = [['from', 'Came from'], ['to', 'Came from it'], ['related', 'Related']].filter((x) => (lk[x[0]] || []).length);
-  if (lkRows.length) h += '<section data-k="card-links"><span class="lbl">Links</span><dl class="kv">' + lkRows.map((x) => '<dt>' + x[1] + '</dt><dd>' + lk[x[0]].map((l) => '<a class="no" href="#/board/' + l.no + '">' + l.no + '</a> ' + esc(l.title) + ' <span class="muted">' + esc(COLNAME[l.column] || l.column) + '</span>').join('<br>') + '</dd>').join('') + '</dl></section>';
+  const far = c.far || [];
+  const farLink = (l) => (l.url ? '<a href="' + esc(l.url) + '" target="_self">' + esc(l.name + '#' + l.no) + '</a> ' + esc(l.title) + ' <span class="muted">' + esc(COLNAME[l.column] || l.column) + '</span>' : esc(l.name + '#' + l.no));
+  const lkRows = [['from', 'Came from'], ['to', 'Came from it'], ['related', 'Related']].filter((x) => (lk[x[0]] || []).length || far.some((l) => l.rel === x[0]));
+  if (lkRows.length) h += '<section data-k="card-links"><span class="lbl">Links</span><dl class="kv">' + lkRows.map((x) => '<dt>' + x[1] + '</dt><dd>' + (lk[x[0]] || []).map((l) => '<a class="no" href="#/board/' + l.no + '">' + l.no + '</a> ' + esc(l.title) + ' <span class="muted">' + esc(COLNAME[l.column] || l.column) + '</span>').concat(far.filter((l) => l.rel === x[0]).map(farLink)).join('<br>') + '</dd>').join('') + '</dl></section>';
   const said = c.said || [];
   if (c.origin || said.length) h += '<section data-k="card-handover"><span class="lbl">Another board</span>' + (c.origin ? '<p>Came from ' + esc(c.origin) + '.</p>' : '') + said.map((s) => '<p>' + esc(s.board) + ' says: <b>' + esc(COLNAME[s.state] || s.state) + '</b>. <span class="muted">This board did not see it. Taken ' + tc(s.at) + '.</span></p>' + [s.proof, s.note].filter(Boolean).concat(s.done_when || []).map((x) => '<p class="muted">' + esc(x) + '</p>').join('')).join('') + '</section>';
   h += '<section><span class="lbl">Done when</span>' + ((c.criteria || []).length ? critList(c.criteria) : '<p class="muted">No criterion yet, so the card is unshaped. A card needs one before an agent takes it.' + (c.column === 'ready' ? ' <button type="button" class="lnk" data-act="edit" data-arg="' + c.no + '">Add one</button>' : '') + '</p>') + '</section>';
@@ -2149,7 +2190,7 @@ function vSeries() {
     reg = '<section class="pane reg" aria-label="Register of ' + esc(tag) + '"><div class="pane-b loadline">' + (rec && rec.err ? '<p class="err-line">' + esc(rec.err) + '</p>' : '<span class="skel" style="width:60%"></span><span class="skel" style="width:80%"></span><span class="skel" style="width:45%"></span>') + '</div></section>';
   } else {
     const ser = d.series;
-    let rows = d.rows.slice().sort((a, b) => (a.column === 'done') - (b.column === 'done') || ms((b.landed || {}).at || 0) - ms((a.landed || {}).at || 0) || a.no - b.no);
+    let rows = d.rows.slice().sort((a, b) => (a.column === 'done') - (b.column === 'done') || ms((b.landed || {}).at || 0) - ms((a.landed || {}).at || 0) || byCardNo(a.no, b.no));
     if (S.regFilter === 'open') rows = rows.filter((c) => c.column !== 'done');
     if (S.regFilter === 'done') rows = rows.filter((c) => c.column === 'done');
     const crit = (ser.criteria || []).length ? '<ul class="scrit">' + ser.criteria.map((k) => { const p = splitCrit(k.text); return '<li><span>' + esc(p.rest) + ' <span class="mk">' + esc(MARK_WORD(p.mark || k.by)) + '</span></span>' + (k.by === 'owner' ? (k.ok ? ev('said', '', 'ticked by you') : ev('you', '', 'your tick')) : ev('pending', 'checked when you close it', ' ')) + '</li>'; }).join('') + '</ul>' : '<p class="muted">' + (ser.declared ? 'None declared. It closes when its cards are done.' : 'A plain tag has no criteria of its own.') + '</p>';
@@ -2424,7 +2465,7 @@ const ACT = {
     holdAct({ do: 'keep', q: id }, 'The default of ' + id + ' stays: ' + it.default, { hide: id, restore: restoreTurn(id) });
     focusStage();
   },
-  opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
+  opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || it.kind === 'merge' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
   extab: (a) => { const it = curItem(); S.exIdx[it.id] = +a; render(); },
   tickyes: () => {
     const it = curItem(); if (!it || it.kind !== 'tick') return;
@@ -2434,7 +2475,7 @@ const ACT = {
     else holdAct({ do: 'tick', card: it.card }, 'Card ' + it.card + ': your tick is recorded in a moment.', { hide: id, restore: restoreTurn(id) });
     focusStage();
   },
-  tickcard: (a) => { const w = queue().find((x) => x.kind === 'tick' && x.card === +a); if (w) go('turn/' + encodeURIComponent(w.id)); },
+  tickcard: (a) => { const w = queue().find((x) => x.kind === 'tick' && x.card === cno(a)); if (w) go('turn/' + encodeURIComponent(w.id)); },
   nothis: () => { const it = curItem(); if (!it || it.kind !== 'tick' || it.series) return; S.nothis[it.id] = { text: '' }; render(); setTimeout(() => { const f = $('#nothis-text'); if (f) f.focus(); }, 0); },
   'nothis-x': () => { const it = curItem(); if (it) delete S.nothis[it.id]; render(); focusStage(); },
   sendback: () => {
@@ -2446,7 +2487,7 @@ const ACT = {
     holdAct({ do: 'return', card: it.card, text, words: text }, 'Card ' + it.card + ' goes back to the top of Ready with your words.', { hide: id, restore: restoreTurn(id), after: () => { delete S.nothis[id]; } });
     focusStage();
   },
-  ideasel: (a, el) => { const it = curItem(); const s = S.ideaSel[it.id]; const n = +a; const i = s.indexOf(n); if (el.checked && i < 0) s.push(n); if (!el.checked && i >= 0) s.splice(i, 1); render(); },
+  ideasel: (a, el) => { const it = curItem(); const s = S.ideaSel[it.id]; const n = cno(a); const i = s.indexOf(n); if (el.checked && i < 0) s.push(n); if (!el.checked && i >= 0) s.splice(i, 1); render(); },
   ideaall: (a, el) => { const it = curItem(); S.ideaSel[it.id] = el.checked ? (it.cards || []).slice() : []; render(); },
   ideasaccept: () => ideasDo('accept'),
   ideaspark: () => ideasDo('park'),
@@ -2454,14 +2495,14 @@ const ACT = {
   card: (a) => { if (suppressClick) return; go('board/' + a); },
   closeinsp: () => closeInspector(),
   itab: (a) => { S.inspTab = a; const base = S.screen === 'series' ? 'series/' + encodeURIComponent(S.seriesSel) + '/' + S.sel : 'board/' + S.sel; history.replaceState(null, '', '#/' + base + (S.screen === 'board' && a !== 'overview' ? '/' + a : '')); render(); },
-  accept: (a) => doAct({ do: 'accept', cards: [+a] }),
-  owndone: (a) => doAct({ do: 'tick', card: +a }),
-  park: (a) => doAct({ do: 'park', cards: [+a] }, { undo: { do: 'unpark', cards: [+a] } }),
-  unpark: (a) => doAct({ do: 'unpark', cards: [+a] }, { undo: { do: 'park', cards: [+a] } }),
-  dropcard: (a) => { const wasSel = S.sel === +a; doAct({ do: 'drop', cards: [+a] }, { undo: { do: 'unpark', cards: [+a] }, onOk: () => { if (wasSel) { S.sel = null; history.replaceState(null, '', '#/board'); } } }); },
-  totop: (a) => moveReady(+a, 0),
-  edit: (a) => openCardDialog(+a),
-  openagent: (a) => { const d = S.card[+a] && S.card[+a].data; const ag = d && d.batch && (d.batch.agents || []).slice(-1)[0]; if (ag) go('live/' + ag.label); else go('live'); },
+  accept: (a) => doAct({ do: 'accept', cards: [cno(a)] }),
+  owndone: (a) => doAct({ do: 'tick', card: cno(a) }),
+  park: (a) => doAct({ do: 'park', cards: [cno(a)] }, { undo: { do: 'unpark', cards: [cno(a)] } }),
+  unpark: (a) => doAct({ do: 'unpark', cards: [cno(a)] }, { undo: { do: 'park', cards: [cno(a)] } }),
+  dropcard: (a) => { const wasSel = S.sel === cno(a); doAct({ do: 'drop', cards: [cno(a)] }, { undo: { do: 'unpark', cards: [cno(a)] }, onOk: () => { if (wasSel) { S.sel = null; history.replaceState(null, '', '#/board'); } } }); },
+  totop: (a) => moveReady(cno(a), 0),
+  edit: (a) => openCardDialog(cno(a)),
+  openagent: (a) => { const d = S.card[cno(a)] && S.card[cno(a)].data; const ag = d && d.batch && (d.batch.agents || []).slice(-1)[0]; if (ag) go('live/' + ag.label); else go('live'); },
   fseries: (a) => { const s = S.f.series; const i = s.indexOf(a); if (i >= 0) s.splice(i, 1); else s.push(a); render(); },
   fparked: () => { S.f.parked = !S.f.parked; render(); },
   clearf: () => { S.f.series = []; S.f.area = ''; S.f.ref = ''; S.f.q = ''; render(); },
@@ -2656,7 +2697,7 @@ DLG.cardsave = () => {
   const body = { do: 'add', title, why, c, class: st.cls, area: area || undefined, tags, top };
   if (why.trim()) body.words = why;
   closeLayer(true);
-  const num = (r) => { const m = String(r.said).match(/^(\d+)\b/); return m ? +m[1] : null; };
+  const num = (r) => { const m = String(r.said).match(/^(\d+|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)\b/i); return m ? cno(m[1]) : null; };
   doAct(body, { undo: (r) => (num(r) ? { do: 'drop', cards: [num(r)] } : null), onOk: (r) => { if (num(r)) S.freshCards.add(num(r)); } }).then((r) => { if (r.ok && num(r)) go('board/' + num(r)); });
 };
 
@@ -2749,8 +2790,8 @@ function palItems(q) {
   if (q) {
     const num = q.replace(/^#/, '');
     const cards = Object.values(L.cards).filter((c) => String(c.no).startsWith(num) || match(c.no + ' ' + c.title + ' ' + (c.area || '')));
-    cards.sort((a, b) => (String(b.no).startsWith(num) - String(a.no).startsWith(num)) || b.no - a.no).slice(0, 8).forEach((c) => out.push({ group: 'Cards', label: '<span class="no">' + c.no + '</span> ' + esc(c.title), sub: colWord(c), icon: 'card', run: () => go('board/' + c.no) }));
-    if (/^\d+$/.test(num) && !L.cards[+num]) out.push({ group: 'Cards', label: 'Open card <span class="no">' + num + '</span>', sub: 'not in the columns shown', icon: 'card', run: () => go('board/' + num) });
+    cards.sort((a, b) => (String(b.no).startsWith(num) - String(a.no).startsWith(num)) || byCardNo(b.no, a.no)).slice(0, 8).forEach((c) => out.push({ group: 'Cards', label: '<span class="no">' + c.no + '</span> ' + esc(c.title), sub: colWord(c), icon: 'card', run: () => go('board/' + c.no) }));
+    if (cno(num) != null && !L.cards[cno(num)]) out.push({ group: 'Cards', label: 'Open card <span class="no">' + num + '</span>', sub: 'not in the columns shown', icon: 'card', run: () => go('board/' + num) });
     L.series.concat(L.tags).filter((s) => match(s.tag + ' ' + (s.title || ''))).forEach((s) => out.push({ group: 'Series', label: esc(s.tag), sub: s.done + ' of ' + s.total, icon: 'series', run: () => go('series/' + encodeURIComponent(s.tag)) }));
     L.agents.filter((a) => match(a.role + ' ' + a.label + ' ' + (a.on || '') + ' ' + agentAbout(a))).forEach((a) => out.push({ group: 'Agents', label: esc(agentAbout(a)) + ' <span class="no">' + esc(agentTags(a)) + '</span>', sub: a.alive ? 'running' : a.state, icon: 'agent', run: () => go('live/' + a.label) }));
     L.rules.filter((r) => match(r.label + ' ' + r.text + ' ' + (r.words || ''))).forEach((r) => out.push({ group: 'Rules', label: '<span class="no">' + r.label + '</span> ' + esc(r.text), icon: 'rules', run: () => go('rules/' + r.label) }));
@@ -2877,7 +2918,7 @@ const SCREEN_KEYS = {
   },
   board: (e, k, a) => {
     const lk = k.toLowerCase();
-    const focusNo = a && a.dataset && a.dataset.card ? +a.dataset.card : null;
+    const focusNo = a && a.dataset && a.dataset.card ? cno(a.dataset.card) : null;
     const no = focusNo || S.sel;
     const c = no ? M().cards[no] || (S.card[no] && S.card[no].data ? Object.assign({ col: S.card[no].data.column }, S.card[no].data) : null) : null;
     if ((k === 'ArrowRight' || k === 'ArrowLeft') && !e.altKey) return boardColMove(k === 'ArrowRight' ? 1 : -1, a);
@@ -2934,9 +2975,9 @@ function listMove(d, e, a) {
   return false;
 }
 function visibleCols() { return $$('#cols .col').map((c) => c.getAttribute('data-colid')); }
-function cardsOfCol(id) { return $$('#cols .col[data-colid="' + id + '"] [data-card]').map((x) => +x.dataset.card); }
+function cardsOfCol(id) { return $$('#cols .col[data-colid="' + id + '"] [data-card]').map((x) => cno(x.dataset.card)); }
 function boardMove(d, a) {
-  const focusNo = a && a.dataset && a.dataset.card ? +a.dataset.card : null;
+  const focusNo = a && a.dataset && a.dataset.card ? cno(a.dataset.card) : null;
   const ref = S.sel || focusNo;
   if (!ref || !M().cards[ref]) { const first = cardsOfCol('ready')[0] || cardsOfCol(visibleCols()[0])[0]; if (first) { const el = app.querySelector('[data-card="' + first + '"]'); if (el) el.focus(); } return true; }
   const col = M().cards[ref].col;
@@ -2949,7 +2990,7 @@ function boardMove(d, a) {
   return true;
 }
 function boardColMove(d, a) {
-  const focusNo = a && a.dataset && a.dataset.card ? +a.dataset.card : null;
+  const focusNo = a && a.dataset && a.dataset.card ? cno(a.dataset.card) : null;
   if (!focusNo || !M().cards[focusNo]) return false;
   const cols = visibleCols();
   const col = M().cards[focusNo].col;
@@ -3024,7 +3065,7 @@ app.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   const c = e.target.closest('.card[data-drag]');
   if (!c || S.mode === 'phone') return;
-  drag = { no: +c.dataset.card, from: c.dataset.col, x: e.clientX, y: e.clientY, el: c, started: false, ghost: null, line: null, target: null };
+  drag = { no: cno(c.dataset.card), from: c.dataset.col, x: e.clientX, y: e.clientY, el: c, started: false, ghost: null, line: null, target: null };
 });
 window.addEventListener('pointermove', (e) => {
   if (!drag) return;

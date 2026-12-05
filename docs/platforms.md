@@ -133,6 +133,17 @@ A thread as the console, its child threads as the crew:
 | a remark from a worker or a reviewer arrives on the board of the thread that leads | verified live |
 | `minions runner preset t3`, with which the engine starts threads by itself | verified live, on Linux: an engine run as a service started three workers and one reviewer as threads, and their batches landed |
 
+Pull requests in care. With `deliver pr` a batch that is green waits for its pull request, and nobody stays with it in a living thread: the record holds its state. The engine starts a short caretaking visit for it with the worker runner, whatever runner that is: it opens the pull request when it is not open, fixes a red gate, files each remark as a card or as a question for you, records what it saw, and ends. Without anything else, a visit comes every `pr.visit` minutes. What a platform adds is the wake: when it can watch a pull request, it tells the board that something changed there, and the next visit comes at once instead of at the end of the period.
+
+- In T3 Code, a thread that watches the pull request (`watch_pull_request`) is woken when its checks or reviews change; its answer to that is one command: `minions pr <B> --wake --why "<what changed>"`.
+- A forge's webhook, or a scheduled job of yours, can run the same command.
+- With `pr.status` set to a command of yours that answers a pull request's state (for GitHub, `gh pr view "$MINIONS_PR_URL"` with a `jq` filter that prints the JSON of the spec), the tool itself looks on every period and on every wake, and starts a visit only when there is something to do.
+
+| Part | Status |
+|---|---|
+| visits through any runner, with the period alone | verified by the tool's own tests, with a script as the runner |
+| the wake from T3's watch | unverified: no T3 thread was woken by a pull request in a test |
+
 The engine in T3. T3 on Linux keeps every process a thread starts in that thread's own group and ends them when the thread goes quiet. An engine started from a thread's shell with `minions serve --drive` stops there. Start it outside the thread: in a terminal of your own, or as a service of your user.
 
 A thread's agent runs the version of the plugin that was installed when its session began. A board led by one thread and worked by others can therefore be read by two versions of the tool at once. Update the plugin between pieces of work, not in the middle of one.

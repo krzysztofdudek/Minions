@@ -9,7 +9,8 @@ import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
 import { worktreePattern, takeoverQuestion } from './batches.mjs';
 import { probesDir } from './runs.mjs';
-import { parseLabel } from './ids.mjs';
+import { parseLabel, compareNos, numberingWriter } from './ids.mjs';
+import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
@@ -153,7 +154,8 @@ export function cmdRepo(ctx) {
   const repos = readJson(file, {});
   repos[name] = abs;
   writeJson(file, repos);
-  ctx.out(`repository ${name} at ${abs}`);
+  const by = ctx.board().config.mergeBy(name);
+  ctx.out(`repository ${name} at ${abs} · its pull requests are merged by ${by === 'worker' ? 'the worker that stays with them' : 'the owner'} (merge.by.${name}; the owner's words change it)`);
 }
 
 export function cmdReach(ctx) {
@@ -206,6 +208,7 @@ function normalizeInputCard(raw, defaults) {
     title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, difficulty: c.difficulty ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
     from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, for: c.for ?? null, needs: c.needs ?? c.need ?? [], result: c.result ?? null, on: c.on ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], out: c.out ?? null, once: !!c.once,
+    remark: raw.remark ?? null,
   };
 }
 
@@ -261,12 +264,12 @@ function docFromFlag(ctx) {
 
 export function linkTokens(v) {
   if (v == null || v === '') return [];
-  return splitTokens([v].flat().map(String));
+  return [v].flat().flatMap((s) => String(s).split(',')).flatMap((part) => (farParts(part) ? [part.trim()] : splitTokens([part])));
 }
 
 export function linkRefs(ctx, from, related, { fix, self } = {}) {
   const b = ctx.board();
-  const out = { from: null, cards: [], related: [] };
+  const out = { from: null, cards: [], related: [], far: { from: [], related: [] } };
   const missing = [];
   const others = [];
   const redo = fix ?? (() => ctx.retry());
@@ -276,13 +279,36 @@ export function linkRefs(ctx, from, related, { fix, self } = {}) {
     if (self && c.id === self.id) throw new Refusal(`card ${c.no} cannot link to itself`, redo([t]));
     if (!list.includes(c.id)) list.push(c.id);
   };
+  let boards = null;
+  const takeFar = (t, far, list, far_list) => {
+    boards ??= knownBoards(ctx.env);
+    const here = realpath(ctx.root);
+    const hit = boardsNamed(boards, far.name);
+    if (!hit.length) throw new Refusal(`the hub knows no board ${far.name}: a card of another board is written <board>#<number>, and the hub finds boards by its patterns`, `do: ${ctx.m} hub find list, then ${redo([t])}`);
+    if (hit.length > 1) throw new Refusal(`${far.name} names ${hit.length} boards: write ${hit.map((x) => `${x.key}#${far.no}`).join(' or ')}`, redo([t]));
+    if (hit[0].root === here) return take(String(far.no), list);
+    const other = readBoard(hit[0].root);
+    const oc = other?.find('card', far.no);
+    if (!oc) throw new Refusal(`the board ${hit[0].name} has no card ${far.no}`, redo([t]));
+    if (!far_list.some((x) => x.board === other.loop && (x.no === oc.no || x.no === oc.alias))) far_list.push({ board: other.loop, name: hit[0].name, no: oc.no });
+  };
   for (const t of linkTokens(from)) {
+    const far = farParts(t);
+    if (far) {
+      takeFar(t, far, out.cards, out.far.from);
+      continue;
+    }
     const p = parseLabel(t);
     if (!p) throw new Refusal(`--from takes cards and labels such as V2, B3, R7, Q1 or D4, got ${t}`, redo([t]));
     if (p.kind === 'card') take(t, out.cards);
     else others.push(t);
   }
   for (const t of linkTokens(related)) {
+    const far = farParts(t);
+    if (far) {
+      takeFar(t, far, out.related, out.far.related);
+      continue;
+    }
     const p = parseLabel(t);
     if (!p || p.kind !== 'card') throw new Refusal(`--related takes cards, got ${t}`, redo([t]));
     take(t, out.related);
@@ -445,15 +471,18 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     const needs = needsList(ctx, inp.needs);
     const res = resultValue(ctx, inp.result, inp.on);
     const links = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+    const remark = inp.remark ? remarkOn(ctx, inp.remark, links.from) : null;
     const doc = inp.doc == null ? '' : normDoc(inp.doc);
     const ev = {
       do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : undefined, criteria, class: inp.class ?? undefined, difficulty: inp.difficulty ?? undefined, kind: inp.kind ?? 'task',
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
+      far_from: links.far.from.length ? links.far.from : undefined, far_related: links.far.related.length ? links.far.related : undefined,
       repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1, doc: doc || undefined,
       for: forWho ?? undefined, needs: needs.length ? needs : undefined, result: res.result ?? undefined, on: res.on ?? undefined,
       ...(inp.refs?.length ? { refs: inp.refs } : {}),
       ...(inp.out ? { out: inp.out } : {}),
+      ...(remark ? { remark } : {}),
       ...(inp.by ? { by: inp.by } : {}),
     };
     let probe = inp.probe;
@@ -480,13 +509,38 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
       } else probeNote = `P${r.probe.no} registered: red now (R${r.run.no})`;
       card = ctx.board().cards.get(added.id);
     }
-    results.push({ card, probeNote });
+    const joined = joinRemarks(ctx, [card]);
+    results.push({ card, probeNote, joined });
     if (!silent) {
       ctx.out(cardLine(ctx, card));
       if (probeNote) ctx.out(probeNote);
+      joined.forEach((l) => ctx.out(l));
     }
   }
   return results;
+}
+
+export function remarkOn(ctx, url, batchId) {
+  const b = ctx.board();
+  const batch = batchId ? b.batches.get(batchId) : null;
+  if (!url || /\s/.test(url)) throw new Refusal('a remark is named by its address: one word, no spaces', ctx.retry());
+  if (!batch) throw new Refusal('a remark is on the pull request of a batch: name it with --from <B>', ctx.retry('--from <B>'));
+  if (!b.deliversPr() || batch.here || !b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}${b.isOpenBatch(batch) ? ' and lands by itself' : ''}: it has no pull request to take a remark from`, ctx.cmd(`show B${batch.no}`));
+  return { batch: batch.id, url };
+}
+
+export function joinRemarks(ctx, cards) {
+  const lines = [];
+  for (const c0 of cards) {
+    const b = ctx.board();
+    const c = b.cards.get(c0.id);
+    const batch = c?.remark ? b.batches.get(c.remark.batch) : null;
+    if (!batch || !c.accepted || b.column(c) !== 'ready' || !b.isOpenBatch(batch) || batch.here || b.orphanOf(batch) || !b.deliversPr()) continue;
+    if ((c.repo ?? null) !== (batch.repo ?? null)) continue;
+    ctx.append([{ do: 'batch.join', batch: batch.id, cards: [c.id] }]);
+    lines.push(`card ${c.no} joins B${batch.no}${batch.pr ? `, in its pull request ${batch.pr.url}` : ''}: it came from the remark ${c.remark.url}; its worker commits the fix and reports again`);
+  }
+  return lines;
 }
 
 export function refuseNewSeries(ctx, tags, how = 'run the command again') {
@@ -523,7 +577,7 @@ function addToCard(ctx, card, inp) {
 
 function refuseDuplicates(ctx, inputs) {
   const b = ctx.board();
-  const open = [...b.cards.values()].filter((c) => !['done', 'dropped'].includes(b.column(c))).sort((x, y) => x.no - y.no);
+  const open = [...b.cards.values()].filter((c) => !['done', 'dropped'].includes(b.column(c))).sort(compareNos);
   const listed = new Set();
   for (const inp of inputs) {
     if (!inp.title || !String(inp.title).trim()) continue;
@@ -565,7 +619,7 @@ export function cmdAdd(ctx) {
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
-      note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'),
+      note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
     }, {}), linkFix: linkFix(ctx) }];
   }
   for (const inp of inputs) {
@@ -661,7 +715,11 @@ export function cmdEdit(ctx) {
   if (a.has('caused-by')) set.caused_by = refList(ctx, a.all('caused-by'));
   if (a.has('from') || a.has('related')) {
     const l = linkRefs(ctx, a.all('from'), a.all('related'), { fix: linkFix(ctx), self: card });
-    if (a.has('from') && (l.from || !l.cards.length)) set.from = l.from;
+    if (a.has('from') && (l.from || (!l.cards.length && !l.far.from.length))) set.from = l.from;
+    for (const [field, add] of [['far_from', l.far.from], ['far_related', l.far.related]]) {
+      const fresh = add.filter((x) => !card[field].some((y) => y.board === x.board && y.no === x.no));
+      if (fresh.length) set[field] = [...card[field], ...fresh];
+    }
     if (l.cards.some((id) => !card.from_cards.includes(id))) set.from_cards = [...new Set([...card.from_cards, ...l.cards])];
     if (l.related.some((id) => !card.related.includes(id))) set.related = [...new Set([...card.related, ...l.related])];
   }
@@ -713,9 +771,11 @@ export function cmdAccept(ctx) {
   const todo = cards.filter((c) => !c.accepted);
   if (!todo.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
   ctx.append([{ do: 'card.accept', cards: todo.map((c) => c.id) }]);
+  const joined = joinRemarks(ctx, todo);
   const nb = ctx.board();
   const now = todo.map((c) => nb.cards.get(c.id));
   ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classesText(now)}`);
+  joined.forEach((l) => ctx.out(l));
 }
 
 export function cmdConsider(ctx) {
@@ -890,7 +950,7 @@ function overlapLines(b, d) {
 
 export function heldUnder(ctx, ids, why) {
   const b = ctx.board();
-  const batches = [...new Map(ids.flatMap((id) => b.builtUnder(id)).map((x) => [x.id, x])).values()].sort((x, y) => x.no - y.no);
+  const batches = [...new Map(ids.flatMap((id) => b.builtUnder(id)).map((x) => [x.id, x])).values()].sort(compareNos);
   const events = [];
   const lines = [];
   const cards = (x) => b.cardsOf(x.active.length ? x.active : x.cards).map((c) => c.no).join(' ');
@@ -914,7 +974,7 @@ export function cmdDecide(ctx) {
   const accepts = a.get('accepts');
   if (accepts) {
     for (const p of accepts.split(/\s+/)) {
-      if (!/^(kind|area|tag|by|class|ref):.+/.test(p)) throw new Refusal(`selector ${p} means nothing: use kind:, area:, tag:, by:, class: or ref:`, ctx.retry());
+      if (!/^(kind|area|tag|by|class|ref):.+/.test(p) && p !== 'from:remark') throw new Refusal(`selector ${p} means nothing: use kind:, area:, tag:, by:, class:, ref: or from:remark`, ctx.retry());
     }
     ctx.requireOwner('a rule that lets cards into Ready');
   }
@@ -925,7 +985,7 @@ export function cmdDecide(ctx) {
   if (a.has('until')) {
     const u = a.get('until');
     const p = parseLabel(u);
-    until = p && p.kind === 'card' ? ctx.resolve(u, ['card']).id : 'tag:' + u.replace(/^tag:/, '');
+    until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + u.replace(/^tag:/, '');
   }
   const held = replaces.length ? heldUnder(ctx, replaces.map((x) => x.id), `${replaces.map((x) => 'D' + x.no).join(' ')}, which it was built under, no longer holds`) : { events: [], lines: [] };
   const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }, ...held.events]);
@@ -989,7 +1049,12 @@ export function cmdAsk(ctx) {
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
   const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
   if (to === 'owner' && !ctx.isOwner) refuseAgentsQuestion(ctx, text, a.get('default'), options);
-  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id }]);
+  let remark = null;
+  if (a.has('remark')) {
+    if (to !== 'owner') throw new Refusal(`a remark on a pull request is the owner's to answer: it goes --to owner, not to the ${to}`, ctx.retry('', { drop: ['to'] }));
+    remark = remarkOn(ctx, a.get('remark'), a.has('from') ? ctx.resolve(a.get('from'), ['batch']).id : null);
+  } else if (a.has('from')) throw new Refusal('--from goes with --remark: it names the batch whose pull request holds the remark', ctx.retry('', { drop: ['from'] }));
+  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id, ...(remark ? { remark } : {}) }]);
   const nb = ctx.board();
   const held = nb.heldCards(nb.questions.get(q.id));
   const heldText = held.length ? `card${held.length > 1 ? 's' : ''} ${held.map((c) => c.no).join(' ')}` : '';
@@ -1067,7 +1132,7 @@ export function cmdTick(ctx) {
   ctx.requireOwner('a tick');
   const idx = n != null ? Number(n) - 1 : null;
   const p = parseLabel(target);
-  if (p && p.kind === 'card') {
+  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
     const card = ctx.resolve(target, ['card']);
     const owners = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner');
     if (card.for === 'owner' && !card.done && !card.landed && idx == null) {
@@ -1103,17 +1168,25 @@ export function cmdReturn(ctx) {
 
 export function cmdRenumber(ctx) {
   const lines = renumber(ctx);
-  ctx.out(lines.length ? `renumbered: ${lines.join(', ')}` : 'no duplicate numbers');
+  const given = giveNumbers(ctx);
+  if (lines.length) ctx.out(`renumbered: ${lines.join(', ')}`);
+  if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
+  if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; cards ${unnumbered(ctx.board()).map((c) => c.no).join(' ')} get their numbers from the clone that drives the board`);
 }
 
-export function renumber(ctx) {
+export function unnumbered(b) {
+  return [...b.cards.values()].filter((c) => typeof c.no === 'string');
+}
+
+export function renumber(ctx, { cards = true } = {}) {
   const b = ctx.board();
-  if (!b.dups.length) return [];
+  const dups = b.dups.filter((x) => cards || x.kind_ !== 'card');
+  if (!dups.length) return [];
   const max = {};
-  for (const k of Object.keys(b.nos)) max[k] = Math.max(0, ...b.nos[k].keys());
+  for (const k of Object.keys(b.nos)) max[k] = Math.max(0, ...[...b.nos[k].keys()].filter((x) => typeof x === 'number'));
   const evs = [];
   const lines = [];
-  for (const ent of b.dups) {
+  for (const ent of dups) {
     const k = ent.kind_;
     max[k] += 1;
     evs.push({ do: 'renumber', target: ent.id, no: max[k] });
@@ -1121,6 +1194,20 @@ export function renumber(ctx) {
   }
   ctx.append(evs);
   return lines;
+}
+
+export function numbersHere(ctx) {
+  const who = numberingWriter(ctx.board().events);
+  return !who || who.writer === writerId(ctx.root);
+}
+
+export function giveNumbers(ctx) {
+  if (!numbersHere(ctx)) return [];
+  const b = ctx.board();
+  const waiting = unnumbered(b);
+  if (!waiting.length) return [];
+  const evs = ctx.append(waiting.map((c) => ({ do: 'number', target: c.id, no: NEXT })));
+  return evs.map((e, i) => `${waiting[i].alias} → ${e.no}`);
 }
 
 export function cmdSeen(ctx) {

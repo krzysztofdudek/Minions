@@ -1,4 +1,4 @@
-import { KINDS, KIND_BY_DO, label } from './ids.mjs';
+import { KINDS, KIND_BY_DO, label, compareNos, parseLabel } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
@@ -15,6 +15,10 @@ export function isAttempt(a) {
 function markerFiles(f) {
   const found = f.files ?? String(f.detail ?? '').replace(/ …$/, '').split(', ').filter(Boolean);
   return [...new Set(found.map((m) => m.replace(/:\d+$/, '')))];
+}
+
+export function engineApplies(state, e) {
+  return e.by !== 'engine' || (!!state.on && !state.machine);
 }
 
 export function fold(events) {
@@ -80,7 +84,10 @@ export class Board {
     if (e.via != null) obj.via = e.via;
     map.set(e.id, obj);
     const nos = this.nos[kind];
-    if (nos.has(e.no)) {
+    if (typeof e.no === 'string') {
+      obj.alias = e.no;
+      if (!nos.has(e.no)) nos.set(e.no, e.id);
+    } else if (nos.has(e.no)) {
       obj.dup = true;
       this.dups.push(obj);
     } else nos.set(e.no, e.id);
@@ -103,6 +110,12 @@ export class Board {
   find(kind, no) {
     const id = this.nos[kind].get(no);
     return id ? this[KINDS[kind].map].get(id) : null;
+  }
+
+  cardOf(text) {
+    if (text == null || text === '') return null;
+    const p = parseLabel(String(text));
+    return p?.kind === 'card' ? this.find('card', p.no) : null;
   }
 
   cardsOf(ids) {
@@ -138,6 +151,40 @@ export class Board {
     return [...this.batches.values()].filter((b) => OPEN_BATCH.has(b.state));
   }
 
+  liveBatch(x) {
+    return !!x && (OPEN_BATCH.has(x.state) || (x.state === 'landed' && !x.reverted));
+  }
+
+  knewOf(x, cardId) {
+    if (!x.prior) return null;
+    const seen = new Set();
+    let id = x.prior[cardId] ?? null;
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      id = this.batches.get(id)?.prior?.[cardId] ?? null;
+    }
+    return seen;
+  }
+
+  apart(x, y, cardId) {
+    const [kx, ky] = [this.knewOf(x, cardId), this.knewOf(y, cardId)];
+    if (!kx || !ky) return OPEN_BATCH.has(x.state) && OPEN_BATCH.has(y.state);
+    return !kx.has(y.id) && !ky.has(x.id);
+  }
+
+  twinBatches() {
+    return this.m('twinBatches', () => {
+      const out = [];
+      for (const c of this.cards.values()) {
+        const live = [...this.batches.values()].filter((x) => this.liveBatch(x) && x.active.includes(c.id)).sort((x, y) => x.n - y.n);
+        if (live.length < 2) continue;
+        const apart = live.filter((x) => live.some((y) => y !== x && this.apart(x, y, c.id)));
+        if (apart.length > 1 && apart.some((x) => OPEN_BATCH.has(x.state))) out.push({ card: c, batches: apart, open: apart.filter((x) => OPEN_BATCH.has(x.state)), landed: apart.filter((x) => x.state === 'landed') });
+      }
+      return out;
+    });
+  }
+
   heldByTarget(batch) {
     if (batch.state !== 'reported') return false;
     const wait = this.targetWait(batch.repo ?? null);
@@ -145,7 +192,45 @@ export class Board {
   }
 
   slotBatches() {
-    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.inPr(x));
+    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.prWaits(x));
+  }
+
+  dispatchSlots() {
+    const free = this.config.get('wip') - this.slotBatches().length;
+    if (!this.deliversPr()) return Math.max(0, free);
+    return Math.max(0, Math.min(free, this.config.get('pr.open') - this.openBatches().filter((x) => this.prWaits(x)).length));
+  }
+
+  prWaits(batch) {
+    return this.deliversPr() && !batch.here && batch.state === 'reported' && !!batch.green && batch.green.tip === batch.tip;
+  }
+
+  lastLook(batch) {
+    return batch.looks[batch.looks.length - 1] ?? null;
+  }
+
+  joinedUnreported(batch) {
+    const last = batch.reports[batch.reports.length - 1]?.n ?? 0;
+    return batch.joined.filter((j) => j.n > last && batch.active.includes(j.card)).map((j) => j.card);
+  }
+
+  remarkFiled(url) {
+    return [...this.cards.values()].some((c) => c.remark?.url === url) || [...this.questions.values()].some((q) => q.remark?.url === url);
+  }
+
+  unfiledRemarks(batch) {
+    const look = this.lastLook(batch);
+    return (look?.remarks ?? []).filter((u) => !this.remarkFiled(u));
+  }
+
+  ownerMerges(batch) {
+    return this.config.mergeBy(batch.repo ?? null) === 'owner';
+  }
+
+  mergeWaitsOnOwner(batch) {
+    const look = this.lastLook(batch);
+    const report = batch.reports[batch.reports.length - 1]?.n ?? 0;
+    return this.inPr(batch) && this.ownerMerges(batch) && !!look && look.n > report && look.mergeable && look.gates === 'green' && !this.unfiledRemarks(batch).length && !this.joinedUnreported(batch).length;
   }
 
   deliversPr() {
@@ -722,6 +807,7 @@ export class Board {
       if (k === 'tag') return card.tags.includes(v);
       if (k === 'ref') return card.refs.some((r) => r === v || r.startsWith(v.toLowerCase() + ':'));
       if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
+      if (k === 'from') return v === 'remark' && !!card.remark;
       return false;
     });
   }
@@ -851,10 +937,20 @@ export class Board {
   }
 }
 
-const byNo = (a, b) => a.no - b.no;
+const byNo = compareNos;
+
+export function twinText(twin) {
+  const head = `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
+  if (!twin.landed.length) return `${head}: neither lands until one is cancelled`;
+  return `${head}: ${twin.landed.map((x) => `B${x.no}`).join(' and ')} brought it to the target already, so ${twin.open.map((x) => `B${x.no}`).join(' and ')} cannot land: cancel ${twin.open.length > 1 ? 'them' : 'it'}`;
+}
+
+export function twinToCancel(twin) {
+  return twin.open[twin.open.length - 1];
+}
 
 export function byRank(a, b) {
-  return a.rank - b.rank || a.no - b.no;
+  return a.rank - b.rank || compareNos(a, b);
 }
 
 function redOnTarget(b, run) {
@@ -915,8 +1011,8 @@ function accept(b, card, e) {
   }
 }
 
-const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out'];
-const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'needs'];
+const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'far_from', 'far_related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out'];
+const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'far_from', 'far_related', 'needs'];
 const CARD_LISTS = ['refs'];
 
 function setCard(card, set) {
@@ -967,11 +1063,12 @@ const HANDLERS = {
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no, for: null, needs: [], result: null, on: null,
+      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null,
       doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {},
     };
     setCard(card, e);
+    card.remark = remarkOf(e);
     card.imported = e.imported ?? null;
     card.classGiven = e.class != null;
     b.create('card', e, card);
@@ -1067,13 +1164,16 @@ const HANDLERS = {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null,
       state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
-      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null,
+      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [],
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
     });
+    batch.prior = e.prior ?? null;
     for (const id of cards) {
       const c = b.cards.get(id);
       if (c) {
-        c.batch = batch.id;
+        const was = c.batch ? b.batches.get(c.batch) : null;
+        const apart = e.prior ? b.liveBatch(was) && (e.prior[id] ?? null) !== was.id : b.inOpenBatch(c);
+        if (!apart) c.batch = batch.id;
         c.stuck = null;
       }
     }
@@ -1132,9 +1232,17 @@ const HANDLERS = {
     batch.state = 'landed';
     batch.remote = false;
     touch(batch, e);
+    const late = new Set(b.joinedUnreported(batch));
+    batch.active = batch.active.filter((id) => !late.has(id));
+    for (const id of late) {
+      const c = b.cards.get(id);
+      if (c) c.stuck = { note: 'it joined the pull request after the last report, and the pull request was merged without it', state: 'missing', batch: batch.id, n: e.n };
+    }
     for (const id of batch.active) {
       const c = b.cards.get(id);
-      if (c) c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
+      if (!c) continue;
+      c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
+      if (c.batch !== batch.id && batch.prior) c.batch = batch.id;
     }
   },
   'batch.green'(b, e) {
@@ -1148,6 +1256,30 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.pr = { url: e.url, base: e.base ?? null, by: e.by, n: e.n, at: e.at };
+    touch(batch, e);
+  },
+  'pr.seen'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    const gates = ['green', 'red', 'pending'].includes(e.gates) ? e.gates : 'pending';
+    batch.looks.push({ gates, remarks: Array.isArray(e.remarks) ? e.remarks.filter((x) => typeof x === 'string') : [], mergeable: !!e.mergeable, note: e.note ?? null, tool: !!e.tool, by: e.by, n: e.n, at: e.at });
+  },
+  'pr.wake'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (batch) batch.wakes.push({ why: e.why ?? null, by: e.by, n: e.n, at: e.at });
+  },
+  'batch.join'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (!c || batch.active.includes(id)) continue;
+      if (!batch.cards.includes(id)) batch.cards.push(id);
+      batch.active.push(id);
+      batch.joined.push({ card: id, n: e.n, at: e.at, by: e.by });
+      c.batch = batch.id;
+      c.stuck = null;
+    }
     touch(batch, e);
   },
   'batch.reverting'(b, e) {
@@ -1202,6 +1334,10 @@ const HANDLERS = {
     if (!batch) return;
     batch.cancelled = { why: e.why ?? null, n: e.n, at: e.at, by: e.by };
     batch.state = 'cancelled';
+    for (const c of b.cardsOf(batch.active)) {
+      const other = c.batch === batch.id ? [...b.batches.values()].filter((x) => x !== batch && b.liveBatch(x) && x.active.includes(c.id)).sort((x, y) => x.n - y.n)[0] : null;
+      if (other) c.batch = other.id;
+    }
   },
   run(b, e) {
     const r = b.create('run', e, {
@@ -1277,7 +1413,7 @@ const HANDLERS = {
     }
   },
   question(b, e) {
-    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, answer: null });
+    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, remark: remarkOf(e), answer: null });
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
@@ -1309,6 +1445,17 @@ const HANDLERS = {
       }
     }
   },
+  number(b, e) {
+    const ent = b.entity(e.target);
+    if (!ent || typeof ent.no === 'number' || typeof e.no !== 'number') return;
+    const nos = b.nos[ent.kind_];
+    ent.no = e.no;
+    ent.numbered = { n: e.n, at: e.at };
+    if (nos.has(e.no)) {
+      ent.dup = true;
+      b.dups.push(ent);
+    } else nos.set(e.no, ent.id);
+  },
   seen(b, e) {
     if (e.by === 'owner' && e.via === 'board') b.seen = { n: e.n, at: e.at };
   },
@@ -1328,6 +1475,7 @@ const HANDLERS = {
     if (e.by !== 'engine') r.opener = e.by;
   },
   engine(b, e) {
+    if (!engineApplies(b.engine, e)) return;
     b.engine = { on: !!e.on, at: e.at, n: e.n, machine: e.machine ?? null };
   },
   'agent.start'(b, e) {
@@ -1400,6 +1548,10 @@ function closeDuty(b, e, state, note) {
   if (!d || d.state !== 'open') return;
   d.state = state;
   d.closed = { by: e.by, note: note ?? null, words: e.words ?? null, n: e.n, at: e.at };
+}
+
+function remarkOf(e) {
+  return e.remark && typeof e.remark.url === 'string' ? { batch: e.remark.batch ?? null, url: e.remark.url } : null;
 }
 
 function touch(batch, e) {

@@ -359,7 +359,7 @@ function agentMessages(root, label, text, after) {
   return { next: read.next, items: read.items, more: read.more, reader };
 }
 
-export function makeServer(root, { token = randomBase36(24), id = randomBase36(16), allowHosts = [] } = {}) {
+export function makeServer(root, { token = randomBase36(24), id = randomBase36(16), allowHosts = [], hubbed = false } = {}) {
   const changes = new Changes(root);
   const server = http.createServer(async (req, res) => {
     try {
@@ -374,7 +374,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         const ctx = rootCtx(root);
         try {
           if (url.searchParams.has('series')) return sendJson(res, 200, seriesState(ctx, url.searchParams.get('series')));
-          if (url.searchParams.has('card')) return sendJson(res, 200, cardState(ctx, url.searchParams.get('card')));
+          if (url.searchParams.has('card')) return sendJson(res, 200, cardState(ctx, url.searchParams.get('card'), { hubbed }));
           if (url.searchParams.has('health')) return sendJson(res, 200, healthDetail(ctx, url.searchParams.get('health')));
         } catch (e) {
           if (e instanceof Refusal) return sendJson(res, 404, { error: e.message });

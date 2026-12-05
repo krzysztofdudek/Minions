@@ -12,6 +12,7 @@ import { cut, short, plural, Refusal } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { plainHowLine } from './plain.mjs';
 import { isAttempt } from './state.mjs';
+import { lookText, mergeByText, mergeByKey } from './care.mjs';
 
 const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find)';
 
@@ -174,13 +175,49 @@ export function workerBrief(ctx, batch) {
     `{"cards": ${example},`,
     ' "not_covered": "what your proof does not show",',
     ' "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],',
-    ` "exhibits": [{"card": ${n1}, "path": "…", "caption": "…"}],`,
+    ` "exhibits": [{"card": ${JSON.stringify(n1)}, "path": "…", "caption": "…"}],`,
     ...(batch.result === 'show' ? [' "links": ["<an address to look at>"],'] : []),
     ' "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}',
     '',
     `Then run: ${ctx.cmd(`report B${batch.no}`)}`,
     '',
     '7. The tool answers what happened: landed, back to you with the reason, or waiting for a review. If it came back, fix and report again. Your last message is the tool\'s last answer line and nothing else.');
+  return out.join('\n');
+}
+
+export function visitBrief(ctx, batch) {
+  const b = ctx.board();
+  const n = batch.no;
+  const goal = cut(b.goal ?? '', 120);
+  const base = batch.pr?.base ?? (b.standsOn(batch) && !b.standsOn(batch).landed ? b.standsOn(batch).branch : b.target);
+  const out = [`# Visit brief · the pull request of batch B${n}`];
+  out.push(`You look after the pull request of batch B${n} on the board "${goal}" once: look, act, record what you saw, and stop. Work only in ${batch.worktree}, on branch ${batch.branch}. A visit is no attempt and nobody waits on you: what you leave undone, the next visit takes.`);
+  const dec = decisions(b, 'worker', b.cardsOf(batch.active));
+  section(out, 'Boundaries', dec.boundaries);
+  const pr = [batch.pr ? `${batch.pr.url} into ${base}` : `not open yet: it goes into ${base}`];
+  pr.push(`cards: ${b.cardsOf(batch.active).map((c) => `${c.no} ${cut(c.title, 60)}`).join('; ')}`);
+  pr.push(`${mergeByText(b, batch.repo)} (${mergeByKey(batch.repo)})`);
+  if (batch.pr) pr.push(`last look: ${lookText(b, b.lastLook(batch))}`);
+  const joined = b.cardsOf(b.joinedUnreported(batch));
+  for (const c of joined) pr.push(`joined since the last report: ${c.no} ${c.title} (from the remark ${c.remark?.url ?? '?'}): its criteria are in ${ctx.cmd(`show ${c.no}`)}`);
+  const filed = [...b.cards.values()].filter((c) => c.remark?.batch === batch.id).map((c) => c.remark.url).concat([...b.questions.values()].filter((q) => q.remark?.batch === batch.id).map((q) => q.remark.url));
+  if (filed.length) pr.push(`remarks filed already, never again: ${[...new Set(filed)].join(' ')}`);
+  section(out, 'The pull request', pr);
+  section(out, 'Rules in force for you', dec.rules);
+  section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  const worker = b.config.mergeBy(batch.repo ?? null) === 'worker';
+  out.push('', '## How you visit',
+    '1. Look once, with your own means on the forge: the required gates, the remarks not resolved, and whether the forge lets it be merged now.',
+    `2. Not open yet: push ${batch.branch}, open the pull request into ${base}, its title and description written by the repository's own rules (its guide, its templates, the rules of this machine), and record it: ${ctx.cmd(`pr B${n} <address>`)}`,
+    `3. A gate red, or a card joined since the last report: fix it here, commit (the message starts with the card number), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
+    `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is his to answer: ${ctx.cmd(`ask "<what the person asks, and the answer you propose>" --from B${n} --remark <address>`)}`,
+    '5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.',
+    worker && b.standsOn(batch)
+      ? `6. Never merge it while B${b.standsOn(batch).no}, whose branch it goes into, has not landed: that pull request is merged first. Once it has, merge it only when the forge reports that it can be merged, as the rules of the forge say, and never bypass one; then: ${ctx.cmd(`land B${n}`)}.`
+      : worker
+      ? `6. Merge it only when the forge reports that it can be merged: every required check green, every required approval given, no conflict. Use the forge's own merge with the method the repository requires; never bypass a rule of the forge. Then: ${ctx.cmd(`land B${n}`)} (after a squash or a rebase: ${ctx.cmd(`land B${n} --commit <commit>`)}); the tool lands it only when it finds the work in ${targetOf(b).name}.`
+      : '6. Never merge it: the owner merges it. When the forge reports that it can be merged, record that (step 7) and stop.',
+    `7. Last, record what you saw: ${ctx.cmd(`pr B${n} --seen --gates green|red|pending --remark <address>… --mergeable yes|no`)}, one --remark for each remark not resolved. Your last message is the tool's answer line and nothing else.`);
   return out.join('\n');
 }
 

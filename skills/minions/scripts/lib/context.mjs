@@ -117,14 +117,14 @@ export class Ctx {
   }
 
   append(items, who) {
-    const evs = append(this.root, who ?? this.who, Array.isArray(items) ? items : [items]);
+    const evs = append(this.root, who ?? this.who, Array.isArray(items) ? items : [items], this.env);
     this.invalidate();
     if (evs.length) this.wrote = true;
     return evs;
   }
 
   appendBuilt(build, who) {
-    const evs = appendWith(this.root, who ?? this.who, build);
+    const evs = appendWith(this.root, who ?? this.who, build, this.env);
     if (evs.length) this.invalidate();
     return evs;
   }

@@ -2,14 +2,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { git as plainGit, remoteGit as plainRemoteGit, topLevel, currentBranch, revParse, isAncestor } from './git.mjs';
-import { writerId, sharedEventsDir } from './store.mjs';
+import { writerId, sharedEventsDir, localDir } from './store.mjs';
 import { REC } from './root.mjs';
 import { SCRIPT } from './context.mjs';
 import { splitId } from './ids.mjs';
-import { renumber } from './cmd-board.mjs';
-import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir } from './util.mjs';
+import { renumber, giveNumbers } from './cmd-board.mjs';
+import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock } from './util.mjs';
 
 const TRIES = 5;
+const LOCK_WAIT_MS = 10 * 60 * 1000;
 const PLAIN_C = { LC_ALL: 'C', LANG: 'C', LANGUAGE: undefined };
 const git = (cwd, args, opts = {}) => plainGit(cwd, args, { ...opts, env: PLAIN_C });
 const remoteGit = (b, cwd, args) => plainRemoteGit(b, cwd, args, { env: PLAIN_C });
@@ -67,7 +68,16 @@ export function cmdSync(ctx) {
   const remote = pickRemote(top);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd('sync')}`);
 
-  const line = recordLine(b.loop);
+  const release = dirLock(localDir(ctx.root, 'sync.lock'), { waitMs: LOCK_WAIT_MS, staleMs: null, pidCheck: true });
+  try {
+    return syncLocked(ctx, top, remote, b.loop);
+  } finally {
+    release();
+  }
+}
+
+function syncLocked(ctx, top, remote, loop) {
+  const line = recordLine(loop);
   const mine = `refs/${line}`;
   const theirs = `refs/remotes/${remote}/${line}`;
   const writer = writerId(ctx.root);
@@ -75,6 +85,7 @@ export function cmdSync(ctx) {
   let committed = 0;
   let took = 0;
   let renumbered = [];
+  let numbered = [];
   let waiting = null;
   let pushed = false;
   try {
@@ -83,7 +94,7 @@ export function cmdSync(ctx) {
       if (has.code === 2) git(top, ['update-ref', '-d', theirs], { allowFail: true });
       else if (!has.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(has.err)}`);
       else {
-        const f = remoteGit(ctx.board(), top, ['fetch', '-q', remote, `+refs/heads/${line}:${theirs}`]);
+        const f = remoteGit(ctx.board(), top, ['fetch', '-q', '--no-write-fetch-head', remote, `+refs/heads/${line}:${theirs}`]);
         if (!f.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(f.err)}`);
       }
       const R = revParse(top, theirs);
@@ -92,9 +103,11 @@ export function cmdSync(ctx) {
       if (advance(ctx, top, mine, [L, R], writer)) committed++;
       materialize(ctx, top, mine, writer);
       ctx.invalidate();
-      const re = renumber(ctx);
-      if (re.length) {
+      const re = renumber(ctx, { cards: false });
+      const given = giveNumbers(ctx);
+      if (re.length || given.length) {
         renumbered = renumbered.concat(re);
+        numbered = numbered.concat(given);
         const now = revParse(top, mine);
         if (advance(ctx, top, mine, [now], writer)) committed++;
       }
@@ -116,10 +129,11 @@ export function cmdSync(ctx) {
       if (!lost) throw new Stop(`pushing ${line} to ${remote} failed: ${gist(p.err || p.out)}`);
       if (tries >= TRIES) throw new Stop(`another clone pushed ${line} first ${TRIES} times in a row`);
     }
-  } catch (e) {
-    if (!(e instanceof Stop)) throw e;
+  } catch (caught) {
+    const e = caught instanceof Stop ? caught : new Stop(caught?.git ? `git failed: ${gist(caught.git.err || caught.git.out)}` : String(caught?.message ?? caught));
     const at = nowIso();
     writeJson(ctx.local('sync.json'), { at, since: prev.since ?? at, why: e.message, file: e.file ?? null });
+    if (!(caught instanceof Stop) && !caught?.git) throw caught;
     throw new Refusal(`sync stopped: ${e.message}; the working copy of ${top} is untouched`, e.file ? `do: say which clone writes ${e.file}: two clones of the record share one writer id; then ${ctx.cmd('sync')}` : `do: settle what git says, then ${ctx.cmd('sync')}`);
   }
 
@@ -131,8 +145,9 @@ export function cmdSync(ctx) {
   else if (!waiting) parts.push(`in step with ${remote}`);
   ctx.out(`sync: ${parts.join(' · ')}`);
   if (renumbered.length) ctx.out(`renumbered: ${renumbered.join(', ')}`);
+  if (numbered.length) ctx.out(`numbered: ${numbered.join(', ')}`);
   if (waiting) ctx.out(waiting);
-  if (ctx.json) return { line, committed, took, pushed, waiting, renumbered, tip };
+  if (ctx.json) return { line, committed, took, pushed, waiting, renumbered, numbered, tip };
 }
 
 function advance(ctx, top, ref, tips, writer) {

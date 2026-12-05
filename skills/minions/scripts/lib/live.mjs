@@ -1,3 +1,4 @@
+import { compareNos } from './ids.mjs';
 import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
@@ -6,6 +7,7 @@ import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, 
 import { cardJson, evidence, feedLine, ownerItems, outsideItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { criterionText } from './input.mjs';
+import { farCards } from './boards.mjs';
 import { runLine } from './runs.mjs';
 import { pidAlive, plural, short, Refusal } from './util.mjs';
 
@@ -26,7 +28,7 @@ export function handedList(ctx) {
 
 export function boardLead(ctx) {
   const b = ctx.board();
-  if (b.engine.on && serverRecord(ctx)) return { who: 'engine', sessions: [] };
+  if (b.engine.on && (serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env))) return { who: 'engine', sessions: [] };
   const fresh = b.config.get('stale') * 60 * 1000;
   const reviewing = b.openReviews().filter((r) => r.opener !== 'engine' && Date.now() - Date.parse(r.at) < fresh).map((r) => sessionName(r.opener, r.via));
   const sessions = [...new Set([...handedList(ctx).map((x) => x.session), ...reviewing])];
@@ -126,7 +128,7 @@ export function heldByOwner(ctx) {
     [boardStill(b) ? b.cardsIn('considering').length : 0, 'card in consideration', 'cards in consideration'],
     [b.cardsIn('owner').filter((c) => [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],
     [markersHeld(b).length, 'batch with conflict markers', 'batches with conflict markers'],
-    [b.prBatches().length, 'pull request to merge', 'pull requests to merge'],
+    [b.prBatches().filter((x) => b.ownerMerges(x)).length, 'pull request to merge', 'pull requests to merge'],
     [b.openReviews().filter((r) => reviewStalled(b, r)).length, 'stalled review'],
     [awayCards(ctx).length, 'repository with no checkout', 'repositories with no checkout'],
   ].filter(([n]) => n);
@@ -373,7 +375,7 @@ function proofOf(b, card) {
 export function seriesState(ctx, tag) {
   const b = ctx.board();
   const s = b.series.get(tag);
-  const cards = [...b.cards.values()].filter((c) => c.tags.includes(tag)).sort((x, y) => x.no - y.no);
+  const cards = [...b.cards.values()].filter((c) => c.tags.includes(tag)).sort(compareNos);
   if (!s && !cards.length) throw new Refusal(`there is no series or tag ${tag}`, ctx.cmd('series'));
   const p = b.seriesProgress(tag);
   return {
@@ -397,9 +399,9 @@ function cardEvents(b, card) {
     || (e.do === 'batch.open' && batches.has(e.id)));
 }
 
-export function cardState(ctx, no) {
+export function cardState(ctx, no, { hubbed = false } = {}) {
   const b = ctx.board();
-  const card = b.find('card', Number(String(no).replace(/^#/, '')));
+  const card = b.cardOf(no);
   if (!card) throw new Refusal(`there is no card ${no}`, ctx.cmd('list cards'));
   const batch = card.batch ? b.batches.get(card.batch) : null;
   const probes = card.probes.map((id) => b.probes.get(id)).filter(Boolean).map((p) => ({
@@ -412,6 +414,7 @@ export function cardState(ctx, no) {
       rank: card.rank, after: b.cardsOf(card.after).map((c) => c.no), caused_by: b.cardsOf(card.caused_by).map((c) => c.no), from: card.from ? b.label(card.from) : null,
       considered: consideredText(b, card),
       doc: card.doc ?? null,
+      far: farCards(ctx, card, { hubbed }),
       linked: Object.fromEntries([['from', b.cameFrom(card)], ['to', b.ledTo(card)], ['related', b.relatedOf(card)]].map(([k, list]) => [k, list.map((c) => ({ no: c.no, title: c.title, column: b.column(c) }))])),
       criteria: card.criteria.map((c, i) => ({ index: i, text: c.text, by: c.by, check: c.check ?? null, evidence: evidence(ctx, card)[i] ?? null })),
       probes,

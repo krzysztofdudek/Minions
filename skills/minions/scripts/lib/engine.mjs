@@ -17,8 +17,10 @@ import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { isAttempt } from './state.mjs';
+import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
+import { giveNumbers } from './cmd-board.mjs';
 import { dirLock, OWNERLESS_MS, sleepSync, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
 
 export const TICK_SECS = 15;
@@ -201,7 +203,7 @@ export class Tick {
     const lbl = b.label(ref);
     const repoDir = repo ?? this.ctx.repoDir(null, { quiet: true }) ?? this.ctx.root;
     const remote = runnerOf(b, role)?.session === 'remote';
-    const choice = chooseAgent(b, role, cards);
+    const choice = chooseAgent(b, role === 'visit' ? 'worker' : role, cards);
     let a;
     try {
       const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : '');
@@ -338,6 +340,40 @@ export class Tick {
     }
   }
 
+  looks() {
+    const b = this.b;
+    if (!b.config.get('pr.status')) return;
+    for (const batch of b.openBatches()) {
+      if (batch.here || this.away(batch.repo) || !lookDue(this.b, this.b.batches.get(batch.id))) continue;
+      try {
+        lookPr(this.ctx, this.b.batches.get(batch.id));
+      } catch (e) {
+        if (!(e instanceof Refusal)) throw e;
+        const key = `${this.ctx.root}\0look\0${batch.id}`;
+        if (lookedAt.get(key) !== e.message) this.say(e.message);
+        lookedAt.set(key, e.message);
+      }
+    }
+  }
+
+  visits() {
+    const b = this.b;
+    if (!deliversPr(b)) return;
+    for (const batch of b.openBatches()) {
+      if (batch.here || this.away(batch.repo) || b.orphanOf(batch) || !batch.worktree) continue;
+      if (liveAgent(b, batch.id)) continue;
+      const why = visitWhy(this.b, this.b.batches.get(batch.id));
+      if (!why) continue;
+      if (!this.canStart()) return;
+      const x = this.b.batches.get(batch.id);
+      this.start('visit', x.id, {
+        name: x.worker, cwd: x.worktree, cards: this.b.cardsOf(x.active), attempt: 1,
+        repo: this.ctx.repoDir(x.repo ?? null, { quiet: true }) ?? undefined, gitRef: x.branch ?? undefined,
+        prompt: (repoDir) => runnerPrompt('visit', `B${x.no}`, x.bring || runnerOf(this.b, 'visit')?.session === 'remote' ? rootArg(this.ctx, repoDir, { runner: true }) : ''),
+      });
+    }
+  }
+
   target(repoDir, repo) {
     const last = fetchedAt.get(repoDir) ?? 0;
     const t = targetOf(this.b);
@@ -440,7 +476,7 @@ export class Tick {
   dispatches() {
     for (;;) {
       const b = this.b;
-      if (b.slotBatches().length >= b.config.get('wip')) return;
+      if (!b.dispatchSlots()) return;
       const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) }).find((x) => !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
       if (!p) return;
       if (!this.canStart()) return;
@@ -504,14 +540,18 @@ export class Tick {
   }
 
   round() {
+    const given = giveNumbers(this.ctx);
+    if (given.length) this.say(`numbered: ${given.join(', ')}`);
     this.reconcile();
     this.withdrawBudgetQuestions();
     const b = this.b;
     if (!b.engine.on) return this.result('off');
     this.remotes();
     this.merged();
+    this.looks();
     if (!runnerOf(b, 'worker')) return this.result('no worker runner');
     if (!this.canStart()) return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
+    this.visits();
     this.reviews();
     this.backs();
     this.stuck();
