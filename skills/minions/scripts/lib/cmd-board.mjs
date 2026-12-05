@@ -204,7 +204,7 @@ export function engineOnHere(ctx) {
 function normalizeInputCard(raw, defaults) {
   const c = { ...defaults, ...raw };
   const crit = c.criteria ?? c.c ?? [];
-  const tags = c.tags ?? c.tag ?? [];
+  const tags = raw.tags ?? raw.tag ?? defaults.tags ?? defaults.tag ?? [];
   return {
     title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, difficulty: c.difficulty ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
