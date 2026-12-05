@@ -12,6 +12,7 @@ import { parseLabel } from './ids.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
+import { decisionLine } from './views.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -726,8 +727,44 @@ export function reachText(b, d) {
   const r = b.decisionReach(d);
   if (r.once) return 'reaches nobody (recorded once)';
   const roles = r.roles.includes('all') ? 'every brief' : r.roles.map((x) => (x === 'lead' ? 'the lead' : x + 's')).join(' and ');
-  const filters = r.filters.map((f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')}` : f.replace(':', ' '))).join(' and ');
+  const filters = r.filters.map((f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.replace(':', ' '))).join(' and ');
   return `reaches ${roles}${filters ? ` holding ${filters}` : ''}${d.boundary ? ', printed first' : ''}`;
+}
+
+function scopeChoices(b) {
+  const live = [...b.cards.values()].filter((c) => c.mark !== 'dropped');
+  const areas = [...new Set(live.map((c) => c.area).filter(Boolean))].sort();
+  const tags = b.seriesTags().filter((t) => b.series.get(t)?.state !== 'closed');
+  const some = (list) => (list.length > 8 ? `${list.slice(0, 8).join(', ')} and ${list.length - 8} more` : list.join(', '));
+  return [
+    'card:<cards> (the cards it is about and every card that came from them)',
+    `area:<a>${areas.length ? ` (here: ${some(areas)})` : ''}`,
+    `tag:<t>${tags.length ? ` (here: ${some(tags)})` : ''}`,
+    'lead, worker, reviewer or all (whom it reaches)',
+    'once (recorded, reaches nobody)',
+  ].join('; ');
+}
+
+function overlapLines(b, d) {
+  const list = b.overlapping(d);
+  if (!list.length) return [];
+  return ['in force over the same ground:', ...list.map((x) => `- ${cut(decisionLine(b, x).replace(/\s+/g, ' '), 200)}`)];
+}
+
+export function heldUnder(ctx, ids, why) {
+  const b = ctx.board();
+  const batches = [...new Map(ids.flatMap((id) => b.builtUnder(id)).map((x) => [x.id, x])).values()].sort((x, y) => x.no - y.no);
+  const events = [];
+  const lines = [];
+  const cards = (x) => b.cardsOf(x.active.length ? x.active : x.cards).map((c) => c.no).join(' ');
+  for (const x of batches) {
+    if (x.state === 'landed') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and has landed: file what must be undone (${ctx.m} add … --kind defect --from B${x.no})`);
+    else if (x.state === 'open' || x.state === 'reported') {
+      events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why });
+      lines.push(`B${x.no} (cards ${cards(x)}) was built under it: held, back to its worker`);
+    } else if (x.state === 'back') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and is back already: its brief carries what holds now`);
+  }
+  return { events, lines };
 }
 
 export function cmdDecide(ctx) {
@@ -735,7 +772,6 @@ export function cmdDecide(ctx) {
   const text = a.pos.join(' ');
   if (!text) throw new UsageError('decide needs the text', `${ctx.m} decide "<text>" --scope worker`);
   const b = ctx.board();
-  const scope = parseScopes(ctx, a.all('scope'));
   const replaces = a.all('replaces').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']));
   if (replaces.some((d) => d.by === 'owner')) ctx.requireOwner(`replacing ${replaces.filter((d) => d.by === 'owner').map((d) => 'D' + d.no).join(' ')}`);
   const accepts = a.get('accepts');
@@ -746,15 +782,40 @@ export function cmdDecide(ctx) {
     ctx.requireOwner('a rule that lets cards into Ready');
   }
   if (a.bool('boundary')) ctx.requireOwner('a boundary');
+  if (!a.has('scope') && !ctx.isOwner) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes: ${scopeChoices(b)}; nothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
+  const scope = parseScopes(ctx, a.all('scope'));
   let until;
   if (a.has('until')) {
     const u = a.get('until');
     const p = parseLabel(u);
     until = p && p.kind === 'card' ? ctx.resolve(u, ['card']).id : 'tag:' + u.replace(/^tag:/, '');
   }
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }]);
+  const held = replaces.length ? heldUnder(ctx, replaces.map((x) => x.id), `${replaces.map((x) => 'D' + x.no).join(' ')}, which it was built under, no longer holds`) : { events: [], lines: [] };
+  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }, ...held.events]);
   const nb = ctx.board();
-  ctx.out(`D${d.no} recorded: ${reachText(nb, nb.decisions.get(d.id))}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}`);
+  const nd = nb.decisions.get(d.id);
+  ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}`);
+  held.lines.forEach((l) => ctx.out(l));
+  overlapLines(nb, nd).forEach((l) => ctx.out(l));
+}
+
+export function cmdOverturn(ctx) {
+  const a = ctx.args;
+  const [label, ...rest] = a.pos;
+  if (!label) throw new UsageError('overturn needs the decision', `${ctx.m} overturn <D> --words "…" ["<what holds instead>"]`);
+  const old = ctx.resolve(label, ['decision']);
+  ctx.requireOwner(`overturning D${old.no}`);
+  const b = ctx.board();
+  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${old.ended ? `${b.label(old.ended.by)} ended it` : 'what it waited for is done'}`, ctx.cmd('list decisions'));
+  const instead = rest.join(' ').trim();
+  const text = instead || `D${old.no} no longer holds: ${old.text}`;
+  const held = heldUnder(ctx, [old.id], `D${old.no}, which it was built under, was overturned`);
+  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id }, ...held.events]);
+  const nb = ctx.board();
+  const nd = nb.decisions.get(d.id);
+  ctx.out(`D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}`);
+  held.lines.forEach((l) => ctx.out(l));
+  overlapLines(nb, nd).forEach((l) => ctx.out(l));
 }
 
 export function askedTo(q) {
@@ -806,14 +867,22 @@ export function cmdAnswer(ctx) {
   if (q.to === 'outside' && !who) throw new Refusal(`Q${q.no} is asked to someone outside: say who gave the answer`, ctx.retry('--who "<who gave it>"', { drop: ['who'] }));
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : ['once'];
+  const against = !!q.default && !/^\s*(yes|ok|tak)\b/i.test(text);
+  const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const [, d] = ctx.append([
     { do: 'answer', question: q.id, text, scope, who },
     { do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id },
+    ...held.events,
   ]);
   const freed = ctx.board().cardsOf(q.blocks).map((c) => c.no);
   ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}`);
-  if (q.default && !/^\s*(yes|ok|tak)\b/i.test(text)) {
+  if (against) {
     ctx.out(`the default was in force since ${q.at}: file what must be undone (${ctx.m} add … --kind defect --from Q${q.no})`);
+    held.lines.forEach((l) => ctx.out(l));
+  }
+  if (scope.length && !scope.includes('once')) {
+    const nb = ctx.board();
+    overlapLines(nb, nb.decisions.get(d.id)).forEach((l) => ctx.out(l));
   }
 }
 

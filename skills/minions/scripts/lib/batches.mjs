@@ -157,7 +157,9 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
       writeRootPointer(worktree, ctx.root);
       base = tip;
     }
-    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here, bring: bring || undefined };
+    const rules = b.decisionsFor('worker', cards);
+    const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
+    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here, bring: bring || undefined, built };
   }]);
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);

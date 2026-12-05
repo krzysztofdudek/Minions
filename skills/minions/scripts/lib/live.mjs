@@ -261,7 +261,7 @@ function sinceSeen(b) {
     else if (e.do === 'batch.revert') reverts++;
   }
   const fixed = [...red].filter((id) => b.batches.get(id)?.state === 'landed').length;
-  return { at: b.seen?.at ?? null, cards: landedCards.size, batches: batches.size, red: red.size, fixed, reverts, words: b.ownerWords(from).length };
+  return { at: b.seen?.at ?? null, cards: landedCards.size, batches: batches.size, red: red.size, fixed, reverts, words: b.ownerWords(from).length, decided: b.agentDecisionsSince(from).length };
 }
 
 function today(b) {
