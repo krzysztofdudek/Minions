@@ -482,7 +482,11 @@ export class Tick {
   run() {
     this.claim();
     const away = drivenElsewhere(this.b, this.ctx.env);
-    if (away) return { done: [], started: 0, stop: 'elsewhere', machine: away };
+    if (away) {
+      reconcileRuns(this.ctx);
+      for (const e of reconcileAgents(this.ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+      return { done: this.done, started: 0, stop: 'elsewhere', machine: away };
+    }
     beginRound(this.ctx);
     try {
       return this.round();
