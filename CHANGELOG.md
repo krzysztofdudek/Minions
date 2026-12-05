@@ -100,7 +100,7 @@ What changed between versions of Minions, for the person who runs one version an
 - The engine's line about what waits on you left out stalled reviews and repositories that are not checked out.
 - A review the engine opened and no reviewer finished could not be finished by hand. `minions review` now takes it over.
 - `minions serve --drive` did nothing when the board page was already served.
-- With the engine on, `minions takeover` without `--hand` printed a prompt to raise an agent, though the engine starts its own worker on the batch. It now says the engine does it.
+- With the engine on, `minions takeover` without `--hand` printed a prompt to raise an agent, though the engine starts its own worker on the batch. It now says the engine does it. When no server or hub drives the engine at that moment, it says so and names how to start one.
 - The board page took seconds to build its state on a busy machine when several batches had no agent at work.
 - An engine stopped while starting could block every later one, and the next said another engine runs. An engine that cannot start for another reason now names it.
 - An agent whose helper process was killed right after starting it kept running unseen while the engine started another one on the same batch.

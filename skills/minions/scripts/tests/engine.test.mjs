@@ -889,12 +889,24 @@ test('engine: a takeover with --hand keeps the batch with the session that took 
   assert.match(coming.text, /^worker mine on B1/);
   assert.equal(coming.hand, true);
   assert.equal(e.json(['board']).columns.doing[0].session, 'lead');
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
   const plain = e.ok(['takeover', 'B1', '--why', 'the session lets the engine have it']);
+  fs.rmSync(path.join(e.dir, '.minions', 'local', 'server.json'));
   assert.match(plain, /^B1 taken over by w1-3 · cards 1 · /m);
   assert.match(plain, /^the engine starts its worker w1-3 on its next round: raise no agent for it yourself; to keep it with this session, take it over with --hand instead$/m);
   assert.doesNotMatch(plain, /Raise a fresh agent/);
   assert.match(tick(e), /A2 worker w1-3 started on B1/);
   await settle(e);
+}));
+
+test('engine: a takeover with the engine on and nothing driving it says so and names how to start one', withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  const out = e.ok(['takeover', 'B1', '--why', 'the server stopped']);
+  assert.match(out, /^the engine is on, but no server or hub drives it now: its worker w1-2 starts only once one does \(.+ serve, or .+ hub\): raise no agent for it yourself; to keep it with this session, take it over with --hand instead$/m);
+  assert.doesNotMatch(out, /on its next round/);
 }));
 
 test('engine: a stalled review the engine opened is taken over by hand: review gives it a new code, the verdict lands the batch, the engine starts no more reviewers on it', withEnv({}, async (e) => {

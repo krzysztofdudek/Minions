@@ -565,7 +565,7 @@ A runner (11.2) gets the same prompt without the path, because it starts the age
 
 `keep <B> --words "…"`: the owner keeps the branch of a show (6.1) after its cards are done or dropped.
 
-`takeover <B> --worker <name> [--model "<text>"] [--hand] --why "…"`: a new worker continues in the same worktree. With `--hand`, or while the engine is off, it prints a spawn prompt; with the engine on and no `--hand`, the engine carries the batch and starts that worker on its next round, so it prints no prompt. The moves offer `--hand` for a batch a session holds. `cancel <B> --why "…"`: cards return to Ready; the worktree and the branch are removed when they hold no commit beyond the base, else the tool names them and leaves them; a record's worktree also stays, and is named, while it holds uncommitted changes, since a record's work need not be committed.
+`takeover <B> --worker <name> [--model "<text>"] [--hand] --why "…"`: a new worker continues in the same worktree. With `--hand`, or while the engine is off, it prints a spawn prompt; with the engine on and no `--hand`, the engine carries the batch and starts that worker on its next round, so it prints no prompt. While no server or hub drives the engine, it says so instead, and that the worker starts only once one does (`serve`, or `hub`). The moves offer `--hand` for a batch a session holds. `cancel <B> --why "…"`: cards return to Ready; the worktree and the branch are removed when they hold no commit beyond the base, else the tool names them and leaves them; a record's worktree also stays, and is named, while it holds uncommitted changes, since a record's work need not be committed.
 
 ### 7.4.1 A checkout the platform made
 
