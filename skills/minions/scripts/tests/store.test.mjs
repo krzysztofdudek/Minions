@@ -182,7 +182,7 @@ test('the next number counts every number a card was ever given: two clones that
 });
 
 test('a label of any numbered kind reads the same shown with its letter or bare, never as a card, and a card label stays a card', () => {
-  const kinds = { B: 'batch', V: 'review', Q: 'question', D: 'decision', R: 'run', A: 'agent', P: 'probe', L: 'lead' };
+  const kinds = { B: 'batch', V: 'review', Q: 'question', D: 'decision', R: 'run', A: 'agent', P: 'probe', L: 'lead', O: 'duty' };
   for (const [letter, kind] of Object.entries(kinds)) {
     const no = `gaia-box-${letter.toLowerCase()}3`;
     assert.equal(label(kind, no), `${letter}${no}`);

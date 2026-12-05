@@ -470,6 +470,31 @@ test('what a clone that does not drive the board opens takes a label until the d
   }
 }));
 
+test('a duty owed on a clone that does not drive the board takes a label until the driving clone numbers it, and is closed by either', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  mac.ok(['owed', 'jira', 'enter:doing', 'Move {key} to In Progress', '--words', 'the table']);
+  mac.ok(['add', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--area', 'a', '--words', 'w']);
+  mac.ok(['add', 'two', '--c', '[see] ok', '--ref', 'jira:A-2', '--area', 'b', '--words', 'w']);
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  gaia.ok(['dispatch', '2', '--here', '--worker', 'w-gaia']);
+  mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
+  const owed = (m) => m.json(['duties']).duties.map((d) => [d.label, d.ref]).sort();
+  assert.deepEqual(owed(gaia), [['Ogaia-o1', 'jira:A-2']]);
+  assert.deepEqual(owed(mac), [['O1', 'jira:A-1']]);
+  gaia.ok(['sync']);
+  const given = mac.ok(['sync']);
+  assert.doesNotMatch(given, /^renumbered/m);
+  assert.match(given, /^numbered: .*\bOgaia-o1 → O2\b/m);
+  gaia.ok(['sync']);
+  for (const m of [mac, gaia]) assert.deepEqual(owed(m), [['O1', 'jira:A-1'], ['O2', 'jira:A-2']]);
+  assert.match(gaia.ok(['duty', 'done', 'Ogaia-o1', '--note', 'moved']), /^O2 jira:A-2: done: moved$/m);
+  assert.match(gaia.ok(['duty', 'done', '1', '--note', 'moved too']), /^O1 jira:A-1: done: moved too$/m);
+}));
+
 test('an agent started on a clone that does not number the board yet keeps its log and its end under its label after the number comes', withEnv({ git: false }, async (e) => {
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
