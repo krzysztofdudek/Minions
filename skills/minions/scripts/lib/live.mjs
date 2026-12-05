@@ -276,7 +276,7 @@ export function cardState(ctx, no) {
       linked: Object.fromEntries([['from', b.cameFrom(card)], ['to', b.ledTo(card)], ['related', b.relatedOf(card)]].map(([k, list]) => [k, list.map((c) => ({ no: c.no, title: c.title, column: b.column(c) }))])),
       criteria: card.criteria.map((c, i) => ({ index: i, text: c.text, by: c.by, check: c.check ?? null, evidence: evidence(ctx, card)[i] ?? null })),
       probes,
-      exhibits: card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: `/exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}`, at: x.at, batch: x.batch ? b.label(x.batch) : null })),
+      exhibits: card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: `exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}`, at: x.at, batch: x.batch ? b.label(x.batch) : null })),
       returns: card.returns.map((r) => ({ words: r.words ?? r.why, at: r.at })),
       history: cardEvents(b, card).reverse().map((e) => feedLine(b, e)),
       batch: batch ? {

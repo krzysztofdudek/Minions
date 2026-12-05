@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Minions · every board</title>
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<style>
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900; src: url('/fonts/inter-latin-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900; src: url('/fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 100 800; src: url('/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+:root {
+  --ink: #0B0B0D; --panel: #16151A; --panel2: #1B1A1F; --border: #211F1A; --lit: #332F26;
+  --gold: #F8D794; --gold-dim: #C9A95F; --bone: #E7DECB; --gray: #8C8678; --gray2: #6B665C;
+  --proof: #45D483; --fail: #E5675C; --amber: #E6A15C;
+  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--ink); }
+body { color: var(--bone); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased;
+  background: radial-gradient(820px 560px at 8% -12%, rgba(248,215,148,.085), transparent 62%), radial-gradient(760px 520px at 104% 108%, rgba(248,215,148,.05), transparent 60%), var(--ink); background-attachment: fixed; }
+a { color: inherit; text-decoration: none; }
+button, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--gold-dim); outline-offset: 2px; }
+h1, h2, h3, p, ul, ol { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--gray); }
+.lbl { font: 600 11px/1.4 var(--mono); letter-spacing: .16em; color: var(--gray); text-transform: uppercase; }
+
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 0 24px; border-bottom: 1px solid var(--border); background: rgba(11,11,13,.92); backdrop-filter: blur(8px); }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand i { width: 9px; height: 18px; background: var(--gold); box-shadow: 0 0 18px rgba(248,215,148,.55); }
+.brand b { font: 600 13px var(--mono); letter-spacing: .22em; color: var(--gold); }
+.brand span { font: 500 12px var(--mono); color: var(--gray); letter-spacing: .08em; }
+.grow { flex: 1 1 auto; }
+.conn { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--gray); }
+.lamp { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.lamp.on { background: var(--gold); box-shadow: 0 0 10px rgba(248,215,148,.7); }
+.lamp.off { background: var(--amber); }
+.lamp.idle { border: 2px solid var(--gray2); }
+.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border: 1px solid var(--lit); border-radius: 9px; background: var(--panel); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.btn:hover { border-color: var(--gold-dim); }
+.btn.quiet { background: none; border-color: transparent; color: var(--gray); }
+.btn.quiet:hover { color: var(--bone); border-color: var(--lit); }
+
+main { max-width: 1440px; margin: 0 auto; padding: 22px 24px 48px; }
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 18px; }
+.filters label { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--gray); }
+.filters select { min-height: 32px; max-width: 240px; padding: 0 28px 0 10px; border: 1px solid var(--lit); border-radius: 9px; background: var(--panel); appearance: none; background-image: linear-gradient(45deg, transparent 50%, var(--gray) 50%), linear-gradient(135deg, var(--gray) 50%, transparent 50%); background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.filters .count { font: 500 12px var(--mono); color: var(--gray); }
+
+.queues { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.queue > header { display: flex; align-items: baseline; gap: 10px; margin: 0 2px 10px; }
+.queue > header h2 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.queue > header p { font-size: 12.5px; color: var(--gray); }
+.queue > header .n { margin-left: auto; font: 600 12px var(--mono); color: var(--ink); background: var(--gold); border-radius: 20px; padding: 0 8px; }
+.queue > header .n.zero { background: var(--lit); color: var(--gray); }
+.items { display: flex; flex-direction: column; gap: 10px; }
+.item { border: 1px solid var(--border); border-radius: 14px; background: var(--panel); padding: 14px 16px 13px; }
+.item:hover { border-color: var(--lit); }
+.item .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; font-size: 12px; color: var(--gray); }
+.chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 22px; padding: 0 8px; border: 1px solid var(--lit); border-radius: 7px; font: 500 11.5px var(--mono); color: var(--bone); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip.bd { color: var(--gold); border-color: rgba(248,215,148,.25); }
+.chip.kind { color: var(--gray); }
+.chip.hot { color: var(--ink); background: var(--amber); border-color: var(--amber); }
+.item h3 { font-size: 14.5px; font-weight: 600; line-height: 1.4; }
+.item .plain { margin-top: 4px; color: var(--bone); opacity: .92; font-size: 13.5px; }
+.item .def { margin-top: 6px; font-size: 12.5px; color: var(--gray); }
+.item .def b { color: var(--gold-dim); font-weight: 500; }
+.cards { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; border-left: 2px solid var(--lit); padding-left: 12px; }
+.cards li { font-size: 13px; }
+.cards li .no { font: 500 11.5px var(--mono); color: var(--gray); margin-right: 6px; }
+.cards li .t { font-weight: 500; }
+.cards li .p { display: block; color: var(--gray); font-size: 12.5px; }
+.more { font-size: 12px; color: var(--gray); }
+.exh { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.exh a { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 9px; border: 1px solid var(--lit); border-radius: 8px; font-size: 12px; color: var(--bone); }
+.exh a:hover { border-color: var(--gold-dim); color: var(--gold); }
+.item .acts { display: flex; align-items: center; gap: 8px; margin-top: 11px; }
+.item .acts .tags { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
+.item .acts .tags span { font: 500 11px var(--mono); color: var(--gray2); }
+.empty { border: 1px dashed var(--lit); border-radius: 14px; padding: 18px 16px; color: var(--gray); font-size: 13px; }
+
+.boards { margin-top: 34px; }
+.boards > header { display: flex; align-items: baseline; gap: 10px; margin: 0 2px 10px; }
+.boards > header h2 { font-size: 17px; font-weight: 600; }
+.blist { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+.board { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); padding: 14px 16px; min-width: 0; }
+.board:hover { border-color: var(--lit); }
+.board .h { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.board .h b { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board .h .w { margin-left: auto; font: 600 11.5px var(--mono); color: var(--ink); background: var(--gold); border-radius: 20px; padding: 0 7px; white-space: nowrap; }
+.board .goal { font-size: 13px; color: var(--bone); opacity: .9; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.board .cols { display: flex; flex-wrap: wrap; gap: 4px 12px; font: 500 12px var(--mono); color: var(--gray); }
+.board .cols b { color: var(--bone); font-weight: 600; }
+.board .lead { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--gray); }
+.board .root { font: 500 11px var(--mono); color: var(--gray2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board.bad { border-color: rgba(229,103,92,.35); }
+.board.bad .why { font-size: 12.5px; color: var(--fail); }
+.hint { margin-top: 8px; padding: 18px; border: 1px solid var(--lit); border-radius: 14px; background: var(--panel); }
+.hint code { font: 500 12.5px var(--mono); color: var(--gold); }
+
+.frame { position: fixed; inset: 56px 0 0 0; }
+.frame iframe { width: 100%; height: 100%; border: 0; display: block; background: var(--ink); }
+.crumb { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.crumb b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 900px) {
+  .queues { grid-template-columns: minmax(0, 1fr); }
+  main { padding: 16px 14px 40px; }
+  .top { padding: 0 14px; gap: 10px; }
+  .brand span, .conn span.t { display: none; }
+  .queue > header { flex-wrap: wrap; }
+  .queue > header p { order: 3; flex-basis: 100%; }
+}
+</style>
+</head>
+<body>
+<header class="top" id="top"></header>
+<main id="main" aria-live="polite"><p class="muted">Loading the boards…</p></main>
+<div class="frame" id="frame" hidden><iframe id="board" title="Board"></iframe></div>
+<script>
+'use strict';
+const S = { data: null, err: null, connected: false, filter: { board: '', series: '', ref: '' }, open: {}, frameSrc: '' };
+const KIND = { question: 'question', tick: 'tick', markers: 'conflict markers', task: 'your task', ideas: 'ideas', considering: 'in consideration', agreed: 'agreed', requirement: 'requirement' };
+const COLS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked'];
+const $ = (id) => document.getElementById(id);
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
+function ago(iso) {
+  if (!iso) return '';
+  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
+  if (s < 90) return 'just now';
+  if (s < 5400) return Math.round(s / 60) + ' min ago';
+  if (s < 129600) return Math.round(s / 3600) + ' h ago';
+  return Math.round(s / 86400) + ' days ago';
+}
+function route() {
+  const p = location.hash.replace(/^#\/?/, '').split('/');
+  if (p[0] === 'b' && p[1]) return { board: decodeURIComponent(p[1]), rest: p.slice(2).join('/') };
+  return { board: null, rest: '' };
+}
+function boardOf(key) { return ((S.data && S.data.boards) || []).find((b) => b.key === key) || null; }
+
+function renderTop() {
+  const r = route();
+  const conn = '<span class="conn" title="' + (S.connected ? 'Live: the page follows every board' : 'Not connected: the page shows the last state') + '"><span class="lamp ' + (S.connected ? 'on' : 'off') + '"></span><span class="t">' + (S.connected ? 'live' : 'reconnecting') + '</span></span>';
+  if (r.board) {
+    const b = boardOf(r.board);
+    $('top').innerHTML = '<a class="btn quiet" href="#/" data-k="back">← Every board</a><span class="crumb"><span class="lamp ' + (b && b.waiting ? 'on' : 'idle') + '"></span><b>' + esc(b ? b.name : r.board) + '</b>' + (b && b.waiting ? '<span class="muted">' + plural(b.waiting, 'thing') + ' for you</span>' : '') + '</span><span class="grow"></span>' + conn + '<a class="btn quiet" href="/b/' + encodeURIComponent(r.board) + '/" target="_blank" rel="noopener">Open alone ↗</a>';
+    return;
+  }
+  const n = S.data ? S.data.boards.length : 0;
+  $('top').innerHTML = '<a class="brand" href="#/"><i></i><b>MINIONS</b><span>' + esc(location.hostname) + ' · ' + plural(n, 'board') + '</span></a><span class="grow"></span>' + conn;
+}
+
+function passes(it) {
+  const f = S.filter;
+  if (f.board && it.board !== f.board) return false;
+  if (f.series && !(it.series || []).includes(f.series)) return false;
+  if (f.ref && !(it.refs || []).includes(f.ref)) return false;
+  return true;
+}
+function opts(values, cur, all) {
+  return '<option value="">' + esc(all) + '</option>' + values.map((v) => '<option value="' + esc(v[0]) + '"' + (v[0] === cur ? ' selected' : '') + '>' + esc(v[1]) + '</option>').join('');
+}
+function filters(d) {
+  const items = d.queues.himself.concat(d.queues.ready);
+  const boards = d.boards.filter((b) => !b.error).map((b) => [b.key, b.name]);
+  const series = [...new Set(items.flatMap((i) => i.series || []))].sort().map((s) => [s, s]);
+  const refs = [...new Set(items.flatMap((i) => i.refs || []))].sort().map((s) => [s, s]);
+  for (const k of ['board', 'series', 'ref']) if (S.filter[k] && !(k === 'board' ? boards : k === 'series' ? series : refs).some((v) => v[0] === S.filter[k])) S.filter[k] = '';
+  const shown = items.filter(passes).length;
+  return '<div class="filters" role="group" aria-label="Filters">' +
+    '<label>Board <select data-f="board">' + opts(boards, S.filter.board, 'every board') + '</select></label>' +
+    '<label>Series <select data-f="series"' + (series.length ? '' : ' disabled') + '>' + opts(series, S.filter.series, 'every series') + '</select></label>' +
+    '<label>Reference <select data-f="ref"' + (refs.length ? '' : ' disabled') + '>' + opts(refs, S.filter.ref, 'every reference') + '</select></label>' +
+    (S.filter.board || S.filter.series || S.filter.ref ? '<button type="button" class="btn quiet" data-act="clear">Show all</button>' : '') +
+    '<span class="count">' + shown + ' of ' + items.length + '</span></div>';
+}
+function cardList(it) {
+  const cs = it.cards || [];
+  if (cs.length <= 1 && it.kind !== 'ideas' && it.kind !== 'considering') return '';
+  const key = it.board + ':' + it.kind + ':' + it.label;
+  const all = !!S.open[key];
+  const list = all ? cs : cs.slice(0, 4);
+  return '<ul class="cards">' + list.map((c) => '<li><span class="no">' + c.no + '</span><span class="t">' + esc(c.title) + '</span>' + (c.plain ? '<span class="p">' + esc(c.plain) + '</span>' : '') + '</li>').join('') +
+    (cs.length > 4 ? '<li><button type="button" class="btn quiet more" data-act="more" data-arg="' + esc(key) + '">' + (all ? 'Show fewer' : 'Show all ' + cs.length) + '</button></li>' : '') + '</ul>';
+}
+function pending(it) {
+  if (!it.pending || !it.pending.length) return '';
+  return '<ul class="cards">' + it.pending.map((p) => '<li><span class="t">' + esc(p.text) + '</span></li>').join('') + '</ul>';
+}
+function item(it) {
+  const tags = (it.series || []).map((s) => '<span>#' + esc(s) + '</span>').concat((it.refs || []).map((r) => '<span>' + esc(r) + '</span>')).join('');
+  const one = (it.cards || []).length === 1 ? it.cards[0] : null;
+  const head = it.kind === 'question' ? it.label + ' · ' + it.title : it.kind === 'tick' && one ? one.no + ' · ' + one.title : it.title;
+  const plain = it.plain && it.plain !== it.title && !(one && it.plain === one.title) ? '<p class="plain">' + esc(it.plain) + '</p>' : '';
+  return '<li class="item" data-board="' + esc(it.board) + '">' +
+    '<div class="meta"><a class="chip bd" href="#/b/' + encodeURIComponent(it.board) + '" title="Open the board">' + esc(it.boardName) + '</a><span class="chip kind' + (it.release ? ' hot' : '') + '">' + esc(it.release ? 'holds the release' : (KIND[it.kind] || it.kind)) + '</span>' + (it.holds ? '<span>' + plural(it.holds, 'card') + '</span>' : '') + (it.since ? '<span>· ' + esc(ago(it.since)) + '</span>' : '') + '</div>' +
+    '<h3>' + esc(head) + '</h3>' + plain +
+    (it.default ? '<p class="def"><b>Meanwhile:</b> ' + esc(it.default) + '</p>' : '') +
+    pending(it) + cardList(it) +
+    ((it.exhibits || []).length ? '<div class="exh">' + it.exhibits.map((x) => '<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer" title="Exhibit of card ' + x.card + '">' + esc(x.caption || x.file.split('/').pop()) + ' ↗</a>').join('') + '</div>' : '') +
+    '<div class="acts"><a class="btn" href="' + esc(it.open) + '">Open on its board</a><span class="grow"></span><span class="tags">' + tags + '</span></div></li>';
+}
+function queue(id, title, sub, list) {
+  const shown = list.filter(passes);
+  return '<section class="queue" aria-labelledby="q-' + id + '"><header><h2 id="q-' + id + '">' + esc(title) + '</h2><p>' + esc(sub) + '</p><span class="n' + (shown.length ? '' : ' zero') + '">' + shown.length + '</span></header>' +
+    (shown.length ? '<ol class="items">' + shown.map(item).join('') + '</ol>' : '<p class="empty">' + (list.length ? 'Nothing here under these filters.' : 'Nothing waits on you here.') + '</p>') + '</section>';
+}
+function boardCard(b) {
+  if (b.error) return '<li class="board bad"><div class="h"><b>' + esc(b.name) + '</b></div><p class="why">Cannot be read: ' + esc(b.error) + '</p><p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></li>';
+  const cols = COLS.map((c) => '<span>' + c + ' <b>' + (b.columns[c] || 0) + '</b></span>').join('');
+  const lead = b.lead ? '<p class="lead"><span class="lamp ' + (b.lead.who === 'engine' ? 'on' : 'idle') + '"></span><span>Led by ' + esc(b.lead.line) + (b.lead.at ? ' · ' + esc(ago(b.lead.at)) : '') + '</span></p>' : '';
+  return '<li><a class="board" href="#/b/' + encodeURIComponent(b.key) + '" data-key="' + esc(b.key) + '"><div class="h"><b>' + esc(b.name) + '</b>' + (b.waiting ? '<span class="w" title="Waits on you">' + b.waiting + '</span>' : '') + '</div>' +
+    (b.goal ? '<p class="goal" title="' + esc(b.goal) + '">' + esc(b.goal) + '</p>' : '') + '<p class="cols">' + cols + '</p>' + lead + '<p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></a></li>';
+}
+function renderHome() {
+  $('frame').hidden = true;
+  $('main').hidden = false;
+  const d = S.data;
+  if (!d) { $('main').innerHTML = S.err ? '<p class="empty">The hub did not answer: ' + esc(S.err) + '</p>' : '<p class="muted">Loading the boards…</p>'; return; }
+  let h = '';
+  if (!d.patterns.length) h += '<div class="hint"><p>The hub looks for boards in no folder yet. Tell it where, on this machine:</p><p style="margin-top:8px"><code>minions hub find add "~/repos/*/*"</code></p></div>';
+  h += filters(d);
+  h += '<div class="queues">' + queue('himself', 'Yours to do', 'Questions, ticks and tasks only you can settle', d.queues.himself) + queue('ready', 'Yours to make ready', 'Ideas, cards in consideration and agreed requirements', d.queues.ready) + '</div>';
+  const bad = d.boards.filter((b) => b.error).length;
+  h += '<section class="boards" aria-labelledby="h-boards"><header><h2 id="h-boards">Boards</h2><span class="muted">' + plural(d.boards.length, 'board') + (bad ? ' · ' + bad + ' cannot be read' : '') + '</span></header>' +
+    (d.boards.length ? '<ul class="blist">' + d.boards.map(boardCard).join('') + '</ul>' : '<p class="empty">No board was found under ' + (d.patterns.length ? esc(d.patterns.join(', ')) : 'any pattern') + '.</p>') + '</section>';
+  const y = window.scrollY;
+  $('main').innerHTML = h;
+  window.scrollTo(0, y);
+}
+function renderBoard(r) {
+  $('main').hidden = true;
+  $('frame').hidden = false;
+  const src = '/b/' + encodeURIComponent(r.board) + '/' + (r.rest ? '#/' + r.rest : '');
+  if (S.frameSrc !== src) { S.frameSrc = src; $('board').src = src; }
+}
+function render() {
+  renderTop();
+  const r = route();
+  if (r.board) renderBoard(r); else { S.frameSrc = ''; $('board').removeAttribute('src'); renderHome(); }
+}
+
+let loading = null, again = false;
+function load() {
+  if (loading) { again = true; return; }
+  loading = fetch('/state', { cache: 'no-store' }).then((res) => { if (!res.ok) throw new Error('the hub answered ' + res.status); return res.json(); })
+    .then((d) => { S.data = d; S.err = null; document.documentElement.setAttribute('data-ready', '1'); })
+    .catch((e) => { S.err = e.message; })
+    .finally(() => { loading = null; if (route().board) renderTop(); else render(); if (again) { again = false; load(); } });
+}
+let source = null;
+function connect() {
+  try { source = new EventSource('/events'); } catch (e) { setTimeout(connect, 3000); return; }
+  source.addEventListener('hello', () => { S.connected = true; load(); });
+  source.addEventListener('change', () => { S.connected = true; load(); });
+  source.onerror = () => { S.connected = false; renderTop(); if (source.readyState === 2) setTimeout(connect, 3000); };
+}
+document.addEventListener('change', (e) => {
+  const f = e.target.getAttribute && e.target.getAttribute('data-f');
+  if (!f) return;
+  S.filter[f] = e.target.value;
+  renderHome();
+});
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-act]');
+  if (!t) return;
+  const a = t.getAttribute('data-act');
+  if (a === 'clear') { S.filter = { board: '', series: '', ref: '' }; renderHome(); }
+  if (a === 'more') { const k = t.getAttribute('data-arg'); S.open[k] = !S.open[k]; renderHome(); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && route().board) location.hash = '#/';
+});
+window.addEventListener('hashchange', render);
+setInterval(() => { if (!route().board && S.data) renderHome(); }, 60000);
+render();
+connect();
+load();
+</script>
+</body>
+</html>

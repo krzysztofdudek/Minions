@@ -6,12 +6,12 @@
 <meta name="color-scheme" content="dark">
 <meta name="minions-token" content="__MINIONS_TOKEN__">
 <title>Minions</title>
-<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
 <style>
-@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900; src: url('/fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900; src: url('/fonts/inter-latin-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-@font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 100 800; src: url('/fonts/jetbrains-mono-latin-ext-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
-@font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 100 800; src: url('/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900; src: url('fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900; src: url('fonts/inter-latin-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 100 800; src: url('fonts/jetbrains-mono-latin-ext-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
+@font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 100 800; src: url('fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 html, body { margin: 0; height: 100%; background: #0B0B0D; overflow: hidden; }
 :root { --app-h: 100vh; }
 @supports (height: 100dvh) { :root { --app-h: 100dvh; } }
@@ -1064,7 +1064,7 @@ async function getText(url) {
 }
 function loadState(reason) {
   if (loading) { loadAgain = true; return loading; }
-  loading = getJson('/state').then((st) => {
+  loading = getJson('state').then((st) => {
     S.fetchedAt = now();
     S.data = st; S.loadErr = null; S.lastUpdate = now();
     const ids = new Set((st.waiting || []).map((w) => queueItem(w).id));
@@ -1134,7 +1134,7 @@ function loadCard(no, again) {
   if (c && c.data && !again) return;
   const rec = S.card[no] = Object.assign(c || {}, { busy: true });
   let changed = false;
-  getJson('/state?card=' + encodeURIComponent(no)).then((d) => { changed = !same(rec.data, d.card) || !!rec.err; rec.data = d.card; rec.err = null; })
+  getJson('state?card=' + encodeURIComponent(no)).then((d) => { changed = !same(rec.data, d.card) || !!rec.err; rec.data = d.card; rec.err = null; })
     .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
     .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadCard(no, true); } else if (changed) renderBodyKeep(); });
 }
@@ -1144,7 +1144,7 @@ function loadSeries(tag, again) {
   if (c && c.data && !again) return;
   const rec = S.series[tag] = Object.assign(c || {}, { busy: true });
   let changed = false;
-  getJson('/state?series=' + encodeURIComponent(tag)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
+  getJson('state?series=' + encodeURIComponent(tag)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
     .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
     .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadSeries(tag, true); } else if (changed && S.screen === 'series') { renderHeader(); renderBodyKeep(); } });
 }
@@ -1155,7 +1155,7 @@ function loadHealth(id, again) {
   if (c && c.data && !again) return;
   const rec = S.health[id] = Object.assign(c || {}, { busy: true });
   let changed = false;
-  getJson('/state?health=' + d.key).then((x) => { changed = !same(rec.data, x) || !!rec.err; rec.data = x; rec.err = null; })
+  getJson('state?health=' + d.key).then((x) => { changed = !same(rec.data, x) || !!rec.err; rec.data = x; rec.err = null; })
     .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
     .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadHealth(id, true); } else if (changed && S.screen === 'health') renderBodyKeep(); });
 }
@@ -1166,7 +1166,7 @@ function loadLog(label, again) {
   rec.busy = true;
   const fresh = [];
   let line = null, nth = 0;
-  const pull = () => getJson('/log/' + label + '?as=messages&after=' + rec.next).then((d) => {
+  const pull = () => getJson('log/' + label + '?as=messages&after=' + rec.next).then((d) => {
     rec.reader = d.reader;
     rec.next = d.next;
     d.items.forEach((m) => {
@@ -1186,12 +1186,12 @@ function loadLog(label, again) {
 function loadBrief(ref) {
   if (!ref || S.briefs[ref]) return;
   const rec = S.briefs[ref] = { busy: true };
-  getText('/brief/' + ref).then((t) => { rec.text = t; }).catch((e) => { rec.err = e.message; }).finally(() => { rec.busy = false; if (S.screen === 'live' && S.liveTab === 'brief') renderBodyKeep(); });
+  getText('brief/' + ref).then((t) => { rec.text = t; }).catch((e) => { rec.err = e.message; }).finally(() => { rec.busy = false; if (S.screen === 'live' && S.liveTab === 'brief') renderBodyKeep(); });
 }
 
 let source = null, retry = null;
 function connect() {
-  try { source = new EventSource('/events'); } catch (e) { disconnected(); return; }
+  try { source = new EventSource('events'); } catch (e) { disconnected(); return; }
   source.addEventListener('hello', () => { const was = S.connected; S.connected = true; S.everConnected = true; S.asOf = null; loadState(was ? 'event' : 'event'); if (!was && S.ready) { renderRail(); renderHeader(); } });
   source.addEventListener('change', () => { S.connected = true; loadState('event'); });
   source.onerror = () => { disconnected(); };
@@ -2217,7 +2217,7 @@ function doUndo() { if (!undoFn) return false; const f = undoFn; undoFn = null; 
 $('#toast-u').addEventListener('click', doUndo);
 async function post(body, keepalive) {
   try {
-    const r = await fetch('/act', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Minions-Token': TOKEN }, body: JSON.stringify(body), keepalive: !!keepalive });
+    const r = await fetch('act', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Minions-Token': TOKEN }, body: JSON.stringify(body), keepalive: !!keepalive });
     let j;
     try { j = await r.json(); } catch (e) { j = { ok: false, said: 'the server answered ' + r.status }; }
     return j;

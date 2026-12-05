@@ -20,7 +20,7 @@ export const PAGE_FILE = path.join(PAGE_DIR, 'index.html');
 export const FONTS_DIR = path.join(PAGE_DIR, 'fonts');
 export const FIRST_PORT = 4517;
 
-const TYPES = {
+export const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json', '.txt': 'text/plain; charset=utf-8', '.log': 'text/plain; charset=utf-8', '.md': 'text/plain; charset=utf-8',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.webp': 'image/webp',
@@ -31,18 +31,18 @@ function typeOf(file) {
   return TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
 }
 
-const NO_FRAMES = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" };
+export const NO_FRAMES = { 'x-frame-options': 'DENY', 'content-security-policy': "frame-ancestors 'none'" };
 
-function send(res, status, body, type = 'text/plain; charset=utf-8', extra = NO_FRAMES) {
+export function send(res, status, body, type = 'text/plain; charset=utf-8', extra = NO_FRAMES) {
   res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...extra });
   res.end(body);
 }
 
-function sendJson(res, status, obj) {
+export function sendJson(res, status, obj) {
   send(res, status, JSON.stringify(obj), 'application/json; charset=utf-8');
 }
 
-function sendFileUnder(res, dir, rel, extra = NO_FRAMES) {
+export function sendFileUnder(res, dir, rel, extra = NO_FRAMES) {
   const base = path.resolve(dir);
   const file = path.resolve(base, ...rel.split('/').filter(Boolean).map((p) => decodeURIComponent(p)));
   if (file !== base && !file.startsWith(base + path.sep)) return send(res, 404, 'not found');
@@ -250,7 +250,7 @@ export async function act(root, body) {
   }
 }
 
-function changeSignature(root) {
+export function changeSignature(root) {
   const parts = [];
   for (const d of [['events'], ['local', 'runs'], ['local', 'agents']]) {
     const dir = path.join(root, '.minions', ...d);
@@ -449,7 +449,7 @@ export async function listenFree(server, host, wanted) {
   return listen(server, 0, host);
 }
 
-function stopPid(pid, { grace = 0 } = {}) {
+export function stopPid(pid, { grace = 0 } = {}) {
   if (!pid || !pidAlive(pid)) return;
   for (let i = 0; i < grace / 100 && pidAlive(pid); i++) sleepSync(100);
   if (!pidAlive(pid)) return;
@@ -524,6 +524,14 @@ export async function cmdServe(ctx) {
   if (running) {
     ctx.out(`a server runs already for this record: ${running.url}${driven}`);
     return { url: running.url, pid: running.pid, port: running.port, started: running.started };
+  }
+  if (!a.bool('drive') && !ctx.board().engine.on) {
+    const { hubHolding } = await import('./hub.mjs');
+    const held = await hubHolding(ctx.root, ctx.env);
+    if (held) {
+      ctx.out(`the hub holds this board: ${held.url}`);
+      return { url: held.url, hub: held.hub.url };
+    }
   }
   const host = a.get('host') ?? '127.0.0.1';
   let port = null;
