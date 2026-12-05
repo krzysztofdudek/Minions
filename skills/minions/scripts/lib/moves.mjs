@@ -6,16 +6,16 @@ import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 
 export function proposals(b, { every = false } = {}) {
-  const open = b.openBatches();
-  const heldAreas = new Set(open.map((x) => `${x.repo ?? ''}\0${x.area ?? ''}`).filter((k) => !k.endsWith('\0')));
   const max = b.config.get('batch.max');
   const slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
-  const cards = b.cardsIn('ready').filter((c) => !b.blocked(c) && !b.unshaped(c));
+  const pr = b.deliversPr();
+  const cards = b.cardsIn('ready').filter((c) => !b.dispatchBlockers(c).length && !b.unshaped(c));
   const groups = new Map();
   for (const c of cards.sort(byRank)) {
     const area = c.area ?? null;
-    const key = `${c.repo ?? ''}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}`;
-    if (area && heldAreas.has(`${c.repo ?? ''}\0${area}`)) continue;
+    const st = b.stackFor([c]);
+    if (st.held || st.deep || st.two) continue;
+    const key = `${c.repo ?? ''}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}${pr ? `\0${b.requestOf(c).key}\0${st.on?.id ?? ''}` : ''}`;
     if (area && b.debtOver(b.debt(c.repo ?? null, area), 2)) continue;
     let list = groups.get(key);
     if (!list) groups.set(key, (list = []));
@@ -73,7 +73,7 @@ export function leftoverMove(b, batch) {
 
 export function prText(b, batch) {
   if (batch.state !== 'reported' || b.config.get('deliver') !== 'pr') return null;
-  if (batch.pr) return `in a pull request: ${batch.pr.url}`;
+  if (batch.pr) return `in a pull request: ${batch.pr.url}${batch.pr.base && batch.pr.base !== b.target ? ` into ${batch.pr.base}` : ''}`;
   if (batch.green && batch.green.tip === batch.tip) return `green on ${b.config.get('deliver.remote')}/${b.target}, waits for its pull request`;
   return null;
 }
