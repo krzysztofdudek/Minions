@@ -230,7 +230,7 @@ export class Ctx {
       const want = kinds ? kinds.map((k) => KINDS[k].name).join(' or ') : 'label';
       throw new Refusal(`${text} is not a ${want}`, this.cmd(`list ${listName(kinds?.[0] ?? 'card')}`));
     }
-    const ent = b.find(p.kind, p.no);
+    const ent = b.findLabel(p);
     if (!ent) throw new Refusal(`there is no ${KINDS[p.kind].name} ${b.label({ kind_: p.kind, no: p.no })}`, this.cmd(`list ${listName(p.kind)}`));
     return ent;
   }

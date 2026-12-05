@@ -1129,11 +1129,11 @@ function healthTiles(M) {
   });
 }
 function protText(s) {
-  let m = s.match(/^(B\d+): deleted test lines: (.+) \(-(\d+) \+(\d+)\)$/);
+  let m = s.match(/^(B[\w-]+): deleted test lines: (.+) \(-(\d+) \+(\d+)\)$/);
   if (m) return m[1] + ' removed ' + plural(+m[3], 'test line') + ' in ' + m[2].split('/').pop();
-  m = s.match(/^(B\d+): added skip: ([^:]+):/);
+  m = s.match(/^(B[\w-]+): added skip: ([^:]+):/);
   if (m) return m[1] + ' added a skip in ' + m[2].split('/').pop();
-  m = s.match(/^(P\d+) retired/);
+  m = s.match(/^(P[\w-]+) retired/);
   if (m) return m[1] + ' was retired';
   return s;
 }
@@ -1677,7 +1677,7 @@ function standsHtml(L) {
 function doneBlock() {
   const list = doneAll().slice().reverse();
   const row = (e) => '<li data-k="done-' + esc(e.id) + '"><span class="dt">' + esc(e.text) + '</span><span class="oc">' + clock(e.at) + (e.state === 'undone' ? ' · undone' : e.state === 'gone' ? ' · can no longer be undone' : '') + '</span>' +
-    (e.undo && !e.state ? '<button type="button" class="btn sm" data-act="undodone" data-arg="' + esc(e.id) + '" data-k="undo-' + esc(e.id) + '" aria-label="Undo: ' + esc(e.text) + '">' + ic('back') + 'Undo</button>' : '') + '</li>';
+    ((e.undo || e.asked) && !e.state ? '<button type="button" class="btn sm" data-act="undodone" data-arg="' + esc(e.id) + '" data-k="undo-' + esc(e.id) + '" aria-label="Undo: ' + esc(e.text) + '"' + (e.asked ? ' aria-haspopup="dialog"' : '') + '>' + ic('back') + (e.asked ? 'Undo…' : 'Undo') + '</button>' : '') + '</li>';
   return '<section class="outside done-today" aria-labelledby="dt-h" data-k="done-today"><h2 class="lbl" id="dt-h">Done here today' + (list.length ? ' · ' + list.length : '') + '</h2>' +
     (list.length ? '<ul class="olist">' + list.map(row).join('') + '</ul>' : '<p class="onote">Nothing yet. What you do on this page today shows here, with Undo while it can still be taken back.</p>') + '</section>';
 }
@@ -1931,7 +1931,7 @@ function filtered(list) {
 }
 function anyFilter() { return S.f.series.length || S.f.area || S.f.ref || S.f.q.trim(); }
 function labelOf(c) { if (S.f.label === 'none') return ''; if (S.f.label === 'area') return c.area || ''; if (S.f.label === 'ref') return (c.refs || []).join(' '); return (c.tags || [])[0] || ''; }
-function evShort(e) { const p = splitCrit(e.text); const m = String(p.rest).match(/\b(R\d+[^·:]*?(?:green|RED)[^·]*|P\d+ green[^·]*|V\d+ by \S+)/); return m ? m[1].replace(/ at [0-9a-f]{7}.*/, '').trim() : ''; }
+function evShort(e) { const p = splitCrit(e.text); const m = String(p.rest).match(/\b(R(?:\d+|[a-z][\w-]*-r\d+)[^·:]*?(?:green|RED)[^·]*|P(?:\d+|[a-z][\w-]*-p\d+) green[^·]*|V[\w-]+ by \S+)/); return m ? m[1].replace(/ at [0-9a-f]{7}.*/, '').trim() : ''; }
 function cardFact(c) {
   const bits = [];
   const evs = c.evidence || [];
@@ -1942,10 +1942,10 @@ function cardFact(c) {
   if (c.col === 'delivered') bits.push(ev('seen', '', 'delivered'));
   if (c.col === 'ready') {
     if (c.class === 'critical') bits.push('<span class="crit-l">critical</span>');
-    const probe = evs.find((e) => /^probe P\d+/.test(e.text));
+    const probe = evs.find((e) => /^probe P[\w-]+/.test(e.text));
     if (c.blocked) bits.push(ev('you', '', 'blocked'));
     else if (c.unshaped) bits.push(ev('pending', '', 'unshaped'));
-    else if (probe) bits.push(ev('failed', '', 'red probe ' + probe.text.match(/P\d+/)[0]));
+    else if (probe) bits.push(ev('failed', '', 'red probe ' + probe.text.match(/\bP[\w-]+/)[0]));
     if (!c.blocked && !c.unshaped && sessionLeads(M())) bits.push(ev('pending', '', 'to be handed out'));
   }
   if (c.col === 'doing') { const seen = evs.filter((e) => e.level === 'seen').length; bits.push(seen && seen === evs.length ? ev('seen', '', 'proved') : ev('pending', '', 'in work')); }
@@ -2130,7 +2130,7 @@ function inspBatch(c) {
     const b = c.batch;
     if (!b) return '<section><span class="lbl">Batch</span><p class="muted">No batch has held this card yet. ' + (c.column !== 'ready' ? '' : sessionLeads(M()) ? 'It waits to be handed out: a session leads the board.' : (M().st.board.engine || {}).on ? 'The engine takes it when it reaches the top of Ready and nothing blocks it.' : 'It waits for the engine to be on, or for a session to hand it out.') + '</p></section>';
     const ag = (b.agents || []);
-    const runs = (b.runs || []).map((r) => '<li>' + ev(/green/.test(r.text) ? 'seen' : /RED|red|lost/.test(r.text) ? 'failed' : 'plain', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(r.label) + '</span><span>' + esc(r.text.replace(/^R\d+\s*/, '')) + '</span></li>').join('') +
+    const runs = (b.runs || []).map((r) => '<li>' + ev(/green/.test(r.text) ? 'seen' : /RED|red|lost/.test(r.text) ? 'failed' : 'plain', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(r.label) + '</span><span>' + esc(r.text.replace(/^R[\w-]+\s*/, '')) + '</span></li>').join('') +
       (b.reviews || []).map((v) => '<li>' + ev(v.verdict === 'changes' ? 'failed' : v.verdict ? 'said' : 'pending', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(v.label) + '</span><span>review round ' + v.round + ' by ' + esc(v.reviewer || '') + (v.verdict ? ' · ' + esc(v.verdict) : ' · in progress') + '</span></li>').join('');
     return '<section><span class="lbl">Batch ' + esc(b.label) + '</span><dl class="kv"><dt>Worker</dt><dd>' + esc(b.worker || '—') + (b.model ? ' <span class="muted mono">· ' + esc(b.model) + '</span>' : '') + '</dd><dt>Started by</dt><dd data-k="batch-by">' + (b.session ? 'a session (' + esc(b.session) + ')' + (b.atWork ? ', at work there' : '') : 'the engine') + '</dd><dt>State</dt><dd>' + esc(b.state) + '</dd>' + (b.branch ? '<dt>Branch</dt><dd class="mono" style="font-size:11.5px;word-break:break-all">' + esc(b.branch) + '</dd>' : '') + (b.bring ? '<dt>Checkout</dt>' + (b.checkout ? '<dd class="muted" data-k="batch-checkout">' + esc(b.checkout) + '</dd>' : '<dd class="mono" style="font-size:11.5px;word-break:break-all" data-k="batch-checkout">' + esc(b.worktree || '') + '</dd>') : '') + '<dt>Agents</dt><dd>' + (ag.length ? ag.map((a) => '<a href="#/live/' + a.label + '">' + esc(cap(a.role)) + ', ' + (a.alive ? 'running' : esc(a.state)) + '</a> <span class="muted mono">' + a.label + '</span>').join('<br>') : '<span class="muted">none started by the engine</span>') + '</dd></dl></section>' +
       '<section><span class="lbl">Runs and reviews</span>' + (runs ? '<ul class="runs">' + runs + '</ul>' : '<p class="muted">No run yet. The tool records each check when the worker runs it.</p>') + '</section>';
@@ -2603,27 +2603,25 @@ const DONE_MAX = 40;
 function doneKey() { return 'minions-done:' + (((S.M || {}).st || {}).board || {}).root; }
 function doneAll() { try { return JSON.parse(localStorage.getItem(doneKey()) || '[]').filter((e) => e && sameDay(e.at, now())); } catch (e) { return []; } }
 function doneSave(list) { try { localStorage.setItem(doneKey(), JSON.stringify(list.slice(-DONE_MAX))); } catch (e) { /* private mode keeps no list */ } }
-function doneAdd(text, undo, undone, expect) { const list = doneAll(); const e = { id: now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), text, undo: undo || null, undone: undone || null, expect: expect || null, state: '' }; list.push(e); doneSave(list); return e.id; }
+function doneAdd(text, undo, undone, expect, asked) { const list = doneAll(); const e = { id: now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), text, undo: undo || null, undone: undone || null, expect: expect || null, asked: asked || null, state: '' }; list.push(e); doneSave(list); return e.id; }
 function doneMark(id, state) { const list = doneAll(); const e = list.find((x) => x.id === id); if (e) { e.state = state; doneSave(list); } }
 function seriesNow(tag) { const L = S.M; const x = L.series.find((y) => y.tag === tag) || L.tags.find((y) => y.tag === tag) || {}; return x; }
+function askedAgain(u) {
+  if (u.do === 'engine') return true;
+  if (u.tag && (u.do === 'park' || u.do === 'unpark')) return true;
+  return u.do === 'series' && !!u.tag;
+}
 function undoAsk(u) {
   if (u.do === 'engine') {
     const on = !!((S.M.st.board || {}).engine || {}).on;
-    if (on === !!u.on) return { stale: 'the engine is ' + (on ? 'on' : 'paused') + ' already' };
-    return { ask: engineAsk(!!u.on) };
+    return on !== !!u.on ? { stale: 'the engine is ' + (on ? 'on' : 'paused') + ' again already' } : { open: toggleEngine };
   }
-  if (u.tag && (u.do === 'park' || u.do === 'unpark')) {
-    const x = seriesNow(u.tag); const parked = x.state === 'parked';
-    if (parked === (u.do === 'park')) return { stale: 'the series ' + u.tag + ' is ' + (parked ? 'put away' : 'on the board') + ' already' };
-    const open = Math.max(0, (x.total || 0) - (x.done || 0));
-    return { ask: { title: (u.do === 'park' ? 'Put away ' : 'Bring back ') + u.tag + ' again?', sub: 'Undo of what you did here', body: '<p style="font-size:14px">' + (u.do === 'park' ? 'Its ' + plural(open, 'card') + ' not done leave the board; no agent takes them until you bring the series back.' : 'Its ' + plural(open, 'card') + ' not done come back to the board; agents take the ones in Ready again.') + '</p>', yes: (u.do === 'park' ? 'Put away ' : 'Bring back ') + plural(open, 'card'), icon: u.do === 'park' ? 'box' : 'bringback' } };
+  if (u.do === 'park' || u.do === 'unpark') {
+    const parked = seriesNow(u.tag).state === 'parked';
+    return parked !== (u.do === 'park') ? { stale: 'the series ' + u.tag + ' is ' + (parked ? 'put away' : 'on the board') + ' again already' } : { open: () => askParkSeries(u.tag) };
   }
-  if (u.do === 'series') {
-    const x = seriesNow(u.tag);
-    if ((x.state === 'closed') === (u.state === 'closed')) return { stale: 'the series ' + u.tag + ' is ' + (x.state === 'closed' ? 'closed' : 'open') + ' already' };
-    return { ask: { title: (u.state === 'closed' ? 'Close ' : 'Reopen ') + u.tag + ' again?', sub: 'Undo of what you did here', body: '<p style="font-size:14px">' + (u.state === 'closed' ? 'It counts as closed again, on your word.' : 'It counts as open again, and it closes only on your word.') + '</p>', yes: (u.state === 'closed' ? 'Close it · ' : 'Reopen it · ') + plural(x.total || 0, 'card'), icon: u.state === 'closed' ? 'close' : 'bringback' } };
-  }
-  return {};
+  const closed = seriesNow(u.tag).state === 'closed';
+  return closed !== (u.state === 'closed') ? { stale: 'the series ' + u.tag + ' is ' + (closed ? 'closed' : 'open') + ' again already' } : { open: () => (closed ? askReopenSeries(u.tag) : askCloseSeries(u.tag)) };
 }
 async function undoMoved(x) {
   if (!x) return null;
@@ -2635,15 +2633,19 @@ async function undoMoved(x) {
   return null;
 }
 async function runUndo(e) {
-  const q = undoAsk(e.undo);
-  const moved = q.stale || await undoMoved(e.expect);
+  if (e.asked) {
+    const q = undoAsk(e.asked);
+    if (q.stale) { doneMark(e.id, 'gone'); toast('Not undone: ' + q.stale + '.', null, { warn: true }); render(); return; }
+    q.open();
+    return;
+  }
+  const moved = await undoMoved(e.expect);
   if (moved) { doneMark(e.id, 'gone'); toast('Not undone: ' + moved + '.', null, { warn: true }); render(); return; }
-  const go = () => doAct(Object.assign({ words: 'Undo' }, e.undo), { quiet: true, what: 'undo it' }).then((u) => { doneMark(e.id, u.ok ? 'undone' : 'gone'); if (u.ok) toast(e.undone || 'Undone.'); render(); });
-  if (q.ask) confirmAct(Object.assign({}, q.ask, { run: go })); else go();
+  doAct(Object.assign({ words: 'Undo' }, e.undo), { quiet: true, what: 'undo it' }).then((u) => { doneMark(e.id, u.ok ? 'undone' : 'gone'); if (u.ok) toast(e.undone || 'Undone.'); render(); });
 }
 function undoDone(id) {
   const e = doneAll().find((x) => x.id === id);
-  if (!e || !e.undo || e.state) return;
+  if (!e || !(e.undo || e.asked) || e.state) return;
   if (UNDO && UNDO.id === id) { doUndo(); return; }
   runUndo(e);
 }
@@ -2657,9 +2659,10 @@ async function doAct(body, opts) {
   const ub = typeof opts.undo === 'function' ? opts.undo(r) : opts.undo;
   const said = typeof opts.text === 'function' ? opts.text(r) : opts.text || 'Done: ' + actWhat(body).replace(/^(\w+)/, (w) => ({ send: 'sent', keep: 'kept', record: 'recorded', accept: 'accepted', take: 'took', drop: 'dropped', put: 'put', bring: 'brought', move: 'moved', file: 'filed', save: 'saved', end: 'ended', overturn: 'overturned', close: 'closed', reopen: 'reopened', resume: 'resumed', pause: 'paused', stop: 'stopped', mark: 'marked', tick: 'ticked' }[w] || w)) + '.';
   const expect = typeof opts.expect === 'function' ? opts.expect(r) : opts.expect || null;
-  const id = opts.quiet ? null : doneAdd(said, ub, opts.undone, expect);
-  const undo = ub ? () => runUndo({ id, undo: ub, undone: opts.undone, expect }) : null;
-  if (!opts.quiet) { toast(said, undo); if (UNDO && undo) UNDO.id = id; }
+  const asked = opts.ask && askedAgain(body) ? body : null;
+  const id = opts.quiet ? null : doneAdd(said, ub, opts.undone, expect, asked);
+  const undo = opts.ask ? opts.ask : ub ? () => runUndo({ id, undo: ub, undone: opts.undone, expect }) : null;
+  if (!opts.quiet) { toast(said, undo); if (UNDO && undo && !opts.ask) UNDO.id = id; }
   await loadState('act');
   return r;
 }
@@ -2749,24 +2752,39 @@ function moveReady(no, to) {
   const undo = from === 0 ? { do: 'move', card: no, top: true } : { do: 'move', card: no, after: orig[from - 1] };
   doAct(moveBody(no, to), { undo, expect: { card: no, cols: ['ready'] }, text: 'Moved ' + cardName(no) + ' to place ' + (to + 1) + ' in Ready.', undone: 'Undone: ' + cardName(no) + ' is back at place ' + (from + 1) + '.' }).then(() => { setTimeout(() => { const el = app.querySelector('[data-k="c-' + no + '"]'); if (el && S.screen === 'board' && document.activeElement !== el) el.focus({ preventScroll: false }); }, 0); });
 }
-function engineOffered(L) { return !sessionLeads(L); }
-function engineAsk(turnOn) {
-  const L = S.M;
-  const b = L.st.board || {};
-  const run = L.running.length;
-  const ready = L.ready.filter((c) => !c.blocked && !c.unshaped).length;
-  const wip = b.wip || 0;
-  if (!turnOn) return { title: 'Pause the engine?', body: '<p>' + (run ? plural(run, 'agent') + ' at work ' + (run === 1 ? 'finishes its' : 'finish their') + ' work; the engine starts nothing new until you resume it.' : 'No agent is at work; the engine starts nothing new until you resume it.') + '</p><p class="muted" style="font-size:12.5px;margin-top:8px">Ready keeps its order. Nothing is lost.</p>',
-    yes: 'Pause · ' + (run ? plural(run, 'agent') + ' finish, ' : '') + 'nothing new starts', icon: 'pause' };
-  return { title: 'Resume the engine?', body: '<p>The engine starts agents by itself again: up to ' + plural(wip, 'worker') + ' at once, top of Ready first. ' + (ready ? plural(ready, 'card') + ' in Ready can be taken now.' : 'Nothing in Ready can be taken now.') + '</p>',
-    yes: 'Resume · ' + plural(ready, 'ready card') + ', up to ' + wip + ' at once', icon: 'play' };
+function askParkSeries(tag) {
+  const info = seriesInfo(tag);
+  const parked = info.state === 'parked';
+  const open = Math.max(0, info.total - info.done);
+  const name = info.title && info.title !== tag ? info.title + ' (' + tag + ')' : tag;
+  confirmAct({ title: (parked ? 'Bring back ' : 'Put away ') + name + '?', sub: info.done + ' of ' + info.total + ' done',
+    body: '<p style="font-size:14px">' + (parked ? 'Its ' + plural(open, 'card') + ' not done come back to the board; agents take the ones in Ready again.' : 'Its ' + plural(open, 'card') + ' not done leave the board; no agent takes them until you bring the series back. Done cards stay done.') + '</p>',
+    yes: (parked ? 'Bring back ' : 'Put away ') + plural(open, 'card'), icon: parked ? 'bringback' : 'box',
+    run: () => doAct({ do: parked ? 'unpark' : 'park', tag }, { ask: () => askParkSeries(tag), text: (parked ? 'Brought back the series ' + tag + ': ' + plural(open, 'card') + ' are on the board again.' : 'Put away the series ' + tag + ': ' + plural(open, 'card') + ' left the board.') }) });
 }
+function askCloseSeries(tag) { const m = closeMissing(tag); if (m.length) { toast('Closing needs: ' + m.join(', ') + '.'); return; } openCloseSeries(tag); }
+function askReopenSeries(tag) {
+  const info = seriesInfo(tag);
+  confirmAct({ title: 'Reopen ' + (info.title || tag) + '?', sub: tag + ' · closed on your word',
+    body: '<p style="font-size:14px">It counts as open again. Its ' + plural(info.total, 'card') + ' keep their state, and it closes only on your word again.</p>',
+    yes: 'Reopen it · ' + plural(info.total, 'card'), icon: 'bringback',
+    run: () => doAct({ do: 'series', tag, state: 'open' }, { ask: () => askCloseSeries(tag), text: 'Reopened the series ' + tag + '.' }) });
+}
+function engineOffered(L) { return !sessionLeads(L); }
 function toggleEngine() {
   const L = S.M;
   if (!engineOffered(L)) return;
-  const on = !!((L.st.board || {}).engine || {}).on;
-  if (on) confirmAct(Object.assign(engineAsk(false), { run: () => doAct({ do: 'engine', on: false }, { undo: { do: 'engine', on: true }, text: 'Paused the engine: nothing new starts.', undone: 'Undone: the engine is on again.' }) }));
-  else confirmAct(Object.assign(engineAsk(true), { run: () => doAct({ do: 'engine', on: true }, { undo: { do: 'engine', on: false }, text: 'Resumed the engine: it starts agents by itself again.', undone: 'Undone: the engine is paused again.' }) }));
+  const b = L.st.board || {};
+  const on = !!(b.engine || {}).on;
+  const run = L.running.length;
+  const ready = L.ready.filter((c) => !c.blocked && !c.unshaped).length;
+  const wip = b.wip || 0;
+  if (on) confirmAct({ title: 'Pause the engine?', body: '<p>' + (run ? plural(run, 'agent') + ' at work ' + (run === 1 ? 'finishes its' : 'finish their') + ' work; the engine starts nothing new until you resume it.' : 'No agent is at work; the engine starts nothing new until you resume it.') + '</p><p class="muted" style="font-size:12.5px;margin-top:8px">Ready keeps its order. Nothing is lost.</p>',
+    yes: 'Pause · ' + (run ? plural(run, 'agent') + ' finish, ' : '') + 'nothing new starts', icon: 'pause',
+    run: () => doAct({ do: 'engine', on: false }, { ask: toggleEngine, text: 'Paused the engine: nothing new starts.' }) });
+  else confirmAct({ title: 'Resume the engine?', body: '<p>The engine starts agents by itself again: up to ' + plural(wip, 'worker') + ' at once, top of Ready first. ' + (ready ? plural(ready, 'card') + ' in Ready can be taken now.' : 'Nothing in Ready can be taken now.') + '</p>',
+    yes: 'Resume · ' + plural(ready, 'ready card') + ', up to ' + wip + ' at once', icon: 'play',
+    run: () => doAct({ do: 'engine', on: true }, { ask: toggleEngine, text: 'Resumed the engine: it starts agents by itself again.' }) });
 }
 const ACT = {
   palette: () => openPalette(),
@@ -2865,24 +2883,9 @@ const ACT = {
   regf: (a) => { S.regFilter = a; render(); },
   regrow: (a) => { go('series/' + encodeURIComponent(S.seriesSel) + '/' + a); },
   seriesback: () => go('series'),
-  parkseries: () => {
-    const tag = S.seriesSel; const info = seriesInfo(tag);
-    const parked = info.state === 'parked';
-    const open = Math.max(0, info.total - info.done);
-    const name = info.title && info.title !== tag ? info.title + ' (' + tag + ')' : tag;
-    confirmAct({ title: (parked ? 'Bring back ' : 'Put away ') + name + '?', sub: info.done + ' of ' + info.total + ' done',
-      body: '<p style="font-size:14px">' + (parked ? 'Its ' + plural(open, 'card') + ' not done come back to the board; agents take the ones in Ready again.' : 'Its ' + plural(open, 'card') + ' not done leave the board; no agent takes them until you bring the series back. Done cards stay done.') + '</p>',
-      yes: (parked ? 'Bring back ' : 'Put away ') + plural(open, 'card'), icon: parked ? 'bringback' : 'box',
-      run: () => doAct({ do: parked ? 'unpark' : 'park', tag }, { undo: { do: parked ? 'park' : 'unpark', tag }, text: (parked ? 'Brought back the series ' + tag + ': ' + plural(open, 'card') + ' are on the board again.' : 'Put away the series ' + tag + ': ' + plural(open, 'card') + ' left the board.'), undone: 'Undone: the series ' + tag + (parked ? ' is put away again.' : ' is back on the board.') }) });
-  },
-  closeseries: () => { const m = closeMissing(S.seriesSel); if (m.length) { toast('Closing needs: ' + m.join(', ') + '.'); return; } openCloseSeries(); },
-  reopenseries: () => {
-    const tag = S.seriesSel; const info = seriesInfo(tag);
-    confirmAct({ title: 'Reopen ' + (info.title || tag) + '?', sub: tag + ' · closed on your word',
-      body: '<p style="font-size:14px">It counts as open again. Its ' + plural(info.total, 'card') + ' keep their state, and it closes only on your word again.</p>',
-      yes: 'Reopen it · ' + plural(info.total, 'card'), icon: 'bringback',
-      run: () => doAct({ do: 'series', tag, state: 'open' }, { undo: { do: 'series', tag, state: 'closed' }, text: 'Reopened the series ' + tag + '.', undone: 'Undone: the series ' + tag + ' is closed again.' }) });
-  },
+  parkseries: () => askParkSeries(S.seriesSel),
+  closeseries: () => askCloseSeries(S.seriesSel),
+  reopenseries: () => askReopenSeries(S.seriesSel),
   replacerule: (a) => openRuleDialog(M().rules.find((r) => r.label === a)),
   rule: (a) => openRuleSheet(a),
   decided: (a) => openRuleSheet(a),
@@ -2931,7 +2934,7 @@ function ideasDo(kind) {
   confirmAct({ title: (accept ? 'Accept ' : 'Drop ') + plural(sel.length, word) + '?',
     body: '<p style="font-size:14px">' + (accept ? 'They join Ready in the order of the board, and agents take them from there:' : 'They leave the board:') + '</p><ul class="crits" style="margin-top:8px">' + sel.map((n) => '<li><span class="ct"><span class="mono">' + esc(String(n)) + '</span> ' + esc(titleOf(n)) + '</span></li>').join('') + '</ul>',
     yes: accept ? 'Accept ' + plural(sel.length, word) + ' into Ready' : 'Drop ' + plural(sel.length, word), icon: accept ? 'check' : 'drop',
-    run: () => { doAct(accept ? { do: 'accept', cards: sel } : { do: 'drop', cards: sel }, accept ? { text: 'Accepted ' + name + ' into Ready.', onOk: after } : { expect: { cards: sel.slice(), cols: ['dropped'] }, undo: { do: 'unpark', cards: sel }, text: 'Dropped ' + name + '.', undone: 'Undone: ' + name + ' are back.', onOk: after }); focusStage(); } });
+    run: () => { doAct(accept ? { do: 'accept', cards: sel } : { do: 'drop', cards: sel }, accept ? { text: 'Accepted ' + name + ' into Ready.', onOk: after } : { ask: () => confirmAct({ title: 'Bring back ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">' + esc(cap(name)) + ' come back to the board.</p>', yes: 'Bring back ' + plural(sel.length, word), icon: 'bringback', run: () => doAct({ do: 'unpark', cards: sel }, { text: 'Brought back ' + name + '.' }) }), text: 'Dropped ' + name + '.', onOk: after }); focusStage(); } });
 }
 function isOwnTask(no) { const c = S.card[no] && S.card[no].data; return (c && c.column === 'owner') || ((S.MS && S.MS.st.own) || []).some((t) => t.no === no); }
 function openBriefs(r) { const n = r.now || {}; return (n.batches || 0) + (n.reviews || 0); }
@@ -3023,17 +3026,18 @@ function openStop() {
 }
 DLG.stopyes = () => { const a = agentByLabel(S.liveSel); closeLayer(); if (a) doAct({ do: 'stop', agent: a.label }, { text: 'Stopped the ' + a.role + ' ' + a.label + (a.cards && a.cards.length ? ' on ' + cardsName(a.cards) : '') + '.' }); };
 
-function openCloseSeries() {
-  const tag = S.seriesSel; const info = seriesInfo(tag);
+function openCloseSeries(tag) {
+  const info = seriesInfo(tag);
+  DLG._closeTag = tag;
   const body = '<p style="font-size:14px">Every card of ' + esc(tag) + ' is done and your criteria are ticked. Closing records it as finished in your words; rules pinned until it closes end with it.</p><label class="flabel" for="cs-words">Your words <small>kept as you type them; empty uses the button’s label</small></label><textarea class="field" id="cs-words" rows="2" placeholder="Say it the way you would in chat"></textarea>';
   const foot = '<button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="closeyes" data-k="confirm-yes">' + ic('close') + 'Close it · ' + info.done + ' of ' + plural(info.total, 'card') + ' done <kbd>' + MOD + ' ↵</kbd></button>';
   openLayer(dlgShell('cs', 'Close ' + esc(info.title || tag) + '?', esc(tag) + ' · ' + info.done + ' of ' + info.total + ' done', body, foot, 'close-dlg'), { focus: '#cs-words', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.closeyes(); return true; } return false; } });
 }
 DLG.closeyes = () => {
   const words = $('#cs-words').value;
-  const tag = S.seriesSel;
+  const tag = DLG._closeTag;
   closeLayer(true);
-  doAct(Object.assign({ do: 'series', tag, state: 'closed' }, words.trim() ? { words } : {}), { undo: { do: 'series', tag, state: 'open' }, text: 'Closed the series ' + tag + ' on your word.', undone: 'Undone: the series ' + tag + ' is open again.' });
+  doAct(Object.assign({ do: 'series', tag, state: 'closed' }, words.trim() ? { words } : {}), { ask: () => askReopenSeries(tag), text: 'Closed the series ' + tag + ' on your word.' });
 };
 
 function openCardDialog(editNo) {
@@ -3137,8 +3141,8 @@ DLG.rulesave = (b) => {
   if (words.trim()) body.words = words;
   if (rep) body.replaces = rep;
   closeLayer(true);
-  doAct(body, { text: (r) => { const d = String(r.said).match(/^(D\d+)/); return (rep ? 'Replaced rule ' + rep + ' with ' : 'Recorded the new rule ') + (d ? d[1] + ': ' : ': ') + '“' + text + '”. It reaches the next briefs.'; } }).then((r) => {
-    const m = r.ok && String(r.said).match(/^(D\d+)/);
+  doAct(body, { text: (r) => { const d = String(r.said).match(/^(D[\w-]+)/); return (rep ? 'Replaced rule ' + rep + ' with ' : 'Recorded the new rule ') + (d ? d[1] + ': ' : ': ') + '“' + text + '”. It reaches the next briefs.'; } }).then((r) => {
+    const m = r.ok && String(r.said).match(/^(D[\w-]+)/);
     if (m) { S.ruleSel = m[1]; history.replaceState(null, '', '#/rules/' + m[1]); render(); setTimeout(() => { const el = app.querySelector('[data-k="rule-' + m[1] + '"]'); if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus({ preventScroll: true }); } }, 0); }
   });
 };

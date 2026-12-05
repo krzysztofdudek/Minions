@@ -1,6 +1,7 @@
 import { fold } from './state.mjs';
 import { parseRef, refSystem, cardsWithRef, refStand } from './refs.mjs';
 import { Refusal, UsageError, cut, plural } from './util.mjs';
+import { parseLabel } from './ids.mjs';
 
 export const OWED_COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
 const BY = { by: 'minions' };
@@ -256,11 +257,12 @@ export function cmdDuty(ctx) {
   const usage = 'duty done <n> --note "…"   or   duty skip <n> --why "…"';
   if (how !== 'done' && how !== 'skip') throw new UsageError('duty takes done or skip', ctx.cmd(usage));
   if (raw == null) throw new UsageError(`duty ${how} needs the number of a duty`, ctx.cmd('duties'));
-  const m = String(raw).trim().match(/^[Oo]?(\d+)$/);
-  if (!m) throw new Refusal(`${raw} is not a duty`, ctx.cmd('duties'));
+  const given = String(raw).trim();
+  const p = parseLabel(/^\d+$/.test(given) ? `O${given}` : given);
+  if (p?.kind !== 'duty') throw new Refusal(`${raw} is not a duty`, ctx.cmd('duties'));
   const b = ctx.board();
-  const d = b.find('duty', Number(m[1]));
-  if (!d) throw new Refusal(`there is no duty O${m[1]}`, ctx.cmd('duties'));
+  const d = b.findLabel(p);
+  if (!d) throw new Refusal(`there is no duty ${b.label({ kind_: 'duty', no: p.no })}`, ctx.cmd('duties'));
   const flag = how === 'done' ? 'note' : 'why';
   const said = a.get(flag);
   if (said == null || !String(said).trim()) throw new UsageError(`duty ${how} needs --${flag}: ${how === 'done' ? 'what was done outside' : 'why it is not done'}`, ctx.cmd(`duty ${how} O${d.no} --${flag} "…"`));

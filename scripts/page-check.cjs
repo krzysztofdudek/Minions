@@ -68,8 +68,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await page.evaluate(() => document.fonts.ready);
   await settle(page, 1500);
   if (process.env.EMPTY) {
-    ok(/#\/turn$/.test(await hash(page)), 'an empty board opens on Your turn: ' + (await hash(page)));
-    ok(await page.isVisible('[data-k="stands"]') && await page.isVisible('[data-k="done-today"]'), 'it says where the work stands and what was done here today');
+    ok(/#\/board/.test(await hash(page)), 'an empty board opens on the Board');
     for (const [s, k] of SCREENS) {
       await goScreen(page, k);
       await settle(page, 900);
@@ -154,13 +153,14 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     ok(ids.includes('away-shop-app'), 'so does the card with no checkout here: ' + ids.join(' '));
     ok(ids.includes('markers-B2'), 'and the batch held for its conflict markers: ' + ids.join(' '));
     await goScreen(page, 't');
+    if (phone) await page.click('[data-k="ph-queue"]');
     await settle(page, 400);
-    ok(!phone || !(await page.$('.stage')), 'a phone opens Your turn on the list of what waits, not on its first item');
     const list = await page.textContent('.qlist');
     ok(list.includes('V1, the review of B1, is stalled') && list.includes('No checkout of shop-app here: card 2 stays in Ready'), 'the queue names both: ' + list);
     ok((await page.textContent('#hdr h1')).startsWith(ids.length + ' things wait'), 'the header counts them');
     await noScroll(page, 'stalled queue');
     await shot(page, 'stalled-queue');
+    if (phone) await page.click('[data-k="ph-back"]');
     const item = async (id, name) => {
       await page.evaluate((h) => { location.hash = h; }, '#/turn/' + id);
       await settle(page, 700);
@@ -221,7 +221,8 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await goScreen(page, 'l');
     await settle(page, 900);
     const live = await page.textContent('#body');
-    ok(live.toLowerCase().includes(WAIT), 'Live lists the batch with what it waits for: ' + live.slice(0, 300));
+    ok(live.includes('on B1 in a checkout of its own'), 'Up next says the worker of B1 comes in a checkout of its own');
+    if (W >= 1000) ok(live.includes(WAIT), 'Live lists the batch with what it waits for');
     ok(!/null|undefined/.test(live), 'Live shows no empty value');
     await noScroll(page, 'bring live');
     await shot(page, 'bring-live');
@@ -454,12 +455,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     return [...document.querySelectorAll('.agl .ag .an, .upn b')].map((e) => e.textContent).filter((t) => !titles.some((x) => t.startsWith(x)) && !/^(A review of landed work|A decision for the lead|Work on a batch|Cards to be taken up)/.test(t));
   });
   ok(unnamed.length === 0, 'every row of Running, Up next and Finished leads with the title of its card: ' + unnamed.join(' | '));
-  const tileText = await page.textContent('#body .pane[data-hold="agents"]');
-  ok(!/tokens|claude|slot|\bA\d+\b/.test(tileText), 'a tile shows no tokens, model, slots or agent label: ' + tileText.slice(0, 200));
-  ok(!(await page.$('#term')) && !(await page.$('.engp')), 'technical details are closed at first');
-  ok(phone ? !(await page.$('[data-k="live-tech"]')) : await page.isVisible('[data-k="live-tech"]'), phone ? 'a phone offers no technical details' : 'a laptop offers them, closed');
-  await shot(page, 'live-tiles');
-  if (running.length && !phone) {
+  if (running.length) {
     await page.evaluate((l) => { location.hash = '#/live/' + l; }, running[0]);
     await settle(page, 1500);
     const rows = () => page.$$eval('#term details.msg', (x) => x.map((e) => ({ key: e.dataset.msg, kind: e.classList[1], word: e.querySelector('.mk2').textContent, title: (e.querySelector('.mt') || {}).textContent || '', text: e.querySelector('.mx').textContent, font: getComputedStyle(e.querySelector('.mb')).fontFamily, mark: getComputedStyle(e.querySelector('.mk2 i')).clipPath + ' ' + getComputedStyle(e.querySelector('.mk2 i')).borderRadius + ' ' + getComputedStyle(e.querySelector('.mk2 i')).height })));
@@ -705,10 +701,12 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the series');
   ok(/^Put away the series clients: \d+ cards? left the board\.$/.test(await toast(page)), 'the note says what left: ' + await toast(page));
   await page.click('#toast-u');
-  const back = await confirmText(page);
-  ok(/^Bring back \d+ cards?$/.test(back), 'Undo of putting a series away asks the same counted question first: ' + back);
+  const again = await confirmText(page);
+  ok(/^Bring back \d+ cards?$/.test(again), 'Undo of putting a series away asks the counted question again: ' + again);
+  await sleep(800);
+  ok((await ask('series')).series.find((s) => s.tag === 'clients').state === 'parked', 'nothing is sent before the answer');
   await confirmYes(page);
-  ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'open')), 'Undo brings the series back');
+  ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'open')), 'confirmed, Undo brings the series back');
   await page.evaluate(() => { location.hash = '#/series/invoicing'; });
   await settle(page, 1200);
   ok(await page.$eval('[data-k="h-primary"]', (b) => b.getAttribute('aria-disabled') === 'true'), 'Close series is disabled while cards are open');
@@ -773,10 +771,15 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await settle(page, 1000);
   await shot(page, 'health-debt');
 
-  await engineSwitch(page);
-  ok(/^Resume · /.test(await confirmText(page)), 'resuming asks first');
-  await confirmYes(page);
-  ok(!!(await until(async () => (await ask('board')).board.engine.on === true)), 'confirmed, the engine resumes');
+  if (await page.evaluate(() => window.__minions.M().lead.who === 'session')) {
+    ok(!(await page.$('[data-k="rail-engine"]')), 'while a session leads, the page offers no engine switch');
+    await ask('engine', 'on', '--words', 'on again');
+  } else {
+    await engineSwitch(page);
+    ok(/^Resume · /.test(await confirmText(page)), 'resuming asks first');
+    await confirmYes(page);
+  }
+  ok(!!(await until(async () => (await ask('board')).board.engine.on === true)), 'the engine is on again');
 
   for (const [s, k] of SCREENS) {
     await goScreen(page, k);

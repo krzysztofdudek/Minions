@@ -121,7 +121,7 @@ export function runnerOf(b, asked) {
 }
 
 export function agentPidFile(ctx, a) {
-  return ctx.local('agents', `A${a.no}.pid`);
+  return ctx.local('agents', `A${a.first}.pid`);
 }
 
 export function stopAgentTree(ctx, a) {
@@ -260,13 +260,13 @@ export function reconcileAgents(ctx) {
   const ends = [];
   for (const a of b.agents.values()) {
     if (a.state !== 'running' || splitId(a.id)[0] !== writer) continue;
-    const specFile = ctx.local('agents', `A${a.no}.json`);
-    const resultFile = ctx.local('agents', `A${a.no}.result.json`);
+    const specFile = ctx.local('agents', `A${a.first}.json`);
+    const resultFile = ctx.local('agents', `A${a.first}.result.json`);
     const res = readJson(resultFile, null);
     if (res) {
-      const spec = readJson(specFile, null) ?? { usageKind: runnerOf(b, a.role)?.usage, log: ctx.local('agents', `A${a.no}.log`), usage: ctx.local('agents', `A${a.no}.usage.json`) };
+      const spec = readJson(specFile, null) ?? { usageKind: runnerOf(b, a.role)?.usage, log: ctx.local('agents', `A${a.first}.log`), usage: ctx.local('agents', `A${a.first}.usage.json`) };
       const usage = readUsage(spec.usageKind, spec);
-      const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.no}.log`), runnerOf(b, a.role)) : null;
+      const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.first}.log`), runnerOf(b, a.role)) : null;
       const state = res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : 'failed';
       ends.push({ do: 'agent.end', agent: a.id, state, exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined, ...(limit ? {} : excuse(ctx, a, mtime(resultFile))) });
       fs.rmSync(resultFile, { force: true });

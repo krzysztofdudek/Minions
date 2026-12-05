@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, git, commitFile, SCRIPT, script, PATIENCE } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile, SCRIPT, script, codeOf, PATIENCE } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
 
@@ -283,8 +283,9 @@ test('two batches opened on one card in two clones show as a conflict to settle 
   one.ok(['sync']);
   two.ok(['sync']);
   one.ok(['sync']);
+  two.ok(['sync']);
   sameBoard(one, two);
-  const twins = /card 1 is in B(\d+) and B(\d+) at once, opened in two places: neither lands until one is cancelled\s+→ .*cancel B(\d+) --why/;
+  const twins = /card 1 is in B([\w-]+) and B([\w-]+) at once, opened in two places: neither lands until one is cancelled\s+→ .*cancel B([\w-]+) --why/;
   const seen = one.ok(['next']).match(twins);
   assert.ok(seen, 'the conflict shows on the board');
   assert.deepEqual(two.ok(['next']).match(twins).slice(1), seen.slice(1));
@@ -305,8 +306,8 @@ test('a worker on a clone that does not drive the board reports and shows its ca
   const gaia = onMachine(e, w.two.m, 'Gaia');
   gaia.ok(['sync']);
   assert.match(gaia.ok(['add', 'a card filed on gaia', '--c', '[see] it shows', '--area', 'a', '--words', 'w']), /\bgaia-1\b/);
-  const bno = gaia.ok(['dispatch', 'gaia-1', '--here', '--worker', 'w-gaia']).match(/\bB(\d+) open/)[1];
-  const brief = gaia.ok(['brief', `B${bno}`]);
+  const bno = gaia.ok(['dispatch', 'gaia-1', '--here', '--worker', 'w-gaia']).match(/^(B[\w-]+) open/m)[1];
+  const brief = gaia.ok(['brief', bno]);
   assert.match(brief, /\{"cards": \{"gaia-1": /);
   const example = brief.split('\n').find((l) => /"exhibits": \[/.test(l));
   assert.deepEqual(JSON.parse(`{${example.trim().replace(/,$/, '')}}`).exhibits[0].card, 'gaia-1');
@@ -314,7 +315,7 @@ test('a worker on a clone that does not drive the board reports and shows its ca
   fs.writeFileSync(shot, 'png');
   const file = path.join(e.base, 'report.json');
   fs.writeFileSync(file, JSON.stringify({ cards: { 'gaia-1': { state: 'done', proof: 'look at the card' } }, exhibits: [{ card: 'gaia-1', path: shot, caption: 'the card' }], not_covered: 'nothing' }));
-  const out = gaia.ok(['report', `B${bno}`, '--file', file]);
+  const out = gaia.ok(['report', bno, '--file', file]);
   assert.doesNotMatch(out, /ignored|missing from the report/);
   assert.match(out, /landed/);
   const card = gaia.json(['show', 'gaia-1']);
@@ -329,6 +330,202 @@ test('the owner\'s waiting list on a clone that does not drive shows a labelled 
   assert.match(gaia.ok(['add', 'an idea filed on gaia', '--kind', 'idea', '--plain', 'The owner reads this.', '--area', 'a']), /\bgaia-1\b/);
   const line = gaia.ok(['owner']).split('\n').find((l) => l.includes('The owner reads this.'));
   assert.equal(line?.trim(), 'gaia-1 an idea filed on gaia: The owner reads this.');
+}));
+
+test('what a clone that does not drive the board opens takes a label until the driving clone numbers it, so sync never renumbers anything already shown', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  for (const t of ['card one', 'card two']) mac.ok(['add', t, '--c', '[run] there', '--area', t, '--words', 'w']);
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+
+  const macBatch = mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
+  assert.match(macBatch, /\bB1 open\b/);
+  const gaiaBatch = gaia.ok(['dispatch', '2', '--here', '--worker', 'w-gaia']);
+  assert.match(gaiaBatch, /\bBgaia-b1 open\b/);
+  assert.equal(gaia.json(['show', 'Bgaia-b1']).label, 'Bgaia-b1');
+  assert.equal(gaia.json(['show', 'gaia-b1']).label, 'Bgaia-b1');
+  assert.equal(gaia.json(['show', '2']).batch, 'Bgaia-b1');
+
+  gaia.ok(['sync']);
+  const given = mac.ok(['sync']);
+  assert.doesNotMatch(given, /^renumbered/m);
+  assert.match(given, /^numbered: Bgaia-b1 → B2$/m);
+  gaia.ok(['sync']);
+  mac.ok(['sync']);
+  sameBoard(mac, gaia);
+  for (const m of [mac, gaia]) {
+    assert.equal(m.json(['show', 'B1']).cards[0], 1);
+    assert.equal(m.json(['show', 'Bgaia-b1']).label, 'B2');
+    assert.equal(m.json(['show', 'B2']).cards[0], 2);
+    assert.equal(m.json(['show', '1']).batch, 'B1');
+    assert.equal(m.json(['show', '2']).batch, 'B2');
+    assert.doesNotMatch(m.ok(['next']), /renumber|duplicate/);
+  }
+
+  const inbox = gaia.ok(['brief', 'B2']).match(/^(\S+Bgaia-b1\.json)$/m)?.[1];
+  assert.ok(inbox, 'the brief keeps the report file its worker was told first');
+  fs.writeFileSync(inbox, JSON.stringify({ cards: { 2: { state: 'done', proof: 'ran it' } }, not_covered: 'nothing' }));
+  assert.match(gaia.ok(['report', 'Bgaia-b1']), /^B2 landed/m);
+  assert.equal(gaia.json(['show', 'B2']).state, 'landed');
+
+  gaia.ok(['sync']);
+  mac.ok(['sync']);
+  const gaiaReview = gaia.ok(['review', '--debt', '--reviewer', 'r-gaia']);
+  assert.match(gaiaReview, /^Vgaia-v1 open: /m);
+  assert.match(mac.ok(['review', '--debt', '--reviewer', 'r-mac']), /^V1 open: /m);
+  gaia.ok(['sync']);
+  const reviews = mac.ok(['sync']);
+  assert.doesNotMatch(reviews, /^renumbered/m);
+  assert.match(reviews, /^numbered: Vgaia-v1 → V2$/m);
+  gaia.ok(['sync']);
+  for (const m of [mac, gaia]) {
+    assert.match(m.ok(['show', 'V1']), /\br-mac\b/);
+    assert.equal(m.json(['show', 'Vgaia-v1']).label, 'V2');
+    assert.match(m.ok(['show', 'V2']), /\br-gaia\b/);
+  }
+  const verdictFile = gaia.ok(['brief', 'V2', '--code', codeOf(gaiaReview)]).match(/^(\S+Vgaia-v1\.json)$/m)?.[1];
+  assert.ok(verdictFile, 'the reviewer brief keeps the verdict file its reviewer was told first');
+  fs.writeFileSync(verdictFile, JSON.stringify({ findings: [], covered: 'everything', not_covered: 'nothing' }));
+  assert.match(gaia.ok(['verdict', 'Vgaia-v1', '--code', codeOf(gaiaReview)]), /^V2 /m);
+
+  assert.match(gaia.ok(['ask', 'which colour on gaia?', '--default', 'blue']), /^Qgaia-q1\b/m);
+  assert.match(mac.ok(['ask', 'which colour on the mac?', '--default', 'red']), /^Q1\b/m);
+  gaia.ok(['sync']);
+  const questions = mac.ok(['sync']);
+  assert.doesNotMatch(questions, /^renumbered/m);
+  assert.match(questions, /^numbered: Qgaia-q1 → Q2$/m);
+  gaia.ok(['sync']);
+  for (const m of [mac, gaia]) {
+    assert.equal(m.json(['show', 'Q1']).text, 'which colour on the mac?');
+    assert.equal(m.json(['show', 'Qgaia-q1']).label, 'Q2');
+    assert.equal(m.json(['show', 'Q2']).text, 'which colour on gaia?');
+  }
+  gaia.ok(['answer', 'Qgaia-q1', 'green', '--words', 'green']);
+  assert.equal(gaia.json(['show', 'Q2']).answer.text, 'green');
+
+  const gaiaRule = gaia.ok(['decide', 'paint it green', '--scope', 'all', '--words', 'w']).match(/^(D[\w-]+) recorded/m)[1];
+  assert.match(gaiaRule, /^Dgaia-d\d+$/);
+  const macRule = mac.ok(['decide', 'paint it red', '--scope', 'all', '--words', 'w']).match(/^(D[\w-]+) recorded/m)[1];
+  assert.match(macRule, /^D\d+$/);
+  gaia.ok(['sync']);
+  const decisions = mac.ok(['sync']);
+  assert.doesNotMatch(decisions, /^renumbered/m);
+  const ruleNo = decisions.match(new RegExp(`^numbered: .*\\b${gaiaRule} → (D\\d+)`, 'm'))?.[1];
+  assert.ok(ruleNo, decisions);
+  gaia.ok(['sync']);
+  for (const m of [mac, gaia]) {
+    assert.equal(m.json(['show', macRule]).text, 'paint it red');
+    assert.equal(m.json(['show', gaiaRule]).label, ruleNo);
+    assert.equal(m.json(['show', gaiaRule.slice(1)]).label, ruleNo);
+    assert.equal(m.json(['show', ruleNo]).text, 'paint it green');
+  }
+  assert.match(gaia.ok(['overturn', gaiaRule, '--words', 'not green after all']), new RegExp(`\\b${ruleNo}\\b`));
+  gaia.ok(['sync']);
+  assert.match(mac.ok(['sync']), /^numbered: Dgaia-d\d+ → D\d+$/m);
+  gaia.ok(['sync']);
+  sameBoard(mac, gaia);
+
+  const gaiaRun = gaia.json(['run', 'said', '--cmd', 'echo said-on-gaia']).run;
+  assert.match(gaiaRun, /^Rgaia-r\d+$/);
+  const gate = path.join(e.base, 'let the run end');
+  const slow = script(e, 'slow.mjs', `import fs from 'node:fs';\nconst wait = () => (fs.existsSync(${JSON.stringify(gate)}) ? console.log('ended on gaia') : setTimeout(wait, 50));\nwait();\n`);
+  const gaiaDetached = gaia.json(['run', 'slow', '--cmd', slow, '--detach']).run;
+  assert.match(gaiaDetached, /^Rgaia-r\d+$/);
+  const macRun = mac.json(['run', 'fast']).run;
+  assert.match(macRun, /^R\d+$/);
+  gaia.ok(['sync']);
+  const runs = mac.ok(['sync']);
+  assert.doesNotMatch(runs, /^renumbered/m);
+  const runNo = runs.match(new RegExp(`^numbered: .*\\b${gaiaRun} → (R\\d+)`, 'm'))?.[1];
+  const detachedNo = runs.match(new RegExp(`^numbered: .*\\b${gaiaDetached} → (R\\d+)`, 'm'))?.[1];
+  assert.ok(runNo && detachedNo, runs);
+  gaia.ok(['sync']);
+  assert.equal(gaia.json(['show', gaiaRun]).label, runNo);
+  assert.equal(gaia.json(['show', macRun]).label, macRun);
+  assert.match(gaia.ok(['log', runNo]), /said-on-gaia/);
+  assert.equal(gaia.json(['show', detachedNo]).state, 'running');
+  fs.writeFileSync(gate, '');
+  for (let i = 0; i < 200 && gaia.json(['show', detachedNo]).state === 'running'; i++) gaia.ok(['runs']);
+  const detached = gaia.json(['show', detachedNo]);
+  assert.equal(detached.state, 'done');
+  assert.equal(detached.exit, 0);
+  assert.match(gaia.ok(['log', gaiaDetached]), /ended on gaia/);
+
+  const red = script(e, 'red.mjs', 'process.exit(1);\n');
+  const gaiaProbe = gaia.ok(['probe', '2', red]).match(/^(P[\w-]+) guards card 2/m)?.[1];
+  assert.match(String(gaiaProbe), /^Pgaia-p1$/);
+  assert.match(mac.ok(['probe', '1', red]), /^P1 guards card 1/m);
+  gaia.ok(['sync']);
+  const probes = mac.ok(['sync']);
+  assert.doesNotMatch(probes, /^renumbered/m);
+  assert.match(probes, /^numbered: .*\bPgaia-p1 → P2\b/m);
+  gaia.ok(['sync']);
+  for (const m of [mac, gaia]) {
+    assert.equal(m.json(['show', 'Pgaia-p1']).label, 'P2');
+    assert.equal(m.json(['show', 'P2']).card, 2);
+    assert.equal(m.json(['show', 'P1']).card, 1);
+  }
+}));
+
+test('a duty owed on a clone that does not drive the board takes a label until the driving clone numbers it, and is closed by either', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  mac.ok(['owed', 'jira', 'enter:doing', 'Move {key} to In Progress', '--words', 'the table']);
+  mac.ok(['add', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--area', 'a', '--words', 'w']);
+  mac.ok(['add', 'two', '--c', '[see] ok', '--ref', 'jira:A-2', '--area', 'b', '--words', 'w']);
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  gaia.ok(['dispatch', '2', '--here', '--worker', 'w-gaia']);
+  mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
+  const owed = (m) => m.json(['duties']).duties.map((d) => [d.label, d.ref]).sort();
+  assert.deepEqual(owed(gaia), [['Ogaia-o1', 'jira:A-2']]);
+  assert.deepEqual(owed(mac), [['O1', 'jira:A-1']]);
+  gaia.ok(['sync']);
+  const given = mac.ok(['sync']);
+  assert.doesNotMatch(given, /^renumbered/m);
+  assert.match(given, /^numbered: .*\bOgaia-o1 → O2\b/m);
+  gaia.ok(['sync']);
+  for (const m of [mac, gaia]) assert.deepEqual(owed(m), [['O1', 'jira:A-1'], ['O2', 'jira:A-2']]);
+  assert.match(gaia.ok(['duty', 'done', 'Ogaia-o1', '--note', 'moved']), /^O2 jira:A-2: done: moved$/m);
+  assert.match(gaia.ok(['duty', 'done', '1', '--note', 'moved too']), /^O1 jira:A-1: done: moved too$/m);
+}));
+
+test('an agent started on a clone that does not number the board yet keeps its log and its end under its label after the number comes', withEnv({ git: false }, async (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  mac.ok(['add', 'the card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  const gate = path.join(e.base, 'let the worker end');
+  const worker = script(e, 'worker.mjs', `import fs from 'node:fs';\nconsole.log('the worker began');\nconst wait = () => (fs.existsSync(${JSON.stringify(gate)}) ? console.log('the worker ended') : setTimeout(wait, 50));\nwait();\n`);
+  gaia.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'use the script']);
+  gaia.ok(['engine', 'on', '--words', 'drive it from gaia']);
+  gaia.ok(['_engine', '--once']);
+  const agent = gaia.json(['list', 'agents']).agents?.[0]?.label;
+  assert.match(String(agent), /^Agaia-a1$/);
+  gaia.ok(['sync']);
+  assert.match(mac.ok(['sync']), /^numbering handed to Gaia/m);
+  const given = gaia.ok(['sync']);
+  assert.doesNotMatch(given, /^renumbered/m);
+  assert.match(given, new RegExp(`^numbered: .*\\b${agent} → A1\\b`, 'm'));
+  assert.equal(gaia.json(['show', agent]).label, 'A1');
+  assert.equal(gaia.json(['show', 'A1']).state, 'running');
+  fs.writeFileSync(gate, '');
+  const end = Date.now() + 20000;
+  while (gaia.json(['show', 'A1']).state === 'running') {
+    if (Date.now() > end) throw new Error('the agent did not end');
+    await new Promise((r) => setTimeout(r, 100));
+    gaia.ok(['_engine', '--once']);
+  }
+  assert.equal(gaia.json(['show', 'A1']).state, 'done');
+  assert.match(gaia.ok(['log', 'A1', '--raw']), /the worker began[\s\S]*the worker ended/);
 }));
 
 test('a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone', withEnv({ git: false }, (e) => {
@@ -380,11 +577,11 @@ test('a batch worked in place on another machine stays that machine\'s to land, 
   mac.ok(['sync']);
   gaia.ok(['sync']);
   gaia.ok(['repo', 'add', 'api', same]);
-  gaia.ok(['dispatch', '1', '--here', '--worker', 'w-gaia']);
+  const opened = gaia.ok(['dispatch', '1', '--here', '--worker', 'w-gaia']).match(/^(B[\w-]+) open/m)[1];
   commitFile(same, 'page.txt', 'page\n', '1: page');
   const file = path.join(e.base, 'report.json');
   fs.writeFileSync(file, JSON.stringify({ cards: { 1: { state: 'done', proof: 'look at page.txt' } }, not_covered: 'nothing' }));
-  e.ok(['report', 'B1', '--file', file, '--root', gaia.dir], { cwd: same, env: { ...ENV, MINIONS_HOME: path.join(e.base, 'home of Gaia') } });
+  e.ok(['report', opened, '--file', file, '--root', gaia.dir], { cwd: same, env: { ...ENV, MINIONS_HOME: path.join(e.base, 'home of Gaia') } });
   gaia.ok(['sync']);
   mac.ok(['sync']);
   fs.renameSync(same, `${same} on gaia`);
@@ -414,7 +611,8 @@ test('two batches on one card that never saw each other stay a conflict after on
   mac.ok(['sync']);
   gaia.ok(['sync']);
   mac.ok(['sync']);
-  const twin = /card 1 is in (B\d+) and (B\d+) at once, opened in two places: (B\d+) brought it to the target already, so (B\d+) cannot land: cancel it\s+→ .*cancel (B\d+) --why/;
+  gaia.ok(['sync']);
+  const twin = /card 1 is in (B[\w-]+) and (B[\w-]+) at once, opened in two places: (B[\w-]+) brought it to the target already, so (B[\w-]+) cannot land: cancel it\s+→ .*cancel (B[\w-]+) --why/;
   const seen = gaia.ok(['next']).match(twin);
   assert.ok(seen, 'gaia shows the two batches on card 1');
   assert.deepEqual(mac.ok(['next']).match(twin)?.slice(1), seen.slice(1));
@@ -696,11 +894,11 @@ test('probe files travel with sync: a probe registered on one clone runs on the 
   one.m.ok(['sync']);
   two.m.ok(['sync']);
   assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'probes', 'x', 'has-a.mjs')));
-  two.m.ok(['dispatch', '1', '--here']);
+  const opened = two.m.ok(['dispatch', '1', '--here']).match(/^(B[\w-]+) open/m)[1];
   commit(two.dir, 'b.txt', 'b\n', '1: wrong file');
-  assert.match(two.m.ok(['report', 'B1', '--done', 'all']), /B1 back to you: P1 still fails/);
+  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} back to you: P1 still fails`));
   commit(two.dir, 'a.txt', 'a\n', '1: a');
-  assert.match(two.m.ok(['report', 'B1', '--done', 'all']), /B1 landed at .* · probes 1\/1/);
+  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} landed at .* · probes 1/1`));
   assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'probes', 'x', 'has-a.mjs')), 'sync wrote nothing into the working copy');
 }));
 
