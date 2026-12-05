@@ -103,7 +103,7 @@ Two of the seven trials as an example, each a board of six small tasks, on Haiku
 | One merge commit for each batch | the branch your work lands on | After your test command passed. |
 | The board page | a local server on your machine | Only while you want to look. |
 
-- **It never pushes and never releases.** Those stay yours, and so do your pull requests and your CI.
+- **It never pushes your work and never releases.** Those stay yours, and so do your pull requests and your CI. The one push it makes is a shared board's own record, and only after you allow it.
 - **Nothing leaves your machine** except what your agents send to their own provider. There is no service, no key and no account.
 
 ## What it does not do, and how far it was tested
