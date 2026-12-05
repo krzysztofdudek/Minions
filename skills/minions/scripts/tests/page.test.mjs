@@ -815,6 +815,7 @@ test('page: one function words where a card stands, and a card in a pull request
 test('page: the state sent to the page carries what a pull request to merge needs to be named and opened', () => {
   const views = fs.readFileSync(new URL('../lib/views.mjs', import.meta.url), 'utf8');
   assert.match(views, /kind === 'merge' \? \{ url, base, look, lookParts: parts \} : \{\}/);
+  assert.match(views, /const outputKey = \(role\) => `runner\.\$\{role === 'visit' \? 'worker' : role\}\.output`;/, 'a visit\'s last line is read as its worker runner\'s output');
 });
 
 test('page: below 1000 px the page is compact: the document scrolls, lanes come from the tab row and no floating lane button is left', () => {

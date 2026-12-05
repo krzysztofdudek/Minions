@@ -57,6 +57,7 @@ html.doc.locked, html.doc.locked body { overflow: hidden; }
 .gd { color: var(--gold-dim); }
 .lbl { font: 600 max(11px, var(--t-min, 0px))/1.4 var(--mono); letter-spacing: .16em; color: var(--gray); text-transform: uppercase; }
 .lbl.g { color: var(--gold-dim); }
+:where(#app) small { font-size: max(.833em, var(--t-min, 0px)); }
 kbd { display: inline-block; font: 500 max(10.5px, var(--t-min, 0px))/16px var(--mono); color: var(--gray); border: 1px solid var(--lit); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; background: var(--ink); white-space: nowrap; letter-spacing: 0; }
 .no { font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--gray); letter-spacing: 0; }
 q { quotes: "\201C" "\201D" "\2018" "\2019"; }
@@ -122,7 +123,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 #app[data-slim] { grid-template-columns: 92px minmax(0, 1fr); }
 #app[data-slim] .rail { padding: 16px 8px 12px; align-items: center; }
 #app[data-slim] .brand { padding: 2px 0 18px; }
-#app[data-slim] .brand b, #app[data-slim] .loop, #app[data-slim] .hk, #app[data-slim] .eng-lead, #app[data-slim] .eng > .eng-row, #app[data-slim] .eng > .eng-sub, #app[data-slim] .eng-wait .eng-sub, #app[data-slim] .eng-wait .eng-row b, #app[data-slim] .eng.bare, #app[data-slim] .budget, #app[data-slim] .conn:not(.warn), #app[data-slim] .full, #app[data-slim] .eng .btn span, #app[data-slim] .eng .btn kbd { display: none; }
+#app[data-slim] .brand b, #app[data-slim] .loop, #app[data-slim] .hk, #app[data-slim] .eng-lead, #app[data-slim] .eng > .eng-row, #app[data-slim] .eng > .eng-sub, #app[data-slim] .eng-wait .eng-sub, #app[data-slim] .eng.bare, #app[data-slim] .budget, #app[data-slim] .conn:not(.warn), #app[data-slim] .full, #app[data-slim] .eng .btn kbd { display: none; }
 #app[data-slim] .nav { width: 100%; }
 #app[data-slim] .nav a { flex-direction: column; justify-content: center; gap: 3px; min-height: 54px; width: 100%; padding: 4px 2px; font-size: 12px; line-height: 1.2; text-align: center; }
 #app[data-slim] .nav a[aria-current="page"]::before { left: -8px; }
@@ -130,10 +131,11 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 #app[data-slim] .nav a:hover .ind { opacity: 1; }
 #app[data-slim] .badge { min-width: 17px; height: 16px; font-size: max(10px, var(--t-min, 0px)); padding: 0 4px; }
 #app[data-slim] .cnt { font-size: max(10px, var(--t-min, 0px)); background: var(--panel2); border-radius: 8px; padding: 0 4px; gap: 3px; }
-#app[data-slim] .eng:not(.bare) { padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 48px; }
+#app[data-slim] .eng:not(.bare) { padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 76px; }
 #app[data-slim] .eng-row { justify-content: center; }
-#app[data-slim] .eng .btn { width: 34px; padding: 0; }
-#app[data-slim] .eng-wait { display: grid; place-items: center; width: 34px; height: 28px; margin: 0; border: 1px solid var(--gold-dim); }
+#app[data-slim] .eng .btn { width: 76px; flex-direction: column; gap: 2px; padding: 4px 2px; font-size: 12px; }
+#app[data-slim] .eng-wait { display: grid; place-items: center; width: 76px; margin: 0; padding: 4px 2px; border: 1px solid var(--gold-dim); text-align: center; }
+#app[data-slim] .eng-wait .eng-row { flex-direction: column; gap: 4px; font-size: 12px; line-height: 1.2; }
 #app[data-slim] .eng-go { display: none; }
 #app[data-slim] .conn, #app[data-slim] .unsynced { flex-direction: column; align-items: center; gap: 4px; padding: 4px 0 0; font-size: max(10px, var(--t-min, 0px)); }
 #app[data-slim] .short { display: block; }
@@ -639,6 +641,9 @@ div.ag.ltile:hover { background: transparent; }
 .rtab tbody tr:focus-visible { outline: 2px solid var(--gold-dim); outline-offset: -2px; }
 .rtab td.mono { font-size: max(11.5px, var(--t-min, 0px)); color: var(--gray); white-space: nowrap; }
 .rtab .ct2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rtab td.stc { font-size: 12.5px; }
+.rtab .rst { display: none; margin-top: 3px; font-size: 12px; color: var(--gray); }
+.rtab .ct2 { overflow-wrap: anywhere; }
 .rtab tr.rest td { cursor: default; color: var(--gray); font-size: 12.5px; }
 .regwrap { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 6px 6px; }
 .sbody { position: relative; min-height: 0; min-width: 0; display: flex; }
@@ -795,14 +800,17 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-compact] .tools .hide-ph { display: none; }
 #app[data-compact] .posn .btn { display: none; }
 #app[data-compact] .body { padding: 0 10px 14px; gap: 10px; }
-#app[data-compact] .st-acts .tert.main { display: inline-flex; }
+#app[data-compact] .st-acts .tert.dock-main { display: inline-flex; }
 #app[data-compact] .stage { padding: 16px 16px 16px; animation: none; box-shadow: inset 2px 0 0 var(--gold); }
 #app[data-compact] .st-title { font-size: 18px; overflow-wrap: anywhere; }
 #app[data-compact] .btn kbd, #app[data-compact] kbd, #app[data-compact] .keyhint, #app[data-compact] .pal-f { display: none; }
 #app[data-compact] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(128px, auto); gap: 8px; }
 #app[data-compact] .tile .tv { font-size: 24px; }
 #app[data-compact] .reg-top { grid-template-columns: minmax(0, 1fr); padding: 6px 14px 4px; }
-#app[data-compact] .rtab .ph-hide { display: none; }
+#app[data-compact] .rtab .ph-hide, #app[data-compact] .rtab .stc { display: none; }
+#app[data-compact] .rtab .rst { display: block; }
+#app[data-compact] .tblbar { flex-wrap: wrap; }
+#app[data-compact] .itab th { white-space: normal; }
 #app[data-compact] .layer { padding: 16px 10px 10px; }
 #app[data-compact] .clsc, #app[data-compact] .two-f, #app[data-compact] .keys { grid-template-columns: minmax(0, 1fr); }
 #app[data-compact] .gseq { white-space: normal; }
@@ -850,8 +858,8 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-page="item"] .foldtabs { position: sticky; top: 0; z-index: 6; background: var(--ink); padding: 6px 0; flex-wrap: wrap; }
 #app[data-page] :is(.st-acts, .iacts, .odock) { position: fixed; left: var(--rail-w, 0px); right: 0; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--lit); border-radius: 0; }
 #app[data-page] .st-acts:empty { display: none; }
-#app[data-page] :is(.st-acts, .iacts, .odock) > .btn:not(.main):not(.dock-more) { display: none; }
-#app[data-page] :is(.st-acts, .iacts, .odock) > .btn.main { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; white-space: normal; }
+#app[data-page] :is(.st-acts, .iacts, .odock) > .btn:not(.dock-main):not(.dock-more) { display: none; }
+#app[data-page] :is(.st-acts, .iacts, .odock) > .btn.dock-main { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; white-space: normal; }
 #app[data-page] .st-acts .hint { order: -1; flex: 1 0 100%; margin: 0; text-align: left; color: var(--bone); }
 #app[data-page] .toast, #app[data-page].toasting .toast { bottom: 110px; }
 #app[data-page="output"] { height: var(--app-h); min-height: 0; overflow: hidden; }
@@ -865,6 +873,11 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-mode="narrow"] .reg-top { grid-template-columns: minmax(0, 1fr); }
 #app[data-mode="narrow"] .rtab .nw-hide { display: none; }
 #app[data-mode="narrow"] .toolbar .seg, #app[data-compact] .toolbar .seg { display: none; }
+.coltabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: none; }
+.coltabs::-webkit-scrollbar { display: none; }
+.coltabs button { flex: none; height: 32px; padding: 0 11px; border-radius: 9px; color: var(--gray); font-size: 12.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); }
+.coltabs button[aria-selected="true"] { color: var(--bone); background: var(--panel2); border-color: var(--lit); }
+.coltabs .n { font: 500 max(11px, var(--t-min, 0px)) var(--mono); color: var(--gray); }
 @media (prefers-reduced-motion: reduce) {
   #app *, #app *::before, #app *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
@@ -2502,11 +2515,11 @@ function vSeries() {
     const top = '<div class="reg-top"><div><span class="lbl">About</span><p>' + (ser.declared ? esc(ser.title || tag) + (ser.words ? '' : '') : 'A plain tag: cards carry it, but it has no title or criteria and nobody closes it. Declare it as a series from the command line to give it both.') + '</p>' + (ser.words ? '<div class="words"><q>' + esc(ser.words) + '</q><small>your words when it was declared</small></div>' : '') + pins + '</div>' +
       '<div><span class="lbl">Criteria of the series</span>' + crit + '</div></div>';
     const evSum = (c) => { const lv = (c.evidence || []).map((e) => e.level); return ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => ev(l, '', lv.filter((x) => x === l).length + ' ' + l)).join(' '); };
-    const body2 = rows.map((c) => '<tr tabindex="0" data-act="regrow" data-arg="' + c.no + '" data-k="rr-' + c.no + '"' + (S.sel === c.no ? ' aria-selected="true"' : '') + '><td class="mono">' + c.no + '</td><td><span class="ct2">' + esc(c.title) + '</span></td><td style="font-size:12.5px">' + esc(stateLine(c).text) + '</td><td class="nw-hide ph-hide" style="white-space:nowrap">' + (evSum(c) || '<span class="muted">—</span>') + '</td><td class="mono ph-hide">' + (c.landed ? esc((c.landed.commit ? c.landed.commit + ' · ' : 'declared · ') + (sameDay(ms(c.landed.at), now()) ? clock(ms(c.landed.at)) : dayLabel(ms(c.landed.at)))) : '—') + '</td><td class="mono nw-hide ph-hide" title="' + esc(c.proof ? c.proof.text : '') + '">' + (c.proof ? esc(c.proof.run) : '—') + '</td></tr>').join('');
+    const body2 = rows.map((c) => '<tr tabindex="0" data-act="regrow" data-arg="' + c.no + '" data-k="rr-' + c.no + '"' + (S.sel === c.no ? ' aria-selected="true"' : '') + '><td class="mono">' + c.no + '</td><td><span class="ct2">' + esc(c.title) + '</span><span class="rst">' + esc(stateLine(c).text) + '</span></td><td class="stc">' + esc(stateLine(c).text) + '</td><td class="nw-hide ph-hide" style="white-space:nowrap">' + (evSum(c) || '<span class="muted">—</span>') + '</td><td class="mono ph-hide">' + (c.landed ? esc((c.landed.commit ? c.landed.commit + ' · ' : 'declared · ') + (sameDay(ms(c.landed.at), now()) ? clock(ms(c.landed.at)) : dayLabel(ms(c.landed.at)))) : '—') + '</td><td class="mono nw-hide ph-hide" title="' + esc(c.proof ? c.proof.text : '') + '">' + (c.proof ? esc(c.proof.run) : '—') + '</td></tr>').join('');
     reg = '<section class="pane reg" aria-label="Register of ' + esc(tag) + '"><div class="pane-b" data-scroll="reg-' + esc(tag) + '">' +
       (compact() ? '<div class="pane-h"><button type="button" class="btn sm quiet" data-act="seriesback" data-k="se-back">' + ic('back') + 'All series</button></div>' : '') + top +
       '<div class="tblbar"><span class="lbl">Register</span><span class="nm">' + d.rows.length + ' cards</span><span class="grow"></span><div class="seg" role="radiogroup" aria-label="Show">' + [['all', 'All'], ['open', 'Open'], ['done', 'Done']].map((x) => '<button type="button" role="radio" data-act="regf" data-arg="' + x[0] + '" data-k="rf-' + x[0] + '" aria-checked="' + (S.regFilter === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
-      '<div style="padding:0 6px 6px"><table class="rtab"><thead><tr><th>#</th><th>Card</th><th>State</th><th class="nw-hide ph-hide">Evidence</th><th class="ph-hide">Landed</th><th class="nw-hide ph-hide">Proof</th></tr></thead><tbody data-list="reg">' + (body2 || '<tr class="rest"><td></td><td colspan="5">No card in this view.</td></tr>') + '</tbody></table></div></div></section>';
+      '<div style="padding:0 6px 6px"><table class="rtab"><thead><tr><th>#</th><th>Card</th><th class="stc">State</th><th class="nw-hide ph-hide">Evidence</th><th class="ph-hide">Landed</th><th class="nw-hide ph-hide">Proof</th></tr></thead><tbody data-list="reg">' + (body2 || '<tr class="rest"><td></td><td colspan="5">No card in this view.</td></tr>') + '</tbody></table></div></div></section>';
   }
   const insp = S.sel ? inspector(S.sel, compact() ? 'sheet' : 'over') : '';
   if (compact()) { body.classList.add('one'); return S.phonePane.series === 'detail' ? '<div class="sbody">' + reg + insp + '</div>' : list; }
@@ -3731,12 +3744,12 @@ function setDock() {
   if (!acts.length) return;
   const main = acts.find((b) => b.classList.contains('primary')) || acts.find((b) => b.dataset.act === 'totop') || acts[0];
   main.classList.remove('quiet');
-  main.classList.add('main', 'primary');
+  main.classList.add('dock-main', 'primary');
   if (acts.length > 1 && !$('.dock-more', bar)) bar.insertAdjacentHTML('beforeend', '<button type="button" class="btn dock-more" data-act="dockmore" data-k="dock-more" aria-haspopup="dialog">' + ic('more') + 'More</button>');
 }
 function openDockMore() {
   const bar = dockBar(); if (!bar) return;
-  const rest = $$(':scope > .btn:not(.main):not(.dock-more)', bar);
+  const rest = $$(':scope > .btn:not(.dock-main):not(.dock-more)', bar);
   openLayer('<div class="sheet-menu" role="dialog" aria-modal="true" aria-label="More">' + rest.map((b) => '<button type="button" class="mi" data-dlg="proxy" data-k="more-' + esc(b.dataset.k) + '" data-for="' + esc(b.dataset.k) + '"' + (b.disabled || b.getAttribute('aria-disabled') === 'true' ? ' disabled' : '') + '>' + b.innerHTML + '</button>').join('') + '</div>', { bottom: true, focus: '.sheet-menu .mi:not([disabled])' });
 }
 DLG.proxy = (b) => { const k = b.dataset.for; closeLayer(true); const t = app.querySelector('#body [data-k="' + CSS.escape(k) + '"]'); if (t) t.click(); };
