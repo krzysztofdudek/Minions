@@ -18,9 +18,9 @@ function rawThings(ctx) {
     if (t.card) out.push({ kind: 'tick', key: `tick:${t.card.id}`, ref: t.card.id, cards: [t.card], about: [t.card], pending: t.pending });
     else {
       const tag = t.series.tag;
-      const progress = b.seriesProgress(tag);
-      if (progress.done < progress.total) continue;
-      out.push({ kind: 'tick', key: `tick:${tag}`, ref: null, series: tag, cards: [], about: [...b.cards.values()].filter((c) => c.tags.includes(tag)), pending: t.pending });
+      const about = [...b.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped');
+      if (about.some((c) => !(c.landed || c.done))) continue;
+      out.push({ kind: 'tick', key: `tick:${tag}`, ref: null, series: tag, cards: [], about, pending: t.pending });
     }
   }
   const ideas = b.cardsIn('ideas').sort(byRank);

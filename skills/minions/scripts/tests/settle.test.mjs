@@ -121,9 +121,8 @@ test('a series waits for the owner\'s tick only once its cards are done; written
   e.ok(['series', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
   e.ok(['add', 'one', '--c', 'it works', '--tag', 'rel', '--words', 'w']);
   const ticks = () => moves(e).filter((x) => x.settle === 'tick');
-  assert.deepEqual(ticks(), [], 'its card is not done yet');
+  assert.deepEqual(ticks(), [], 'its card is not finished yet');
   e.ok(['done', '1', '--words', 'w']);
-  e.ok(['see', '1', '--note', 'it works']);
   const [move] = ticks();
   assert.match(move.cmd, /--nothing-waits --series rel /);
   assert.match(e.run(['ask', 'Does it ship?', ...parts(), '--series', 'nope']).all, /there is no series nope/);
