@@ -462,7 +462,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   if (running.length && !phone) {
     await page.evaluate((l) => { location.hash = '#/live/' + l; }, running[0]);
     await settle(page, 1500);
-    const rows = () => page.$$eval('#term details.msg', (x) => x.map((e) => ({ key: e.dataset.msg, kind: e.classList[1], word: e.querySelector('.mk2').textContent, title: (e.querySelector('.mt') || {}).textContent || '', text: e.querySelector('.mx').textContent, font: getComputedStyle(e.querySelector('.mb')).fontFamily, mark: getComputedStyle(e.querySelector('.mk2 i')).clipPath + ' ' + getComputedStyle(e.querySelector('.mk2 i')).borderRadius + ' ' + getComputedStyle(e.querySelector('.mk2 i')).height })));
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('#term details.msg')].map((e) => ({ key: e.dataset.msg, kind: e.classList[1], word: e.querySelector('.mk2').textContent, title: (e.querySelector('.mt') || {}).textContent || '', text: e.querySelector('.mx').textContent, font: getComputedStyle(e.querySelector('.mb')).fontFamily, mark: getComputedStyle(e.querySelector('.mk2 i')).clipPath + ' ' + getComputedStyle(e.querySelector('.mk2 i')).borderRadius + ' ' + getComputedStyle(e.querySelector('.mk2 i')).height })));
     const svc = () => page.$eval('[data-act="svc"]', (b) => ({ text: b.textContent, pressed: b.getAttribute('aria-pressed') })).catch(() => null);
     const hidden = await rows();
     ok(hidden.length > 10 && !hidden.some((m) => m.kind === 'other'), 'service rows are hidden at first');

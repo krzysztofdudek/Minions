@@ -18,3 +18,8 @@ test('the page check waits for the note with its Undo before it takes a put-away
   const js = read('page-check.cjs');
   assert.match(js, /until\(async \(\) => \/\^Put away the series clients[^\n]*await undoOn\(page\)\)[^\n]*\n\s*await page\.click\('#toast-u'\);/);
 });
+
+test('the page check reads the rows of Live output and their styles in one step', () => {
+  const rows = read('page-check.cjs').split('\n').find((l) => l.includes('const rows = () =>'));
+  assert.match(rows, /page\.evaluate\(\(\) => \[\.\.\.document\.querySelectorAll\('#term details\.msg'\)\]/);
+});
