@@ -61,7 +61,7 @@ function cardEntry(ctx, b, card, keep, missing) {
   return {
     id: card.id, no: card.no, title: card.title, why: card.why ?? null, plain: card.plain ?? null,
     criteria: card.criteria.map((c) => ({ text: c.text, by: c.by, ...(c.check ? { check: c.check } : {}) })),
-    class: card.class, difficulty: card.difficulty, kind: card.kind, area: card.area ?? null, tags: card.tags, repo: card.repo ?? null, refs: card.refs, doc: card.doc ?? null,
+    class: card.class, difficulty: card.difficulty, kind: card.kind, area: card.area ?? null, tags: card.tags, repo: card.repo ?? null, refs: card.refs, ...(card.out && card.refs.includes(card.out) ? { out: card.out } : {}), doc: card.doc ?? null,
     for: card.for ?? null, needs: card.needs ?? [], result: card.result ?? 'merge', on: card.on ?? null,
     ...links, linked,
     origin: card.origin ? { board: card.origin.board, card: card.origin.card } : null,
@@ -248,11 +248,14 @@ function readHandover(ctx, file) {
     const result = one(c.result, RESULTS, 'result');
     const on = str(c.on, at, 'on') || null;
     if (on != null && (result !== 'record' || !/^[A-Za-z0-9._/-]+$/.test(on))) bad(`${at}: on is a branch name, and goes with result record`);
+    const refs = refsOf(c.refs, (problem) => bad(`${at}: ${problem}`));
+    const out = str(c.out, at, 'out');
+    if (out != null && !refs.includes(out)) bad(`${at}: out is one of the card's refs`);
     return {
       id: id(c.id, at, 'id'), no: cardNo(c.no), title, why: str(c.why, at, 'why'), plain: str(c.plain, at, 'plain'), criteria,
       class: one(c.class, CLASSES, 'class'), difficulty: one(c.difficulty, DIFFICULTIES, 'difficulty'), kind: one(c.kind, KINDS, 'kind'),
       area: str(c.area, at, 'area') || null, tags: strings(c.tags, at, 'tags').map(oneLine).filter(Boolean), repo: str(c.repo, at, 'repo') || null,
-      refs: refsOf(c.refs, (problem) => bad(`${at}: ${problem}`)), doc: doc ? normDoc(doc) : null, ...links,
+      refs, out, doc: doc ? normDoc(doc) : null, ...links,
       for: c.for ?? null, needs: [...new Set(needs)], result: result === 'merge' ? null : result, on,
       linked: Object.fromEntries(Object.entries(linked).filter(([k, v]) => CARD_ID.test(k) && obj(v)).map(([k, v]) => [k, { no: cardNo(v.no), title: oneLine(str(v.title, at, 'title') ?? ''), origin: origin(v.origin, at) }])),
       origin: origin(c.origin, at), exhibits: exhibits(c.exhibits, at),
@@ -316,7 +319,7 @@ function addEvents(ctx, events, from, entries, extra = {}) {
     rank += 1;
     items.push({
       do: 'card.add', no: NEXT, title: x.title, why: x.why ?? undefined, plain: x.plain ?? undefined, criteria: x.criteria, class: x.class ?? undefined, difficulty: x.difficulty ?? undefined, kind: x.kind ?? 'task',
-      area: x.area ?? undefined, tags, after: [], caused_by: [], repo: repo ?? undefined, rank, doc: x.doc ?? undefined, ...(x.refs.length ? { refs: x.refs } : {}),
+      area: x.area ?? undefined, tags, after: [], caused_by: [], repo: repo ?? undefined, rank, doc: x.doc ?? undefined, ...(x.refs.length ? { refs: x.refs } : {}), ...(x.out ? { out: x.out } : {}),
       for: x.for ?? undefined, needs: x.needs.length ? x.needs : undefined, result: x.result ?? undefined, on: x.on ?? undefined,
       origin: {
         ...from, card: x.id, no: x.no,

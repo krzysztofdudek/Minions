@@ -182,3 +182,16 @@ test('a file for the wrong board, a foreign file and a path in an exhibit name a
   b.ok(['add', 'local only', '--words', 'w']);
   assert.match(b.run(['send', '--results', '2', '--to', file('n.json')]).err, /did not come from another board/);
 }));
+
+test('a card goes out under the same reference on the other board', two((a, b, file) => {
+  a.ok(['add', 'two tickets', '--words', 'w', '--ref', 'jira:ABC-1', '--ref', 'jira:ABC-2', '--out', 'jira:ABC-2']);
+  a.ok(['send', '1', '--to', file('c.json')]);
+  b.ok(['take', file('c.json'), '--words', 'w']);
+  const card = b.events().find((x) => x.do === 'card.add');
+  assert.equal(card.out, 'jira:ABC-2');
+
+  const data = JSON.parse(fs.readFileSync(file('c.json'), 'utf8'));
+  data.cards[0].out = 'jira:OTHER-9';
+  fs.writeFileSync(file('d.json'), JSON.stringify(data));
+  assert.match(b.run(['take', file('d.json')]).err, /out is one of the card's refs/);
+}));
