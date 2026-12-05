@@ -82,7 +82,7 @@ export function cmdSync(ctx) {
       if (has.code === 2) git(top, ['update-ref', '-d', theirs], { allowFail: true });
       else if (!has.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(has.err)}`);
       else {
-        const f = git(top, ['fetch', '-q', remote, `+refs/heads/${line}:${theirs}`], { allowFail: true });
+        const f = git(top, ['fetch', '-q', '--no-write-fetch-head', remote, `+refs/heads/${line}:${theirs}`], { allowFail: true });
         if (!f.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(f.err)}`);
       }
       const R = revParse(top, theirs);
