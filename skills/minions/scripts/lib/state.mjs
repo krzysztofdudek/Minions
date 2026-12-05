@@ -560,8 +560,58 @@ export class Board {
     const v = f.slice(i + 1);
     if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
     if (k === 'tag') return card.tags.includes(v);
-    if (k === 'card') return v.split(',').includes(card.id);
+    if (k === 'card') return v.split(',').some((id) => this.lineage(card).has(id));
     return false;
+  }
+
+  lineage(card) {
+    return this.m(`lineage:${card.id}`, () => {
+      const seen = new Set([card.id]);
+      const next = [card];
+      while (next.length) {
+        for (const p of this.cameFrom(next.pop())) {
+          if (seen.has(p.id)) continue;
+          seen.add(p.id);
+          next.push(p);
+        }
+      }
+      return seen;
+    });
+  }
+
+  decisionsAbout(card) {
+    return [...this.decisions.values()].filter((d) => (d.scope ?? []).some((s) => s.startsWith('card:') && this.filterMatches(s, card)));
+  }
+
+  agentDecisionsSince(n = 0) {
+    return [...this.decisions.values()].filter((d) => d.n > n && d.by !== 'owner' && this.decisionInForce(d));
+  }
+
+  overlaps(d1, d2) {
+    const r1 = this.decisionReach(d1);
+    const r2 = this.decisionReach(d2);
+    if (r1.once || r2.once) return false;
+    const all = (r) => r.roles.includes('all');
+    if (!all(r1) && !all(r2) && !r1.roles.some((x) => r2.roles.includes(x))) return false;
+    if (!r1.filters.length || !r2.filters.length) return true;
+    if (r1.filters.every((f) => r2.filters.includes(f)) || r2.filters.every((f) => r1.filters.includes(f))) return true;
+    const fs = [...r1.filters, ...r2.filters];
+    return [...this.cards.values()].some((c) => fs.every((f) => this.filterMatches(f, c)));
+  }
+
+  overlapping(d) {
+    const gone = new Set(d.replaces ?? []);
+    return this.decisionsInForce().filter((x) => x.id !== d.id && !gone.has(x.id) && this.overlaps(d, x));
+  }
+
+  defaultsFor(cards) {
+    const lines = cards.map((c) => this.lineage(c));
+    const about = (ids) => ids.some((id) => lines.some((l) => l.has(id)));
+    return [...this.questions.values()].filter((q) => !q.answer && q.default && (q.card ? about([q.card]) : !q.blocks.length || about(q.blocks)));
+  }
+
+  builtUnder(id) {
+    return [...this.batches.values()].filter((x) => x.built && (x.built.decisions.includes(id) || x.built.defaults.includes(id)));
   }
 
   decisionsFor(role, cards) {
@@ -925,6 +975,7 @@ const HANDLERS = {
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null,
       state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
+      built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
     });
     for (const id of cards) {
       const c = b.cards.get(id);
@@ -1116,7 +1167,7 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, answers: e.answers ?? null, ended: null, imported: e.imported ?? null,
+      boundary: !!e.boundary, answers: e.answers ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null,
     });
     for (const id of d.replaces) {
       const old = b.decisions.get(id);

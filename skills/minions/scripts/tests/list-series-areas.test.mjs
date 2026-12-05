@@ -26,7 +26,7 @@ test('list series prints title, state, cards per column and the rules scoped to 
   e.ok(['decide', 'keep it small', '--scope', 'tag:one']);
   e.ok(['decide', 'nothing leaves', '--scope', 'tag:one', '--boundary', '--words', 'never']);
   e.ok(['decide', 'about another', '--scope', 'tag:shelf']);
-  e.ok(['decide', 'about all']);
+  e.ok(['decide', 'about all', '--scope', 'lead']);
 
   const text = e.ok(['list', 'series']).trimEnd().split('\n');
   assert.deepEqual(text.filter((l) => !l.startsWith('  ')), [
