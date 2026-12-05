@@ -176,7 +176,7 @@ export class Tick {
       return q.n > since && same.includes(q.text) && sameBlocks(q);
     });
     if (asked) return null;
-    const [q] = this.ctx.append([{ do: 'question', no: NEXT, ...partsEvent(parts), waits: blocks.length ? 'held' : 'nothing', blocks, to: 'owner', lead: lead ?? undefined, about, detail }]);
+    const [q] = this.ctx.append([{ do: 'question', no: NEXT, ...partsEvent(parts), waits: parts.meanwhile != null ? 'option' : blocks.length ? 'held' : 'nothing', default: undefined, blocks, to: 'owner', lead: lead ?? undefined, about, detail }]);
     this.say(`Q${q.no} to the owner: ${cut(detail ?? text, 80)}`);
     return q;
   }

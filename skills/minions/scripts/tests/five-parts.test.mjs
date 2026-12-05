@@ -105,15 +105,16 @@ test('the tool\'s own questions to the owner have the five parts in English and 
   const b = { cardsOf: () => cards, ownerActs: [] };
   const own = [];
   for (const lang of LANGS) {
-    for (const kind of ['agents', 'tokens', 'usd']) own.push([`budget ${kind} ${lang}`, budgetQuestion(lang, kind), 'nothing']);
-    for (const role of ['worker', 'reviewer', 'lead', 'visit']) own.push([`cannot start ${role} ${lang}`, cannotStartQuestion(lang, role, cards), 'nothing']);
+    for (const kind of ['agents', 'tokens', 'usd']) own.push([`budget ${kind} ${lang}`, budgetQuestion(lang, kind), 'option']);
+    for (const role of ['worker', 'reviewer', 'lead', 'visit']) own.push([`cannot start ${role} ${lang}`, cannotStartQuestion(lang, role, cards), 'option']);
     for (const situation of ['stuck', 'escalated', 'stalled', 'shape']) {
-      for (const runner of [true, false]) own.push([`lead call ${situation} ${runner} ${lang}`, decisionQuestion(lang, situation, { runner, tries: 2 }, cards), situation === 'stuck' ? 'held' : 'nothing']);
+      for (const runner of [true, false]) own.push([`lead call ${situation} ${runner} ${lang}`, decisionQuestion(lang, situation, { runner, tries: 2 }, cards), situation === 'stuck' ? 'held' : 'option']);
     }
     for (const takeovers of [[], ['x', 'y']]) own.push([`takeover ${takeovers.length} ${lang}`, takeoverQuestion(b, { takeovers, active: [] }, lang), 'held']);
   }
   for (const [what, q, waits] of own) {
-    assert.equal(partsProblem({ ...q, held: waits === 'held', nothing: waits === 'nothing' }), null, what);
+    assert.equal(partsProblem({ ...q, held: waits === 'held' }), null, what);
+    assert.equal(q.meanwhile != null, waits === 'option', `${what}: the work waits on something, so the question says what goes on meanwhile`);
     assert.ok(q.options.length >= 2 && q.options.length <= 4, what);
   }
   const pl = own.filter(([what]) => what.endsWith(' pl')).map(([, q]) => q.text);

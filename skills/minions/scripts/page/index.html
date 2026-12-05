@@ -1667,7 +1667,7 @@ function consequence(w) {
   if (w.kind === 'away') s += ' · stays in Ready';
   if (w.kind === 'markers') s += ' · no worker until you say';
   if (w.kind === 'merge') s += ' · you merge it';
-  if (w.kind === 'question') s += w.default ? ' · on its default for ' + sinceText(w.since) : ' · no default';
+  if (w.kind === 'question') s += w.default ? ' · on its default for ' + sinceText(w.since) : w.parts && w.parts.waits && w.parts.waits.kind === 'meanwhile' ? ' · meanwhile: ' + esc(w.parts.waits.choice) : ' · no default';
   if (w.kind === 'tick') s += w.series ? ' · ' + plural((w.pending || []).length, 'criterion', 'criteria') + ' of yours' : (w.exhibits || []).length ? ' · ' + plural(w.exhibits.length, 'exhibit') + (w.by ? ' from ' + esc(whoText(w.by)) : '') : ' · no exhibit';
   if (w.kind === 'ideas') s += w.release ? ' · holds the release' : ' · ' + plural((w.cards || []).length, 'proposed card');
   if (w.kind === 'considering') s += ' · taken in, not yet let in';
@@ -1895,12 +1895,15 @@ function stQuestion(it) {
   const opts = it.options || [];
   const asks = esc(cap(whoText(it.by)) || 'Someone') + ' asks' + (it.held.length ? ' · holds card' + (it.held.length > 1 ? 's ' : ' ') + it.held.join(' and ') : it.card ? ' about card ' + it.card : '');
   const head = stageHead(it, '<span class="ref">' + esc(it.id) + '</span><span>' + asks + '</span><span>· ' + tm(new Date(it.since).toISOString()) + '</span>');
-  const dflt = it.default
+  const p = it.parts && it.parts.complete ? it.parts : null;
+  const mean = !it.default && p && p.waits && p.waits.kind === 'meanwhile' ? p.waits.choice : null;
+  const dflt = mean
+    ? '<section class="dflt" aria-label="Meanwhile"><div class="lbl">' + ev('you', '', ' ') + 'Meanwhile · since ' + clock(it.since) + '</div><p><b>' + esc(mean) + '</b></p><small>This is what happens until you answer.</small></section>'
+    : it.default
     ? '<section class="dflt" aria-label="Default in force"><div class="lbl">' + ev('you', '', ' ') + 'Default in force · since ' + clock(it.since) + '</div><p><b>' + esc(it.default) + '</b></p><small>' + (it.held.length ? cardsWord(it.held) + ' wait' + (it.held.length === 1 ? 's' : '') + ' for your answer; other work goes on.' : 'The agents work on this meanwhile; nothing waits on it.') + '</small></section>'
     : '<section class="dflt" aria-label="No default"><div class="lbl">' + ev('you', '', ' ') + 'No default</div><p>' + (it.held.length ? cardsWord(it.held) + ' wait' + (it.held.length === 1 ? 's' : '') + ' until you answer.' : 'Nothing waits on it, and nothing is done about it until you answer.') + '</p></section>';
-  const p = it.parts && it.parts.complete ? it.parts : null;
   const leads = (i) => (p && p.options[i] && p.options[i].leads ? '<small>' + esc(p.options[i].leads) + '</small>' : '');
-  const tags = (o, i) => [p && p.recommend === i + 1 ? 'recommended' : '', it.default && o.trim().toLowerCase() === String(it.default).trim().toLowerCase() ? 'in force now' : ''].filter(Boolean);
+  const tags = (o, i) => [p && p.recommend === i + 1 ? 'recommended' : '', (it.default || mean) && o.trim().toLowerCase() === String(it.default || mean).trim().toLowerCase() ? 'in force now' : ''].filter(Boolean);
   const context = p ? '<section class="sec" aria-label="What you need to know"><h3 class="lbl">What you need to know</h3><p class="qctx">' + esc(p.context) + '</p></section>' : '';
   const choices = opts.length ? '<section class="sec"><h3 class="lbl" id="opt-h">Options ' + esc(whoText(it.by) || 'the asker') + ' listed</h3><div class="choices" role="radiogroup" aria-labelledby="opt-h">' +
       opts.map((o, i) => '<button type="button" class="choice" role="radio" aria-checked="' + (a.choice === i) + '" data-act="choose" data-arg="' + i + '" data-k="choice-' + i + '">' + (i < 9 ? '<kbd>' + (i + 1) + '</kbd>' : '<span></span>') + '<span><b>' + esc(o) + '</b>' + leads(i) + '</span>' + (tags(o, i).length ? '<span class="dtag">' + tags(o, i).join(' · ') + '</span>' : '<span></span>') + '</button>').join('') +

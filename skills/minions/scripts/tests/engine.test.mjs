@@ -331,6 +331,10 @@ test('engine: a reached daily budget stops new agents and asks the owner once', 
   tick(e);
   assert.equal(of(e, 'agent.start').length, 1);
   assert.equal(of(e, 'question').length, 1);
+  const budget = of(e, 'question')[0];
+  assert.deepEqual([budget.waits, budget.meanwhile, budget.default], ['option', 2, undefined], 'the work waits for tomorrow meanwhile, and that is no default an answer could go against');
+  assert.match(e.ok(['show', 'Q1']), /^meanwhile the work goes on with option 2: wait for tomorrow$/m);
+  assert.doesNotMatch(e.ok(['show', 'Q1']), /^default:/m);
   assert.equal(of(e, 'batch.open').length, 1);
   const st = e.json(['board']);
   assert.deepEqual(st.board.budget.agents, { used: 1, limit: 1 });
@@ -748,7 +752,8 @@ test('engine: a review whose reviewer ends as often as attempts allows with no v
   const q = of(e, 'question')[0];
   assert.equal(q.text, 'The check of finished work ended several times without a result: check it again, or drop that work?');
   assert.match(q.context, /^Meanwhile that work goes no further, and nobody is set up to decide it in your place\. /);
-  assert.equal(partsProblem({ ...q, nothing: true }), null);
+  assert.equal(partsProblem(q), null);
+  assert.deepEqual([q.waits, q.meanwhile, q.default], ['option', 3, undefined]);
   assert.match(q.detail, /is stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)\. The engine starts it no more; nothing lands meanwhile\.$/);
   tick(e);
   assert.equal(of(e, 'question').length, 1);
