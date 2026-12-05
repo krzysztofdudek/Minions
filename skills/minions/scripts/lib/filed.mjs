@@ -3,7 +3,7 @@ import { classText } from './cmd-board.mjs';
 import { Refusal, cut } from './util.mjs';
 import { filedForRefs } from './refs.mjs';
 
-const NOT_FILING = new Set(['seen', 'run', 'run.end', 'agent.start', 'agent.end']);
+const NOT_FILING = new Set(['seen', 'run', 'run.end', 'agent.start', 'agent.end', 'remote.down', 'remote.up', 'batch.retry']);
 
 function sentences(b, since) {
   const out = new Map();
