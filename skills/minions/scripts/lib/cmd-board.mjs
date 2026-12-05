@@ -1163,12 +1163,10 @@ export function cmdDecide(ctx) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(u)) until = untilDate(ctx, u);
     else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + u.replace(/^tag:/, '');
   }
-  const held = replaces.length ? heldUnder(ctx, replaces.map((x) => x.id), `${replaces.map((x) => 'D' + x.no).join(' ')}, which it was built under, no longer holds`) : { events: [], lines: [] };
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }, ...held.events]);
+  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
   ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}`);
-  held.lines.forEach((l) => ctx.out(l));
   overlapLines(nb, nd).forEach((l) => ctx.out(l));
 }
 

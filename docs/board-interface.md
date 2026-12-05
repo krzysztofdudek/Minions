@@ -154,7 +154,7 @@ The register. It answers "where does this line of work stand?" and "did this hap
 ### 4.5 Rules
 
 - **Header**: `RULES` · "What you decided" · "7 in force · 2 boundaries". Primary `New rule`.
-- **Rules** (the main pane): **Boundaries** first, then groups by whom the rule reaches: Everyone, Lead, Workers, Reviewers, a series, a card. Each rule: its text; the owner's words under it, in quotes, with the day and how they arrived (`from the board`, `relayed by the lead in chat`); whom it reaches right now ("in the briefs of 2 open batches"). A rule opens a sheet with its text, words and reach; `Replace…` and `End…` are there, and ending asks first.
+- **Rules** (the main pane): **Boundaries** first, then groups by whom the rule reaches: Everyone, Lead, Workers, Reviewers, a series, a card. Each rule: its text; the owner's words under it, in quotes, with the day and how they arrived (`from the board`, `relayed by the lead in chat`); whom it reaches right now ("in the briefs of 2 open batches"). A rule opens a sheet with its text, words and reach; `Replace…` and `End…` are there, and ending asks first. Both say that the work built under the rule is kept.
 - **In your name** (360 px): everything recorded as the owner's since his last visit: the words, what they became, how they arrived, when. One button `I have seen these…`, which asks first. This is the audit against invented quotes, so it lists acts from chat and acts from the board alike.
 
 ### 4.6 Health

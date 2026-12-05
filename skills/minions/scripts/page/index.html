@@ -2934,7 +2934,7 @@ const ACT = {
     const r = M().rules.find((x) => x.label === a); if (!r || isOnce(r)) return;
     closeLayer(true);
     const nb = openBriefs(r);
-    confirmAct({ title: 'End rule ' + a + '?', body: '<p style="font-size:14px">' + esc(r.text) + '</p><p class="muted" style="font-size:12.5px;margin-top:8px">' + esc(cap(reachNow(r))) + '. Briefs written from now on leave it out; it stays in the record as ended.</p>',
+    confirmAct({ title: 'End rule ' + a + '?', body: '<p style="font-size:14px">' + esc(r.text) + '</p><p class="muted" style="font-size:12.5px;margin-top:8px">' + esc(cap(reachNow(r))) + '. Briefs written from now on leave it out; it stays in the record as ended. Work built under it is kept.</p>',
       yes: 'End ' + a + (nb ? ' · out of ' + plural(nb, 'open brief') : ' · no open brief holds it'),
       run: () => doAct({ do: 'end', rule: a }, { text: 'Ended rule ' + a + ': briefs from now on leave it out.' }) });
   },
@@ -3175,7 +3175,7 @@ function openRuleDialog(replace) {
     '<label class="flabel" for="nr-reach">Whom it reaches</label><span class="selw" style="display:block"><select id="nr-reach" class="field" style="height:38px;padding:0 30px 0 12px">' + opts.map((x) => '<option value="' + esc(x[0]) + '"' + (x[0] === cur ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('') + '</select></span>' +
     '<label class="chk"><input type="checkbox" id="nr-boundary"' + (r && r.boundary ? ' checked' : '') + '> A boundary: what no agent ever does, printed first in every brief</label>' +
     '<label class="flabel" for="nr-words">Your words <small>recorded exactly as typed; leave empty to use the rule</small></label><textarea class="field" id="nr-words" rows="2" placeholder="Say it the way you would in chat"></textarea>';
-  const foot = '<span class="note">' + (r ? 'Rule ' + r.label + ' ends and the new one takes its place.' : 'It reaches the next brief of everyone it names.') + '</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="rulesave" data-replace="' + (r ? r.label : '') + '">' + (r ? 'Replace rule' : 'Add rule') + ' <kbd>' + MOD + ' ↵</kbd></button>';
+  const foot = '<span class="note">' + (r ? 'Rule ' + r.label + ' ends and the new one takes its place. Work built under it is kept.' : 'It reaches the next brief of everyone it names.') + '</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="rulesave" data-replace="' + (r ? r.label : '') + '">' + (r ? 'Replace rule' : 'Add rule') + ' <kbd>' + MOD + ' ↵</kbd></button>';
   openLayer(dlgShell('nr', r ? 'Replace rule ' + r.label : 'New rule', '', body, foot), { focus: '#nr-text', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.rulesave($('[data-dlg="rulesave"]')); return true; } return false; } });
 }
 DLG.overturnsave = (b) => {

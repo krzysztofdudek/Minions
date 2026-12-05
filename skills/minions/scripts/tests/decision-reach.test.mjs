@@ -151,6 +151,31 @@ test('a batch records the rulings and defaults it was built under; an answer aga
   assert.match(e.ok(['show', 'D1']), /^built under it: B1 \(back\) B2 \(landed\) B3 \(back\)$/m);
 }));
 
+test('replacing or ending a rule holds no batch built under it: the work is kept', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['decide', 'workers keep the old names', '--scope', 'worker', '--words', 'old names']);
+  e.ok(['decide', 'workers write short messages', '--scope', 'worker', '--words', 'short']);
+  const w1 = wtOf(e.ok(['dispatch', '1']));
+  e.ok(['dispatch', '2']);
+  commitFile(w1, 'a.txt', 'a\n', '1: a');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: w1 });
+  assert.match(e.ok(['show', 'B2']), /^built under: D1 D2$/m);
+  const replaced = e.ok(['decide', 'workers use the new names', '--scope', 'worker', '--replaces', 'D1', '--words', 'new names']);
+  assert.doesNotMatch(replaced, /built under|held/);
+  const ended = await act(e.dir, { do: 'end', rule: 'D2' });
+  assert.equal(ended.ok, true, ended.said);
+  assert.doesNotMatch(ended.said, /built under|held/);
+  assert.deepEqual(e.events().filter((x) => x.do === 'batch.fail'), []);
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  assert.equal(e.json(['show', 'B2']).state, 'open');
+  const { PAGE_FILE } = await import('../lib/server.mjs');
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(html, /it stays in the record as ended\. Work built under it is kept\./);
+  assert.match(html, /ends and the new one takes its place\. Work built under it is kept\./);
+}));
+
 test('an answer that keeps the default in other words holds nothing; a yes that changes it holds what was built under it', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
