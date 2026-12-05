@@ -373,12 +373,12 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .col-h h2 { display: flex; align-items: baseline; gap: 8px; font-size: 13.5px; font-weight: 600; }
 .col-h .n { font: 500 11.5px var(--mono); color: var(--gray); }
 .col-s { font-size: 12px; color: var(--gray); padding: 2px 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.col-b { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 10px 12px; overscroll-behavior: contain; }
+.col-b { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 2px 10px 12px; overscroll-behavior-y: contain; }
 .col-b > ol, .col-b > ul { display: flex; flex-direction: column; gap: 8px; }
 .ci { position: relative; }
 .ready .ci { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px; align-items: start; }
 .rk { font: 500 11px/1 var(--mono); color: var(--gray); text-align: right; padding-top: 13px; }
-.card { display: block; width: 100%; padding: 9px 11px 10px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--border); transition: border-color .15s var(--ease), box-shadow .15s var(--ease), opacity .15s; touch-action: none; }
+.card { display: block; width: 100%; padding: 9px 11px 10px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--border); transition: border-color .15s var(--ease), box-shadow .15s var(--ease), opacity .15s; touch-action: manipulation; }
 .card:hover { border-color: var(--lit); }
 .card[aria-current="true"] { border-color: var(--gold-dim); box-shadow: inset 0 0 0 1px var(--gold-dim); }
 .card .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 13px; line-height: 1.4; font-weight: 500; }
@@ -690,7 +690,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .toast.on .drain.run { animation: drain 6s linear forwards; }
 @keyframes drain { to { transform: scaleX(0); } }
 #app[data-mode="phone"] .toast { bottom: 78px; }
-.layer { position: absolute; inset: 0; z-index: 70; display: none; background: rgba(6,6,8,.62); padding: 72px 16px 16px; justify-items: center; align-items: start; }
+.layer { position: absolute; inset: 0; z-index: 70; display: none; grid-template-rows: minmax(0, 1fr); background: rgba(6,6,8,.62); padding: 72px 16px 16px; justify-items: center; align-items: start; }
 .layer.on { display: grid; animation: fadein .15s var(--ease); }
 @keyframes fadein { from { opacity: 0; } }
 .dlg { width: min(560px, 100%); max-height: 100%; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--lit); border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.65); overflow: hidden; animation: dlgin .2s var(--ease); }
@@ -735,7 +735,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .gseq { position: absolute; z-index: 65; left: 50%; top: 16px; transform: translateX(-50%); display: none; align-items: center; gap: 12px; padding: 8px 14px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--lit); box-shadow: 0 14px 40px rgba(0,0,0,.55); font-size: 12.5px; color: var(--gray); white-space: nowrap; }
 .gseq.on { display: flex; }
 .gseq b { color: var(--bone); font-weight: 500; }
-.sheet-menu { width: 100%; max-width: 520px; align-self: end; background: var(--panel); border: 1px solid var(--lit); border-radius: 16px; padding: 8px; box-shadow: 0 -20px 60px rgba(0,0,0,.6); }
+.sheet-menu { width: 100%; max-width: 520px; max-height: 100%; overflow-y: auto; align-self: end; background: var(--panel); border: 1px solid var(--lit); border-radius: 16px; padding: 8px; box-shadow: 0 -20px 60px rgba(0,0,0,.6); }
 .sheet-menu a, .sheet-menu .mi { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 14px; border-radius: 10px; font-size: 15px; }
 .sheet-menu a:hover { background: var(--panel2); }
 .sheet-menu a.eng-go { margin: 0 -14px; font-size: 13.5px; }
@@ -765,7 +765,12 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 #app[data-mode="phone"] .st-acts .hint { display: none; }
 #app[data-mode="phone"] .st-title { font-size: 18px; }
 #app[data-mode="phone"] .btn kbd { display: none; }
-#app[data-mode="phone"] .col { min-width: 0; }
+#app[data-mode="phone"] .cols { scroll-snap-type: x mandatory; gap: 10px; }
+#app[data-mode="phone"] .col { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; }
+#app[data-mode="phone"] .insp.sheet { overflow-y: auto; overscroll-behavior: contain; }
+#app[data-mode="phone"] .insp.sheet .insp-b { flex: none; overflow: visible; }
+#app[data-mode="phone"] kbd, #app[data-mode="phone"] .keyhint, #app[data-mode="phone"] .pal-f { display: none; }
+#app[data-mode="phone"] .tools { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 #app[data-mode="phone"] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(128px, auto); gap: 8px; }
 #app[data-mode="phone"] .tile .tv { font-size: 24px; }
 #app[data-mode="phone"] .reg-top { grid-template-columns: minmax(0, 1fr); padding: 6px 14px 4px; }
@@ -816,10 +821,35 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .nm { font: 500 11px var(--mono); color: var(--gray); }
 .close-dlg q { font-style: italic; }
 #app[data-mode="phone"] .tools .bl { display: none; }
-#app[data-mode="phone"] .hdr .ht { min-width: 38%; }
+#app[data-mode="phone"] .hdr .ht { flex: 1 1 0; min-width: 38%; }
 #app[data-mode="mid"] .body.health { grid-template-columns: minmax(0, 1fr) 380px; }
 .toast.warn { border-color: rgba(230,161,92,.65); }
 .toast.warn .tt { color: var(--bone); }
+@media (hover: none) {
+  #app .ci .hov { position: static; opacity: 1; pointer-events: auto; justify-content: flex-end; margin-top: 4px; box-shadow: none; background: none; border-color: transparent; }
+  #app .rule .racts { position: static; grid-column: 2; opacity: 1; justify-content: flex-end; background: none; }
+  #app .nav .hk { display: none; }
+  #app .nav a:hover .ind { opacity: 1; }
+}
+@media (pointer: coarse) {
+  #app kbd, #app .keyhint, #app .pal-f { display: none; }
+  #app .btn, #app .btn.sm { height: auto; min-height: 44px; min-width: 44px; justify-content: center; }
+  #app .btn.icon, #app .eng .btn.icon { width: 44px; }
+  #app .tabs button, #app .seg button, #app .coltabs button, #app .svc, #app .tog, #app .srch, #app .selw select, #app .chip, #app .sugg button, #app .exh-h [role="tab"], #app .peek button, #app .disc { height: auto; min-height: 44px; min-width: 44px; justify-content: center; }
+  #app .srch { min-width: 120px; justify-content: flex-start; }
+  #app .selw::after { top: 18px; }
+  #app input.field, #app select.field, #app .pal-in input { min-height: 44px; }
+  /* Safari on iPhone zooms the page when a field under 16px takes focus, and this page cannot be scrolled back. */
+  #app input, #app textarea, #app select, #app .srch input, #app .selw select, #app input.field, #app textarea.field { font-size: 16px; }
+  #app .chk, #app .pal-o, #app .msg summary { min-height: 44px; }
+  #app .hov button { width: 44px; height: 44px; }
+  #app .rtab tbody tr { height: 44px; }
+  #app .nav a, #app[data-mode="narrow"] .eng-wait { min-height: 44px; min-width: 44px; }
+  #app .olist a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+  #app .itab label.box { display: grid; place-items: center; width: 44px; height: 44px; margin: -12px 0 0 -10px; }
+  #app .itab td:first-child { width: 44px; }
+  #app a.no, #app a.lnk, #app .kv dd a, #app .bt a, #app .trace a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+}
 </style>
 </head>
 <body>
@@ -878,6 +908,7 @@ const IC = {
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   drop: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>',
   eye: '<path d="M2.5 12C5 7.8 8.4 6 12 6s7 1.8 9.5 6c-2.5 4.2-5.9 6-9.5 6S5 16.2 2.5 12z"/><circle cx="12" cy="12" r="2.6"/>',
@@ -1298,8 +1329,32 @@ function snapshotView() {
   $$('[data-scroll]', app).forEach((el) => { v.scroll[el.getAttribute('data-scroll')] = [el.scrollTop, el.scrollLeft]; });
   return v;
 }
+function laneLeft(cols, col) { return col.offsetLeft - cols.firstElementChild.offsetLeft; }
+function markLane(id) {
+  $$('.coltabs [role="tab"]', app).forEach((t) => {
+    const on = t.getAttribute('data-arg') === id;
+    t.setAttribute('aria-selected', String(on));
+    if (!on) return;
+    const bar = t.parentElement, r = t.getBoundingClientRect(), b = bar.getBoundingClientRect();
+    if (r.left < b.left) bar.scrollLeft -= b.left - r.left; else if (r.right > b.right) bar.scrollLeft += r.right - b.right;
+  });
+}
+function showLane() {
+  const cols = $('#cols'); if (!cols || S.mode !== 'phone') return;
+  const col = cols.querySelector('.col[data-colid="' + S.phoneCol + '"]');
+  if (!col) return;
+  cols.scrollLeft = laneLeft(cols, col);
+  markLane(S.phoneCol);
+}
+function followLane(cols) {
+  const near = $$('.col', cols).sort((a, b) => Math.abs(laneLeft(cols, a) - cols.scrollLeft) - Math.abs(laneLeft(cols, b) - cols.scrollLeft))[0];
+  if (!near || near.getAttribute('data-colid') === S.phoneCol) return;
+  S.phoneCol = near.getAttribute('data-colid');
+  markLane(S.phoneCol);
+}
 function restoreView(v) {
   $$('[data-scroll]', app).forEach((el) => { const s = v.scroll[el.getAttribute('data-scroll')]; if (s && !(el.id === 'term' && S.follow)) { el.scrollTop = s[0]; el.scrollLeft = s[1]; } });
+  showLane();
   if (v.k) {
     const el = v.k.charAt(0) === '#' ? document.getElementById(v.k.slice(1)) : app.querySelector('[data-k="' + CSS.escape(v.k) + '"]');
     if (el && document.activeElement !== el && !el.closest('[inert]')) {
@@ -1559,7 +1614,7 @@ function vTurn() {
   const it = curItem();
   const pillQ = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
   const list = '<section class="pane" aria-labelledby="q-h" data-hold="queue"><div class="pane-h"><h2 class="lbl" id="q-h">Queue</h2><span class="n">' + q.length + '</span><span class="grow"></span>' + pillQ + '</div>' +
-    '<div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column"><ol class="qlist" data-list="queue">' + q.map((w) => '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>').join('') + '</ol>' + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L) + '<p class="qnote">First what holds the most cards, then the oldest. <kbd>J</kbd> <kbd>K</kbd> move.</p></div></section>';
+    '<div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column"><ol class="qlist" data-list="queue">' + q.map((w) => '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>').join('') + '</ol>' + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L) + '<p class="qnote">First what holds the most cards, then the oldest. <span class="keyhint"><kbd>J</kbd> <kbd>K</kbd> move.</span></p></div></section>';
   const ctx = '<aside class="pane ctx" aria-label="Context of this item"><div class="pane-b" data-scroll="ctx">' + ctxHtml(it) + '</div></aside>';
   S.stageKey = stageKey(it);
   if (S.mode === 'wide') return list + '<div class="stage-col"><div class="stage-wrap" data-scroll="stage">' + stageHtml(it) + '</div></div>' + ctx;
@@ -1769,11 +1824,11 @@ function stIdeas(it) {
     const ex = (it.exhibitsOf || {})[n] || [];
     return (said ? '<small data-k="cons-' + n + '">' + esc(said) + '</small>' : '') + (ex.length ? '<small>' + ex.map((e) => '<a href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer">' + esc(e.caption || e.file.split('/').pop()) + '</a>').join(' · ') + '</small>' : '');
   };
-  const rows = cards.map((n) => { const c = L.cards[n] || { title: 'card ' + n, tags: [], by: '' }; const on = sel.includes(n); const why = (it.whys || {})[n]; const plain = (it.plains || {})[n]; return '<tr class="' + (on ? '' : 'off') + '"><td><input type="checkbox" data-act="ideasel" data-arg="' + n + '" data-k="isel-' + n + '" aria-label="Select card ' + n + '"' + (on ? ' checked' : '') + '></td><td><a class="no" href="#/board/' + n + '">' + n + '</a> ' + esc(c.title) + (plain ? '<span class="plain">' + esc(plain) + '</span>' : '') + (why ? '<small>' + (plain ? '<span class="agents">for agents</span>' : '') + esc(why) + '</small>' : '') + extra(n) + '</td><td class="who ideas-by">' + esc(whoText(c.by)) + '</td><td class="who ideas-se"><span class="tag">' + esc((c.tags || [])[0] || '') + '</span></td></tr>'; }).join('');
+  const rows = cards.map((n) => { const c = L.cards[n] || { title: 'card ' + n, tags: [], by: '' }; const on = sel.includes(n); const why = (it.whys || {})[n]; const plain = (it.plains || {})[n]; return '<tr class="' + (on ? '' : 'off') + '"><td><label class="box"><input type="checkbox" data-act="ideasel" data-arg="' + n + '" data-k="isel-' + n + '" aria-label="Select card ' + n + '"' + (on ? ' checked' : '') + '></label></td><td><a class="no" href="#/board/' + n + '">' + n + '</a> ' + esc(c.title) + (plain ? '<span class="plain">' + esc(plain) + '</span>' : '') + (why ? '<small>' + (plain ? '<span class="agents">for agents</span>' : '') + esc(why) + '</small>' : '') + extra(n) + '</td><td class="who ideas-by">' + esc(whoText(c.by)) + '</td><td class="who ideas-se"><span class="tag">' + esc((c.tags || [])[0] || '') + '</span></td></tr>'; }).join('');
   const all = chosen.length === cards.length;
   return '<article class="stage" aria-labelledby="stage-title">' + head +
     '<p class="muted" style="margin-top:8px;font-size:13px">' + (cons ? 'These are taken in to be analysed. Nobody works them until you accept them; put away or drop what the analysis rules out.' : 'Nobody works an idea until you accept it or a rule of yours lets it in.') + ' Accepted cards join Ready in the order of the board.</p>' +
-    '<section class="sec"><table class="itab"><thead><tr><th><input type="checkbox" data-act="ideaall" data-k="isel-all" aria-label="Select all ideas"' + (all ? ' checked' : '') + '></th><th>Card and what it means for you</th><th class="ideas-by">Proposed by</th><th class="ideas-se">Series</th></tr></thead><tbody>' + rows + '</tbody></table></section>' +
+    '<section class="sec"><table class="itab"><thead><tr><th><label class="box"><input type="checkbox" data-act="ideaall" data-k="isel-all" aria-label="Select all ideas"' + (all ? ' checked' : '') + '></label></th><th>Card and what it means for you</th><th class="ideas-by">Proposed by</th><th class="ideas-se">Series</th></tr></thead><tbody>' + rows + '</tbody></table></section>' +
     '<footer class="st-acts"><button type="button" class="btn primary" data-act="ideasaccept" data-k="act-accept"' + (chosen.length ? '' : ' aria-disabled="true"') + '>' + ic('check') + 'Accept selected (' + chosen.length + ') <kbd>↵</kbd></button><button type="button" class="btn" data-act="ideaspark" data-k="act-park"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Put away <kbd>P</kbd></button><button type="button" class="btn quiet" data-act="ideasdrop" data-k="act-drop"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Drop <kbd>D</kbd></button><span class="hint">' + chosen.length + ' of ' + cards.length + ' selected · Space toggles</span></footer></article>';
 }
 
@@ -1879,7 +1934,8 @@ function vBoard() {
   let colsHtml;
   if (S.mode === 'phone') {
     const cur = cols.find((c) => c.id === S.phoneCol) || cols.find((c) => c.id === 'ready');
-    colsHtml = '<div style="display:flex;flex-direction:column;gap:10px;min-height:0;flex:1 1 auto;min-width:0"><div class="coltabs" role="tablist" aria-label="Columns">' + cols.map((c) => '<button type="button" role="tab" data-act="phonecol" data-arg="' + c.id + '" data-k="pc-' + c.id + '" aria-selected="' + (c.id === cur.id) + '">' + c.name + ' <span class="n">' + (anyFilter() && !['done', 'parked'].includes(c.id) ? filtered(colCards(c.id)).length : colTotal(c.id)) + '</span></button>').join('') + '</div><div class="cols" id="cols" data-scroll="cols" style="flex:1 1 auto">' + colHtml(cur) + '</div></div>';
+    S.phoneCol = cur.id;
+    colsHtml = '<div style="display:flex;flex-direction:column;gap:10px;min-height:0;flex:1 1 auto;min-width:0"><div class="coltabs" role="tablist" aria-label="Columns">' + cols.map((c) => '<button type="button" role="tab" data-act="phonecol" data-arg="' + c.id + '" data-k="pc-' + c.id + '" aria-selected="' + (c.id === cur.id) + '">' + c.name + ' <span class="n">' + (anyFilter() && !['done', 'parked'].includes(c.id) ? filtered(colCards(c.id)).length : colTotal(c.id)) + '</span></button>').join('') + '</div><div class="cols" id="cols" data-scroll="cols" style="flex:1 1 auto">' + cols.map(colHtml).join('') + '</div></div>';
   } else {
     colsHtml = '<div class="colswrap"><div class="cols" id="cols" data-scroll="cols">' + cols.map(colHtml).join('') + '</div><div class="peek l" id="peek-l"><button type="button" data-act="peek" data-arg="l" data-k="peek-l"></button></div><div class="peek r" id="peek-r"><button type="button" data-act="peek" data-arg="r" data-k="peek-r"></button></div></div>';
   }
@@ -1902,6 +1958,7 @@ function inspector(no, how) {
   const acts = [];
   if (col === 'ideas' || col === 'considering') acts.push(['accept', 'Accept', 'A', 'check'], ['park', 'Put away', 'P', 'box'], ['dropcard', 'Drop', 'D', 'drop']);
   if (col === 'ideas') acts.splice(1, 0, ['consider', 'Take into consideration', 'C', 'eye']);
+  if (col === 'ready' && matchMedia('(pointer: coarse)').matches) acts.push(['moveup', 'Move up', '⌥↑', 'up'], ['movedown', 'Move down', '⌥↓', 'down']);
   if (col === 'ready') acts.push(['totop', 'Move to top', 'T', 'up'], ['park', 'Put away', 'P', 'box'], ['edit', 'Edit', 'E', 'edit']);
   if (col === 'doing' && c.batch) { const ag = (c.batch.agents || []).slice(-1)[0]; if (ag) acts.push(['openagent', 'Watch the ' + ag.role, 'L', 'live']); }
   if (col === 'checking' && queue().some((w) => w.kind === 'tick' && w.card === no)) acts.push(['tickcard', 'Tick', '↵', 'check']);
@@ -1910,7 +1967,7 @@ function inspector(no, how) {
   const st = (COLNAME[col] || col) + place + (col === 'doing' && c.batch ? ' · ' + c.batch.label : '');
   const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>series <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + ((c.refs || []).length ? '<span>' + (c.refs.length > 1 ? 'references' : 'reference') + ' <b>' + c.refs.map(esc).join(', ') + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
   const tabs = [['overview', 'Overview'], ['history', 'History'], ['batch', 'Batch']];
-  return '<aside class="insp ' + (how || '') + '" id="insp" aria-label="Card ' + no + '"><div class="insp-h"><div class="r">' + back + '<span class="no" style="font-size:12.5px;color:var(--bone)">' + no + '</span><span class="state">' + esc(st) + '</span>' + (c.class === 'critical' ? '<span class="crit-l">critical</span>' : '') + closeX + '</div>' +
+  return '<aside class="insp ' + (how || '') + '" id="insp" aria-label="Card ' + no + '" data-scroll="sheet-' + no + '-' + S.inspTab + '"><div class="insp-h"><div class="r">' + back + '<span class="no" style="font-size:12.5px;color:var(--bone)">' + no + '</span><span class="state">' + esc(st) + '</span>' + (c.class === 'critical' ? '<span class="crit-l">critical</span>' : '') + closeX + '</div>' +
     '<h2 id="insp-title" tabindex="-1">' + esc(c.title) + '</h2>' + facts +
     (acts.length ? '<div class="iacts">' + acts.map((a, i) => '<button type="button" class="btn sm' + (i === 0 ? '' : ' quiet') + '" data-act="' + a[0] + '" data-arg="' + no + '" data-k="ia-' + a[0] + '">' + ic(a[3]) + esc(a[1]) + ' <kbd>' + a[2] + '</kbd></button>').join('') + '</div>' : '<div style="height:12px"></div>') +
     '<div class="tabs" role="tablist" aria-label="Card details">' + tabs.map((t) => '<button type="button" role="tab" id="it-' + t[0] + '" data-act="itab" data-arg="' + t[0] + '" data-k="itab-' + t[0] + '" aria-selected="' + (S.inspTab === t[0]) + '" aria-controls="insp-b">' + t[1] + '</button>').join('') + '</div></div>' +
@@ -2054,7 +2111,7 @@ function vLive() {
     : '<b style="font-size:13.5px">No agent to watch</b><div class="muted" style="font-size:12px">' + (engineOn ? 'The engine has started no agent yet.' : sessionLeads(L) ? 'A session leads: its workers run in its own threads, so the board has no output to show. Batches, runs and landings still show.' : 'The engine is off: no process is being watched. Batches, runs and landings still show.') + '</div>';
   const outPane = '<section class="pane" aria-label="' + esc(sel ? agentAbout(sel) : 'Events') + '">' +
     '<div class="pane-h">' + (S.mode === 'phone' ? '<button type="button" class="btn sm icon quiet" data-act="liveback" data-k="live-back" aria-label="Back to the agents">' + ic('back') + '</button>' : '') + '<div style="min-width:0">' + title + '</div><span class="grow"></span>' + stop + '</div>' +
-    '<div class="tabrow"><div class="tabs" role="tablist" aria-label="What to show">' + tabs.filter((t) => sel || (t[0] !== 'output' && t[0] !== 'brief')).map((t) => '<button type="button" role="tab" data-act="ltab" data-arg="' + t[0] + '" data-k="lt-' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' + t[1] + '</button>').join('') + '</div>' + (tab === 'output' ? svcBtn(sel.label) : '') + '</div>' + (sel ? '' : batchesNote(L)) + content + '</section>';
+    '<div class="tabrow"><div class="tabs" role="tablist" aria-label="What to show">' + tabs.filter((t) => sel || (t[0] !== 'output' && t[0] !== 'brief')).map((t) => '<button type="button" role="tab" data-act="ltab" data-arg="' + t[0] + '" data-k="lt-' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' + t[1] + '</button>').join('') + '</div>' + (tab === 'output' ? svcBtn(sel.label) : '') + '</div>' + (sel ? content : '<div class="pane-b" data-scroll="nosel-' + tab + '">' + batchesNote(L) + content + '</div>') + '</section>';
   const eng = '<aside class="pane engp" aria-label="Engine"><div class="pane-b" data-scroll="eng"><div class="pane-h" style="padding-left:0"><h2 class="lbl">Engine</h2></div>' + engineHtml(L) + '</div></aside>';
   const body = $('#body');
   if (S.mode === 'wide') return agents + outPane + eng;
@@ -2507,6 +2564,8 @@ const ACT = {
   unpark: (a) => doAct({ do: 'unpark', cards: [cno(a)] }, { undo: { do: 'park', cards: [cno(a)] } }),
   dropcard: (a) => { const wasSel = S.sel === cno(a); doAct({ do: 'drop', cards: [cno(a)] }, { undo: { do: 'unpark', cards: [cno(a)] }, onOk: () => { if (wasSel) { S.sel = null; history.replaceState(null, '', '#/board'); } } }); },
   totop: (a) => moveReady(cno(a), 0),
+  moveup: (a) => moveReady(cno(a), readyNos().indexOf(cno(a)) - 1),
+  movedown: (a) => moveReady(cno(a), readyNos().indexOf(cno(a)) + 1),
   edit: (a) => openCardDialog(cno(a)),
   openagent: (a) => { const d = S.card[cno(a)] && S.card[cno(a)].data; const ag = d && d.batch && (d.batch.agents || []).slice(-1)[0]; if (ag) go('live/' + ag.label); else go('live'); },
   fseries: (a) => { const s = S.f.series; const i = s.indexOf(a); if (i >= 0) s.splice(i, 1); else s.push(a); render(); },
@@ -3037,8 +3096,7 @@ function renderColsOnly() {
   const cols = $('#cols'); if (!cols) return;
   const v = snapshotView();
   const list = COLS.filter((c) => (c.id !== 'parked' || S.f.parked) && (c.id !== 'considering' || colTotal('considering')) && (c.id !== 'requirements' || colTotal('requirements')));
-  if (S.mode === 'phone') { const cur = list.find((c) => c.id === S.phoneCol) || list[1]; cols.innerHTML = colHtml(cur); }
-  else cols.innerHTML = list.map(colHtml).join('');
+  cols.innerHTML = list.map(colHtml).join('');
   restoreView(v);
   fitFacts(); updatePeek();
 }
@@ -3071,7 +3129,8 @@ let drag = null;
 app.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   const c = e.target.closest('.card[data-drag]');
-  if (!c || S.mode === 'phone') return;
+  // A finger on a card scrolls its lane: a touch drag would need touch-action none, which blocks that scroll.
+  if (!c || S.mode === 'phone' || e.pointerType === 'touch') return;
   drag = { no: cno(c.dataset.card), from: c.dataset.col, x: e.clientX, y: e.clientY, el: c, started: false, ghost: null, line: null, target: null };
 });
 window.addEventListener('pointermove', (e) => {
@@ -3201,7 +3260,7 @@ setInterval(() => {
 }, 1000);
 app.addEventListener('scroll', (e) => {
   const t = e.target;
-  if (t.id === 'cols') updatePeek();
+  if (t.id === 'cols') { updatePeek(); if (S.mode === 'phone') followLane(t); }
   if (t.id === 'term') {
     const atEnd = t.scrollHeight - t.scrollTop - t.clientHeight < 24;
     if (atEnd && !S.follow) { S.follow = true; S.unread = 0; const j = $('[data-act="jump"]'); if (j) j.remove(); }

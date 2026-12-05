@@ -7,7 +7,7 @@ import { currentBranch, head, topLevel } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
-import { worktreePattern, takeoverQuestion } from './batches.mjs';
+import { worktreePattern } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
@@ -205,7 +205,7 @@ export function engineOnHere(ctx) {
 function normalizeInputCard(raw, defaults) {
   const c = { ...defaults, ...raw };
   const crit = c.criteria ?? c.c ?? [];
-  const tags = c.tags ?? c.tag ?? [];
+  const tags = raw.tags ?? raw.tag ?? defaults.tags ?? defaults.tag ?? [];
   return {
     title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, difficulty: c.difficulty ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
@@ -1121,7 +1121,6 @@ export function askedTo(q) {
 
 function refuseAgentsQuestion(ctx, text, fallback, options) {
   const b = ctx.board();
-  if (!fallback && !options.length && [...b.batches.values()].some((x) => takeoverQuestion(b, x) === text)) return;
   const said = [['the question', text], ['the default', fallback], ...options.map((o, i) => [`option ${i + 1}`, o])];
   for (const [what, value] of said) {
     const problem = value ? plainProblem(value) : null;
