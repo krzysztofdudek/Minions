@@ -350,10 +350,10 @@ test('a batch held for its conflict markers waits on the owner in owner, next an
   commitFile(wt, 'notes.txt', 'top\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n', '1: notes');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const owner = e.ok(['owner']);
-  assert.match(owner, /^waiting on you\n1\. B1 \(card 1\) came back for conflict markers in notes\.txt:2, notes\.txt:4, notes\.txt:6: are they meant to be there\? +→ minions fine B1 --words "…" \(they are\) · minions takeover B1 --worker <name> --why "…" \(they are leftovers\)$/m);
+  assert.match(owner, /^waiting on you\n1\. B1 \(card 1\) came back for conflict markers in notes\.txt:2, notes\.txt:4, notes\.txt:6: are they meant to be there\? +→ minions fine B1 --words "…" \(they are\) · minions takeover B1 --worker <name> --hand --why "…" \(they are leftovers\)$/m);
   const next = e.ok(['next']);
   assert.match(next, /^on the owner: 1 batch with conflict markers +→ minions owner$/m);
-  assert.match(next, /^2\. B1: when they are leftovers, a fresh worker takes it over +→ minions takeover B1 --worker <name> --why "…"$/m);
+  assert.match(next, /^2\. B1: when they are leftovers, a fresh worker takes it over +→ minions takeover B1 --worker <name> --hand --why "…"$/m);
   const waiting = () => e.json(['board']).waiting.map((w) => [w.kind, w.label, w.cards, w.where, w.leftovers]);
   assert.deepEqual(waiting(), [['markers', 'B1', [1], 'notes.txt:2, notes.txt:4, notes.txt:6', 'takeover']]);
   e.ok(['takeover', 'B1', '--worker', 'w2', '--why', 'they are leftovers']);

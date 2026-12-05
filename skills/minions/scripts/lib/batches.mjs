@@ -1735,11 +1735,13 @@ export function takeover(ctx, batch, { worker, model, why, hand = false }) {
   refuseOwnerName(ctx, w, 'worker', ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
   if (batch.workers.includes(w)) throw new Refusal(`${w} worked B${batch.no} already: name a fresh worker`, ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
   ctx.append([{ do: 'batch.takeover', batch: batch.id, worker: w, model: model ?? undefined, why, hand: hand || undefined }]);
-  const nb = ctx.board().batches.get(batch.id);
+  const nb = ctx.board();
+  const x = nb.batches.get(batch.id);
+  const head = `B${x.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(x.active))} · ${waitsForCheckout(x) ? "waits for its worker's checkout" : x.worktree}`;
+  if (nb.engine.on && !hand) return [head, `the engine starts its worker ${w} on its next round: raise no agent for it yourself; to keep it with this session, take it over with --hand instead`];
   return spawnLines(ctx, {
-    head: `B${nb.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(nb.active))} · ${waitsForCheckout(nb) ? "waits for its worker's checkout" : nb.worktree}`,
-    model, cards: b.cardsOf(nb.active), role: 'worker', lbl: `B${nb.no}`, dir: nb.worktree,
-    prompt: waitsForCheckout(nb) ? bringPrompt(ctx, nb) : undefined,
+    head, model, cards: b.cardsOf(x.active), role: 'worker', lbl: `B${x.no}`, dir: x.worktree,
+    prompt: waitsForCheckout(x) ? bringPrompt(ctx, x) : undefined,
   });
 }
 

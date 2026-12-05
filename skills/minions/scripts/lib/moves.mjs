@@ -73,7 +73,7 @@ export function markersHeld(b) {
 
 export function leftoverMove(b, batch) {
   return batch.takeovers.length < b.config.get('takeovers')
-    ? { kind: 'takeover', args: `takeover B${batch.no} --worker <name> --why "…"` }
+    ? { kind: 'takeover', args: `takeover B${batch.no} --worker <name>${handHeld(b, batch) ? ' --hand' : ''} --why "…"` }
     : { kind: 'cancel', args: `cancel B${batch.no} --why "…"` };
 }
 
