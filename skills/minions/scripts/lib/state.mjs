@@ -7,6 +7,7 @@ const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
+export const MARKERS_REVIEWED = 'conflict markers a reviewer cleared: ';
 
 const NO_ATTEMPT = new Set(['limit', 'gap', 'remote']);
 
@@ -52,6 +53,7 @@ export class Board {
     this.engine = { on: false, at: null, machine: null };
     this.ownerActs = [];
     this.fine = new Set();
+    this.cleared = new Map();
     this.owedLines = new Map();
     this.refStates = new Map();
     this.repointed = new Map();
@@ -798,6 +800,31 @@ export class Board {
   // Jarl ends 'until issue <n> closes' on any closed status, dropped and deferred too.
   closedAsIssue(c) {
     return c.mark === 'dropped' || c.mark === 'deferred' || this.seriesParked(c) || (c.kind === 'requirement' && !!c.done);
+  }
+
+  flagCleared(ref) {
+    const c = this.cleared.get(ref);
+    if (!c) return null;
+    const x = this.batches.get(ref);
+    if (x && x.state === 'landed' && c.tip && c.tip !== x.tip) return null;
+    return c;
+  }
+
+  flagDoubts(ref) {
+    const out = [];
+    for (const l of this.leads.values()) {
+      if (l.situation !== 'doubt') continue;
+      const r = this.reviews.get(l.ref);
+      const j = r?.verdict?.flags?.[l.entry - 1];
+      if (!j || j.ref !== ref) continue;
+      const q = l.outcome?.question ? this.questions.get(l.outcome.question) : null;
+      out.push({ lead: l, review: r, doubt: j.doubt, question: q });
+    }
+    return out;
+  }
+
+  flagAnswered(ref) {
+    return this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten).pop() ?? null;
   }
 
   driftCalls(reviewId) {
@@ -1663,7 +1690,7 @@ const HANDLERS = {
     const r = b.create('review', e, {
       kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, paths: e.paths ?? null, area: e.area ?? null,
       reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, borrowed: !!e.borrowed, round: e.round ?? 1, passed: e.passed ?? null, merged: e.merged ?? null, verdict: null, covered: [], code: e.code ?? null,
-      opener: e.by,
+      opener: e.by, flags: Array.isArray(e.flags) ? e.flags : [],
     });
     if (r.kind === 'batch') {
       const batch = b.batches.get(r.batch);
@@ -1679,7 +1706,13 @@ const HANDLERS = {
   'review.verdict'(b, e) {
     const r = b.reviews.get(e.review);
     if (!r) return;
-    r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], n: e.n, at: e.at };
+    r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at };
+    for (const j of r.verdict.flags) {
+      if (!j?.clear || e.by !== r.reviewer || !r.flags.some((f) => f.ref === j.ref)) continue;
+      b.cleared.set(j.ref, { review: r.id, by: e.by, why: String(j.clear), tip: r.kind === 'batch' ? r.to : null, n: e.n, at: e.at });
+      const x = b.batches.get(j.ref);
+      if (x && b.markersWaiting(x)) x.markersFine = { files: markerFiles(x.lastBack), n: e.n, review: r.id, by: e.by };
+    }
     for (const f of r.verdict.findings) {
       const c = f.card ? b.cards.get(f.card) : null;
       if (c && !c.accepted && c.from === r.id) accept(b, c, { by: c.by, n: e.n });
@@ -1774,6 +1807,15 @@ const HANDLERS = {
   },
   fine(b, e) {
     if (e.by !== 'owner' || !e.ref) return;
+    for (const d of b.flagDoubts(e.ref)) {
+      const said = `the owner said the change in ${b.label(e.ref)} is fine`;
+      if (d.lead.state === 'open') {
+        d.lead.state = 'closed';
+        d.lead.note = said;
+        d.lead.closedAt = e.at;
+      }
+      if (d.question && !d.question.answer) d.question.answer = { text: said, scope: [], by: e.by, words: e.words, via: e.via, who: null, n: e.n, at: e.at, id: e.id, settled: true };
+    }
     const x = b.batches.get(e.ref);
     if (x && x.state !== 'landed') {
       if (b.markersWaiting(x)) x.markersFine = { files: markerFiles(x.lastBack), n: e.n };
