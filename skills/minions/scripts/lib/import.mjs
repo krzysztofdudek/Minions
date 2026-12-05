@@ -1,0 +1,227 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { NEXT, recDir } from './store.mjs';
+import { KINDS, DOC_MAX, normDoc } from './cmd-board.mjs';
+import { parseRef } from './refs.mjs';
+import { readJarlLoop, readScope, JARL_FORMAT } from './jarl.mjs';
+import { Refusal, UsageError, plural, cut } from './util.mjs';
+
+export const TABLE_FILE = 'Jarl import.md';
+const DEFAULT_KINDS = { bug: 'defect' };
+const DIFFICULTY_OF_TIER = { light: 'mechanical', standard: 'ordinary', strong: 'hard' };
+const ROLE_OF = { worker: 'worker', reviewer: 'reviewer', jarl: 'lead', coordinator: 'lead', merger: 'lead', takeover: 'lead' };
+const IMPORTER = 'jarl';
+
+const issueOrigin = (i) => `jarl:issue:${i.key ?? `#${i.no}`}`;
+const rulingOrigin = (r) => `jarl:ruling:${r.date}:${r.slug}`;
+
+function kindMap(ctx, raw) {
+  const map = { ...DEFAULT_KINDS };
+  for (const part of raw.flatMap((x) => String(x).split(','))) {
+    if (!part.trim()) continue;
+    const i = part.indexOf('=');
+    const from = i > 0 ? part.slice(0, i).trim().toLowerCase() : '';
+    const to = i > 0 ? part.slice(i + 1).trim().toLowerCase() : '';
+    if (!from || !KINDS.includes(to)) throw new Refusal(`--kind maps a kind of the Jarl loop to a kind of card, <jarl kind>=<${KINDS.join('|')}>; got ${part.trim()}; nothing is recorded`, ctx.retry());
+    map[from] = to;
+  }
+  return map;
+}
+
+function refPatterns(ctx, raw) {
+  return raw.map((part) => {
+    const i = String(part).indexOf('=');
+    const system = i > 0 ? part.slice(0, i).trim() : '';
+    if (!parseRef(`${system}:x`)) throw new Refusal(`--ref makes references from tags: <system>=<pattern>, such as jira=^[A-Z]+-[0-9]+$; got ${part}; nothing is recorded`, ctx.retry());
+    let re;
+    try {
+      re = new RegExp(part.slice(i + 1));
+    } catch (e) {
+      throw new Refusal(`--ref ${part}: the pattern does not read: ${e.message}; nothing is recorded`, ctx.retry());
+    }
+    return { system: system.toLowerCase(), re };
+  });
+}
+
+function tagsAndRefs(tags, patterns) {
+  const keep = [];
+  const refs = [];
+  for (const t of tags) {
+    const hit = patterns.map((p) => ({ p, m: p.re.exec(t) })).find((x) => x.m);
+    if (!hit) keep.push(t);
+    else refs.push(`${hit.p.system}:${(hit.m[1] ?? hit.m[0]).trim() || t}`);
+  }
+  return { tags: [...new Set(keep)], refs: [...new Set(refs)] };
+}
+
+function cardDoc(i) {
+  const doc = normDoc(i.doc);
+  if (doc.length <= DOC_MAX) return doc || undefined;
+  const tail = `\n\n… cut at ${DOC_MAX} characters of ${doc.length}; the whole text is in the Jarl loop, issues/${i.file}`;
+  return doc.slice(0, DOC_MAX - tail.length) + tail;
+}
+
+function scopeOf(r, cardOrigin) {
+  if (!r.appliesTo) return { scope: ['once'], nobody: 'it has no scope' };
+  const s = readScope(r.appliesTo);
+  const flat = s.groups.flat();
+  const until = s.until?.issue != null ? cardOrigin(s.until.issue) : null;
+  const end = s.until?.date ? `it ends on ${s.until.date} in the loop, and the board ends a decision only by a card or a series` : s.until && !until ? `it ends when issue ${s.until.issue} closes, which is not in the loop` : null;
+  const lost = (why) => ({ scope: ['once'], nobody: why });
+  if (flat.length === 1 && flat[0].word === 'loop') return { scope: ['all'], until, end };
+  if (flat.length === 1 && flat[0].word === 'history') return lost('a one-off decision in the loop');
+  const roles = [];
+  const filters = [];
+  const single = s.groups.every((g) => g.length === 1);
+  if (s.groups.length > 1 && !(single && (flat.every((x) => x.word === 'role') || flat.every((x) => x.word === 'issue')))) {
+    return lost(`the board has no "or" between other selectors (${r.appliesTo})`);
+  }
+  const cards = [];
+  for (const x of flat) {
+    if (x.word === 'role' && ROLE_OF[x.value?.toLowerCase()]) roles.push(ROLE_OF[x.value.toLowerCase()]);
+    else if (x.word === 'tag' && x.value) filters.push(`tag:${x.value}`);
+    else if (x.word === 'issue' && cardOrigin(Number(String(x.value).replace(/^#/, '')))) cards.push(cardOrigin(Number(String(x.value).replace(/^#/, ''))));
+    else return lost(`the board has no scope for ${x.value == null ? x.word : `${x.word} ${x.value}`}`);
+  }
+  return { scope: [...new Set(roles)], filters, cards, until, end };
+}
+
+function plan(ctx, loop, kinds, patterns) {
+  const b = ctx.board();
+  const onBoard = new Map([...b.cards.values()].filter((c) => c.origin).map((c) => [c.origin, c]));
+  const decided = new Map([...b.decisions.values()].filter((d) => d.origin).map((d) => [d.origin, d]));
+  const inLoop = new Map(loop.issues.map((i) => [i.no, issueOrigin(i)]));
+  const fresh = loop.issues.filter((i) => !onBoard.has(issueOrigin(i))).sort((x, y) => (x.priority ?? 9) - (y.priority ?? 9) || x.no - y.no);
+  const cards = fresh.map((i) => {
+    const { tags, refs } = tagsAndRefs(i.tags, patterns);
+    return { i, origin: issueOrigin(i), kind: kinds[String(i.kind ?? '').toLowerCase()] ?? 'task', tags, refs, agreed: !!i.agreed };
+  });
+  const rulings = loop.rulings.filter((r) => !decided.has(rulingOrigin(r))).map((r) => ({ r, origin: rulingOrigin(r), ...scopeOf(r, (no) => inLoop.get(no) ?? null) }));
+  return { b, onBoard, decided, inLoop, cards, rulings, kept: { cards: loop.issues.length - fresh.length, rulings: loop.rulings.length - rulings.length } };
+}
+
+export function cmdImport(ctx) {
+  const a = ctx.args;
+  const [what, folder] = a.pos;
+  if (what !== 'jarl' || !folder) throw new UsageError('import reads a Jarl loop: import jarl <loop folder>', ctx.cmd('import jarl "<loop folder>" --dry'));
+  const dry = a.bool('dry');
+  const kinds = kindMap(ctx, a.all('kind'));
+  const patterns = refPatterns(ctx, a.all('ref'));
+  const loop = readJarlLoop(folder, ctx.retry());
+  if (!dry) ctx.requireOwner('importing a Jarl loop onto the board');
+  const p = plan(ctx, loop, kinds, patterns);
+  const kindsText = [...new Set(loop.issues.map((i) => String(i.kind ?? '').toLowerCase()).filter(Boolean))].sort().map((k) => `${k} → ${kinds[k] ?? 'task'}`).join(' · ');
+  ctx.out(`Jarl loop ${loop.dir} · format ${JARL_FORMAT} · ${plural(loop.issues.length, 'issue')} · ${plural(loop.rulings.length, 'ruling')}`);
+  if (dry) return report(ctx, loop, p, kindsText, null);
+
+  const idOf = (origin, written) => written.find((e) => e.origin === origin)?.id ?? p.onBoard.get(origin)?.id ?? p.decided.get(origin)?.id ?? null;
+  const base = p.b.maxRank();
+  const items = [];
+  p.cards.forEach((c, n) => {
+    const by = c.agreed ? 'owner' : IMPORTER;
+    items.push({
+      do: 'card.add', no: NEXT, by, origin: c.origin, title: c.i.title, why: c.i.why ?? undefined, kind: c.kind,
+      difficulty: DIFFICULTY_OF_TIER[c.i.tier] ?? undefined, tags: c.tags, refs: c.refs.length ? c.refs : undefined, doc: cardDoc(c.i), rank: base + n + 1,
+    });
+  });
+  for (const c of p.cards) {
+    const after = c.i.after.map((no) => p.inLoop.get(no)).filter(Boolean);
+    const parent = c.i.parent != null ? p.inLoop.get(c.i.parent) : null;
+    if (!after.length && !parent) continue;
+    items.push((written) => {
+      const set = {};
+      const ids = after.map((o) => idOf(o, written)).filter(Boolean);
+      if (ids.length) set.after = ids;
+      const from = parent ? idOf(parent, written) : null;
+      if (from) set.from_cards = [from];
+      return Object.keys(set).length ? { do: 'card.edit', by: c.agreed ? 'owner' : IMPORTER, card: idOf(c.origin, written), set } : null;
+    });
+  }
+  for (const c of p.cards) {
+    if (c.i.state === 'open') continue;
+    const by = c.agreed ? 'owner' : IMPORTER;
+    items.push((written) => {
+      const card = idOf(c.origin, written);
+      if (c.i.state === 'done') return { do: 'card.done', by, cards: [card], note: c.i.reason ?? `done in the Jarl loop (${c.i.status})` };
+      return { do: 'card.mark', by, cards: [card], state: c.i.state === 'parked' ? 'deferred' : 'dropped', why: c.i.reason ?? `${c.i.status} in the Jarl loop` };
+    });
+  }
+  for (const d of p.rulings) {
+    const { r } = d;
+    items.push((written) => {
+      const scope = [...d.scope];
+      if (d.filters?.length) scope.push(...d.filters);
+      if (d.cards?.length) scope.push(`card:${d.cards.map((o) => idOf(o, written)).join(',')}`);
+      const text = d.nobody && r.appliesTo ? `${r.text}\n\n(In the Jarl loop it applied to: ${r.appliesTo}.)` : r.text;
+      const replaces = r.supersedes.map((slug) => loop.rulings.find((x) => x.slug === slug)).filter(Boolean).map((x) => idOf(rulingOrigin(x), written)).filter(Boolean);
+      const owner = r.by === 'owner';
+      return {
+        do: 'decision', no: NEXT, by: owner ? 'owner' : r.by || IMPORTER, ...(owner && r.quote ? { words: r.quote, via: 'jarl' } : {}),
+        origin: d.origin, text: text || r.slug, scope, replaces, until: d.until ? idOf(d.until, written) : undefined,
+      };
+    });
+  }
+  const written = items.length ? ctx.append(items) : [];
+  const nb = ctx.board();
+  const table = writeTable(ctx, loop, nb);
+  return report(ctx, loop, { ...p, written }, kindsText, table);
+}
+
+function report(ctx, loop, p, kindsText, table) {
+  const dry = table == null;
+  const states = { open: 0, done: 0, dropped: 0, parked: 0 };
+  let agreed = 0;
+  for (const c of p.cards) {
+    states[c.i.state] += 1;
+    if (c.agreed && c.i.state === 'open') agreed += 1;
+  }
+  const parts = [
+    agreed ? `${agreed} agreed by the owner` : null, states.open - agreed ? `${states.open - agreed} as ${states.open - agreed === 1 ? 'an idea' : 'ideas'}` : null,
+    states.done ? `${states.done} done` : null, states.dropped ? `${states.dropped} dropped` : null, states.parked ? `${states.parked} parked` : null,
+  ].filter(Boolean);
+  const refs = p.cards.reduce((n, c) => n + c.refs.length, 0);
+  const nobody = p.rulings.filter((d) => d.nobody);
+  const ends = p.rulings.filter((d) => d.end);
+  ctx.out(`${dry ? 'would file' : 'filed'}: ${plural(p.cards.length, 'card')}${parts.length ? ` (${parts.join(', ')})` : ''} · ${plural(p.rulings.length, 'decision')}${refs ? ` · ${plural(refs, 'reference')} from tags` : ''}`);
+  if (p.kept.cards || p.kept.rulings) ctx.out(`already on the board, left as they are: ${plural(p.kept.cards, 'card')} · ${plural(p.kept.rulings, 'decision')}`);
+  if (kindsText) ctx.out(`kinds: ${kindsText}`);
+  const label = (d) => {
+    if (dry) return d.r.slug;
+    const ev = p.written.find((e) => e.origin === d.origin);
+    return ev ? `D${ev.no} ${d.r.slug}` : d.r.slug;
+  };
+  if (nobody.length) {
+    ctx.out(`reaching nobody, ${plural(nobody.length, 'decision')}:`);
+    for (const d of nobody) ctx.out(`  ${label(d)}: ${d.nobody}`);
+  }
+  for (const d of ends) ctx.out(`note: ${label(d)}: ${d.end}`);
+  if (table) ctx.out(`table: ${table}`);
+  if (dry && (p.cards.length || p.rulings.length)) ctx.next(ctx.retry('--words "<the owner\'s exact words>"', { drop: ['dry', 'words'] }));
+  return {
+    dry, loop: loop.dir, format: JARL_FORMAT, issues: loop.issues.length, rulings: loop.rulings.length,
+    cards: { filed: p.cards.length, agreed, ideas: states.open - agreed, done: states.done, dropped: states.dropped, parked: states.parked },
+    decisions: { filed: p.rulings.length, nobody: nobody.map((d) => d.r.slug) }, kept: p.kept, references: refs, table,
+  };
+}
+
+function writeTable(ctx, loop, b) {
+  const cards = new Map([...b.cards.values()].filter((c) => c.origin).map((c) => [c.origin, c]));
+  const decisions = new Map([...b.decisions.values()].filter((d) => d.origin).map((d) => [d.origin, d]));
+  const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+  const lines = [
+    '# Jarl import', '', `Loop: ${loop.dir}`, '',
+    '| Issue | Key | Title | Card | Column | References |', '|---|---|---|---|---|---|',
+  ];
+  for (const i of loop.issues) {
+    const c = cards.get(issueOrigin(i));
+    lines.push(`| ${i.no} | ${i.key ?? ''} | ${cell(cut(i.title, 120))} | ${c ? c.no : ''} | ${c ? b.column(c) : 'not filed'} | ${c ? cell(c.refs.join(' ')) : ''} |`);
+  }
+  lines.push('', '| Ruling | Decision | Scope |', '|---|---|---|');
+  for (const r of loop.rulings) {
+    const d = decisions.get(rulingOrigin(r));
+    lines.push(`| ${r.date} · ${cell(r.slug)} | ${d ? `D${d.no}` : ''} | ${d ? cell(d.scope.map((s) => (s.startsWith('card:') ? `card:${b.cardsOf(s.slice(5).split(',')).map((x) => x.no).join(',')}` : s)).join(' ')) : 'not filed'} |`);
+  }
+  const file = path.join(recDir(ctx.root), TABLE_FILE);
+  fs.writeFileSync(file, lines.join('\n') + '\n');
+  return file;
+}
