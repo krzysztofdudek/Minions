@@ -424,7 +424,8 @@ test('engine: an agent whose wrapper dies before it records the agent is still s
   process.kill(wrapper, 'SIGKILL');
   await until('the wrapper is gone', () => !pidAlive(wrapper));
   fs.rmSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid'), { force: true });
-  assert.ok(pidAlive(first), 'the first agent ended with its wrapper');
+  // on Windows Node puts a child it starts in a job that ends with the process that started it, so there the agent ends with its wrapper
+  if (process.platform !== 'win32') assert.ok(pidAlive(first), 'the first agent ended with its wrapper');
   const t = tick(e);
   assert.match(t, /A1 ended: lost/);
   assert.match(t, /A2 worker w1 started on B1/);
@@ -670,7 +671,14 @@ test('engine: an engine that finds the lock held by the engine of a stopped serv
   try {
     await until(() => `the engine waits for the old one: ${out}`, () => new RegExp(`waiting for the engine of a stopped server \\(pid ${old.pid}\\) to end`).test(out));
     old.kill('SIGKILL');
-    await until(() => `the engine takes the lock: ${out}`, () => fs.readFileSync(path.join(lock, 'owner'), 'utf8').startsWith(`${next.pid}\n`));
+    const owner = () => {
+      try {
+        return fs.readFileSync(path.join(lock, 'owner'), 'utf8');
+      } catch {
+        return '';
+      }
+    };
+    await until(() => `the engine takes the lock: ${out}`, () => owner().startsWith(`${next.pid}\n`));
     assert.doesNotMatch(out, /another engine runs/);
   } finally {
     old.kill('SIGKILL');
