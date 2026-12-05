@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REC } from './root.mjs';
-import { compareEvents, maxNumbers, KINDS, KIND_BY_DO, LABELLED, numberingWriter, aliasPrefix, aliasSeq, aliasStem } from './ids.mjs';
+import { compareEvents, maxNumbers, KINDS, KIND_BY_DO, numberingWriter, aliasPrefix, aliasSeq, aliasStem } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { dirLock, ensureDir, nowIso, randomBase36, Refusal, hasWords } from './util.mjs';
 
@@ -135,7 +135,7 @@ export function appendWith(root, who, build, env = process.env) {
     }, 0);
     const max = maxNumbers(events);
     const numberer = numberingWriter(events);
-    const labels = !!numberer && numberer.writer !== writer;
+    const labelled = !!numberer && numberer.writer !== writer;
     const aliases = {};
     const alias = (kind) => {
       if (!aliases[kind]) {
@@ -144,8 +144,7 @@ export function appendWith(root, who, build, env = process.env) {
       }
       return aliases[kind];
     };
-    const labelled = (kind) => labels && LABELLED.has(kind);
-    const nextNo = (kind) => (labelled(kind) ? `${alias(kind).stem}${alias(kind).seq + 1}` : (max[kind] ?? 0) + 1);
+    const nextNo = (kind) => (labelled ? `${alias(kind).stem}${alias(kind).seq + 1}` : (max[kind] ?? 0) + 1);
     let kindOf = null;
     const kindOfTarget = (id) => {
       if (!kindOf) kindOf = new Map(events.filter((e) => KIND_BY_DO[e.do]).map((e) => [e.id, KIND_BY_DO[e.do]]));
@@ -169,7 +168,7 @@ export function appendWith(root, who, build, env = process.env) {
         ev[k] = v;
       }
       const kind = ev.do === 'number' ? kindOfTarget(ev.target) : KIND_BY_DO[ev.do];
-      if (kind && ev.no === NEXT && ev.do !== 'number' && labelled(kind)) ev.no = `${alias(kind).stem}${++alias(kind).seq}`;
+      if (kind && ev.no === NEXT && ev.do !== 'number' && labelled) ev.no = `${alias(kind).stem}${++alias(kind).seq}`;
       else if (kind && ev.no === NEXT) {
         max[kind] = (max[kind] ?? 0) + 1;
         ev.no = max[kind];

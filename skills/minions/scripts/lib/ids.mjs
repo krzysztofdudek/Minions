@@ -18,8 +18,6 @@ export function label(kind, no) {
   return `${KINDS[kind].prefix}${no}`;
 }
 
-export const LABELLED = new Set(['card', 'batch', 'review', 'question', 'decision', 'run', 'agent', 'probe', 'lead', 'duty']);
-
 export function parseLabel(text) {
   const t = String(text).trim().replace(/^#/, '');
   let m = t.match(/^(\d+)$/);
@@ -40,7 +38,7 @@ const KIND_ALIAS_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-([a-z])\d+$/i;
 function kindAlias(t) {
   const m = t.match(KIND_ALIAS_RE);
   const kind = m ? KIND_BY_PREFIX[m[1].toUpperCase()] : null;
-  return kind && LABELLED.has(kind) ? { kind, no: t.toLowerCase(), letter: m[1].toUpperCase() } : null;
+  return kind ? { kind, no: t.toLowerCase(), letter: m[1].toUpperCase() } : null;
 }
 
 export function aliasStem(prefix, kind) {

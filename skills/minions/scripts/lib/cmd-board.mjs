@@ -9,7 +9,7 @@ import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
 import { worktreePattern } from './batches.mjs';
 import { probesDir } from './runs.mjs';
-import { parseLabel, compareNos, numberingWriter, LABELLED, KINDS as NUMBERED } from './ids.mjs';
+import { parseLabel, compareNos, numberingWriter, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
@@ -1312,7 +1312,7 @@ function takeNumbers(ctx) {
 }
 
 export function handedText(machine) {
-  return `numbering handed to ${machine}: the cards filed here from now on take a label until ${machine} numbers them`;
+  return `numbering handed to ${machine}: what is filed here from now on takes a label until ${machine} numbers it`;
 }
 
 function waitText(who) {
@@ -1320,7 +1320,7 @@ function waitText(who) {
 }
 
 export function unnumbered(b) {
-  return [...LABELLED].flatMap((k) => [...b[NUMBERED[k].map].values()].filter((x) => typeof x.no === 'string')).sort((x, y) => x.n - y.n);
+  return Object.values(NUMBERED).flatMap((k) => [...b[k.map].values()].filter((x) => typeof x.no === 'string')).sort((x, y) => x.n - y.n);
 }
 
 function waitingText(b) {
