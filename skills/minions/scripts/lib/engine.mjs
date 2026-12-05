@@ -14,7 +14,8 @@ import { enginePlan } from './live.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
-import { dirLock, pidAlive, readJson, cut, plural, Refusal } from './util.mjs';
+import { machineName } from './machine.mjs';
+import { dirLock, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
 
 export const TICK_SECS = 15;
 
@@ -406,6 +407,8 @@ export class Tick {
   }
 
   run() {
+    const away = drivenElsewhere(this.b, this.ctx.env);
+    if (away) return { done: [], started: 0, stop: 'elsewhere', machine: away };
     this.reconcile();
     this.withdrawBudgetQuestions();
     const b = this.b;
@@ -432,27 +435,54 @@ export function engineTick(ctx) {
   return new Tick(ctx).run();
 }
 
+export function drivenElsewhere(b, env = process.env) {
+  if (b.mode !== 'shared' || !b.engine.on || !b.engine.machine) return null;
+  return b.engine.machine === machineName(env) ? null : b.engine.machine;
+}
+
 export function engineLockDir(root) {
   return path.join(root, '.minions', 'local', 'engine.lock');
 }
 
-export async function engineLoop(root, { once = false, log = () => {}, signal, parent } = {}) {
+export function engineDriver(root) {
+  const dir = engineLockDir(root);
+  let pid;
+  try {
+    pid = Number(fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0]);
+  } catch {
+    return null;
+  }
+  if (!pid || !pidAlive(pid)) return null;
+  const h = readJson(path.join(dir, 'holder.json'), null);
+  return h && h.pid === pid ? h : { pid, via: null, url: null, parent: null };
+}
+
+export function driverText(d) {
+  const who = d.via === 'hub' ? 'the hub' : d.via === 'serve' ? 'a server' : 'an engine';
+  return `${who}${d.url ? ` at ${d.url}` : ''} (pid ${d.parent ?? d.pid})`;
+}
+
+export async function engineLoop(root, { once = false, log = () => {}, signal, parent, via = null, url = null } = {}) {
   if (once) {
     const r = engineTick(engineCtx(root));
     r.done.forEach((l) => log(l));
+    if (r.stop === 'elsewhere') log(elsewhereText(r.machine));
     return r;
   }
   let release;
   try {
     release = dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
   } catch {
-    log('another engine runs for this record');
+    const d = engineDriver(root);
+    log(`another engine runs for this record${d ? `: ${driverText(d)}` : ''}`);
     return null;
   }
+  writeJson(path.join(engineLockDir(root), 'holder.json'), { pid: process.pid, via, url, parent: parent ?? null, machine: machineName(), started: nowIso() });
   let timer = null;
   let pending = false;
   let running = false;
   let stopped = false;
+  let lastStop = null;
   const watchers = [];
   const tick = () => {
     if (stopped) return;
@@ -464,6 +494,9 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     try {
       const r = engineTick(engineCtx(root));
       r.done.forEach((l) => log(l));
+      const said = r.stop === 'elsewhere' ? elsewhereText(r.machine) : null;
+      if (said && said !== lastStop) log(said);
+      lastStop = said;
     } catch (e) {
       log(`engine: ${e.message}`);
     }
@@ -513,9 +546,13 @@ export async function cmdEngineLoop(ctx) {
   const root = ctx.root;
   const once = ctx.args.bool('once');
   const parent = ctx.args.has('parent') ? Number(ctx.args.get('parent')) : null;
-  const r = await engineLoop(root, { once, parent, log: (l) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${l}\n`) });
+  const r = await engineLoop(root, { once, parent, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log: (l) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${l}\n`) });
   ctx.quiet = true;
   return r;
+}
+
+export function elsewhereText(machine) {
+  return `the engine of this shared board runs on ${machine}: this machine does not drive it; the owner's words move it here (engine on --words "…")`;
 }
 
 export function serverRecord(ctx) {
