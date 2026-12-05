@@ -214,6 +214,11 @@ export class Board {
     return x && this.isOpenBatch(x) ? x : null;
   }
 
+  belowMoved(batch) {
+    const x = this.standsOn(batch);
+    return x && x.tip && batch.onTip && x.tip !== batch.onTip ? x : null;
+  }
+
   orphanOf(batch) {
     const x = batch.on ? this.batches.get(batch.on) : null;
     return x && ['cancelled', 'reverted'].includes(x.state) ? x : null;
@@ -288,6 +293,12 @@ export class Board {
     const tips = new Set();
     let owed = 0;
     for (const f of batch.fails) {
+      if (f.kind === 'below' && f.n > since) {
+        const next = workers.find((a) => a.n > f.n);
+        if (next) free.add(next.id);
+        else if (f.n === batch.lastBack?.n && workers.length) owed = 1;
+        continue;
+      }
       if (f.kind !== 'conflict' || f.n <= since) continue;
       const seen = !f.commit || tips.has(f.commit);
       if (f.commit) tips.add(f.commit);
@@ -302,7 +313,7 @@ export class Board {
   attemptsUsed(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
     if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && isAttempt(a) && a.n > since)) return this.workerAttempts(batch);
-    const backs = batch.backList.filter((f) => f.n > since);
+    const backs = batch.backList.filter((f) => f.n > since && f.kind !== 'below');
     const tips = new Set();
     let free = 0;
     backs.forEach((f, i) => {
@@ -1109,7 +1120,7 @@ const HANDLERS = {
     const first = b.cards.get(cards[0]);
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
-      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null,
+      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
       state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
@@ -1128,6 +1139,8 @@ const HANDLERS = {
     batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
+    if (e.on_tip) batch.onTip = e.on_tip;
+    if (e.base) batch.base = e.base;
     batch.state = 'reported';
     batch.green = null;
     batch.remote = false;

@@ -90,7 +90,9 @@ function standsOnLines(ctx, batch) {
   const pr = x.pr ? `its pull request ${x.pr.url}` : 'its pull request';
   const lines = [`B${x.no} (cards ${cards}) waits in ${pr}, not merged yet. This batch starts from its branch ${x.branch} at ${short(x.tip)}: branch from there and leave B${x.no}'s work as it is; what it needs goes into found.`];
   if ((batch.result ?? 'merge') === 'merge') lines.push(`This batch's pull request goes into ${x.branch}, not into ${b.target}, so it shows only this batch's change; it is recorded with ${ctx.cmd(`pr B${batch.no} <address> --base ${x.branch}`)}. ${x.pr ? `${x.pr.url} is merged first.` : ''}`.trim());
-  if (x.state === 'back') lines.push(`B${x.no} came back to its worker: its branch will change, and when it is reported again, merge ${x.branch} into yours.`);
+  const moved = b.belowMoved(batch);
+  if (moved) lines.push(`B${x.no} was reported again at ${short(x.tip)} since this batch stood on it at ${short(batch.onTip)}: merge ${x.branch} into yours (git merge ${x.branch}), commit, report again; the tool takes no report that does not hold ${short(x.tip)}.`);
+  else if (x.state === 'back') lines.push(`B${x.no} came back to its worker: its branch will change, and when it is reported again, merge ${x.branch} into yours.`);
   return lines;
 }
 

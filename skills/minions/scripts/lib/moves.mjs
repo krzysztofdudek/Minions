@@ -60,6 +60,7 @@ export function backReason(b, batch) {
   if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
   if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;
   if (f.kind === 'ruling') return f.detail;
+  if (f.kind === 'below') return f.detail;
   if (f.kind === 'markers') return `conflict markers in ${f.detail}${batch.markersFine?.n > f.n ? ' (the owner let them land as they are: report again)' : ''}`;
   return f.kind;
 }

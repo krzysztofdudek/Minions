@@ -174,7 +174,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     }
     const rules = b.decisionsFor('worker', cards);
     const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
-    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here, bring: bring || undefined, on: on?.id, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined };
+    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined };
   }]);
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
@@ -447,6 +447,7 @@ export function report(ctx, batch, data) {
     notes[area] = text.slice(0, 600);
   }
   const tip = inGit ? head(wt) : null;
+  const stack = inGit ? stackOnReport(ctx, batch, wt, tip) : {};
   const who = { by: batch.worker };
   const stuckEvents = [];
   for (const id of batch.active) {
@@ -457,10 +458,10 @@ export function report(ctx, batch, data) {
     }
   }
   const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, notes, links: links.length ? links : undefined }, ...docEdits, ...stuckEvents]);
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
-  const lines = [];
+  const lines = sendUppersBack(ctx, batch);
   for (const q of stuckEvents) lines.push(`card ${b.cards.get(q.card).no} back in Ready, held by a question to the lead`);
   const missing = batch.cards.filter((id) => !cards[id] && !batch.active.includes(id) && b.cards.get(id)?.stuck?.state === 'missing');
   if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);
@@ -1225,6 +1226,8 @@ function landPr(ctx, batch, { repoDir, auto, named }) {
     lines.push(nb.pr ? `in a pull request: ${nb.pr.url}; ${prNext(ctx, nb)}` : `it waits for its pull request: open one into ${b.target} and record it: ${ctx.cmd(`pr B${batch.no} <address>`)}`);
     return { lines, batch: nb, waits: true };
   }
+  const lower = b.standsOn(batch);
+  if (lower) throw new Refusal(`B${batch.no} not landed: it stands on B${lower.no}, which has not landed yet: ${lower.pr ? `${lower.pr.url} is merged` : `B${lower.no}'s pull request is merged`} and B${lower.no} lands first`, ctx.cmd(`land B${lower.no}`));
   let commit = null;
   let how = null;
   if (isAncestor(repoDir, batch.tip, t.tip)) {
@@ -1269,10 +1272,59 @@ function landPr(ctx, batch, { repoDir, auto, named }) {
   return { ...res, lines: [...lines, ...res.lines] };
 }
 
+export function landedApart(ctx, lower) {
+  const repoDir = ctx.repoDir(lower.repo ?? null, { quiet: true });
+  return !!repoDir && !!lower.tip && !!lower.landed?.commit && !!revParse(repoDir, lower.tip) && !isAncestor(repoDir, lower.tip, lower.landed.commit);
+}
+
+export function rebaseLine(ctx, upper, lower) {
+  const t = targetOf(ctx.board());
+  const from = upper.onTip ?? lower.tip;
+  return `git fetch ${t.remote}, then git rebase --onto ${t.name} ${from} ${upper.branch ?? '<its branch>'}, which keeps only its own commits, then git push --force-with-lease ${t.remote} ${upper.branch ?? '<its branch>'}`;
+}
+
 export function mergeInLine(ctx, upper, lower) {
   const b = ctx.board();
   const t = targetOf(b);
-  return `B${upper.no} stood on B${lower.no}, which landed at ${short(lower.landed.commit)}: merge ${t.name} into ${upper.branch ?? 'its branch'} (git fetch ${t.remote}, then git merge ${t.name}), commit, report again; its pull request now goes into ${b.target}${upper.pr ? `: when the forge did not point ${upper.pr.url} at ${b.target} by itself, point it there and record it: ${ctx.cmd(`pr B${upper.no} ${upper.pr.url} --base ${b.target}`)}` : ''}`;
+  const onPr = upper.pr ? `: when the forge did not point ${upper.pr.url} at ${b.target} by itself, point it there and record it: ${ctx.cmd(`pr B${upper.no} ${upper.pr.url} --base ${b.target}`)}` : '';
+  if (landedApart(ctx, lower)) return `B${upper.no} stood on B${lower.no}, which landed at ${short(lower.landed.commit)} as new commits (a squash or a rebase), so B${lower.no}'s own commits on ${upper.branch ?? 'its branch'} are not in ${t.name}: never merge ${t.name} in, rebase instead: ${rebaseLine(ctx, upper, lower)}; report again: the tool takes the report only when its change against ${t.name} is its own; its pull request now goes into ${b.target}${onPr}`;
+  return `B${upper.no} stood on B${lower.no}, which landed at ${short(lower.landed.commit)}: merge ${t.name} into ${upper.branch ?? 'its branch'} (git fetch ${t.remote}, then git merge ${t.name}), commit, report again; its pull request now goes into ${b.target}${onPr}`;
+}
+
+function stackOnReport(ctx, batch, wt, tip) {
+  const b = ctx.board();
+  const lower = batch.on ? b.batches.get(batch.on) : null;
+  if (!lower || !tip) return {};
+  if (b.isOpenBatch(lower) && lower.tip) {
+    if (isAncestor(wt, lower.tip, tip)) return { onTip: lower.tip !== batch.onTip ? lower.tip : undefined };
+    const again = batch.onTip && batch.onTip !== lower.tip;
+    throw new Refusal(`B${batch.no} not taken: it stands on B${lower.no}, and its branch does not hold B${lower.no}'s reported tip ${short(lower.tip)}${again ? `: B${lower.no} was reported again since this batch stood on it at ${short(batch.onTip)}` : ''}`, `do: merge B${lower.no}'s branch into yours (git merge ${lower.branch}), commit, then ${ctx.retry()}`);
+  }
+  if (lower.state !== 'landed' || !batch.onTip) return {};
+  const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  if (!repoDir) return {};
+  const t = freshTarget(ctx, repoDir, { repo: batch.repo ?? null, batch: batch.id });
+  if (!t.tip || !revParse(wt, batch.onTip)) return {};
+  const below = new Set(revList(wt, [batch.onTip, `^${t.tip}`, ...(lower.base ? [`^${lower.base}`] : [])]));
+  const carried = revList(wt, [tip, `^${t.tip}`]).filter((c) => below.has(c));
+  if (carried.length) throw new Refusal(`B${batch.no} not taken: its change against ${t.name} is not only its own: it carries ${plural(carried.length, 'commit')} of B${lower.no} (${carried.slice(0, 3).map(short).join(' ')}${carried.length > 3 ? ' …' : ''}) that ${t.name} does not hold, since B${lower.no} landed there as new commits at ${short(lower.landed.commit)}; through this pull request they would bring B${lower.no}'s work back as it was before it landed`, `do: ${rebaseLine(ctx, batch, lower)}; then ${ctx.retry()}`);
+  if (batch.base && !isAncestor(wt, batch.base, tip)) {
+    const base = git(wt, ['merge-base', tip, t.tip], { allowFail: true }).out.trim();
+    return base ? { base } : {};
+  }
+  return {};
+}
+
+function sendUppersBack(ctx, lower) {
+  const b = ctx.board();
+  const lines = [];
+  for (const x of b.openBatches().filter((y) => y.on === lower.id && y.onTip && y.onTip !== lower.tip)) {
+    if (x.state === 'reported') {
+      ctx.append([{ do: 'batch.fail', batch: x.id, kind: 'below', commit: lower.tip, detail: `B${lower.no}, which it stands on, was reported again at ${short(lower.tip)}: merge ${lower.branch} into ${x.branch}, commit, report again` }]);
+      lines.push(`B${x.no} stood on B${lower.no} at ${short(x.onTip)} and goes back to its worker: it merges ${lower.branch} at ${short(lower.tip)} into ${x.branch} and reports again`);
+    } else lines.push(`B${x.no} stands on B${lower.no} at ${short(x.onTip)}, an older state: its worker merges ${lower.branch} into ${x.branch} before it reports`);
+  }
+  return lines;
 }
 
 function stackedLines(ctx, batch) {
