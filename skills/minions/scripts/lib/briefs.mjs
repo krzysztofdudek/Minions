@@ -169,7 +169,7 @@ export function workerBrief(ctx, batch) {
     '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.',
     '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
-    `   ${known.length ? 'Do not file again what stands under Known already. ' : ''}What adds to a card that exists goes to it instead of a new card: "adds_to": <its number>, with title, plain and why. Give each entry its "area" when you know it; without one it is filed with no area, not yours. An entry about a requirement names it: "requirement": <its number>.`,
+    ...findingLines(b, cards, known),
     '5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.',
     '6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:',
     inboxFile(ctx, `B${batch.no}`),
@@ -222,6 +222,13 @@ function alsoInRange(b, review) {
   const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && r.verdict.n < review.n && (r.repo ?? null) === (review.repo ?? null) && (r.area ?? null) === (review.area ?? null)).pop();
   return [...b.batches.values()].filter((x) => x.state === 'landed' && (x.repo ?? null) === (review.repo ?? null) && x.landed.n < review.n
     && (!last || x.landed.n > last.n) && !review.covered.includes(x.id)).sort((x, y) => x.landed.n - y.landed.n);
+}
+
+function findingLines(b, cards, known) {
+  const said = [];
+  if (known.length) said.push('Do not file again what stands under Known already: to add to one of those cards, give the entry "adds_to": <its number> instead.');
+  if (cards.some((c) => b.requirementsOf(c).length)) said.push('An entry about a requirement names it: "requirement": <its number>.');
+  return said.length ? [`   ${said.join(' ')}`] : [];
 }
 
 function knownAlready(b, cards) {

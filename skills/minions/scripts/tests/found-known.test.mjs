@@ -17,7 +17,7 @@ test('a worker\'s brief lists the open defects as known; a finding adds to a car
   const brief = e.ok(['brief', 'B1']);
   assert.match(brief, /^## Known already\n2 · the totals are off by a cent {3}\[ready · area billing\]$/m);
   assert.doesNotMatch(brief, /^3 · an old defect/m);
-  assert.match(brief, /^ {3}Do not file again what stands under Known already\. What adds to a card that exists goes to it instead of a new card: "adds_to": <its number>, with title, plain and why\. Give each entry its "area" when you know it; without one it is filed with no area, not yours\. An entry about a requirement names it: "requirement": <its number>\.$/m);
+  assert.match(brief, /^ {3}Do not file again what stands under Known already: to add to one of those cards, give the entry "adds_to": <its number> instead\. An entry about a requirement names it: "requirement": <its number>\.$/m);
 
   commitFile(wt, 'tried.txt', 'tried\n', '4: tried');
   const bad = [
