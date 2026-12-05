@@ -32,6 +32,8 @@ export const COMMANDS = {
   answer: { usage: 'answer <Q> "<text>" [--who "<who gave it>"] [--scope <s>]', run: lazy(B, 'cmdAnswer') },
   done: { usage: 'done <cards> --note "…"', run: lazy(B, 'cmdDone') },
   see: { usage: 'see <cards> --note "<what you looked at>"', run: lazy(B, 'cmdSee') },
+  confirm: { usage: 'confirm <cards> --note "<what you compared>"', run: lazy(B, 'cmdConfirm') },
+  cut: { usage: 'cut <requirement> --finished --note "…"   or   cut <requirement> --open --why "…"', booleans: ['finished', 'open'], run: lazy(B, 'cmdCut') },
   tick: { usage: 'tick <card or tag> [<n>] --words "…"', run: lazy(B, 'cmdTick') },
   return: { usage: 'return <card> --words "…"', run: lazy(B, 'cmdReturn') },
   renumber: { usage: 'renumber', run: lazy(B, 'cmdRenumber') },

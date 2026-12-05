@@ -10,7 +10,7 @@ import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES
 import { parseLabel } from './ids.mjs';
 import { plainProblem } from './plain.mjs';
 import { refsOf } from './refs.mjs';
-import { fold, MARKERS_ITEM } from './state.mjs';
+import { fold, MARKERS_ITEM, blockerText } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath } from './util.mjs';
 
@@ -106,7 +106,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     const bl = b.dispatchBlockers(c);
-    if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => (x.kind === 'after' ? `card ${x.card.no}` : `Q${x.question.no}`)).join(', ')}`, ctx.cmd(`show ${bl[0].kind === 'after' ? bl[0].card.no : 'Q' + bl[0].question.no}`));
+    if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => blockerText(x)).join(', ')}`, ctx.cmd(`show ${bl[0].card ? bl[0].card.no : 'Q' + bl[0].question.no}`));
     if (b.unshaped(c)) throw new Refusal(`card ${c.no} has no criterion and no probe: nobody could tell when it is done`, ctx.cmd(`edit ${c.no} --c "<criterion>"`));
   }
   const results = [...new Set(cards.map((c) => c.result ?? 'merge'))];
@@ -1353,6 +1353,8 @@ export function landHere(ctx, cards, { since } = {}) {
   for (const c of cards) rep[c.id] = { state: 'done', note: undefined, proof: undefined };
   ctx.append([{ do: 'batch.report', batch: ev.id, tip, cards: rep, notes: {} }]);
   const batch = ctx.board().batches.get(ev.id);
+    const changed = b.blockers(c).filter((x) => x.kind === 'requirement');
+    if (changed.length) throw new Refusal(`card ${c.no} is held by ${changed.map((x) => blockerText(x)).join(', ')}: it waits until the owner agrees it again`, ctx.cmd(`show ${changed[0].card.no}`));
   if (ctx.board().needsReview(batch)) return { lines: [`B${batch.no} opened in place over ${short(base)}..${short(tip)}: waits for a review (${ctx.cmd(`review B${batch.no}`)})`], batch };
   return land(ctx, batch, { auto: false });
 }

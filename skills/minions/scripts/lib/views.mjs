@@ -5,8 +5,10 @@ import { health, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { runLine } from './runs.mjs';
 import { runProbe } from './probes.mjs';
-import { cut, short, secs, pidAlive, nowIso, Refusal, plural } from './util.mjs';
-import { byRank } from './state.mjs';
+import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff } from './util.mjs';
+import { byRank, builtToEarlier, blockerText } from './state.mjs';
+
+const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText } from './cmd-board.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
@@ -50,7 +52,7 @@ export function decisionLine(b, d) {
 export function requirementRows(b) {
   return [...b.cardsIn('agreed'), ...b.cardsIn('delivered')].map((c) => {
     const r = b.requirementState(c);
-    return { card: c, cut: r.cut, done: r.done.length, seen: r.seen.length, delivered: r.delivered };
+    return { card: c, cut: r.cut, done: r.done.length, seen: r.seen.length, delivered: r.delivered, state: r };
   });
 }
 
@@ -240,8 +242,38 @@ export function digest(ctx, { withRules = true } = {}) {
   return { lines, moves, counts: k, owner: o, health: h, reviews, outside, owed: openDuties(b).length, handed };
 }
 
+function requirementEvidence(b, card) {
+  return b.requirementState(card).own.items.map((it) => {
+    const t = criterionText(it.c);
+    if (it.c.by === 'run') return it.ok ? { level: 'seen', text: `${t}: R${it.run.no} ${it.check} green on the target at ${short(it.run.commit)}` } : { level: 'pending', text: `${t}: a green run of ${it.check ?? 'a check'} on the target, after its cards are done and cutting it is finished` };
+    if (it.c.by === 'see') return it.ok ? { level: 'said', text: `${t}: seen by ${it.see.by}${it.see.note ? `: ${cut(it.see.note, 80)}` : ''}` } : { level: 'pending', text: `${t}: someone looks at the target, after its cards are done and cutting it is finished` };
+    return { level: it.ok ? 'said' : 'pending', text: `${t}${it.ok ? ': ticked by the owner' : ''}` };
+  });
+}
+
+export function requirementLines(ctx, c) {
+  const b = ctx.board();
+  const out = [];
+  if (c.kind === 'requirement') {
+    const r = b.requirementState(c);
+    if (r.cutFinished) out.push(`cutting finished: ${r.cutFinished.by}${r.cutFinished.note ? `: ${cut(r.cutFinished.note, 120)}` : ''}`);
+    if (r.changed) {
+      const diff = lineDiff(c.agreed.doc, c.doc);
+      out.push(`changed since agreed: its cards not started wait until the owner agrees it again (${ctx.m} accept ${c.no} --words "…")`);
+      out.push(...diff.slice(0, DIFF_LINES).map((l) => `  ${l}`));
+      if (diff.length > DIFF_LINES) out.push(`  … ${plural(diff.length - DIFF_LINES, 'more changed line')}: ${ctx.m} show ${c.no} --doc`);
+    }
+    if (r.earlier.length) out.push(`built to the earlier text: ${r.earlier.map((x) => x.no).join(' ')}, until someone confirms each (${ctx.m} confirm ${r.earlier[0].no} --note "…")`);
+  }
+  for (const r of b.requirementsOf(c)) {
+    if (builtToEarlier(c, r)) out.push(`built to the earlier text of requirement ${r.no}: someone confirms it holds to the text as it reads now (${ctx.m} confirm ${c.no} --note "…")`);
+  }
+  return out;
+}
+
 export function evidence(ctx, card) {
   const b = ctx.board();
+  if (card.kind === 'requirement') return requirementEvidence(b, card);
   const st = b.cardStatus(card);
   const ev = [];
   for (const it of st.items) {
@@ -395,13 +427,14 @@ export function cmdShow(ctx) {
       if (cons) out.push(cons.replace(/^considered /, 'considered: '));
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
       if (c.kind === 'requirement') out.push(`requirement: ${b.column(c)}${c.accepted ? '' : ' when the owner agrees'} · ${requirementText(b, c)}`);
+      out.push(...requirementLines(ctx, c));
       const ev = evidence(ctx, c);
       if (ev.length) {
         out.push('done when:');
         ev.forEach((e, i) => out.push(`  ${i + 1}. ${e.level}: ${e.text}`));
       }
       const bl = b.dispatchBlockers(c);
-      if (bl.length) out.push(`blocked by: ${bl.map((x) => (x.kind === 'after' ? `card ${x.card.no}` : `Q${x.question.no}`)).join(', ')}`);
+      if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
       if (b.column(c) === 'ready' && ctx.noCheckout(c.repo)) out.push(`no checkout of ${c.repo} here: it stays in Ready (${ctx.m} repo add ${c.repo} <its folder>)`);
       if (c.result) out.push(`result: ${c.result}${c.on ? ` from ${c.on}` : ''}${c.result === 'show' ? ` · ${(() => { const x = c.landed ? b.batches.get(c.landed.batch) : c.batch ? b.batches.get(c.batch) : null; return x?.landed?.kept ? `kept on the branch ${x.landed.kept}${x.sweep ? ', removed when its cards were done or dropped' : ''}` : x ? `kept on the branch ${keptBranch(b, x)} when it is reported` : 'kept on a branch of its own, named when it is dispatched'; })()}` : ''}`);
       if (c.needs.length) out.push(`needs: ${c.needs.map((n) => `${n}${ctx.lacks(c).includes(n) ? ' (this machine cannot reach it)' : ''}`).join(', ')}`);
@@ -941,7 +974,8 @@ export function boardJson(ctx) {
     },
     requirements: requirementRows(b).map((x) => ({
       ...cardJson(ctx, x.card), plain: x.card.plain ?? null, column: b.column(x.card), line: requirementText(b, x.card), done: x.done, seen: x.seen, delivered: x.delivered,
-      cut: x.cut.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })),
+      delivered_by: x.state.by, cut_finished: !!x.state.cutFinished, changed: x.state.changed, diff: x.state.changed ? lineDiff(x.card.agreed.doc, x.card.doc).slice(0, DIFF_LINES) : [],
+      cut: x.cut.map((c) => ({ no: c.no, title: c.title, column: b.column(c), earlier: x.state.earlier.includes(c) })),
     })),
     own: ownJson(b),
     outside: outsideItems(ctx),

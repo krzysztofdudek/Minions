@@ -147,6 +147,11 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const filed = [...b.cards.values()].some((c) => c.from === q.id);
     if (!filed) add(`Q${q.no} answered against its default: "${cut(q.answer.text, 40)}"`, `${m} show Q${q.no}`, { owner: true, engine: false });
   }
+  for (const r of b.cardsIn('agreed')) {
+    const st = b.requirementState(r);
+    if (st.changed) add(`requirement ${r.no} changed since agreed: its cards not started wait until the owner agrees it again`, `${m} show ${r.no}`, { owner: true, engine: false });
+    for (const c of st.earlier) add(`card ${c.no} was built to the earlier text of requirement ${r.no}: someone confirms it holds to the text as it reads now`, `${m} confirm ${c.no} --note "…"`, { engine: false });
+  }
   for (const x of b.openBatches()) {
     if (x.state !== 'back') continue;
     if (b.markersWaiting(x)) {
