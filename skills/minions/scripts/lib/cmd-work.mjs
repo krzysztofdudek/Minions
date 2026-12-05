@@ -16,6 +16,16 @@ import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
 
+export function cmdKeep(ctx) {
+  const batch = ctx.resolve(ctx.args.pos[0] ?? '', ['batch']);
+  ctx.requireOwner(`keeping the branch of B${batch.no}`);
+  if (batch.landed?.result !== 'show' || !batch.landed.kept) throw new Refusal(`B${batch.no} keeps no branch: only a batch whose result is show does`, ctx.cmd(`show B${batch.no}`));
+  if (batch.sweep) throw new Refusal(`the branch ${batch.landed.kept} of B${batch.no} was removed already, when its cards were done or dropped`, ctx.cmd(`show B${batch.no}`));
+  if (batch.kept) throw new Refusal(`B${batch.no} keeps its branch already`, ctx.cmd(`show B${batch.no}`));
+  ctx.append([{ do: 'batch.keep', batch: batch.id }]);
+  ctx.out(`B${batch.no}: the branch ${batch.landed.kept} stays when its cards are done or dropped`);
+}
+
 function batchArg(ctx) {
   const t = ctx.args.pos[0];
   if (!t) throw new UsageError('which batch?', ctx.retry('B<n>'));

@@ -17,7 +17,8 @@ import { decisionLine } from './views.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
-export const KINDS = ['task', 'defect', 'idea'];
+export const KINDS = ['task', 'defect', 'idea', 'requirement'];
+export const KINDS_TEXT = 'task, defect, idea or requirement';
 
 export function cmdInit(ctx) {
   const a = ctx.args;
@@ -156,6 +157,22 @@ export function cmdRepo(ctx) {
   ctx.out(`repository ${name} at ${abs} · its pull requests are merged by ${by === 'worker' ? 'the worker that stays with them' : 'the owner'} (merge.by.${name}; the owner's words change it)`);
 }
 
+export function cmdReach(ctx) {
+  const a = ctx.args;
+  const file = ctx.local('reach.json');
+  const have = ctx.reach();
+  const drop = a.has('drop') ? needsList(ctx, a.all('drop')) : [];
+  const add = needsList(ctx, a.pos);
+  if (add.length || drop.length) {
+    const now = [...new Set([...have, ...add])].filter((x) => !drop.includes(x)).sort();
+    writeJson(file, { reach: now });
+    ctx.out(`this machine reaches: ${now.join(', ') || 'nothing named'}`);
+    return { reach: now };
+  }
+  ctx.out(`this machine reaches: ${have.join(', ') || 'nothing named'}`);
+  return { reach: have };
+}
+
 export function cmdEngine(ctx) {
   const v = ctx.args.pos[0];
   if (!['on', 'off'].includes(v)) throw new UsageError('engine takes on or off', `${ctx.m} engine on --words "<the owner's exact words>"`);
@@ -189,7 +206,7 @@ function normalizeInputCard(raw, defaults) {
   return {
     title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, difficulty: c.difficulty ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
-    from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], once: !!c.once,
+    from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, for: c.for ?? null, needs: c.needs ?? c.need ?? [], result: c.result ?? null, on: c.on ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], out: c.out ?? null, once: !!c.once,
     remark: raw.remark ?? null,
   };
 }
@@ -198,6 +215,13 @@ function refList(ctx, v) {
   if (v == null || v === '' || (Array.isArray(v) && !v.length)) return [];
   const tokens = Array.isArray(v) ? v.map(String) : [String(v)];
   return parseCards(ctx, tokens).map((c) => c.id);
+}
+
+function outArg(ctx, raw, refs) {
+  if (raw == null || raw === '') return null;
+  const [ref] = refsArg(ctx, [raw]);
+  if (!refs.includes(ref)) throw new Refusal(`a card goes out under one of its own references, and ${ref} is not one of them${refs.length ? ` (${refs.join(' ')})` : ''}; nothing is recorded`, ctx.retry(`--ref ${ref}`));
+  return ref;
 }
 
 function waitList(ctx, v) {
@@ -321,11 +345,36 @@ export function cardLine(ctx, card) {
     if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'after' ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
+    for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);
     return `${card.no} ready (${why})${extra.length ? ' · ' + extra.join(' · ') : ''}`;
   }
+  if (col === 'owner') {
+    if (!card.accepted) return `${card.no} the owner's own task, proposed by ${card.by}: it waits for him to take it (${ctx.m} accept ${card.no} --words "…") or drop it`;
+    return `${card.no} the owner's own task: he does it himself; his tick closes it (${ctx.m} tick ${card.no} --words "…")`;
+  }
+  if (col === 'agreed' || col === 'delivered') return `${card.no} ${col} (${acceptReason(ctx, card)}) · ${requirementText(b, card)}`;
+  if (col === 'done' && card.for === 'owner') return `${card.no} done: the owner closed his own task`;
   if (col === 'done' && card.done && !card.landed) return `${card.no} done (register entry)`;
   if (col === 'checking') return `${card.no} checking (${missingText(ctx, card)})`;
   return `${card.no} ${col}`;
+}
+
+export function requirementText(b, card) {
+  const r = b.requirementState(card);
+  if (!r.cut.length) return 'nothing cut from it yet';
+  if (r.delivered) return `${plural(r.cut.length, 'card')} came from it, all done`;
+  return `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`;
+}
+
+export function notToWorker(c) {
+  return c.kind === 'requirement' || c.for === 'owner';
+}
+
+export function notWorked(b, c) {
+  const col = b.column(c);
+  if (col === 'agreed' || col === 'delivered') return `card ${c.no} is a requirement: it is agreed, never worked; the cards cut from it are worked`;
+  if (col === 'owner') return `card ${c.no} is the owner's own task: he does it himself, and nobody is sent to it`;
+  return null;
 }
 
 export function missingText(ctx, card) {
@@ -336,6 +385,7 @@ export function missingText(ctx, card) {
     if (it.ok) continue;
     if (it.type === 'probe') parts.push(`probe P${it.probe.no} not green`);
     else if (it.c.by === 'run') parts.push(`[run${it.c.check ? ':' + it.c.check : ''}] needs a green run${it.detail?.check ? ` of ${it.detail.check}` : ': no landing check'}`);
+    else if (it.type === 'look') parts.push('someone who is not its author looks at what it shows');
     else if (it.c.by === 'see') parts.push('[see] needs someone else to look');
     else parts.push(`[owner] tick ${it.index + 1}`);
   }
@@ -347,6 +397,42 @@ export function resolvedCriterion(title) {
   return { text: `resolved: ${String(title).trim()}`, by: 'see' };
 }
 
+export const NEED_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export function needsList(ctx, v, where = '') {
+  const list = [v ?? []].flat().flatMap((x) => String(x).split(/[\s,]+/)).filter(Boolean);
+  const bad = list.find((x) => !NEED_RE.test(x));
+  if (bad) throw new Refusal(`${where}a need is one word of letters, digits, . - and _, naming what a machine must reach: got ${bad}`, ctx.retry());
+  return [...new Set(list)];
+}
+
+export const RESULTS = ['merge', 'show', 'record'];
+
+export function resultValue(ctx, result, on, where = '') {
+  const r = result == null || result === '' ? null : String(result);
+  if (r != null && !RESULTS.includes(r)) throw new Refusal(`${where}--result is merge, show or record, got ${r}`, ctx.retry());
+  const o = on == null || on === '' ? null : String(on).trim();
+  if (o != null && r !== 'record') throw new Refusal(`${where}--on names the branch a record is made from, so it goes with --result record`, ctx.retry('--result record', { drop: ['result'] }));
+  if (o != null && !/^[A-Za-z0-9._/-]+$/.test(o)) throw new Refusal(`${where}--on takes a branch name, got ${o}`, ctx.retry());
+  return { result: r === 'merge' ? null : r, on: o };
+}
+
+export function forValue(ctx, v, where = '') {
+  if (v == null || v === '') return null;
+  if (v !== 'owner') throw new Refusal(`${where}--for takes owner: the card is the owner's own task; got ${v}`, ctx.retry());
+  return 'owner';
+}
+
+function refuseOwnTaskWithoutWhat(ctx, inputs) {
+  if (ctx.isOwner) return;
+  inputs.forEach((inp, i) => {
+    if (inp.for !== 'owner') return;
+    if (inp.done) throw new Refusal(`${inputs.length > 1 ? `card ${i + 1} of the list: ` : ''}a task for the owner is closed only by his words, so an agent does not file it done; nothing is recorded`, inputs.length > 1 ? `do: leave "done" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['done', 'note'] }));
+    const about = (inp.why && String(inp.why).trim()) || linkTokens(inp.from).length || linkTokens(inp.related).length || (inp.refs ?? []).length;
+    if (!about) throw new Refusal(`${inputs.length > 1 ? `card ${i + 1} of the list: ` : ''}a task for the owner that an agent proposes says what it is about: its why, the card it is about, or a reference; nothing is recorded`, inputs.length > 1 ? `do: give that card "why", "from" or "related", then ${ctx.retry()}` : ctx.retry('--why "<what it is about>"', { drop: ['why'] }));
+  });
+}
+
 export function fileCards(ctx, inputs, { silent = false } = {}) {
   const results = [];
   for (const inp of inputs) {
@@ -354,9 +440,12 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     if (!inp.title || !String(inp.title).trim()) throw new UsageError('a card needs a title', ctx.cmd('add "<title>"'));
     if (inp.class && !CLASSES.includes(inp.class)) throw new Refusal(`class is routine, standard or critical, got ${inp.class}`, ctx.retry());
     if (inp.difficulty && !DIFFICULTIES.includes(inp.difficulty)) throw new Refusal(`difficulty is mechanical, ordinary, hard or hardest, got ${inp.difficulty}`, ctx.retry());
-    if (inp.kind && !KINDS.includes(inp.kind)) throw new Refusal(`kind is task, defect or idea, got ${inp.kind}`, ctx.retry());
+    if (inp.kind && !KINDS.includes(inp.kind)) throw new Refusal(`kind is ${KINDS_TEXT}, got ${inp.kind}`, ctx.retry());
     if (inp.repo) ctx.repoDir(inp.repo);
     const criteria = parseCriteria(ctx, inp.criteria, b.config.landCheck());
+    const forWho = forValue(ctx, inp.for);
+    const needs = needsList(ctx, inp.needs);
+    const res = resultValue(ctx, inp.result, inp.on);
     const links = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
     const remark = inp.remark ? remarkOn(ctx, inp.remark, links.from) : null;
     const doc = inp.doc == null ? '' : normDoc(inp.doc);
@@ -365,7 +454,9 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
       repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1, doc: doc || undefined,
+      for: forWho ?? undefined, needs: needs.length ? needs : undefined, result: res.result ?? undefined, on: res.on ?? undefined,
       ...(inp.refs?.length ? { refs: inp.refs } : {}),
+      ...(inp.out ? { out: inp.out } : {}),
       ...(remark ? { remark } : {}),
       ...(inp.by ? { by: inp.by } : {}),
     };
@@ -503,16 +594,26 @@ export function cmdAdd(ctx) {
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
-      note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), once: a.bool('once'), remark: a.get('remark'),
+      note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
     }, {}), linkFix: linkFix(ctx) }];
   }
-  for (const inp of inputs) inp.refs = refsArg(ctx, inp.refs);
+  for (const inp of inputs) {
+    inp.refs = refsArg(ctx, inp.refs);
+    inp.out = outArg(ctx, inp.out, inp.refs);
+  }
   inputs.forEach((inp, i) => {
     const problem = docProblem(inp.doc);
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
     linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
   });
   refuseNewSeries(ctx, inputs.flatMap((i) => i.tags));
+  inputs.forEach((inp, i) => {
+    const where = inputs.length > 1 ? `card ${i + 1} of the list: ` : '';
+    forValue(ctx, inp.for, where);
+    needsList(ctx, inp.needs, where);
+    resultValue(ctx, inp.result, inp.on, where);
+  });
+  refuseOwnTaskWithoutWhat(ctx, inputs);
   refuseRepeats(ctx, inputs, titleKey);
   if (!a.bool('again')) refuseDuplicates(ctx, inputs);
   refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
@@ -543,6 +644,9 @@ function editNeedsOwner(b, card, set) {
   }
   if (set.class && CLASS_RANK[set.class] < CLASS_RANK[card.class]) return `lowering the class of card ${card.no} from ${card.class} to ${set.class}`;
   if (set.kind && set.kind !== card.kind) return `changing the kind of card ${card.no}`;
+  if ('result' in set && ((set.result ?? null) !== (card.result ?? null) || (set.on ?? null) !== (card.on ?? null))) return `changing where the result of card ${card.no} goes`;
+  if ('needs' in set && JSON.stringify([...(set.needs ?? [])].sort()) !== JSON.stringify([...(card.needs ?? [])].sort())) return `changing what card ${card.no} needs`;
+  if ('for' in set && (set.for ?? null) !== (card.for ?? null)) return set.for ? `making card ${card.no} the owner's own task` : `making card ${card.no} work for an agent`;
   if (set.criteria) {
     if (set.criteria.length < card.criteria.length) return `removing a criterion of card ${card.no}`;
     for (let i = 0; i < card.criteria.length; i++) {
@@ -577,7 +681,7 @@ export function cmdEdit(ctx) {
     set.difficulty = a.get('difficulty');
   }
   if (a.has('kind')) {
-    if (!KINDS.includes(a.get('kind'))) throw new Refusal(`kind is task, defect or idea, got ${a.get('kind')}`, ctx.retry());
+    if (!KINDS.includes(a.get('kind'))) throw new Refusal(`kind is ${KINDS_TEXT}, got ${a.get('kind')}`, ctx.retry());
     set.kind = a.get('kind');
   }
   if (a.has('area')) set.area = a.get('area') || null;
@@ -593,11 +697,29 @@ export function cmdEdit(ctx) {
   if (a.has('repo')) set.repo = a.get('repo') || null;
   if (a.has('doc')) set.doc = docFromFlag(ctx) || null;
   if (a.has('ref')) set.refs = refsArg(ctx, a.all('ref'));
+  if (a.has('out')) set.out = outArg(ctx, a.get('out'), set.refs ?? card.refs);
+  if (a.has('for')) set.for = forValue(ctx, a.get('for'));
+  if (a.has('needs')) set.needs = needsList(ctx, a.all('needs'));
+  if (a.has('result') || a.has('on')) {
+    const r = resultValue(ctx, a.has('result') ? a.get('result') : card.result, a.has('on') ? a.get('on') : a.has('result') && a.get('result') !== 'record' ? null : card.on);
+    set.result = r.result;
+    set.on = r.on;
+  }
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
   if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
     const ob = b.batchOf(card);
     if (ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
+  }
+  if (b.inOpenBatch(card)) {
+    const ob = b.batchOf(card);
+    const same = (x, y) => JSON.stringify([...(x ?? [])].sort()) === JSON.stringify([...(y ?? [])].sort());
+    if ('needs' in set && !same(set.needs, card.needs)) throw new Refusal(`card ${card.no} is in work in B${ob.no}: what it needs changes only out of a batch, since its worker was sent where the old needs were met`, ctx.cmd(`cancel B${ob.no} --why "…"`));
+    if ('result' in set && ((set.result ?? null) !== (card.result ?? null) || (set.on ?? null) !== (card.on ?? null))) throw new Refusal(`card ${card.no} is in work in B${ob.no}: where its result goes changes only out of a batch, since B${ob.no} lands as it was opened`, ctx.cmd(`cancel B${ob.no} --why "…"`));
+  }
+  if (b.inOpenBatch(card) && notToWorker({ kind: set.kind ?? card.kind, for: 'for' in set ? set.for : card.for })) {
+    const ob = b.batchOf(card);
+    throw new Refusal(`card ${card.no} is in work in B${ob.no}: it becomes ${(set.kind ?? card.kind) === 'requirement' ? 'a requirement' : "the owner's own task"} only out of a batch, since no worker may carry it`, ctx.cmd(`cancel B${ob.no} --why "…"`));
   }
   const owners = editNeedsOwner(b, card, set);
   if (owners) ctx.requireOwner(`on an accepted card, ${owners}`);
@@ -671,7 +793,7 @@ export function cmdMark(ctx, forced) {
   if (!state) throw new UsageError('mark needs dropped, deferred or open', ctx.retry('dropped --why "…"'));
   const b = ctx.board();
   const cards = parseCards(ctx, pos);
-  const accepted = cards.filter((c) => c.accepted);
+  const accepted = cards.filter((c) => c.accepted || c.for === 'owner');
   if (accepted.length) ctx.requireOwner(`${{ dropped: 'dropping', deferred: 'putting away', open: 'reopening' }[state]} the accepted card${accepted.length > 1 ? 's' : ''} ${accepted.map((c) => c.no).join(' ')}`);
   for (const c of cards) {
     if (b.inOpenBatch(c)) {
@@ -891,7 +1013,10 @@ export function cmdAsk(ctx) {
     if (!who) throw new Refusal('a question to someone outside names who: --who "<who>"', ctx.retry('--who "<who>"', { drop: ['who'] }));
     if (!a.get('default')?.trim()) throw new Refusal('a question to someone outside needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
   } else if (a.has('who')) throw new Refusal(`--who goes with --to outside: this question is to the ${to}`, ctx.retry('', { drop: ['who'] }));
-  const blocks = a.has('blocks') ? parseCards(ctx, a.all('blocks')) : [];
+  const tokens = a.has('blocks') ? splitTokens(a.all('blocks')) : [];
+  const refs = refsArg(ctx, tokens.filter((t) => t.includes(':')));
+  const cardTokens = tokens.filter((t) => !t.includes(':'));
+  const blocks = cardTokens.length || (a.has('blocks') && !refs.length) ? parseCards(ctx, cardTokens) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
   const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
   if (to === 'owner' && !ctx.isOwner) refuseAgentsQuestion(ctx, text, a.get('default'), options);
@@ -900,8 +1025,11 @@ export function cmdAsk(ctx) {
     if (to !== 'owner') throw new Refusal(`a remark on a pull request is the owner's to answer: it goes --to owner, not to the ${to}`, ctx.retry('', { drop: ['to'] }));
     remark = remarkOn(ctx, a.get('remark'), a.has('from') ? ctx.resolve(a.get('from'), ['batch']).id : null);
   } else if (a.has('from')) throw new Refusal('--from goes with --remark: it names the batch whose pull request holds the remark', ctx.retry('', { drop: ['from'] }));
-  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), to, who, card: card?.id, ...(remark ? { remark } : {}) }]);
-  const hold = blocks.length ? `holds card${blocks.length > 1 ? 's' : ''} ${blocks.map((c) => c.no).join(' ')}` : a.has('default') ? `holds nothing; meanwhile: ${a.get('default')}` : 'holds nothing';
+  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id, ...(remark ? { remark } : {}) }]);
+  const nb = ctx.board();
+  const held = nb.heldCards(nb.questions.get(q.id));
+  const heldText = held.length ? `card${held.length > 1 ? 's' : ''} ${held.map((c) => c.no).join(' ')}` : '';
+  const hold = refs.length ? `holds ${refs.join(' ')} (${heldText || 'no card yet'})` : blocks.length ? `holds ${heldText}` : a.has('default') ? `holds nothing; meanwhile: ${a.get('default')}` : 'holds nothing';
   ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}`);
   return q;
 }
@@ -918,6 +1046,7 @@ export function cmdAnswer(ctx) {
   if (q.to === 'outside' && !who) throw new Refusal(`Q${q.no} is asked to someone outside: say who gave the answer`, ctx.retry('--who "<who gave it>"', { drop: ['who'] }));
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : ['once'];
+  const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
   const against = !!q.default && !/^\s*(yes|ok|tak)\b/i.test(text);
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const [, d] = ctx.append([
@@ -925,7 +1054,7 @@ export function cmdAnswer(ctx) {
     { do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id },
     ...held.events,
   ]);
-  const freed = ctx.board().cardsOf(q.blocks).map((c) => c.no);
+  const freed = ctx.board().cardsOf(heldBefore).filter((c) => !ctx.board().holdsOn(c).length).map((c) => c.no);
   ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}`);
   if (against) {
     ctx.out(`the default was in force since ${q.at}: file what must be undone (${ctx.m} add … --kind defect --from Q${q.no})`);
@@ -942,11 +1071,14 @@ export function cmdDone(ctx) {
   const b = ctx.board();
   const cards = parseCards(ctx, a.pos);
   for (const c of cards) {
+    if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: it is delivered by itself when every card cut from it is done`, ctx.cmd(`show ${c.no}`));
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
+    if (c.for === 'owner') ctx.requireOwner(`closing card ${c.no}, the owner's own task`);
     if (!c.accepted && ['ideas', 'considering'].includes(b.column(c))) throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
     if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped`, ctx.cmd(`reopen ${c.no}`));
   }
-  ctx.append([{ do: 'card.done', cards: cards.map((c) => c.id), note: a.get('note') }]);
+  const take = cards.filter((c) => c.for === 'owner' && !c.accepted).map((c) => c.id);
+  ctx.append([...(take.length ? [{ do: 'card.accept', cards: take }] : []), { do: 'card.done', cards: cards.map((c) => c.id), note: a.get('note') ?? ctx.who.words ?? undefined }]);
   for (const c of cards) ctx.out(cardLine(ctx, ctx.board().cards.get(c.id)));
 }
 
@@ -974,6 +1106,12 @@ export function cmdTick(ctx) {
   if (p && p.kind === 'card') {
     const card = ctx.resolve(target, ['card']);
     const owners = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner');
+    if (card.for === 'owner' && !card.done && !card.landed && idx == null) {
+      if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped`, ctx.cmd(`reopen ${card.no} --why "…" --words "…"`));
+      ctx.append([...(card.accepted ? [] : [{ do: 'card.accept', cards: [card.id] }]), ...(owners.length ? [{ do: 'tick', card: card.id, index: null }] : []), { do: 'card.done', cards: [card.id], note: ctx.who.words }]);
+      ctx.out(`ticked: ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+      return;
+    }
     if (idx != null && card.criteria[idx]?.by !== 'owner') throw new Refusal(`criterion ${n} of card ${card.no} is not an [owner] criterion`, ctx.cmd(`show ${card.no}`));
     if (idx == null && !owners.length) throw new Refusal(`card ${card.no} has no [owner] criterion`, ctx.cmd(`show ${card.no}`));
     ctx.append([{ do: 'tick', card: card.id, index: idx }]);

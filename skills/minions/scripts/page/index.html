@@ -947,6 +947,7 @@ const S = {
 };
 
 const COLS = [
+  { id: 'requirements', name: 'Requirements', sub: 'agreed; delivered when what came from them is done' },
   { id: 'ideas', name: 'Ideas', sub: 'waiting for your word' },
   { id: 'considering', name: 'Considering', sub: 'taken in, not yet let in' },
   { id: 'ready', name: 'Ready', sub: 'your order, top first' },
@@ -982,6 +983,7 @@ function buildModel(st) {
   const M = { st, cards: {}, ready: [], ideas: [], considering: [], checking: [], doing: [], done: [], parked: [], doneCount: 0, parkedCount: 0, queue: [], agents: [], running: [], areas: [] };
   const put = (c, col, extra) => { const x = Object.assign({}, c, { col }, extra || {}); M.cards[c.no] = x; return x; };
   const cols = st.columns || {};
+  M.requirements = (st.requirements || []).map((c) => put(c, c.column));
   M.ideas = (cols.ideas || []).map((c) => put(c, 'ideas'));
   M.considering = (cols.considering || []).map((c) => put(c, 'considering'));
   M.ready = (cols.ready || []).map((c, i) => put(c, 'ready', { place: i + 1 }));
@@ -1028,6 +1030,7 @@ function queueItem(w) {
   else if (w.kind === 'away') id = 'away-' + w.repo;
   else if (w.kind === 'tick') id = w.series ? 'S-' + w.series : 'T' + w.label;
   else if (w.kind === 'considering') id = 'considering';
+  else if (w.kind === 'refs') id = 'refs';
   else id = w.release ? 'B' + w.label : 'ideas';
   const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || w.kind === 'merge' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   return Object.assign({}, w, { id, held, since: ms(w.since) });
@@ -1463,7 +1466,7 @@ function renderHeader() {
   }
 }
 
-const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'], merge: ['To merge', 'check'] };
+const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'], refs: ['References', 'box'], merge: ['To merge', 'check'] };
 function itemTitle(w) {
   if (w.kind === 'ideas' && !w.release) { const n = (w.cards || []).length; return plural(n, 'idea') + ' wait' + (n === 1 ? 's' : '') + ' for your word'; }
   if (w.kind === 'ideas' && w.release) return w.title;
@@ -1482,6 +1485,7 @@ function consequence(w) {
   if (w.kind === 'tick') s += w.series ? ' · ' + plural((w.pending || []).length, 'criterion', 'criteria') + ' of yours' : (w.exhibits || []).length ? ' · ' + plural(w.exhibits.length, 'exhibit') + (w.by ? ' from ' + esc(whoText(w.by)) : '') : ' · no exhibit';
   if (w.kind === 'ideas') s += w.release ? ' · holds the release' : ' · ' + plural((w.cards || []).length, 'proposed card');
   if (w.kind === 'considering') s += ' · taken in, not yet let in';
+  if (w.kind === 'refs') s = '<span>' + plural((w.cards || []).length, 'card') + '</span> · nothing is stopped';
   return s;
 }
 function anyWorking(L) {
@@ -1490,6 +1494,17 @@ function anyWorking(L) {
   const b = L.doing[0];
   const what = b ? ' ' + b.batch + ' ' + (b.state === 'reported' ? 'is reported and ' + (b.line || 'waits') : 'is in work') + '.' : L.ready.length ? ' ' + plural(L.ready.length, 'card') + ' ' + (L.ready.length === 1 ? 'is' : 'are') + ' ready.' : '';
   return doing + what;
+}
+function ownBlock(L) {
+  const own = (L.st && L.st.own) || [];
+  if (!own.length) return '';
+  return '<section class="outside own" aria-labelledby="own-h" data-k="own"><h2 class="lbl" id="own-h">What you do yourself · ' + own.length + '</h2><ul class="olist">' +
+    own.map((t) => '<li data-k="own-' + t.no + '"><b><a href="#/board/' + t.no + '">' + t.no + '</a></b> ' + esc(t.title) + (t.proposed ? ' <span class="muted">· proposed by ' + esc(whoText(t.by)) + '</span>' : '') +
+      (t.plain ? '<span class="oc">' + esc(t.plain) + '</span>' : '') + (t.holds.length ? '<span class="oc">Holds ' + t.holds.map((n) => '<a href="#/board/' + n + '">' + n + '</a>').join(', ') + '</span>' : '') +
+      '<span class="oc" style="display:flex;gap:6px;margin-top:4px">' + (t.proposed
+        ? '<button type="button" class="btn sm" data-act="accept" data-arg="' + t.no + '" data-k="own-take-' + t.no + '">Take it</button><button type="button" class="btn sm quiet" data-act="dropcard" data-arg="' + t.no + '" data-k="own-drop-' + t.no + '">Not mine</button>'
+        : '<button type="button" class="btn sm" data-act="owndone" data-arg="' + t.no + '" data-k="own-done-' + t.no + '">Done</button>') + '</span></li>').join('') +
+    '</ul><p class="onote">Nobody is sent to these: you do them. Your tick closes one, and the cards that wait after it move on.</p></section>';
 }
 function outsideBlock(L) {
   const out = (L.st && L.st.outside) || [];
@@ -1511,12 +1526,12 @@ function vTurn() {
   const q = queue();
   if (!q.length) {
     $('#body').classList.add('one');
-    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing waits on you.</h2><p>' + esc(anyWorking(L)) + ' New questions, ticks and ideas appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + outsideBlock(L) + owedBlock(L);
+    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing waits on you.</h2><p>' + esc(anyWorking(L)) + ' New questions, ticks and ideas appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + ownBlock(L) + outsideBlock(L) + owedBlock(L);
   }
   const it = curItem();
   const pillQ = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
   const list = '<section class="pane" aria-labelledby="q-h" data-hold="queue"><div class="pane-h"><h2 class="lbl" id="q-h">Queue</h2><span class="n">' + q.length + '</span><span class="grow"></span>' + pillQ + '</div>' +
-    '<div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column"><ol class="qlist" data-list="queue">' + q.map((w) => '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>').join('') + '</ol>' + outsideBlock(L) + owedBlock(L) + '<p class="qnote">First what holds the most cards, then the oldest. <kbd>J</kbd> <kbd>K</kbd> move.</p></div></section>';
+    '<div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column"><ol class="qlist" data-list="queue">' + q.map((w) => '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>').join('') + '</ol>' + ownBlock(L) + outsideBlock(L) + owedBlock(L) + '<p class="qnote">First what holds the most cards, then the oldest. <kbd>J</kbd> <kbd>K</kbd> move.</p></div></section>';
   const ctx = '<aside class="pane ctx" aria-label="Context of this item"><div class="pane-b" data-scroll="ctx">' + ctxHtml(it) + '</div></aside>';
   S.stageKey = stageKey(it);
   if (S.mode === 'wide') return list + '<div class="stage-col"><div class="stage-wrap" data-scroll="stage">' + stageHtml(it) + '</div></div>' + ctx;
@@ -1564,7 +1579,7 @@ function ctxHtml(it) {
     if (ag) about += '<dt>Agent</dt><dd><a href="#/live/' + ag.label + '">' + esc(ag.role) + ' ' + esc(det.batch.worker || '') + '</a> <span class="muted mono">· ' + ag.label + '</span></dd>';
   }
   if (it.kind === 'question') about += '<dt>Asked by</dt><dd>' + esc(whoText(it.by) || 'unknown') + '</dd>';
-  if (it.kind === 'ideas' || it.kind === 'considering') about += '<dt>' + (it.kind === 'ideas' ? 'Ideas' : 'Cards') + '</dt><dd>' + (it.cards || []).map((n) => '<a href="#/board/' + n + '">' + n + '</a>').join(', ') + '</dd>';
+  if (it.kind === 'ideas' || it.kind === 'considering' || it.kind === 'refs') about += '<dt>' + (it.kind === 'ideas' ? 'Ideas' : 'Cards') + '</dt><dd>' + (it.cards || []).map((n) => '<a href="#/board/' + n + '">' + n + '</a>').join(', ') + '</dd>';
   if (it.kind === 'stalled') about += '<dt>Review</dt><dd><span class="mono">' + esc(it.label) + '</span> <span class="muted">· ' + (it.review.kind === 'batch' ? 'of ' : 'of the debt, ') + esc(it.review.batches.join(' ')) + '</span></dd><dt>Reviewer</dt><dd>' + esc(it.review.reviewer) + '</dd>';
   if (it.kind === 'away') about += '<dt>Repository</dt><dd>' + esc(it.repo) + '</dd>';
   if (it.kind === 'markers') about += '<dt>Batch</dt><dd><span class="mono">' + esc(it.label) + '</span></dd><dt>Worker</dt><dd>' + esc(it.by) + '</dd>';
@@ -1589,6 +1604,7 @@ function stageHtml(it) {
   if (it.kind === 'away') return stAway(it);
   if (it.kind === 'markers') return stMarkers(it);
   if (it.kind === 'merge') return stMerge(it);
+  if (it.kind === 'refs') return stRefs(it);
   return stIdeas(it);
 }
 function stTerminal(it, meta, happened, todo, commands, open) {
@@ -1623,6 +1639,14 @@ function stMerge(it) {
     'Merge it on the forge. The board lands it when it finds the work in the target.',
     ['minions land ' + it.label],
     'Open the batch');
+}
+function stRefs(it) {
+  return stTerminal(it,
+    '<span>' + (it.cards.length === 1 ? 'card ' : 'cards ') + it.cards.join(' ') + '</span>',
+    'A card goes out under one reference, and ' + (it.cards.length === 1 ? 'this card has' : 'these cards have') + ' none or two with none chosen.',
+    'Give each card its reference, or say which one of its references it goes out under.',
+    ['minions edit <card> --ref <system>:<key>', 'minions edit <card> --out <system>:<key>'],
+    'Open the card');
 }
 function stMarkers(it) {
   const takeover = it.leftovers === 'takeover';
@@ -1743,6 +1767,8 @@ function cardFact(c) {
   const evs = c.evidence || [];
   if (c.col === 'ideas') bits.push('<span class="by">by ' + esc(whoText(c.by)) + '</span>');
   if (c.col === 'considering') bits.push(ev('pending', '', 'in consideration'));
+  if (c.col === 'agreed') bits.push(ev('pending', '', (c.cut || []).length ? (c.done || 0) + ' of ' + c.cut.length + ' done' : 'nothing cut from it'));
+  if (c.col === 'delivered') bits.push(ev('seen', '', 'delivered'));
   if (c.col === 'ready') {
     if (c.class === 'critical') bits.push('<span class="crit-l">critical</span>');
     const probe = evs.find((e) => /^probe P\d+/.test(e.text));
@@ -1768,7 +1794,7 @@ function hovActs(c) {
   if (c.col === 'parked') return '<span class="hov"><button type="button" data-act="unpark" data-arg="' + c.no + '" title="Bring back (B)" aria-label="Bring back card ' + c.no + '">' + ic('bringback') + '</button></span>';
   return '';
 }
-function colCards(id) { const L = M(); return { ideas: L.ideas, considering: L.considering, ready: L.ready, checking: L.checking, done: L.done, parked: L.parked, doing: L.doing.flatMap((b) => b.cards) }[id] || []; }
+function colCards(id) { const L = M(); return { requirements: L.requirements || [], ideas: L.ideas, considering: L.considering, ready: L.ready, checking: L.checking, done: L.done, parked: L.parked, doing: L.doing.flatMap((b) => b.cards) }[id] || []; }
 function colTotal(id) { const L = M(); return id === 'done' ? L.doneCount : id === 'parked' ? L.parkedCount : colCards(id).length; }
 function colHtml(col) {
   const L = M();
@@ -1787,6 +1813,8 @@ function colHtml(col) {
       const pr = b.pr ? '<div class="muted" style="font-size:12.5px;padding:2px 10px 6px">pull request: ' + (/^https?:\/\//.test(b.pr) ? '<a href="' + esc(b.pr) + '" target="_blank" rel="noopener noreferrer">' + esc(b.pr) + '</a>' : esc(b.pr)) + '</div>' : '';
       return '<li><div class="batch">' + bh + pr + '<ul style="display:flex;flex-direction:column;gap:6px">' + cs.map((c) => '<li class="ci">' + cardBtn(c) + '</li>').join('') + '</ul></div></li>';
     }).join('') + '</ul>';
+  } else if (col.id === 'requirements') {
+    inner = '<ul data-list="requirements">' + shown.map((c) => '<li class="ci" data-k="req-' + c.no + '">' + cardBtn(c) + '<ul class="cut" aria-label="Cards that came from requirement ' + c.no + '" style="display:flex;flex-direction:column;gap:2px;padding:4px 10px 2px 22px;font-size:12.5px">' + (c.cut || []).map((x) => '<li><button type="button" class="lnk" data-act="card" data-arg="' + x.no + '" data-k="cut-' + c.no + '-' + x.no + '">' + x.no + ' ' + esc(x.title) + ' <span class="muted">· ' + esc(COLNAME[x.column] || x.column) + '</span></button></li>').join('') + ((c.cut || []).length ? '' : '<li class="muted">Nothing cut from it yet.</li>') + '</ul></li>').join('') + '</ul>';
   } else if (col.id === 'ready') {
     inner = '<ol class="ready" data-list="ready">' + shown.map((c) => '<li class="ci"><span class="rk" aria-hidden="true">' + c.place + '</span>' + cardBtn(c, true) + '</li>').join('') + '</ol>';
   } else {
@@ -1802,7 +1830,7 @@ function colHtml(col) {
   return '<section class="col ' + col.id + '" data-colid="' + col.id + '" aria-labelledby="col-' + col.id + '"><div class="col-h"><h2 id="col-' + col.id + '">' + col.name + ' <span class="n">' + cnt + '</span></h2><div class="col-s">' + sub + '</div></div><div class="col-b" data-scroll="col-' + col.id + '">' + inner + '</div></section>';
 }
 function emptyCol(id, on, session) {
-  return { ideas: '<span><b>No ideas wait.</b>Agents and testers file them here.</span>', considering: '<span><b>Nothing is in consideration.</b></span>', ready: '<span><b>Ready is empty.</b>Add a card or accept an idea.</span>', doing: '<span><b>Nothing in work.</b>' + (on ? 'The engine starts the next batch when a card is ready.' : session ? 'A session leads and hands out the next batch.' : 'The engine is off; nothing starts by itself.') + '</span>', checking: '<span><b>Nothing waits for a check.</b></span>', done: '<span><b>Nothing is done yet.</b></span>', parked: '<span><b>Nothing is put away.</b></span>' }[id];
+  return { requirements: '<span><b>No requirement is agreed.</b></span>', ideas: '<span><b>No ideas wait.</b>Agents and testers file them here.</span>', considering: '<span><b>Nothing is in consideration.</b></span>', ready: '<span><b>Ready is empty.</b>Add a card or accept an idea.</span>', doing: '<span><b>Nothing in work.</b>' + (on ? 'The engine starts the next batch when a card is ready.' : session ? 'A session leads and hands out the next batch.' : 'The engine is off; nothing starts by itself.') + '</span>', checking: '<span><b>Nothing waits for a check.</b></span>', done: '<span><b>Nothing is done yet.</b></span>', parked: '<span><b>Nothing is put away.</b></span>' }[id];
 }
 function vBoard() {
   const L = M();
@@ -1817,10 +1845,10 @@ function vBoard() {
     '<button type="button" class="tog" data-act="fparked" data-k="f-parked" aria-pressed="' + f.parked + '">' + ic('box') + 'Put away <span class="n">' + L.parkedCount + '</span></button>' +
     '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog">Filters' + (f.series.length || f.area || f.ref || f.parked ? ' <span class="badge">' + (f.series.length + (f.area ? 1 : 0) + (f.ref ? 1 : 0) + (f.parked ? 1 : 0)) + '</span>' : '') + '</button></div>';
   const pill = S.held.board ? '<button type="button" class="pill" data-act="applyb" data-k="pill-b">' + plural(S.held.board, 'update') + ' · show</button>' : '';
-  const cols = COLS.filter((c) => (c.id !== 'parked' || f.parked) && (c.id !== 'considering' || colTotal('considering')));
+  const cols = COLS.filter((c) => (c.id !== 'parked' || f.parked) && (c.id !== 'considering' || colTotal('considering')) && (c.id !== 'requirements' || colTotal('requirements')));
   let colsHtml;
   if (S.mode === 'phone') {
-    const cur = cols.find((c) => c.id === S.phoneCol) || cols[1];
+    const cur = cols.find((c) => c.id === S.phoneCol) || cols.find((c) => c.id === 'ready');
     colsHtml = '<div style="display:flex;flex-direction:column;gap:10px;min-height:0;flex:1 1 auto;min-width:0"><div class="coltabs" role="tablist" aria-label="Columns">' + cols.map((c) => '<button type="button" role="tab" data-act="phonecol" data-arg="' + c.id + '" data-k="pc-' + c.id + '" aria-selected="' + (c.id === cur.id) + '">' + c.name + ' <span class="n">' + (anyFilter() && !['done', 'parked'].includes(c.id) ? filtered(colCards(c.id)).length : colTotal(c.id)) + '</span></button>').join('') + '</div><div class="cols" id="cols" data-scroll="cols" style="flex:1 1 auto">' + colHtml(cur) + '</div></div>';
   } else {
     colsHtml = '<div class="colswrap"><div class="cols" id="cols" data-scroll="cols">' + cols.map(colHtml).join('') + '</div><div class="peek l" id="peek-l"><button type="button" data-act="peek" data-arg="l" data-k="peek-l"></button></div><div class="peek r" id="peek-r"><button type="button" data-act="peek" data-arg="r" data-k="peek-r"></button></div></div>';
@@ -1829,7 +1857,7 @@ function vBoard() {
   return tb + '<div class="boardmain" id="boardmain" data-hold="board">' + pill + colsHtml + insp + '</div>';
 }
 
-const COLNAME = { ideas: 'Idea', considering: 'In consideration', ready: 'Ready', doing: 'Doing', checking: 'Checking', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
+const COLNAME = { agreed: 'Agreed', delivered: 'Delivered', ideas: 'Idea', considering: 'In consideration', ready: 'Ready', doing: 'Doing', checking: 'Checking', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
 function inspector(no, how) {
   const rec = S.card[no];
   const c = rec && rec.data;
@@ -2439,6 +2467,7 @@ const ACT = {
   closeinsp: () => closeInspector(),
   itab: (a) => { S.inspTab = a; const base = S.screen === 'series' ? 'series/' + encodeURIComponent(S.seriesSel) + '/' + S.sel : 'board/' + S.sel; history.replaceState(null, '', '#/' + base + (S.screen === 'board' && a !== 'overview' ? '/' + a : '')); render(); },
   accept: (a) => doAct({ do: 'accept', cards: [+a] }),
+  owndone: (a) => doAct({ do: 'tick', card: +a }),
   park: (a) => doAct({ do: 'park', cards: [+a] }, { undo: { do: 'unpark', cards: [+a] } }),
   unpark: (a) => doAct({ do: 'unpark', cards: [+a] }, { undo: { do: 'park', cards: [+a] } }),
   dropcard: (a) => { const wasSel = S.sel === +a; doAct({ do: 'drop', cards: [+a] }, { undo: { do: 'unpark', cards: [+a] }, onOk: () => { if (wasSel) { S.sel = null; history.replaceState(null, '', '#/board'); } } }); },
@@ -2855,7 +2884,7 @@ const SCREEN_KEYS = {
       if (lk === 'p') { ACT.ideaspark(); return true; }
       if (lk === 'd') { ACT.ideasdrop(); return true; }
     }
-    if ((it.kind === 'stalled' || it.kind === 'away' || it.kind === 'markers') && lk === 'o') { ACT.opencard(); return true; }
+    if ((it.kind === 'stalled' || it.kind === 'away' || it.kind === 'markers' || it.kind === 'refs') && lk === 'o') { ACT.opencard(); return true; }
     return false;
   },
   board: (e, k, a) => {
@@ -2971,7 +3000,7 @@ function renderColsOnly() {
   if (S.screen !== 'board') return;
   const cols = $('#cols'); if (!cols) return;
   const v = snapshotView();
-  const list = COLS.filter((c) => (c.id !== 'parked' || S.f.parked) && (c.id !== 'considering' || colTotal('considering')));
+  const list = COLS.filter((c) => (c.id !== 'parked' || S.f.parked) && (c.id !== 'considering' || colTotal('considering')) && (c.id !== 'requirements' || colTotal('requirements')));
   if (S.mode === 'phone') { const cur = list.find((c) => c.id === S.phoneCol) || list[1]; cols.innerHTML = colHtml(cur); }
   else cols.innerHTML = list.map(colHtml).join('');
   restoreView(v);

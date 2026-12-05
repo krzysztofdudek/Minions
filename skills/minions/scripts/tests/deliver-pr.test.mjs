@@ -660,3 +660,13 @@ test('with deliver pr the release check is not ready while the local target does
   assert.match(ran.all, /^full: green at /m);
   assert.doesNotMatch(ran.all, /behind|not run/);
 }));
+
+test('with deliver pr a question that holds a card keeps its batch from going green for a pull request until it is answered', withEnv({}, (e) => {
+  prBoard(e);
+  const { wt } = oneBatch(e);
+  e.ok(['ask', 'Should this wait for the bank?', '--blocks', '1']);
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /reported, not landed: card 1 is held by Q1/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.green').length, 0);
+  e.ok(['answer', 'Q1', 'yes', '--words', 'yes']);
+  assert.match(e.ok(['land', 'B1']), /B1 green on origin\/main/);
+}));
