@@ -121,7 +121,11 @@ export function isAncestor(dir, a, b) {
   return ancestry.get(key);
 }
 
+const FULL_HASH = /^[0-9a-f]{40,64}$/;
+const commits = new Map();
 export function commitInfo(dir, ref) {
+  const key = FULL_HASH.test(ref) ? `${dir}\0${ref}` : null;
+  if (key && commits.has(key)) return commits.get(key);
   const r = git(dir, ['log', '-1', '--format=%H%x00%P%x00%ct%x00%B', ref], { allowFail: true });
   if (!r.ok) return null;
   const [hash, parents, ct, body] = r.out.split('\0');
@@ -130,7 +134,20 @@ export function commitInfo(dir, ref) {
     const m = line.match(/^(Minions-[A-Za-z]+):\s*(.+)$/);
     if (m) trailers[m[1]] = m[2].trim();
   }
-  return { hash, parents: parents ? parents.split(' ') : [], time: Number(ct), body, trailers };
+  const info = { hash, parents: parents ? parents.split(' ') : [], time: Number(ct), body, trailers };
+  if (key) commits.set(key, info);
+  return info;
+}
+
+const chains = new Map();
+export function firstParents(dir, from, to) {
+  const key = FULL_HASH.test(from) && FULL_HASH.test(to) ? `${dir}\0${from}\0${to}` : null;
+  if (key && chains.has(key)) return chains.get(key);
+  const r = git(dir, ['rev-list', '--first-parent', `${from}..${to}`], { allowFail: true });
+  if (!r.ok) return null;
+  const list = r.out.split('\n').filter(Boolean);
+  if (key) chains.set(key, list);
+  return list;
 }
 
 export function writeRootPointer(worktree, root) {

@@ -49,6 +49,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Fixed
 
+- The board page and the hub page took seconds to load and to refresh over a slow link, such as a phone reaching your machine through a VPN. The server now sends them compressed, the browser keeps the page and the fonts and asks only whether they changed, and the board's state is built again only when something changes or after 30 seconds.
 - A card that the other board handed back with `minions send` stayed held on the board that took it, so neither board worked it. It is now free to start there. A hand-over file written before this change frees nothing; use `minions send --back <cards>`.
 - A question about changes you did not ask for, put to you in Polish, read answers such as "zostaw" or "bez zmian" as going against its default and listed them for you. They now count as keeping it.
 - A board whose record held a line that cannot be read looked healthy everywhere but in `minions doctor`. `minions health`, `minions next`, `minions owner` and the board page now say how many lines are skipped, and they count the shared copy of the record too.

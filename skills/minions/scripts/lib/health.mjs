@@ -1,4 +1,4 @@
-import { git, revParse, commitInfo } from './git.mjs';
+import { git, revParse, commitInfo, firstParents } from './git.mjs';
 import { damagedLines } from './store.mjs';
 import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
@@ -29,40 +29,45 @@ export function sideWork(ctx) {
   const from = b.init?.commit;
   const tip = targetTip(ctx);
   if (!dir || !from || !tip) return { count: 0, commits: [] };
-  const r = git(dir, ['rev-list', '--first-parent', `${from}..${tip}`], { allowFail: true });
-  if (!r.ok || !r.out) return { count: 0, commits: [] };
   const brought = batchCommits(b, dir);
   const recRel = recordRel(ctx);
   const folder = boardFolder(ctx);
   const commits = [];
-  for (const h of r.out.split('\n').filter(Boolean)) {
-    if (brought.has(h)) continue;
-    const info = commitInfo(dir, h);
-    if (info?.trailers['Minions-Batch']) continue;
+  for (const { hash, body, files } of sideLog(dir, from, tip)) {
+    if (brought.has(hash) || /^Minions-Batch:[ \t]*\S/m.test(body)) continue;
     if (recRel != null) {
-      const files = git(dir, ['diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--first-parent', h], { allowFail: true }).out.split('\n').filter(Boolean);
       const outsideRecord = files.filter((f) => !(f === recRel || f.startsWith(recRel + '/')));
       if (files.length && !outsideRecord.length) continue;
       if (folder && !outsideRecord.some((f) => f.startsWith(folder + '/'))) continue;
     }
-    commits.push(h);
+    commits.push(hash);
   }
   return { count: commits.length, commits };
 }
 
 function batchCommits(b, dir) {
   const out = new Set();
-  const lines = (args) => git(dir, args, { allowFail: true }).out.split('\n').filter(Boolean);
   for (const x of b.batches.values()) {
     if (x.reverted?.commit) out.add(x.reverted.commit);
     const commit = x.landed?.commit;
     if (!commit) continue;
     out.add(commit);
     if (!x.base) continue;
-    if (x.here || commit === x.tip) lines(['rev-list', '--first-parent', `${x.base}..${commit}`]).forEach((h) => out.add(h));
-    else if (x.tip) lines(['cherry', x.tip, commit, x.base]).filter((l) => l.startsWith('- ')).forEach((l) => out.add(l.slice(2)));
+    if (x.here || commit === x.tip) (firstParents(dir, x.base, commit) ?? []).forEach((h) => out.add(h));
+    else if (x.tip) pickedInto(dir, x.tip, commit, x.base).forEach((h) => out.add(h));
   }
   return out;
+}
+
+const picks = new Map();
+function pickedInto(dir, tip, commit, base) {
+  const key = `${dir}\0${tip}\0${commit}\0${base}`;
+  if (picks.has(key)) return picks.get(key);
+  const r = git(dir, ['cherry', tip, commit, base], { allowFail: true });
+  if (!r.ok) return [];
+  const list = r.out.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
+  picks.set(key, list);
+  return list;
 }
 
 export function boardFolder(ctx) {
@@ -71,10 +76,29 @@ export function boardFolder(ctx) {
   return pre.out.replace(/\/+$/, '') || null;
 }
 
+const sideLogs = new Map();
+function sideLog(dir, from, tip) {
+  const range = `${from}..${tip}`;
+  const known = sideLogs.get(dir);
+  if (known?.range === range) return known.list;
+  const r = git(dir, ['log', '--first-parent', '-m', '--no-renames', '--name-only', '--format=%x01%H%x00%B%x00', range], { allowFail: true });
+  if (!r.ok) return [];
+  const list = r.out.split('\x01').filter(Boolean).map((entry) => {
+    const [hash, body, files = ''] = entry.split('\0');
+    return { hash, body, files: files.split('\n').filter(Boolean) };
+  });
+  sideLogs.set(dir, { range, list });
+  return list;
+}
+
+const prefixes = new Map();
 function recordRel(ctx) {
+  if (prefixes.has(ctx.root)) return prefixes.get(ctx.root);
   const pre = git(ctx.root, ['rev-parse', '--show-prefix'], { allowFail: true });
   if (!pre.ok) return null;
-  return `${pre.out}.minions`.replace(/^\/+/, '');
+  const rel = `${pre.out}.minions`.replace(/^\/+/, '');
+  prefixes.set(ctx.root, rel);
+  return rel;
 }
 
 export function protectionChanges(b) {

@@ -13,7 +13,7 @@ import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
-  PAGE_DIR, FONTS_DIR, TYPES, NO_FRAMES, send, sendJson, sendFileUnder, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer,
+  PAGE_DIR, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
@@ -190,10 +190,6 @@ export function machineStands(boards, name = machineName()) {
 function framed(headers) {
   if (!headers || typeof headers !== 'object' || headers['x-frame-options'] !== 'DENY') return headers;
   return { ...headers, 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': "frame-ancestors 'self'" };
-}
-
-export function hubPage() {
-  return fs.readFileSync(HUB_PAGE, 'utf8');
 }
 
 function ownWriter(root) {
@@ -376,13 +372,13 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       }
       if (req.method !== 'GET') return send(res, 404, 'not found');
       if (p === '/ping') return sendJson(res, 200, { id, hub: true, pid: process.pid });
-      if (p === '/' || p === '/index.html') return send(res, 200, hubPage(), TYPES['.html']);
-      if (p === '/icon.svg') return sendFileUnder(res, PAGE_DIR, 'yggdrasil.svg');
-      if (p.startsWith('/fonts/')) return sendFileUnder(res, FONTS_DIR, p.slice(7));
+      if (p === '/' || p === '/index.html') return sendStill(res, null, HUB_PAGE, TYPES['.html']);
+      if (p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
+      if (p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
       if (p === '/state') {
         if (url.searchParams.has('scan')) scan();
         else fresh();
-        return sendJson(res, 200, hubState(roots, cache, patternsOf(env)));
+        return sendPacked(res, JSON.stringify(hubState(roots, cache, patternsOf(env))));
       }
       if (p === '/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', ...NO_FRAMES });
