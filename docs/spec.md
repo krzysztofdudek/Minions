@@ -802,7 +802,7 @@ Nothing runs in the background unless someone starts `serve`.
 | `GET /events` | a server-sent event stream; one `change` event whenever the record's event files or a run's or agent's log change (file watching with a 2 s polling fallback), carrying the highest `n` |
 | `GET /log/<R or A>?tail=<n>` | the tail of a run's or an agent's output as text |
 | `GET /log/<A>?as=messages&after=<line>` | an agent's output as messages, from the line after `after`: `{ "next": <last line read>, "items": [ { "line", "kind", "title", "text", "raw", "service" } ] }` (11.2) |
-| `GET /exhibit/<card>/<file>` | an exhibit file |
+| `GET /exhibit/<card>/<file>` | an exhibit file; the JSON gives its address relative to the page, `exhibit/<card>/<file>` |
 | `POST /act` | one owner action as JSON `{ "do": "<action>", … }`; the answer is `{ "ok": true, "said": "<the tool's answer line>" }` or `{ "ok": false, "said": "<refusal>" }` |
 
 Actions, each recorded `by: "owner"`, `via: "board"`, with `words` the text the owner typed, or the label of the button when he typed none: `answer` (`q`, `text`), `keep` (`q`: the default stays), `tick` (`card`, `index`), `return` (`card`, `text`), `accept` (`cards`), `drop` (`cards`, `text`), `park` and `unpark` (`cards` or `tag`), `move` (`card`, `before` or `top`), `add` (the card fields), `decide` (`text`, `scope`), `engine` (`on`), `stop` (`agent`), `fine` (`label`), `seen`, `series` (`tag`, `state`: `closed`, `open`), and what else the page's builder adds for the design's acts.
@@ -817,6 +817,25 @@ The server acts for the owner, so it makes sure a request comes from its own pag
 - A name or address given with `--host` is allowed as a `Host` too, so the address `serve` prints always answers.
 - `serve --stop` ends the server and the engine it started, on every system, and returns only when both are gone, so the record's folder can be removed right after.
 - `serve --status` and `serve --stop` do not trust a recorded process number alone: `server.json` also holds a random id that `GET /ping` returns, and they ask it first.
+
+### 10.1.1 One page for every board of the machine
+
+`hub [--port <n>] [--host <h>] [--allow-host <name>]…` starts one process that serves every board it finds, with the same code and page as `serve`. It runs no engine. It finds boards under folder patterns kept in the user's own settings, `settings.json` in `$MINIONS_HOME`, else `$XDG_CONFIG_HOME/minions` or `~/.config/minions` (`%APPDATA%\minions` on Windows), under `hub.find`. `hub find add <pattern>`, `hub find remove <pattern>` and `hub find list` change and show them; `list` gives the number of boards each finds. A pattern names folders: `~` is the home folder, `*` and `?` match within one folder name, `**` any depth up to eight (never into `.git`, `node_modules` or a hidden folder). A matched folder that holds a record is a board; a worktree's copy of a record counts as its main checkout's. The hub looks again every 5 seconds, so a record made after it started appears. It writes `hub.json` beside the settings (`pid`, `port`, `url`, `started`, `id`), prints the URL, and runs until stopped. `hub --status` prints the URL and the number of boards, or `not running`; `hub --stop` ends it; a second `hub` prints the running one's URL.
+
+| Route | Answer |
+|---|---|
+| `GET /` | the hub page |
+| `GET /state` | `{ "at", "patterns", "boards": [ { "key", "name", "root", "url", "goal", "columns": { "<column>": <count> }, "batches", "lead": { "who", "line", "at" }, "waiting", "engine": { "on" }, "series", "error" } ], "queues": { "himself": [item…], "ready": [item…] } }`; `?scan` looks for boards first |
+| `GET /events` | a `change` event whenever a board appears, goes, or its record, runs, agents or server change |
+| `* /b/<key>/…` | the routes of 10.1 for that board, answered by the board server's own code; `/b/<key>` moves to `/b/<key>/` |
+
+A board's `key` is its folder name with a short hash of its path. `lead` says who leads the board now: the engine when it is on and a server runs it, nobody when it is on and none does, else the last name that acted on the record other than the owner, an agent or the engine. A board whose record cannot be read carries `error` with the reason and holds no items; the others are not affected.
+
+An item is one entry of `owner` (7.3) with its board: `board`, `boardName`, `queue`, `kind`, `label`, `title`, `plain` (the question, or the plain line of its one card), `default`, `holds`, `since`, `release`, `cards` (`no`, `title`, `plain`), `pending`, `series` (the tags of its cards), `refs` (the references of its cards), `exhibits` (`card`, `file`, `caption`, `url` under `/b/<key>/exhibit/`) and `open` (the hub address that opens it on its board's page). Questions, ticks, conflict markers and the owner's own tasks go to `himself`; ideas, cards in consideration and agreed requirements to `ready`; a kind the hub does not know to `himself`. Each queue is ordered by `holds`, then by `since`.
+
+The page's first screen holds the two queues with filters by board, series and reference, then the boards. A board opens in a frame under the hub's bar, with every act of its own page; its acts reach only its record. The guards of 10.1 hold for the hub and for every board in it: the `Host` check, the token of each board page, the JSON and origin checks of `POST /act`, the exhibit sandbox. The hub page carries `frame-ancestors 'none'`; a board's answers inside the hub carry `X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'`, so only the hub frames them. The board page reaches its server by relative addresses, so the same page works at `/` and under `/b/<key>/`.
+
+`serve` on a board that a running hub holds prints `the hub holds this board: <address>` and starts nothing, unless `--drive` is given or the board's engine is on.
 
 ### 10.2 State JSON
 

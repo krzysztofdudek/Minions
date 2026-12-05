@@ -156,7 +156,7 @@ test('a record in a folder under a repository\'s top works whole: add, dispatch,
     assert.deepEqual(state.away, []);
     const card = JSON.parse((await get('state?card=1')).text);
     assert.equal(card.card.title, 'api page');
-    assert.equal((await get(card.card.exhibits[0].url.slice(1))).text, 'the picture');
+    assert.equal((await get(card.card.exhibits[0].url)).text, 'the picture');
     assert.equal((await act({ do: 'add', card: { title: 'from the page', repo: 'web', c: ['[see] there'] } })).ok, true);
     assert.match(m.ok(['show', '5']), /· repo web · /);
   });
