@@ -484,6 +484,7 @@ export class Board {
       if (k === 'class') return card.class === v;
       if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
       if (k === 'tag') return card.tags.includes(v);
+      if (k === 'ref') return card.refs.some((r) => r === v || r.startsWith(v.toLowerCase() + ':'));
       if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
       return false;
     });
@@ -650,6 +651,7 @@ function accept(b, card, e) {
 }
 
 const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'repo', 'rank'];
+const CARD_LISTS = ['refs'];
 
 function setCard(card, set) {
   for (const k of CARD_FIELDS) {
@@ -657,6 +659,10 @@ function setCard(card, set) {
     let v = set[k];
     if (['tags', 'after', 'caused_by', 'criteria'].includes(k)) v = Array.isArray(v) ? v : [];
     card[k] = v;
+  }
+  for (const k of CARD_LISTS) {
+    card[k] ??= [];
+    if (k in set) card[k] = Array.isArray(set[k]) ? set[k].filter((x) => typeof x === 'string') : [];
   }
   card.class ??= 'standard';
   card.difficulty ??= 'ordinary';

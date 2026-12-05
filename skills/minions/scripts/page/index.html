@@ -915,7 +915,7 @@ const SCREENS = [
 const S = {
   screen: 'turn', turnId: null, sel: null, inspTab: 'overview', liveSel: null, liveTab: 'output', seriesSel: null, regFilter: 'all',
   ruleSel: null, healthSel: 'protection', mode: 'wide', connected: false, everConnected: false, asOf: null, lastUpdate: null,
-  f: { series: [], area: '', q: '', label: 'series', parked: false }, phoneCol: 'ready', phonePane: {},
+  f: { series: [], area: '', ref: '', q: '', label: 'series', parked: false }, phoneCol: 'ready', phonePane: {},
   ans: {}, nothis: {}, ideaSel: {}, fold: { turn: 'item', live: 'output', rules: 'rules' },
   held: { board: 0, queue: 0, agents: 0 }, hover: { board: false, queue: false, agents: false },
   follow: true, unread: 0, ready: false, booted: false, freshCards: new Set(), exIdx: {},
@@ -968,6 +968,7 @@ function buildModel(st) {
   M.parkedCount = (cols.parked || {}).count || 0;
   M.checking.forEach((c) => { c.waits = waitsOf(c, st); });
   M.areas = Array.from(new Set(Object.values(M.cards).map((c) => c.area).filter(Boolean))).sort();
+  M.refs = Array.from(new Set(Object.values(M.cards).flatMap((c) => c.refs || []))).sort();
   const fetched = S.fetchedAt || now();
   M.agents = (st.agents || []).map((a) => Object.assign({}, a, { start: a.alive ? fetched - (a.secs || 0) * 1000 : ms(a.at) })).reverse();
   M.running = M.agents.filter((a) => a.alive);
@@ -1651,12 +1652,13 @@ function filtered(list) {
   return list.filter((c) => {
     if (f.series.length && !(c.tags || []).some((t) => f.series.includes(t))) return false;
     if (f.area && c.area !== f.area) return false;
-    if (q) { const words = q.split(/\s+/); const hay = (c.no + ' ' + c.title + ' ' + (c.area || '') + ' ' + (c.tags || []).join(' ') + ' ' + (c.by || '')).toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
+    if (f.ref && !(c.refs || []).includes(f.ref)) return false;
+    if (q) { const words = q.split(/\s+/); const hay = (c.no + ' ' + c.title + ' ' + (c.area || '') + ' ' + (c.tags || []).join(' ') + ' ' + (c.refs || []).join(' ') + ' ' + (c.by || '')).toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
     return true;
   });
 }
-function anyFilter() { return S.f.series.length || S.f.area || S.f.q.trim(); }
-function labelOf(c) { if (S.f.label === 'none') return ''; if (S.f.label === 'area') return c.area || ''; return (c.tags || [])[0] || ''; }
+function anyFilter() { return S.f.series.length || S.f.area || S.f.ref || S.f.q.trim(); }
+function labelOf(c) { if (S.f.label === 'none') return ''; if (S.f.label === 'area') return c.area || ''; if (S.f.label === 'ref') return (c.refs || []).join(' '); return (c.tags || [])[0] || ''; }
 function evShort(e) { const p = splitCrit(e.text); const m = String(p.rest).match(/\b(R\d+[^·:]*?(?:green|RED)[^·]*|P\d+ green[^·]*|V\d+ by \S+)/); return m ? m[1].replace(/ at [0-9a-f]{7}.*/, '').trim() : ''; }
 function cardFact(c) {
   const bits = [];
@@ -1728,11 +1730,12 @@ function vBoard() {
   const sChips = L.series.filter((s) => s.state !== 'closed').map((s) => '<button type="button" class="chip" data-act="fseries" data-arg="' + esc(s.tag) + '" data-k="fs-' + esc(s.tag) + '" aria-pressed="' + f.series.includes(s.tag) + '" title="' + esc((s.title || s.tag) + ' · ' + s.done + ' of ' + s.total) + '">' + esc(s.tag) + '<span class="cm" aria-hidden="true"><i style="width:' + (s.total ? Math.round(100 * s.done / s.total) : 0) + '%"></i></span></button>').join('');
   const tb = '<div class="toolbar" role="toolbar" aria-label="Filters"><div class="chips" role="group" aria-label="Series">' + sChips + '</div>' +
     '<span class="selw"><select data-k="f-area" id="f-area" aria-label="Area"><option value="">All areas</option>' + L.areas.map((a) => '<option value="' + esc(a) + '"' + (f.area === a ? ' selected' : '') + '>' + esc(a) + '</option>').join('') + '</select></span>' +
+    (L.refs.length || f.ref ? '<span class="selw"><select data-k="f-ref" id="f-ref" aria-label="Reference"><option value="">All references</option>' + L.refs.map((r) => '<option value="' + esc(r) + '"' + (f.ref === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></span>' : '') +
     '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
     '<span class="grow"></span>' +
-    '<span class="selw lab"><select data-k="f-label" id="f-label" aria-label="Label on cards">' + [['series', 'Label: series'], ['area', 'Label: area'], ['none', 'Label: none']].map((x) => '<option value="' + x[0] + '"' + (f.label === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></span>' +
+    '<span class="selw lab"><select data-k="f-label" id="f-label" aria-label="Label on cards">' + [['series', 'Label: series'], ['area', 'Label: area'], ['ref', 'Label: reference'], ['none', 'Label: none']].map((x) => '<option value="' + x[0] + '"' + (f.label === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></span>' +
     '<button type="button" class="tog" data-act="fparked" data-k="f-parked" aria-pressed="' + f.parked + '">' + ic('box') + 'Put away <span class="n">' + L.parkedCount + '</span></button>' +
-    '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog">Filters' + (f.series.length || f.area || f.parked ? ' <span class="badge">' + (f.series.length + (f.area ? 1 : 0) + (f.parked ? 1 : 0)) + '</span>' : '') + '</button></div>';
+    '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog">Filters' + (f.series.length || f.area || f.ref || f.parked ? ' <span class="badge">' + (f.series.length + (f.area ? 1 : 0) + (f.ref ? 1 : 0) + (f.parked ? 1 : 0)) + '</span>' : '') + '</button></div>';
   const pill = S.held.board ? '<button type="button" class="pill" data-act="applyb" data-k="pill-b">' + plural(S.held.board, 'update') + ' · show</button>' : '';
   const cols = COLS.filter((c) => c.id !== 'parked' || f.parked);
   let colsHtml;
@@ -1766,7 +1769,7 @@ function inspector(no, how) {
   if (col === 'parked' || col === 'dropped') acts.push(['unpark', 'Bring back', 'B', 'bringback']);
   const place = base && base.col === 'ready' ? ' · place ' + base.place : '';
   const st = (COLNAME[col] || col) + place + (col === 'doing' && c.batch ? ' · ' + c.batch.label : '');
-  const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>series <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
+  const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>series <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + ((c.refs || []).length ? '<span>' + (c.refs.length > 1 ? 'references' : 'reference') + ' <b>' + c.refs.map(esc).join(', ') + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
   const tabs = [['overview', 'Overview'], ['history', 'History'], ['batch', 'Batch']];
   return '<aside class="insp ' + (how || '') + '" id="insp" aria-label="Card ' + no + '"><div class="insp-h"><div class="r">' + back + '<span class="no" style="font-size:12.5px;color:var(--bone)">' + no + '</span><span class="state">' + esc(st) + '</span>' + (c.class === 'critical' ? '<span class="crit-l">critical</span>' : '') + closeX + '</div>' +
     '<h2 id="insp-title" tabindex="-1">' + esc(c.title) + '</h2>' + facts +
@@ -2284,7 +2287,7 @@ const ACT = {
   openagent: (a) => { const d = S.card[+a] && S.card[+a].data; const ag = d && d.batch && (d.batch.agents || []).slice(-1)[0]; if (ag) go('live/' + ag.label); else go('live'); },
   fseries: (a) => { const s = S.f.series; const i = s.indexOf(a); if (i >= 0) s.splice(i, 1); else s.push(a); render(); },
   fparked: () => { S.f.parked = !S.f.parked; render(); },
-  clearf: () => { S.f.series = []; S.f.area = ''; S.f.q = ''; render(); },
+  clearf: () => { S.f.series = []; S.f.area = ''; S.f.ref = ''; S.f.q = ''; render(); },
   phonecol: (a) => { S.phoneCol = a; render(); },
   peek: (a) => { const P = $(a === 'r' ? '#peek-r' : '#peek-l'); const cols = $('#cols'); const col = cols && cols.querySelector('.col[data-colid="' + P.dataset.col + '"]'); if (col) cols.scrollTo({ left: a === 'r' ? col.offsetLeft + col.offsetWidth - cols.clientWidth : col.offsetLeft, behavior: REDUCED ? 'auto' : 'smooth' }); },
   filters: () => openFilters(),
@@ -2515,19 +2518,21 @@ function filtersHtml() {
   return '<div class="sheet-menu" role="dialog" aria-modal="true" aria-labelledby="fsh-t" style="padding:14px 16px 16px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><h2 id="fsh-t" style="font-size:16px;font-weight:650">Filters</h2><span class="grow"></span><button type="button" class="btn sm quiet" data-dlg="fclear">Clear</button><button type="button" class="btn sm" data-dlg="close">Done</button></div>' +
     '<div class="lbl" style="margin:6px 0 8px">Series</div><div style="display:flex;flex-wrap:wrap;gap:6px">' + (L.series.length ? L.series.map((x) => '<button type="button" class="chip" data-dlg="fser" data-v="' + esc(x.tag) + '" aria-pressed="' + f.series.includes(x.tag) + '">' + esc(x.tag) + '</button>').join('') : '<span class="muted" style="font-size:13px">No series declared.</span>') + '</div>' +
     '<div class="two-f" style="margin-top:14px"><label><span class="lbl" style="display:block;margin-bottom:6px">Area</span><span class="selw" style="display:block"><select class="field" id="fsh-area" style="height:38px;padding:0 30px 0 12px"><option value="">All areas</option>' + L.areas.map((a) => '<option value="' + esc(a) + '"' + (f.area === a ? ' selected' : '') + '>' + esc(a) + '</option>').join('') + '</select></span></label>' +
-    '<label><span class="lbl" style="display:block;margin-bottom:6px">Label on cards</span><span class="selw" style="display:block"><select class="field" id="fsh-label" style="height:38px;padding:0 30px 0 12px">' + [['series', 'Series'], ['area', 'Area'], ['none', 'None']].map((x) => '<option value="' + x[0] + '"' + (f.label === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></span></label></div>' +
+    (L.refs.length || f.ref ? '<label><span class="lbl" style="display:block;margin-bottom:6px">Reference</span><span class="selw" style="display:block"><select class="field" id="fsh-ref" style="height:38px;padding:0 30px 0 12px"><option value="">All references</option>' + L.refs.map((r) => '<option value="' + esc(r) + '"' + (f.ref === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></span></label>' : '') +
+    '<label><span class="lbl" style="display:block;margin-bottom:6px">Label on cards</span><span class="selw" style="display:block"><select class="field" id="fsh-label" style="height:38px;padding:0 30px 0 12px">' + [['series', 'Series'], ['area', 'Area'], ['ref', 'Reference'], ['none', 'None']].map((x) => '<option value="' + x[0] + '"' + (f.label === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></span></label></div>' +
     '<label class="chk"><input type="checkbox" id="fsh-parked"' + (f.parked ? ' checked' : '') + '> Show the put-away lane (' + L.parkedCount + ')</label></div>';
 }
 function openFilters() { openLayer(filtersHtml(), { bottom: true, focus: '[data-dlg="fser"], [data-dlg="fclear"]' }); bindFilters(); }
 function bindFilters() {
-  const a = $('#fsh-area'), l = $('#fsh-label'), pk = $('#fsh-parked');
+  const a = $('#fsh-area'), r = $('#fsh-ref'), l = $('#fsh-label'), pk = $('#fsh-parked');
   if (a) a.addEventListener('change', () => { S.f.area = a.value; render(); });
+  if (r) r.addEventListener('change', () => { S.f.ref = r.value; render(); });
   if (l) l.addEventListener('change', () => { S.f.label = l.value; render(); });
   if (pk) pk.addEventListener('change', () => { S.f.parked = pk.checked; if (pk.checked) S.phoneCol = 'parked'; render(); });
 }
 function refreshFilters(focusSel) { const L = $('#layer'); L.innerHTML = filtersHtml(); bindFilters(); const f = focusSel && L.querySelector(focusSel); if (f) f.focus(); }
 DLG.fser = (b) => { const v = b.dataset.v; const s = S.f.series; const i = s.indexOf(v); if (i >= 0) s.splice(i, 1); else s.push(v); render(); refreshFilters('[data-dlg="fser"][data-v="' + CSS.escape(v) + '"]'); };
-DLG.fclear = () => { S.f.series = []; S.f.area = ''; S.f.q = ''; S.f.parked = false; render(); refreshFilters('[data-dlg="fclear"]'); };
+DLG.fclear = () => { S.f.series = []; S.f.area = ''; S.f.ref = ''; S.f.q = ''; S.f.parked = false; render(); refreshFilters('[data-dlg="fclear"]'); };
 function openMore() {
   const L = S.M;
   const e = engineText(L);
@@ -2787,7 +2792,7 @@ app.addEventListener('input', (e) => {
   if (t.id === 'nothis-text') { const it = curItem(); if (!it || !S.nothis[it.id]) return; S.nothis[it.id].text = t.value; const btn = $('[data-act="sendback"]'); if (btn) { if (t.value.trim()) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } }
   if (t.id === 'bsearch') { S.f.q = t.value; renderColsOnly(); }
 });
-app.addEventListener('change', (e) => { if (e.target.id === 'f-area') { S.f.area = e.target.value; render(); } if (e.target.id === 'f-label') { S.f.label = e.target.value; render(); } });
+app.addEventListener('change', (e) => { if (e.target.id === 'f-area') { S.f.area = e.target.value; render(); } if (e.target.id === 'f-ref') { S.f.ref = e.target.value; render(); } if (e.target.id === 'f-label') { S.f.label = e.target.value; render(); } });
 app.addEventListener('keydown', (e) => {
   const t = e.target;
   if (t.matches && t.matches('tr[data-act="regrow"]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACT.regrow(t.dataset.arg); }
