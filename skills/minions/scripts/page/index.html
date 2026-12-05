@@ -1559,7 +1559,7 @@ function renderRail() {
   const engState = wait
     ? '<a class="eng-wait" href="#/turn" data-k="rail-wait" title="The engine waits on you: ' + esc(wait.text) + '. Open Your turn" aria-label="The engine waits on you: ' + esc(wait.text) + '. Open Your turn"><span class="eng-row">' + lamp + '</span><span class="eng-sub">' + esc(wait.text) + '</span><span class="eng-go">Open Your turn</span></a>'
     : '<div class="eng-row">' + lamp + '</div><div class="eng-sub" title="' + esc(e[3] || '') + '">' + esc(e[2]) + '</div>';
-  const swtch = engineOffered(L) ? '<button type="button" class="btn sm" data-act="engine" data-k="rail-engine" title="' + (on ? 'Pause the engine' : 'Resume the engine') + '; asks first" aria-haspopup="dialog">' + ic(on ? 'pause' : 'play') + '<span>' + (on ? 'Pause…' : 'Resume…') + '</span></button>' : '';
+  const swtch = (engineOffered(L) ? '<button type="button" class="btn sm" data-act="engine" data-k="rail-engine" title="' + (on ? 'Pause the engine' : 'Resume the engine') + '; asks first" aria-haspopup="dialog">' + ic(on ? 'pause' : 'play') + '<span>' + (on ? 'Pause…' : 'Resume…') + '</span></button>' : '');
   const merges = mergesRail(L, wait);
   renderStat();
   $('#rail').innerHTML =
