@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, git, commitFile, SCRIPT, script } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile, SCRIPT, script, codeOf } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
 
@@ -370,6 +370,26 @@ test('what a clone that does not drive the board opens takes a label until the d
   fs.writeFileSync(inbox, JSON.stringify({ cards: { 2: { state: 'done', proof: 'ran it' } }, not_covered: 'nothing' }));
   assert.match(gaia.ok(['report', 'Bgaia-b1']), /^B2 landed/m);
   assert.equal(gaia.json(['show', 'B2']).state, 'landed');
+
+  gaia.ok(['sync']);
+  mac.ok(['sync']);
+  const gaiaReview = gaia.ok(['review', '--debt', '--reviewer', 'r-gaia']);
+  assert.match(gaiaReview, /^Vgaia-v1 open: /m);
+  assert.match(mac.ok(['review', '--debt', '--reviewer', 'r-mac']), /^V1 open: /m);
+  gaia.ok(['sync']);
+  const reviews = mac.ok(['sync']);
+  assert.doesNotMatch(reviews, /^renumbered/m);
+  assert.match(reviews, /^numbered: Vgaia-v1 → V2$/m);
+  gaia.ok(['sync']);
+  for (const m of [mac, gaia]) {
+    assert.match(m.ok(['show', 'V1']), /\br-mac\b/);
+    assert.equal(m.json(['show', 'Vgaia-v1']).label, 'V2');
+    assert.match(m.ok(['show', 'V2']), /\br-gaia\b/);
+  }
+  const verdictFile = gaia.ok(['brief', 'V2', '--code', codeOf(gaiaReview)]).match(/^(\S+Vgaia-v1\.json)$/m)?.[1];
+  assert.ok(verdictFile, 'the reviewer brief keeps the verdict file its reviewer was told first');
+  fs.writeFileSync(verdictFile, JSON.stringify({ findings: [], covered: 'everything', not_covered: 'nothing' }));
+  assert.match(gaia.ok(['verdict', 'Vgaia-v1', '--code', codeOf(gaiaReview)]), /^V2 /m);
 }));
 
 test('a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone', withEnv({ git: false }, (e) => {

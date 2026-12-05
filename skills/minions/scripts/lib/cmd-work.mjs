@@ -282,7 +282,7 @@ export function cmdVerdict(ctx) {
   const review = ctx.resolve(t, ['review']);
   const code = reviewCode(ctx);
   checkCode(ctx, review, code);
-  const { data, inbox } = readJsonInput(ctx, `V${review.no}`);
+  const { data, inbox } = readJsonInput(ctx, `V${review.first}`);
   const r = verdict(ctx, review, data ?? {}, code);
   removeInbox(inbox);
   r.lines.forEach((l) => ctx.out(l));

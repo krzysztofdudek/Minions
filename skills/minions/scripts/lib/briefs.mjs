@@ -340,7 +340,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const green = runs.filter((r) => r.exit === 0).pop() ?? runs.pop();
   const logRef = green ? `\`${ctx.cmd(`log R${green.no}`)}\` shows its output.` : `\`${ctx.cmd('runs')}\` lists what ran.`;
   const critical = !debt && cards.some((c) => c.class === 'critical');
-  const lbl = `V${review.no}`;
+  const lbl = `V${review.first}`;
   const folder = reviewProbeFolder(review);
   let rule4 = '4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. The tool runs your probe; if it passes, the finding becomes an ordinary card.';
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.';

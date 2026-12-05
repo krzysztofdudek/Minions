@@ -750,7 +750,7 @@ function keptRef(b, batch) {
 
 function dropScopeRefs(b, batch, repoDir) {
   if (!repoDir) return;
-  for (const r of b.batchReviews(batch)) if (r.merged && r.from) git(repoDir, ['update-ref', '-d', `refs/minions/${b.loop}/V${r.no}-from`], { allowFail: true });
+  for (const r of b.batchReviews(batch)) if (r.merged && r.from) git(repoDir, ['update-ref', '-d', `refs/minions/${b.loop}/V${r.first}-from`], { allowFail: true });
 }
 
 function uncommitted(ctx, batch) {

@@ -10,7 +10,7 @@ import { probeRoot } from './carried.mjs';
 export const PROBE_TIMEOUT = 300;
 
 export function reviewProbeFolder(review) {
-  return `V${review.no}-${splitId(review.id)[0]}`;
+  return `V${review.first}-${splitId(review.id)[0]}`;
 }
 
 export function probeFiles(root, cmd) {

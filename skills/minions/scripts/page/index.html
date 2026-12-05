@@ -1850,7 +1850,7 @@ function filtered(list) {
 }
 function anyFilter() { return S.f.series.length || S.f.area || S.f.ref || S.f.q.trim(); }
 function labelOf(c) { if (S.f.label === 'none') return ''; if (S.f.label === 'area') return c.area || ''; if (S.f.label === 'ref') return (c.refs || []).join(' '); return (c.tags || [])[0] || ''; }
-function evShort(e) { const p = splitCrit(e.text); const m = String(p.rest).match(/\b(R\d+[^·:]*?(?:green|RED)[^·]*|P\d+ green[^·]*|V\d+ by \S+)/); return m ? m[1].replace(/ at [0-9a-f]{7}.*/, '').trim() : ''; }
+function evShort(e) { const p = splitCrit(e.text); const m = String(p.rest).match(/\b(R\d+[^·:]*?(?:green|RED)[^·]*|P\d+ green[^·]*|V[\w-]+ by \S+)/); return m ? m[1].replace(/ at [0-9a-f]{7}.*/, '').trim() : ''; }
 function cardFact(c) {
   const bits = [];
   const evs = c.evidence || [];

@@ -93,7 +93,7 @@ test('two writers: event files merge, a number given twice while the board chang
   assert.match(e.ok(['show', String(dep)]), new RegExp(`after: ${nB}\\b`));
 }));
 
-test("two writers each open a review with the same number: their probe folders differ and both probes stay intact after the records meet", withEnv({}, (e) => {
+test("two writers each open a review: the one that does not number takes a label, their probe folders differ and both probes stay intact after the records meet", withEnv({}, (e) => {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'shared goal', '--shared', '--words', 'go', '--check', `fast=${check}`]);
   const start = git(e.dir, 'rev-parse', 'HEAD');
@@ -109,16 +109,17 @@ test("two writers each open a review with the same number: their probe folders d
 
   const review = (cwd, who) => {
     const opened = e.ok(['review', '--debt'], { cwd });
-    assert.match(opened, /^V1 open: /m);
-    const brief = e.ok(['brief', 'V1'], { cwd });
-    const folder = brief.match(/\{probes\}\/(V1-[a-z0-9]{8})\/<file>/)?.[1];
+    const label = opened.match(/^(V[\w-]+) open: /m)?.[1];
+    assert.match(label, who === 'A' ? /^V1$/ : /^V[a-z][\w-]*-v1$/);
+    const brief = e.ok(['brief', label], { cwd });
+    const folder = brief.match(new RegExp(`\\{probes\\}/(${label}-[a-z0-9]{8})/<file>`))?.[1];
     assert.ok(folder, brief);
     const dir = path.join(cwd, '.minions', 'probes', folder);
     assert.ok(brief.includes(`${dir}${path.sep}`), brief);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'pin.mjs'), `// ${who}\nprocess.exit(1);\n`);
     const findings = [{ plain: 'The owner would lose time.', title: `found by ${who}`, why: 'x', blocks: true, about: 1, probe: `node {probes}/${folder}/pin.mjs` }];
-    e.ok(['verdict', 'V1', '-', '--code', codeOf(opened)], { cwd, input: JSON.stringify({ findings, covered: 'csv.txt' }) });
+    e.ok(['verdict', label, '-', '--code', codeOf(opened)], { cwd, input: JSON.stringify({ findings, covered: 'csv.txt' }) });
     git(cwd, 'add', '-A');
     git(cwd, 'commit', '-q', '-m', `review of ${who}`);
     return folder;
@@ -128,7 +129,7 @@ test("two writers each open a review with the same number: their probe folders d
   const folderB = review(b, 'B');
   assert.notEqual(folderA, folderB);
   git(e.dir, 'pull', '-q', '--no-rebase', '--no-edit', b, 'main');
-  assert.match(e.ok(['next']), /warning: duplicate numbers .*V1.* from two writers/);
+  assert.doesNotMatch(e.ok(['next']), /duplicate numbers [^\n]*V/);
   const probes = e.events().filter((x) => x.do === 'probe.add');
   assert.deepEqual(probes.map((p) => p.files[0].path).sort(), [`${folderA}/pin.mjs`, `${folderB}/pin.mjs`].sort());
   for (const p of probes) assert.equal(tamperedFile(e.dir, p), null);
