@@ -997,8 +997,8 @@ export function cmdMove(ctx) {
   const list = b.cardsIn(col).filter((c) => c.id !== card.id);
   const besideColumn = (end, before) => (end ? ranksBeside(b, card, end, before) : [[card, card.rank]]);
   let ranks;
-  if (a.bool('top')) ranks = besideColumn(list[0], true);
-  else if (a.bool('bottom')) ranks = besideColumn(list[list.length - 1], false);
+  if (a.bool('top')) ranks = list.length && byRank(card, list[0]) < 0 ? [[card, card.rank]] : besideColumn(list[0], true);
+  else if (a.bool('bottom')) ranks = list.length && byRank(list[list.length - 1], card) < 0 ? [[card, card.rank]] : besideColumn(list[list.length - 1], false);
   else if (a.has('before') || a.has('after')) {
     const before = a.has('before');
     const other = parseCards(ctx, [a.get(before ? 'before' : 'after')], { what: 'card' })[0];

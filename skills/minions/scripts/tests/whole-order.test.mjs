@@ -48,6 +48,17 @@ test('top and bottom stay inside the column and take the place beside its first 
   assert.deepEqual(order(e), [2, 1, 8, 3, 4, 5, 6, 7]);
 }));
 
+test('top and bottom keep the place of a card already first or last in its column', withEnv({ git: false }, (e) => {
+  mixed(e);
+  e.ok(['move', '3', '--after', '1']);
+  e.ok(['move', '4', '--before', '2']);
+  assert.deepEqual(order(e), [1, 3, 4, 2, 5, 6, 7, 8]);
+  e.ok(['move', '1', '--top']);
+  assert.deepEqual(order(e), [1, 3, 4, 2, 5, 6, 7, 8]);
+  e.ok(['move', '2', '--bottom']);
+  assert.deepEqual(order(e), [1, 3, 4, 2, 5, 6, 7, 8]);
+}));
+
 test('any caller places a card that is not accepted, and the order of Ready that next takes from stays', withEnv({ git: false }, (e) => {
   mixed(e);
   const taken = () => e.ok(['next']).split('\n').filter((l) => l.includes('dispatch'));
