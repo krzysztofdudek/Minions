@@ -916,6 +916,10 @@ div.ag.ltile:hover { background: transparent; }
   /* No text meant to be read is under 12 px on a touch screen: every smaller size in this page reads this floor. */
   :root { --t-min: 12px; }
   #app .badge { height: 18px; min-width: 18px; }
+  /* The key hint is hidden on touch, so an option is one column and its badge sits under the words, never over them. */
+  #app .choices .choice { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  #app .choices .choice > span:empty { display: none; }
+  #app .choices .choice .dtag { justify-self: start; white-space: normal; }
   #app kbd, #app .keyhint, #app .pal-f { display: none; }
   #app .btn, #app .btn.sm { height: auto; min-height: 44px; min-width: 44px; justify-content: center; }
   #app .btn.icon, #app .eng .btn.icon { width: 44px; }
