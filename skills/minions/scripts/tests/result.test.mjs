@@ -157,3 +157,15 @@ test('a record whose copy holds commits keeps the copy and says so', withEnv({},
   assert.match(out, /^1 commit in .* landed nowhere: a record lands no commit; that copy stays$/m);
   assert.ok(fs.existsSync(wt));
 }));
+
+test('cancel of a record removes its copy and says so, or keeps one that holds commits', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'analyse', '--result', 'record', '--c', '[see] ok', '--words', 'w']);
+  const empty = wtOf(e.ok(['dispatch', '1']));
+  assert.ok(e.ok(['cancel', 'B1', '--why', 'no']).includes(`removed the worktree ${empty}`));
+  assert.ok(!fs.existsSync(empty));
+  const held = wtOf(e.ok(['dispatch', '1']));
+  commitFile(held, 'notes.md', 'n\n', '1: notes');
+  assert.ok(e.ok(['cancel', 'B2', '--why', 'no']).includes(`the worktree ${held} stays: it holds 1 commit`));
+  assert.ok(fs.existsSync(held));
+}));

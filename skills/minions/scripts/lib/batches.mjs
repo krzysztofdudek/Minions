@@ -1581,13 +1581,13 @@ export function cancel(ctx, batch, why) {
   }
   const lines = [`B${batch.no} cancelled: cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   for (const x of b.openBatches().filter((y) => y.on === batch.id)) lines.push(`B${x.no} stands on B${batch.no} and holds its work: it cannot be reported, recorded or landed now; ${ctx.cmd(`cancel B${x.no} --why "B${batch.no}, which it stood on, was cancelled"`)} sends its cards back to Ready to start again from ${targetOf(b).name}`);
-  if (!batch.here && batch.worktree && batch.branch) {
+  if (!batch.here && batch.worktree) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
-    const count = repoDir ? Number(git(repoDir, ['rev-list', '--count', `${batch.base}..${batch.branch}`], { allowFail: true }).out || 0) : 0;
-    if (count > 0) lines.push(`the worktree ${batch.worktree} and the branch ${batch.branch} stay: they hold ${count} commit${count > 1 ? 's' : ''}`);
-    else if (repoDir) {
+    const count = repoDir ? commitsBeyondBase(repoDir, batch) : 0;
+    if (count > 0) lines.push(`the worktree ${batch.worktree}${batch.branch ? ` and the branch ${batch.branch} stay: they hold` : ' stays: it holds'} ${plural(count, 'commit')}`);
+    else if (repoDir && (batch.branch || fs.existsSync(batch.worktree))) {
       const warn = removeWorktree(ctx, repoDir, batch.worktree, batch.branch);
-      lines.push(warn ?? `removed the worktree and the branch ${batch.branch}`);
+      lines.push(warn ?? (batch.branch ? `removed the worktree and the branch ${batch.branch}` : `removed the worktree ${batch.worktree}`));
     }
   }
   return lines;
