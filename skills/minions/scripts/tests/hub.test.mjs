@@ -76,7 +76,7 @@ test('hub find: patterns live in the user\'s own settings, find boards by folder
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(e.base, 'home', 'settings.json'), 'utf8')).hub.find, [deep]);
 }));
 
-test('hub: one page lists every board with its goal, columns, lead and waiting; both queues over all boards; a record made later appears; an unreadable one is listed with its reason', withEnv({ git: false }, async (e) => {
+test('hub: one page lists every board with its goal, columns, lead and waiting; the queues hold only what waits on the owner himself, over all boards; a record made later appears; an unreadable one is listed with its reason', withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
   e.ok(['series', 'pay', '--title', 'Pay', '--words', 'w'], { cwd: alpha });
   e.ok(['add', 'first idea', '--plain', 'the owner reads this', '--tag', 'pay', '--ref', 'jira:AB-1', '--by', 'w9'], { cwd: alpha });
@@ -108,7 +108,7 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
     const a = d.boards.find((b) => b.name === 'alpha');
     assert.equal(a.goal, 'alpha goal');
     assert.equal(a.columns.ideas, 3);
-    assert.equal(a.waiting, 2);
+    assert.equal(a.waiting, 1);
     assert.equal(a.lead.line, 'nobody');
     const bad = d.boards.find((b) => b.name === 'broken');
     assert.ok(bad.error, 'an unreadable record carries its reason');
@@ -117,18 +117,15 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
     assert.equal(q.plain, 'Which colour?');
     assert.equal(q.default, 'gold');
     assert.equal(q.open, `#/b/${a.key}/turn/Q1`);
-    const tick = d.queues.himself.find((i) => i.kind === 'tick');
-    assert.equal(tick.boardName, 'beta');
-    assert.equal(tick.plain, 'beta plain');
-    assert.deepEqual(tick.series, ['pay']);
-    assert.equal(tick.exhibits[0].caption, 'the screen');
-    const ex = await raw(url, { path: tick.exhibits[0].url });
+    const b = d.boards.find((x) => x.name === 'beta');
+    assert.equal(b.waiting, 0, 'a tick waits for whoever leads the board to write it up first');
+    assert.deepEqual([...d.queues.himself, ...d.queues.ready].map((i) => [i.boardName, i.kind]), [['alpha', 'question']]);
+    assert.equal(a.stands.counts.owner, 1);
+    assert.equal(b.stands.counts.owner, 0);
+    assert.equal(b.stands.line, 'nothing on the owner: the engine is off; 1 thing waits for whoever leads the board');
+    const ex = await raw(url, { path: `/b/${b.key}/exhibit/1/shot.png` });
     assert.equal(ex.status, 200);
     assert.equal(ex.body, 'png');
-    const ideas = d.queues.ready.find((i) => i.kind === 'ideas');
-    assert.equal(ideas.holds, 3);
-    assert.deepEqual(ideas.refs, ['jira:AB-1']);
-    assert.deepEqual(ideas.cards.map((c) => c.plain), ['the owner reads this', 'and this', 'a third']);
     assert.ok(d.queues.himself.every((x, i, all) => i === 0 || all[i - 1].holds >= x.holds));
     const gamma = board(e, 'gamma', 'gamma goal');
     e.ok(['add', 'late idea', '--plain', 'late', '--by', 'w9'], { cwd: gamma });

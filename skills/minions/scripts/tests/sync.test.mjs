@@ -353,13 +353,13 @@ test('a worker on a clone that does not drive the board reports and shows its ca
   assert.equal(card.stuck ?? null, null);
 }));
 
-test('the owner\'s waiting list on a clone that does not drive shows a labelled card with its title beside its plain words', withEnv({ git: false }, (e) => {
+test('the move for waiting ideas on a clone that does not drive names a labelled card by its label', withEnv({ git: false }, (e) => {
   const w = world(e);
   const gaia = onMachine(e, w.two.m, 'Gaia');
   gaia.ok(['sync']);
   assert.match(gaia.ok(['add', 'an idea filed on gaia', '--kind', 'idea', '--plain', 'The owner reads this.', '--area', 'a']), /\bgaia-1\b/);
-  const line = gaia.ok(['owner']).split('\n').find((l) => l.includes('The owner reads this.'));
-  assert.equal(line?.trim(), 'gaia-1 an idea filed on gaia: The owner reads this.');
+  assert.match(gaia.ok(['next']), /^\d\. 1 idea waits for a word: gaia-1: settle it, or write it up for the owner → minions ask .* --blocks gaia-1$/m);
+  assert.deepEqual(gaia.json(['board']).settle.map((x) => [x.kind, x.cards]), [['ideas', ['gaia-1']]]);
 }));
 
 test('what a clone that does not drive the board opens takes a label until the driving clone numbers it, so sync never renumbers anything already shown', withEnv({ git: false }, (e) => {

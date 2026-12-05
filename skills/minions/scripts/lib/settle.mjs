@@ -116,7 +116,10 @@ function nos(cards, n = 6) {
 function thingLine(ctx, t) {
   const b = ctx.board();
   if (t.kind === 'tick') return t.series ? `the series ${t.series} waits for the owner's tick on ${t.pending.map((x) => `"${cut(x.c.text, 40)}"`).join(', ')}` : `card ${t.cards[0].no} waits for the owner's tick on ${plural(t.pending.length, 'criterion', 'criteria')}`;
-  if (t.kind === 'ideas') return `${plural(t.cards.length, 'idea')} wait${t.cards.length > 1 ? '' : 's'} for a word: ${nos(t.cards)}`;
+  if (t.kind === 'ideas') {
+    const held = t.cards.filter((c) => holdsRelease(b, c));
+    return `${plural(t.cards.length, 'idea')} wait${t.cards.length > 1 ? '' : 's'} for a word: ${nos(t.cards)}${held.length ? `; ${held.map((c) => c.no).join(' ')} ${held.length > 1 ? 'hold' : 'holds'} the release` : ''}`;
+  }
   if (t.kind === 'considering') return `card ${t.cards[0].no} is in consideration: ${cut(t.cards[0].title, 40)}`;
   if (t.kind === 'markers') return `B${t.batch.no} came back for conflict markers in ${t.batch.lastBack.detail}`;
   if (t.kind === 'refs') return `${noOneRefText(t.cards)}: ${nos(t.cards)}`;
@@ -145,7 +148,7 @@ export function settleSituation(ctx, lead) {
   const t = things.find((x) => x.open.some((l) => l.id === lead.id)) ?? things.find((x) => matches(lead, x)) ?? null;
   const cards = t ? t.cards.filter((c) => !t.group || (lead.cards ?? []).includes(c.id)) : b.cardsOf(lead.cards ?? []);
   if (!t) return { cards, text: `What this call was raised for no longer waits on the board.`, moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
-  const plainOf = (c) => `${c.no} ${c.title}${c.plain ? `: ${c.plain}` : ''}`;
+  const plainOf = (c) => `${c.no} ${c.title}${holdsRelease(b, c) ? ` (a confirmed blocker of ${b.label(c.from)}: it holds the release)` : ''}${c.plain ? `: ${c.plain}` : ''}`;
   const heard = t.answer ? ` The owner answered Q${t.answer.no} about it: "${cut(t.answer.answer.text, 300)}"; act on what he said.` : '';
   const ask = (waits, extra) => `write it up for the owner, one question in the five parts: ${askLine(ctx, waits, '<one question>?', extra)}`;
   const list = cards.map((c) => c.no).join(',');
@@ -218,6 +221,10 @@ export function settleSituation(ctx, lead) {
     };
   }
   return null;
+}
+
+function holdsRelease(b, c) {
+  return c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review';
 }
 
 function exhibitsText(c) {

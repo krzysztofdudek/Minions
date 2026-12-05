@@ -183,6 +183,8 @@ export function standsOn(ctx) {
     away: away.length + remotes.length,
   };
   const things = counts.owner ? `${plural(counts.owner, 'thing')} ${counts.owner === 1 ? 'waits' : 'wait'} on the owner` : '';
+  const settle = consoleThings(ctx).length;
+  const leads = settle ? `${plural(settle, 'thing')} ${settle === 1 ? 'waits' : 'wait'} for whoever leads the board` : '';
   const text = {
     credit: credit ? `credit: ${creditLine(b, credit)}` : budget ? `credit: the daily budget of ${budget} is used` : '',
     owner: `the owner: ${plural(counts.owner, 'thing')}`,
@@ -196,7 +198,7 @@ export function standsOn(ctx) {
   if (!b.engine.on) {
     on = left || counts.owner ? 'owner' : 'nothing';
     held = on === 'owner' && left ? 'off' : null;
-    line = on === 'owner' ? `the owner: the engine is off${things ? `, ${things}` : ''}` : 'nothing: the engine is off and nothing is left to do';
+    line = on === 'owner' ? `the owner: the engine is off${things ? `, ${things}` : ''}` : leads ? `nothing on the owner: the engine is off; ${leads}` : 'nothing: the engine is off and nothing is left to do';
   } else if (elsewhere) {
     on = 'nothing';
     line = `nothing here: it runs on ${elsewhere}`;
@@ -215,8 +217,7 @@ export function standsOn(ctx) {
     line = 'nothing: work is starting';
   } else {
     on = STANDS.find((k) => counts[k]) ?? 'nothing';
-    const settle = on === 'nothing' ? consoleThings(ctx).length : 0;
-    line = on !== 'nothing' ? text[on] : settle ? `nothing on the owner: ${plural(settle, 'thing')} ${settle === 1 ? 'waits' : 'wait'} for whoever leads the board` : 'nothing: nothing is left to do';
+    line = on !== 'nothing' ? text[on] : leads ? `nothing on the owner: ${leads}` : 'nothing: nothing is left to do';
   }
   const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => text[k]);
   const stale = [

@@ -91,7 +91,8 @@ test('a plain folder: cards, decisions, questions, done, see, tick work; dispatc
   assert.match(r.err, /try: minions dispatch 1 --here/);
   assert.match(e.ok(['done', '1', '--note', 'written']), /1 checking \(\[see\] needs someone else to look, \[owner\] tick 2\)/);
   e.ok(['see', '1', '--note', 'read it', '--by', 'r1']);
-  assert.match(e.ok(['owner']), /tick card 1: write notes/);
+  assert.match(e.ok(['owner']), /^waiting on you: nothing$/m);
+  assert.match(e.ok(['next']), /^\d\. card 1 waits for the owner's tick on 1 criterion: settle it, or write it up for the owner → minions ask .* --nothing-waits --card 1 \[--look <card>\/<exhibit>\]$/m);
   assert.match(e.ok(['tick', '1', '--words', 'nice']), /1 done/);
   assert.equal(column(e, 1), 'done');
   const d = e.ok(['dispatch', '2', '--here']);
@@ -109,13 +110,14 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   const list = e.json(['list', 'cards', '--column', 'ready']).cards.map((c) => c.no);
   assert.deepEqual(list, [3, 2, 1]);
   const bj = e.json(['board']);
-  for (const k of ['n', 'at', 'board', 'series', 'columns', 'waiting', 'agents', 'health', 'words', 'feed']) assert.ok(k in bj, k);
+  for (const k of ['n', 'at', 'board', 'series', 'columns', 'waiting', 'settle', 'agents', 'health', 'words', 'feed']) assert.ok(k in bj, k);
   assert.deepEqual(Object.keys(bj.columns), ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked']);
   assert.equal(bj.columns.ideas[0].no, 4);
   assert.deepEqual(Object.keys(bj.columns.ready[0]), ['no', 'title', 'class', 'kind', 'area', 'repo', 'tags', 'refs', 'by', 'blocked', 'unshaped', 'evidence', 'links', 'place']);
-  assert.equal(bj.waiting[0].kind, 'ideas');
+  assert.deepEqual(bj.waiting, []);
+  assert.deepEqual(bj.settle.map((x) => [x.kind, x.cards]), [['ideas', [4]]]);
   assert.match(e.ok(['board']), /READY \(3\)/);
-  assert.match(e.ok(['owner']), /1 card waits in ideas/);
+  assert.match(e.ok(['owner']), /^waiting on you: nothing$/m);
   assert.match(e.ok(['health']), /side work: 0 commits/);
   assert.ok(e.json(['stats']).cards.columns.ready === 3);
   assert.match(e.ok(['list', 'decisions']), /no decisions/);

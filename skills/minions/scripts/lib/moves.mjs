@@ -256,6 +256,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const t of consoleThings(ctx)) {
     if (t.kind !== 'stalled') {
       add(thingMove(ctx, t).text, thingMove(ctx, t).cmd, { engine: !t.console, settle: t.kind });
+      if (t.kind === 'markers') {
+        const out = leftoverMove(b, t.batch);
+        add(`B${t.batch.no}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}`, `${m} ${out.args}`, { engine: !t.console, settle: t.kind });
+      }
       continue;
     }
     const r = t.review;

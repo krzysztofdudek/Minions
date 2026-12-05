@@ -80,11 +80,9 @@ test('one hop: a blocker of a debt review charged to the fix of a defect waits i
   inbox(e, 'V2', { findings: [{ plain: 'The owner would lose time.', title: 'the fix breaks paging', why: 'users lose rows', blocks: true, probe, about: 2 }] });
   assert.match(e.ok(['verdict', 'V2', '--code', codeOf(d)]), /^V2 findings: 1 batch leaves the debt · 1 card filed \(3\) · blocker 3 wait for the owner in ideas$/m);
   assert.equal(col(e, 3), 'ideas');
-  const waiting = e.json(['owner']).waiting;
-  assert.equal(waiting[0].label, '3');
-  assert.equal(waiting[0].release, true);
-  assert.equal(e.json(['board']).waiting[0].release, true);
-  assert.match(e.ok(['owner']), /^1\. card 3 holds the release: a confirmed blocker of V2 waits in ideas/m);
+  assert.deepEqual(e.json(['owner']).waiting, []);
+  assert.deepEqual(e.json(['board']).settle.map((x) => [x.kind, x.cards]), [['ideas', [3]]]);
+  assert.match(e.ok(['next']), /^\d\. 1 idea waits for a word: 3; 3 holds the release: settle it, or write it up for the owner → minions ask /m);
   const g = e.run(['gate']);
   assert.equal(g.code, 1);
   assert.match(g.out, /^held in ideas: 3 \(blocker of V2\)/m);

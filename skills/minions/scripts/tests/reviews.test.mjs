@@ -228,10 +228,9 @@ test('under closed intake a confirmed blocker of a debt review waits in ideas', 
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 wait for the owner in ideas/);
   assert.equal(e.json(['show', '2']).column, 'ideas');
   assert.equal(e.json(['show', '3']).column, 'ideas');
-  const waiting = e.json(['owner']).waiting;
-  assert.equal(waiting[0].label, '2');
-  assert.equal(waiting[0].release, true);
-  assert.match(e.ok(['owner']), /card 2 holds the release: a confirmed blocker of V1 waits in ideas/);
+  assert.deepEqual(e.json(['owner']).waiting, []);
+  assert.match(e.ok(['next']), /^\d\. 2 ideas wait for a word: 2 3; 2 holds the release: settle it, or write it up for the owner/m);
+  assert.match(e.run(['gate']).out, /^not ready: .*1 blocker waiting in ideas/m);
 }));
 
 test('a finding filed from a review before its verdict is not accepted; after the verdict it is', withEnv({}, (e) => {
