@@ -611,3 +611,61 @@ test('the page on a clone that does not drive adds a card that answers with its 
     await new Promise((res) => server.close(res));
   }
 }));
+
+test('with deliver pr the driving clone lands a merged pull request of a batch another clone opened, also one it has to check again, and leaves that clone its checkout', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  const origin = path.join(e.base, 'code.git');
+  git(e.base, 'clone', '-q', '--bare', makeRepo(path.join(e.base, 'code')), origin);
+  const apiMac = clone(origin, path.join(e.base, 'mac api'));
+  const apiGaia = clone(origin, path.join(e.base, 'gaia api'));
+  const forge = clone(origin, path.join(e.base, 'forge'));
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  mac.ok(['set', 'deliver', 'pr', '--words', 'through pull requests']);
+  mac.ok(['set', 'worktrees', '{repo}.trees/{name}', '--words', 'there']);
+  mac.ok(['repo', 'add', 'api', apiMac]);
+  gaia.ok(['repo', 'add', 'api', apiGaia]);
+  for (const name of ['page', 'style', 'menu']) mac.ok(['add', name, '--c', '[run] green', '--area', name, '--repo', 'api', '--words', 'w']);
+  const opened = [];
+  for (const [i, name] of ['page', 'style', 'menu'].entries()) {
+    const wt = mac.ok(['dispatch', String(i + 1)]).match(/^B\d+ open: .* · (.+)$/m)[1];
+    commitFile(wt, `${name}.txt`, `${name}\n`, `${i + 1}: ${name}`);
+    e.ok(['report', `B${i + 1}`, '--done', 'all'], { cwd: wt, env: { ...ENV, MINIONS_HOME: path.join(e.base, 'home of Mac') } });
+    mac.ok(['pr', `B${i + 1}`, `https://forge.example/pull/${i + 1}`]);
+    const branch = git(wt, 'branch', '--show-current');
+    git(apiMac, 'push', '-q', 'origin', branch);
+    opened.push({ wt, branch });
+  }
+  const merged = (branch) => {
+    git(forge, 'fetch', '-q', 'origin');
+    git(forge, 'merge', '--no-ff', '-q', '-m', `Merge ${branch}`, `origin/${branch}`);
+    git(forge, 'push', '-q', 'origin', 'main');
+  };
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  assert.doesNotMatch(gaia.ok(['next']), /another clone/);
+
+  merged(opened[0].branch);
+  assert.match(gaia.ok(['next']), /land B1/);
+  const first = gaia.ok(['land', 'B1']);
+  assert.match(first, /^B1 landed at /m);
+  assert.doesNotMatch(first, /checked again|checked on/);
+  assert.match(first, /its checkout .* and its branch stay on Mac/);
+  assert.ok(fs.existsSync(opened[0].wt) && git(apiMac, 'branch', '--list', opened[0].branch));
+
+  merged(opened[1].branch);
+  const second = gaia.ok(['land', 'B2']);
+  assert.match(second, /moved since the check: checked again/);
+  assert.match(second, /^B2 landed at /m);
+  assert.equal(git(apiGaia, 'worktree', 'list').split('\n').length, 1);
+
+  git(apiGaia, 'fetch', '-q', 'origin');
+  const early = gaia.run(['land', 'B3']);
+  assert.match(early.all, /B3 not landed: origin\/main at [0-9a-f]+ does not hold its work yet/);
+  merged(opened[2].branch);
+  gaia.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', '--words', 'a runner']);
+  gaia.ok(['engine', 'on', '--words', 'drive it from gaia']);
+  assert.match(gaia.ok(['_engine', '--once']), /B3 landed at /);
+  assert.equal(gaia.json(['show', 'B3']).state, 'landed');
+}));

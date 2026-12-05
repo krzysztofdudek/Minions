@@ -6,7 +6,7 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
-import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
@@ -308,7 +308,7 @@ export class Tick {
 
   merged() {
     const b = this.b;
-    const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo) && !this.ctx.awayBatch(x));
+    const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo));
     const targets = new Map();
     for (const batch of waiting) {
       const repoDir = this.ctx.repoDir(batch.repo ?? null, { quiet: true });
@@ -320,6 +320,7 @@ export class Tick {
       const seen = `${t.tip}\0${batch.tip}`;
       if (lookedAt.get(key) === seen) continue;
       let named = null;
+      if (this.ctx.awayBatch(batch)) bringTip(this.ctx, batch, repoDir, t);
       if (!isAncestor(repoDir, batch.tip, t.tip)) {
         named = squashFound(repoDir, batch, t);
         if (!named) {
