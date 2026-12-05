@@ -199,11 +199,11 @@ D2 recorded: reaches the lead · replaces D1
 | To | Run |
 |---|---|
 | see the state and the moves | `minions next` · `minions show <label>` · `minions list …` |
-| file and shape | `add` · `edit` · `accept` · `mark` · `move` · `series` · `probe` · `exhibit` |
+| file and shape | `add` · `edit` · `accept` · `mark` · `move` · `series` · `probe` · `exhibit` · `cut` (a requirement: nothing more comes from it) |
 | decide and ask | `decide` · `overturn` · `ask` · `answer` |
 | work | `dispatch` · `brief` · `run` · `report` · `land` · `pr` · `revert` · `takeover` · `cancel` |
 | hand over | `send` · `take` |
-| review | `review` · `verdict` · `see` · `tick` · `return` |
+| review | `review` · `verdict` · `see` · `tick` · `return` · `confirm` (a card built to a requirement's earlier text) |
 | watch | `owner` · `health` · `stats` · `gate` · `serve` · `fine` · `stop` |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |
 | bring a Jarl loop over | `import jarl <loop folder> --dry`, then the same with `--kind <jarl kind>=<card kind>` and his words |
