@@ -132,6 +132,7 @@ test('an open batch of a repository with no checkout here gets no worker and no 
   assert.equal(e.events().filter((x) => x.do === 'agent.start' || x.do === 'review.open').length, 0);
   assert.deepEqual(e.json(['board']).next.map((x) => [x.label, x.waits]), [['B1', 'a checkout of other here'], ['B2', 'a checkout of other here']]);
   e.ok(['repo', 'add', 'other', other]);
+  e.ok(['set', 'stale', '0']);
   const back = e.ok(['_engine', '--once']);
   assert.match(back, /started on B1/);
   assert.match(back, /V1 opened on B2/);
