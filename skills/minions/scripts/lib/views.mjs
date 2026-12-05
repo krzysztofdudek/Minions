@@ -11,6 +11,29 @@ import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 
+export function refCards(b, ref) {
+  const batch = b.batches.get(ref);
+  if (batch) return b.cardsOf(batch.active.length ? batch.active : batch.cards);
+  const review = b.reviews.get(ref);
+  if (review) return review.batch ? refCards(b, review.batch) : review.covered.flatMap((id) => refCards(b, id));
+  const lead = b.leads.get(ref);
+  if (lead) return lead.ref ? refCards(b, lead.ref) : [];
+  const q = b.questions.get(ref);
+  if (q) return b.cardsOf(q.blocks.length ? q.blocks : q.card ? [q.card] : []);
+  return b.cards.has(ref) ? [b.cards.get(ref)] : [];
+}
+
+export function cardNos(b, ref) {
+  return refCards(b, ref).map((c) => c.no);
+}
+
+function roleNames(b) {
+  const out = {};
+  for (const x of b.batches.values()) if (x.worker) out[x.worker] = 'worker';
+  for (const r of b.reviews.values()) if (r.reviewer) out[r.reviewer] = 'reviewer';
+  return out;
+}
+
 export function decisionLine(b, d) {
   const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
   return `D${d.no} (${who}): ${d.text}`;
@@ -434,7 +457,7 @@ export function actsText(what) {
   return [...counts].map(([x, n]) => (n === 1 ? x : plural(n, ...(COUNTED[x] ?? [`${x} act`])))).join(', ');
 }
 
-function awayCards(ctx) {
+export function awayCards(ctx) {
   const by = new Map();
   for (const c of ctx.board().cardsIn('ready')) {
     if (!ctx.noCheckout(c.repo)) continue;
@@ -628,7 +651,7 @@ export function boardJson(ctx) {
     agents: [...b.agents.values()].slice(-20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
-        label: `A${a.no}`, role: a.role, on: b.label(a.ref), model: a.model, secs: a.secs ?? Math.round((Date.now() - Date.parse(a.at)) / 1000),
+        label: `A${a.no}`, role: a.role, on: b.label(a.ref), name: b.batches.get(a.ref)?.worker && a.role === 'worker' ? b.batches.get(a.ref).worker : a.role === 'reviewer' ? b.reviews.get(a.ref)?.reviewer ?? null : null, cards: cardNos(b, a.ref), model: a.model, secs: a.secs ?? Math.round((Date.now() - Date.parse(a.at)) / 1000),
         tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: (alive && lastLine(ctx.local('agents', `A${a.no}.log`), cfg.get(`runner.${a.role}.output`))) || a.state, alive, state: a.state, at: a.at,
       };
     }),
@@ -636,6 +659,8 @@ export function boardJson(ctx) {
     away: awayCards(ctx).map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no), since: x.cards.map((c) => c.at).sort()[0] })),
     health: Object.fromEntries(Object.entries(h).map(([k, { cmd, ...v }]) => [k, v])),
     words,
+    titles: Object.fromEntries([...b.cards.values()].map((c) => [c.no, c.title])),
+    roles: roleNames(b),
     feed: b.events.slice(-50).reverse().map((e) => feedLine(b, e)),
     ...liveState(ctx),
   };
@@ -647,36 +672,40 @@ function creditJson(b) {
 }
 
 export function feedLine(b, e) {
-  let text = `${e.by} ${e.do}`;
+  const roles = roleNames(b);
+  const who = (name) => (roles[name] ? `${roles[name]} ${name}` : name);
+  let text = `${who(e.by)} ${e.do}`;
   let level = 'plain';
   const L = (id) => b.label(id);
   switch (e.do) {
-    case 'card.add': text = `${e.by} filed ${e.no}: ${cut(e.title, 60)}`; break;
-    case 'batch.open': text = `B${e.no} open for ${e.worker}`; break;
-    case 'batch.report': text = `${L(e.batch)} reported by ${e.by}`; break;
-    case 'batch.adopt': text = `${L(e.batch)} took the checkout of ${e.by} on ${e.branch}`; break;
+    case 'card.add': text = `${who(e.by)} filed ${e.no}: ${cut(e.title, 60)}`; break;
+    case 'batch.open': text = `B${e.no} open for worker ${e.worker}`; break;
+    case 'batch.report': text = `${L(e.batch)} reported by ${who(e.by)}`; break;
+    case 'batch.adopt': text = `${L(e.batch)} took the checkout of ${who(e.by)} on ${e.branch}`; break;
     case 'batch.land': text = `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
     case 'batch.fail': text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
     case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : e.exit === 0 ? 'green' : 'RED'}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.expect === 'fail' ? 'plain' : 'bad'; break;
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
     case 'question': text = `Q${e.no} to the ${e.to}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
-    case 'answer': text = `${L(e.question)} answered by ${e.by}: ${cut(e.text, 60)}`; break;
-    case 'card.accept': text = `${e.by} accepted ${(e.cards ?? []).map(L).join(' ')}`; break;
-    case 'card.done': text = `${(e.cards ?? []).map(L).join(' ')} declared done by ${e.by}`; break;
+    case 'answer': text = `${L(e.question)} answered by ${who(e.by)}: ${cut(e.text, 60)}`; break;
+    case 'card.accept': text = `${who(e.by)} accepted ${(e.cards ?? []).map(L).join(' ')}`; break;
+    case 'card.done': text = `${(e.cards ?? []).map(L).join(' ')} declared done by ${who(e.by)}`; break;
     case 'card.return': text = `${L(e.card)} returned by the owner`; level = 'warn'; break;
     case 'exhibit': text = `exhibit for ${L(e.card)}: ${e.file}`; break;
     case 'tick': text = `${e.series ? e.series : L(e.card)} ticked by the owner`; level = 'ok'; break;
-    case 'review.open': text = `V${e.no} open for ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;
-    case 'agent.start': text = `A${e.no} ${e.role} started on ${L(e.ref)}`; break;
-    case 'agent.end': text = `${L(e.agent)} ended: ${e.state}`; level = e.state === 'done' ? 'plain' : 'warn'; break;
+    case 'review.open': text = `V${e.no} open for reviewer ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;
+    case 'agent.start': text = `${e.role} A${e.no} started on ${L(e.ref)}`; break;
+    case 'agent.end': text = `${b.agents.get(e.agent)?.role ?? 'agent'} ${L(e.agent)} ended: ${e.state}`; level = e.state === 'done' ? 'plain' : 'warn'; break;
     case 'lead.open': text = `L${e.no} ${e.situation}${e.ref ? ` on ${L(e.ref)}` : ''}`; level = 'warn'; break;
     case 'lead.close': text = `${L(e.lead)} closed: ${cut(e.note ?? '', 60)}`; break;
     case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;
     case 'batch.revert': text = `${L(e.batch)} reverted`; level = 'bad'; break;
     default: break;
   }
-  return { at: e.at, text, level };
+  const about = [e.batch, e.review, e.lead, e.question, e.card, e.ref, e.agent ? b.agents.get(e.agent)?.ref : null, e.id];
+  const cards = e.cards?.length ? b.cardsOf(e.cards).map((c) => c.no) : about.map((x) => (x ? cardNos(b, x) : [])).find((x) => x.length) ?? [];
+  return { at: e.at, text, level, cards };
 }
 
 export function cmdBoard(ctx) {
