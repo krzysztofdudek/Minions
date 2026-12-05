@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, SCRIPT } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
-import { limitIn, limitInLog } from '../lib/credit.mjs';
+import { limitIn, limitInLog, clock } from '../lib/credit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 
 const S = JSON.stringify(SCRIPT);
@@ -115,12 +115,13 @@ test('credit: an agent that ends on the usage limit is no attempt; the engine ho
   assert.doesNotMatch(t2, /started|escalated|Q\d/);
   const end = of(e, 'agent.end')[0];
   assert.deepEqual([end.state, end.limit], ['limit', CLAUDE_SAID]);
-  const line = /^agents cannot run for lack of credit or a usage limit since \d{4}-\d\d-\d\d \d\d:\d\d \(A\d on B\d: "You've hit your weekly limit · resets 2am \(Europe\/Warsaw\)"\); the next try is due at \d{4}-\d\d-\d\d \d\d:\d\d$/m;
+  const line = /^agents cannot run for lack of credit or a usage limit since \d{4}-\d\d-\d\d \d\d:\d\d UTC([+-]\d\d:\d\d)? \(A\d on B\d: "You've hit your weekly limit · resets 2am \(Europe\/Warsaw\)"\); the next try is due at \d{4}-\d\d-\d\d \d\d:\d\d UTC([+-]\d\d:\d\d)?$/m;
   assert.match(e.ok(['next']), line);
   assert.match(e.ok(['owner']), line);
   const board = e.json(['board']).board;
   assert.match(board.credit.line, line);
   assert.match(board.credit.short, /^no credit or usage left since /);
+  assert.match(board.credit.unzoned, /since \{since\} \(A\d on B\d: .*the next try is due at \{next\}$/);
   assert.match(board.engine.why ?? '', /^$|agents cannot run|no server/);
   assert.equal(of(e, 'lead.open').length, 0);
   assert.equal(of(e, 'question').length, 0);
@@ -184,3 +185,16 @@ test('credit: a session that leads by hand tells the tool what its child printed
   e.ok(['report', 'B1', '--done', 'all', '--note', 'a later child did it'], { cwd: e.json(['show', 'B1']).worktree });
   assert.doesNotMatch(e.ok(['next']), /cannot run/);
 }));
+
+test('credit: a time on the command line names its zone', () => {
+  const zone = process.env.TZ;
+  try {
+    for (const [tz, want] of [['UTC', '2026-12-04 19:53 UTC'], ['Europe/Warsaw', '2026-12-04 20:53 UTC+01:00'], ['America/St_Johns', '2026-12-04 16:23 UTC-03:30']]) {
+      process.env.TZ = tz;
+      assert.equal(clock('2026-12-04T19:53:00.000Z'), want);
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});

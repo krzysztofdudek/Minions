@@ -119,11 +119,13 @@ export function creditOut(b, nowMs = Date.now()) {
 export function clock(iso) {
   const d = new Date(iso);
   const p = (x) => String(x).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const off = -d.getTimezoneOffset();
+  const zone = off ? `UTC${off < 0 ? '-' : '+'}${p(Math.floor(Math.abs(off) / 60))}:${p(Math.abs(off) % 60)}` : 'UTC';
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())} ${zone}`;
 }
 
-export function creditLine(b, c, nowMs = Date.now()) {
+export function creditLine(b, c, nowMs = Date.now(), time = (iso) => clock(iso)) {
   const said = c.said ? `: "${c.said}"` : '';
-  const then = c.trying ? `A${c.trying.no} tries now` : c.next > nowMs ? `the next try is due at ${clock(new Date(c.next).toISOString())}` : 'a try is due now';
-  return `agents cannot run for lack of credit or a usage limit since ${clock(c.since)} (A${c.last.no} on ${b.label(c.last.ref)}${said}); ${then}`;
+  const then = c.trying ? `A${c.trying.no} tries now` : c.next > nowMs ? `the next try is due at ${time(new Date(c.next).toISOString(), 'next')}` : 'a try is due now';
+  return `agents cannot run for lack of credit or a usage limit since ${time(c.since, 'since')} (A${c.last.no} on ${b.label(c.last.ref)}${said}); ${then}`;
 }

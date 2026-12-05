@@ -696,7 +696,7 @@ export function boardJson(ctx) {
 
 function creditJson(b) {
   const c = creditOut(b);
-  return c ? { since: c.since, next: new Date(c.next).toISOString(), said: c.said, agent: `A${c.last.no}`, short: `no credit or usage left since ${clock(c.since)}`, line: creditLine(b, c) } : null;
+  return c ? { since: c.since, next: new Date(c.next).toISOString(), said: c.said, agent: `A${c.last.no}`, short: `no credit or usage left since ${clock(c.since)}`, line: creditLine(b, c), unzoned: creditLine(b, c, Date.now(), (iso, key) => `{${key}}`) } : null;
 }
 
 export function feedLine(b, e) {
