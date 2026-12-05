@@ -243,7 +243,35 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await page.goBack();
   await settle(page);
   ok(/#\/board\/6$/.test(await hash(page)), 'Back reopens the card');
+  const facts = await page.$eval('#insp .facts', (e) => e.textContent);
+  ok(/references jira:BRN-14, meet:2026-11-28-kickoff/.test(facts), 'the inspector lists the references of card 6: ' + facts);
   await key(page, 'Escape');
+  await settle(page, 300);
+  const carriers = (await ask('show', 'ref', 'jira:BRN-12')).cards.filter((c) => !['parked', 'dropped'].includes(c.column)).map((c) => c.no).sort((x, y) => x - y);
+  if (phone) {
+    await page.click('[data-act="filters"]');
+    await until(() => page.$('#fsh-ref'));
+    await page.selectOption('#fsh-ref', 'jira:BRN-12');
+    await settle(page);
+    await shot(page, 'board-ref-sheet');
+    await page.click('[data-dlg="close"]');
+  } else {
+    await page.selectOption('#f-ref', 'jira:BRN-12');
+  }
+  await settle(page);
+  const shown = await page.evaluate(() => Array.from(document.querySelectorAll('[data-card]')).map((e) => +e.dataset.card).filter((n, i, a) => a.indexOf(n) === i).sort((x, y) => x - y));
+  ok(desktop ? JSON.stringify(shown) === JSON.stringify(carriers) : shown.every((n) => carriers.includes(n)), 'the reference filter shows the cards that carry jira:BRN-12 (' + carriers.join(' ') + '), got ' + shown.join(' '));
+  await noScroll(page, 'board filtered by reference');
+  await shot(page, 'board-ref');
+  if (phone) {
+    await page.click('[data-act="filters"]');
+    await until(() => page.$('[data-dlg="fclear"]'));
+    await page.click('[data-dlg="fclear"]');
+    await page.click('[data-dlg="close"]');
+  } else {
+    await page.selectOption('#f-ref', '');
+  }
+  await settle(page);
   await key(page, 'n');
   ok(!!(await page.$('#nc-title')), 'N opens the new card dialog');
   for (let i = 0; i < 30; i++) await page.keyboard.press('Tab');
