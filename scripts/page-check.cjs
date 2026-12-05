@@ -340,6 +340,11 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await settle(page, 1200);
   const running = await page.evaluate(() => window.__minions.M().running.map((a) => a.label));
   ok(running.length > 0, 'Live shows running agents: ' + running.join(' '));
+  const unnamed = await page.evaluate(() => {
+    const titles = Object.values(window.__minions.M().st.titles);
+    return [...document.querySelectorAll('.agl .ag .an, .upn b')].map((e) => e.textContent).filter((t) => !titles.some((x) => t.startsWith(x)) && !/^(A review of landed work|A decision for the lead|Work on a batch|Cards to be taken up)/.test(t));
+  });
+  ok(unnamed.length === 0, 'every row of Running, Up next and Finished leads with the title of its card: ' + unnamed.join(' | '));
   if (running.length) {
     await page.evaluate((l) => { location.hash = '#/live/' + l; }, running[0]);
     await settle(page, 1500);
