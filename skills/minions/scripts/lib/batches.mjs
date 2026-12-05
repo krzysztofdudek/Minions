@@ -128,7 +128,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   const on = result === 'merge' ? st.on ?? null : null;
   if (!force) {
     if (st.held) throw new Refusal(`area ${st.area} is held by B${st.held.no}: two batches never share an area${deliversPr(b) ? ', unless the new one stands on the pull request of the one that holds it' : ''}`, retryForce());
-    if (st.deep) throw new Refusal(`area ${cards.find((c) => c.area)?.area ?? 'of these cards'} waits on B${st.deep.no}'s pull request ${st.deep.pr.url}, and a batch on it would make a stack of ${b.stackDepth(st.deep) + 1}: pr.depth is ${b.config.get('pr.depth')}`, `do: wait until ${st.deep.pr.url} is merged and B${st.deep.no} lands, or ${retryForce()}`);
+    if (st.deep) throw new Refusal(`${st.via ? `card ${st.via.card.no} waits after card ${st.via.after.no}, in` : `area ${st.area} waits on`} B${st.deep.no}'s pull request ${st.deep.pr.url}, and a batch on it would make a stack of ${b.stackDepth(st.deep) + 1}: pr.depth is ${b.config.get('pr.depth')}`, `do: wait until ${st.deep.pr.url} is merged and B${st.deep.no} lands, or ${retryForce()}`);
     for (const c of cards) {
       if (c.area && b.debtOver(b.debt(repo, c.area), 2)) throw new Refusal(`the review debt of area ${c.area} is over twice the threshold`, ctx.cmd(`review --debt --area ${c.area}`));
     }
@@ -1120,7 +1120,7 @@ function revList(dir, args) {
 }
 
 function upperTips(b, batch, repoDir) {
-  return [...b.batches.values()].filter((x) => x.on === batch.id && x.tip && x.tip !== batch.tip && (x.green?.tip === x.tip || x.landed) && revParse(repoDir, x.tip) && isAncestor(repoDir, batch.tip, x.tip)).map((x) => x.tip);
+  return [...b.batches.values()].filter((x) => x.on === batch.id && x.tip && x.tip !== batch.tip && (x.state === 'landed' || (x.state === 'reported' && x.green?.tip === x.tip)) && revParse(repoDir, x.tip) && isAncestor(repoDir, batch.tip, x.tip)).map((x) => x.tip);
 }
 
 function ownAfterReport(repoDir, batch, h, t, uppers = []) {
@@ -1151,6 +1151,23 @@ function beyondReport(ctx, batch, repoDir, commit, t, checked) {
   const parent = commitInfo(repoDir, commit)?.parents[0];
   if (parent && [batch.tip, ...uppers].some((x) => mergedTree(repoDir, parent, x) === treeOf(repoDir, commit))) return null;
   return refuse(`${short(commit)} brings more than the reported tip ${short(batch.tip)}`);
+}
+
+function takenOut(repoDir, batch, commit, t) {
+  if (!isAncestor(repoDir, batch.tip, t.tip) && holds(repoDir, t.tip, batch.tip)) return null;
+  const before = commit === batch.tip ? batch.green?.target ?? batch.base : commitInfo(repoDir, commit)?.parents[0];
+  if (!before) return null;
+  const changed = (a, b, files = []) => git(repoDir, ['diff', '--no-renames', '--name-only', a, b, '--', ...files], { allowFail: true }).out.split('\n').filter(Boolean);
+  const files = changed(before, commit);
+  if (!files.length) return null;
+  let out = null;
+  for (const c of revList(repoDir, ['--first-parent', '--reverse', `${commit}..${t.tip}`])) {
+    const differ = new Set(changed(before, c, files));
+    const back = files.filter((f) => !differ.has(f));
+    if (back.length) out ??= { commit: c, files: back };
+    else if (out && !changed(commit, c, files).length) out = null;
+  }
+  return out;
 }
 
 function landedRange(b, repoDir, batch, commit, green) {
@@ -1196,6 +1213,8 @@ function landPr(ctx, batch, { repoDir, auto, named }) {
   }
   const extra = beyondReport(ctx, batch, repoDir, commit, t, green?.commit ?? commit);
   if (extra) throw extra;
+  const out = takenOut(repoDir, batch, commit, t);
+  if (out) throw new Refusal(`B${batch.no} not landed: ${short(commit)} brought its work into ${t.name}, and ${short(out.commit)} took it out again (${out.files.slice(0, 5).join(', ')}${out.files.length > 5 ? ' …' : ''}): ${t.name} does not hold it`, `do: when the work is still wanted, bring it into ${t.name} again; when it was taken out on purpose, ${ctx.cmd(`cancel B${batch.no} --why "…"`)}`);
   let checked = green?.commit ?? null;
   let v = green ? greenAtCommit(ctx, batch, green.commit) ?? { check: null, probes: { total: 0, green: 0 } } : null;
   if (!green || treeOf(repoDir, commit) !== treeOf(repoDir, green.commit)) {

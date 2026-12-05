@@ -42,7 +42,7 @@ A board does not have to sit at the top of a repository. Run `minions init` in a
 - **Each card is checked and merged in its own repository.** The board has one set of check commands and runs them in the batch's copy of that repository, so every repository has to answer to them.
 - **One target branch for all.** It is the branch checked out where you ran `init`, or `main` in a folder with no repository. `--target <branch>` picks another.
 - **Where the working copies go.** `minions set worktrees "{repo}.trees/{name}" --words "…"`. `{repo}` is the repository's folder name, and a relative path starts beside that repository.
-- **More than one machine.** Start the board with `--shared`, commit `.minions/` with the folder, and pull and push it like any other file. Every machine writes a file of its own, so a pull does not conflict. On a new machine run `minions repo add` again, because the paths stay local. Pull the code repositories too. Run logs, pictures and working copies stay on the machine that made them, so finish a batch where it was started. Pull before you hand out work: a machine that has not seen the other's latest record can start the same card. Two machines can give two cards one number, and `minions renumber` repairs that.
+- **More than one machine.** Start the board with `--shared` and commit its folder once, so the other clones know the board. From then on `minions sync` carries the record on a branch of its own, `minions-record/<id>`, and never touches your working copy: no pull, no checkout, nothing staged. It pushes that branch only after you allow it once for this board: `minions set sync.push true --words "…"`. Every machine writes a file of its own, and sync renumbers what two machines numbered the same. If two machines ever wrote one file, sync stops and names it, and the board says since when it stands unsynced. `minions hub` runs it for every shared board it holds, once a minute (`--sync-every <seconds>` to change that). Without the hub, call it from a timer of your own, for example the cron line `*/5 * * * * cd "<the board's folder>" && minions sync`. On a new machine run `minions repo add` again, because the paths stay local. Pull the code repositories too. Run logs, pictures and working copies stay on the machine that made them, so finish a batch where it was started. Sync before you hand out work: a machine that has not seen the other's latest record can start the same card.
 
 ## One process for the whole machine
 
@@ -198,7 +198,7 @@ D2 recorded: reaches the lead · replaces D1
 
 ## Your pull requests and your CI
 
-Minions never pushes. By default it merges each finished batch into your branch once the check is green. Push that branch and open a pull request when you are satisfied, and your CI runs as it always did.
+Minions never pushes your work: the one push it makes is a shared board's own record, and only after you allow it. By default it merges each finished batch into your branch once the check is green. Push that branch and open a pull request when you are satisfied, and your CI runs as it always did.
 
 To send the work through pull requests, run `minions set deliver pr --words "…"`. A finished batch then waits for its pull request instead of moving your branch.
 

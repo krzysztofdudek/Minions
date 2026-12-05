@@ -260,7 +260,7 @@ export async function act(root, body) {
 
 export function changeSignature(root) {
   const parts = [];
-  for (const d of [['events'], ['local', 'runs'], ['local', 'agents']]) {
+  for (const d of [['events'], ['local', 'shared', 'events'], ['local', 'runs'], ['local', 'agents']]) {
     const dir = path.join(root, '.minions', ...d);
     let names = [];
     try { names = fs.readdirSync(dir); } catch { continue; }
@@ -290,7 +290,7 @@ export class Changes {
     this.sig = changeSignature(root);
     this.watchers = [];
     this.timer = null;
-    for (const d of [['events'], ['local', 'runs'], ['local', 'agents']]) {
+    for (const d of [['events'], ['local', 'shared', 'events'], ['local', 'runs'], ['local', 'agents']]) {
       const dir = path.join(root, '.minions', ...d);
       try {
         fs.mkdirSync(dir, { recursive: true });

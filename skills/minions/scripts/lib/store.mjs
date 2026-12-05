@@ -26,23 +26,34 @@ export function writerId(root) {
   return id;
 }
 
+export function sharedEventsDir(root) {
+  return localDir(root, 'shared', 'events');
+}
+
 export function readEvents(root) {
   const dir = path.join(recDir(root), 'events');
-  let files = [];
-  try {
-    files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl'));
-  } catch {
-    return [];
-  }
+  if (!fs.existsSync(dir)) return [];
+  const seen = new Set();
   const events = [];
-  for (const f of files) {
-    const text = fs.readFileSync(path.join(dir, f), 'utf8');
-    for (const line of text.split('\n')) {
-      if (!line.trim()) continue;
-      try {
-        const e = JSON.parse(line);
-        if (e && typeof e === 'object' && e.id && typeof e.n === 'number' && e.do) events.push(e);
-      } catch {}
+  for (const d of [dir, sharedEventsDir(root)]) {
+    let files = [];
+    try {
+      files = fs.readdirSync(d).filter((f) => f.endsWith('.jsonl'));
+    } catch {
+      continue;
+    }
+    for (const f of files) {
+      const text = fs.readFileSync(path.join(d, f), 'utf8');
+      for (const line of text.split('\n')) {
+        if (!line.trim()) continue;
+        try {
+          const e = JSON.parse(line);
+          if (e && typeof e === 'object' && e.id && typeof e.n === 'number' && e.do && !seen.has(e.id)) {
+            seen.add(e.id);
+            events.push(e);
+          }
+        } catch {}
+      }
     }
   }
   events.sort(compareEvents);

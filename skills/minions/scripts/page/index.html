@@ -111,10 +111,12 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .meter i { display: block; height: 100%; background: var(--gold-dim); border-radius: 3px; }
 .conn { display: flex; align-items: center; gap: 9px; padding: 6px 12px 0; font-size: 12px; color: var(--gray); }
 .conn.warn { color: var(--amber); }
+.unsynced { display: flex; align-items: flex-start; gap: 9px; padding: 6px 12px 0; font-size: 12px; color: var(--amber); }
+.unsynced .lamp { margin-top: 4px; flex: none; }
 #app[data-mode="narrow"] { grid-template-columns: 64px minmax(0, 1fr); }
 #app[data-mode="narrow"] .rail { padding: 16px 8px 12px; align-items: center; }
 #app[data-mode="narrow"] .brand { padding: 2px 0 18px; }
-#app[data-mode="narrow"] .brand b, #app[data-mode="narrow"] .loop, #app[data-mode="narrow"] .nl, #app[data-mode="narrow"] .hk, #app[data-mode="narrow"] .eng-sub, #app[data-mode="narrow"] .eng-row b, #app[data-mode="narrow"] .budget, #app[data-mode="narrow"] .conn span:not(.lamp), #app[data-mode="narrow"] .eng .btn span, #app[data-mode="narrow"] .eng .btn kbd { display: none; }
+#app[data-mode="narrow"] .brand b, #app[data-mode="narrow"] .loop, #app[data-mode="narrow"] .nl, #app[data-mode="narrow"] .hk, #app[data-mode="narrow"] .eng-sub, #app[data-mode="narrow"] .eng-row b, #app[data-mode="narrow"] .budget, #app[data-mode="narrow"] .conn span:not(.lamp), #app[data-mode="narrow"] .unsynced span:not(.lamp), #app[data-mode="narrow"] .eng .btn span, #app[data-mode="narrow"] .eng .btn kbd { display: none; }
 #app[data-mode="narrow"] .nav a { width: 46px; justify-content: center; padding: 0; }
 #app[data-mode="narrow"] .nav a[aria-current="page"]::before { left: -8px; }
 #app[data-mode="narrow"] .nav .ind { position: absolute; top: 3px; right: 2px; margin: 0; }
@@ -1354,6 +1356,13 @@ function budgetLine(L) {
   const pct = Math.min(100, 100 * (x.used || 0) / x.limit);
   return '<div class="budget" title="Used today, against the daily budget"><div class="row"><span>Today</span><b>' + fmt(x.used || 0) + ' of ' + fmt(x.limit) + label + '</b></div><div class="meter" role="meter" aria-label="Budget used today" aria-valuemin="0" aria-valuemax="' + x.limit + '" aria-valuenow="' + (x.used || 0) + '"><i style="width:' + pct.toFixed(1) + '%"></i></div></div>';
 }
+function unsyncedHtml(L) {
+  const u = (L.st.board || {}).unsynced;
+  if (!u) return '';
+  const t = ms(u.since);
+  const when = (sameDay(t, now()) ? '' : dayLabel(t) + ' ') + clock(t);
+  return '<div class="unsynced" data-k="rail-unsynced" title="' + esc(u.why + ' · minions sync') + '"><span class="lamp warn" aria-hidden="true"></span><span>Record unsynced since ' + esc(when) + '</span></div>';
+}
 function updText() { if (!S.lastUpdate) return 'now'; const s = Math.max(0, Math.round((now() - S.lastUpdate) / 1000)); return s < 1 ? 'now' : s < 60 ? s + ' s ago' : ago(S.lastUpdate); }
 function connHtml() {
   if (S.connected) return '<div class="conn" title="Connected to the board server"><span class="lamp live" aria-hidden="true"></span><span>Live · updated <span id="upd">' + updText() + '</span></span></div>';
@@ -1375,7 +1384,7 @@ function renderRail() {
     '<div class="railfoot">' +
       '<section class="eng' + (wait ? ' you' : '') + '" aria-label="Engine">' + leadHtml(L) + engState +
       '<button type="button" class="btn sm" data-act="engine" data-k="rail-engine" title="' + (on ? 'Pause the engine' : 'Resume the engine') + ' (Shift P)" aria-label="' + (on ? 'Pause the engine' : 'Resume the engine') + '">' + ic(on ? 'pause' : 'play') + '<span>' + (on ? 'Pause' : 'Resume') + '</span><kbd>⇧P</kbd></button></section>' +
-      budgetLine(L) + connHtml() +
+      budgetLine(L) + unsyncedHtml(L) + connHtml() +
     '</div>';
 }
 function renderTabbar() {
