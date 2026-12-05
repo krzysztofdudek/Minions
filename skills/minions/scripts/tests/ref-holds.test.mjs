@@ -101,3 +101,25 @@ test('with deliver pr the reference a card goes out under is its request: a card
   e.ok(['edit', '2', '--out', 'jira:A-1']);
   assert.match(e.ok(['dispatch', '1,2']), /^B1 open/m);
 }));
+
+test('with deliver pr a held pull request is not offered to the owner to merge, and a visit that merges is told not to', withEnv({}, (e) => {
+  board(e);
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'clone', '-q', '--bare', e.dir, origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  git(e.dir, 'fetch', '-q', 'origin');
+  e.ok(['set', 'deliver', 'pr', '--words', 'pull requests']);
+  e.ok(['add', 'one', '--c', '[run] green', '--ref', 'jira:A-1', '--words', 'w']);
+  const batch = worked(e, '1', 'a.txt');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: batch.worktree });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1'], { cwd: batch.worktree });
+  e.ok(['ask', 'Should this wait for the bank?', '--blocks', 'jira:A-1']);
+  e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--mergeable', 'yes'], { cwd: batch.worktree });
+  assert.equal(e.json(['owner']).waiting.filter((w) => w.kind === 'merge').length, 0);
+  assert.doesNotMatch(e.ok(['owner']), /B1 can be merged/);
+  e.ok(['set', 'merge.by', 'worker', '--words', 'the worker merges']);
+  const visit = e.ok(['visit', 'B1'], { cwd: batch.worktree });
+  assert.match(visit, /^6\. Never merge it: card 1 is held by Q1 \("Should this wait for the bank\?"\)/m);
+  e.ok(['answer', 'Q1', 'go', '--words', 'go']);
+  assert.match(e.ok(['visit', 'B1'], { cwd: batch.worktree }), /^6\. Merge it only when the forge reports that it can be merged/m);
+}));

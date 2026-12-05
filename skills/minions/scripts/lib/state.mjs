@@ -230,7 +230,7 @@ export class Board {
   mergeWaitsOnOwner(batch) {
     const look = this.lastLook(batch);
     const report = batch.reports[batch.reports.length - 1]?.n ?? 0;
-    return this.inPr(batch) && this.ownerMerges(batch) && !!look && look.n > report && look.mergeable && look.gates === 'green' && !this.unfiledRemarks(batch).length && !this.joinedUnreported(batch).length;
+    return this.inPr(batch) && this.ownerMerges(batch) && !!look && look.n > report && look.mergeable && look.gates === 'green' && !this.unfiledRemarks(batch).length && !this.joinedUnreported(batch).length && !this.batchHold(batch);
   }
 
   deliversPr() {
