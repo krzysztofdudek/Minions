@@ -45,6 +45,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Fixed
 
+- A board kept in a folder with a space or an apostrophe in its path, below the top of its repository, could not start agents in another program's session, such as T3 threads. They now start, and their commands carry `--record <id>` in place of the folder's path.
 - A check or a probe that built a board of its own, in its own folder, wrote the cards into your board. They now go into the board it built.
 - Questions that agents and reviews asked you could name files and card numbers. A question an agent asks you, its default, its options and the lines a review of finished work asks you about are now held to the same rule as the sentence for you. The questions the tool writes itself are unchanged.
 - A review the engine opened and no reviewer finished could not be finished by hand. `minions review` now takes it over.

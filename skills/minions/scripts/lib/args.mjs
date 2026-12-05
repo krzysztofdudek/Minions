@@ -1,6 +1,6 @@
 import { UsageError } from './util.mjs';
 
-const GLOBAL_VALUED = new Set(['root', 'by', 'words', 'file']);
+const GLOBAL_VALUED = new Set(['root', 'record', 'by', 'words', 'file']);
 const GLOBAL_BOOL = new Set(['json', 'help', 'version']);
 
 export function findCommand(argv) {

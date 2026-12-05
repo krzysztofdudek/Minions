@@ -87,7 +87,7 @@ async function helpCmd(ctx) {
     ctx.out(`${ctx.m} ${COMMANDS[name].usage}`);
     return;
   }
-  ctx.out(`${ctx.m} <command> [arguments] [--root <dir>] [--by <name>] [--words "<owner's exact words>"] [--json]`);
+  ctx.out(`${ctx.m} <command> [arguments] [--root <dir>] [--record <id>] [--by <name>] [--words "<owner's exact words>"] [--json]`);
   ctx.out('');
   for (const [, c] of Object.entries(COMMANDS)) if (!c.hidden) ctx.out(`  ${c.usage}`);
   ctx.out('');
