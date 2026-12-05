@@ -7,7 +7,7 @@ import { writerId, sharedEventsDir, sharedLoop, localDir } from './store.mjs';
 import { REC } from './root.mjs';
 import { SCRIPT } from './context.mjs';
 import { splitId } from './ids.mjs';
-import { renumber, giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
+import { renumber, giveNumbers, handNumbers, handedText, markClone } from './cmd-board.mjs';
 import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock } from './util.mjs';
 
 const TRIES = 5;
@@ -148,6 +148,8 @@ function syncLocked(ctx, top, remote, loop, deadline) {
       if (R && R !== L && !(L && isAncestor(top, R, L))) took += count(top, L ? `${L}..${R}` : R);
       if (advance(ctx, top, mine, [L, R], writer)) committed++;
       materialize(ctx, top, mine, writer);
+      ctx.invalidate();
+      markClone(ctx);
       ctx.invalidate();
       const re = renumber(ctx, { cards: false });
       const hand = handNumbers(ctx);

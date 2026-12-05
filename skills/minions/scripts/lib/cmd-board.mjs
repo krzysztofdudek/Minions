@@ -9,7 +9,7 @@ import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
 import { worktreePattern } from './batches.mjs';
 import { probesDir } from './runs.mjs';
-import { parseLabel, compareNos, numberingWriter, KINDS as NUMBERED } from './ids.mjs';
+import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
@@ -1360,6 +1360,15 @@ export function handNumbers(ctx) {
   if (!who?.pending || who.writer !== writerId(ctx.root)) return null;
   ctx.append([{ do: 'numbers.hand', engine: who.pending.engine, to: who.pending.machine }]);
   return who.pending.machine;
+}
+
+export function markClone(ctx) {
+  const events = ctx.board().events;
+  const writer = writerId(ctx.root);
+  const machine = machineName(ctx.env);
+  if (numberingWriter(events)?.writer === writer || events.some((e) => e.do === 'close')) return;
+  if (events.some((e) => e.do === 'clone' && e.machine === machine && splitId(e.id)[0] === writer)) return;
+  ctx.append([{ do: 'clone', machine }]);
 }
 
 export function giveNumbers(ctx) {

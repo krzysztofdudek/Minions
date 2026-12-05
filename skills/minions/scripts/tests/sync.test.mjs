@@ -169,7 +169,7 @@ test('sync carries the record on a line of its own and never touches the working
   const ownOne = [...TOPIC, '.minions', 'events', `${writerOne}.jsonl`].join('/');
   const back = one.m.ok(['sync']);
   assert.match(back, /took in \d+ commits? from origin · pushed to origin$/m);
-  assert.match(back, /^numbered: .+-1 → 2, .+-1 → 3$/m);
+  assert.match(back, /^numbered: (.+)-1 → 2, \1-1001 → 3$/m);
   const oneAfter = snapshot(one.dir);
   assert.ok(oneAfter.files[ownOne].startsWith(before2.files[ownOne]), 'sync only appends the numbers it gives to the clone\'s own event file');
   for (const s of [oneAfter, before2]) {
@@ -200,6 +200,27 @@ function onMachine(e, m, machine) {
 }
 
 const numbered = (m) => m.json(['list', 'cards']).cards.map((c) => `${c.no} ${c.title}`).sort();
+
+test('two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards', withEnv({ git: false }, (e) => {
+  const w = world(e, ['one', 'two', 'three']);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const first = onMachine(e, w.two.m, 'Gaia');
+  const second = onMachine(e, w.three.m, 'Gaia');
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  for (const c of [mac, first, second]) c.ok(['sync']);
+  const a = first.ok(['add', 'filed in the first clone', '--c', '[run] there', '--area', 'a', '--words', 'w']).match(/\bgaia-\d+\b/)[0];
+  const b = second.ok(['add', 'filed in the second clone', '--c', '[run] there', '--area', 'a', '--words', 'w']).match(/\bgaia-\d+\b/)[0];
+  const b2 = second.ok(['add', 'filed in the second clone again', '--c', '[run] there', '--area', 'a', '--words', 'w']).match(/\bgaia-\d+\b/)[0];
+  assert.deepEqual([a, b, b2], ['gaia-1', 'gaia-1001', 'gaia-1002']);
+  for (const c of [first, second, first, second]) c.ok(['sync']);
+  assert.equal(first.ok(['add', 'filed in the first clone again', '--c', '[run] there', '--area', 'a', '--words', 'w']).match(/\bgaia-\d+\b/)[0], 'gaia-2');
+  for (const c of [first, second]) {
+    assert.equal(c.json(['show', a]).title, 'filed in the first clone');
+    assert.equal(c.json(['show', b]).title, 'filed in the second clone');
+  }
+  first.ok(['sync']);
+  assert.match(mac.ok(['sync']), /^numbered: gaia-1 → 1, gaia-1001 → 2, gaia-1002 → 3, gaia-2 → 4$/m);
+}));
 
 test('only the clone that drives a shared board gives card numbers: another files under its machine and a sequence, the label stays valid after the number comes, and no number given ever changes', withEnv({ git: false }, (e) => {
   const w = world(e);
