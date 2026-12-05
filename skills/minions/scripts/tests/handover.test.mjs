@@ -127,6 +127,19 @@ test('cards are matched by a label that outlives renumbering, and an older file 
   assert.match(a.ok(['show', '40']), /not seen by this board: checking/);
 }));
 
+test('a card sent from a clone that does not drive its board keeps its label on the other board, and so do the cards it links', two((a, b, file) => {
+  twoToTest(a);
+  a.ok(['send', '2', '--to', file('c.json')]);
+  const data = JSON.parse(fs.readFileSync(file('c.json'), 'utf8'));
+  data.cards[0].no = 'Gaia-Box-1';
+  for (const v of Object.values(data.cards[0].linked)) v.no = 'gaia-box-3';
+  fs.writeFileSync(file('c.json'), JSON.stringify(data));
+  assert.match(b.ok(['take', file('c.json')]), /from card gaia-box-1 of board "The main product"/);
+  const shown = b.ok(['show', '1']);
+  assert.match(shown, /^came from outside: card gaia-box-1 of board "The main product"/m);
+  assert.match(shown, /^linked there, not sent: gaia-box-3 /m);
+}));
+
 test('a found card sent back is recognised, and its results go home', two((a, b, file) => {
   a.ok(['add', 'check the shop', '--words', 'w']);
   a.ok(['send', '1', '--to', file('c.json')]);

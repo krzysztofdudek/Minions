@@ -1,4 +1,4 @@
-import { compareNos } from './ids.mjs';
+import { compareNos, parseLabel } from './ids.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -212,6 +212,7 @@ function readHandover(ctx, file) {
     return v;
   };
   const num = (v) => (Number.isInteger(v) && v >= 0 ? v : null);
+  const cardNo = (v) => num(v) ?? (typeof v === 'string' && parseLabel(v)?.alias ? v.toLowerCase() : null);
   const origin = (v, at) => {
     if (v == null) return null;
     if (!obj(v) || !BOARD_ID.test(v.board ?? '')) bad(`${at}: origin names a board and a card`);
@@ -248,12 +249,12 @@ function readHandover(ctx, file) {
     const on = str(c.on, at, 'on') || null;
     if (on != null && (result !== 'record' || !/^[A-Za-z0-9._/-]+$/.test(on))) bad(`${at}: on is a branch name, and goes with result record`);
     return {
-      id: id(c.id, at, 'id'), no: num(c.no), title, why: str(c.why, at, 'why'), plain: str(c.plain, at, 'plain'), criteria,
+      id: id(c.id, at, 'id'), no: cardNo(c.no), title, why: str(c.why, at, 'why'), plain: str(c.plain, at, 'plain'), criteria,
       class: one(c.class, CLASSES, 'class'), difficulty: one(c.difficulty, DIFFICULTIES, 'difficulty'), kind: one(c.kind, KINDS, 'kind'),
       area: str(c.area, at, 'area') || null, tags: strings(c.tags, at, 'tags').map(oneLine).filter(Boolean), repo: str(c.repo, at, 'repo') || null,
       refs: refsOf(c.refs, (problem) => bad(`${at}: ${problem}`)), doc: doc ? normDoc(doc) : null, ...links,
       for: c.for ?? null, needs: [...new Set(needs)], result: result === 'merge' ? null : result, on,
-      linked: Object.fromEntries(Object.entries(linked).filter(([k, v]) => CARD_ID.test(k) && obj(v)).map(([k, v]) => [k, { no: num(v.no), title: oneLine(str(v.title, at, 'title') ?? ''), origin: origin(v.origin, at) }])),
+      linked: Object.fromEntries(Object.entries(linked).filter(([k, v]) => CARD_ID.test(k) && obj(v)).map(([k, v]) => [k, { no: cardNo(v.no), title: oneLine(str(v.title, at, 'title') ?? ''), origin: origin(v.origin, at) }])),
       origin: origin(c.origin, at), exhibits: exhibits(c.exhibits, at),
     };
   };
@@ -266,7 +267,7 @@ function readHandover(ctx, file) {
     cards: cards.map((c, i) => {
       const at = `card ${i + 1} of the file`;
       if (!obj(c)) bad(`${at} is not a card`);
-      return { for: id(c.for, at, 'for'), id: id(c.id, at, 'id'), no: num(c.no), title: oneLine(str(c.title, at, 'title') ?? ''), said: said(c, at), exhibits: exhibits(c.exhibits, at) };
+      return { for: id(c.for, at, 'for'), id: id(c.id, at, 'id'), no: cardNo(c.no), title: oneLine(str(c.title, at, 'title') ?? ''), said: said(c, at), exhibits: exhibits(c.exhibits, at) };
     }),
     found: list(data.found, 'the file', 'found').map((c, i) => {
       const at = `found card ${i + 1} of the file`;

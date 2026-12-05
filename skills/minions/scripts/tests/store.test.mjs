@@ -5,6 +5,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, git, script, commitFile, codeOf, SCRIPT } from './helpers.mjs';
 import { tamperedFile } from '../lib/probes.mjs';
+import { maxNumbers } from '../lib/ids.mjs';
+import { fold } from '../lib/state.mjs';
 
 test('appends carry ids, a logical clock and proposed numbers; one file per writer', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
@@ -55,7 +57,7 @@ test('a stale lock is taken over; a held lock is waited for', withEnv({}, async 
   assert.equal(e.json(['list', 'cards']).cards.length, 2);
 }));
 
-test('two writers: event files merge, a number given twice while the board changed the clone that drives it is reported and renumbered, references resolve', withEnv({}, (e) => {
+test('two writers: event files merge, a number given twice while the board changed the clone that drives it, as a tool from before the hand-over of numbering wrote it, is reported and renumbered, references resolve', withEnv({}, (e) => {
   e.ok(['init', 'shared goal', '--shared', '--words', 'go']);
   e.ok(['add', 'base card', '--words', 'w']);
   git(e.dir, 'add', '-A');
@@ -67,8 +69,12 @@ test('two writers: event files merge, a number given twice while the board chang
   e.ok(['runner', 'preset', 'claude', '--words', 'w'], { cwd: b });
   e.ok(['engine', 'on', '--words', 'drive it from B'], { cwd: b });
   e.ok(['add', 'card of A', '--words', 'w']);
-  e.ok(['add', 'card of B', '--words', 'w'], { cwd: b });
-  e.ok(['add', 'needs B', '--after', '2', '--words', 'w'], { cwd: b });
+  const writerB = fs.readFileSync(path.join(b, '.minions', 'local', 'writer'), 'utf8').trim();
+  const fileB = path.join(b, '.minions', 'events', `${writerB}.jsonl`);
+  const n = Math.max(...fs.readFileSync(fileB, 'utf8').trim().split('\n').map((l) => JSON.parse(l).n));
+  const seq = fs.readFileSync(fileB, 'utf8').trim().split('\n').length;
+  const added = (i, no, title, after) => ({ id: `${writerB}.${seq + i}`, n: n + i, at: '2026-12-05T10:00:00Z', by: 'owner', via: 'lead', words: 'w', do: 'card.add', no, title, criteria: [], kind: 'task', tags: [], after, caused_by: [], rank: no });
+  fs.appendFileSync(fileB, [added(1, 2, 'card of B', []), added(2, 3, 'needs B', [`${writerB}.${seq + 1}`])].map((x) => JSON.stringify(x)).join('\n') + '\n');
   git(e.dir, 'add', '-A');
   git(e.dir, 'commit', '-q', '-m', 'A cards');
   git(b, 'add', '-A');
@@ -157,3 +163,19 @@ test('configuration folds over the defaults; owner-only keys and loosening need 
   assert.equal(ev.words, 'three dollars');
   assert.equal(ev.value, 3);
 }));
+
+test('the next number counts every number a card was ever given: two clones that number one card leave the higher one taken, whichever the record keeps', () => {
+  const ev = (id, n, x) => ({ id, n, at: '2026-12-05T10:00:00Z', by: 'lead', ...x });
+  const events = [
+    ev('mac.1', 1, { do: 'init', goal: 'g', mode: 'shared' }),
+    ev('gaia.1', 2, { do: 'card.add', no: 'gaia-1', title: 'filed on gaia' }),
+    ev('mac.2', 3, { do: 'card.add', no: 1, title: 'mac one' }),
+    ev('mac.3', 4, { do: 'card.add', no: 2, title: 'mac two' }),
+    ev('mac.4', 5, { do: 'number', target: 'gaia.1', no: 3 }),
+    ev('gaia.2', 6, { do: 'number', target: 'gaia.1', no: 1 }),
+  ];
+  const b = fold(events);
+  assert.equal(b.cards.get('gaia.1').no, 3);
+  assert.equal(maxNumbers(events).card, 3);
+  assert.equal(maxNumbers([...events.slice(0, 4), events[5], events[4]]).card, 3);
+});
