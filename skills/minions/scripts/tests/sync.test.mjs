@@ -553,3 +553,28 @@ async function served(root, fn) {
     await new Promise((r) => server.close(r));
   }
 }
+
+test('the page on a clone that does not drive adds a card that answers with its label, jumps to it, opens it by the label and sorts it after the numbers', withEnv({ git: false }, async (e) => {
+  const { two } = world(e);
+  two.m.ok(['sync']);
+  const html = fs.readFileSync(path.join(path.dirname(SCRIPT), 'page', 'index.html'), 'utf8');
+  const lineOf = (start) => html.split('\n').find((l) => l.trim().startsWith(start));
+  const page = new Function(`${lineOf('const CARD_LABEL = ')}\n${lineOf('const cno = ')}\n${lineOf('const byCardNo = ')}\n${lineOf('const num = (r) => ')}\nreturn { cno, byCardNo, num };`)();
+  const { server, token } = makeServer(two.m.dir);
+  const port = await listenFree(server, '127.0.0.1', 0);
+  const base = `http://127.0.0.1:${port}/`;
+  try {
+    const r = await (await fetch(new URL('act', base), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify({ do: 'add', title: 'added on the page', c: [{ text: 'it shows', by: 'see' }], area: 'a', words: 'w' }) })).json();
+    assert.ok(r.ok, JSON.stringify(r));
+    const label = page.num(r);
+    assert.match(String(label), /^[a-z][a-z0-9-]*-1$/, r.said);
+    const route = `#/board/${encodeURIComponent(label)}`.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+    assert.equal(page.cno(route[1]), label);
+    const card = JSON.parse(await (await fetch(new URL(`state?card=${encodeURIComponent(label)}`, base))).text()).card;
+    assert.equal(card.title, 'added on the page');
+    assert.deepEqual([label, 12, 3].sort(page.byCardNo), [3, 12, label]);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((res) => server.close(res));
+  }
+}));
