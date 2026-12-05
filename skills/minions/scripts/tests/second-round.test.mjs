@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer } from './helpers.mjs';
@@ -287,7 +288,47 @@ test('serve --host with an address of this machine answers on the URL it prints'
     assert.equal(new URL(url).hostname, address);
     const res = await fetch(new URL('state', url));
     assert.equal(res.status, 200);
+    assert.equal(e.ok(['serve', '--status']).trim(), url);
   } finally {
     await stopServer(e, child);
+  }
+}));
+
+test('serve --stop and --status keep the record of a server that does not answer while its process lives', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const mute = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const gone = new Promise((r) => mute.once('exit', r));
+  const closedPort = await new Promise((r) => {
+    const s = net.createServer();
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => r(port));
+    });
+  });
+  const url = `http://127.0.0.1:${closedPort}/`;
+  const file = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.writeFileSync(file, JSON.stringify({ pid: mute.pid, engine: null, port: closedPort, url, started: new Date().toISOString(), id: 'mute-server' }));
+  try {
+    assert.equal(e.ok(['serve', '--status']).trim(), `no answer from ${url}; its process ${mute.pid} still runs`);
+    const stop = e.run(['serve', '--stop']);
+    assert.notEqual(stop.code, 0);
+    assert.match(stop.all, /was not stopped: it does not answer/);
+    assert.ok(fs.existsSync(file), 'the record is gone');
+    assert.ok(pidAlive(mute.pid), 'the process was killed');
+  } finally {
+    mute.kill('SIGKILL');
+  }
+  await gone;
+  assert.equal(e.ok(['serve', '--stop']).trim(), 'not running');
+  assert.ok(!fs.existsSync(file));
+}));
+
+test('the helper that stops a server fails when it had to kill it', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const stays = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  try {
+    await assert.rejects(stopServer(e, stays, 200), /had to kill it/);
+  } finally {
+    stays.kill('SIGKILL');
   }
 }));
