@@ -1,13 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
-import { git, revParse, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
+import { git, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards, plainRefusal } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
-import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName } from './batches.mjs';
-import { Refusal, realpath, cut, ensureDir, plural, insidePath, samePath } from './util.mjs';
+import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget } from './batches.mjs';
+import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
 
 function refuseWorker(ctx, batches) {
@@ -78,7 +78,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   if (spent >= rounds && !pass) throw new Refusal(`B${batch.no} has had ${plural(spent, 'round')}: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
   const prev = reviews[reviews.length - 1];
   const dir = ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? batch.worktree;
-  const scope = scopeFrom(dir, pass?.tip ?? prev?.to ?? batch.base, batch.tip, b.target);
+  const scope = scopeFrom(dir, pass?.tip ?? prev?.to ?? batch.base, batch.tip, b.target ? targetOf(b) : null);
   const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
     const no = nextNo('review');
@@ -111,7 +111,9 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null)).pop();
   const first = [...d.batches].sort((x, y) => x.landed.n - y.landed.n)[0];
   const from = last?.to ?? ((repo ?? null) === null ? b.init?.commit : null) ?? first.base;
-  const to = repoDir ? revParse(repoDir, `refs/heads/${b.target}`) : null;
+  const t = repoDir && b.target ? freshTarget(ctx, repoDir) : null;
+  if (t && !t.tip) throw noTarget(ctx, t, repoDir);
+  const to = t?.tip ?? null;
   const workers = new Set(d.batches.flatMap((x) => x.workers));
   const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
@@ -138,6 +140,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
     head: `V${r.no} open: the debt of ${plural(d.batches.length, 'batch', 'batches')} (${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}) · reviewer ${r.reviewer} · ${r.worktree}`,
     model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
   });
+  if (t?.unfetched) lines.splice(1, 0, `git could not fetch ${b.target} from ${t.remote} (${t.unfetched}): the review opens on ${t.name} as fetched before, at ${short(to)}`);
   return Object.assign(lines, { review: r, code });
 }
 

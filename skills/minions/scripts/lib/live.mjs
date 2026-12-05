@@ -315,7 +315,7 @@ export function seriesState(ctx, tag) {
 function cardEvents(b, card) {
   const batches = new Set([...b.batches.values()].filter((x) => x.cards.includes(card.id)).map((x) => x.id));
   return b.events.filter((e) => e.id === card.id || e.card === card.id || (Array.isArray(e.cards) && e.cards.includes(card.id))
-    || (e.batch && batches.has(e.batch) && ['batch.adopt', 'batch.report', 'batch.green', 'batch.pr', 'batch.fail', 'batch.land', 'batch.revert', 'batch.takeover', 'batch.cancel'].includes(e.do))
+    || (e.batch && batches.has(e.batch) && ['batch.adopt', 'batch.report', 'batch.green', 'batch.pr', 'batch.fail', 'batch.land', 'batch.reverting', 'batch.revert', 'batch.takeover', 'batch.cancel'].includes(e.do))
     || (e.do === 'batch.open' && batches.has(e.id)));
 }
 
@@ -337,7 +337,7 @@ export function cardState(ctx, no) {
       linked: Object.fromEntries([['from', b.cameFrom(card)], ['to', b.ledTo(card)], ['related', b.relatedOf(card)]].map(([k, list]) => [k, list.map((c) => ({ no: c.no, title: c.title, column: b.column(c) }))])),
       criteria: card.criteria.map((c, i) => ({ index: i, text: c.text, by: c.by, check: c.check ?? null, evidence: evidence(ctx, card)[i] ?? null })),
       probes,
-      exhibits: card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: `/exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}`, at: x.at, batch: x.batch ? b.label(x.batch) : null })),
+      exhibits: card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: `exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}`, at: x.at, batch: x.batch ? b.label(x.batch) : null })),
       returns: card.returns.map((r) => ({ words: r.words ?? r.why, at: r.at })),
       history: cardEvents(b, card).reverse().map((e) => feedLine(b, e)),
       batch: batch ? {

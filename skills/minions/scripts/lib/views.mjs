@@ -10,6 +10,7 @@ import { reachText, classText, askedTo } from './cmd-board.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { showRef, refRows } from './refs.mjs';
+import { owedLines, openDuties, dutyJson, momentText } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 
 export function refCards(b, ref) {
@@ -132,6 +133,8 @@ export function digest(ctx, { withRules = true } = {}) {
     lines.push(outsideText(outside.length));
     for (const x of outside) lines.push(`- ${x.line}   → ${x.cmd}`);
   }
+  const owed = owedLines(ctx);
+  lines.push(...owed);
   const h = health(ctx);
   const credit = creditOut(b);
   if (credit) lines.push(creditLine(b, credit));
@@ -153,7 +156,7 @@ export function digest(ctx, { withRules = true } = {}) {
     const { boundaries, rules } = consoleRules(b);
     if (boundaries.length || rules.length) lines.push('boundaries and rules for you:', ...boundaries, ...rules);
   }
-  return { lines, moves, counts: k, owner: o, health: h, reviews, outside, handed };
+  return { lines, moves, counts: k, owner: o, health: h, reviews, outside, owed: openDuties(b).length, handed };
 }
 
 export function evidence(ctx, card) {
@@ -245,7 +248,7 @@ export function consideredText(b, card) {
 }
 
 function exhibitsJson(card) {
-  return card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: `/exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}` }));
+  return card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: `exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}` }));
 }
 
 export function cardShort(b, c, { everyClass = false } = {}) {
@@ -272,7 +275,7 @@ export function batchLine(ctx, x) {
   let state = x.state;
   if (x.state === 'back') state = `back: ${backReason(b, x)}`;
   if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : `reported, ${heldText(b, x) ?? prText(b, x) ?? 'ready to land'}`;
-  if (x.state === 'landed') state = `landed at ${short(x.landed.commit)}`;
+  if (x.state === 'landed') state = `landed at ${short(x.landed.commit)}${x.reverting ? `, its revert waits for its pull request on ${x.reverting.branch}` : ''}`;
   if (x.state === 'open' && checkoutWait(x)) state = `open, ${checkoutWait(x)}`;
   return `B${x.no} ${state} · cards ${cards} · worker ${x.worker}${x.area ? ` · area ${x.area}` : ''}`;
 }
@@ -390,6 +393,16 @@ export function cmdShow(ctx) {
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
       json = { ...json, role: ent.role, state: ent.state };
       break;
+    case 'duty': {
+      const d = dutyJson(b, ent);
+      out.push(`O${ent.no} · ${ent.ref} · ${ent.state} · ${d.when} · since ${ent.at}`);
+      out.push(`owed outside: ${ent.text}`);
+      if (d.cards.length) out.push(`cards: ${d.cards.join(' ')}`);
+      if (ent.closed) out.push(`${ent.state} by ${ent.closed.by} at ${ent.closed.at}${ent.closed.note ? `: ${ent.closed.note}` : ''}`);
+      else out.push(`next: ${ctx.m} duty done O${ent.no} --note "…"`);
+      json = { ...json, ...d };
+      break;
+    }
     case 'lead':
       out.push(`L${ent.no} ${ent.situation}${ent.ref ? ` on ${b.label(ent.ref)}` : ''} · ${ent.state}${ent.note ? `: ${ent.note}` : ''}`);
       json = { ...json, situation: ent.situation, state: ent.state, note: ent.note };
@@ -555,7 +568,7 @@ export function ownerItems(ctx) {
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], tick: ['tick'],
-  series: ['series change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'],
+  series: ['series change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'],
 };
 
 export function actsText(what) {
@@ -587,7 +600,8 @@ export function cmdOwner(ctx) {
   const outside = outsideItems(ctx);
   const c = creditOut(b);
   const credit = c ? creditLine(b, c) : null;
-  if (ctx.json) return { credit, waiting: items, outside, away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  const owed = owedLines(ctx, { max: 20 });
+  if (ctx.json) return { credit, waiting: items, outside, owed: openDuties(b).map((d) => dutyJson(b, d)), away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
   if (credit) ctx.out(credit);
   ctx.out(`waiting on you${items.length || away.length ? '' : ': nothing'}`);
   items.forEach((it, i) => {
@@ -607,6 +621,7 @@ export function cmdOwner(ctx) {
     ctx.out(outsideText(outside.length));
     for (const x of outside) ctx.out(`- ${x.line}   → ${x.cmd}`);
   }
+  owed.forEach((l) => ctx.out(l));
   if (reviews.length) {
     ctx.out('reviews open:');
     for (const r of reviews) ctx.out(`- ${openReviewText(r)}`);
@@ -772,6 +787,7 @@ export function boardJson(ctx) {
     },
     outside: outsideItems(ctx),
     handed: handedList(ctx),
+    owed: openDuties(b).map((d) => dutyJson(b, d)),
     waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys, plains, by, card, release, series, pending, where, leftovers, considered, exhibitsOf }) => ({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys: whys ?? null, plains: plains ?? null, by, card, release: !!release, series: series ?? null, pending: pending ?? null, where: where ?? null, leftovers: leftovers ?? null, ...(kind === 'considering' ? { considered, exhibitsOf } : {}) })),
     agents: [...b.agents.values()].slice(-20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
@@ -786,7 +802,7 @@ export function boardJson(ctx) {
     words,
     titles: Object.fromEntries([...b.cards.values()].map((c) => [c.no, c.title])),
     roles: roleNames(b),
-    feed: b.events.slice(-50).reverse().map((e) => feedLine(b, e)),
+    feed: b.events.filter((e) => e.do !== 'ref.state').slice(-50).reverse().map((e) => feedLine(b, e)),
     ...liveState(ctx),
   };
 }
@@ -810,6 +826,7 @@ export function feedLine(b, e) {
     case 'batch.green': text = `${L(e.batch)} green on the target, waits for its pull request`; level = 'ok'; break;
     case 'batch.pr': text = `${L(e.batch)} in a pull request: ${cut(e.url, 80)}`; break;
     case 'batch.land': text = `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
+    case 'batch.reverting': text = `${L(e.batch)} revert made on ${e.branch}, waits for its pull request`; break;
     case 'batch.fail': text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
     case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : e.exit === 0 ? 'green' : 'RED'}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.expect === 'fail' ? 'plain' : 'bad'; break;
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
@@ -829,6 +846,10 @@ export function feedLine(b, e) {
     case 'lead.close': text = `${L(e.lead)} closed: ${cut(e.note ?? '', 60)}`; break;
     case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;
     case 'batch.revert': text = `${L(e.batch)} reverted`; level = 'bad'; break;
+    case 'owed.line': text = e.text ? `the owner: ${e.system} owes "${cut(e.text, 50)}" ${momentText(e.moment)}` : `the owner took off the line for ${e.system} ${momentText(e.moment)}`; break;
+    case 'duty': text = `O${e.no} owed outside for ${e.ref}: ${cut(e.text, 60)}`; level = 'warn'; break;
+    case 'duty.done': text = `${L(e.duty)} done outside by ${who(e.by)}: ${cut(e.note ?? '', 60)}`; level = 'ok'; break;
+    case 'duty.skip': text = `${L(e.duty)} skipped by ${who(e.by)}: ${cut(e.why ?? '', 60)}`; break;
     default: break;
   }
   const about = [e.batch, e.review, e.lead, e.question, e.card, e.ref, e.agent ? b.agents.get(e.agent)?.ref : null, e.id];

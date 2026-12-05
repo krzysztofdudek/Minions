@@ -97,14 +97,14 @@ test('server: /state matches board --json; /events emits a change after an appen
     assert.deepEqual(series.rows.map((r) => r.no), [1]);
     const card = await (await fetch(new URL('state?card=1', url))).json();
     assert.equal(card.card.title, 'a card');
-    assert.equal(card.card.exhibits[0].url, '/exhibit/1/shot.txt');
+    assert.equal(card.card.exhibits[0].url, 'exhibit/1/shot.txt');
     assert.ok(card.card.history.length >= 3);
     assert.equal((await fetch(new URL('state?card=99', url))).status, 404);
     const page = await (await fetch(url)).text();
     assert.match(page, /<!doctype html>/i);
-    assert.match(page, /EventSource\('\/events'\)/);
+    assert.match(page, /EventSource\('events'\)/);
     assert.equal(await (await fetch(new URL('log/R1?tail=1', url))).text(), 'line two\n');
-    assert.equal(await (await fetch(new URL(card.card.exhibits[0].url.slice(1), url))).text(), 'the picture');
+    assert.equal(await (await fetch(new URL(card.card.exhibits[0].url, url))).text(), 'the picture');
     assert.equal((await fetch(new URL('exhibit/1/..%2F..%2Fwriter', url))).status, 404);
     const sse = events(url);
     try {
@@ -311,7 +311,7 @@ test('server icon: /icon.svg answers the bytes of yggdrasil.svg under the Host a
     assert.equal((await raw(url, { path: '/icon.svg', headers: { host: `pages.example:${port}` } })).status, 403);
     assert.equal((await raw(url, { path: '/icon.svg', headers: { host: `localhost:${port}` } })).status, 200);
     const head = home.body.slice(0, home.body.indexOf('</head>'));
-    assert.match(head, /<link rel="icon" type="image\/svg\+xml" href="\/icon\.svg">/);
+    assert.match(head, /<link rel="icon" type="image\/svg\+xml" href="icon\.svg">/);
   } finally {
     await stopServer(e, child);
   }

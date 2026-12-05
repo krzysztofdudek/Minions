@@ -35,10 +35,12 @@ async function main(argv) {
       void ctx.root;
       const { reconcileRuns } = await import('./lib/runs.mjs');
       reconcileRuns(ctx);
+      (await import('./lib/owed.mjs')).sweepOwed(ctx);
       const { dupWarning } = await import('./lib/moves.mjs');
       warning = dupWarning(ctx.board(), ctx.m);
     }
     const result = await spec.run(ctx);
+    if (ctx.wrote && spec.root !== false) (await import('./lib/owed.mjs')).sweepOwed(ctx);
     if (!ctx.quiet) {
       if (warning && !ctx.json) process.stdout.write(warning + '\n');
       if (ctx.json) process.stdout.write(JSON.stringify(result ?? { ok: true, said: ctx.said ?? null }) + '\n');

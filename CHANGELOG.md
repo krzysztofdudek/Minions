@@ -22,6 +22,10 @@ What changed between versions of Minions, for the person who runs one version an
 - A daily pass that files cards from a tracker asks `minions filed --ref jira:ABC-12` first, and `minions add … --once` refuses a card with the same title and reference as one already on the board, done or dropped included.
 - A rule of yours can let in the cards about one system: `minions decide … --accepts "ref:jira"`.
 - The board page filters by reference and lists a card's references in its details.
+- **One page for every board on this machine.** `minions hub` serves it. It looks for boards in the folders you name with `minions hub find add "<folder pattern>"`, such as `"~/repos/*/*"`, and it finds a board made after it started. `minions hub find list` and `minions hub find remove` show and change the list.
+- The hub's first screen lists what waits on you on every board, in two lists: what only you settle, such as questions and ticks, and what you make ready, such as ideas and cards in consideration. You can filter both by board, series and reference. Below them, each board shows its goal, its columns in numbers and who leads it now.
+- Each board opens inside the hub with every button of its own page. `minions serve` on a board the hub holds prints its address in the hub and starts no second server, unless the board's engine is on.
+- `minions hub --status` and `minions hub --stop` work like those of `minions serve`.
 
 ### Fixed
 
