@@ -375,6 +375,11 @@ export class Board {
   column(card) {
     return this.m(`col:${card.id}`, () => {
       if (card.mark === 'dropped') return 'dropped';
+      if (card.kind === 'requirement') {
+        if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
+        if (!card.accepted) return this.considered(card) ? 'considering' : 'ideas';
+        return this.requirementState(card).delivered ? 'delivered' : 'agreed';
+      }
       if (this.inOpenBatch(card)) return 'doing';
       if (card.landed || card.done) {
         if (this.cardStatus(card).satisfied) return 'done';
@@ -396,7 +401,31 @@ export class Board {
 
   isDone(card) {
     if (this.folding) return !!(card.landed || card.done);
-    return this.column(card) === 'done';
+    return ['done', 'delivered'].includes(this.column(card));
+  }
+
+  requirementState(card) {
+    return this.m(`req:${card.id}`, () => {
+      this.reqVisiting ??= new Set();
+      if (this.reqVisiting.has(card.id)) return { cut: [], done: [], seen: [], delivered: false };
+      this.reqVisiting.add(card.id);
+      try {
+        return this.requirementStateOf(card);
+      } finally {
+        this.reqVisiting.delete(card.id);
+      }
+    });
+  }
+
+  requirementStateOf(card) {
+    const cut = this.ledTo(card).filter((c) => c.mark !== 'dropped');
+    const done = cut.filter((c) => this.isDone(c));
+    const seen = cut.filter((c) => this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run')));
+    return { cut, done, seen, delivered: cut.length > 0 && done.length === cut.length };
+  }
+
+  requirementsOf(card) {
+    return this.cameFrom(card).filter((c) => c.kind === 'requirement');
   }
 
   blockers(card) {
@@ -565,7 +594,7 @@ export class Board {
 
   seriesProgress(tag) {
     const cards = [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped');
-    return { done: cards.filter((c) => this.column(c) === 'done').length, total: cards.length };
+    return { done: cards.filter((c) => this.isDone(c)).length, total: cards.length };
   }
 
   ownerWords(sinceN = 0) {
@@ -673,7 +702,7 @@ function acceptAtAdd(b, card, e) {
   for (const d of b.decisions.values()) {
     if (d.accepts && b.decisionInForce(d) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
   }
-  if (intake === 'open' && card.kind !== 'idea') return { rule: 'open', by: e.by, n: e.n };
+  if (intake === 'open' && !['idea', 'requirement'].includes(card.kind)) return { rule: 'open', by: e.by, n: e.n };
   return null;
 }
 

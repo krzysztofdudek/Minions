@@ -6,7 +6,7 @@ import { NEXT, readEvents } from './store.mjs';
 import { git, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
-import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, linkRefs, linkTokens, listLinkFix, docProblem } from './cmd-board.mjs';
+import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, linkRefs, linkTokens, listLinkFix, docProblem } from './cmd-board.mjs';
 import { parseLabel } from './ids.mjs';
 import { plainProblem } from './plain.mjs';
 import { refsOf } from './refs.mjs';
@@ -102,6 +102,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   const retryForce = () => ctx.retry('--force', { drop: ['force'] });
   for (const c of cards) {
     const col = b.column(c);
+    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
     if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     const bl = b.blockers(c);
@@ -300,7 +301,7 @@ function foundEntries(ctx, found) {
     const problem = plainProblem(f.plain);
     if (problem) throw plainRefusal(`${at} ("${cut(f.title, 50)}")`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the report, then ${ctx.retry()}`);
     if (f.class && !CLASSES.includes(f.class)) refuse(`${at}: class is routine, standard or critical`);
-    if (f.kind && !KINDS.includes(f.kind)) refuse(`${at}: kind is task, defect or idea`);
+    if (f.kind && !KINDS.includes(f.kind)) refuse(`${at}: kind is ${KINDS_TEXT}`);
     if (f.difficulty && !DIFFICULTIES.includes(f.difficulty)) refuse(`${at}: difficulty is mechanical, ordinary, hard or hardest`);
     const tags = [f.tags ?? []].flat();
     if (!tags.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
@@ -1042,6 +1043,7 @@ export function landHere(ctx, cards, { since } = {}) {
   const b = ctx.board();
   for (const c of cards) {
     const col = b.column(c);
+    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
     if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     const held = b.blockers(c).filter((x) => x.kind === 'question');

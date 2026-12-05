@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { withEnv } from './helpers.mjs';
+import { PAGE_FILE } from '../lib/server.mjs';
+
+const PLAIN = 'Invoices would show the tax, so a customer sees what he pays.';
+
+test('a requirement moves through ideas, considering and agreed; only the owner\'s words or a rule agree it, never the open intake', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--intake', 'open', '--words', 'go']);
+  assert.match(e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', PLAIN]), /^1 ideas \(waits for the owner/m);
+  e.ok(['consider', '1']);
+  assert.equal(e.json(['show', '1']).column, 'considering');
+  assert.match(e.ok(['accept', '1', '--words', 'agreed with the client']), /^accepted 1: agreed/m);
+  assert.equal(e.json(['show', '1']).column, 'agreed');
+  assert.match(e.ok(['show', '1']), /^requirement: agreed · nothing cut from it yet$/m);
+  e.ok(['decide', 'agreed requirements come in', '--accepts', 'kind:requirement', '--words', 'let them in']);
+  assert.match(e.ok(['add', 'credit notes show the tax', '--kind', 'requirement', '--plain', PLAIN]), /^2 agreed \(rule D1\) · nothing cut from it yet$/m);
+  assert.match(e.ok(['add', 'a task', '--plain', PLAIN, '--c', '[see] it works']), /^3 ready \(open intake\)/m);
+}));
+
+test('dispatch and land --here refuse a requirement, the moves and the engine\'s plan never hold it, and done refuses it', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] the client agrees', '--words', 'agreed']);
+  for (const args of [['dispatch', '1', '--here'], ['land', '--here', '1']]) {
+    const r = e.run(args);
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.err, /card 1 is a requirement: it is agreed, never worked; the cards cut from it are worked/);
+    assert.match(r.err, /^try: minions add "<a task cut from it>" --from 1$/m);
+  }
+  const done = e.run(['done', '1', '--note', 'x']);
+  assert.equal(done.code, 1);
+  assert.match(done.err, /card 1 is a requirement: it is delivered by itself/);
+  assert.doesNotMatch(e.ok(['next']), /dispatch 1/);
+  const state = e.json(['board']);
+  assert.ok(!state.next.some((x) => x.cards.includes(1)), JSON.stringify(state.next));
+  assert.deepEqual(state.columns.ready, []);
+}));
+
+test('a requirement is delivered by itself when every card cut from it is done; until then its line counts the done ones and the ones the tool saw proved', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--words', 'agreed']);
+  e.ok(['add', 'the tax line', '--from', '1', '--c', '[run] the tests pass', '--words', 'w']);
+  e.ok(['add', 'the tax total', '--from', '1', '--c', '[see] the total is right', '--words', 'w']);
+  e.ok(['add', 'a dropped idea', '--from', '1', '--kind', 'idea', '--words', 'w']);
+  e.ok(['drop', '4', '--why', 'not needed', '--words', 'drop it']);
+  assert.match(e.ok(['show', '1']), /^requirement: agreed · 2 cards came from it: 0 done, 0 with a proof the tool saw$/m);
+  e.ok(['done', '2', '--note', 'built']);
+  e.ok(['run', 'fast']);
+  assert.match(e.ok(['list', 'cards']), /^1 · invoices show the tax .* · agreed: 2 cards came from it: 1 done, 1 with a proof the tool saw$/m);
+  e.ok(['done', '3', '--note', 'built']);
+  e.ok(['see', '3', '--note', 'looked', '--by', 'tester']);
+  assert.equal(e.json(['show', '1']).column, 'delivered');
+  assert.match(e.ok(['list', 'cards']), /^1 · .* · delivered: 2 cards came from it, all done$/m);
+  assert.match(e.ok(['board']), /^REQUIREMENTS \(1\)\n {2}1 · invoices show the tax {3}\[requirement\] · delivered: 2 cards came from it, all done\n {4}2 · the tax line \(done\)\n {4}3 · the tax total \(done\)$/m);
+}));
+
+test('gate and health count requirements: agreed with nothing cut, in work, delivered; the board state gives the lane with the cards of each, and the page draws it', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'nothing cut yet', '--kind', 'requirement', '--words', 'agreed']);
+  e.ok(['add', 'in work', '--kind', 'requirement', '--words', 'agreed']);
+  e.ok(['add', 'a task of it', '--from', '2', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'not agreed yet', '--kind', 'requirement', '--plain', PLAIN]);
+  const g = e.run(['gate']);
+  assert.equal(g.code, 1);
+  assert.match(g.out, /^requirements: 1 agreed with nothing cut from them · 1 in work · 0 delivered$/m);
+  assert.match(g.out, /not ready: .*2 requirements not delivered/);
+  assert.match(e.ok(['health']), /^requirements: 1 agreed with nothing cut from them · 1 in work · 0 delivered · nothing cut from 1 {3}→ minions list cards --column agreed$/m);
+  const h = e.json(['health']).requirements;
+  assert.deepEqual([h.nothingCut, h.inWork, h.delivered], [1, 1, 0]);
+  const state = e.json(['board']);
+  assert.deepEqual(state.requirements.map((r) => [r.no, r.column, r.cut.map((c) => c.no)]), [[1, 'agreed', []], [2, 'agreed', [3]]]);
+  assert.equal(state.requirements[1].line, '1 card came from it: 0 done, 0 with a proof the tool saw');
+  assert.deepEqual(state.columns.ideas.map((c) => c.no), [4]);
+  const page = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(page, /\{ id: 'requirements', name: 'Requirements'/);
+  assert.match(page, /M\.requirements = \(st\.requirements \|\| \[\]\)\.map/);
+  assert.match(page, /aria-label="Cards that came from requirement ' \+ c\.no/);
+}));
+
+test('a worker\'s brief carries the title, the document and the rules of the requirements its cards came from, once each, and over the budget names the command', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--doc', '-', '--words', 'agreed'], { input: '# Tax\nThe rate is 23%.\n' });
+  e.ok(['decide', 'round half up', '--scope', 'card:1']);
+  e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'the tax total', '--from', '1', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['dispatch', '2', '3', '--here']);
+  const brief = e.ok(['brief', 'B1']);
+  assert.match(brief, /^2 · the tax line .*\n {3}came from the requirement 1 · invoices show the tax\n {3}its document:\n {3}# Tax\n {3}The rate is 23%\.\n {3}its rules:\n {3}- D1 \(lead\): round half up\n/m);
+  assert.match(brief, /^3 · the tax total .*\n {3}came from the requirement 1 · invoices show the tax \(above\)$/m);
+  assert.match(e.ok(['show', '1']), /^rule for it: D1 \(lead\): round half up$/m);
+  e.ok(['cancel', 'B1', '--why', 'again']);
+  e.ok(['add', 'a long requirement', '--kind', 'requirement', '--doc', '-', '--words', 'agreed'], { input: 'x'.repeat(9000) });
+  e.ok(['add', 'cut from the long one', '--from', '4', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['dispatch', '5', '--here']);
+  assert.match(e.ok(['brief', 'B2']), /^ {3}came from the requirement 4 · a long requirement: its document and its rules do not fit here: minions show 4$/m);
+}));

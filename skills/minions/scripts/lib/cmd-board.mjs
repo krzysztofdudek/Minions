@@ -15,7 +15,8 @@ import { DIFFICULTIES } from './agents.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
-export const KINDS = ['task', 'defect', 'idea'];
+export const KINDS = ['task', 'defect', 'idea', 'requirement'];
+export const KINDS_TEXT = 'task, defect, idea or requirement';
 
 export function cmdInit(ctx) {
   const a = ctx.args;
@@ -298,9 +299,23 @@ export function cardLine(ctx, card) {
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     return `${card.no} ready (${why})${extra.length ? ' · ' + extra.join(' · ') : ''}`;
   }
+  if (col === 'agreed' || col === 'delivered') return `${card.no} ${col} (${acceptReason(ctx, card)}) · ${requirementText(b, card)}`;
   if (col === 'done' && card.done && !card.landed) return `${card.no} done (register entry)`;
   if (col === 'checking') return `${card.no} checking (${missingText(ctx, card)})`;
   return `${card.no} ${col}`;
+}
+
+export function requirementText(b, card) {
+  const r = b.requirementState(card);
+  if (!r.cut.length) return 'nothing cut from it yet';
+  if (r.delivered) return `${plural(r.cut.length, 'card')} came from it, all done`;
+  return `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`;
+}
+
+export function notWorked(b, c) {
+  const col = b.column(c);
+  if (col === 'agreed' || col === 'delivered') return `card ${c.no} is a requirement: it is agreed, never worked; the cards cut from it are worked`;
+  return null;
 }
 
 export function missingText(ctx, card) {
@@ -329,7 +344,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     if (!inp.title || !String(inp.title).trim()) throw new UsageError('a card needs a title', ctx.cmd('add "<title>"'));
     if (inp.class && !CLASSES.includes(inp.class)) throw new Refusal(`class is routine, standard or critical, got ${inp.class}`, ctx.retry());
     if (inp.difficulty && !DIFFICULTIES.includes(inp.difficulty)) throw new Refusal(`difficulty is mechanical, ordinary, hard or hardest, got ${inp.difficulty}`, ctx.retry());
-    if (inp.kind && !KINDS.includes(inp.kind)) throw new Refusal(`kind is task, defect or idea, got ${inp.kind}`, ctx.retry());
+    if (inp.kind && !KINDS.includes(inp.kind)) throw new Refusal(`kind is ${KINDS_TEXT}, got ${inp.kind}`, ctx.retry());
     if (inp.repo) ctx.repoDir(inp.repo);
     const criteria = parseCriteria(ctx, inp.criteria, b.config.landCheck());
     const links = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
@@ -525,7 +540,7 @@ export function cmdEdit(ctx) {
     set.difficulty = a.get('difficulty');
   }
   if (a.has('kind')) {
-    if (!KINDS.includes(a.get('kind'))) throw new Refusal(`kind is task, defect or idea, got ${a.get('kind')}`, ctx.retry());
+    if (!KINDS.includes(a.get('kind'))) throw new Refusal(`kind is ${KINDS_TEXT}, got ${a.get('kind')}`, ctx.retry());
     set.kind = a.get('kind');
   }
   if (a.has('area')) set.area = a.get('area') || null;
@@ -802,6 +817,7 @@ export function cmdDone(ctx) {
   const b = ctx.board();
   const cards = parseCards(ctx, a.pos);
   for (const c of cards) {
+    if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: it is delivered by itself when every card cut from it is done`, ctx.cmd(`show ${c.no}`));
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
     if (!c.accepted && ['ideas', 'considering'].includes(b.column(c))) throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
     if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped`, ctx.cmd(`reopen ${c.no}`));

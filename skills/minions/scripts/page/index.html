@@ -938,6 +938,7 @@ const S = {
 };
 
 const COLS = [
+  { id: 'requirements', name: 'Requirements', sub: 'agreed; delivered when what came from them is done' },
   { id: 'ideas', name: 'Ideas', sub: 'waiting for your word' },
   { id: 'considering', name: 'Considering', sub: 'taken in, not yet let in' },
   { id: 'ready', name: 'Ready', sub: 'your order, top first' },
@@ -973,6 +974,7 @@ function buildModel(st) {
   const M = { st, cards: {}, ready: [], ideas: [], considering: [], checking: [], doing: [], done: [], parked: [], doneCount: 0, parkedCount: 0, queue: [], agents: [], running: [], areas: [] };
   const put = (c, col, extra) => { const x = Object.assign({}, c, { col }, extra || {}); M.cards[c.no] = x; return x; };
   const cols = st.columns || {};
+  M.requirements = (st.requirements || []).map((c) => put(c, c.column));
   M.ideas = (cols.ideas || []).map((c) => put(c, 'ideas'));
   M.considering = (cols.considering || []).map((c) => put(c, 'considering'));
   M.ready = (cols.ready || []).map((c, i) => put(c, 'ready', { place: i + 1 }));
@@ -1691,6 +1693,8 @@ function cardFact(c) {
   const evs = c.evidence || [];
   if (c.col === 'ideas') bits.push('<span class="by">by ' + esc(whoText(c.by)) + '</span>');
   if (c.col === 'considering') bits.push(ev('pending', '', 'in consideration'));
+  if (c.col === 'agreed') bits.push(ev('pending', '', (c.cut || []).length ? (c.done || 0) + ' of ' + c.cut.length + ' done' : 'nothing cut from it'));
+  if (c.col === 'delivered') bits.push(ev('seen', '', 'delivered'));
   if (c.col === 'ready') {
     if (c.class === 'critical') bits.push('<span class="crit-l">critical</span>');
     const probe = evs.find((e) => /^probe P\d+/.test(e.text));
@@ -1715,7 +1719,7 @@ function hovActs(c) {
   if (c.col === 'parked') return '<span class="hov"><button type="button" data-act="unpark" data-arg="' + c.no + '" title="Bring back (B)" aria-label="Bring back card ' + c.no + '">' + ic('bringback') + '</button></span>';
   return '';
 }
-function colCards(id) { const L = M(); return { ideas: L.ideas, considering: L.considering, ready: L.ready, checking: L.checking, done: L.done, parked: L.parked, doing: L.doing.flatMap((b) => b.cards) }[id] || []; }
+function colCards(id) { const L = M(); return { requirements: L.requirements || [], ideas: L.ideas, considering: L.considering, ready: L.ready, checking: L.checking, done: L.done, parked: L.parked, doing: L.doing.flatMap((b) => b.cards) }[id] || []; }
 function colTotal(id) { const L = M(); return id === 'done' ? L.doneCount : id === 'parked' ? L.parkedCount : colCards(id).length; }
 function colHtml(col) {
   const L = M();
@@ -1734,6 +1738,8 @@ function colHtml(col) {
       const pr = b.pr ? '<div class="muted" style="font-size:12.5px;padding:2px 10px 6px">pull request: ' + (/^https?:\/\//.test(b.pr) ? '<a href="' + esc(b.pr) + '" target="_blank" rel="noopener noreferrer">' + esc(b.pr) + '</a>' : esc(b.pr)) + '</div>' : '';
       return '<li><div class="batch">' + bh + pr + '<ul style="display:flex;flex-direction:column;gap:6px">' + cs.map((c) => '<li class="ci">' + cardBtn(c) + '</li>').join('') + '</ul></div></li>';
     }).join('') + '</ul>';
+  } else if (col.id === 'requirements') {
+    inner = '<ul data-list="requirements">' + shown.map((c) => '<li class="ci" data-k="req-' + c.no + '">' + cardBtn(c) + '<ul class="cut" aria-label="Cards that came from requirement ' + c.no + '" style="display:flex;flex-direction:column;gap:2px;padding:4px 10px 2px 22px;font-size:12.5px">' + (c.cut || []).map((x) => '<li><button type="button" class="lnk" data-act="card" data-arg="' + x.no + '" data-k="cut-' + c.no + '-' + x.no + '">' + x.no + ' ' + esc(x.title) + ' <span class="muted">· ' + esc(COLNAME[x.column] || x.column) + '</span></button></li>').join('') + ((c.cut || []).length ? '' : '<li class="muted">Nothing cut from it yet.</li>') + '</ul></li>').join('') + '</ul>';
   } else if (col.id === 'ready') {
     inner = '<ol class="ready" data-list="ready">' + shown.map((c) => '<li class="ci"><span class="rk" aria-hidden="true">' + c.place + '</span>' + cardBtn(c, true) + '</li>').join('') + '</ol>';
   } else {
@@ -1749,7 +1755,7 @@ function colHtml(col) {
   return '<section class="col ' + col.id + '" data-colid="' + col.id + '" aria-labelledby="col-' + col.id + '"><div class="col-h"><h2 id="col-' + col.id + '">' + col.name + ' <span class="n">' + cnt + '</span></h2><div class="col-s">' + sub + '</div></div><div class="col-b" data-scroll="col-' + col.id + '">' + inner + '</div></section>';
 }
 function emptyCol(id, on) {
-  return { ideas: '<span><b>No ideas wait.</b>Agents and testers file them here.</span>', considering: '<span><b>Nothing is in consideration.</b></span>', ready: '<span><b>Ready is empty.</b>Add a card or accept an idea.</span>', doing: '<span><b>Nothing in work.</b>' + (on ? 'The engine starts the next batch when a card is ready.' : 'The engine is off; nothing starts by itself.') + '</span>', checking: '<span><b>Nothing waits for a check.</b></span>', done: '<span><b>Nothing is done yet.</b></span>', parked: '<span><b>Nothing is put away.</b></span>' }[id];
+  return { requirements: '<span><b>No requirement is agreed.</b></span>', ideas: '<span><b>No ideas wait.</b>Agents and testers file them here.</span>', considering: '<span><b>Nothing is in consideration.</b></span>', ready: '<span><b>Ready is empty.</b>Add a card or accept an idea.</span>', doing: '<span><b>Nothing in work.</b>' + (on ? 'The engine starts the next batch when a card is ready.' : 'The engine is off; nothing starts by itself.') + '</span>', checking: '<span><b>Nothing waits for a check.</b></span>', done: '<span><b>Nothing is done yet.</b></span>', parked: '<span><b>Nothing is put away.</b></span>' }[id];
 }
 function vBoard() {
   const L = M();
@@ -1764,10 +1770,10 @@ function vBoard() {
     '<button type="button" class="tog" data-act="fparked" data-k="f-parked" aria-pressed="' + f.parked + '">' + ic('box') + 'Put away <span class="n">' + L.parkedCount + '</span></button>' +
     '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog">Filters' + (f.series.length || f.area || f.ref || f.parked ? ' <span class="badge">' + (f.series.length + (f.area ? 1 : 0) + (f.ref ? 1 : 0) + (f.parked ? 1 : 0)) + '</span>' : '') + '</button></div>';
   const pill = S.held.board ? '<button type="button" class="pill" data-act="applyb" data-k="pill-b">' + plural(S.held.board, 'update') + ' · show</button>' : '';
-  const cols = COLS.filter((c) => (c.id !== 'parked' || f.parked) && (c.id !== 'considering' || colTotal('considering')));
+  const cols = COLS.filter((c) => (c.id !== 'parked' || f.parked) && (c.id !== 'considering' || colTotal('considering')) && (c.id !== 'requirements' || colTotal('requirements')));
   let colsHtml;
   if (S.mode === 'phone') {
-    const cur = cols.find((c) => c.id === S.phoneCol) || cols[1];
+    const cur = cols.find((c) => c.id === S.phoneCol) || cols.find((c) => c.id === 'ready');
     colsHtml = '<div style="display:flex;flex-direction:column;gap:10px;min-height:0;flex:1 1 auto;min-width:0"><div class="coltabs" role="tablist" aria-label="Columns">' + cols.map((c) => '<button type="button" role="tab" data-act="phonecol" data-arg="' + c.id + '" data-k="pc-' + c.id + '" aria-selected="' + (c.id === cur.id) + '">' + c.name + ' <span class="n">' + (anyFilter() && !['done', 'parked'].includes(c.id) ? filtered(colCards(c.id)).length : colTotal(c.id)) + '</span></button>').join('') + '</div><div class="cols" id="cols" data-scroll="cols" style="flex:1 1 auto">' + colHtml(cur) + '</div></div>';
   } else {
     colsHtml = '<div class="colswrap"><div class="cols" id="cols" data-scroll="cols">' + cols.map(colHtml).join('') + '</div><div class="peek l" id="peek-l"><button type="button" data-act="peek" data-arg="l" data-k="peek-l"></button></div><div class="peek r" id="peek-r"><button type="button" data-act="peek" data-arg="r" data-k="peek-r"></button></div></div>';
@@ -1776,7 +1782,7 @@ function vBoard() {
   return tb + '<div class="boardmain" id="boardmain" data-hold="board">' + pill + colsHtml + insp + '</div>';
 }
 
-const COLNAME = { ideas: 'Idea', considering: 'In consideration', ready: 'Ready', doing: 'Doing', checking: 'Checking', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
+const COLNAME = { agreed: 'Agreed', delivered: 'Delivered', ideas: 'Idea', considering: 'In consideration', ready: 'Ready', doing: 'Doing', checking: 'Checking', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
 function inspector(no, how) {
   const rec = S.card[no];
   const c = rec && rec.data;
@@ -2886,7 +2892,7 @@ function renderColsOnly() {
   if (S.screen !== 'board') return;
   const cols = $('#cols'); if (!cols) return;
   const v = snapshotView();
-  const list = COLS.filter((c) => (c.id !== 'parked' || S.f.parked) && (c.id !== 'considering' || colTotal('considering')));
+  const list = COLS.filter((c) => (c.id !== 'parked' || S.f.parked) && (c.id !== 'considering' || colTotal('considering')) && (c.id !== 'requirements' || colTotal('requirements')));
   if (S.mode === 'phone') { const cur = list.find((c) => c.id === S.phoneCol) || list[1]; cols.innerHTML = colHtml(cur); }
   else cols.innerHTML = list.map(colHtml).join('');
   restoreView(v);

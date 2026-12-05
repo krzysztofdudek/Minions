@@ -5,7 +5,7 @@ import { reviewCheckout } from './reviews.mjs';
 import { probesDir, runLine } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { backReason } from './moves.mjs';
-import { decisionLine } from './views.mjs';
+import { decisionLine, cardRules } from './views.mjs';
 import { reviewerRuns, stallText } from './engine.mjs';
 import { cut, short, plural, Refusal } from './util.mjs';
 import { inboxPath } from './input.mjs';
@@ -44,6 +44,27 @@ function docLines(ctx, c, budget) {
   return ['   document, its first part:', ...ind(part), `   … ${plural(c.doc.length - part.length, 'more character')}: ${ctx.cmd(`show ${c.no} --doc`)}`];
 }
 
+function requirementLines(ctx, c, budget, shown) {
+  const b = ctx.board();
+  const out = [];
+  for (const r of b.requirementsOf(c)) {
+    const head = `   came from the requirement ${r.no} · ${r.title}`;
+    if (shown.has(r.id)) {
+      out.push(`${head} (above)`);
+      continue;
+    }
+    shown.add(r.id);
+    const rules = cardRules(b, r).map((d) => `   - ${decisionLine(b, d)}`);
+    const body = [...(r.doc ? ['   its document:', ...r.doc.split('\n').map((l) => `   ${l}`.trimEnd())] : []), ...(rules.length ? ['   its rules:', ...rules] : [])];
+    const size = body.reduce((n, l) => n + l.length + 1, 0);
+    if (size <= budget.left) {
+      budget.left -= size;
+      out.push(head, ...body);
+    } else out.push(`${head}: its document and its rules do not fit here: ${ctx.cmd(`show ${r.no}`)}`);
+  }
+  return out;
+}
+
 function decisions(b, role, cards) {
   const d = b.decisionsFor(role, cards);
   return { boundaries: d.boundaries.map((x) => `- ${decisionLine(b, x)}`), rules: d.rules.map((x) => `- ${decisionLine(b, x)}`) };
@@ -66,10 +87,12 @@ export function workerBrief(ctx, batch) {
   section(out, 'Boundaries', dec.boundaries);
   const cl = [];
   const budget = { left: BRIEF_DOCS };
+  const reqShown = new Set();
   for (const c of cards) {
     cl.push(cardHead(b, c));
     if (c.why) cl.push(`   why: ${c.why}`);
     cl.push(...docLines(ctx, c, budget));
+    cl.push(...requirementLines(ctx, c, budget, reqShown));
     const items = c.criteria.map((x) => critText(b, x));
     for (const pid of c.probes) {
       const p = b.probes.get(pid);

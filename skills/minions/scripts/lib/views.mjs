@@ -6,7 +6,7 @@ import { runLine } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural } from './util.mjs';
 import { byRank } from './state.mjs';
-import { reachText, classText, askedTo } from './cmd-board.mjs';
+import { reachText, classText, askedTo, requirementText } from './cmd-board.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { showRef, refRows } from './refs.mjs';
@@ -40,6 +40,26 @@ export function decisionLine(b, d) {
   return `D${d.no} (${who}): ${d.text}`;
 }
 
+export function cardRules(b, card) {
+  return b.decisionsInForce().filter((d) => !b.decisionReach(d).once && (d.scope ?? []).some((x) => x.startsWith('card:') && x.slice(5).split(',').includes(card.id)));
+}
+
+export function requirementRows(b) {
+  return [...b.cardsIn('agreed'), ...b.cardsIn('delivered')].map((c) => {
+    const r = b.requirementState(c);
+    return { card: c, cut: r.cut, done: r.done.length, seen: r.seen.length, delivered: r.delivered };
+  });
+}
+
+export function requirementCounts(b) {
+  const rows = requirementRows(b);
+  return { nothingCut: rows.filter((x) => !x.cut.length).length, inWork: rows.filter((x) => x.cut.length && !x.delivered).length, delivered: rows.filter((x) => x.delivered).length, total: rows.length };
+}
+
+export function requirementCountText(k) {
+  return `${k.nothingCut} agreed with nothing cut from them · ${k.inWork} in work · ${k.delivered} delivered`;
+}
+
 export function consoleRules(b) {
   const d = b.decisionsFor('lead', []);
   const lines = (list) => list.sort((x, y) => y.n - x.n).map((x) => `- ${cut(decisionLine(b, x).replace(/\s+/g, ' '), 200)}`);
@@ -47,7 +67,7 @@ export function consoleRules(b) {
 }
 
 export function columnCounts(b) {
-  const c = { ideas: 0, considering: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dropped: 0 };
+  const c = { ideas: 0, considering: 0, ready: 0, doing: 0, checking: 0, done: 0, agreed: 0, delivered: 0, parked: 0, dropped: 0 };
   let blocked = 0;
   let unshaped = 0;
   for (const card of b.cards.values()) {
@@ -302,6 +322,8 @@ export function cmdShow(ctx) {
       const cons = consideredText(b, c);
       if (cons) out.push(cons.replace(/^considered /, 'considered: '));
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
+      if (c.kind === 'requirement') out.push(`requirement: ${b.column(c)}${c.accepted ? '' : ' when the owner agrees'} · ${requirementText(b, c)}`);
+      for (const d of cardRules(b, c)) out.push(`rule for it: ${decisionLine(b, d)}`);
       const ev = evidence(ctx, c);
       if (ev.length) {
         out.push('done when:');
@@ -396,11 +418,13 @@ export function cmdShow(ctx) {
   out.forEach((l) => ctx.out(l));
 }
 
-const COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
+const COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
+
+const LATER_COLUMNS = ['agreed', 'delivered'];
 
 function perColumn(b, cards) {
-  const columns = Object.fromEntries(COLUMNS.map((k) => [k, 0]));
-  for (const c of cards) columns[b.column(c)]++;
+  const columns = Object.fromEntries(COLUMNS.filter((k) => !LATER_COLUMNS.includes(k)).map((k) => [k, 0]));
+  for (const c of cards) columns[b.column(c)] = (columns[b.column(c)] ?? 0) + 1;
   return columns;
 }
 
@@ -459,7 +483,7 @@ export function cmdList(ctx) {
       const src = ctx.resolve(String(a.get('from')), ['card']);
       cards = cards.filter((c) => c.from_cards.includes(src.id));
     }
-    for (const c of cards) rows.push({ line: `${cardShort(b, c, { everyClass: true })} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
+    for (const c of cards) rows.push({ line: `${cardShort(b, c, { everyClass: true })} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}${['agreed', 'delivered'].includes(b.column(c)) ? `: ${requirementText(b, c)}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
   } else if (what === 'batches') {
     for (const x of b.batches.values()) rows.push({ line: batchLine(ctx, x), json: { label: `B${x.no}`, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker } });
   } else if (what === 'runs') {
@@ -666,6 +690,13 @@ export function gate(ctx, tag) {
     reasons.push(`${plural(held.length, 'blocker')} waiting in ideas`);
     lines.push(`held in ideas: ${held.map((c) => `${c.no} (blocker of ${b.label(c.from)})`).join(' · ')} (${ctx.m} accept <card> --words "…")`);
   }
+  const reqs = requirementRows(b).filter((x) => inScope(x.card));
+  if (reqs.length) {
+    const k = { nothingCut: reqs.filter((x) => !x.cut.length).length, inWork: reqs.filter((x) => x.cut.length && !x.delivered).length, delivered: reqs.filter((x) => x.delivered).length };
+    lines.push(`requirements: ${requirementCountText(k)}`);
+    const open = reqs.filter((x) => !x.delivered);
+    if (open.length) reasons.push(`${plural(open.length, 'requirement')} not delivered`);
+  }
   const owed = b.debt(null);
   const debt = tag ? { cards: 0, lines: 0 } : owed;
   if (tag) {
@@ -766,6 +797,10 @@ export function boardJson(ctx) {
       done: { count: done.length, latest: done.slice(0, 30).map((c) => cardJson(ctx, c)) },
       parked: { count: parked.length, latest: parked.slice(-10).map((c) => cardJson(ctx, c)) },
     },
+    requirements: requirementRows(b).map((x) => ({
+      ...cardJson(ctx, x.card), plain: x.card.plain ?? null, column: b.column(x.card), line: requirementText(b, x.card), done: x.done, seen: x.seen, delivered: x.delivered,
+      cut: x.cut.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })),
+    })),
     outside: outsideItems(ctx),
     waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys, plains, by, card, release, series, pending, where, leftovers, considered, exhibitsOf }) => ({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys: whys ?? null, plains: plains ?? null, by, card, release: !!release, series: series ?? null, pending: pending ?? null, where: where ?? null, leftovers: leftovers ?? null, ...(kind === 'considering' ? { considered, exhibitsOf } : {}) })),
     agents: [...b.agents.values()].slice(-20).map((a) => {
@@ -834,7 +869,17 @@ export function feedLine(b, e) {
 export function cmdBoard(ctx) {
   if (ctx.json) return boardJson(ctx);
   const b = ctx.board();
-  for (const name of ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked']) {
+  for (const name of ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked', 'requirements']) {
+    if (name === 'requirements') {
+      const rows = requirementRows(b);
+      if (!rows.length) continue;
+      ctx.out(`REQUIREMENTS (${rows.length})`);
+      for (const x of rows) {
+        ctx.out(`  ${cardShort(b, x.card)} · ${b.column(x.card)}: ${requirementText(b, x.card)}`);
+        for (const c of x.cut) ctx.out(`    ${c.no} · ${c.title} (${b.column(c)})`);
+      }
+      continue;
+    }
     const cards = b.cardsIn(name);
     if (name === 'considering' && !cards.length) continue;
     ctx.out(`${name.toUpperCase()} (${cards.length})`);
