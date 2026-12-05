@@ -7,7 +7,7 @@ import { withEnv, script, git, commitFile } from './helpers.mjs';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 function prBoard(e) {
-  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') ? 1 : 0);\n");
+  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') || (fs.existsSync('page.txt') && fs.existsSync('clash.txt')) ? 1 : 0);\n");
   const origin = path.join(e.base, 'origin.git');
   git(e.base, 'clone', '-q', '--bare', e.dir, origin);
   git(e.dir, 'remote', 'add', 'origin', origin);
@@ -235,7 +235,7 @@ test('a pull request that carries commits made after the report does not land on
 
   const merged = e.run(['land', 'B1']);
   assert.notEqual(merged.code, 0);
-  assert.match(merged.all, /B1 not landed: the pull request carries 1 commit made after the report; the landing check never ran on what origin\/main holds/);
+  assert.match(merged.all, /B1 not landed: the pull request carries 1 commit made after the report, and origin\/main holds them; the landing check never ran on what origin\/main holds/);
   assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
 
   const again = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -243,5 +243,104 @@ test('a pull request that carries commits made after the report does not land on
   const landed = e.ok(['land', 'B1']);
   assert.match(landed, /^B1 landed at /m);
   assert.doesNotMatch(landed, /did not land/);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+function prWithLater(e) {
+  const { origin, forge } = prBoard(e);
+  const { wt, branch, tip } = oneBatch(e);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/13']);
+  return { origin, forge, wt, branch, tip };
+}
+
+function refusedAfterReport(e) {
+  const r = e.run(['land', 'B1']);
+  assert.notEqual(r.code, 0, r.all);
+  assert.match(r.all, /made after the report, and origin\/main holds them/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
+  return r;
+}
+
+test('a fast-forward that brings commits made after the report is refused; a report again checks them', withEnv({}, (e) => {
+  const { forge, wt, branch } = prWithLater(e);
+  commitFile(wt, 'broken.txt', 'the check would fail\n', '1: after the report');
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--ff-only', '-q', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  refusedAfterReport(e);
+  const again = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(again, /^B1 back to you: landing check fast RED/m);
+}));
+
+test('a rebase that brings commits made after the report is refused whichever rebased commit is named', withEnv({}, (e) => {
+  const { forge, wt, branch } = prWithLater(e);
+  commitFile(wt, 'style.txt', 'bold\n', '1: after the report');
+  forgeMoves(forge, 'other.txt', 'someone else\n', 'unrelated work');
+  forgeTakes(e, forge, branch);
+  const mb = git(forge, 'merge-base', 'HEAD', 'FETCH_HEAD');
+  for (const c of git(forge, 'rev-list', '--reverse', `${mb}..FETCH_HEAD`).split('\n')) git(forge, 'cherry-pick', c);
+  const last = git(forge, 'rev-parse', 'HEAD');
+  const page = git(forge, 'rev-parse', 'HEAD~1');
+  git(forge, 'push', '-q', 'origin', 'main');
+  for (const c of [page, last]) {
+    const r = e.run(['land', 'B1', '--commit', c]);
+    assert.notEqual(r.code, 0, r.all);
+  }
+  assert.match(e.run(['land', 'B1', '--commit', page]).all, /made after the report, and origin\/main holds them/);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(e.ok(['land', 'B1', '--commit', last]), /^B1 landed at /m);
+}));
+
+test('a commit added to the pushed branch on the forge, then fast-forwarded, is refused', withEnv({}, (e) => {
+  const { forge, branch } = prWithLater(e);
+  forgeTakes(e, forge, branch);
+  git(forge, 'checkout', '-q', '-B', branch, 'FETCH_HEAD');
+  commitFile(forge, 'suggested.txt', 'applied on the forge\n', 'Apply suggestion');
+  git(forge, 'push', '-q', 'origin', branch);
+  git(forge, 'checkout', '-q', 'main');
+  git(forge, 'merge', '--ff-only', '-q', branch);
+  git(forge, 'push', '-q', 'origin', 'main');
+  refusedAfterReport(e);
+}));
+
+test('commits after the report that the target does not hold do not stop the landing, and the answer says they did not land', withEnv({}, (e) => {
+  const { forge, wt, branch } = prWithLater(e);
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #13', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  commitFile(wt, 'next.txt', 'started later\n', '1: started after the merge');
+  const out = e.ok(['land', 'B1']);
+  assert.match(out, /^B1 landed at /m);
+  assert.match(out, /1 commit on .* came after the report and did not land/);
+}));
+
+test('a pull request merged onto a target that moved is checked again where its work is; red there sends it back, green lands on that run', withEnv({}, (e) => {
+  const { forge, branch } = prWithLater(e);
+  forgeMoves(forge, 'clash.txt', 'breaks the page\n', 'someone else');
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #13', 'FETCH_HEAD');
+  const merge = git(forge, 'rev-parse', 'HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  const red = e.ok(['land', 'B1']);
+  assert.match(red, new RegExp(`^B1 back to you: origin/main holds its work at ${merge.slice(0, 7)}, on a target that moved since the check, and there landing check fast RED`, 'm'));
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
+}));
+
+test('a target that moved harmlessly is checked again and the landing rests on that run', withEnv({}, (e) => {
+  const { forge, branch } = prWithLater(e);
+  forgeMoves(forge, 'other.txt', 'harmless\n', 'someone else');
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #13', 'FETCH_HEAD');
+  const merge = git(forge, 'rev-parse', 'HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  const out = e.ok(['land', 'B1']);
+  assert.match(out, /^origin\/main moved since the check: checked again on [0-9a-f]{7}, where its work is$/m);
+  assert.match(out, /^B1 landed at /m);
+  const land = e.events().find((x) => x.do === 'batch.land');
+  assert.equal(land.commit, merge);
+  assert.equal(land.checked, undefined);
+  assert.equal(e.events().find((x) => x.do === 'run' && x.id === land.run).commit, merge);
   assert.equal(e.json(['show', '1']).column, 'done');
 }));

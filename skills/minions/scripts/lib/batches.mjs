@@ -881,13 +881,31 @@ function namedCommit(ctx, batch, repoDir, t, named) {
   return c;
 }
 
+function prHeads(ctx, batch, repoDir, t) {
+  const b = ctx.board();
+  const heads = [revParse(repoDir, `refs/heads/${batch.branch}`)];
+  if (batch.branch) {
+    const ref = `refs/minions/${b.loop}/B${batch.no}-pushed`;
+    const f = git(repoDir, ['fetch', '-q', t.remote, `+refs/heads/${batch.branch}:${ref}`], { allowFail: true });
+    if (f.ok) heads.push(revParse(repoDir, ref));
+    git(repoDir, ['update-ref', '-d', ref], { allowFail: true });
+  }
+  return [...new Set(heads.filter(Boolean))];
+}
+
 function beyondReport(ctx, batch, repoDir, commit, t) {
+  const refuse = (what) => new Refusal(`B${batch.no} not landed: ${what}; the landing check never ran on what ${t.name} holds`, `do: bring what the pull request holds into ${batch.branch} in ${batch.worktree}, report again so the tool checks it, then ${ctx.cmd(`land B${batch.no}`)}`);
+  const checked = batch.green.commit;
+  for (const h of prHeads(ctx, batch, repoDir, t)) {
+    if (h === batch.tip || holds(repoDir, checked, h)) continue;
+    if (!isAncestor(repoDir, h, t.tip) && !holds(repoDir, t.tip, h)) continue;
+    const n = Number(git(repoDir, ['rev-list', '--count', `${batch.tip}..${h}`], { allowFail: true }).out || 0);
+    return refuse(`the pull request carries ${n ? plural(n, 'commit') : 'changes'} made after the report, and ${t.name} holds them`);
+  }
   if (commit === batch.tip) return null;
   const parent = commitInfo(repoDir, commit)?.parents[0];
   if (parent && mergedTree(repoDir, parent, batch.tip) === treeOf(repoDir, commit)) return null;
-  const later = git(repoDir, ['rev-list', `${batch.tip}..refs/heads/${batch.branch}`], { allowFail: true }).out.split('\n').filter(Boolean).filter((c) => isAncestor(repoDir, c, t.tip));
-  const what = later.length ? `the pull request carries ${plural(later.length, 'commit')} made after the report` : `${short(commit)} brings more than the reported tip ${short(batch.tip)}`;
-  return new Refusal(`B${batch.no} not landed: ${what}; the landing check never ran on what ${t.name} holds`, `do: bring what the pull request holds into ${batch.branch} in ${batch.worktree}, report again so the tool checks it, then ${ctx.cmd(`land B${batch.no}`)}`);
+  return refuse(`${short(commit)} brings more than the reported tip ${short(batch.tip)}`);
 }
 
 function landPr(ctx, batch, { repoDir, auto, named }) {
@@ -925,10 +943,27 @@ function landPr(ctx, batch, { repoDir, auto, named }) {
   }
   const extra = beyondReport(ctx, batch, repoDir, commit, t);
   if (extra) throw extra;
-  const v = greenAtCommit(ctx, batch, green.commit) ?? { check: null, probes: { total: 0, green: 0 } };
+  let checked = green.commit;
+  let v = greenAtCommit(ctx, batch, green.commit) ?? { check: null, probes: { total: 0, green: 0 } };
+  if (treeOf(repoDir, commit) !== treeOf(repoDir, green.commit)) {
+    const wt = batch.worktree;
+    const co = git(wt, ['checkout', '-q', '--detach', commit], { allowFail: true });
+    if (!co.ok) throw new Refusal(`B${batch.no} not landed: git could not check out ${short(commit)} in ${wt}: ${cut(co.err.split('\n')[0], 200)}`, `do: make ${wt} clean (commit or remove what is there), then ${ctx.cmd(`land B${batch.no}`)}`);
+    v = verifyLanding(ctx, batch, wt);
+    backToBranch(wt, batch.branch);
+    if (v.red) {
+      ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id, commit }]);
+      const out = [...lines, `B${batch.no} back to you: ${t.name} holds its work at ${short(commit)}, on a target that moved since the check, and there ${v.red.text}: fix it on your branch, commit, report again`];
+      if (v.red.run.tail) out.push(cut(v.red.run.tail, 1500));
+      if (v.red.run.no) out.push(`full output: ${ctx.cmd(`log R${v.red.run.no}`)}`);
+      return { lines: out, batch: ctx.board().batches.get(batch.id), back: true };
+    }
+    checked = null;
+    lines.push(`${t.name} moved since the check: checked again on ${short(commit)}, where its work is`);
+  }
   const prot = withMarkers(protection(repoDir, green.target, green.commit, b.config.get('land.size')), conflictMarkers(repoDir, green.target, green.commit));
   const later = afterReport(repoDir, batch);
-  const res = finishGreen(ctx, batch, { commit, checked: green.commit, v, auto, repoDir, prot, keep: later > 0 });
+  const res = finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, keep: later > 0 });
   res.lines.splice(1, 0, `found in ${t.name}: ${how}`);
   if (later) res.lines.push(laterLine(batch, later));
   return { ...res, lines: [...lines, ...res.lines] };
