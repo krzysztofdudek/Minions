@@ -480,6 +480,7 @@ export class Tick {
   }
 
   run() {
+    this.claim();
     const away = drivenElsewhere(this.b, this.ctx.env);
     if (away) return { done: [], started: 0, stop: 'elsewhere', machine: away };
     beginRound(this.ctx);
@@ -488,6 +489,14 @@ export class Tick {
     } finally {
       endRound(this.ctx);
     }
+  }
+
+  claim() {
+    const b = this.b;
+    if (b.mode !== 'shared' || !b.engine.on || b.engine.machine) return;
+    const machine = machineName(this.ctx.env);
+    this.ctx.append([{ do: 'engine', on: true, machine }]);
+    this.say(`the engine of this shared board is driven on ${machine}: the record named no machine`);
   }
 
   round() {
