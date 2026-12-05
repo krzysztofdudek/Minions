@@ -9,6 +9,7 @@ import { plainProblem } from './plain.mjs';
 import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
+import { boardFolder } from './health.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 
 function refuseWorker(ctx, batches) {
@@ -100,6 +101,19 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   return Object.assign(lines, { review: r, code });
 }
 
+function debtPaths(ctx, repoDir, batches) {
+  const folder = boardFolder(ctx);
+  if (!folder) return null;
+  const files = new Set();
+  for (const x of batches) {
+    const end = x.tip ?? x.landed?.commit;
+    if (!x.base || !end) continue;
+    const r = git(repoDir, ['diff', '--name-only', `${x.base}...${end}`], { allowFail: true });
+    if (r.ok) r.out.split('\n').filter(Boolean).forEach((f) => files.add(f));
+  }
+  return [folder, `:(exclude)${folder}/.minions`, ...[...files].filter((f) => !f.startsWith(folder + '/')).sort()];
+}
+
 export function openDebtReview(ctx, { area, repo, reviewer, model, engine = false } = {}) {
   const b = ctx.board();
   const d = b.debt(repo ?? null, area);
@@ -115,6 +129,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   const t = repoDir && b.target ? freshTarget(ctx, repoDir, { repo: repo ?? null }) : null;
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const to = t?.tip ?? null;
+  const paths = (repo ?? null) === null && repoDir ? debtPaths(ctx, repoDir, d.batches) : null;
   const workers = new Set(d.batches.flatMap((x) => x.workers));
   const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
@@ -132,7 +147,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
       wt = realpath(wt);
       writeRootPointer(wt, ctx.root);
     }
-    return { do: 'review.open', no: NEXT, kind: 'debt', repo: repo ?? undefined, from, to, area: area ?? undefined, reviewer: name, model: model ?? undefined, worktree: wt, borrowed: own ? true : undefined, round: 1 };
+    return { do: 'review.open', no: NEXT, kind: 'debt', repo: repo ?? undefined, from, to, paths: paths ?? undefined, area: area ?? undefined, reviewer: name, model: model ?? undefined, worktree: wt, borrowed: own ? true : undefined, round: 1 };
   }, ...(code ? [codeEvent(code)] : [])]);
   ensureDir(ctx.local('inbox'));
   const r = ctx.board().reviews.get(ev.id);
