@@ -202,7 +202,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const used = b.attemptsUsed(x) >= b.config.get('attempts');
     const held = handHeld(b, x);
     if (used && x.takeovers.length >= b.config.get('takeovers')) add(`B${x.no} came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: ${backReason(b, x)}; the owner decides`, `${m} cancel B${x.no} --why "…"`, { owner: true, engine: false });
-    else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: !held });
+    else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name>${held ? ' --hand' : ''} --why "…"`, { engine: !held });
     else add(`B${x.no} came back: ${backReason(b, x)}${held ? `; it stays with the session ${holderName(b, x)}: its worker fixes it and reports again` : ''}`, `${m} show B${x.no}`, { engine: !held });
   }
   const reviewer = !!b.config.get('runner.reviewer.cmd');
