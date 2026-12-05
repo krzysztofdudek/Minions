@@ -140,3 +140,15 @@ test('the agreed text is the title, the plain line, the criteria and the documen
   assert.match(show, /^built to the earlier text: 2, until someone confirms each/m);
   assert.doesNotMatch(e.ok(['show', '3']), /blocked by/);
 }));
+
+test('the owner\'s own edit agrees only what he changed: an agent\'s change still waiting stays changed since agreed, with its difference', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'invoices show the tax in every country', '--kind', 'requirement', '--plain', 'Every invoice shows its tax.', '--c', '[see] an invoice shows it', '--words', 'agreed']);
+  e.ok(['edit', '1', '--title', 'invoices show the tax in Poland']);
+  assert.match(e.ok(['edit', '1', '--plain', 'Polish invoices show their tax.', '--words', 'Polish invoices']), /^1 edited: plain · 1 agreed \(owner\) · changed since agreed/m);
+  const show = e.ok(['show', '1']);
+  assert.match(show, /^changed since agreed: .*\n {2}- title: invoices show the tax in every country\n {2}\+ title: invoices show the tax in Poland$/m);
+  assert.doesNotMatch(show, /^ {2}[-+] for the owner:/m);
+  e.ok(['accept', '1', '--words', 'Poland it is']);
+  assert.doesNotMatch(e.ok(['show', '1']), /changed since agreed/);
+}));

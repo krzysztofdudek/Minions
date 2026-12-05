@@ -1062,8 +1062,16 @@ export function builtToEarlier(card, requirement) {
   return !!t && t.text !== agreedText(requirement);
 }
 
-function pinAgreed(card, e, again = false) {
-  if (card.kind === 'requirement' && card.accepted && (again || !card.agreed)) card.agreed = { text: agreedText(card), by: e.by, n: e.n, at: e.at, ...(again ? { again: true } : {}) };
+const AGREED_PARTS = ['title', 'plain', 'criteria', 'doc'];
+
+function agreedParts(card, keys = AGREED_PARTS) {
+  return Object.fromEntries(keys.map((k) => [k, k === 'criteria' ? [...card.criteria] : card[k] ?? null]));
+}
+
+function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
+  if (card.kind !== 'requirement' || !card.accepted || (!again && card.agreed)) return;
+  const parts = { ...(card.agreed?.parts ?? agreedParts(card)), ...agreedParts(card, keys) };
+  card.agreed = { text: agreedText(parts), parts, by: e.by, n: e.n, at: e.at, ...(again ? { again: true } : {}) };
 }
 
 function markBuiltToEarlier(b, req, was, e) {
@@ -1158,7 +1166,7 @@ const HANDLERS = {
     if (was != null && c.kind === 'requirement' && agreedText(c) !== was) {
       markBuiltToEarlier(b, c, was, e);
       c.cutDone = null;
-      if (e.by === 'owner' || e.filing) pinAgreed(c, e, true);
+      if (e.by === 'owner' || e.filing) pinAgreed(c, e, true, AGREED_PARTS.filter((k) => k in e.set));
     }
   },
   'card.agree'(b, e) {
