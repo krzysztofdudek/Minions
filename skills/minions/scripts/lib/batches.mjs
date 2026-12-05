@@ -19,8 +19,8 @@ export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
 }
 
-export function runnerPrompt(role, lbl, root = '') {
-  if (role === 'visit') return `You look after the pull request of a Minions batch. Run: minions visit ${lbl}${root}. Do what it prints. End with the one line the tool gives you.`;
+export function runnerPrompt(role, lbl, root = '', key = null) {
+  if (role === 'visit') return `You look after the pull request of a Minions batch. Run: minions visit ${lbl}${key ? ` --key ${key}` : ''}${root}. Do what it prints. End with the one line the tool gives you.`;
   return `You are a Minions ${role}. Run: minions brief ${lbl}${root}. Do what it prints. End with the one line the tool gives you.`;
 }
 

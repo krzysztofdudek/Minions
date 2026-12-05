@@ -133,7 +133,7 @@ export function stopAgentTree(ctx, a) {
   if (child && pidAlive(child)) killTree(child);
 }
 
-export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt, code, before = [], repo, gitRef, title }) {
+export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt, code, before = [], repo, gitRef, title, key }) {
   const b = ctx.board();
   const runner = runnerOf(b, role);
   if (!runner) return null;
@@ -160,7 +160,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
     if (code) childEnv.MINIONS_REVIEW_CODE = code;
     const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { cwd, detached: true, stdio: 'ignore', windowsHide: true, env: childEnv });
     child.unref();
-    return { do: 'agent.start', no: NEXT, role, ref, runner: runner.cmd, model: choice?.model || undefined, pid: child.pid, attempt: attempt ?? 1 };
+    return { do: 'agent.start', no: NEXT, role, ref, runner: runner.cmd, model: choice?.model || undefined, pid: child.pid, attempt: attempt ?? 1, key: key ?? undefined };
   }]);
   return ctx.board().agents.get(written[written.length - 1].id);
 }

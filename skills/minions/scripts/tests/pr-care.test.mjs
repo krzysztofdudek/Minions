@@ -106,7 +106,7 @@ test('the engine starts a visit that opens the pull request and records what it 
   await settle(e);
   const start = of(e, 'agent.start')[0];
   assert.deepEqual([start.role, start.by], ['visit', 'engine']);
-  assert.match(fs.readFileSync(path.join(e.base, 'prompt-B1.txt'), 'utf8'), /^You look after the pull request of a Minions batch\. Run: minions visit B1\. Do what it prints/);
+  assert.match(fs.readFileSync(path.join(e.base, 'prompt-B1.txt'), 'utf8'), /^You look after the pull request of a Minions batch\. Run: minions visit B1 --key \w+\. Do what it prints/);
   const brief = fs.readFileSync(path.join(e.base, 'briefs-B1.txt'), 'utf8');
   assert.match(brief, /^# Visit brief · the pull request of batch B1$/m);
   assert.match(brief, /^not open yet: it goes into main$/m);
@@ -405,7 +405,7 @@ const out = path.join(process.env.MINIONS_ROOT, '..');
 const dir = path.join(out, 'platform', label + '-' + process.pid);
 git(repo, 'worktree', 'add', '-q', '-b', 'platform-' + process.pid, dir, ref);
 fs.appendFileSync(path.join(out, 'made.txt'), dir + '\\n');
-m(dir, 'visit', label);
+m(dir, 'visit', label, '--key', prompt.match(/--key (\\w+)/)[1]);
 if (fs.existsSync(path.join(out, 'commit-there'))) {
   fs.writeFileSync(path.join(dir, 'stray.txt'), 'x\\n');
   git(dir, 'add', '-A');
@@ -431,6 +431,10 @@ test('a visit started by a platform that makes a checkout of its own leaves none
   assert.match(tick(e), /A1 visit w1 started on B1/);
   await settle(e);
   const first = made()[0];
+  const other = path.join(e.base, 'someone else');
+  git(e.dir, 'worktree', 'add', '-q', '-b', 'someone-else', other, b1.branch);
+  e.ok(['visit', 'B1'], { cwd: other });
+  e.ok(['visit', 'B1', '--key', 'not-the-key'], { cwd: other });
   assert.equal(of(e, 'visit.checkout').length, 1);
   assert.equal(fs.realpathSync(of(e, 'visit.checkout')[0].path), fs.realpathSync(first));
   fs.writeFileSync(path.join(e.base, 'commit-there'), '');
@@ -441,6 +445,7 @@ test('a visit started by a platform that makes a checkout of its own leaves none
   assert.match(firstBranch, /^platform-\d+$/);
   assert.equal(git(e.dir, 'branch', '--list', firstBranch), '', 'and so is its branch');
   assert.ok(fs.existsSync(b1.wt), 'the batch\'s own checkout stays');
+  assert.ok(fs.existsSync(other) && git(e.dir, 'branch', '--list', 'someone-else') !== '', 'a checkout that read the brief without the visit\'s key is someone else\'s and stays');
 
   await settle(e);
   tick(e);

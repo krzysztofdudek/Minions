@@ -234,7 +234,8 @@ export function cmdPr(ctx) {
 
 function noteVisitCheckout(ctx, batch) {
   const b = ctx.board();
-  const agent = [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'visit' && a.state === 'running' && !a.checkout).pop();
+  const key = ctx.args.get('key');
+  const agent = key ? [...b.agents.values()].find((a) => a.ref === batch.id && a.role === 'visit' && a.state === 'running' && a.key === key && !a.checkout) : null;
   const top = topLevel(ctx.cwd);
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   if (!agent || !top || !repoDir || !batch.worktree || samePath(top, batch.worktree)) return;

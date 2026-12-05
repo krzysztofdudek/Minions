@@ -21,7 +21,7 @@ import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
 import { giveNumbers } from './cmd-board.mjs';
-import { dirLock, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
+import { dirLock, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
 
 export const TICK_SECS = 15;
 
@@ -197,7 +197,7 @@ export class Tick {
     }
   }
 
-  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt }) {
+  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key }) {
     if (!this.canStart()) return null;
     const b = this.b;
     const lbl = b.label(ref);
@@ -209,7 +209,7 @@ export class Tick {
       const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : '');
       a = startAgent(this.ctx, {
         role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
-        choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b).name : ''), title: agentTitle(lbl, role, name),
+        choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b).name : ''), title: agentTitle(lbl, role, name), key,
       });
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
@@ -366,10 +366,12 @@ export class Tick {
       if (!why) continue;
       if (!this.canStart()) return;
       const x = this.b.batches.get(batch.id);
+      const key = randomBase36(10);
       this.start('visit', x.id, {
+        key,
         name: x.worker, cwd: x.worktree, cards: this.b.cardsOf(x.active), attempt: 1,
         repo: this.ctx.repoDir(x.repo ?? null, { quiet: true }) ?? undefined, gitRef: x.branch ?? undefined,
-        prompt: (repoDir) => runnerPrompt('visit', `B${x.no}`, x.bring || runnerOf(this.b, 'visit')?.session === 'remote' ? rootArg(this.ctx, repoDir, { runner: true }) : ''),
+        prompt: (repoDir) => runnerPrompt('visit', `B${x.no}`, x.bring || runnerOf(this.b, 'visit')?.session === 'remote' ? rootArg(this.ctx, repoDir, { runner: true }) : '', key),
       });
     }
   }
