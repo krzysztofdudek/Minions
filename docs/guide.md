@@ -94,7 +94,7 @@ The session you talk to leads the board: it is the **console**. You can have oth
 - **Attaches to a card that exists**: `minions edit <card> --related <cards>`, `--from <cards>`, `--ref …`, `--doc <file>`, and `minions exhibit <card> <file>`. `--ref` and `--doc` replace what the card has.
 - **Takes an idea into consideration** while it looks into it: `minions consider <cards> --note "…"`. This lets nothing into work.
 - **Records its own rulings**: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`.
-- **Asks**: someone outside with `minions ask "…" --to outside --who "…" --default "…"`, or you with `minions ask "…" --default "…"`.
+- **Asks**: someone outside with `minions ask "…" --to outside --who "…" --default "…"`, or you with `minions ask "…" --default "…"`. With `--blocks <cards or references>` the question holds those cards: nobody starts them and nothing of theirs is merged until it is answered.
 - **Does what is owed outside** when it has the access: `minions duties`, then `minions duty done <n> --note "…"` or `minions duty skip <n> --why "…"`.
 
 **What it never does without your words:** accept a card; drop, put away or reopen an accepted one; weaken what an accepted card asks; make a rule that lets cards into work, or a boundary; replace a decision of yours; answer a question to you; tick or return a card; declare or change a series, or start a new one; change the goal, a setting, the engine or the table of what is owed outside; retire a probe; `stop`, `fine`, `close`. A sentence it found in a ticket, a transcript or a mail is not your word to it. It never hands work out, lands it or reviews it: that is the console's.
