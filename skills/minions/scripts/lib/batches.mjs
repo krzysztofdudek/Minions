@@ -1017,7 +1017,7 @@ function revList(dir, args) {
 }
 
 function upperTips(b, batch, repoDir) {
-  return [...b.batches.values()].filter((x) => x.on === batch.id && x.tip && x.tip !== batch.tip && (x.green?.tip === x.tip || x.landed) && revParse(repoDir, x.tip) && isAncestor(repoDir, batch.tip, x.tip)).map((x) => x.tip);
+  return [...b.batches.values()].filter((x) => x.on === batch.id && x.tip && x.tip !== batch.tip && (x.state === 'landed' || (x.state === 'reported' && x.green?.tip === x.tip)) && revParse(repoDir, x.tip) && isAncestor(repoDir, batch.tip, x.tip)).map((x) => x.tip);
 }
 
 function ownAfterReport(repoDir, batch, h, t, uppers = []) {
