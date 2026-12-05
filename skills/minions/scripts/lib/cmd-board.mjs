@@ -15,7 +15,7 @@ import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs'
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
-import { changedSinceAgreed, builtToEarlier } from './state.mjs';
+import { changedSinceAgreed, builtToEarlier, keepsDefault } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -1057,7 +1057,8 @@ export function heldUnder(ctx, ids, why) {
   for (const x of batches) {
     if (x.state === 'landed') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and has landed: file what must be undone (${ctx.m} add … --kind defect --from B${x.no})`);
     else if (x.state === 'open' || x.state === 'reported') {
-      events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why });
+      const at = (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
+      events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why, commit: at ?? undefined });
       lines.push(`B${x.no} (cards ${cards(x)}) was built under it: held, back to its worker`);
     } else if (x.state === 'back') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and is back already: its brief carries what holds now`);
   }
@@ -1142,8 +1143,9 @@ export function cmdAsk(ctx) {
     if (!a.get('default')?.trim()) throw new Refusal('a question to someone outside needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
   } else if (a.has('who')) throw new Refusal(`--who goes with --to outside: this question is to the ${to}`, ctx.retry('', { drop: ['who'] }));
   const tokens = a.has('blocks') ? splitTokens(a.all('blocks')) : [];
-  const refs = refsArg(ctx, tokens.filter((t) => t.includes(':')));
-  const cardTokens = tokens.filter((t) => !t.includes(':'));
+  const isRef = (t) => t.includes(':') && !/^#?tag:/i.test(t);
+  const refs = refsArg(ctx, tokens.filter(isRef));
+  const cardTokens = tokens.filter((t) => !isRef(t));
   const blocks = cardTokens.length || (a.has('blocks') && !refs.length) ? parseCards(ctx, cardTokens) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
   const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
@@ -1175,7 +1177,7 @@ export function cmdAnswer(ctx) {
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : ['once'];
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
-  const against = !!q.default && !/^\s*(yes|ok|tak)\b/i.test(text);
+  const against = !!q.default && !keepsDefault(q.default, text);
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const [, d] = ctx.append([
     { do: 'answer', question: q.id, text, scope, who },
