@@ -5,6 +5,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, git, script, commitFile, codeOf, SCRIPT } from './helpers.mjs';
 import { tamperedFile } from '../lib/probes.mjs';
+import { maxNumbers } from '../lib/ids.mjs';
+import { fold } from '../lib/state.mjs';
 
 test('appends carry ids, a logical clock and proposed numbers; one file per writer', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
@@ -157,3 +159,19 @@ test('configuration folds over the defaults; owner-only keys and loosening need 
   assert.equal(ev.words, 'three dollars');
   assert.equal(ev.value, 3);
 }));
+
+test('the next number counts every number a card was ever given: two clones that number one card leave the higher one taken, whichever the record keeps', () => {
+  const ev = (id, n, x) => ({ id, n, at: '2026-12-05T10:00:00Z', by: 'lead', ...x });
+  const events = [
+    ev('mac.1', 1, { do: 'init', goal: 'g', mode: 'shared' }),
+    ev('gaia.1', 2, { do: 'card.add', no: 'gaia-1', title: 'filed on gaia' }),
+    ev('mac.2', 3, { do: 'card.add', no: 1, title: 'mac one' }),
+    ev('mac.3', 4, { do: 'card.add', no: 2, title: 'mac two' }),
+    ev('mac.4', 5, { do: 'number', target: 'gaia.1', no: 3 }),
+    ev('gaia.2', 6, { do: 'number', target: 'gaia.1', no: 1 }),
+  ];
+  const b = fold(events);
+  assert.equal(b.cards.get('gaia.1').no, 3);
+  assert.equal(maxNumbers(events).card, 3);
+  assert.equal(maxNumbers([...events.slice(0, 4), events[5], events[4]]).card, 3);
+});
