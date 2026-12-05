@@ -56,6 +56,11 @@ export function enginePlan(ctx, { gated = true } = {}) {
       else if (b.needsReview(x)) add('review', `B${x.no}`, `a review of B${x.no}`, cards, `a checkout of ${x.repo} here`);
       continue;
     }
+    const lack = ctx.lacks(cards);
+    if (lack.length && x.state !== 'reported') {
+      add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}`, cards, `a machine that reaches ${lack.join(' and ')}`);
+      continue;
+    }
     if (x.state === 'reported') {
       if (!b.needsReview(x)) continue;
       const r = b.openReview(x);
@@ -91,7 +96,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
-  for (const p of proposals(b, { every: true })) {
+  for (const p of proposals(b, { every: true, lacks: (cs) => ctx.lacks(cs) })) {
     const where = p.area ? ` in ${p.area}` : ', no area';
     const away = ctx.noCheckout(p.repo);
     const lack = ctx.lacks(p.cards);

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv } from './helpers.mjs';
+import { withEnv, git } from './helpers.mjs';
 import { PAGE_FILE } from '../lib/server.mjs';
 
 const PLAIN = 'Only you reach production, so the release waits for you.';
@@ -88,3 +88,30 @@ test('the page shows the owner\'s own tasks under what he does himself, apart fr
   assert.match(page, /owndone: \(a\) => doAct\(\{ do: 'tick', card: \+a \}\)/);
   assert.match(page, /'<\/ol>' \+ ownBlock\(L\) \+ outsideBlock\(L\)/);
 });
+
+test('a found entry carries for, needs, result and on; a takeover refuses what no worker here may carry; a card this machine cannot reach does not hold its area', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--intake', 'open', '--check', 'fast=node -e 0', '--words', 'go']);
+  e.ok(['add', 'a page', '--c', '[see] ok', '--area', 'pages', '--words', 'w']);
+  const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
+  fs.writeFileSync(path.join(wt, 'p.txt'), 'p\n');
+  git(wt, 'add', '-A');
+  git(wt, 'commit', '-q', '-m', '1: p');
+  const bad = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'x', plain: PLAIN, for: 'lead' }] }) });
+  assert.match(bad.err, /found entry 1: for is owner/);
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [
+    { title: 'sign the release', plain: PLAIN, why: 'only he reaches production', kind: 'task', area: 'release', for: 'owner' },
+    { title: 'import on the test machine', plain: PLAIN, kind: 'task', area: 'import', needs: ['test-vm'] },
+    { title: 'a prototype', plain: PLAIN, kind: 'task', area: 'proto', result: 'show' },
+  ] }) });
+  assert.equal(e.json(['show', '2']).column, 'owner');
+  assert.match(e.ok(['show', '3']), /^needs: test-vm \(this machine cannot reach it\)$/m);
+  assert.match(e.ok(['show', '4']), /^result: show/m);
+  e.ok(['add', 'rename the endpoint', '--area', 'import', '--c', '[see] ok', '--words', 'w']);
+  assert.match(e.ok(['next']), /dispatch 5$/m);
+  e.ok(['reach', 'test-vm']);
+  e.ok(['dispatch', '3']);
+  e.ok(['reach', '--drop', 'test-vm']);
+  assert.match(e.run(['takeover', 'B2', '--why', 'ended']).err, /this machine cannot reach test-vm, which B2 needs: no worker takes it over here/);
+  e.ok(['dispatch', '4']);
+  assert.match(e.run(['edit', '4', '--kind', 'requirement', '--words', 'agree on it']).err, /card 4 is in work in B3: it becomes a requirement only out of a batch/);
+}));

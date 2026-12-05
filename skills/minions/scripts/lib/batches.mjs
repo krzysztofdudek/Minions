@@ -6,7 +6,7 @@ import { NEXT, readEvents } from './store.mjs';
 import { git, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
-import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
+import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel } from './ids.mjs';
 import { plainProblem } from './plain.mjs';
 import { refsOf } from './refs.mjs';
@@ -353,6 +353,11 @@ function foundEntries(ctx, found) {
     if (notCards.length) refuse(`${at}: from names cards, got ${notCards.join(' ')}; the entry comes from this batch already`);
     const docBad = docProblem(f.doc);
     if (docBad) refuse(`${at}: ${docBad}`);
+    if (f.for != null && f.for !== 'owner') refuse(`${at}: for is owner, for a task only the owner does`);
+    const needs = [f.needs ?? []].flat();
+    if (!needs.every((n) => typeof n === 'string' && NEED_RE.test(n))) refuse(`${at}: needs is a list of names, each one word of letters, digits, . - and _`);
+    if (f.result != null && !RESULTS.includes(f.result)) refuse(`${at}: result is merge, show or record`);
+    if (f.on != null && (f.result !== 'record' || typeof f.on !== 'string' || !/^[A-Za-z0-9._/-]+$/.test(f.on))) refuse(`${at}: on is a branch name, and goes with result record`);
     const linkFix = listLinkFix(ctx, at);
     linkRefs(ctx, f.from, f.related, { fix: linkFix });
     const refs = refsOf(f.refs ?? f.ref, (problem) => refuse(`${at}: ${problem}`));
@@ -425,7 +430,7 @@ export function report(ctx, batch, data) {
     const shared = areas.size === 1 ? [...areas][0] : null;
     const inputs = found.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect', difficulty: f.difficulty ?? null,
-      area: f.area ?? shared, tags: f.tags, refs: f.refs, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from)], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
+      area: f.area ?? shared, tags: f.tags, refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from)], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));
@@ -1368,6 +1373,11 @@ export function takeoverQuestion(b, batch) {
 export function takeover(ctx, batch, { worker, model, why }) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to take over`, ctx.cmd(`show B${batch.no}`));
+  const held = b.cardsOf(batch.active);
+  const notOurs = held.filter((c) => notToWorker(c));
+  if (notOurs.length) throw new Refusal(`card${notOurs.length > 1 ? 's' : ''} ${cardsNos(notOurs)} of B${batch.no} ${notOurs.length > 1 ? 'are' : 'is'} no work for a worker (a requirement, or the owner's own task): no worker takes ${notOurs.length > 1 ? 'them' : 'it'} over`, ctx.cmd(`cancel B${batch.no} --why "…"`));
+  const lack = ctx.lacks(held);
+  if (lack.length) throw new Refusal(`this machine cannot reach ${lack.join(', ')}, which B${batch.no} needs: no worker takes it over here`, `do: take it over on a machine that reaches ${lack.join(' and ')}; when this one does, say so: ${ctx.cmd(`reach ${lack.join(' ')}`)}`);
   const limit = b.config.get('takeovers');
   if (batch.takeovers.length >= limit) throw new Refusal(`B${batch.no} was taken over ${plural(batch.takeovers.length, 'time')}, the most the owner allows (takeovers ${limit}): the owner decides what happens to it`, ctx.cmd(`ask "${takeoverQuestion(b, batch).replace(/"/g, "'")}" --blocks ${b.cardsOf(batch.active).map((c) => c.no).join(' ')}`));
   const w = worker ?? `w${batch.no}-${batch.workers.length + 1}`;

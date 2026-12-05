@@ -341,6 +341,10 @@ export function requirementText(b, card) {
   return `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`;
 }
 
+export function notToWorker(c) {
+  return c.kind === 'requirement' || c.for === 'owner';
+}
+
 export function notWorked(b, c) {
   const col = b.column(c);
   if (col === 'agreed' || col === 'delivered') return `card ${c.no} is a requirement: it is agreed, never worked; the cards cut from it are worked`;
@@ -647,6 +651,10 @@ export function cmdEdit(ctx) {
   if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
     const ob = b.batchOf(card);
     if (ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
+  }
+  if (b.inOpenBatch(card) && notToWorker({ kind: set.kind ?? card.kind, for: 'for' in set ? set.for : card.for })) {
+    const ob = b.batchOf(card);
+    throw new Refusal(`card ${card.no} is in work in B${ob.no}: it becomes ${(set.kind ?? card.kind) === 'requirement' ? 'a requirement' : "the owner's own task"} only out of a batch, since no worker may carry it`, ctx.cmd(`cancel B${ob.no} --why "…"`));
   }
   const owners = editNeedsOwner(b, card, set);
   if (owners) ctx.requireOwner(`on an accepted card, ${owners}`);
