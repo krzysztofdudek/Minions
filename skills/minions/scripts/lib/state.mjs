@@ -683,7 +683,7 @@ function accept(b, card, e) {
   }
 }
 
-const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'repo', 'rank'];
+const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'repo', 'rank', 'doc'];
 const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related'];
 
 function setCard(card, set) {
@@ -730,7 +730,7 @@ const HANDLERS = {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no,
-      considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
+      doc: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0,
     };
     setCard(card, e);

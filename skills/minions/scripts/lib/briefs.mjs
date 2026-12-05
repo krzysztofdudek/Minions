@@ -26,6 +26,24 @@ function cardHead(b, c, withTags = true) {
   return `${c.no} · ${c.title}   [${bits.join(' · ')}]`;
 }
 
+export const BRIEF_DOCS = 8000;
+const DOC_PART = 600;
+
+function docLines(ctx, c, budget) {
+  if (!c.doc) return [];
+  const ind = (t) => t.split('\n').map((l) => `   ${l}`.trimEnd());
+  if (c.doc.length <= budget.left) {
+    budget.left -= c.doc.length;
+    return ['   document:', ...ind(c.doc)];
+  }
+  let part = c.doc.slice(0, DOC_PART);
+  const nl = part.lastIndexOf('\n');
+  if (nl > DOC_PART / 2) part = part.slice(0, nl);
+  part = part.trimEnd();
+  budget.left = Math.max(0, budget.left - part.length);
+  return ['   document, its first part:', ...ind(part), `   … ${plural(c.doc.length - part.length, 'more character')}: ${ctx.cmd(`show ${c.no} --doc`)}`];
+}
+
 function decisions(b, role, cards) {
   const d = b.decisionsFor(role, cards);
   return { boundaries: d.boundaries.map((x) => `- ${decisionLine(b, x)}`), rules: d.rules.map((x) => `- ${decisionLine(b, x)}`) };
@@ -47,9 +65,11 @@ export function workerBrief(ctx, batch) {
   const dec = decisions(b, 'worker', cards);
   section(out, 'Boundaries', dec.boundaries);
   const cl = [];
+  const budget = { left: BRIEF_DOCS };
   for (const c of cards) {
     cl.push(cardHead(b, c));
     if (c.why) cl.push(`   why: ${c.why}`);
+    cl.push(...docLines(ctx, c, budget));
     const items = c.criteria.map((x) => critText(b, x));
     for (const pid of c.probes) {
       const p = b.probes.get(pid);
@@ -115,9 +135,9 @@ export function workerBrief(ctx, batch) {
   return out.join('\n');
 }
 
-function reviewCardLines(ctx, c, review, batch) {
+function reviewCardLines(ctx, c, review, batch, budget) {
   const b = ctx.board();
-  const lines = [cardHead(b, c, false)];
+  const lines = [cardHead(b, c, false), ...docLines(ctx, c, budget)];
   const items = [];
   const pad = (t) => (t.length < 30 ? t.padEnd(30) : t + '  ');
   for (const cr of c.criteria) {
@@ -173,9 +193,10 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const dec = decisions(b, 'reviewer', cards);
   section(out, 'Boundaries', dec.boundaries);
   const cl = [];
+  const budget = { left: BRIEF_DOCS };
   for (const x of batches) {
     if (debt) cl.push(`B${x.no}, landed at ${short(x.landed.commit)}:`);
-    for (const c of b.cardsOf(x.active)) cl.push(...reviewCardLines(ctx, c, review, debt ? null : x));
+    for (const c of b.cardsOf(x.active)) cl.push(...reviewCardLines(ctx, c, review, debt ? null : x, budget));
   }
   section(out, 'Cards in scope', cl);
   if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));

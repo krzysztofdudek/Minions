@@ -6,7 +6,7 @@ import { NEXT, readEvents } from './store.mjs';
 import { git, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
-import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, linkRefs, linkTokens, listLinkFix } from './cmd-board.mjs';
+import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, linkRefs, linkTokens, listLinkFix, docProblem } from './cmd-board.mjs';
 import { parseLabel } from './ids.mjs';
 import { plainProblem } from './plain.mjs';
 import { fold, MARKERS_ITEM } from './state.mjs';
@@ -280,6 +280,8 @@ function foundEntries(ctx, found) {
     }
     const notCards = linkTokens(f.from).filter((t) => parseLabel(t)?.kind !== 'card');
     if (notCards.length) refuse(`${at}: from names cards, got ${notCards.join(' ')}; the entry comes from this batch already`);
+    const docBad = docProblem(f.doc);
+    if (docBad) refuse(`${at}: ${docBad}`);
     const linkFix = listLinkFix(ctx, at);
     linkRefs(ctx, f.from, f.related, { fix: linkFix });
     return { ...f, tags, criteria, linkFix };
@@ -339,7 +341,7 @@ export function report(ctx, batch, data) {
     const shared = areas.size === 1 ? [...areas][0] : null;
     const inputs = found.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
-      area: f.area ?? shared, tags: f.tags, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from)], related: f.related ?? [], linkFix: f.linkFix,
+      area: f.area ?? shared, tags: f.tags, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from)], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));

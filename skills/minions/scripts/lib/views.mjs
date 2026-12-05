@@ -237,6 +237,12 @@ export function cmdShow(ctx) {
   switch (ent.kind_) {
     case 'card': {
       const c = ent;
+      if (ctx.args.bool('doc')) {
+        if (!c.doc) throw new Refusal(`card ${c.no} has no document`, ctx.cmd(`edit ${c.no} --doc <file>`));
+        if (ctx.json) return { ...json, no: c.no, doc: c.doc };
+        ctx.out(c.doc);
+        return;
+      }
       out.push(`${c.no} · ${c.title}`);
       out.push(`${b.column(c)} · ${c.class} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
       if (c.plain) out.push(`for the owner: ${c.plain}`);
@@ -262,7 +268,8 @@ export function cmdShow(ctx) {
       for (const e of c.exhibits) out.push(`exhibit: ${e.file}${e.caption ? ` (${e.caption})` : ''}`);
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
-      json = { ...json, ...cardJson(ctx, c), column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null };
+      if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
+      json = { ...json, ...cardJson(ctx, c), column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
       break;
     }
     case 'batch': {

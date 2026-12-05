@@ -416,6 +416,18 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .insp-b section { margin-top: 14px; }
 .insp-b .lbl { display: block; margin-bottom: 8px; }
 .insp-b p { font-size: 13.5px; line-height: 1.55; }
+.md { font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.md > * + * { margin-top: 8px; }
+.md h4 { font-size: 13.5px; font-weight: 650; color: var(--bone); margin-top: 12px; }
+.md h4.md-h1 { font-size: 15px; }
+.md ul, .md ol { padding-left: 20px; }
+.md li + li { margin-top: 3px; }
+.md code { font-family: var(--mono); font-size: 12px; background: rgba(255,255,255,.05); padding: 1px 4px; border-radius: 4px; }
+.md pre { overflow: auto; padding: 8px 10px; background: rgba(255,255,255,.04); border-radius: 8px; }
+.md pre code { background: none; padding: 0; white-space: pre; }
+.md blockquote { border-left: 2px solid var(--border); padding-left: 10px; color: var(--gray); }
+.md table { border-collapse: collapse; font-size: 12.5px; display: block; overflow-x: auto; }
+.md th, .md td { border: 1px solid var(--border); padding: 4px 7px; text-align: left; vertical-align: top; }
 .words { margin-top: 8px; padding: 9px 12px; border-left: 2px solid var(--gold-dim); background: rgba(248,215,148,.035); border-radius: 0 9px 9px 0; font-size: 13.5px; }
 .words q { color: var(--bone); font-style: italic; }
 .words small { display: block; color: var(--gray); font-size: 12px; margin-top: 3px; font-style: normal; }
@@ -1740,6 +1752,60 @@ function inspector(no, how) {
     '<div class="tabs" role="tablist" aria-label="Card details">' + tabs.map((t) => '<button type="button" role="tab" id="it-' + t[0] + '" data-act="itab" data-arg="' + t[0] + '" data-k="itab-' + t[0] + '" aria-selected="' + (S.inspTab === t[0]) + '" aria-controls="insp-b">' + t[1] + '</button>').join('') + '</div></div>' +
     '<div class="insp-b" id="insp-b" role="tabpanel" aria-labelledby="it-' + S.inspTab + '" data-scroll="insp-' + no + '-' + S.inspTab + '">' + inspBody(c) + '</div></aside>';
 }
+function mdInline(t) {
+  return String(t).split(/(`[^`]*`)/).map((seg, i) => {
+    if (i % 2) return '<code>' + esc(seg.slice(1, -1)) + '</code>';
+    return esc(seg)
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+      .replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g, '$1<i>$2</i>')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  }).join('');
+}
+function mdHtml(src) {
+  const lines = String(src == null ? '' : src).split('\n');
+  const out = [];
+  const START = /^(```|#{1,6}\s|\s*[-*+]\s|\s*\d+[.)]\s|>)/;
+  const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((x) => x.trim());
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    let m;
+    if (/^```/.test(l)) {
+      const buf = [];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      i++;
+      out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>');
+    } else if ((m = l.match(/^(#{1,6})\s+(.*)$/))) {
+      out.push('<h4 class="md-h' + m[1].length + '">' + mdInline(m[2]) + '</h4>');
+      i++;
+    } else if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
+      const ordered = /^\s*\d/.test(l);
+      const re = ordered ? /^\s*\d+[.)]\s+/ : /^\s*[-*+]\s+/;
+      const items = [];
+      while (i < lines.length && re.test(lines[i])) items.push('<li>' + mdInline(lines[i++].replace(re, '')) + '</li>');
+      out.push((ordered ? '<ol>' : '<ul>') + items.join('') + (ordered ? '</ol>' : '</ul>'));
+    } else if (/^>/.test(l)) {
+      const buf = [];
+      while (i < lines.length && /^>/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ''));
+      out.push('<blockquote>' + mdInline(buf.join(' ')) + '</blockquote>');
+    } else if (/^\s*\|/.test(l) && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1] || '') && /-/.test(lines[i + 1] || '')) {
+      const head = cells(l);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(cells(lines[i++]));
+      out.push('<table><thead><tr>' + head.map((x) => '<th>' + mdInline(x) + '</th>').join('') + '</tr></thead><tbody>' + rows.map((r) => '<tr>' + r.map((x) => '<td>' + mdInline(x) + '</td>').join('') + '</tr>').join('') + '</tbody></table>');
+    } else if (!l.trim()) {
+      i++;
+    } else {
+      const buf = [l];
+      i++;
+      while (i < lines.length && lines[i].trim() && !START.test(lines[i])) buf.push(lines[i++]);
+      out.push('<p>' + mdInline(buf.join(' ')) + '</p>');
+    }
+  }
+  return out.join('');
+}
 function viaWord(via) { return !via ? '' : via === 'board' ? 'from the board' : via === 'cli' || via === 'console' ? 'from the command line' : 'relayed by ' + via; }
 function inspBody(c) {
   if (S.inspTab === 'history') return '<section>' + ((c.history || []).length ? '<ol class="hist">' + c.history.map((h) => '<li>' + tc(h.at) + '<span>' + esc(h.text) + '</span></li>').join('') + '</ol>' : '<p class="muted">No events yet.</p>') + '</section>';
@@ -1757,6 +1823,7 @@ function inspBody(c) {
   (c.returns || []).forEach((r) => words.push('<div class="words"><q>' + esc(r.words) + '</q><small>you sent it back · ' + tc(r.at) + '</small></div>'));
   const why = c.plain ? '<span class="lbl">For you</span><p data-k="card-plain">' + esc(c.plain) + '</p>' + (c.why ? '<span class="lbl" style="margin-top:12px">Why, for agents</span><p class="muted" data-k="card-why">' + esc(c.why) + '</p>' : '') : '<span class="lbl">Why</span><p>' + (c.why ? esc(c.why) : '<span class="muted">No reason recorded.</span>') + '</p>';
   let h = '<section>' + why + words.join('') + (c.accepted ? '<p class="muted" style="font-size:12px;margin-top:8px">In Ready by: ' + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + '</section>';
+  if (c.doc) h += '<section data-k="card-doc"><span class="lbl">Document</span><div class="md">' + mdHtml(c.doc) + '</div></section>';
   const lk = c.linked || {};
   const lkRows = [['from', 'Came from'], ['to', 'Came from it'], ['related', 'Related']].filter((x) => (lk[x[0]] || []).length);
   if (lkRows.length) h += '<section data-k="card-links"><span class="lbl">Links</span><dl class="kv">' + lkRows.map((x) => '<dt>' + x[1] + '</dt><dd>' + lk[x[0]].map((l) => '<a class="no" href="#/board/' + l.no + '">' + l.no + '</a> ' + esc(l.title) + ' <span class="muted">' + esc(COLNAME[l.column] || l.column) + '</span>').join('<br>') + '</dd>').join('') + '</dl></section>';

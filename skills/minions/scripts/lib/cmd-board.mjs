@@ -170,7 +170,7 @@ function normalizeInputCard(raw, defaults) {
   return {
     title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
-    from: c.from ?? null, related: c.related ?? [], repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top,
+    from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top,
   };
 }
 
@@ -178,6 +178,36 @@ function refList(ctx, v) {
   if (v == null || v === '' || (Array.isArray(v) && !v.length)) return [];
   const tokens = Array.isArray(v) ? v.map(String) : [String(v)];
   return parseCards(ctx, tokens).map((c) => c.id);
+}
+
+export const DOC_MAX = 20000;
+
+export function normDoc(text) {
+  return String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+}
+
+export function docProblem(doc) {
+  if (doc == null) return null;
+  if (typeof doc !== 'string') return 'the document is one string of markdown';
+  const n = normDoc(doc).length;
+  return n > DOC_MAX ? `the document is ${n} characters, and a card's document holds at most ${DOC_MAX}` : null;
+}
+
+function docFromFlag(ctx) {
+  const v = ctx.args.get('doc');
+  let text;
+  if (v === '-') text = ctx.stdin();
+  else {
+    const f = path.resolve(ctx.cwd, String(v ?? ''));
+    try {
+      text = fs.readFileSync(f, 'utf8');
+    } catch {
+      throw new Refusal(`cannot read the document ${f}`, ctx.retry('--doc <file>', { drop: ['doc'] }));
+    }
+  }
+  const problem = docProblem(text);
+  if (problem) throw new Refusal(`${problem}; nothing is recorded`, `do: shorten it to at most ${DOC_MAX} characters (keep a longer text in the repository and name it in the document), then ${ctx.retry()}`);
+  return normDoc(text);
 }
 
 export function linkTokens(v) {
@@ -300,11 +330,12 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     if (inp.repo) ctx.repoDir(inp.repo);
     const criteria = parseCriteria(ctx, inp.criteria, b.config.landCheck());
     const links = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+    const doc = inp.doc == null ? '' : normDoc(inp.doc);
     const ev = {
       do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : undefined, criteria, class: inp.class ?? undefined, kind: inp.kind ?? 'task',
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
-      repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1,
+      repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1, doc: doc || undefined,
       ...(inp.by ? { by: inp.by } : {}),
     };
     let probe = inp.probe;
@@ -411,11 +442,15 @@ export function cmdAdd(ctx) {
     if (!a.pos[0]) throw new UsageError('add needs a title', `${ctx.m} add "<title>" --c "<criterion>"`);
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), kind: a.get('kind'), area: a.get('area'),
-      tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), repo: a.get('repo'), done: a.bool('done'),
+      tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
       note: a.get('note'), top: a.bool('top'),
     }, {}), linkFix: linkFix(ctx) }];
   }
-  for (const inp of inputs) linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+  inputs.forEach((inp, i) => {
+    const problem = docProblem(inp.doc);
+    if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
+    linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+  });
   refuseNewSeries(ctx, inputs.flatMap((i) => i.tags));
   if (!a.bool('again')) refuseDuplicates(ctx, inputs);
   refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
@@ -490,6 +525,7 @@ export function cmdEdit(ctx) {
     if (l.related.some((id) => !card.related.includes(id))) set.related = [...new Set([...card.related, ...l.related])];
   }
   if (a.has('repo')) set.repo = a.get('repo') || null;
+  if (a.has('doc')) set.doc = docFromFlag(ctx) || null;
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
   if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
