@@ -52,6 +52,16 @@ When one sentence could be a rule or a task, or an idea or a task, ask: that cho
 
 One question at a time, with your default. A question never stops the work. Never ask what the board already says.
 
+## Asking the owner
+
+- **One decision at a time.** A message to him holds at most one open question.
+- **Each comes with its options and the one you would take.**
+- **Show, when it is about how something looks or behaves:** a screenshot, a page or a running example comes with the question.
+- **Results of work in the background wait until the open question is closed.** The work goes on; telling him about it waits.
+- **Before you propose, say what exists already and from which branch you read it.**
+- **A proposal beyond what he asked is filed as an idea** (`minions add … --kind idea`) and not argued in the conversation.
+- **Small points that can be undone you decide.** Record each as your own ruling (`minions decide "<text>" --scope <who it reaches>`, without `--words`) and list them to him; do not ask.
+
 ## Shaping the board with the owner
 
 1. **File first.** Everything anybody saw or asked becomes a card before anything is touched: `minions add "<title>" --plain "…" --why "…" --c "[run] …" --c "[see] …"`. Many at once: write a JSON list to a file (each card with `"plain"`) and run `minions add --file <path>`.
