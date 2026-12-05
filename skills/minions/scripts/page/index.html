@@ -950,7 +950,7 @@ const S = {
 };
 
 const COLS = [
-  { id: 'requirements', name: 'Requirements', sub: 'agreed; delivered when what came from them is done' },
+  { id: 'requirements', name: 'Requirements', sub: 'agreed; delivered on their own proof or your tick' },
   { id: 'ideas', name: 'Ideas', sub: 'waiting for your word' },
   { id: 'considering', name: 'Considering', sub: 'taken in, not yet let in' },
   { id: 'ready', name: 'Ready', sub: 'your order, top first' },
@@ -1794,6 +1794,7 @@ function cardFact(c) {
   const evs = c.evidence || [];
   if (c.col === 'ideas') bits.push('<span class="by">by ' + esc(whoText(c.by)) + '</span>');
   if (c.col === 'considering') bits.push(ev('pending', '', 'in consideration'));
+  if (c.col === 'agreed' && c.changed) bits.push(ev('you', '', 'changed since agreed'));
   if (c.col === 'agreed') bits.push(ev('pending', '', (c.cut || []).length ? (c.done || 0) + ' of ' + c.cut.length + ' done' : 'nothing cut from it'));
   if (c.col === 'delivered') bits.push(ev('seen', '', 'delivered'));
   if (c.col === 'ready') {
@@ -1841,7 +1842,7 @@ function colHtml(col) {
       return '<li><div class="batch">' + bh + pr + '<ul style="display:flex;flex-direction:column;gap:6px">' + cs.map((c) => '<li class="ci">' + cardBtn(c) + '</li>').join('') + '</ul></div></li>';
     }).join('') + '</ul>';
   } else if (col.id === 'requirements') {
-    inner = '<ul data-list="requirements">' + shown.map((c) => '<li class="ci" data-k="req-' + c.no + '">' + cardBtn(c) + '<ul class="cut" aria-label="Cards that came from requirement ' + c.no + '" style="display:flex;flex-direction:column;gap:2px;padding:4px 10px 2px 22px;font-size:12.5px">' + (c.cut || []).map((x) => '<li><button type="button" class="lnk" data-act="card" data-arg="' + x.no + '" data-k="cut-' + c.no + '-' + x.no + '">' + x.no + ' ' + esc(x.title) + ' <span class="muted">· ' + esc(COLNAME[x.column] || x.column) + '</span></button></li>').join('') + ((c.cut || []).length ? '' : '<li class="muted">Nothing cut from it yet.</li>') + '</ul></li>').join('') + '</ul>';
+    inner = '<ul data-list="requirements">' + shown.map((c) => '<li class="ci" data-k="req-' + c.no + '">' + cardBtn(c) + '<ul class="cut" aria-label="Cards that came from requirement ' + c.no + '" style="display:flex;flex-direction:column;gap:2px;padding:4px 10px 2px 22px;font-size:12.5px">' + (c.cut || []).map((x) => '<li><button type="button" class="lnk" data-act="card" data-arg="' + x.no + '" data-k="cut-' + c.no + '-' + x.no + '">' + x.no + ' ' + esc(x.title) + ' <span class="muted">· ' + esc(COLNAME[x.column] || x.column) + (x.earlier ? ' · built to the earlier text' : '') + '</span></button></li>').join('') + ((c.cut || []).length ? '' : '<li class="muted">Nothing cut from it yet.</li>') + '</ul></li>').join('') + '</ul>';
   } else if (col.id === 'ready') {
     inner = '<ol class="ready" data-list="ready">' + shown.map((c) => '<li class="ci"><span class="rk" aria-hidden="true">' + c.place + '</span>' + cardBtn(c, true) + '</li>').join('') + '</ol>';
   } else {
@@ -2000,6 +2001,7 @@ function inspBody(c) {
     const runEv = (r) => r ? ev(r.exit === 0 && !r.tampered ? 'seen' : 'failed', (r.exit === 0 && !r.tampered ? 'green' : r.tampered ? 'tampered' : 'red') + ' at ' + (r.commit || '?') + ' (' + r.label + ')', ' ') : ev('pending', 'runs at the landing', ' ');
     return '<div class="probe"><b class="mono" style="font-size:12px">' + esc(p.label) + '</b>' + (p.retired ? ' <span class="muted" style="font-size:12px">retired</span>' : '') + '<code>' + esc(p.cmd) + '</code><div class="pr"><span>before ' + runEv(before[before.length - 1] || p.runs[0]) + '</span><span>after ' + runEv(after[after.length - 1]) + '</span></div></div>';
   }).join('') + '</section>';
+  if ((c.findings || []).length) h += '<section><span class="lbl">Added by findings</span><ul class="findings">' + c.findings.map((f) => '<li>' + esc(f.plain || f.title) + (f.from ? ' <span class="muted">· ' + esc(f.from) + '</span>' : '') + '</li>').join('') + '</ul></section>';
   if ((c.exhibits || []).length) h += '<section><span class="lbl">Exhibits</span><div class="thumbs">' + c.exhibits.map((e) => '<a class="thumb" href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer" title="Open ' + esc(e.file) + ' in a new tab"><span class="tv2">' + (/\.(png|jpe?g|gif|webp|svg)$/i.test(e.file) ? '<img src="' + esc(e.url) + '" alt="">' : /\.html?$/i.test(e.file) ? '<iframe sandbox="allow-scripts" src="' + esc(e.url) + '" tabindex="-1" aria-hidden="true" loading="lazy"></iframe>' : '<span class="doc">' + esc(e.file.split('.').pop()) + '</span>') + '</span><span>' + esc(e.file.split('/').pop()) + '</span></a>').join('') + '</div></section>';
   return h;
 }
