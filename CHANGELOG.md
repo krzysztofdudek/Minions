@@ -6,10 +6,12 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Before you upgrade
 
+- A script or agent of yours that files cards, asks you questions or hands in findings without your words is now refused when the text for you is missing or holds names and numbers only an agent reads. The refusal says what to change.
 - The engine now leaves a batch you handed out with `minions dispatch` to your own worker. It starts no worker on it until that worker reports, you run `minions takeover`, or the batch goes stale (the `stale` setting, 30 minutes unless you changed it). If you want the engine to carry such a batch sooner, run `minions takeover`.
 
 ### Added
 
+- **A sentence for you on what waits for your decision.** An agent that files a card without your words, or reports something it found, now writes one to three sentences for you: what goes wrong or what you gain. `minions owner`, `minions show` and the board page show it. A line with file names, card numbers and the like is refused.
 - **No more waiting on a card.** `minions edit <card> --after none` takes every wait off a card.
 - **A hold when credit or a usage limit runs out.** The engine recognises what Claude Code and T3 Code print then. It does not count that agent as a failed try, and it starts no new agents for a while (`credit.pause`, 30 minutes). Then it tries one. `minions next`, `minions owner` and the board page say since when and when the next try is due. The command line names the time zone and the page uses your browser's.
 - **`minions ended`.** When you lead the board by hand and a helper stops without finishing, `minions ended <batch, review or lead call> --said "<what it printed>"` records that it ran into the limit.
