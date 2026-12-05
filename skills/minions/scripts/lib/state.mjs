@@ -801,6 +801,10 @@ export class Board {
     return c.mark === 'dropped' || c.mark === 'deferred' || this.seriesParked(c) || (c.kind === 'requirement' && !!c.done);
   }
 
+  driftCalls(reviewId) {
+    return [...this.leads.values()].filter((l) => l.situation === 'drift' && l.ref === reviewId);
+  }
+
   decisionsInForce(at) {
     return [...this.decisions.values()].filter((d) => this.decisionInForce(d, at));
   }
@@ -1814,7 +1818,7 @@ const HANDLERS = {
     if (batch) batch.remote = false;
   },
   'lead.open'(b, e) {
-    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, state: 'open', note: null });
+    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, entry: e.entry ?? null, state: 'open', note: null, outcome: null });
   },
   'lead.close'(b, e) {
     const l = b.leads.get(e.lead);
@@ -1822,6 +1826,9 @@ const HANDLERS = {
       l.state = 'closed';
       l.note = e.note ?? null;
       l.closedAt = e.at;
+      l.outcome = e.outcome ?? null;
+      const q = e.outcome?.question ? b.questions.get(e.outcome.question) : null;
+      if (q && l.situation === 'drift') q.review ??= l.ref;
     }
   },
   'owed.line'(b, e) {

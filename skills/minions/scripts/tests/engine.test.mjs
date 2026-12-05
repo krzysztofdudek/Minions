@@ -798,6 +798,36 @@ test('engine: a review whose reviewer never hands in a verdict opens a lead call
   assert.equal(e.json(['health']).stalled.value, 1);
 }));
 
+const drifts = async (e) => {
+  setup(e);
+  await stallReview(e);
+  const code = codeOf(e.ok(['review', 'B1']));
+  fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays', 'undo it => it goes back'], recommend: 1, because: 'nothing broke', meanwhile: 1 }] }));
+  e.ok(['verdict', 'V1', '--code', code]);
+};
+
+test('engine: with no lead runner a drift entry waits as a move of the console, and the engine asks the owner nothing', withEnv({}, async (e) => {
+  await drifts(e);
+  assert.doesNotMatch(tick(e), /to the owner/);
+  tick(e);
+  assert.equal(of(e, 'question').length, 0);
+  assert.equal(e.json(['show', 'L1']).state, 'open');
+  assert.deepEqual(coming(e).filter((x) => x[1] === 'L1'), [['lead', 'L1', 'the session']]);
+  assert.match(e.ok(['next']), /V1 saw drift: .*you decide as the lead \(L1\) +→ minions brief L1$/m);
+}));
+
+test('engine: a lead runner takes a drift entry, and the move leaves the console', withEnv({}, async (e) => {
+  await drifts(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}m('lead', label, '--left', '--note', 'nobody sees it');\n`), '--words', 'use the script']);
+  assert.doesNotMatch(e.ok(['next']), /saw drift/);
+  assert.match(tick(e), /A\d+ lead lead started on L1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.equal(of(e, 'question').length, 0);
+}));
+
 test('engine: a batch sent back for conflict markers gets no new worker until the owner has cleared them; then it lands', withEnv({}, async (e) => {
   setup(e, { worker: MARKERS });
   e.ok(['add', 'merge fixture', '--c', 'it works', '--area', 'a', '--words', 'w']);

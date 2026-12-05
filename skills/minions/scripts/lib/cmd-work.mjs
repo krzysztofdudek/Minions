@@ -6,6 +6,8 @@ import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
+import { driftEntries } from './drift.mjs';
+import { askedTo } from './cmd-board.mjs';
 import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
@@ -292,9 +294,37 @@ export function cmdLead(ctx) {
   const lead = ctx.resolve(ctx.args.pos[0] ?? '', ['lead']);
   if (lead.state !== 'open') throw new Refusal(`L${lead.no} is closed already`, ctx.cmd(`show L${lead.no}`));
   const note = ctx.args.get('note');
+  const given = ['left', 'card', 'asked'].filter((k) => ctx.args.has(k));
+  if (lead.situation !== 'drift' && given.length) throw new Refusal(`--${given[0]} goes with a lead call on a drift entry; L${lead.no} is ${lead.situation}`, ctx.retry('', { drop: given }));
   if (!note) throw new UsageError('lead needs --note', ctx.retry('--note "<what you decided and why>"'));
-  ctx.append([{ do: 'lead.close', lead: lead.id, note }]);
-  ctx.out(`L${lead.no} closed: ${cut(note, 120)}`);
+  if (lead.situation !== 'drift') {
+    ctx.append([{ do: 'lead.close', lead: lead.id, note }]);
+    ctx.out(`L${lead.no} closed: ${cut(note, 120)}`);
+    return;
+  }
+  if (given.length !== 1) throw new Refusal(`a lead call on a drift entry closes with what became of it: give one of --left, --card <n> or --asked <Q>; nothing is recorded`, ctx.retry('--left|--card <n>|--asked <Q>', { drop: given }));
+  const b = ctx.board();
+  const review = b.reviews.get(lead.ref);
+  const entry = driftEntries(review)[lead.entry - 1];
+  const close = (outcome) => ({ do: 'lead.close', lead: lead.id, note, outcome });
+  let became;
+  if (given[0] === 'left') {
+    const [d] = ctx.append([
+      { do: 'decision', no: NEXT, text: `Drift seen by ${b.label(review)}, left as it is: ${entry.question} Why: ${note}`, scope: ['once'] },
+      (written) => close({ left: written[0].id }),
+    ]);
+    became = `left as it is, recorded as D${d.no}`;
+  } else if (given[0] === 'card') {
+    const card = ctx.resolve(ctx.args.get('card'), ['card']);
+    ctx.append([close({ card: card.id })]);
+    became = `filed as card ${card.no}`;
+  } else {
+    const q = ctx.resolve(ctx.args.get('asked'), ['question']);
+    if (q.to !== 'owner') throw new Refusal(`Q${q.no} is to ${askedTo(q)}, not to the owner; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
+    ctx.append([close({ question: q.id })]);
+    became = `asked the owner as Q${q.no}`;
+  }
+  ctx.out(`L${lead.no} closed: ${became} · ${cut(note, 120)}`);
 }
 
 export function cmdClose(ctx) {

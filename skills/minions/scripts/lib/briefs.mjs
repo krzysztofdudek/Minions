@@ -12,7 +12,8 @@ import { reviewerRuns, stallText } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { plainHowLine } from './plain.mjs';
-import { PARTS_TEXT, WHOSE_HOW } from './asked.mjs';
+import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
+import { driftEntries } from './drift.mjs';
 import { isAttempt } from './state.mjs';
 import { lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 
@@ -364,9 +365,9 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   }
   if (known.length) how.push('   To add to one of those cards, give the finding "adds_to": <its number> and "blocks": false.');
   let k = 6;
-  if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question to the owner each: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
+  if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
   const aboutNo = cards[0]?.no ?? 1;
-  how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.${debt ? ' Each drift entry goes to the owner as a question: write each of its parts the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
+  how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:`,
     inboxFile(ctx, lbl),
@@ -383,13 +384,44 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   return out.join('\n');
 }
 
+export function openLeadEvent(situation, ref, entry) {
+  return { do: 'lead.open', no: NEXT, situation, ref: ref ?? undefined, entry };
+}
+
 export function openLead(ctx, situation, ref) {
-  const [ev] = ctx.append([{ do: 'lead.open', no: NEXT, situation, ref: ref ?? undefined }]);
+  const [ev] = ctx.append([openLeadEvent(situation, ref)]);
   return ctx.board().leads.get(ev.id);
 }
 
 function ownerAsk(ctx, waits = '--meanwhile <n>|--nothing-waits', question = '<one question>?') {
   return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" ${waits}`);
+}
+
+function driftSituation(ctx, lead) {
+  const b = ctx.board();
+  const review = b.reviews.get(lead.ref);
+  const entries = review ? driftEntries(review) : [];
+  const d = entries[lead.entry - 1] ?? { question: '', options: [] };
+  const batches = review ? (review.kind === 'batch' ? [review.batch] : review.covered).map((id) => b.batches.get(id)).filter(Boolean) : [];
+  const cards = batches.flatMap((x) => b.cardsOf(x.active));
+  const options = (d.options ?? []).map(splitOption);
+  const parts = { text: d.question, context: d.context, options, recommend: d.recommend, because: d.because, meanwhile: d.meanwhile ?? null, nothing: d.meanwhile == null };
+  const told = [
+    d.context,
+    ...options.map((o, i) => `Option ${i + 1}: ${o.choice}${o.leads ? ` => ${o.leads}` : ''}.`),
+    d.recommend ? `The reviewer recommends option ${d.recommend}${d.because ? `, because ${d.because}` : ''}.` : null,
+    d.meanwhile != null ? `Things stay with option ${d.meanwhile} meanwhile.` : 'Nothing waits for it.',
+  ].filter(Boolean).join(' ');
+  const close = (how) => ctx.cmd(`lead L${lead.no} ${how} --note "<why, one line>"`);
+  return {
+    cards,
+    text: `Review V${review?.no ?? '?'} saw work that went beyond what was asked (drift entry ${lead.entry} of ${entries.length}): "${d.question}" ${told} Cards the review covered: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}. The owner has not been asked.`,
+    moves: [
+      `leave it and record why: ${close('--left')} records your ruling, which reaches nobody and names the review`,
+      `file the fix as a card: ${ctx.cmd(`add "<title>" --c "<criterion>" --plain "…" --from V${review?.no ?? '<n>'}`)}, then ${close('--card <its number>')}`,
+      `ask the owner, only when the drift goes against words of his that the record holds (${ctx.cmd(`show ${cards[0]?.no ?? '<card>'}`)} gives them) or changes what he sees or gets: ${askCommand(ctx, parts)}, then ${close('--asked <Q>')}`,
+    ],
+  };
 }
 
 export function leadSituation(ctx, lead) {
@@ -448,6 +480,7 @@ export function leadSituation(ctx, lead) {
       ],
     };
   }
+  if (lead.situation === 'drift') return driftSituation(ctx, lead);
   const cards = b.cardsIn('ready').filter((c) => b.unshaped(c));
   return {
     cards,
@@ -468,7 +501,8 @@ export function leadBrief(ctx, lead) {
   section(out, 'Situation', [s.text]);
   section(out, 'What you may do', [...s.moves.map((x) => `- ${x}`), `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
   section(out, 'Rules in force for you', dec.rules);
-  out.push('', '## Finish', ctx.cmd(`lead L${lead.no} --note "<what you decided and why, one line>"`), "Your last message is the tool's answer line and nothing else.");
+  const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : `lead L${lead.no} --note "<what you decided and why, one line>"`;
+  out.push('', '## Finish', ctx.cmd(finish), "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');
 }
 
