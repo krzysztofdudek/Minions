@@ -213,6 +213,12 @@ test('a remark is filed once as a card or a question with its address; the card 
   assert.match(filed, /^2 ideas/m);
   e.ok(['ask', 'The reviewer asks why the page is plain; I propose to answer that the style comes next.', '--from', 'B1', '--remark', r2], { env: { MINIONS_BY: 'w1' } });
   assert.doesNotMatch(e.ok(['show', 'B1']), /remarks not filed yet/);
+  const twice = e.run(['add', 'the heading says page', '--plain', 'The heading reads wrong.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', r1], { env: { MINIONS_BY: 'w1' } });
+  assert.notEqual(twice.code, 0, 'a remark filed as a card is not filed again as a card');
+  assert.match(twice.all, new RegExp(`the remark ${r1} is filed already, as card 2: a remark is filed once`));
+  const asked = e.run(['ask', 'The reviewer asks for a new heading.', '--from', 'B1', '--remark', r1], { env: { MINIONS_BY: 'w1' } });
+  assert.notEqual(asked.code, 0, 'nor as a question');
+  assert.match(e.run(['add', 'why plain', '--plain', 'The page is plain.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', r2], { env: { MINIONS_BY: 'w1' } }).all, /is filed already, as Q\d+/);
   assert.match(e.ok(['visit', 'B1']), new RegExp(`^remarks filed already, never again: ${r1} ${r2}$`, 'm'));
   assert.match(e.ok(['show', '2']), new RegExp(`^from the remark ${r1} on the pull request of B1$`, 'm'));
   const q = e.json(['owner']).waiting.find((w) => w.kind === 'question');

@@ -525,6 +525,12 @@ export function remarkOn(ctx, url, batchId) {
   if (!url || /\s/.test(url)) throw new Refusal('a remark is named by its address: one word, no spaces', ctx.retry());
   if (!batch) throw new Refusal('a remark is on the pull request of a batch: name it with --from <B>', ctx.retry('--from <B>'));
   if (!b.deliversPr() || batch.here || !b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}${b.isOpenBatch(batch) ? ' and lands by itself' : ''}: it has no pull request to take a remark from`, ctx.cmd(`show B${batch.no}`));
+  const card = [...b.cards.values()].find((c) => c.remark?.url === url);
+  const question = card ? null : [...b.questions.values()].find((q) => q.remark?.url === url);
+  if (card || question) {
+    const label = card ? `card ${card.no}` : `Q${question.no}`;
+    throw new Refusal(`the remark ${url} is filed already, as ${label}: a remark is filed once`, ctx.cmd(`show ${card ? card.no : `Q${question.no}`}`));
+  }
   return { batch: batch.id, url };
 }
 
