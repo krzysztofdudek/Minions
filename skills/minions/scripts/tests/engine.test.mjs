@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { withEnv, script, SCRIPT, stopServer, codeOf, commitFile, git } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { engineCtx, Tick, engineLoop } from '../lib/engine.mjs';
+import { plainProblem } from '../lib/plain.mjs';
 
 const S = JSON.stringify(SCRIPT);
 const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
@@ -155,7 +156,10 @@ test('engine: a worker that dies is started again, then the batch escalates; wit
   assert.match(t3, /L1 escalated on B1/);
   const qs = of(e, 'question');
   assert.equal(qs.length, 1);
-  assert.match(qs[0].text, /^L1 needs a decision and no lead runner is set: Batch B1 \(cards 1\): 2 workers ended without a report \(last: failed\)\.$/);
+  assert.equal(qs[0].text, 'Work failed several times, and nobody is set up to decide it in your place. Should it be tried again another way, split into smaller pieces, or left? This is about: “make it”');
+  assert.equal(plainProblem(qs[0].text), null);
+  assert.match(qs[0].detail, /^L1 needs a decision and no lead runner is set: Batch B1 \(cards 1\): 2 workers ended without a report \(last: failed\)\.$/);
+  assert.match(e.ok(['show', 'Q1']), /^for agents: L1 needs a decision and no lead runner is set: /m);
   tick(e);
   assert.equal(of(e, 'question').length, 1);
   assert.equal(of(e, 'agent.start').length, 2);
@@ -179,6 +183,8 @@ test('engine: a batch that comes back after its last allowed takeover goes to th
   assert.equal(of(e, 'lead.open').length, 0);
   const q = of(e, 'question')[0];
   assert.equal(q.to, 'owner');
+  assert.match(q.text, /^Work came back after being handed to a new worker 2 times, the most allowed: /);
+  assert.equal(plainProblem(q.text), null);
   tick(e);
   assert.equal(of(e, 'question').length, 1);
   assert.equal(of(e, 'agent.start').length, 2);
@@ -651,7 +657,9 @@ test('engine: a review whose reviewer ends as often as attempts allows with no v
   assert.match(t, /L1 stalled on V1/);
   assert.match(t, /Q1 to the owner: L1 needs a decision and no lead runner is set: Review V1 of batch B1 \(cards 1\)/);
   const q = of(e, 'question')[0];
-  assert.match(q.text, /is stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)\. The engine starts it no more; nothing lands meanwhile\.$/);
+  assert.match(q.text, /^The check of finished work ended several times without a result, and nobody is set up to decide it in your place\. /);
+  assert.equal(plainProblem(q.text), null);
+  assert.match(q.detail, /is stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)\. The engine starts it no more; nothing lands meanwhile\.$/);
   tick(e);
   assert.equal(of(e, 'question').length, 1);
   assert.equal(of(e, 'lead.open').length, 1);
@@ -661,7 +669,7 @@ test('engine: a review whose reviewer ends as often as attempts allows with no v
   assert.match(next, /V1 of B1 is stalled: its reviewer ended 2 times/);
   assert.match(next, /· stale 1 ·/);
   const owner = e.ok(['owner']);
-  assert.match(owner, /^1\. Q1: L1 needs a decision and no lead runner is set: Review V1 of batch B1/m);
+  assert.match(owner, /^1\. Q1: The check of finished work ended several times without a result/m);
   assert.match(owner, /^- V1 of B1 · cards 1 · reviewer r1 · stalled: /m);
   const h = e.json(['health']).stalled;
   assert.deepEqual([h.value, h.level, h.detail], [1, 'warn', 'V1']);
@@ -780,4 +788,27 @@ test('engine: review refuses to take over a review whose engine reviewer is stil
   assert.notEqual(r.code, 0);
   assert.match(r.all, /V1 is open on B1 and its reviewer A2 is at work/);
   await settle(e);
+}));
+
+test('engine: the questions the tool writes itself reach a Polish owner in Polish, with no agents\' words', withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['set', 'attempts', '1', '--words', 'w']);
+  e.ok(['set', 'takeovers', '0', '--words', 'w']);
+  e.ok(['add', 'make it', '--plain', 'Strona z fakturami będzie działać.', '--c', 'it works', '--area', 'a', '--words', 'Zróbcie to jak najszybciej proszę']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  tick(e);
+  e.ok(['set', 'budget.agents.day', '1', '--words', 'w']);
+  e.ok(['add', 'another', '--c', 'it works', '--area', 'b', '--words', 'Zróbcie też to drugie proszę']);
+  tick(e);
+  tick(e);
+  const asked = of(e, 'question').map((q) => q.text);
+  assert.deepEqual(asked, [
+    'Praca wróciła, a przekazanie jej nowemu wykonawcy nie jest dozwolone: porzucić ją czy pozwolić na więcej prób i przekazać ją jeszcze raz? Chodzi o: „Strona z fakturami będzie działać.”',
+    'Dzisiejszy limit uruchomień pomocników jest wyczerpany: podnieść go czy poczekać do jutra?',
+  ]);
+  for (const text of asked) assert.equal(plainProblem(text), null);
+  e.ok(['set', 'budget.agents.day', '9', '--words', 'w']);
+  assert.match(tick(e), /withdrawn: the daily budget of agents is no longer used up/);
 }));

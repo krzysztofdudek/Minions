@@ -6,6 +6,7 @@ import { runCommand } from './runs.mjs';
 import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
+import { ownerLang, driftDefault } from './asked.mjs';
 import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
@@ -244,7 +245,7 @@ export function verdict(ctx, review, data, code) {
   }
   const confirmed = findings.filter((f) => f.confirmed);
   const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';
-  const qs = drift.map((d) => ({ do: 'question', no: NEXT, text: d.trim(), default: 'leave it', blocks: [], to: 'owner', review: review.id }));
+  const qs = drift.map((d) => ({ do: 'question', no: NEXT, text: d.trim(), default: driftDefault(ownerLang(b)), blocks: [], to: 'owner', review: review.id }));
   const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card }));
   ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift }, ...qs], who);
   b = ctx.board();

@@ -11,6 +11,7 @@ import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES
 import { parseLabel } from './ids.mjs';
 import { farParts } from './boards.mjs';
 import { plainProblem } from './plain.mjs';
+import { takeoverQuestion } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { fold, MARKERS_ITEM, blockerText, twinText, twinToCancel } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
@@ -1548,10 +1549,6 @@ function revertPr(ctx, batch, why, repoDir, named) {
   }
 }
 
-export function takeoverQuestion(b, batch) {
-  return `B${batch.no} (cards ${cardsNos(b.cardsOf(batch.active))}) came back after ${plural(batch.takeovers.length, 'takeover')}, the most takeovers allows: cancel it, or raise takeovers and take it over again?`;
-}
-
 export function takeover(ctx, batch, { worker, model, why }) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to take over`, ctx.cmd(`show B${batch.no}`));
@@ -1561,7 +1558,7 @@ export function takeover(ctx, batch, { worker, model, why }) {
   const lack = ctx.lacks(held);
   if (lack.length) throw new Refusal(`this machine cannot reach ${lack.join(', ')}, which B${batch.no} needs: no worker takes it over here`, `do: take it over on a machine that reaches ${lack.join(' and ')}; when this one does, say so: ${ctx.cmd(`reach ${lack.join(' ')}`)}`);
   const limit = b.config.get('takeovers');
-  if (batch.takeovers.length >= limit) throw new Refusal(`B${batch.no} was taken over ${plural(batch.takeovers.length, 'time')}, the most the owner allows (takeovers ${limit}): the owner decides what happens to it`, ctx.cmd(`ask "${takeoverQuestion(b, batch).replace(/"/g, "'")}" --blocks ${b.cardsOf(batch.active).map((c) => c.no).join(' ')}`));
+  if (batch.takeovers.length >= limit) throw new Refusal(`B${batch.no} was taken over ${plural(batch.takeovers.length, 'time')}, the most the owner allows (takeovers ${limit}): the owner decides what happens to it`, ctx.cmd(`ask "${takeoverQuestion(b, batch)}" --blocks ${b.cardsOf(batch.active).map((c) => c.no).join(' ')}`));
   const w = worker ?? `w${batch.no}-${batch.workers.length + 1}`;
   refuseOwnerName(ctx, w, 'worker', ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
   if (batch.workers.includes(w)) throw new Refusal(`${w} worked B${batch.no} already: name a fresh worker`, ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));

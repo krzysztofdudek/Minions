@@ -181,7 +181,10 @@ test('remote: a reviewer in another session is not started when the record\'s pa
   b.tick();
   assert.deepEqual(b.of('agent.start').map((a) => a.role), ['worker']);
   const q = b.of('question').pop();
-  assert.match(q.text, /the reviewer runner cannot start on V1: the record's path .*my repo.* holds a character that a runner prompt cannot carry/);
+  assert.equal(q.text, 'A helper to check finished work could not be started, so that work waits. Should someone repair how helpers are started on this machine, or should it be left waiting? This is about: “secure it”');
+  assert.match(q.detail, /the reviewer runner cannot start on V1: the record's path .*my repo.* holds a character that a runner prompt cannot carry/);
+  b.tick();
+  assert.equal(b.of('question').length, 1);
 }));
 
 test('remote: a runner template without {prompt} gets the prompt on standard input, and the review code is in no file of the record while the reviewer runs', withEnv({}, async (e) => {

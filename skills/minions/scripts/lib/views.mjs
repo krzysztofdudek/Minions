@@ -543,6 +543,7 @@ export function cmdShow(ctx) {
       if (ent.default) out.push(`default: ${ent.default} (since ${ent.at})`);
       ent.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}`));
       if (ent.review) out.push(`drift seen by ${b.label(ent.review)}`);
+      if (ent.detail) out.push(`for agents: ${ent.detail}`);
       if (ent.blocks.length || ent.refs.length) out.push(`holds: ${[...ent.refs, ...b.heldCards(ent).map((c) => c.no)].join(' ')}`);
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);

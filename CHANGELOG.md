@@ -44,11 +44,13 @@ What changed between versions of Minions, for the person who runs one version an
 ### Fixed
 
 - A check or a probe that built a board of its own, in its own folder, wrote the cards into your board. They now go into the board it built.
-- Questions that agents and reviews asked you could name files and card numbers. A question an agent asks you, its default, its options and the lines a review of finished work asks you about are now held to the same rule as the sentence for you. The questions the tool writes itself are unchanged.
+- Questions that agents and reviews asked you could name files and card numbers. A question an agent asks you, its default, its options and the lines a review of finished work asks you about are now held to the same rule as the sentence for you.
+- The questions the tool asks you by itself (a used up daily budget, a helper that cannot be started, a decision nobody can make, work that came back too often) named batches, cards and the runner's error. They now say what you have to decide in plain words, in Polish when your latest words are Polish and in English otherwise. `minions show Q<n>` keeps the technical cause.
 - A review the engine opened and no reviewer finished could not be finished by hand. `minions review` now takes it over.
 - `minions serve --drive` did nothing when the board page was already being served. It now turns the engine on and says so.
 - An engine stopped while it was still starting could leave a lock that named nobody. The next engine then said another engine runs and stopped, so `minions serve` showed the board with no engine behind it, and a landing could wait for hours. A lock that names nobody for 10 seconds is now taken over, and a starting engine waits for it.
 - `minions review` opened a review of a batch whose repository is not checked out on this machine. It now refuses, and `minions next` shows how to say where the repository is.
+- A card in a bulk `minions add` that named its series with `tag` got the series of `defaults` instead. It now keeps its own.
 - A report with an exhibit or a note in the wrong form stopped with an internal error after the report had already been recorded. `minions report` now names the part that is wrong and records nothing, so the report can be sent again.
 - **A card that a reviewer or a worker files takes the difficulty they give it.** Until now a reviewer's card always came out `ordinary`, and a worker's brief never asked for a difficulty, so a hard task could reach a weak worker. The reviewer's and the worker's briefs now ask for one. Cards already on the board keep theirs: `minions edit <card> --difficulty <value>` changes one.
 

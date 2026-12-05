@@ -241,3 +241,15 @@ test('a finding filed from a review before its verdict is not accepted; after th
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'late and unshown', '--kind', 'defect', '--from', 'V1']), /^5 ideas/m);
   assert.equal(e.json(['show', '2']).column, 'ideas');
 }));
+
+test('a drift question to a Polish owner has its default in Polish', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'Zróbcie to porządnie od początku']);
+  e.ok(['add', 'a page', '--c', '[see] ok', '--words', 'Chcę zobaczyć nową stronę']);
+  const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
+  commitFile(wt, 'page.txt', 'page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const code = codeOf(e.ok(['review', '--debt']));
+  inbox(e, 'V1', { findings: [], drift: ['Zmieniła się strona logowania, o co nie prosisz.'] });
+  e.ok(['verdict', 'V1', '--code', code]);
+  assert.match(e.ok(['list', 'questions']), /o co nie prosisz\. · default: zostawić jak jest · drift seen by V1$/m);
+}));

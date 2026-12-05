@@ -7,7 +7,7 @@ import { currentBranch, head, topLevel } from './git.mjs';
 import { parseValue, isOwnerOnlyKey } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
-import { worktreePattern, takeoverQuestion } from './batches.mjs';
+import { worktreePattern } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
@@ -1072,7 +1072,6 @@ export function askedTo(q) {
 
 function refuseAgentsQuestion(ctx, text, fallback, options) {
   const b = ctx.board();
-  if (!fallback && !options.length && [...b.batches.values()].some((x) => takeoverQuestion(b, x) === text)) return;
   const said = [['the question', text], ['the default', fallback], ...options.map((o, i) => [`option ${i + 1}`, o])];
   for (const [what, value] of said) {
     const problem = value ? plainProblem(value) : null;
