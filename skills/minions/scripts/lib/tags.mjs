@@ -54,6 +54,8 @@ export function tagsArg(ctx, list, where = '') {
 
 export const tagArg = (ctx, raw) => tagsArg(ctx, [raw])[0];
 
+const byNumbers = (x, y) => x.localeCompare(y, 'en', { numeric: true });
+
 export function byFamily(tags) {
   const groups = new Map();
   for (const tag of tags) {
@@ -61,7 +63,7 @@ export function byFamily(tags) {
     if (!groups.has(family)) groups.set(family, []);
     groups.get(family).push(tag);
   }
-  return [...groups].sort(([x], [y]) => (x === null) - (y === null) || (x < y ? -1 : x > y ? 1 : 0)).map(([family, list]) => ({ family, tags: list.sort() }));
+  return [...groups].sort(([x], [y]) => (x === null) - (y === null) || (x < y ? -1 : x > y ? 1 : 0)).map(([family, list]) => ({ family, tags: list.sort(byNumbers) }));
 }
 
 export const familiesOf = (tags) => byFamily(tags).map((g) => g.family).filter(Boolean);
