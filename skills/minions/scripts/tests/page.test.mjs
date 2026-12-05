@@ -165,6 +165,14 @@ test('page acts: replace and end a rule, close and reopen a series, edit a card,
     assert.equal(last().words, 'tiny, I said');
     let rules = (await json('state')).rules;
     assert.deepEqual(rules.map((d) => d.text), ['keep it tiny']);
+    for (const [i, until] of ['2999-01-01', 'rel', '1'].entries()) {
+      e.ok(['decide', `until ${i}`, '--scope', 'lead', '--until', until === 'rel' ? 'tag:rel' : until, '--words', 'w']);
+      const old = e.events().at(-1);
+      r = await act({ do: 'decide', text: `still until ${i}`, scope: 'lead', replaces: `D${old.no}` });
+      assert.equal(r.ok, true, r.said);
+      assert.ok(old.until, until);
+      assert.equal(last().until, old.until, 'the new rule ends when the replaced one would have');
+    }
     r = await act({ do: 'end', rule: 'D2' });
     assert.equal(r.ok, true, r.said);
     assert.equal(last().by, 'owner');
