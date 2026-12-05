@@ -17,11 +17,14 @@ export function ageText(at, nowMs = Date.now()) {
   return hours < 48 ? `${plural(hours, 'hour')} ago` : `${plural(Math.round(hours / 24), 'day')} ago`;
 }
 
+export function lookWho(look, nowMs = Date.now()) {
+  return `${look.tool ? 'seen by the tool (pr.status)' : `said by ${look.by}`} ${ageText(look.at, nowMs)}`;
+}
+
 export function lookText(b, look, nowMs = Date.now()) {
   if (!look) return 'not looked at yet';
-  const who = look.tool ? 'seen by the tool (pr.status)' : `said by ${look.by}`;
   const remarks = look.remarks.length ? plural(look.remarks.length, 'remark') : 'no remark';
-  return `${who} ${ageText(look.at, nowMs)}: gates ${look.gates} · ${remarks} · ${look.mergeable ? 'can be merged' : 'cannot be merged yet'}`;
+  return `${lookWho(look, nowMs)}: gates ${look.gates} · ${remarks} · ${look.mergeable ? 'can be merged' : 'cannot be merged yet'}`;
 }
 
 export function mergeByText(b, repo) {
