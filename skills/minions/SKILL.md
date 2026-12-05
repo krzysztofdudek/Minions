@@ -206,5 +206,6 @@ D2 recorded: reaches the lead · replaces D1
 | review | `review` · `verdict` · `see` · `tick` · `return` |
 | watch | `owner` · `health` · `stats` · `gate` · `serve` · `fine` · `stop` |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |
+| bring a Jarl loop over | `import jarl <loop folder> --dry`, then the same with `--kind <jarl kind>=<card kind>` and his words |
 
 `minions help <command>` prints one command's usage. A refusal ends with `try:` and the corrected command, or with `do:` and what to do when no single command sets it right.

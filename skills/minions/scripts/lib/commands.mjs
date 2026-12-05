@@ -24,6 +24,7 @@ export const COMMANDS = {
   probe: { usage: 'probe <card> "<command>"   or   probe retire <P> --why "…" --words "…"', run: lazy(B, 'cmdProbe') },
   probes: { usage: 'probes', read: true, run: lazy(V, 'cmdProbes') },
   exhibit: { usage: 'exhibit <card> <file> [--caption "…"]', run: lazy(B, 'cmdExhibit') },
+  import: { usage: 'import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"', booleans: ['dry'], run: lazy('./import.mjs', 'cmdImport') },
   decide: { usage: 'decide "<text>" [--scope <s>]… [--replaces <D>] [--accepts "<selector>"] [--until <card or tag>] [--boundary]', booleans: ['boundary'], run: lazy(B, 'cmdDecide') },
   overturn: { usage: 'overturn <D> --words "…" ["<what holds instead>"]', run: lazy(B, 'cmdOverturn') },
   ask: { usage: 'ask "<question>" [--default "<what happens meanwhile>"] [--option "<a choice>"]… [--blocks <cards>] [--to owner|lead|outside] [--who "<who outside>"] [--card <card>]', run: lazy(B, 'cmdAsk') },
