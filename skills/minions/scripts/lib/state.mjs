@@ -1354,7 +1354,7 @@ const HANDLERS = {
   'batch.report'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
+    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
     if (e.on_tip) batch.onTip = e.on_tip;

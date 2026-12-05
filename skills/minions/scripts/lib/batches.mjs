@@ -477,6 +477,11 @@ export function report(ctx, batch, data) {
     notes[area] = text.slice(0, 600);
   }
   const tip = inGit ? head(wt) : null;
+  const ruled = [...batch.fails].reverse().find((f) => f.kind === 'ruling');
+  const ruling = typeof data.ruling === 'string' ? data.ruling.trim() : '';
+  if (ruled?.commit && ruled.commit === tip && ruled.n > (batch.reports.at(-1)?.n ?? 0) && !ruling) {
+    throw reportRefusal(ctx, `B${batch.no} came back because ${ruled.detail}, and ${short(tip)} is the work it came back with: read ${ctx.cmd(`brief B${batch.no}`)}, change what you built under the old ruling and commit; if nothing you built depends on it, say why under "ruling" in the report`);
+  }
   const stack = inGit ? stackOnReport(ctx, batch, wt, tip) : {};
   const who = { by: batch.worker };
   const stuckEvents = [];
@@ -487,7 +492,7 @@ export function report(ctx, batch, data) {
     }
   }
   const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);

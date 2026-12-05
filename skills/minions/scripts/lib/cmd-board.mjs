@@ -1015,7 +1015,8 @@ export function heldUnder(ctx, ids, why) {
   for (const x of batches) {
     if (x.state === 'landed') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and has landed: file what must be undone (${ctx.m} add … --kind defect --from B${x.no})`);
     else if (x.state === 'open' || x.state === 'reported') {
-      events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why });
+      const at = (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
+      events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why, commit: at ?? undefined });
       lines.push(`B${x.no} (cards ${cards(x)}) was built under it: held, back to its worker`);
     } else if (x.state === 'back') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and is back already: its brief carries what holds now`);
   }

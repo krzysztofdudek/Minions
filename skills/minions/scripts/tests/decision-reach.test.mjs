@@ -193,6 +193,31 @@ test('a ruling or a default that comes while a batch is in work is recorded as b
   assert.match(e.ok(['show', 'B1']), /^built under: D1 D3 D4 Q1$/m);
 }));
 
+test('work sent back by an overturn is not taken again as it was: a new commit or a word on why it holds', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'price on the bundle page', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'price on the cart', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['decide', 'prices show the list price', '--scope', 'worker', '--by', 'lead']);
+  const w1 = wtOf(e.ok(['dispatch', '1']));
+  const w2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(w1, 'a.txt', 'list\n', '1: list price');
+  commitFile(w2, 'b.txt', 'list\n', '2: list price');
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: w2 });
+  e.ok(['overturn', 'D1', 'prices show the discount', '--words', 'the discount']);
+  for (const [n, wt] of [['B1', w1], ['B2', w2]]) {
+    const again = e.run(['report', n, '--done', 'all'], { cwd: wt });
+    assert.equal(again.code, 1, again.all);
+    assert.match(again.all, new RegExp(`${n} came back because D1, which it was built under, was overturned, and [0-9a-f]+ is the work it came back with`));
+    assert.equal(e.json(['show', n]).state, 'back');
+  }
+  assert.match(e.ok(['brief', 'B1']), /say why under "ruling"/);
+  commitFile(w1, 'a.txt', 'discount\n', '1: discount');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: w1 }), /B1 reported/);
+  const input = JSON.stringify({ cards: { 2: 'done' }, ruling: 'the cart shows no price of its own: it takes the one the bundle page gives' });
+  assert.match(e.ok(['report', 'B2', '-'], { cwd: w2, input }), /B2 reported/);
+  assert.match(e.events().filter((x) => x.do === 'batch.report').at(-1).ruling, /takes the one the bundle page gives/);
+}));
+
 test('a new ruling prints the rulings in force that overlap its scope', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'ui card', '--area', 'ui', '--tag', 'ux', '--c', 'works', '--words', 'w']);
