@@ -191,6 +191,27 @@ test('a board in a topic folder counts as side work only commits that touch its 
   assert.deepEqual(shown, ['Generated/summary.md', `${rel}/plan.md`]);
 }));
 
+test('a topic folder whose name has letters outside English counts its side work, and its debt review names such files as they are', withEnv({ git: false }, (e) => {
+  const workspace = makeRepo(path.join(e.base, 'Workspace'));
+  const rel = 'Topics/2026.12.01 - Środowisko pracy';
+  const topic = path.join(workspace, ...rel.split('/'));
+  fs.mkdirSync(topic, { recursive: true });
+  const m = at(e, topic);
+  m.ok(['init', 'one board per topic', '--words', 'go', '--check', 'fast=node -e 0']);
+  m.ok(['set', 'worktrees', PATTERN, '--words', 'there']);
+  commitFile(workspace, `${rel}/plan.md`, 'plan\n', 'the plan of this topic');
+  assert.match(m.ok(['health']), /side work: 1 commit\b/);
+
+  m.ok(['add', 'the summary', '--c', '[run] there', '--area', 'g', '--words', 'w']);
+  const wt = wtOf(m.ok(['dispatch', '1']));
+  commitFile(wt, 'Generated/Podsumowanie źródeł.md', 'summary\n', '1: summary');
+  assert.match(m.ok(['report', 'B1', '--done', 'all'], wt), /^B1 landed at [0-9a-f]{7}/m);
+  const debtWt = m.ok(['review', '--debt']).match(/Go to (.*) and run: /)[1];
+  const diff = m.ok(['brief', 'V1'], debtWt).match(/\(`(git diff [^`]+)`\)/)[1];
+  const shown = execSync(diff.replace('git diff ', 'git -c core.quotePath=false diff --name-only '), { cwd: debtWt, encoding: 'utf8' }).split('\n').filter(Boolean).sort();
+  assert.deepEqual(shown, ['Generated/Podsumowanie źródeł.md', `${rel}/plan.md`]);
+}));
+
 test('each named repository lands on its own target branch: one whose main line is not the board\'s target names it once and its cards are dispatched and landed there', withEnv({ git: false }, (e) => {
   const workspace = checked(e, path.join(e.base, 'Workspace'), 'workspace');
   const api = checked(e, path.join(e.base, 'code', 'api'), 'api');
