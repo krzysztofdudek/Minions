@@ -117,6 +117,7 @@ export function workerBrief(ctx, batch) {
       if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
       else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} fails after this change${tail}`);
       else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no})${tail}`);
+      else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again`);
       else if (f.kind === 'conflict') back.push(`- conflict with ${targetOf(b).name} in ${f.detail}: merge ${targetOf(b).name} into your branch, resolve, commit, report again`);
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);

@@ -7,7 +7,7 @@ const numbers = (text) => [...text.matchAll(/^- D(\d+) /gm)].map((m) => Number(m
 
 test('next and the session context print every rule in force for the console, one line each, the newest first', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  for (let i = 1; i <= 7; i++) e.ok(['decide', `rule ${i}\nsecond line of ${i}`]);
+  for (let i = 1; i <= 7; i++) e.ok(['decide', `rule ${i}\nsecond line of ${i}`, '--scope', 'lead']);
   for (const text of [e.ok(['next']), context(e)]) {
     assert.deepEqual(numbers(text), [7, 6, 5, 4, 3, 2, 1]);
     assert.match(text, /^- D7 \(lead\): rule 7 second line of 7$/m);
@@ -21,7 +21,7 @@ test('next and the session context print every rule in force for the console, on
 test('a session context too long for its limit leaves out the oldest rules and keeps the newest and the closing lines', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['decide', 'never push', '--boundary', '--words', 'no push']);
-  for (let i = 2; i <= 50; i++) e.ok(['decide', `rule ${i} ${'x'.repeat(150)}`]);
+  for (let i = 2; i <= 50; i++) e.ok(['decide', `rule ${i} ${'x'.repeat(150)}`, '--scope', 'lead']);
   assert.equal(numbers(e.ok(['next'])).length, 50);
   const text = context(e);
   assert.ok(text.length <= 6000, String(text.length));
