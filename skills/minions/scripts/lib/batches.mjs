@@ -118,7 +118,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   const on = st.on ?? null;
   if (!force) {
     if (st.held) throw new Refusal(`area ${st.area} is held by B${st.held.no}: two batches never share an area${deliversPr(b) ? ', unless the new one stands on the pull request of the one that holds it' : ''}`, retryForce());
-    if (st.deep) throw new Refusal(`area ${cards.find((c) => c.area)?.area ?? 'of these cards'} waits on B${st.deep.no}'s pull request ${st.deep.pr.url}, and a batch on it would make a stack of ${b.stackDepth(st.deep) + 1}: pr.depth is ${b.config.get('pr.depth')}`, `do: wait until ${st.deep.pr.url} is merged and B${st.deep.no} lands, or ${retryForce()}`);
+    if (st.deep) throw new Refusal(`${st.via ? `card ${st.via.card.no} waits after card ${st.via.after.no}, in` : `area ${st.area} waits on`} B${st.deep.no}'s pull request ${st.deep.pr.url}, and a batch on it would make a stack of ${b.stackDepth(st.deep) + 1}: pr.depth is ${b.config.get('pr.depth')}`, `do: wait until ${st.deep.pr.url} is merged and B${st.deep.no} lands, or ${retryForce()}`);
     for (const c of cards) {
       if (c.area && b.debtOver(b.debt(repo, c.area), 2)) throw new Refusal(`the review debt of area ${c.area} is over twice the threshold`, ctx.cmd(`review --debt --area ${c.area}`));
     }
