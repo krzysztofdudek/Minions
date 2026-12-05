@@ -111,7 +111,7 @@ Two of the seven trials as an example, each a board of six small tasks, on Haiku
 - **It does not prove who is typing.** Agents and you are the same user of the machine, so the record of your decisions is something you can read, not a lock.
 - **It does not stop sabotage.** A worker cannot approve its own work by accident. One that sets out to can, because nothing on your machine tells one agent from another.
 - **It writes no tests for you.** Without a test command, work is merged unchecked by a machine, and the board says so.
-- **Tested:** the tool's own tests pass on Windows, Linux and macOS. With real agents, all through Claude Code, there were seven trials on small projects on Linux and one on macOS. Two of the seven ran on the tool's own repository, and that board then carried a day of the tool's own development: agents did 76 cards under it, the two trials included.
+- **Tested:** the tool's own tests pass on Windows, Linux and macOS. With real agents, all through Claude Code, there were seven trials on small projects on Linux and one on macOS. Two of the seven ran on the tool's own repository, and that board then carried a day of the tool's own development: 81 cards were done under it by the end of that day, the two trials included.
 - **Not tried:** work longer than minutes, a batch of more than five cards, a slow or flaky test suite, a restart in the middle, a board shared by a team, live agents on Windows, and Codex, Copilot CLI or Cursor as the agent.
 
 ## More
