@@ -40,7 +40,7 @@ export function killTree(pid) {
 export function execSpecFile(arg, env = process.env) {
   if (!arg) return null;
   if (arg.endsWith('.json')) return arg;
-  const m = String(arg).match(/^([RA])(\d+)$/i);
+  const m = String(arg).match(/^([RA])([a-z0-9-]+)$/i);
   if (!m || !env.MINIONS_ROOT) return null;
   return path.join(env.MINIONS_ROOT, '.minions', 'local', m[1].toUpperCase() === 'R' ? 'runs' : 'agents', `${m[1].toUpperCase()}${m[2]}.json`);
 }
@@ -279,7 +279,7 @@ function runningAgentFiles(b, writer) {
 }
 
 export function reconcileRuns(ctx) {
-  removeOldStartFiles(ctx.local('runs'), /^(R\d+|\.x-[a-z0-9]+)\.json$/);
+  removeOldStartFiles(ctx.local('runs'), /^(R[a-z0-9-]+|\.x-[a-z0-9]+)\.json$/);
   let b;
   try {
     b = ctx.board();
@@ -293,10 +293,10 @@ export function reconcileRuns(ctx) {
   const cutByGap = (r, spec, green) => !green && !!spec?.cwd && gapDuring(ctx, spec.started ?? Date.parse(r.at), Date.now());
   for (const r of b.runs.values()) {
     if (r.state !== 'running' || splitId(r.id)[0] !== writer) continue;
-    const resultFile = ctx.local('runs', `R${r.no}.result.json`);
+    const resultFile = ctx.local('runs', `R${r.first}.result.json`);
     const res = readJson(resultFile, null);
-    const logFile = ctx.local('runs', `R${r.no}.log`);
-    const specFile = ctx.local('runs', `R${r.no}.json`);
+    const logFile = ctx.local('runs', `R${r.first}.log`);
+    const specFile = ctx.local('runs', `R${r.first}.json`);
     const spec = readJson(specFile, null);
     if (res) {
       let out = '';

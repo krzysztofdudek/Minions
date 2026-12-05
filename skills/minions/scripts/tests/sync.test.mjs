@@ -427,6 +427,32 @@ test('what a clone that does not drive the board opens takes a label until the d
   assert.match(mac.ok(['sync']), /^numbered: Dgaia-d\d+ → D\d+$/m);
   gaia.ok(['sync']);
   sameBoard(mac, gaia);
+
+  const gaiaRun = gaia.json(['run', 'said', '--cmd', 'echo said-on-gaia']).run;
+  assert.match(gaiaRun, /^Rgaia-r\d+$/);
+  const gate = path.join(e.base, 'let the run end');
+  const slow = script(e, 'slow.mjs', `import fs from 'node:fs';\nconst wait = () => (fs.existsSync(${JSON.stringify(gate)}) ? console.log('ended on gaia') : setTimeout(wait, 50));\nwait();\n`);
+  const gaiaDetached = gaia.json(['run', 'slow', '--cmd', slow, '--detach']).run;
+  assert.match(gaiaDetached, /^Rgaia-r\d+$/);
+  const macRun = mac.json(['run', 'fast']).run;
+  assert.match(macRun, /^R\d+$/);
+  gaia.ok(['sync']);
+  const runs = mac.ok(['sync']);
+  assert.doesNotMatch(runs, /^renumbered/m);
+  const runNo = runs.match(new RegExp(`^numbered: .*\\b${gaiaRun} → (R\\d+)`, 'm'))?.[1];
+  const detachedNo = runs.match(new RegExp(`^numbered: .*\\b${gaiaDetached} → (R\\d+)`, 'm'))?.[1];
+  assert.ok(runNo && detachedNo, runs);
+  gaia.ok(['sync']);
+  assert.equal(gaia.json(['show', gaiaRun]).label, runNo);
+  assert.equal(gaia.json(['show', macRun]).label, macRun);
+  assert.match(gaia.ok(['log', runNo]), /said-on-gaia/);
+  assert.equal(gaia.json(['show', detachedNo]).state, 'running');
+  fs.writeFileSync(gate, '');
+  for (let i = 0; i < 200 && gaia.json(['show', detachedNo]).state === 'running'; i++) gaia.ok(['runs']);
+  const detached = gaia.json(['show', detachedNo]);
+  assert.equal(detached.state, 'done');
+  assert.equal(detached.exit, 0);
+  assert.match(gaia.ok(['log', gaiaDetached]), /ended on gaia/);
 }));
 
 test('a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone', withEnv({ git: false }, (e) => {
