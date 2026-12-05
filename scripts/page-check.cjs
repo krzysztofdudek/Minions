@@ -708,15 +708,15 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   ok(/^Put away \d+ cards?$/.test(park), 'putting a series away asks first and counts its cards: ' + park);
   await settle(page, 500); await shot(page, 'series-park-confirm');
   await confirmYes(page);
-  ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the series');
+  ok(!!(await until(async () => (await ask('tag')).tags.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the series');
   ok(await until(async () => /^Put away the series clients: \d+ cards? left the board\.$/.test(await toast(page)) && await undoOn(page)), 'the note says what left and offers Undo: ' + await toast(page));
   await page.click('#toast-u');
   const again = await confirmText(page);
   ok(/^Bring back \d+ cards?$/.test(again), 'Undo of putting a series away asks the counted question again: ' + again);
   await sleep(800);
-  ok((await ask('series')).series.find((s) => s.tag === 'clients').state === 'parked', 'nothing is sent before the answer');
+  ok((await ask('tag')).tags.find((s) => s.tag === 'clients').state === 'parked', 'nothing is sent before the answer');
   await confirmYes(page);
-  ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'open')), 'confirmed, Undo brings the series back');
+  ok(!!(await until(async () => (await ask('tag')).tags.find((s) => s.tag === 'clients').state === 'open')), 'confirmed, Undo brings the series back');
   await page.evaluate(() => { location.hash = '#/series/invoicing'; });
   await settle(page, 1200);
   ok(await page.$eval('[data-k="h-primary"]', (b) => b.getAttribute('aria-disabled') === 'true'), 'Close series is disabled while cards are open');
