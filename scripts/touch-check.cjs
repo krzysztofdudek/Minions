@@ -381,7 +381,7 @@ async function demo(cdp, page) {
   const redrawn = await until(() => page.evaluate(() => { const e = document.querySelector('#cols .col[data-colid="ready"] .col-b'); return !!e && e.dataset.mark !== 'kept'; }), 5000);
   ok(!!redrawn, 'once the finger is off and the lane at rest, the change shows');
   const after = await page.evaluate(() => document.querySelector('#cols .col[data-colid="ready"] .col-b').scrollTop);
-  ok(Math.abs(after - scrolled) < 30, 'and the lane keeps where it was scrolled to: ' + scrolled + ' then ' + after);
+  ok(after >= scrolled - 4, 'and the lane keeps where it was scrolled to, or where it coasted on to: ' + scrolled + ' then ' + after);
   await go(page, '#/series/invoicing');
   await audit(cdp, page, 'register of the demo');
   await go(page, '#/rules');
