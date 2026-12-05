@@ -705,3 +705,25 @@ test('with deliver pr a question that holds a card keeps its batch from going gr
   e.ok(['answer', 'Q1', 'yes', '--words', 'yes']);
   assert.match(e.ok(['land', 'B1']), /B1 green on origin\/main/);
 }));
+
+test('handing out, reporting and landing through pull requests leave the repository\'s record of its last fetch as another session left it', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  git(e.dir, 'fetch', '-q', 'origin', 'main');
+  const file = path.join(e.dir, '.git', 'FETCH_HEAD');
+  const planted = fs.readFileSync(file, 'utf8').replace(/\tbranch 'main'/, "\tbranch 'side'");
+  fs.writeFileSync(file, planted);
+  const same = (step) => assert.equal(fs.readFileSync(file, 'utf8'), planted, `${step} rewrote FETCH_HEAD`);
+  const { wt, branch } = oneBatch(e);
+  same('dispatch');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  same('report');
+  e.ok(['pr', 'B1', 'https://forge.example/pull/9']);
+  git(e.dir, 'push', '-q', 'origin', branch);
+  assert.notEqual(e.run(['land', 'B1']).code, 0);
+  same('a land that finds nothing yet');
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #9', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  e.ok(['land', 'B1']);
+  same('land');
+}));

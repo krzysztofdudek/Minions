@@ -555,7 +555,7 @@ A runner (11.2) gets the same prompt without the path, because it starts the age
 
 `keep <B> --words "…"`: the owner keeps the branch of a show (6.1) after its cards are done or dropped.
 
-`takeover <B> --worker <name> [--model "<text>"] --why "…"`: a new worker continues in the same worktree; prints a spawn prompt. `cancel <B> --why "…"`: cards return to Ready; the worktree and the branch are removed when they hold no commit beyond the base, else the tool names them and leaves them.
+`takeover <B> --worker <name> [--model "<text>"] --why "…"`: a new worker continues in the same worktree; prints a spawn prompt. `cancel <B> --why "…"`: cards return to Ready; the worktree and the branch are removed when they hold no commit beyond the base, else the tool names them and leaves them; a record's worktree also stays, and is named, while it holds uncommitted changes, since a record's work need not be committed.
 
 ### 7.4.1 A checkout the platform made
 

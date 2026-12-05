@@ -794,7 +794,7 @@ export function cmdOwner(ctx) {
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`);
     for (const [no, plain] of Object.entries(it.plains ?? {})) {
-      const title = cut(b.find('card', Number(no))?.title ?? '', 50);
+      const title = cut(b.cardOf(no)?.title ?? '', 50);
       if (plain) ctx.out(`   ${no} ${title}: ${plain}`);
       else if (it.kind === 'considering') ctx.out(`   ${no} ${title}`);
       if (it.kind !== 'considering') continue;
