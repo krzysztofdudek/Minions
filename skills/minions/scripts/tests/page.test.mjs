@@ -51,7 +51,7 @@ test('page: one file holds the six screens, the token meta and the event stream,
 
 function pageCode(html, name) {
   const lines = html.split('\n');
-  const at = lines.findIndex((l) => l.startsWith(`function ${name}(`) || l.startsWith(`const ${name} = `));
+  const at = lines.findIndex((l) => l.startsWith(`function ${name}(`) || l.startsWith(`async function ${name}(`) || l.startsWith(`const ${name} = `));
   assert.ok(at >= 0, `the page has no ${name}`);
   if (!lines[at].endsWith('{')) return lines[at];
   return lines.slice(at, lines.findIndex((l, i) => i > at && l === '}') + 1).join('\n');
@@ -199,14 +199,107 @@ test('page acts: replace and end a rule, close and reopen a series, edit a card,
   });
 }));
 
-test('page: an idea offers to be taken into consideration in the Ideas column and in its inspector, with the key C', () => {
+test('page: an idea offers to be taken into consideration in its card sheet only, held with an undo, never in the lane and never on a key', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(html, /data-act="consider" data-arg="' \+ c\.no \+ '" title="Take into consideration \(C\)"/);
-  assert.match(html, /acts\.splice\(1, 0, \['consider', 'Take into consideration', 'C', 'eye'\]\)/);
-  assert.match(html, /^  consider: \(a\) => doAct\(\{ do: 'consider', cards: \[cno\(a\)\] \}\),$/m);
-  assert.match(html, /if \(lk === 'c' && c\.col === 'ideas'\) \{ ACT\.consider\(String\(c\.no\)\); return true; \}/);
-  assert.match(html, /row\('Take an idea into consideration', \['C'\]\)/);
+  assert.doesNotMatch(html, /data-act="consider" data-arg="' \+ c\.no/);
+  assert.match(html, /acts\.splice\(1, 0, \['consider', 'Take into consideration', '', 'eye'\]\)/);
+  assert.match(pageCode(html, 'ACT'), /^  consider: \(a\) => \{ const n = cno\(a\); const name = cardName\(n\); holdAct\(\{ do: 'consider', cards: \[n\] \}/m);
+  assert.doesNotMatch(pageCode(html, 'SCREEN_KEYS'), /ACT\.consider/);
+  assert.doesNotMatch(html, /row\('Take an idea into consideration'/);
   assert.match(html, /^  eye: '<path /m);
+});
+
+const RECORD_ACTS = ['accept', 'consider', 'owndone', 'park', 'unpark', 'dropcard', 'totop', 'moveup', 'movedown', 'keep', 'answer', 'tickyes', 'sendback', 'ideasaccept', 'ideaspark', 'ideasdrop', 'parkseries', 'reopenseries', 'endrule', 'seenwords', 'protok', 'engine'];
+
+test('page: a lane, a Live row, the owner\'s tasks and every list carry no act that changes the record; a tap on them only opens', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const acts = (code) => [...code.matchAll(/data-act="([a-z-]+)"/g)].map((m) => m[1]).filter((a) => RECORD_ACTS.includes(a));
+  for (const name of ['colHtml', 'cardBtn', 'ownBlock', 'outsideBlock', 'owedBlock', 'mergesBlock', 'vLive', 'decidedHtml', 'vSeries', 'vHealth']) assert.deepEqual(acts(pageCode(html, name)), [], `${name} carries an act`);
+  const rules = pageCode(html, 'vRules');
+  assert.deepEqual(acts(rules.slice(rules.indexOf('const ruleHtml'), rules.indexOf('const why'))), [], 'a rule in the list carries an act');
+  assert.match(rules, /data-act="rule" data-arg="' \+ r\.label/, 'a tap on a rule opens its sheet');
+  assert.doesNotMatch(html, /function hovActs/);
+  assert.doesNotMatch(pageCode(html, 'colHtml'), /cardBtn\(c, col\.id === 'ideas'/, 'an idea is not dragged into Ready');
+  assert.doesNotMatch(pageCode(html, 'endDrag'), /do: 'accept'/, 'dropping an idea on Ready accepts nothing');
+  const live = pageCode(html, 'vLive');
+  assert.match(live, /const handRow = \(h\) => '<li><a class="ag" href="#\/live\/card\/' \+ h\.cards\[0\]/, 'work a session handed out opens a sheet over Live');
+  assert.match(live, /const doneByHand = \(f\) => '<li><a class="ag fin" href="#\/live\/card\/' \+ f\.cards\[0\]/);
+  assert.match(live, /inspector\(S\.liveCard, S\.mode === 'phone' \? 'sheet' : 'over', true\)/, 'the sheet over Live is read only');
+  assert.match(pageCode(html, 'inspector'), /if \(!readonly\) \{/);
+  assert.match(pageCode(html, 'closeInspector'), /if \(S\.screen === 'live'\) \{ const n = S\.liveCard; go\('live'\)/, 'Back returns to Live');
+});
+
+test('page: on a laptop single keys and Enter only move and open; nothing that changes the record runs on a key', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const keys = pageCode(html, 'SCREEN_KEYS');
+  for (const a of RECORD_ACTS) assert.doesNotMatch(keys, new RegExp(`ACT\\.${a}\\(`), `a key runs ${a}`);
+  assert.doesNotMatch(keys, /moveReady|toggleEngine|ACT\.ideas/);
+  const turn = pageCode(html, 'turnPrimary');
+  for (const a of RECORD_ACTS) assert.doesNotMatch(turn, new RegExp(`ACT\\.${a}\\(`), `Enter on Your turn runs ${a}`);
+  const primary = pageCode(html, 'primary');
+  assert.doesNotMatch(primary, /toggleEngine/, 'Enter on Live switches the engine no more');
+  const at = html.indexOf("document.addEventListener('keydown'");
+  const handler = html.slice(at, html.indexOf('\n});\n', at));
+  assert.doesNotMatch(handler, /toggleEngine/, 'Shift P switches the engine no more');
+  assert.doesNotMatch(handler, /k === 'u' \|\| k === 'U'/, 'U undoes nothing');
+  assert.match(handler, /a\.id === 'ans-text' \|\| a\.id === 'nothis-text'/, 'the chord sends an answer only from its field');
+});
+
+test('page: the engine switch is not in the Live header, asks first and is not offered while a session leads', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const header = pageCode(html, 'renderHeader');
+  const live = header.slice(header.indexOf("} else if (s === 'live') {"), header.indexOf("} else if (s === 'series') {"));
+  assert.doesNotMatch(live, /primaryBtn|toggleEngine|Pause|Resume/);
+  assert.match(live, /, ''\);$/m, 'the Live header has no tools of its own');
+  const toggle = pageCode(html, 'toggleEngine');
+  assert.match(toggle, /if \(!engineOffered\(L\)\) return;/);
+  assert.match(toggle, /confirmAct\(\{ title: 'Pause the engine\?'/);
+  assert.match(toggle, /confirmAct\(\{ title: 'Resume the engine\?'/);
+  assert.match(toggle, /yes: 'Pause · ' \+ \(run \? plural\(run, 'agent'\)/, 'its button names how many agents finish');
+  assert.match(pageCode(html, 'engineOffered'), /return !sessionLeads\(L\);/);
+  assert.match(pageCode(html, 'renderRail'), /\(engineOffered\(L\) \? '<button type="button" class="btn sm" data-act="engine"/);
+  assert.match(pageCode(html, 'openMore'), /\(engineOffered\(L\) \? '<button type="button" class="btn sm" data-dlg="eng"/);
+  assert.match(pageCode(html, 'palItems'), /engineOffered\(L\) \? \[on \? 'Pause the engine…'/);
+});
+
+test('page: weighty acts ask first and name what they touch in numbers on their button', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const acts = pageCode(html, 'ACT');
+  const body = (name) => { const at = acts.indexOf(`\n  ${name}: `); assert.ok(at >= 0, `no act ${name}`); const next = acts.slice(at + 1).search(/\n  [a-z'-]+: /); return acts.slice(at, next < 0 ? undefined : at + 1 + next); };
+  assert.match(body('parkseries'), /confirmAct\([^]*yes: \(parked \? 'Bring back ' : 'Put away '\) \+ plural\(open, 'card'\)/);
+  assert.match(body('reopenseries'), /confirmAct\([^]*yes: 'Reopen it · ' \+ plural\(info\.total, 'card'\)/);
+  assert.match(pageCode(html, 'openCloseSeries'), /'Close it · ' \+ info\.done \+ ' of ' \+ plural\(info\.total, 'card'\) \+ ' done/);
+  assert.match(body('tickyes'), /confirmAct\([^]*yes: 'Tick ' \+ plural\(n, 'criterion', 'criteria'\) \+ ' of ' \+ tag/);
+  assert.match(body('endrule'), /confirmAct\([^]*yes: 'End ' \+ a \+ \(nb \? ' · out of ' \+ plural\(nb, 'open brief'\)/);
+  assert.match(body('seenwords'), /confirmAct\([^]*yes: 'Mark ' \+ \[nw \? plural\(nw, 'act'\)/);
+  assert.match(body('protok'), /confirmAct\([^]*yes: 'It is fine · ' \+ stays/);
+  assert.match(pageCode(html, 'openOverturnDialog'), /Overturn ' \+ esc\(label\) \+ ' · ' \+ \(nb \? 'up to ' \+ plural\(nb, 'open batch', 'open batches'\)/);
+  assert.match(pageCode(html, 'openStop'), /const yes = 'Stop the ' \+ a\.role \+ \(n \? ' on ' \+ plural\(n, 'card'\) : ''\);/);
+  const ideas = pageCode(html, 'ideasDo');
+  assert.match(ideas, /if \(kind === 'accept' && sel\.length === 1\)/, 'one idea is light');
+  assert.match(ideas, /yes: accept \? 'Accept ' \+ plural\(sel\.length, word\) \+ ' into Ready' : 'Drop ' \+ plural\(sel\.length, word\)/);
+  const confirm = pageCode(html, 'confirmAct');
+  assert.match(confirm, /\{ focus: '\[data-k="confirm-no"\]' \}/, 'Cancel takes the focus, so Enter does not confirm');
+  assert.match(pageCode(html, 'stIdeas'), /const sel = S\.ideaSel\[it\.id\] \|\| \(S\.ideaSel\[it\.id\] = \[\]\);/, 'nothing is selected at first');
+  assert.doesNotMatch(html, /#app\[data-mode="phone"\] \.tools \.bl \{ display: none; \}/, 'the series buttons keep their words on a phone');
+});
+
+test('page: undo stays until the next act or until dismissed; a held decision is dropped, not sent, when the page is hidden', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.doesNotMatch(html, /HOLD_MS/, 'no timer sends a held decision');
+  assert.match(pageCode(html, 'toast'), /if \(undo\) \{ UNDO = \{ text, fn: undo, held: opts\.held \|\| null \}; showUndo\(\); return; \}/, 'an undo has no timer');
+  assert.match(pageCode(html, 'holdAct'), /^  endUndo\(\);$/m, 'the next act ends the undo and sends what was held');
+  assert.match(pageCode(html, 'doAct'), /^  endUndo\(\);$/m);
+  assert.match(pageCode(html, 'dismissToast'), /if \(u && u\.held\) sendPending\(u\.held\);/, 'dismissing sends what was held');
+  const drop = pageCode(html, 'dropPending');
+  assert.match(drop, /gone\.forEach\(\(p\) => \{ unhold\(p\); if \(p\.restore\) p\.restore\(\); \}\);/);
+  assert.doesNotMatch(drop, /post\(|sendPending/);
+  assert.match(html, /window\.addEventListener\('pagehide', dropPending\);/);
+  assert.match(html, /if \(document\.visibilityState === 'hidden'\) \{ dropPending\(\); return; \}/);
+  const acts = pageCode(html, 'ACT');
+  assert.match(acts, /owndone: \(a\) => \{ const n = cno\(a\); const name = cardName\(n\); holdAct\(\{ do: 'tick', card: n \}/, 'Done on an own task has an undo');
+  assert.match(acts, /accept: \(a\) => \{ const n = cno\(a\); const name = cardName\(n\); const own = isOwnTask\(n\); holdAct\(\{ do: 'accept', cards: \[n\] \}/, 'Take it has an undo');
+  assert.match(acts, /park: \(a\) => \{[^\n]*undo: \{ do: 'unpark', cards: \[n\] \}, text: 'Put away ' \+ name \+ '\.', undone: 'Undone: ' \+ name/, 'the undo says what was done to what');
 });
 
 test('page: telling the board where a repository is checked out reaches an open page, which then drops the card from what waits', withEnv({}, (e) => {
