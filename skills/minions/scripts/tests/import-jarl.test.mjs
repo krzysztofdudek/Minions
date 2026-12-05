@@ -130,6 +130,9 @@ test('each issue becomes a card with its state, its kind by the mapping, its tex
   assert.match(exp.doc, /## What\nA file with the totals of each day\./);
   assert.match(exp.doc, /\*\*Kind:\*\* gap/);
   assert.doesNotMatch(e.ok(['show', String(exp.no)]), /came from outside/);
+  const addEvent = (title) => e.events().find((x) => x.do === 'card.add' && x.title === title);
+  assert.deepEqual(addEvent(exp.title).criteria, [{ text: 'the totals page shows the week · material: a screenshot · check: the sums', by: 'owner' }]);
+  assert.equal(addEvent('Compare totals with the ledger').criteria?.length ?? 0, 0, 'a done card gets none');
 
   const fix = byTitle(e, 'Totals round the wrong way');
   assert.equal(fix.no, 1, 'priority 1 comes first');
@@ -199,4 +202,31 @@ test('each issue becomes a card with its state, its kind by the mapping, its tex
   assert.match(third, /^filed: 1 card \(1 as an idea\) · 0 decisions$/m);
   assert.equal(byTitle(e, 'Totals for a month').column, 'ideas');
   assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'Jarl import.md'), 'utf8'), /^\| 7 \| .* \| Totals for a month \| 7 \| ideas \|  \|$/m);
+}));
+
+test('a ruling that only settles an issue is no agreement, a rule past its date reaches nobody, and sign-off lines are read under the heading the profile names', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const loop = path.join(e.base, 'loop');
+  const j = path.join(loop, '.jarl');
+  fs.mkdirSync(path.join(j, 'issues'), { recursive: true });
+  fs.writeFileSync(path.join(j, 'goal.md'), '# Goal\n\nA shop\n\nFormat: 4\n');
+  fs.writeFileSync(path.join(j, 'profile.json'), JSON.stringify({ 'acceptance-heading': 'Done when' }));
+  fs.writeFileSync(path.join(j, 'issues', '1-newsletter.md'), [
+    '# 1 · A weekly newsletter', '', '**Status:** open', `**Key:** ${KEYS[0]}`, '',
+    '## Done when', '- [owner] the letter reads well · material: a draft · check: the tone', '[read] it goes out', '',
+  ].join('\n'));
+  fs.writeFileSync(path.join(j, 'log.md'), `# Log\n\n- 2026-11-02 09:01 key ${KEYS[0]} by jarl · filed 1 · A weekly newsletter\n`);
+  fs.writeFileSync(path.join(j, 'decisions.md'), [
+    '# Decisions', '',
+    '## 2026-11-02 · no-newsletter', 'We do not send newsletters.', '', '**Applies to:** history', '**Settles:** 1', '**By:** owner', '',
+    '## 2026-11-02 · old-freeze', 'No merges.', '', '**Applies to:** loop · until 2020-01-01', '**By:** owner', '',
+    '## 2026-11-02 · long-freeze', 'No releases.', '', '**Applies to:** loop · until 2999-01-01', '**By:** owner', '',
+  ].join('\n'));
+  const out = e.ok(['import', 'jarl', loop, '--words', 'take it']);
+  assert.match(out, /D2 old-freeze: it ended on 2020-01-01 in the loop/);
+  assert.match(out, /^note: D3 long-freeze: it ends on 2999-01-01 in the loop/m);
+  assert.equal(card(e, 1).column, 'ideas');
+  assert.deepEqual(e.events().find((x) => x.do === 'card.add').criteria, [{ text: 'the letter reads well · material: a draft · check: the tone', by: 'owner' }]);
+  assert.match(e.ok(['show', 'D2']), /^in force · reaches nobody \(recorded once\)/m);
+  assert.match(e.ok(['show', 'D3']), /^in force · reaches every/m);
 }));
