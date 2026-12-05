@@ -4,6 +4,9 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Ctx, SCRIPT } from './context.mjs';
+import { git } from './git.mjs';
+import { settingsFile } from './machine.mjs';
+import { asset, encodingOf, packed, sendAsset, MOVING } from './wire.mjs';
 import { parseArgs } from './args.mjs';
 import { readEvents } from './store.mjs';
 import { boardJson } from './views.mjs';
@@ -44,10 +47,43 @@ export function sendJson(res, status, obj) {
   send(res, status, JSON.stringify(obj), 'application/json; charset=utf-8');
 }
 
-export function sendFileUnder(res, dir, rel, extra = NO_FRAMES) {
+export function sendPacked(res, json, packs = new Map()) {
+  const encoding = encodingOf(res.req.headers['accept-encoding']);
+  const headers = { vary: 'accept-encoding', ...NO_FRAMES };
+  let body = json;
+  if (encoding) {
+    if (!packs.has(encoding)) packs.set(encoding, packed(json, encoding, MOVING));
+    body = packs.get(encoding);
+    headers['content-encoding'] = encoding;
+  }
+  send(res, 200, body, 'application/json; charset=utf-8', headers);
+}
+
+export function sendStill(res, name, file, type = typeOf(file)) {
+  let data;
+  try {
+    data = fs.readFileSync(file);
+  } catch {
+    return send(res, 404, 'not found');
+  }
+  sendAsset(res, asset(name ?? file, data), type, NO_FRAMES);
+}
+
+function pathUnder(dir, rel) {
   const base = path.resolve(dir);
   const file = path.resolve(base, ...rel.split('/').filter(Boolean).map((p) => decodeURIComponent(p)));
-  if (file !== base && !file.startsWith(base + path.sep)) return send(res, 404, 'not found');
+  return file === base || file.startsWith(base + path.sep) ? file : null;
+}
+
+export function sendFont(res, rel) {
+  const file = pathUnder(FONTS_DIR, rel);
+  if (!file) return send(res, 404, 'not found');
+  sendStill(res, null, file);
+}
+
+export function sendFileUnder(res, dir, rel, extra = NO_FRAMES) {
+  const file = pathUnder(dir, rel);
+  if (!file) return send(res, 404, 'not found');
   let data;
   try {
     data = fs.readFileSync(file);
@@ -285,6 +321,58 @@ function highestN(root) {
   return readEvents(root).reduce((m, e) => Math.max(m, e.n), 0);
 }
 
+export const STATE_MAX_AGE = 30000;
+
+function stamp(file) {
+  try {
+    const st = fs.statSync(file);
+    return st.isFile() ? `${file}:${st.size}:${st.mtimeMs}` : '';
+  } catch {
+    return '';
+  }
+}
+
+export function stateSignature(root, env = process.env) {
+  const local = path.join(root, '.minions', 'local');
+  let names = [];
+  try { names = fs.readdirSync(local).sort(); } catch {}
+  const files = [...names.map((n) => path.join(local, n)), path.join(local, 'engine.lock', 'holder.json'), settingsFile(env)];
+  const repos = [root, ...Object.values(readJson(path.join(local, 'repos.json'), {}))];
+  const refs = repos.map((dir) => (fs.existsSync(dir) ? git(dir, ['for-each-ref', '--format=%(refname) %(objectname)'], { allowFail: true }).out : ''));
+  return [changeSignature(root), ...files.map(stamp), ...refs].join('|');
+}
+
+function aged(board, ms) {
+  const add = Math.round(ms / 1000);
+  if (!add) return board;
+  return {
+    ...board,
+    columns: { ...board.columns, doing: board.columns.doing.map((x) => ({ ...x, secs: x.secs + add })) },
+    agents: board.agents.map((a) => (a.state === 'running' ? { ...a, secs: a.secs + add } : a)),
+  };
+}
+
+export function stateCache(root, { maxAge = STATE_MAX_AGE } = {}) {
+  let held = null;
+  const fresh = () => {
+    const sig = stateSignature(root);
+    if (held && held.sig === sig && Date.now() - held.at < maxAge) return held;
+    const board = boardJson(rootCtx(root));
+    held = { sig, at: Date.now(), board, sent: null };
+    return held;
+  };
+  return {
+    drop: () => { held = null; },
+    warm: () => { fresh(); },
+    send: (res) => {
+      const h = fresh();
+      const age = Math.round((Date.now() - h.at) / 1000);
+      if (h.sent?.age !== age) h.sent = { age, json: JSON.stringify(aged(h.board, age * 1000)), packs: new Map() };
+      sendPacked(res, h.sent.json, h.sent.packs);
+    },
+  };
+}
+
 export class Changes {
   constructor(root) {
     this.root = root;
@@ -363,26 +451,27 @@ function agentMessages(root, label, text, after) {
 
 export function makeServer(root, { token = randomBase36(24), id = randomBase36(16), allowHosts = [], hubbed = false } = {}) {
   const changes = new Changes(root);
+  const state = stateCache(root);
   const server = http.createServer(async (req, res) => {
     try {
       if (!hostAllowed(req.headers.host, allowHosts)) return send(res, 403, 'this server answers only on the loopback address');
       const url = new URL(req.url, 'http://localhost');
       const p = url.pathname;
       if (req.method === 'GET' && p === '/ping') return sendJson(res, 200, { id });
-      if (req.method === 'GET' && (p === '/' || p === '/index.html')) return send(res, 200, pageWithToken(token), TYPES['.html']);
-      if (req.method === 'GET' && p === '/icon.svg') return sendFileUnder(res, PAGE_DIR, 'yggdrasil.svg');
-      if (req.method === 'GET' && p.startsWith('/fonts/')) return sendFileUnder(res, FONTS_DIR, p.slice(7));
+      if (req.method === 'GET' && (p === '/' || p === '/index.html')) return sendAsset(res, asset(`page:${token}`, Buffer.from(pageWithToken(token))), TYPES['.html'], NO_FRAMES);
+      if (req.method === 'GET' && p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
+      if (req.method === 'GET' && p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
       if (req.method === 'GET' && p === '/state') {
+        if (!['series', 'card', 'health'].some((k) => url.searchParams.has(k))) return state.send(res);
         const ctx = rootCtx(root);
         try {
-          if (url.searchParams.has('series')) return sendJson(res, 200, seriesState(ctx, url.searchParams.get('series')));
-          if (url.searchParams.has('card')) return sendJson(res, 200, cardState(ctx, url.searchParams.get('card'), { hubbed }));
-          if (url.searchParams.has('health')) return sendJson(res, 200, healthDetail(ctx, url.searchParams.get('health')));
+          if (url.searchParams.has('series')) return sendPacked(res, JSON.stringify(seriesState(ctx, url.searchParams.get('series'))));
+          if (url.searchParams.has('card')) return sendPacked(res, JSON.stringify(cardState(ctx, url.searchParams.get('card'), { hubbed })));
+          if (url.searchParams.has('health')) return sendPacked(res, JSON.stringify(healthDetail(ctx, url.searchParams.get('health'))));
         } catch (e) {
           if (e instanceof Refusal) return sendJson(res, 404, { error: e.message });
           throw e;
         }
-        return sendJson(res, 200, boardJson(ctx));
       }
       if (req.method === 'GET' && p === '/events') return changes.add(res);
       let m;
@@ -418,6 +507,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
           return sendJson(res, 400, { ok: false, said: `the body is not JSON: ${e.message}` });
         }
         const r = await act(root, body);
+        state.drop();
         changes.soon();
         return sendJson(res, r.ok ? 200 : 422, r);
       }
@@ -428,7 +518,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
     }
   });
   server.on('close', () => changes.close());
-  return { server, changes, token, id };
+  return { server, changes, state, token, id };
 }
 
 function listen(server, port, host) {
@@ -558,7 +648,7 @@ export async function cmdServe(ctx) {
   const root = ctx.root;
   const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
   const allowHosts = [...a.all('allow-host').map(String).filter(Boolean), shown];
-  const { server, id } = makeServer(root, { allowHosts });
+  const { server, id, state } = makeServer(root, { allowHosts });
   try {
     port = await listenFree(server, host, port);
   } catch (e) {
@@ -570,6 +660,7 @@ export async function cmdServe(ctx) {
   writeJson(file, { pid: process.pid, engine: engine.pid, port, url, started: nowIso(), id });
   process.stdout.write(`${url}\n`);
   ctx.quiet = true;
+  setImmediate(() => { try { state.warm(); } catch {} });
   await new Promise((resolve) => {
     const stop = () => {
       try { engine.kill(); } catch {}

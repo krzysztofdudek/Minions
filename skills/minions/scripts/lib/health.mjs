@@ -1,4 +1,4 @@
-import { git, revParse, commitInfo } from './git.mjs';
+import { git, revParse, commitInfo, firstParents } from './git.mjs';
 import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
 import { MARKERS_ITEM } from './state.mjs';
@@ -17,33 +17,44 @@ export function sideWork(ctx) {
   const from = b.init?.commit;
   const tip = targetTip(ctx);
   if (!dir || !from || !tip) return { count: 0, commits: [] };
-  const r = git(dir, ['rev-list', '--first-parent', `${from}..${tip}`], { allowFail: true });
-  if (!r.ok || !r.out) return { count: 0, commits: [] };
   const inHere = new Set();
   for (const x of b.batches.values()) {
     if (!x.here || !x.landed?.commit || !x.base) continue;
-    const rr = git(dir, ['rev-list', '--first-parent', `${x.base}..${x.landed.commit}`], { allowFail: true });
-    if (rr.ok) rr.out.split('\n').filter(Boolean).forEach((h) => inHere.add(h));
+    for (const h of firstParents(dir, x.base, x.landed.commit) ?? []) inHere.add(h);
   }
   const recRel = recordRel(ctx);
   const commits = [];
-  for (const h of r.out.split('\n').filter(Boolean)) {
-    if (inHere.has(h)) continue;
-    const info = commitInfo(dir, h);
-    if (info?.trailers['Minions-Batch']) continue;
-    if (recRel != null) {
-      const files = git(dir, ['diff-tree', '--no-commit-id', '--name-only', '-r', '-m', '--first-parent', h], { allowFail: true }).out.split('\n').filter(Boolean);
-      if (files.length && files.every((f) => f === recRel || f.startsWith(recRel + '/'))) continue;
-    }
-    commits.push(h);
+  for (const { hash, body, files } of sideLog(dir, from, tip)) {
+    if (inHere.has(hash) || /^Minions-Batch:\s*\S/m.test(body)) continue;
+    if (recRel != null && files.length && files.every((f) => f === recRel || f.startsWith(recRel + '/'))) continue;
+    commits.push(hash);
   }
   return { count: commits.length, commits };
 }
 
+const sideLogs = new Map();
+function sideLog(dir, from, tip) {
+  const key = `${dir}\0${from}\0${tip}`;
+  if (sideLogs.has(key)) return sideLogs.get(key);
+  const r = git(dir, ['log', '--first-parent', '-m', '--no-renames', '--name-only', '--format=%x01%H%x00%B%x00', `${from}..${tip}`], { allowFail: true });
+  if (!r.ok) return [];
+  const list = r.out.split('\x01').filter(Boolean).map((entry) => {
+    const [hash, body, files = ''] = entry.split('\0');
+    return { hash, body, files: files.split('\n').filter(Boolean) };
+  });
+  sideLogs.clear();
+  sideLogs.set(key, list);
+  return list;
+}
+
+const prefixes = new Map();
 function recordRel(ctx) {
+  if (prefixes.has(ctx.root)) return prefixes.get(ctx.root);
   const pre = git(ctx.root, ['rev-parse', '--show-prefix'], { allowFail: true });
   if (!pre.ok) return null;
-  return `${pre.out}.minions`.replace(/^\/+/, '');
+  const rel = `${pre.out}.minions`.replace(/^\/+/, '');
+  prefixes.set(ctx.root, rel);
+  return rel;
 }
 
 export function protectionChanges(b) {
