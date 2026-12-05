@@ -84,7 +84,7 @@ What changed between versions of Minions, for the person who runs one version an
 - Your turn lists what you did on the board page today, from any of your devices, with Undo while it can still be taken back.
 - Putting away, closing or reopening a series, ticking a series, accepting, putting away or dropping several ideas, ending a rule, pausing or resuming the engine and a few other acts ask first and say what they touch.
 - Ideas on Your turn start with none selected.
-- Undo stays until your next act, until you close its note or until you leave the page untouched for 20 seconds. An answer, a tick, a returned card, the acceptance of one card or taking one into consideration is sent then. If you hide or leave the page or lock the screen first, it is not recorded. The page says so when you come back to it, unless you closed or reloaded it.
+- Undo stays until your next act or until you close its note. An answer, a tick, a returned card, the acceptance of one card or taking one into consideration is sent at your next act, when you close its note, or once you leave the page untouched for 20 seconds. If you hide or leave the page or lock the screen first, it is not recorded. The page says so when you come back to it, unless you closed or reloaded it.
 - A finding a worker reports without an area is filed with none, instead of the area of its batch.
 - A board in a folder below the top of its repository counts side work and reviews only its folder and its own batches.
 - Your agent asks you one decision at a time, and starts the engine so that it keeps running after your session ends where your system allows it.
