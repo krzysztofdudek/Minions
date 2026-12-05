@@ -1105,7 +1105,7 @@ export function cmdOverturn(ctx) {
   const old = ctx.resolve(label, ['decision']);
   ctx.requireOwner(`overturning D${old.no}`);
   const b = ctx.board();
-  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${old.ended ? `${b.label(old.ended.by)} ended it` : 'what it waited for is done'}`, ctx.cmd('list decisions'));
+  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${old.ended ? `${b.label(old.ended.by)} ended it` : old.imported ? 'the issue it waited for is closed' : 'what it waited for is done'}`, ctx.cmd('list decisions'));
   const instead = rest.join(' ').trim();
   const text = instead || `D${old.no} no longer holds: ${old.text}`;
   const held = heldUnder(ctx, [old.id], `D${old.no}, which it was built under, was overturned`);

@@ -230,3 +230,147 @@ test('a ruling that only settles an issue is no agreement, a rule past its date 
   assert.match(e.ok(['show', 'D2']), /^in force · reaches nobody \(recorded once\)/m);
   assert.match(e.ok(['show', 'D3']), /^in force · reaches every/m);
 }));
+
+function shopLoop(dir) {
+  const j = path.join(dir, '.jarl');
+  fs.mkdirSync(path.join(j, 'issues'), { recursive: true });
+  fs.writeFileSync(path.join(j, 'goal.md'), '# Goal\n\nA shop\n\nFormat: 4\n');
+  const put = (no, title, opts = {}) => fs.writeFileSync(path.join(j, 'issues', `${no}-issue.md`), issue(no, title, { key: KEYS[no - 1], ...opts }));
+  const log = (...lines) => fs.appendFileSync(path.join(j, 'log.md'), lines.map((l) => `- 2026-11-02 09:00 ${l}\n`).join(''));
+  const filed = (no, by = 'owner') => log(`key ${KEYS[no - 1]} by ${by} · filed ${no} · a title`);
+  const move = (no, to, why = 'because') => log(`key ${KEYS[no - 1]} by jarl · ${no} → ${to} · ${why}`);
+  const rulings = (...blocks) => fs.writeFileSync(path.join(j, 'decisions.md'), ['# Decisions', '', ...blocks.flat()].join('\n') + '\n');
+  fs.writeFileSync(path.join(j, 'log.md'), '# Log\n\n');
+  return { j, put, log, filed, move, rulings };
+}
+
+const bring = (e, loop, ...more) => e.ok(['import', 'jarl', loop, ...more, '--words', 'bring it over']);
+
+test('a second import brings over what changed in issues already imported, and keeps what the board changed itself', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const loop = path.join(e.base, 'loop');
+  const l = shopLoop(loop);
+  const titles = ['Gets done', 'Gets dropped', 'Gets retagged', 'Gets reopened', 'Renamed on both sides', 'Newly agreed'];
+  const tags = 'ABC-1, totals';
+  for (const no of [1, 2, 3, 4, 5]) {
+    l.put(no, titles[no - 1], { tags });
+    l.filed(no);
+  }
+  l.put(6, titles[5]);
+  l.filed(6, 'jarl');
+  l.move(4, 'dropped');
+  const ref = ['--ref', 'jira=^(ABC-\\d+)$'];
+  bring(e, loop, ...ref);
+  assert.equal(card(e, 4).column, 'dropped');
+  assert.equal(card(e, 6).column, 'ideas');
+
+  e.ok(['edit', '3', '--tag', 'totals', '--tag', 'mine', '--words', 'also mine']);
+  e.ok(['edit', '5', '--title', 'My own name', '--words', 'rename it']);
+  l.move(1, 'done', 'it is built');
+  l.move(2, 'dropped', 'nobody needs it');
+  l.put(3, titles[2], { tags: 'ABC-2, weekly', after: '1', what: 'More to say.' });
+  l.move(4, 'open', 'wanted after all');
+  l.put(5, 'The name in the loop', { tags });
+  l.log(`key ${KEYS[5]} by owner · 6 tick · line 1 · by owner · [owner] the totals page shows the week`);
+
+  const before = e.events().length;
+  const dry = e.ok(['import', 'jarl', loop, ...ref, '--dry']);
+  assert.match(dry, /^would bring up to date: 5 cards$/m);
+  assert.equal(e.events().length, before);
+
+  const out = bring(e, loop, ...ref);
+  assert.match(out, /^brought up to date: 5 cards$/m);
+  assert.match(out, /^note: 5: left as the board has it: title$/m);
+  assert.equal(card(e, 1).column, 'done');
+  assert.equal(card(e, 2).column, 'dropped');
+  const retagged = card(e, 3);
+  assert.deepEqual(retagged.tags, ['mine', 'weekly']);
+  assert.deepEqual(retagged.refs, ['jira:ABC-2']);
+  assert.match(retagged.doc, /More to say\./);
+  const added = (title) => e.events().find((x) => x.do === 'card.add' && x.title === title).id;
+  assert.deepEqual(e.events().findLast((x) => x.do === 'card.edit' && x.card === added(titles[2]) && x.set.after).set.after, [added(titles[0])]);
+  assert.equal(card(e, 4).column, 'ready');
+  assert.equal(card(e, 5).title, 'My own name');
+  assert.equal(card(e, 6).column, 'ready');
+
+  const count = e.events().length;
+  const again = bring(e, loop, ...ref);
+  assert.doesNotMatch(again, /up to date|left as the board/);
+  assert.equal(e.events().length, count);
+}));
+
+test('a card imported before the loop\'s words were kept on it is still brought up to date', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const loop = path.join(e.base, 'loop');
+  const l = shopLoop(loop);
+  l.put(1, 'Old import', { tags: 'totals' });
+  l.filed(1);
+  bring(e, loop);
+  const dir = path.join(e.dir, '.minions', 'events');
+  for (const f of fs.readdirSync(dir)) {
+    const lines = fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x));
+    for (const ev of lines) delete ev.source;
+    fs.writeFileSync(path.join(dir, f), lines.map((ev) => JSON.stringify(ev)).join('\n') + '\n');
+  }
+  l.put(1, 'Old import', { tags: 'weekly' });
+  l.move(1, 'deferred', 'later');
+  assert.match(bring(e, loop), /^brought up to date: 1 card\n {2}1: parked, document, tags$/m);
+  assert.equal(card(e, 1).column, 'parked');
+  assert.deepEqual(card(e, 1).tags, ['weekly']);
+}));
+
+test('a rule that lasted until an issue closed ends when that issue is dropped or deferred, before the import or after it', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const loop = path.join(e.base, 'loop');
+  const l = shopLoop(loop);
+  const rule = (slug, no) => [`## 2026-10-01 · ${slug}`, 'No merges.', '', `**Applies to:** loop · until issue ${no} closes`, '**By:** owner', ''];
+  [1, 2, 3, 4].forEach((no) => {
+    l.put(no, `Audit ${no}`);
+    l.filed(no);
+  });
+  l.move(1, 'dropped');
+  l.move(2, 'deferred');
+  l.rulings(rule('one', 1), rule('two', 2), rule('three', 3), rule('four', 4));
+  const out = bring(e, loop);
+  assert.match(out, /^ {2}D1 one: it ended when issue 1 closed in the loop \(dropped\)\n {2}D2 two: it ended when issue 2 closed in the loop \(deferred\)$/m);
+  assert.match(e.ok(['show', 'D1']), /reaches nobody \(recorded once\)/);
+  assert.match(e.ok(['show', 'D2']), /reaches nobody \(recorded once\)/);
+  const inForce = (d) => e.json(['show', d]).inForce;
+  assert.deepEqual(['D3', 'D4'].map(inForce), [true, true]);
+
+  l.move(3, 'dropped');
+  bring(e, loop);
+  assert.equal(inForce('D3'), false);
+  e.ok(['mark', '4', 'deferred', '--why', 'later', '--words', 'put it away']);
+  assert.equal(inForce('D4'), false);
+}));
+
+test('an issue the owner filed or ticked and later settled by a ruling comes in as an idea, and one already agreed is put away', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const loop = path.join(e.base, 'loop');
+  const l = shopLoop(loop);
+  const settle = (slug, no) => [`## 2026-11-02 · ${slug}`, 'Not that.', '', '**Applies to:** history', `**Settles:** ${no}`, '**By:** owner', ''];
+  const decided = (slug) => l.log(`by owner · decided ${slug} · by owner · applies to history`);
+  const tick = (no) => l.log(`key ${KEYS[no - 1]} by owner · ${no} tick · line 1 · by owner · [owner] the totals page`);
+  [1, 2, 3].forEach((no) => {
+    l.put(no, `Issue ${no}`);
+    l.filed(no);
+  });
+  tick(1);
+  l.rulings(settle('not-one', 1), settle('about-two', 2));
+  decided('not-one');
+  decided('about-two');
+  tick(2);
+  const out = bring(e, loop);
+  assert.match(out, /^as an idea: issue 1, because the owner's ruling not-one settles it$/m);
+  assert.deepEqual([1, 2, 3].map((no) => card(e, no).column), ['ideas', 'ready', 'ready']);
+
+  l.rulings(settle('not-one', 1), settle('about-two', 2), settle('not-three', 3));
+  decided('not-three');
+  assert.match(bring(e, loop), /^ {2}3: put away: the owner's ruling not-three settles it$/m);
+  assert.equal(card(e, 3).column, 'parked');
+
+  e.ok(['mark', '3', 'open', '--why', 'wanted', '--words', 'bring it back']);
+  bring(e, loop);
+  assert.equal(card(e, 3).column, 'ready');
+}));

@@ -746,10 +746,15 @@ export class Board {
         if (this.series.get(d.until.slice(4))?.state === 'closed') return false;
       } else {
         const c = this.cards.get(d.until);
-        if (c && this.isDone(c)) return false;
+        if (c && (this.isDone(c) || (d.imported && this.closedAsIssue(c)))) return false;
       }
     }
     return true;
+  }
+
+  // Jarl ends 'until issue <n> closes' on any closed status, dropped and deferred too.
+  closedAsIssue(c) {
+    return c.mark === 'dropped' || c.mark === 'deferred' || this.seriesParked(c) || (c.kind === 'requirement' && !!c.done);
   }
 
   decisionsInForce() {
@@ -1204,6 +1209,8 @@ const HANDLERS = {
     setCard(card, e);
     card.remark = remarkOf(e);
     card.imported = e.imported ?? null;
+    card.source = e.source ?? null;
+    card.addedAs = e.imported ? e : null;
     card.classGiven = e.class != null;
     b.create('card', e, card);
     accept(b, card, e);
@@ -1246,6 +1253,10 @@ const HANDLERS = {
   'card.cut'(b, e) {
     const c = b.cards.get(e.card);
     if (c?.kind === 'requirement') c.cutDone = e.open ? null : { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
+  },
+  'card.source'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c && e.source) c.source = e.source;
   },
   'card.origin'(b, e) {
     const c = b.cards.get(e.card);
