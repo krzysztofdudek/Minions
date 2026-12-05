@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, script, codeOf, PATIENCE, parts } from './helpers.mjs';
+import { withEnv, git, script, codeOf, PATIENCE, parts, until } from './helpers.mjs';
 import { at, clone, world, sameBoard, onMachine, numbered } from './sync-kit.mjs';
 
 test('two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards', withEnv({ git: false }, (e) => {
@@ -166,7 +166,7 @@ test('the move for waiting ideas on a clone that does not drive names a labelled
   assert.deepEqual(gaia.json(['board']).settle.map((x) => [x.kind, x.cards]), [['ideas', ['gaia-1']]]);
 }));
 
-test('what a clone that does not drive the board opens takes a label until the driving clone numbers it, so sync never renumbers anything already shown', withEnv({ git: false }, (e) => {
+test('what a clone that does not drive the board opens takes a label until the driving clone numbers it, so sync never renumbers anything already shown', withEnv({ git: false }, async (e) => {
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
@@ -282,7 +282,7 @@ test('what a clone that does not drive the board opens takes a label until the d
   assert.match(gaia.ok(['log', runNo]), /said-on-gaia/);
   assert.equal(gaia.json(['show', detachedNo]).state, 'running');
   fs.writeFileSync(gate, '');
-  for (let i = 0; i < 200 && gaia.json(['show', detachedNo]).state === 'running'; i++) gaia.ok(['runs']);
+  await until(`${detachedNo} ends after its gate`, () => (gaia.ok(['runs']), gaia.json(['show', detachedNo]).state !== 'running'));
   const detached = gaia.json(['show', detachedNo]);
   assert.equal(detached.state, 'done');
   assert.equal(detached.exit, 0);
