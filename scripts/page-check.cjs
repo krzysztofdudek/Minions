@@ -703,7 +703,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await settle(page, 500); await shot(page, 'series-park-confirm');
   await confirmYes(page);
   ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the series');
-  ok(/^Put away the series clients: \d+ cards? left the board\.$/.test(await toast(page)), 'the note says what left: ' + await toast(page));
+  ok(await until(async () => /^Put away the series clients: \d+ cards? left the board\.$/.test(await toast(page)) && await undoOn(page)), 'the note says what left and offers Undo: ' + await toast(page));
   await page.click('#toast-u');
   const again = await confirmText(page);
   ok(/^Bring back \d+ cards?$/.test(again), 'Undo of putting a series away asks the counted question again: ' + again);
