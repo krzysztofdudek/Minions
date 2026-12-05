@@ -42,7 +42,7 @@ function editText(b, set) {
   const nos = (ids) => b.cardsOf(ids).map((c) => c.no).join(' ') || 'none';
   const show = {
     title: (v) => `title "${v}"`, why: (v) => `why "${v ?? ''}"`, plain: (v) => `plain line "${v ?? ''}"`, criteria: (v) => `done when ${v.map(criterionText).join('; ') || 'nothing'}`,
-    class: (v) => `class ${v}`, kind: (v) => `kind ${v}`, area: (v) => `area ${v ?? 'none'}`, tags: (v) => `series ${v.join(' ') || 'none'}`,
+    class: (v) => `class ${v}`, difficulty: (v) => `difficulty ${v}`, kind: (v) => `kind ${v}`, area: (v) => `area ${v ?? 'none'}`, tags: (v) => `series ${v.join(' ') || 'none'}`,
     after: (v) => `after ${nos(v)}`, caused_by: (v) => `caused by ${nos(v)}`, from: (v) => `from ${v ? b.label(v) : 'none'}`, repo: (v) => `repo ${v ?? 'none'}`,
   };
   return `edited: ${Object.entries(set ?? {}).map(([k, v]) => (show[k] ? show[k](v) : k)).join(' · ')}`;

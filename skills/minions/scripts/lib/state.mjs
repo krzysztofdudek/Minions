@@ -649,7 +649,7 @@ function accept(b, card, e) {
   }
 }
 
-const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'repo', 'rank'];
+const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'repo', 'rank'];
 
 function setCard(card, set) {
   for (const k of CARD_FIELDS) {
@@ -659,6 +659,7 @@ function setCard(card, set) {
     card[k] = v;
   }
   card.class ??= 'standard';
+  card.difficulty ??= 'ordinary';
   card.kind ??= 'task';
 }
 
@@ -693,7 +694,7 @@ const HANDLERS = {
   },
   'card.add'(b, e) {
     const card = {
-      title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', kind: 'task', area: null, tags: [], after: [],
+      title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, repo: null, rank: e.rank ?? e.no,
       accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0,
@@ -964,12 +965,12 @@ const HANDLERS = {
     }
   },
   question(b, e) {
-    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', card: e.card ?? null, lead: e.lead ?? null, answer: null });
+    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, answer: null });
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
     if (!q || q.answer) return;
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, n: e.n, at: e.at, id: e.id };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id };
     const l = q.lead ? b.leads.get(q.lead) : null;
     if (l && l.state === 'open') {
       l.state = 'closed';

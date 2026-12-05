@@ -9,6 +9,7 @@ import { runProbe } from './probes.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { fold, MARKERS_ITEM } from './state.mjs';
+import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
@@ -62,12 +63,6 @@ export function hashCode(code, salt) {
 
 export function refuseOwnerName(ctx, name, role, tryLine) {
   if (name === 'owner') throw new Refusal(`owner is the owner's name: a ${role} needs another`, tryLine);
-}
-
-export function modelFor(b, role, cards) {
-  const order = ['routine', 'standard', 'critical'];
-  const cls = cards.reduce((m, c) => (order.indexOf(c.class) > order.indexOf(m) ? c.class : m), 'routine');
-  return b.config.get(`models.${role}.${cls}`);
 }
 
 export function expandHome(p) {
@@ -212,10 +207,11 @@ export function adopt(ctx, batch) {
   return { batch: ctx.board().batches.get(batch.id), lines: [`B${nb.no} lives here now: ${top}, on branch ${branch}`, ...probesBefore(ctx, nb)] };
 }
 
-export function spawnLines(ctx, { head: first, model, role, lbl, dir, code, prompt }) {
+export function spawnLines(ctx, { head: first, model, cards, role, lbl, dir, code, prompt }) {
+  const choice = model ? null : chooseAgent(ctx.board(), role, cards);
   return [
     first,
-    `model: ${model ?? 'your choice; record it with --model'}`,
+    `model: ${model ?? (choice.from ? choiceText(choice) : 'your choice; record it with --model')}`,
     'Raise a fresh agent with exactly this prompt:',
     prompt ?? workerPrompt(ctx, role, lbl, dir, code),
   ];
@@ -230,7 +226,7 @@ export function dispatchLines(ctx, batch) {
   const cards = batchCardsOf(b, batch);
   return spawnLines(ctx, {
     head: `B${batch.no} open: cards ${cardsNos(cards)} · worker ${batch.worker} · ${waitsForCheckout(batch) ? "waits for its worker's checkout" : batch.worktree}`,
-    model: batch.model ?? modelFor(b, 'worker', cards), role: 'worker', lbl: `B${batch.no}`, dir: batch.worktree,
+    model: batch.model, cards, role: 'worker', lbl: `B${batch.no}`, dir: batch.worktree,
     prompt: waitsForCheckout(batch) ? bringPrompt(ctx, batch) : undefined,
   });
 }
@@ -303,6 +299,7 @@ function foundEntries(ctx, found) {
     if (problem) throw plainRefusal(`${at} ("${cut(f.title, 50)}")`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the report, then ${ctx.retry()}`);
     if (f.class && !CLASSES.includes(f.class)) refuse(`${at}: class is routine, standard or critical`);
     if (f.kind && !KINDS.includes(f.kind)) refuse(`${at}: kind is task, defect or idea`);
+    if (f.difficulty && !DIFFICULTIES.includes(f.difficulty)) refuse(`${at}: difficulty is mechanical, ordinary, hard or hardest`);
     const tags = [f.tags ?? []].flat();
     if (!tags.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
     const criteria = [f.criteria ?? f.c ?? []].flat();
@@ -365,7 +362,7 @@ export function report(ctx, batch, data) {
     const areas = new Set(b.cardsOf(batch.cards).map((c) => c.area ?? null));
     const shared = areas.size === 1 ? [...areas][0] : null;
     const inputs = found.map((f) => ({
-      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
+      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect', difficulty: f.difficulty ?? null,
       area: f.area ?? shared, tags: f.tags, after: [], caused_by: [], from: `B${batch.no}`, repo: batch.repo ?? null, top: false, done: false,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));
@@ -1082,7 +1079,7 @@ export function takeover(ctx, batch, { worker, model, why }) {
   const nb = ctx.board().batches.get(batch.id);
   return spawnLines(ctx, {
     head: `B${nb.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(nb.active))} · ${waitsForCheckout(nb) ? "waits for its worker's checkout" : nb.worktree}`,
-    model: model ?? modelFor(b, 'worker', b.cardsOf(nb.active)), role: 'worker', lbl: `B${nb.no}`, dir: nb.worktree,
+    model, cards: b.cardsOf(nb.active), role: 'worker', lbl: `B${nb.no}`, dir: nb.worktree,
     prompt: waitsForCheckout(nb) ? bringPrompt(ctx, nb) : undefined,
   });
 }

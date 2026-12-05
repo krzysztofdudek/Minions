@@ -1,4 +1,5 @@
 import { OUTPUTS } from './agentlog.mjs';
+import { parseEntry } from './agents.mjs';
 
 export const PRESETS = {
   fast: { routine: 'none', standard: 'none', critical: 'before' },
@@ -50,6 +51,7 @@ const PATTERNS = [
   [/^checks\.[A-Za-z0-9_-]+\.retries$/, { def: 0, type: 'int' }],
   [/^checks\.[A-Za-z0-9_-]+\.timeout$/, { def: 1800, type: 'int' }],
   [/^models\.(worker|reviewer|lead)\.(routine|standard|critical)$/, {}],
+  [/^agents\.(worker|reviewer|lead)\.(mechanical|ordinary|hard|hardest)$/, { entry: true }],
   [/^runner\.(worker|reviewer|lead)\.cmd$/, {}],
   [/^runner\.(worker|reviewer|lead)\.usage$/, { def: 'none', values: ['claude-json', 'codex-jsonl', 'copilot-file', 'none'] }],
   [/^runner\.(worker|reviewer|lead)\.output$/, { def: 'text', values: OUTPUTS }],
@@ -68,7 +70,10 @@ export function parseValue(key, raw) {
   const spec = keySpec(key);
   if (!spec) return { error: `there is no setting ${key}` };
   let v = raw;
-  if (spec.type === 'bool') {
+  if (spec.entry) {
+    const { error } = parseEntry(raw);
+    if (error) return { error: `${key} holds a model and options such as provider=<id> effort=<level>: ${error}` };
+  } else if (spec.type === 'bool') {
     if (['true', 'yes', 'on', '1'].includes(String(raw).toLowerCase())) v = true;
     else if (['false', 'no', 'off', '0'].includes(String(raw).toLowerCase())) v = false;
     else return { error: `${key} is true or false` };

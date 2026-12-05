@@ -68,22 +68,27 @@ One question at a time, with your default. A question never stops the work. Neve
 2. **A card filed without his words speaks to him.** `--plain` is what the owner reads first: one to three sentences in the language of his own words on this board, saying what goes wrong or what he gains, when he would meet it, and what he loses if it is not done. No file, function or setting names, no card or batch numbers, none of the tool's own terms. The title and `--why` stay for agents. The tool refuses a card filed without his words, and every `found` entry and finding, when the plain line is missing. A card that has none may get one at any time without his words: `minions edit <card> --plain "…"`.
 3. **A card says how it is proved.** `[run]` a check the tool runs, `[see]` someone who is not the author looks, `[owner]` he ticks. A defect comes with a probe when one command can show it: `--probe "<command that fails now>"`.
 4. **Class is the risk.** `routine` when a check catches a mistake, `critical` for security, a record format, a contract, anything that protects or cannot be undone, `standard` for the rest.
-5. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
-6. **Tags are series.** Use them the way the owner does: a release, a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`series <t> --park --words "<his words>"`).
-7. **Only accepted cards are worked.** His cards, defects that a failing command showed in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas for his yes: `minions accept <cards> --words "<his words>"`. A defect found in the fix of another defect waits in Ideas too, however well it is shown: work he did not ask for makes no more work by itself. A rule of his with `--accepts` (such as `kind:defect`) lets such defects in.
-8. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`.
-9. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request.
+5. **Difficulty chooses the agent.** Set it when you shape the card: `--difficulty mechanical` for a change with one obvious way, `ordinary` (the default) for usual work, `hard` where the worker has to design or to find a cause, `hardest` where a miss costs the most to find. It says how hard the work is; class says how much a mistake would cost. A batch takes the hardest of its cards and its reviewer one step above.
+6. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
+7. **Tags are series.** Use them the way the owner does: a release, a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`series <t> --park --words "<his words>"`).
+8. **Only accepted cards are worked.** His cards, defects that a failing command showed in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas for his yes: `minions accept <cards> --words "<his words>"`. A defect found in the fix of another defect waits in Ideas too, however well it is shown: work he did not ask for makes no more work by itself. A rule of his with `--accepts` (such as `kind:defect`) lets such defects in.
+9. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`.
+10. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request.
 
 ## Driving by hand
 
 With the engine off, one turn of yours is: `minions next`, make the first move, read one line.
 
-- `minions dispatch <cards>` opens a batch and prints a two-line prompt. Raise a fresh agent with exactly that prompt, by your platform's own means (a subagent, a background agent, a new session). Name its model the way your rules say and pass it with `--model`.
+- `minions dispatch <cards>` opens a batch and prints a two-line prompt. Raise a fresh agent with exactly that prompt, by your platform's own means (a subagent, a background agent, a new session). When the board's table names what to start, `dispatch` prints it with the line it came from: start that. Otherwise name the model the way your rules say and pass it with `--model`.
 - The worker hands in with one `minions report`. The tool lands the batch itself when the checks and probes are green, or sends it back with the reason.
 - `minions review <B>` (a batch that must be reviewed before it lands) and `minions review --debt` (everything landed since the last review) print the prompt for a fresh reviewer. The prompt carries the review's one-time code: pass it on unchanged, and never to the worker. Never review what you wrote.
 - When your platform gives every helper a checkout of its own (a T3 thread, a subagent with its own isolation), dispatch with `minions dispatch <cards> --bring`. The tool then makes no branch and no worktree: the helper's first `minions brief` takes its checkout for the batch.
 - A helper that ended without the tool's last line: pass on what its platform printed, `minions ended <B|V|L> --said "…"`. When credit or a usage limit ran out, the tool says so and when to try again; that is no attempt.
 - Work you did yourself goes on the board the same way: `minions dispatch <cards> --here`, or after the fact `minions land --here <cards>`.
+
+## What to start
+
+The table `agents.<role>.<difficulty>` says which model, provider and options an agent gets, for the roles `worker`, `reviewer` and `lead`. When the user has guidance of his own on models (his rules, a skill, a note), fill the table from it: `minions set agents.worker.hard "<model> effort=<level>" --words "<his words>"`. The table is his, so show him the lines you propose and use his words. Without such guidance leave what `runner preset` wrote: dated defaults.
 
 ## Leaving it to the engine
 

@@ -10,6 +10,7 @@ import { worktreePattern } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel } from './ids.mjs';
 import { PLAIN_HOW, plainProblem } from './plain.mjs';
+import { DIFFICULTIES } from './agents.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -168,7 +169,7 @@ function normalizeInputCard(raw, defaults) {
   const crit = c.criteria ?? c.c ?? [];
   const tags = c.tags ?? c.tag ?? [];
   return {
-    title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, kind: c.kind ?? null,
+    title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, difficulty: c.difficulty ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
     from: c.from ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top,
   };
@@ -254,11 +255,12 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     const b = ctx.board();
     if (!inp.title || !String(inp.title).trim()) throw new UsageError('a card needs a title', ctx.cmd('add "<title>"'));
     if (inp.class && !CLASSES.includes(inp.class)) throw new Refusal(`class is routine, standard or critical, got ${inp.class}`, ctx.retry());
+    if (inp.difficulty && !DIFFICULTIES.includes(inp.difficulty)) throw new Refusal(`difficulty is mechanical, ordinary, hard or hardest, got ${inp.difficulty}`, ctx.retry());
     if (inp.kind && !KINDS.includes(inp.kind)) throw new Refusal(`kind is task, defect or idea, got ${inp.kind}`, ctx.retry());
     if (inp.repo) ctx.repoDir(inp.repo);
     const criteria = parseCriteria(ctx, inp.criteria, b.config.landCheck());
     const ev = {
-      do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : undefined, criteria, class: inp.class ?? undefined, kind: inp.kind ?? 'task',
+      do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : undefined, criteria, class: inp.class ?? undefined, difficulty: inp.difficulty ?? undefined, kind: inp.kind ?? 'task',
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: resolveFrom(ctx, inp.from) ?? undefined, repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1,
       ...(inp.by ? { by: inp.by } : {}),
@@ -316,6 +318,7 @@ function addToCard(ctx, card, inp) {
   const flags = [];
   if (inp.why && !(card.why ?? '').includes(inp.why)) flags.push('--why', card.why ? `${card.why} · ${inp.why}` : inp.why);
   if (inp.plain && !card.plain) flags.push('--plain', inp.plain);
+  if (inp.difficulty && inp.difficulty !== card.difficulty) flags.push('--difficulty', inp.difficulty);
   const tags = inp.tags.filter(Boolean).map(String).filter((t) => !card.tags.includes(t));
   if (tags.length && (!card.accepted || ctx.isOwner)) for (const t of new Set([...card.tags, ...tags])) flags.push('--tag', t);
   if (inp.probe) flags.push('--probe', inp.probe);
@@ -364,7 +367,7 @@ export function cmdAdd(ctx) {
   } else {
     if (!a.pos[0]) throw new UsageError('add needs a title', `${ctx.m} add "<title>" --c "<criterion>"`);
     inputs = [normalizeInputCard({
-      title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), kind: a.get('kind'), area: a.get('area'),
+      title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.get('from'), repo: a.get('repo'), done: a.bool('done'),
       note: a.get('note'), top: a.bool('top'),
     }, {})];
@@ -427,6 +430,10 @@ export function cmdEdit(ctx) {
   if (a.has('class')) {
     if (!CLASSES.includes(a.get('class'))) throw new Refusal(`class is routine, standard or critical, got ${a.get('class')}`, ctx.retry());
     set.class = a.get('class');
+  }
+  if (a.has('difficulty')) {
+    if (!DIFFICULTIES.includes(a.get('difficulty'))) throw new Refusal(`difficulty is mechanical, ordinary, hard or hardest, got ${a.get('difficulty')}`, ctx.retry());
+    set.difficulty = a.get('difficulty');
   }
   if (a.has('kind')) {
     if (!KINDS.includes(a.get('kind'))) throw new Refusal(`kind is task, defect or idea, got ${a.get('kind')}`, ctx.retry());
@@ -617,18 +624,27 @@ export function cmdDecide(ctx) {
   ctx.out(`D${d.no} recorded: ${reachText(nb, nb.decisions.get(d.id))}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}`);
 }
 
+export function askedTo(q) {
+  return q.to === 'outside' ? `someone outside (${q.who})` : `the ${q.to}`;
+}
+
 export function cmdAsk(ctx) {
   const a = ctx.args;
   const text = a.pos.join(' ');
   if (!text) throw new UsageError('ask needs the question', `${ctx.m} ask "<question>" --default "<what happens meanwhile>"`);
   const to = a.get('to') ?? 'owner';
-  if (!['owner', 'lead'].includes(to)) throw new Refusal(`--to is owner or lead, got ${to}`, ctx.retry());
+  if (!['owner', 'lead', 'outside'].includes(to)) throw new Refusal(`--to is owner, lead or outside, got ${to}`, ctx.retry());
+  const who = a.get('who')?.trim() || undefined;
+  if (to === 'outside') {
+    if (!who) throw new Refusal('a question to someone outside names who: --who "<who>"', ctx.retry('--who "<who>"', { drop: ['who'] }));
+    if (!a.get('default')?.trim()) throw new Refusal('a question to someone outside needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
+  } else if (a.has('who')) throw new Refusal(`--who goes with --to outside: this question is to the ${to}`, ctx.retry('', { drop: ['who'] }));
   const blocks = a.has('blocks') ? parseCards(ctx, a.all('blocks')) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
   const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
-  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), to, card: card?.id }]);
+  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), to, who, card: card?.id }]);
   const hold = blocks.length ? `holds card${blocks.length > 1 ? 's' : ''} ${blocks.map((c) => c.no).join(' ')}` : a.has('default') ? `holds nothing; meanwhile: ${a.get('default')}` : 'holds nothing';
-  ctx.out(`Q${q.no} asked to the ${to}: ${hold}`);
+  ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}`);
   return q;
 }
 
@@ -640,13 +656,16 @@ export function cmdAnswer(ctx) {
   const q = ctx.resolve(qText, ['question']);
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope …`));
   if (q.to === 'owner') ctx.requireOwner(`the answer to Q${q.no}`);
+  const who = a.get('who')?.trim() || undefined;
+  if (q.to === 'outside' && !who) throw new Refusal(`Q${q.no} is asked to someone outside: say who gave the answer`, ctx.retry('--who "<who gave it>"', { drop: ['who'] }));
+  if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : ['once'];
   const [, d] = ctx.append([
-    { do: 'answer', question: q.id, text, scope },
-    { do: 'decision', no: NEXT, text: `${q.text} Answer: ${text}`, scope, answers: q.id },
+    { do: 'answer', question: q.id, text, scope, who },
+    { do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id },
   ]);
   const freed = ctx.board().cardsOf(q.blocks).map((c) => c.no);
-  ctx.out(`Q${q.no} answered: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}`);
+  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}`);
   if (q.default && !/^\s*(yes|ok|tak)\b/i.test(text)) {
     ctx.out(`the default was in force since ${q.at}: file what must be undone (${ctx.m} add … --kind defect --from Q${q.no})`);
   }
