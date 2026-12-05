@@ -86,7 +86,7 @@ test('the page shows the owner\'s own tasks under what he does himself, apart fr
   assert.match(page, /'<li data-k="own-' \+ t\.no \+ '"><a class="orow" href="#\/board\/' \+ t\.no \+ '"/);
   assert.match(page, /if \(col === 'owner'\) \{ if \(c\.accepted\) acts\.push\(\['owndone', 'Done', '', 'check'\]\); else acts\.push\(\['accept', 'Take it', '', 'check'\], \['dropcard', 'Not mine', '', 'drop'\]\); \}/);
   assert.match(page, /owndone: \(a\) => \{ const n = cno\(a\); const name = cardName\(n\); holdAct\(\{ do: 'tick', card: n \}/);
-  assert.match(page, /'<\/ol>' \+ ownBlock\(L\) \+ outsideBlock\(L\)/);
+  assert.match(page, /'<\/ol><p class="qnote">[^\n]*<\/p>' \+ doneBlock\(\) \+ ownBlock\(L\) \+ outsideBlock\(L\)/);
 });
 
 test('a found entry carries for, needs, result and on; a takeover refuses what no worker here may carry; a card this machine cannot reach does not hold its area', withEnv({}, (e) => {

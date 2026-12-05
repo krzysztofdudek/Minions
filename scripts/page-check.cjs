@@ -68,7 +68,8 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await page.evaluate(() => document.fonts.ready);
   await settle(page, 1500);
   if (process.env.EMPTY) {
-    ok(/#\/board/.test(await hash(page)), 'an empty board opens on the Board');
+    ok(/#\/turn$/.test(await hash(page)), 'an empty board opens on Your turn: ' + (await hash(page)));
+    ok(await page.isVisible('[data-k="stands"]') && await page.isVisible('[data-k="done-today"]'), 'it says where the work stands and what was done here today');
     for (const [s, k] of SCREENS) {
       await goScreen(page, k);
       await settle(page, 900);
@@ -153,14 +154,13 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     ok(ids.includes('away-shop-app'), 'so does the card with no checkout here: ' + ids.join(' '));
     ok(ids.includes('markers-B2'), 'and the batch held for its conflict markers: ' + ids.join(' '));
     await goScreen(page, 't');
-    if (phone) await page.click('[data-k="ph-queue"]');
     await settle(page, 400);
+    ok(!phone || !(await page.$('.stage')), 'a phone opens Your turn on the list of what waits, not on its first item');
     const list = await page.textContent('.qlist');
     ok(list.includes('V1, the review of B1, is stalled') && list.includes('No checkout of shop-app here: card 2 stays in Ready'), 'the queue names both: ' + list);
     ok((await page.textContent('#hdr h1')).startsWith(ids.length + ' things wait'), 'the header counts them');
     await noScroll(page, 'stalled queue');
     await shot(page, 'stalled-queue');
-    if (phone) await page.click('[data-k="ph-back"]');
     const item = async (id, name) => {
       await page.evaluate((h) => { location.hash = h; }, '#/turn/' + id);
       await settle(page, 700);
@@ -221,8 +221,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await goScreen(page, 'l');
     await settle(page, 900);
     const live = await page.textContent('#body');
-    ok(live.includes('on B1 in a checkout of its own'), 'Up next says the worker of B1 comes in a checkout of its own');
-    if (W >= 1000) ok(live.includes(WAIT), 'Live lists the batch with what it waits for');
+    ok(live.toLowerCase().includes(WAIT), 'Live lists the batch with what it waits for: ' + live.slice(0, 300));
     ok(!/null|undefined/.test(live), 'Live shows no empty value');
     await noScroll(page, 'bring live');
     await shot(page, 'bring-live');
@@ -455,7 +454,12 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     return [...document.querySelectorAll('.agl .ag .an, .upn b')].map((e) => e.textContent).filter((t) => !titles.some((x) => t.startsWith(x)) && !/^(A review of landed work|A decision for the lead|Work on a batch|Cards to be taken up)/.test(t));
   });
   ok(unnamed.length === 0, 'every row of Running, Up next and Finished leads with the title of its card: ' + unnamed.join(' | '));
-  if (running.length) {
+  const tileText = await page.textContent('#body .pane[data-hold="agents"]');
+  ok(!/tokens|claude|slot|\bA\d+\b/.test(tileText), 'a tile shows no tokens, model, slots or agent label: ' + tileText.slice(0, 200));
+  ok(!(await page.$('#term')) && !(await page.$('.engp')), 'technical details are closed at first');
+  ok(phone ? !(await page.$('[data-k="live-tech"]')) : await page.isVisible('[data-k="live-tech"]'), phone ? 'a phone offers no technical details' : 'a laptop offers them, closed');
+  await shot(page, 'live-tiles');
+  if (running.length && !phone) {
     await page.evaluate((l) => { location.hash = '#/live/' + l; }, running[0]);
     await settle(page, 1500);
     const rows = () => page.$$eval('#term details.msg', (x) => x.map((e) => ({ key: e.dataset.msg, kind: e.classList[1], word: e.querySelector('.mk2').textContent, title: (e.querySelector('.mt') || {}).textContent || '', text: e.querySelector('.mx').textContent, font: getComputedStyle(e.querySelector('.mb')).fontFamily, mark: getComputedStyle(e.querySelector('.mk2 i')).clipPath + ' ' + getComputedStyle(e.querySelector('.mk2 i')).borderRadius + ' ' + getComputedStyle(e.querySelector('.mk2 i')).height })));

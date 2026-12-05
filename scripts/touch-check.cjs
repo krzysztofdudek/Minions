@@ -227,10 +227,12 @@ async function crowded(cdp, page) {
 
   const story = await page.evaluate(() => window.__minions.M().ready.find((c) => c.title === 'The card with a long story').no);
   await go(page, '#/board/' + story);
-  ok(await has(main, '#insp [data-k="itab-history"]'), 'the card panel opens');
+  await main.locator('#insp [data-k="insp-tech"]').first().waitFor({ timeout: 10000 }).catch(() => {});
+  ok(await has(main, '#insp [data-k="insp-tech"]'), 'the card panel opens');
   await audit(cdp, page, 'card panel');
   await shot(page, 'card-panel');
-  for (const t of ['history', 'batch']) { await click(main, '#insp [data-k="itab-' + t + '"]'); await audit(cdp, page, 'card panel ' + t); }
+  await click(main, '#insp [data-k="insp-tech"]');
+  await audit(cdp, page, 'card panel with its technical details');
   await go(page, '#/board');
 
   if (phone) {
@@ -254,6 +256,7 @@ async function crowded(cdp, page) {
   await audit(cdp, page, 'your turn');
   await shot(page, 'turn');
   if (phone) {
+    await go(page, '#/turn/ideas');
     await click(main, '[data-k="ph-queue"]');
     await audit(cdp, page, 'queue');
     await shot(page, 'queue');
@@ -335,6 +338,7 @@ async function demo(cdp, page) {
   await go(page, '#/live');
   const running = await page.evaluate(() => window.__minions.M().running.map((a) => a.label));
   ok(running.length > 0, 'an agent runs on the demo board');
+  await audit(cdp, page, 'live tiles');
   await page.waitForTimeout(6000);
   await go(page, '#/live/' + running[0]);
   for (const t of ['output', 'brief', 'events', 'engine']) {
