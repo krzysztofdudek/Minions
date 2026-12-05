@@ -58,10 +58,12 @@ A second reader exists and matters less: an agent session asked "show me the boa
   5. **Rules**
   6. **Health**: an amber dot when an indicator needs a look, a red one when a landing or a standing probe is red right now.
 - Engine: a lamp and one of `Engine driving`, `Engine paused`, `Engine off`; under it `3 agents · 2 of 3 slots`; one button, `Pause…` or `Resume…`, which asks first and is absent while a session leads the board.
-- Budget: `1.9M of 6M tokens today` and a thin meter. Hidden when no budget is set.
-- Connection: a lamp and `Live · updated 2 s ago`, or `Reconnecting…` in amber.
+- Budget: `Tokens used today`, `1.9M of 6M` and a thin meter. Hidden when no budget is set.
+- Connection: a lamp and `Page updated 2 s ago`, or `Reconnecting…` in amber.
 
 The rail answers "is it working and on track?" on every screen. It is the only place for global state. Over the engine's state it says who leads the board now (`Leads now: The engine`, `A session` with its name, or `Nobody`); on a phone the same line is in `More`.
+
+Where the rail is too narrow for words (below 1100 px) and on a phone, `Where the work stands` on Your turn lists the same facts in full: who leads, the engine, the day's budget, an unsynced record and the connection. The narrow rail then keeps only the engine button, the link to what waits on the owner and, in a failure, the word `Offline` or `Unsynced`.
 
 **Header**: a kicker with the screen's name, a title that states the situation in words ("3 things wait on you", "Nothing waits on you"), one line of supporting text, the screen's primary action at the right where the screen has one, then the command button and help.
 
@@ -171,7 +173,7 @@ The register. It answers "where does this line of work stand?" and "did this hap
 - **Numbers of things** are mono: card numbers, batches, runs, commits.
 - **Dialogs** trap focus and return it to what opened them.
 - **Loading** shows the shell at once and skeleton lines in panes; the shell never jumps.
-- **Disconnected**: the rail's lamp turns amber, the data stays on screen and is marked as "as of 12:41".
+- **Disconnected**: the rail's lamp turns amber (the narrow rail says `Offline`), the data stays on screen and is marked as "as of 12:41".
 
 ## 6. Sizes
 
@@ -179,7 +181,7 @@ The register. It answers "where does this line of work stand?" and "did this hap
 |---|---|
 | 1440 px and more | full rail; three panes where a screen has three; the inspector beside the columns |
 | 1100 to 1439 px | full rail; the third pane of a screen folds into a tab of the second; the inspector lies over the last columns |
-| 760 to 1099 px | the rail narrows to icons (64 px) with the lamp and counts kept; two panes at most; board columns keep a minimum of 232 px and the board pane scrolls sideways, snapping to columns |
+| 760 to 1099 px | the rail narrows to icons (64 px) with the counts kept, and its state moves to Your turn; two panes at most; board columns keep a minimum of 232 px and the board pane scrolls sideways, snapping to columns |
 | below 760 px | the rail becomes a bar at the bottom with five icons (Rules and Health share "More"); one pane at a time with a back arrow; the inspector is a full sheet |
 
 At every size the board's window itself does not scroll; each lane, pane, panel and dialog scrolls on its own.
