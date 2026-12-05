@@ -514,7 +514,7 @@ Some platforms give every agent a checkout of its own: a new worktree on a new b
 
   Short form: `report <B> --done all [--note "…"]`.
   A report is taken only from where the batch lives: any folder of the checkout that is its worktree, whether the tool made it or the batch adopted it. A batch opened with `--here` is reported from its place, the target checkout, or the record's folder when that is a plain folder. From anywhere else `report` is refused, `--root` or not, with where the batch lives (`B3 lives in <worktree>, on branch <branch>: its report is taken only from there`), and nothing is recorded.
-  The tool: refuses when the worktree has uncommitted changes (`try:` names them); refuses when `found` is not a list or one of its entries is not well formed: each is an object with a `title` and a `plain` line (6.1); `why`, `plain`, `area` and `probe` are one string each; `class` and `kind` are values a card takes (6.1); `tags` is one string, read as one tag, or a list of strings; each line of `criteria` is a string; `refs` (or `ref`) is one reference or a list of them, each `<system>:<key>` (6.7); `from` and `related` name cards, as one string or a list (the entry comes from the batch already, so `from` takes no other label), and every card they name exists; `doc` is one string of markdown of at most 20 000 characters; refuses when a `found` entry carries a series that does not exist (6.5). A refused report records nothing. Then it records the report; files each `found` entry as a card `from` this batch (with its probe, when given and red); copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns `stuck` and missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card. A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free. Then:
+  The tool: refuses when the worktree has uncommitted changes (`try:` names them); refuses when `found` is not a list or one of its entries is not well formed: each is an object with a `title` and a `plain` line (6.1); `why`, `plain`, `area` and `probe` are one string each; `class`, `kind` and `difficulty` are values a card takes (6.1); `tags` is one string, read as one tag, or a list of strings; each line of `criteria` is a string; `refs` (or `ref`) is one reference or a list of them, each `<system>:<key>` (6.7); `from` and `related` name cards, as one string or a list (the entry comes from the batch already, so `from` takes no other label), and every card they name exists; `doc` is one string of markdown of at most 20 000 characters; refuses when a `found` entry carries a series that does not exist (6.5). A refused report records nothing. Then it records the report; files each `found` entry as a card `from` this batch (with its probe, when given and red); copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns `stuck` and missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card. A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free. Then:
   - runs every probe of the batch's cards in the worktree; a probe that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail;
   - when a review before landing is required and none has passed: `B3 reported: waits for a review. Your part is done.` The console sees the review among its moves; the worker is not told how to open one;
   - otherwise, when `land.auto` is on, lands (7.7) and prints the result;
@@ -674,14 +674,14 @@ full: <command> (heavy: do not run it)
 2. Prove through the tool. `minions run fast` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.
 3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.
 4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner's word.
-   Each found entry carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool. His words: "<the owner's latest words>".
+   Each found entry carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool. His words: "<the owner's latest words>". Give each found entry a difficulty, how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find).
 5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.
 6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:
 <inbox path>/B3.json
 
 {"cards": {"21": {"state": "done", "proof": "…"}, "22": "done"},
  "not_covered": "what your proof does not show",
- "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect"}],
+ "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],
  "exhibits": [{"card": 21, "path": "…", "caption": "…"}],
  "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}
 
@@ -782,7 +782,7 @@ What is the owner's and never the lead's: the goal, a protection, the intake, an
 
 ### 8.5 Budgets
 
-The static text of a brief stays under 2500 characters; the cards' documents are not static text and have their own budget (8.1). A test asserts it. The digest of `next` for a board of 200 cards stays under 3000 characters. A test asserts it.
+The static text of a brief stays under 2750 characters; the cards' documents are not static text and have their own budget (8.1). A test asserts it. The digest of `next` for a board of 200 cards stays under 3000 characters. A test asserts it.
 
 ## 9. Health and stats
 

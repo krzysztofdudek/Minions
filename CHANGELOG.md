@@ -30,7 +30,7 @@ What changed between versions of Minions, for the person who runs one version an
 - `minions serve --drive` did nothing when the board page was already being served. It now turns the engine on and says so.
 - `minions review` opened a review of a batch whose repository is not checked out on this machine. It now refuses, and `minions next` shows how to say where the repository is.
 - A report with an exhibit or a note in the wrong form stopped with an internal error after the report had already been recorded. `minions report` now names the part that is wrong and records nothing, so the report can be sent again.
-- **A card a reviewer files takes the difficulty the reviewer gives it.** Such a card always came out `ordinary`, so a hard task could reach a weak worker. The reviewer's brief now asks for a difficulty. Cards already on the board keep theirs: `minions edit <card> --difficulty <value>` changes one.
+- **A card that a reviewer or a worker files takes the difficulty they give it.** Until now a reviewer's card always came out `ordinary`, and a worker's brief never asked for a difficulty, so a hard task could reach a weak worker. The reviewer's and the worker's briefs now ask for one. Cards already on the board keep theirs: `minions edit <card> --difficulty <value>` changes one.
 
 ## 0.1.0 (2026-12-04)
 

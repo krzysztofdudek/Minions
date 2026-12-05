@@ -89,22 +89,22 @@ test('a stuck card becomes a question to the lead; the lead brief states the sit
   assert.match(e.ok(['brief', `L${shape.no}`]), /Batch B1 \(cards 1 2\) has come back 0 times/);
 }));
 
-test('the budgets of 8.5: static brief text under 2500 characters, the digest of 200 cards under 3000', withEnv({}, (e) => {
+test('the budgets of 8.5: static brief text under 2750 characters, the digest of 200 cards under 3000', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const wb = e.ok(['brief', 'B1']);
   const dynamic = wt.length * 1 + 40;
-  assert.ok(wb.length - dynamic < 2500, `worker brief ${wb.length}`);
+  assert.ok(wb.length - dynamic < 2750, `worker brief ${wb.length}`);
   assert.match(wb, /The number goes in the commit subject only, never into a file you commit/);
   assert.match(wb, /Never use `git stash`/);
   commitFile(wt, 'x.txt', 'x\n', '1: x');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['review', 'B1']);
   const rb = e.ok(['brief', 'V1']);
-  assert.ok(rb.length - wt.length * 2 - 200 < 2500, `reviewer brief ${rb.length}`);
+  assert.ok(rb.length - wt.length * 2 - 200 < 2750, `reviewer brief ${rb.length}`);
   const lead = openLead(libCtx(e), 'shape', null);
-  assert.ok(e.ok(['brief', `L${lead.no}`]).length < 2500);
+  assert.ok(e.ok(['brief', `L${lead.no}`]).length < 2750);
   const cards = [];
   for (let i = 0; i < 200; i++) cards.push({ plain: 'The owner would lose time.', title: `card number ${i} with a reasonably long title`, area: `area${i % 17}`, c: ['[see] ok'], kind: i % 9 === 0 ? 'idea' : 'task' });
   const f = path.join(e.base, 'many.json');
@@ -232,10 +232,13 @@ test('a decision with a scope the tool does not know prints a try line that corr
   assert.match(e.ok(['decide', 'ui reviewers', '--scope', 'reviewer', '--scope', 'area:ui']), /D1 recorded: reaches reviewers holding area ui/);
 }));
 
-test('the briefs ask for a difficulty: the reviewer for each finding, the lead for each card it shapes', withEnv({}, (e) => {
+test('the briefs ask for a difficulty: the worker for each found entry, the reviewer for each finding, the lead for each card it shapes', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
+  const wb = e.ok(['brief', 'B1']);
+  assert.match(wb, /Give each found entry a difficulty, how hard the work is: mechanical \(one obvious way\)/);
+  assert.match(wb, /"kind": "defect", "difficulty": "…"\}\],/);
   commitFile(wt, 'x.txt', 'x\n', '1: x');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['review', 'B1']);
