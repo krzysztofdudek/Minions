@@ -833,7 +833,8 @@ export class Board {
   defaultsFor(cards) {
     const lines = cards.map((c) => this.lineage(c));
     const about = (ids) => ids.some((id) => lines.some((l) => l.has(id)));
-    return [...this.questions.values()].filter((q) => !q.answer && q.default && (q.card ? about([q.card]) : !q.blocks.length || about(q.blocks)));
+    const byRef = (q) => q.refs.some((r) => cards.some((c) => c.refs.includes(r)));
+    return [...this.questions.values()].filter((q) => !q.answer && q.default && (about([q.card, ...q.blocks].filter(Boolean)) || byRef(q)));
   }
 
   builtUnder(id) {

@@ -108,10 +108,10 @@ test('the board page lists the rulings decided without asking and offers to over
 test('a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
-  e.ok(['add', 'third', '--c', 'works', '--area', 'c', '--words', 'w']);
+  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--from', '1', '--words', 'w']);
+  e.ok(['add', 'third', '--c', 'works', '--area', 'c', '--from', '1', '--words', 'w']);
   e.ok(['decide', 'workers keep the old names', '--scope', 'worker']);
-  e.ok(['ask', 'which colour?', '--default', 'gold']);
+  e.ok(['ask', 'which colour?', '--default', 'gold', '--card', '1']);
   e.ok(['ask', 'about the third?', '--default', 'leave it', '--card', '3']);
   const w1 = wtOf(e.ok(['dispatch', '1']));
   assert.match(e.ok(['show', 'B1']), /^built under: D1 Q1$/m);
@@ -159,6 +159,18 @@ test('an answer that keeps the default in other words holds nothing; a yes that 
   const moves = e.ok(['next']);
   assert.doesNotMatch(moves, /Q1 answered against its default/);
   assert.match(moves, /Q2 answered against its default/);
+}));
+
+test('a default that names no card is built under by no batch: an answer against it sends no work back', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['ask', 'the list of changes was rewritten too, though nothing asked for it: keep it?', '--default', 'leave it']);
+  e.ok(['dispatch', '1']);
+  assert.doesNotMatch(e.ok(['show', 'B1']), /^built under:.*Q1/m);
+  const out = e.ok(['answer', 'Q1', 'no, put it back', '--words', 'no, put it back']);
+  assert.match(out, /the default was in force since/);
+  assert.doesNotMatch(out, /B1/);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
 }));
 
 test('a new ruling prints the rulings in force that overlap its scope', withEnv({ git: false }, (e) => {
