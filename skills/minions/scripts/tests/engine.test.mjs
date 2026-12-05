@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, SCRIPT, stopServer, codeOf } from './helpers.mjs';
+import { withEnv, script, SCRIPT, stopServer, codeOf, commitFile, git } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
+import { engineCtx, Tick } from '../lib/engine.mjs';
 
 const S = JSON.stringify(SCRIPT);
 const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\nconst git = (...a) => spawnSync('git', a, { stdio: 'ignore' });\n`;
@@ -117,6 +118,26 @@ test('engine: a ready card is dispatched, worked, reported and landed by the run
   assert.equal(of(e, 'batch.land').length, 1);
   assert.equal(of(e, 'agent.end')[0].state, 'done');
   assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log'), 'utf8'), /B1 landed at/);
+}));
+
+test('engine: a landing its worker records while a round of the engine runs is recorded once, not found again as a landing nobody recorded', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const branch = git(wt, 'branch', '--show-current');
+  git(wt, 'checkout', '-q', '--detach', git(e.dir, 'rev-parse', 'main'));
+  git(wt, 'merge', '--no-ff', '-q', '-m', 'Land B1: 1 make it', '-m', `Minions-Batch: B1\nMinions-Loop: ${of(e, 'init')[0].loop}`, branch);
+  e.ok(['run', 'fast'], { cwd: wt });
+  git(e.dir, 'merge', '--ff-only', '-q', git(wt, 'rev-parse', 'HEAD'));
+  const round = new Tick(engineCtx(e.dir, e.env()));
+  assert.equal(round.b.find('batch', 1).state, 'reported');
+  assert.match(e.ok(['land', 'B1']), /^found a landing of B1 that was not recorded: recorded it$/m);
+  round.reconcile();
+  assert.ok(!round.done.some((l) => /found a landing/.test(l)), round.done.join('\n'));
+  assert.equal(of(e, 'batch.land').length, 1);
 }));
 
 test('engine: a worker that dies is started again, then the batch escalates; without a lead runner the owner is asked once', withEnv({}, async (e) => {

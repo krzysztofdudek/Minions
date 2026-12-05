@@ -6,7 +6,7 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
-import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, land, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
@@ -288,12 +288,10 @@ export class Tick {
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
     for (const repo of repos) {
       const dir = ctx.repoDir(repo, { quiet: true });
-      if (!dir || !b.target) continue;
-      const lock = commonDir(dir);
-      if (!lock) continue;
+      if (!dir || !b.target || !commonDir(dir)) continue;
       let release;
       try {
-        release = dirLock(path.join(lock, 'minions-land.lock'), { waitMs: 0, staleMs: null, pidCheck: true });
+        release = landLock(ctx, dir, { waitMs: 0 });
       } catch {
         continue;
       }
@@ -607,7 +605,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     clearTimeout(timer);
     timer = setTimeout(tick, 300);
   };
-  for (const d of [path.join(root, '.minions', 'events'), path.join(root, '.minions', 'local', 'agents')]) {
+  for (const d of [path.join(root, '.minions', 'events'), path.join(root, '.minions', 'local', 'shared', 'events'), path.join(root, '.minions', 'local', 'agents')]) {
     try {
       fs.mkdirSync(d, { recursive: true });
       watchers.push(fs.watch(d, soon));
