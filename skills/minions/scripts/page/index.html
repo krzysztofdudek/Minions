@@ -2629,7 +2629,7 @@ function seriesNow(tag) { const L = S.M; const x = L.series.find((y) => y.tag ==
 function askedAgain(u) {
   if (u.do === 'engine') return true;
   if (u.tag && (u.do === 'park' || u.do === 'unpark')) return true;
-  if (u.do === 'park' && (u.cards || []).length > 1) return true;
+  if ((u.do === 'park' || u.do === 'drop') && (u.cards || []).length > 1) return true;
   return u.do === 'series' && !!u.tag;
 }
 function undoAsk(u) {
@@ -2637,7 +2637,7 @@ function undoAsk(u) {
     const on = !!((S.M.st.board || {}).engine || {}).on;
     return on !== !!u.on ? { stale: 'the engine is ' + (on ? 'on' : 'paused') + ' again already' } : { open: toggleEngine };
   }
-  if (u.do === 'park' && u.cards) return { open: () => askBringBack(u.cards, 'card') };
+  if ((u.do === 'park' || u.do === 'drop') && u.cards) return { open: () => askBringBack(u.cards, 'card') };
   if (u.do === 'park' || u.do === 'unpark') {
     const parked = seriesNow(u.tag).state === 'parked';
     return parked !== (u.do === 'park') ? { stale: 'the series ' + u.tag + ' is ' + (parked ? 'put away' : 'on the board') + ' again already' } : { open: () => askParkSeries(u.tag) };

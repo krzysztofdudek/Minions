@@ -688,3 +688,16 @@ test('page: the sheet of the owner\'s own task does not say it is in Ready', () 
   assert.doesNotMatch(h.inspBody({ ...card, column: 'owner', for: 'owner' }, false, ''), /In Ready by/);
   assert.doesNotMatch(h.inspBody({ ...card, column: 'done', for: 'owner' }, false, ''), /In Ready by/);
 });
+
+test('page: dropping several ideas leaves an Undo in what was done today, which asks before it brings them back', () => {
+  const h = ideasHarness(fs.readFileSync(PAGE_FILE, 'utf8'));
+  h.pick([1, 2]);
+  h.ideasDo('drop');
+  h.calls[0].ask.run();
+  const sent = h.calls[1];
+  assert.deepEqual(sent.body, { do: 'drop', cards: [1, 2] });
+  assert.equal(h.askedAgain(sent.body), true);
+  h.undoAsk(sent.body).open();
+  assert.equal(h.calls[2].ask.yes, 'Bring back 2 cards');
+  assert.equal(h.askedAgain({ do: 'drop', cards: [1] }), false, 'one dropped card has its own one-tap undo');
+});
