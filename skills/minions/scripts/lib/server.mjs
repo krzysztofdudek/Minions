@@ -186,13 +186,15 @@ async function runAct(root, act) {
   switch (act.do) {
     case 'answer': {
       const text = need(act.text, 'text');
-      return call('answer', B.cmdAnswer, [need(act.q, 'q'), text, ...w(text)]);
+      const pick = act.pick != null && act.pick !== '' ? ['--pick', String(act.pick)] : [];
+      return call('answer', B.cmdAnswer, [need(act.q, 'q'), text, ...pick, ...w(text)]);
     }
     case 'keep': {
       const q = need(act.q, 'q');
       const probe = rootCtx(root);
       const ent = probe.resolve(q, ['question']);
-      return call('answer', B.cmdAnswer, [q, `ok, keep the default${ent.default ? `: ${ent.default}` : ''}`, ...w(LABELS.keep)]);
+      const pick = ent.meanwhile != null && ent.default ? ['--pick', String(ent.meanwhile)] : [];
+      return call('answer', B.cmdAnswer, [q, `ok, keep the default${ent.default ? `: ${ent.default}` : ''}`, ...pick, ...w(LABELS.keep)]);
     }
     case 'tick': {
       const pos = [String(need(act.card, 'card'))];

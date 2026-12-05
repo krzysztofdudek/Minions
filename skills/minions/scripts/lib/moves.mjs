@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { byRank, twinText, twinToCancel, keepsDefault } from './state.mjs';
 import { askCommand } from './asked.mjs';
+import { actInPlace, actDoing, actText } from './optacts.mjs';
 import { numberingWriter } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
@@ -205,6 +206,19 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (keepsDefault(q.default, q.answer.text)) continue;
     const filed = [...b.cards.values()].some((c) => c.from === q.id);
     if (!filed) add(`Q${q.no} answered against its default: "${cut(q.answer.text, 40)}"`, `${m} show Q${q.no}`, { owner: true, engine: false });
+  }
+  for (const q of b.questions.values()) {
+    const ans = q.answer;
+    if (!ans || !['open', 'refused'].includes(ans.act)) continue;
+    const words = `--words ${JSON.stringify(cut(String(ans.words ?? ans.text), 120))}`;
+    if (ans.act === 'refused') {
+      const act = q.acts[ans.pick - 1];
+      if (actInPlace(b, act)) continue;
+      add(`Q${q.no} was answered with option ${ans.pick}, and ${actDoing(b, act)} was not done: ${cut(ans.refused ?? '', 100)}`, `${m} answer Q${q.no} --pick ${ans.pick}|none ${words}`, { owner: true, engine: false });
+      continue;
+    }
+    if (q.acts.some((x) => x && actInPlace(b, x))) continue;
+    add(`Q${q.no} was answered in his own words, and its options carry acts: an answer to act on ("${cut(ans.text, 60)}"; ${q.acts.map((x, i) => (x ? `option ${i + 1} ${actText(b, x)}` : null)).filter(Boolean).join(', ')})`, `${m} answer Q${q.no} --pick <n>|none ${words}`, { owner: true, engine: false });
   }
   for (const q of b.questionsOpen().filter((x) => b.toRewrite(x))) {
     const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
