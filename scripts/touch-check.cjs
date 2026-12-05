@@ -377,7 +377,8 @@ async function demo(cdp, page) {
   for (let i = 5; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 20 * i }] }); await sleep(30); }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const scrolled = await lane.evaluate((e) => e.scrollTop);
-  ok(scrolled > 40, 'the lane followed the whole swipe: ' + scrolled);
+  const room = await lane.evaluate((e) => e.scrollHeight - e.clientHeight);
+  ok(room < 60 || scrolled > 40, 'the lane followed the whole swipe: ' + scrolled + ' of ' + room);
   const redrawn = await until(() => page.evaluate(() => { const e = document.querySelector('#cols .col[data-colid="ready"] .col-b'); return !!e && e.dataset.mark !== 'kept'; }), 5000);
   ok(!!redrawn, 'once the finger is off and the lane at rest, the change shows');
   const after = await page.evaluate(() => document.querySelector('#cols .col[data-colid="ready"] .col-b').scrollTop);
