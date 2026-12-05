@@ -7,6 +7,7 @@ import { Ctx, SCRIPT } from './context.mjs';
 import { parseArgs } from './args.mjs';
 import { readEvents } from './store.mjs';
 import { boardJson } from './views.mjs';
+import { sweepOwed } from './owed.mjs';
 import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
 import { brief } from './briefs.mjs';
@@ -240,6 +241,7 @@ async function runAct(root, act) {
 export async function act(root, body) {
   try {
     const ctx = await runAct(root, body ?? {});
+    sweepOwed(rootCtx(root));
     const said = ctx.lines.find((l) => !l.startsWith('read as:')) ?? ctx.lines[0] ?? 'done';
     return { ok: true, said };
   } catch (e) {
