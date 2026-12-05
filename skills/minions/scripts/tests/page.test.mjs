@@ -165,14 +165,6 @@ test('page acts: replace and end a rule, close and reopen a series, edit a card,
     assert.equal(last().words, 'tiny, I said');
     let rules = (await json('state')).rules;
     assert.deepEqual(rules.map((d) => d.text), ['keep it tiny']);
-    for (const [i, until] of ['2999-01-01', 'rel', '1'].entries()) {
-      e.ok(['decide', `until ${i}`, '--scope', 'lead', '--until', until === 'rel' ? 'tag:rel' : until, '--words', 'w']);
-      const old = e.events().at(-1);
-      r = await act({ do: 'decide', text: `still until ${i}`, scope: 'lead', replaces: `D${old.no}` });
-      assert.equal(r.ok, true, r.said);
-      assert.ok(old.until, until);
-      assert.equal(last().until, old.until, 'the new rule ends when the replaced one would have');
-    }
     r = await act({ do: 'end', rule: 'D2' });
     assert.equal(r.ok, true, r.said);
     assert.equal(last().by, 'owner');
@@ -204,6 +196,22 @@ test('page acts: replace and end a rule, close and reopen a series, edit a card,
     assert.equal(card.criteria.length, 4);
     assert.equal((await act({ do: 'series', tag: 'rel', state: 'gone' })).ok, false);
     assert.equal((await act({ do: 'end', rule: 'D99' })).ok, false);
+  });
+}));
+
+test('page acts: replacing a rule keeps what ends it, a date, a series or a card', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'ends', '--words', 'go']);
+  e.ok(['add', 'one', '--c', '[see] ok', '--tag', 'rel', '--words', 'w']);
+  e.ok(['series', 'rel', '--title', 'Release', '--words', 'track it']);
+  await serve(e, async ({ act }) => {
+    for (const until of ['2999-01-01', 'tag:rel', '1']) {
+      e.ok(['decide', `until ${until}`, '--scope', 'lead', '--until', until, '--words', 'w']);
+      const old = e.events().at(-1);
+      const r = await act({ do: 'decide', text: `still until ${until}`, scope: 'lead', replaces: `D${old.no}` });
+      assert.equal(r.ok, true, r.said);
+      assert.ok(old.until, until);
+      assert.equal(e.events().at(-1).until, old.until, 'the new rule ends when the replaced one would have');
+    }
   });
 }));
 
