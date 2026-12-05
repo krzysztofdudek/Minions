@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 import { engineStatus, standsOn, STANDS } from './live.mjs';
 import { engineDriver, driverText, drivenElsewhere, serverRecord } from './engine.mjs';
-import { readEvents } from './store.mjs';
+import { readEvents, localDir } from './store.mjs';
 import { SCRIPT } from './context.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
@@ -308,6 +308,14 @@ export function hubPage() {
   return fs.readFileSync(HUB_PAGE, 'utf8');
 }
 
+function ownWriter(root) {
+  try {
+    return fs.readFileSync(localDir(root, 'writer'), 'utf8').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 function engineWanted(root, cache, env) {
   const sig = changeSignature(root);
   const hit = cache.get(root);
@@ -316,19 +324,24 @@ function engineWanted(root, cache, env) {
   let mode = 'local';
   let machine = null;
   let last = -1;
+  const writer = ownWriter(root);
+  const running = new Set();
   try {
     for (const e of readEvents(root)) {
       if (e.do === 'init') mode = e.mode ?? mode;
-      if (e.do === 'engine' && e.n > last) {
+      if (e.do === 'engine' && e.n >= last) {
         last = e.n;
         on = !!e.on;
         machine = e.machine ?? null;
       }
+      if (writer && (e.do === 'agent.start' || (e.do === 'run' && e.state === 'running')) && e.id.startsWith(`${writer}.`)) running.add(e.id);
+      if (e.do === 'agent.end') running.delete(e.agent);
+      if (e.do === 'run.end') running.delete(e.run);
     }
   } catch {
     on = false;
   }
-  const v = { sig, on, elsewhere: drivenElsewhere({ mode, engine: { on, machine } }, env) };
+  const v = { sig, on, elsewhere: drivenElsewhere({ mode, engine: { on, machine } }, env), own: running.size };
   cache.set(root, v);
   return v;
 }
@@ -368,7 +381,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
       const w = engineWanted(root, wanted, env);
       const mine = engines.get(root);
       const live = !!mine?.child;
-      if (!w.on || w.elsewhere) {
+      if (!w.on || (w.elsewhere && !w.own)) {
         if (live) stop(root);
         continue;
       }
