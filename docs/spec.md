@@ -28,6 +28,34 @@ Seven ideas carry the design:
 
 Roles: **owner** (the person), **lead** (judgement), **worker** (carries one batch), **reviewer** (judges work it did not write).
 
+### 1.1 Mechanism and policy
+
+Minions is a mechanism. It does four things:
+
+1. **It records what was asked and on whose word.** Cards, their links, decisions, questions and answers, each with who made it and, when it is the owner's, his quoted words.
+2. **It records the proof the tool saw.** Runs of checks and probes, landings, verdicts. What an agent says it saw is recorded as said.
+3. **It keeps the gates.** Nothing is worked that is not accepted, nothing lands without the check, and what protects changes only with the owner's words.
+4. **It shows the state.** The views, the board page and the session digest.
+
+What decides which things go on the board, when, and what is done outside the machine is policy. Policy is the owner's. It lives in his sessions, his schedules and his skills, and they call the tool's commands as any caller does. These stay outside the tool:
+
+- **Reading or writing a tracker, a forge's issues or any other outside system.** The tool never contacts one.
+- **Reading meetings, mail or chat** and turning them into cards.
+- **Deciding what is analysed, by whom, and whether the result enters Ready by itself.** The tool gives the means: a decision of the owner that accepts cards by a selector (6.2). Whether to make one is his.
+- **What a status table says:** what a project's states are called and when an outside ticket changes state.
+- **The rules of a pull request's text.** The repository's own rules say how a title and a description are written.
+- **The choice of model.** The tool keeps a table and starts what the table names. Who fills it, and from what knowledge, is the user's.
+
+**The test for a new wish.** Does the tool need it to record what was asked, to record a proof it saw, to keep a gate, or to show the state? Then it is mechanism. Does it choose what to file, whom to ask, or what to do outside? Then it is policy, and the tool gives it at most a command to call.
+
+| Wish | Mechanism, in the tool | Policy, outside it |
+|---|---|---|
+| File a card for every new ticket of the tracker, each day | a card says which outside thing it is about, and the board answers whether it holds one already | the pass over the tracker: a schedule of the owner's that has access to it |
+| Let analysed items into Ready without the owner | a decision of the owner that accepts cards by a selector, recorded with his words (6.2) | which cards, from which agent, and when he takes the decision back |
+| Move the ticket when the work starts | the board keeps what is owed outside when cards move, until a caller that has access marks it done | what the states are called, and the agent that does the move |
+
+The first and the third row name mechanisms that the sections on outside references and on what is owed outside specify. Until those sections exist, the rows state where the line runs and no command.
+
 ## 2. Repository layout
 
 ```
