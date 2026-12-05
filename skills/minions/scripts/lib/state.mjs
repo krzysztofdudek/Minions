@@ -39,6 +39,8 @@ export class Board {
     this.engine = { on: false, at: null };
     this.ownerActs = [];
     this.fine = new Set();
+    this.owedLines = new Map();
+    this.refStates = new Map();
     this.oracle = null;
     this.memo = new Map();
   }
@@ -281,7 +283,7 @@ export class Board {
     if (r.where === 'target') return true;
     if (r.where !== 'landing' || !r.commit) return false;
     const x = r.batch ? this.batches.get(r.batch) : null;
-    return !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit);
+    return !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit || (!!x.reverted?.checked && x.reverted.checked === r.commit));
   }
 
   greenAt(card, pred) {
@@ -738,7 +740,7 @@ const HANDLERS = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no,
       doc: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
-      exhibits: [], returns: [], proof: null, stuck: null, resetN: 0,
+      exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0,
     };
     setCard(card, e);
     card.classGiven = e.class != null;
@@ -795,6 +797,7 @@ const HANDLERS = {
     c.done = null;
     c.ticks = new Set();
     c.resetN = e.n;
+    c.backN = e.n;
     c.rank = b.minRank() - 1;
     c.mark = null;
   },
@@ -823,7 +826,7 @@ const HANDLERS = {
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null,
-      state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, cancelled: null, busy: null,
+      state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
     });
     for (const id of cards) {
@@ -901,16 +904,24 @@ const HANDLERS = {
     batch.pr = { url: e.url, by: e.by, n: e.n, at: e.at };
     touch(batch, e);
   },
+  'batch.reverting'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.reverting = { commit: e.commit, branch: e.branch, why: e.why ?? null, run: e.run ?? null, n: e.n, at: e.at, by: e.by };
+    touch(batch, e);
+  },
   'batch.revert'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.reverted = { commit: e.commit ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by };
+    batch.reverted = { commit: e.commit ?? null, checked: e.checked ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by };
+    batch.reverting = null;
     batch.state = 'reverted';
     for (const id of batch.active) {
       const c = b.cards.get(id);
       if (c) {
         c.landed = null;
         c.resetN = e.n;
+        c.backN = e.n;
       }
     }
   },
@@ -1012,7 +1023,7 @@ const HANDLERS = {
     }
   },
   question(b, e) {
-    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, answer: null });
+    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, answer: null });
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
@@ -1092,10 +1103,36 @@ const HANDLERS = {
       l.closedAt = e.at;
     }
   },
+  'owed.line'(b, e) {
+    if (e.by !== 'owner' || !e.system || !e.moment) return;
+    const key = `${e.system} ${e.moment}`;
+    if (e.text == null || e.text === '') b.owedLines.delete(key);
+    else b.owedLines.set(key, { key, system: e.system, moment: e.moment, text: String(e.text), by: e.by, words: e.words, via: e.via, n: e.n, at: e.at, id: e.id });
+  },
+  'ref.state'(b, e) {
+    if (!e.ref) return;
+    b.refStates.set(e.ref, { columns: Array.isArray(e.columns) ? e.columns : [], done: !!e.done, n: e.n });
+  },
+  duty(b, e) {
+    b.create('duty', e, { system: e.system ?? null, moment: e.moment ?? null, ref: e.ref ?? null, text: e.text ?? '', line: e.line ?? null, cards: e.cards ?? [], state: 'open', closed: null });
+  },
+  'duty.done'(b, e) {
+    closeDuty(b, e, 'done', e.note);
+  },
+  'duty.skip'(b, e) {
+    closeDuty(b, e, 'skipped', e.why);
+  },
   close(b, e) {
     b.closed = { summary: e.summary ?? null, at: e.at, n: e.n };
   },
 };
+
+function closeDuty(b, e, state, note) {
+  const d = b.duties.get(e.duty);
+  if (!d || d.state !== 'open') return;
+  d.state = state;
+  d.closed = { by: e.by, note: note ?? null, words: e.words ?? null, n: e.n, at: e.at };
+}
 
 function touch(batch, e) {
   batch.lastEventN = e.n;
