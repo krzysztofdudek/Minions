@@ -22,6 +22,7 @@ import { tagArg, byFamily, familiesOf } from './tags.mjs';
 import { handoverLines, handoverJson, boardName } from './handover.mjs';
 import { owedLines, openDuties, dutyJson, momentText } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
+import { driftOf } from './drift.mjs';
 import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
@@ -544,7 +545,9 @@ export function cmdShow(ctx) {
     case 'review': {
       out.push(`V${ent.no} ${ent.kind === 'batch' ? `of ${b.label(ent.batch)}` : 'of the debt'} · round ${ent.round} · reviewer ${ent.reviewer} · ${short(ent.from)}..${short(ent.to)} · ${ent.verdict ? ent.verdict.verdict : 'open'}`);
       for (const f of ent.verdict?.findings ?? []) out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`);
-      json = { ...json, kind: ent.kind, verdict: ent.verdict };
+      const drift = driftOf(b, ent);
+      for (const d of drift) out.push(`drift: ${d.question} → ${d.became}`);
+      json = { ...json, kind: ent.kind, verdict: ent.verdict, drift: drift.map(({ question, became }) => ({ question, became })) };
       break;
     }
     case 'decision':
@@ -591,6 +594,7 @@ export function cmdShow(ctx) {
     }
     case 'lead':
       out.push(`L${ent.no} ${ent.situation}${ent.ref ? ` on ${b.label(ent.ref)}` : ''} · ${ent.state}${ent.note ? `: ${ent.note}` : ''}`);
+      if (ent.situation === 'drift') for (const d of driftOf(b, b.reviews.get(ent.ref)).filter((x) => x.call === ent.id)) out.push(`drift: ${d.question} → ${d.became}`);
       json = { ...json, situation: ent.situation, state: ent.state, note: ent.note };
       break;
   }
