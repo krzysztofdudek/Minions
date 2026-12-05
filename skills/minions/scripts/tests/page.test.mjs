@@ -49,6 +49,40 @@ test('page: one file holds the six screens, the token meta and the event stream,
   assert.ok(/url\('fonts\/inter/.test(html) && /url\('fonts\/jetbrains/.test(html), 'the page loads both fonts');
 });
 
+function pageCode(html, name) {
+  const lines = html.split('\n');
+  const at = lines.findIndex((l) => l.startsWith(`function ${name}(`) || l.startsWith(`const ${name} = `));
+  assert.ok(at >= 0, `the page has no ${name}`);
+  if (!lines[at].endsWith('{')) return lines[at];
+  return lines.slice(at, lines.findIndex((l, i) => i > at && l === '}') + 1).join('\n');
+}
+
+function pageHelpers(names) {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const body = names.map((n) => pageCode(html, n)).join('\n');
+  return new Function(`${body}\nreturn { ${names.join(', ')} };`)();
+}
+
+test('page: pull requests to merge count among the things that wait on the owner: Your turn lists and counts them, the rail names them unless the engine already does', () => {
+  const h = pageHelpers(['esc', 'plural', 'cardsTag', 'mergesOf', 'thingsOnYou', 'mergesBlock', 'mergesRail']);
+  const merges = { count: 2, areas: ['ui'], batches: [
+    { batch: 'B12', url: 'https://forge.example/pull/12', base: 'main', area: 'ui', repo: null, on: null, cards: [118, 174] },
+    { batch: 'B13', url: 'https://forge.example/pull/13', base: 'b12', area: 'ui', repo: null, on: 'B12', cards: [179] },
+  ] };
+  const L = { queue: [{}], st: { merges } };
+  assert.equal(h.thingsOnYou(L), 3);
+  assert.equal(h.thingsOnYou({ queue: [], st: {} }), 0);
+  assert.equal(h.mergesBlock({ st: {} }), '');
+  assert.equal(h.mergesRail({ st: {} }, null), '');
+  const block = h.mergesBlock(L);
+  assert.match(block, /Pull requests to merge · 2/);
+  assert.match(block, /<b>B12<\/b> cards 118 174/);
+  assert.match(block, /<b>B13<\/b> card 179<span class="oc">area ui · stands on B12 · <a href="https:\/\/forge\.example\/pull\/13"/);
+  assert.match(h.mergesRail(L, null), /2 pull requests to merge/);
+  assert.equal(h.mergesRail(L, { text: '2 pull requests to merge, holding 1 area' }), '');
+  assert.match(h.mergesRail(L, { text: '1 question holds the work' }), /2 pull requests to merge/);
+});
+
 test('page data: since the last seen, today, the debt limits, the health details, a brief without its code; board --json stays equal to /state', withEnv({}, async (e) => {
   e.ok(['init', 'show it', '--words', 'go']);
   commitFile(e.dir, 'tests/a.test.js', 'test(1)\ntest(2)\ntest(3)\n', 'tests');

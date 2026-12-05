@@ -1102,7 +1102,7 @@ function applyUpdate(reason) {
   const scr = S.screen;
   const own = reason === 'act';
   const was = S.queueCount;
-  S.queueCount = S.M.queue.length;
+  S.queueCount = thingsOnYou(S.M);
   if (was != null && S.queueCount > was) announce(plural(S.queueCount, 'thing') + ' wait' + (S.queueCount === 1 ? 's' : '') + ' on you.');
   renderRail(); renderTabbar();
   if (!own) {
@@ -1132,7 +1132,7 @@ function sig(st, which) {
   const handed = (st.handed || []).map((h) => [h.batch, h.session, h.line]);
   const lead = (st.board || {}).lead;
   if (which === 'board') return JSON.stringify([handed, lead, (st.reviews || []).map((r) => r.label), cards(cols.ideas), cards(cols.ready), (cols.doing || []).map((b) => [b.batch, b.state, b.alive, cards(b.cards)]), cards(cols.checking), cards((cols.done || {}).latest), (cols.parked || {}).count]);
-  if (which === 'queue') return JSON.stringify(waitingOf(st).map((w) => [w.kind, w.label, w.holds, (w.cards || []).join(','), w.title]));
+  if (which === 'queue') return JSON.stringify([waitingOf(st).map((w) => [w.kind, w.label, w.holds, (w.cards || []).join(','), w.title]), mergesOf(st).batches.map((x) => [x.batch, x.url, x.cards])]);
   return JSON.stringify([handed, lead, (st.finished || []).map((a) => a.label), (st.reviews || []).map((r) => [r.label, r.stalled]), (st.agents || []).map((a) => [a.label, a.alive, a.state]), (st.next || []).map((x) => [x.kind, x.label, x.waits, (x.cards || []).join(',')])]);
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -1308,7 +1308,7 @@ function renderBodyKeep() { if (!S.ready || layerOpen()) return; const v = snaps
 
 function navInd(id) {
   const L = S.M;
-  if (id === 'turn') { const n = L.queue.length; return n ? '<span class="ind"><span class="badge">' + n + '</span><span class="sr"> waiting</span></span>' : ''; }
+  if (id === 'turn') { const n = thingsOnYou(L); return n ? '<span class="ind"><span class="badge">' + n + '</span><span class="sr"> waiting</span></span>' : ''; }
   if (id === 'live') { const n = atWork(L); return n ? '<span class="ind"><span class="cnt"><i class="pulse" aria-hidden="true"></i>' + n + '</span><span class="sr"> running</span></span>' : ''; }
   if (id === 'health') { const l = healthLevel(L); return l ? '<span class="ind"><i class="hdot ' + l + '" aria-hidden="true"></i><span class="sr">' + (l === 'bad' ? 'red right now' : 'needs a look') + '</span></span>' : ''; }
   return '';
@@ -1317,6 +1317,27 @@ function ownerWait(st) {
   const e = ((st.board || {}).engine) || {};
   const m = e.on && /^waits on the owner: (.+)$/.exec(e.why || '');
   return m ? { text: m[1], n: e.waitsOnOwner } : null;
+}
+function mergesOf(st) {
+  const m = (st && st.merges) || {};
+  return { count: m.count || 0, batches: m.batches || [] };
+}
+function thingsOnYou(L) { return L.queue.length + mergesOf(L.st).count; }
+function mergesBlock(L) {
+  const mg = mergesOf(L.st);
+  if (!mg.count) return '';
+  const row = (x) => {
+    const notes = [x.area ? 'area ' + esc(x.area) : '', x.on ? 'stands on ' + esc(x.on) : ''];
+    if (/^https?:\/\//.test(x.url || '')) notes.push('<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">open the pull request</a>');
+    return '<li data-k="merge-' + esc(x.batch) + '"><b>' + esc(x.batch) + '</b> ' + esc(cardsTag(x.cards)) + '<span class="oc">' + notes.filter(Boolean).join(' · ') + '</span></li>';
+  };
+  return '<section class="outside merges" aria-labelledby="mg-h"><h2 class="lbl" id="mg-h">Pull requests to merge · ' + mg.count + '</h2><ul class="olist">' + mg.batches.map(row).join('') + '</ul><p class="onote">Merge each one on its page. The engine lands its batch by itself once it is merged.</p></section>';
+}
+function mergesRail(L, wait) {
+  const mg = mergesOf(L.st);
+  if (!mg.count || (wait && /pull requests? to merge/.test(wait.text))) return '';
+  const text = plural(mg.count, 'pull request') + ' to merge';
+  return '<a class="eng-wait" href="#/turn" data-k="rail-merges" title="' + esc(text) + '. Open Your turn" aria-label="' + esc(text) + '. Open Your turn"><span class="eng-row"><span class="lamp you" aria-hidden="true"></span><b>Waits on you</b></span><span class="eng-sub">' + esc(text) + '</span><span class="eng-go">Open Your turn</span></a>';
 }
 function engineText(L) {
   const b = L.st.board || {}, e = b.engine || {};
@@ -1370,7 +1391,7 @@ function renderRail() {
     '<div class="loop" title="' + esc(loopName(st) + ' · ' + (b.root || '')) + '"><b>' + esc(loopName(st)) + '</b><small>' + esc(shortPath(b.root)) + '</small></div>' +
     '<nav class="nav" aria-label="Screens">' + SCREENS.map((s) => '<a href="#/' + s.id + '" data-k="nav-' + s.id + '"' + (S.screen === s.id ? ' aria-current="page"' : '') + ' title="' + s.label + ' · G then ' + s.key.toUpperCase() + '">' + ic(s.id) + '<span class="nl">' + s.label + '</span>' + navInd(s.id) + '<kbd class="hk" aria-hidden="true">G ' + s.key.toUpperCase() + '</kbd></a>').join('') + '</nav>' +
     '<div class="railfoot">' +
-      '<section class="eng' + (wait ? ' you' : '') + '" aria-label="Engine">' + leadHtml(L) + engState +
+      '<section class="eng' + (wait ? ' you' : '') + '" aria-label="Engine">' + leadHtml(L) + engState + mergesRail(L, wait) +
       '<button type="button" class="btn sm" data-act="engine" data-k="rail-engine" title="' + (on ? 'Pause the engine' : 'Resume the engine') + ' (Shift P)" aria-label="' + (on ? 'Pause the engine' : 'Resume the engine') + '">' + ic(on ? 'pause' : 'play') + '<span>' + (on ? 'Pause' : 'Resume') + '</span><kbd>⇧P</kbd></button></section>' +
       budgetLine(L) + connHtml() +
     '</div>';
@@ -1379,7 +1400,7 @@ function renderTabbar() {
   if (S.mode !== 'phone') { $('#tabbar').innerHTML = ''; return; }
   const L = S.M;
   const item = (id, label, extra) => '<a href="#/' + id + '"' + (S.screen === id ? ' aria-current="page"' : '') + ' data-k="tb-' + id + '">' + ic(id) + label + (extra || '') + '</a>';
-  const n = L.queue.length, r = atWork(L), hl = healthLevel(L);
+  const n = thingsOnYou(L), r = atWork(L), hl = healthLevel(L);
   $('#tabbar').innerHTML = item('turn', 'Your turn', n ? '<span class="badge">' + n + '</span>' : '') + item('board', 'Board') + item('live', 'Live', r ? '<span class="cnt"><i class="pulse"></i>' + r + '</span>' : '') + item('series', 'Series') +
     '<button type="button" data-act="more" data-k="tb-more"' + (S.screen === 'rules' || S.screen === 'health' ? ' aria-current="page"' : '') + ' aria-haspopup="dialog">' + ic('more') + 'More' + (hl ? '<i class="hdot ' + hl + '"></i>' : '') + '</button>';
 }
@@ -1417,7 +1438,8 @@ function renderHeader() {
     const n = q.length;
     const idx = it ? q.indexOf(it) : -1;
     const tools = n ? '<div class="posn" aria-label="Item ' + (idx + 1) + ' of ' + n + '"><button type="button" class="btn sm icon quiet" data-act="prev" data-k="h-prev" title="Previous (K)" aria-label="Previous item, K"' + (idx <= 0 ? ' disabled' : '') + '>' + ic('left') + '</button><b>' + (idx + 1) + ' of ' + n + '</b><button type="button" class="btn sm icon quiet" data-act="next" data-k="h-next" title="Next (J)" aria-label="Next item, J"' + (idx >= n - 1 ? ' disabled' : '') + '>' + ic('right') + '</button></div>' : '';
-    hdr('Your turn', n ? plural(n, 'thing') + ' wait' + (n === 1 ? 's' : '') + ' on you' : 'Nothing waits on you', sinceLine(L), tools);
+    const total = n + mergesOf(M().st).count;
+    hdr('Your turn', total ? plural(total, 'thing') + ' wait' + (total === 1 ? 's' : '') + ' on you' : 'Nothing waits on you', sinceLine(L), tools);
   } else if (s === 'board') {
     const doing = L.doing.reduce((k, x) => k + x.cards.length, 0);
     hdr('Board', '<span title="' + esc(b.goal || '') + '">' + esc(loopName(st)) + '</span>', L.ready.length + ' ready' + SEP + doing + ' doing' + SEP + L.checking.length + ' checking' + SEP + L.doneCount + ' done' + ((st.reviews || []).length ? SEP + plural(st.reviews.length, 'review') + ' open' : ''), primaryBtn('New card', 'newcard', 'N', { icon: 'plus' }));
@@ -1498,12 +1520,13 @@ function vTurn() {
   const q = queue();
   if (!q.length) {
     $('#body').classList.add('one');
-    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing waits on you.</h2><p>' + esc(anyWorking(L)) + ' New questions, ticks and ideas appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + outsideBlock(L) + owedBlock(L);
+    const mg = mergesOf(L.st);
+    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>' + (mg.count ? plural(mg.count, 'pull request') + ' wait' + (mg.count === 1 ? 's' : '') + ' for your merge.' : 'Nothing waits on you.') + '</h2><p>' + esc(anyWorking(L)) + ' New questions, ticks and ideas appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + mergesBlock(L) + outsideBlock(L) + owedBlock(L);
   }
   const it = curItem();
   const pillQ = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
   const list = '<section class="pane" aria-labelledby="q-h" data-hold="queue"><div class="pane-h"><h2 class="lbl" id="q-h">Queue</h2><span class="n">' + q.length + '</span><span class="grow"></span>' + pillQ + '</div>' +
-    '<div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column"><ol class="qlist" data-list="queue">' + q.map((w) => '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>').join('') + '</ol>' + outsideBlock(L) + owedBlock(L) + '<p class="qnote">First what holds the most cards, then the oldest. <kbd>J</kbd> <kbd>K</kbd> move.</p></div></section>';
+    '<div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column"><ol class="qlist" data-list="queue">' + q.map((w) => '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>').join('') + '</ol>' + mergesBlock(L) + outsideBlock(L) + owedBlock(L) + '<p class="qnote">First what holds the most cards, then the oldest. <kbd>J</kbd> <kbd>K</kbd> move.</p></div></section>';
   const ctx = '<aside class="pane ctx" aria-label="Context of this item"><div class="pane-b" data-scroll="ctx">' + ctxHtml(it) + '</div></aside>';
   S.stageKey = stageKey(it);
   if (S.mode === 'wide') return list + '<div class="stage-col"><div class="stage-wrap" data-scroll="stage">' + stageHtml(it) + '</div></div>' + ctx;
