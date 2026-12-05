@@ -1012,7 +1012,7 @@ test('the page on a clone that does not drive adds a card that answers with its 
   }
 }));
 
-test('with deliver pr the driving clone lands a merged pull request of a batch another clone opened, also one it has to check again, and leaves that clone its checkout', withEnv({ git: false }, (e) => {
+test('with deliver pr the driving clone lands a merged pull request of a batch another clone opened, also one it has to check again; that clone removes the checkout and branch of each at its next sync unless they hold work', withEnv({ git: false }, (e) => {
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
@@ -1068,6 +1068,16 @@ test('with deliver pr the driving clone lands a merged pull request of a batch a
   gaia.ok(['engine', 'on', '--words', 'drive it from gaia']);
   assert.match(gaia.ok(['_engine', '--once']), /B3 landed at /);
   assert.equal(gaia.json(['show', 'B3']).state, 'landed');
+
+  fs.writeFileSync(path.join(opened[1].wt, 'scratch.txt'), 'kept\n');
+  gaia.ok(['sync']);
+  const back = mac.ok(['sync']);
+  assert.match(back, /^B1 landed from another clone: its checkout .* and branch .* removed here$/m);
+  assert.match(back, /^B3 landed from another clone: its checkout .* and branch .* removed here$/m);
+  assert.match(back, /^B2 landed from another clone; its checkout .* stay here, holding uncommitted changes \(scratch\.txt\): take what you need, then git -C /m);
+  for (const i of [0, 2]) assert.ok(!fs.existsSync(opened[i].wt) && !git(apiMac, 'branch', '--list', opened[i].branch));
+  assert.ok(fs.existsSync(opened[1].wt) && git(apiMac, 'branch', '--list', opened[1].branch));
+  assert.doesNotMatch(mac.ok(['sync']), /B[13] landed from another clone/);
 }));
 
 test('the line drops the pictures, run logs and probe files of finished and retired things once they are older than sync.keep, and keeps what is still live', withEnv({ git: false }, async (e) => {

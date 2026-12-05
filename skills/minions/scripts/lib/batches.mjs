@@ -2,13 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NEXT, readEvents } from './store.mjs';
+import { NEXT, readEvents, writerId } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
-import { parseLabel } from './ids.mjs';
+import { parseLabel, splitId } from './ids.mjs';
 import { farParts, boardKey } from './boards.mjs';
 import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
@@ -713,6 +713,32 @@ function removeWorktree(ctx, repoDir, wt, branch) {
   const r = git(repoDir, ['worktree', 'remove', '--force', wt], { allowFail: true });
   if (branch) git(repoDir, ['branch', '-D', branch], { allowFail: true });
   return r.ok ? null : `the worktree ${wt} stays: ${r.err}`;
+}
+
+export function tidyLandedElsewhere(ctx) {
+  const b = ctx.board();
+  if (b.mode !== 'shared') return [];
+  const me = writerId(ctx.root);
+  const machine = machineName(ctx.env);
+  const lines = [];
+  for (const x of b.batches.values()) {
+    if (x.state !== 'landed' || x.here || !x.worktree || x.machine !== machine || !fs.existsSync(x.worktree)) continue;
+    const landing = b.events.find((e) => e.do === 'batch.land' && e.batch === x.id);
+    if (!landing || splitId(landing.id)[0] === me) continue;
+    const repoDir = ctx.repoDir(x.repo ?? null, { quiet: true });
+    const own = repoDir && commonDir(x.worktree);
+    if (!own || !samePath(own, commonDir(repoDir))) continue;
+    const dirty = dirtyFiles(x.worktree, [ctx.rec]);
+    const later = afterReport(repoDir, x);
+    if (dirty.length || later) {
+      const why = dirty.length ? `uncommitted changes (${filesShown(dirty)})` : `${plural(later, 'commit')} on ${x.branch} after the report`;
+      lines.push(`B${x.no} landed from another clone; its checkout ${x.worktree}${x.branch ? ` and branch ${x.branch}` : ''} stay here, holding ${why}: take what you need, then git -C ${quote(repoDir)} worktree remove --force ${quote(x.worktree)}${x.branch ? ` and git -C ${quote(repoDir)} branch -D ${x.branch}` : ''}`);
+      continue;
+    }
+    const warn = removeWorktree(ctx, repoDir, x.worktree, x.branch);
+    lines.push(warn ?? `B${x.no} landed from another clone: its checkout ${x.worktree}${x.branch ? ` and branch ${x.branch}` : ''} removed here`);
+  }
+  return lines;
 }
 
 function withMarkers(prot, markers) {
