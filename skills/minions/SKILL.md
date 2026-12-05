@@ -147,7 +147,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 
 **Take an idea into consideration** while you look into it: `minions consider <cards> --note "…"`. It lets nothing into work. `--back` returns it to Ideas.
 
-**Record your rulings** with their reach: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. It is yours, under your name, and the briefs in that scope print it. Without a scope it reaches the console only.
+**Record your rulings** with their reach: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. It is yours, under your name, and the briefs in that scope print it; `card:` also reaches every card that came from those cards. Without a scope the tool refuses it and names the scopes; `--scope once` records it for nobody. The owner sees your rulings as decided without asking and can overturn one: `minions overturn D<n> --words "…" ["<what holds instead>"]`.
 
 **Ask.** Someone outside: `minions ask "<question>" --to outside --who "<who>" --default "<what happens meanwhile>"`, and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<question>" --default "…" --card <card>`, written the way you write `--plain`.
 
@@ -200,7 +200,7 @@ D2 recorded: reaches the lead · replaces D1
 |---|---|
 | see the state and the moves | `minions next` · `minions show <label>` · `minions list …` |
 | file and shape | `add` · `edit` · `accept` · `mark` · `move` · `series` · `probe` · `exhibit` |
-| decide and ask | `decide` · `ask` · `answer` |
+| decide and ask | `decide` · `overturn` · `ask` · `answer` |
 | work | `dispatch` · `brief` · `run` · `report` · `land` · `pr` · `revert` · `takeover` · `cancel` |
 | hand over | `send` · `take` |
 | review | `review` · `verdict` · `see` · `tick` · `return` |
