@@ -75,7 +75,7 @@ test("the owner sees agents' rulings since his last visit and overturns one in o
   const brief = e.ok(['brief', 'B1']);
   assert.doesNotMatch(brief, /D1 \(/);
   assert.match(brief, /^- D3 \(owner: "no, use ISO dates"\): dates are written as ISO$/m);
-  assert.match(e.ok(['show', 'D1']), /^ended by D3 · /m);
+  assert.match(e.ok(['show', 'D1']), /^ended · [^\n]*\nended by D3$/m);
   assert.match(e.ok(['show', 'D3']), /^overturns D1$/m);
   assert.match(e.ok(['show', '3']), /^ {2}D1 \(lead\): dates stay as written \(about card 1, which it came from\) · ended by D3$/m);
   assert.deepEqual(e.json(['owner']).decided, []);
