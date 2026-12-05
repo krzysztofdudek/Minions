@@ -400,6 +400,7 @@ export function leadSituation(ctx, lead) {
     const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
     return {
       cards: card ? [card] : [],
+      asked: q?.text ?? null,
       text: `Worker ${batch?.worker ?? '?'} of batch B${batch?.no ?? '?'} stopped on card ${card?.no ?? '?'}: "${q?.text ?? ''}".`,
       moves: [
         `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}`,

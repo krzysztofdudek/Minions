@@ -156,12 +156,23 @@ const DECISIONS = {
   },
 };
 
-export function decisionQuestion(lang, situation, { runner, tries }, cards) {
+function workerAsked(lang, asked) {
+  if (asked == null || !String(asked).trim()) return '';
+  const said = cut(String(asked).replace(/\s+/g, ' ').replace(/"/g, "'").trim(), 200);
+  const end = /[.?!…]$/.test(said) ? '' : '.';
+  if (!plainProblem(said) && !/[$\\]/.test(said)) return lang === 'pl' ? ` Wykonawca pyta: „${said}”${end}` : ` The worker asks: “${said}”${end}`;
+  return lang === 'pl'
+    ? ' Wykonawca zapisał swoje pytanie technicznym językiem, więc nie jest tu powtórzone: jest zapisane przy tym pytaniu, w części dla pomocników, i każdy pomocnik na tablicy może Ci je odczytać.'
+    : ' The worker wrote its question in technical words, so it is not repeated here: it is kept with this question, in the part for helpers, and any helper on the board can read it out to you.';
+}
+
+export function decisionQuestion(lang, situation, { runner, tries, asked }, cards) {
   const why = lang === 'pl'
     ? (runner ? `pomocnik od takich decyzji kończył ${times(lang, tries)} bez decyzji` : 'nikt nie jest ustawiony, żeby zdecydować za Ciebie')
     : (runner ? `the helper for such decisions ended ${times(lang, tries)} without one` : 'nobody is set up to decide it in your place');
   const q = DECISIONS[lang][situation](why);
-  return { ...q, context: `${q.context}${about(lang, cards)}` };
+  const worker = situation === 'stuck' ? workerAsked(lang, asked) : '';
+  return { ...q, context: `${q.context}${worker}${about(lang, cards)}` };
 }
 
 export function takeoverQuestion(b, batch, lang = ownerLang(b)) {

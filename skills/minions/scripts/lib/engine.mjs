@@ -263,7 +263,7 @@ export class Tick {
     const runner = !!runnerOf(b, 'lead');
     const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
     const blocks = lead.situation === 'stuck' ? s.cards.map((c) => c.id) : [];
-    this.askOnce(decisionQuestion(ownerLang(b), lead.situation, { runner, tries }, s.cards), { lead: lead.id, blocks, detail: `L${lead.no} needs a decision and ${why}: ${s.text}` });
+    this.askOnce(decisionQuestion(ownerLang(b), lead.situation, { runner, tries, asked: s.asked }, s.cards), { lead: lead.id, blocks, detail: `L${lead.no} needs a decision and ${why}: ${s.text}` });
   }
 
   openLeadCall(situation, ref) {
