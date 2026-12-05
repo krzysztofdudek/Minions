@@ -254,9 +254,12 @@ test('page: the engine switch is not in the Live header, asks first and is not o
   assert.match(live, /, ''\);$/m, 'the Live header has no tools of its own');
   const toggle = pageCode(html, 'toggleEngine');
   assert.match(toggle, /if \(!engineOffered\(L\)\) return;/);
-  assert.match(toggle, /confirmAct\(\{ title: 'Pause the engine\?'/);
-  assert.match(toggle, /confirmAct\(\{ title: 'Resume the engine\?'/);
-  assert.match(toggle, /yes: 'Pause · ' \+ \(run \? plural\(run, 'agent'\)/, 'its button names how many agents finish');
+  assert.match(toggle, /if \(on\) confirmAct\(Object\.assign\(engineAsk\(false\), \{ run: /);
+  assert.match(toggle, /else confirmAct\(Object\.assign\(engineAsk\(true\), \{ run: /);
+  const ask = pageCode(html, 'engineAsk');
+  assert.match(ask, /return \{ title: 'Pause the engine\?'/);
+  assert.match(ask, /return \{ title: 'Resume the engine\?'/);
+  assert.match(ask, /yes: 'Pause · ' \+ \(run \? plural\(run, 'agent'\)/, 'its button names how many agents finish');
   assert.match(pageCode(html, 'engineOffered'), /return !sessionLeads\(L\);/);
   assert.match(pageCode(html, 'renderRail'), /\(engineOffered\(L\) \? '<button type="button" class="btn sm" data-act="engine"/);
   assert.match(pageCode(html, 'openMore'), /\(engineOffered\(L\) \? '<button type="button" class="btn sm" data-dlg="eng"/);
@@ -381,7 +384,7 @@ test('page: the first screen says where the work stands, lists what waits with i
   h.later();
   assert.deepEqual(h.doneAll(), [], 'yesterday is not today');
   const act = pageCode(html, 'doAct');
-  assert.match(act, /const id = opts\.quiet \? null : doneAdd\(said, ub, opts\.undone\);/, 'every act of the page joins the list, with its undo');
+  assert.match(act, /const id = opts\.quiet \? null : doneAdd\(said, ub, opts\.undone, expect\);/, 'every act of the page joins the list, with its undo');
   assert.match(pageCode(html, 'doneBlock'), /e\.undo && !e\.state \? '<button type="button" class="btn sm" data-act="undodone"/, 'Undo shows while it can still be taken back');
 });
 
@@ -415,4 +418,37 @@ test('page: Live shows tiles with a title, a plain state and since when; technic
   assert.match(body, /t \+= inspBatch\(c\) \+ inspHistory\(c\);/);
   for (const k of ['Probes', 'Links', 'Also needed']) assert.match(body, new RegExp(`t \\+= '<section[^']*'?[^\\n]*${k}`), k + ' is folded');
   assert.match(body, /h \+= '<section><span class="lbl">Pictures and exhibits/);
+});
+
+test('page: an Undo of a weighty act asks the same counted question; any Undo first checks that the board is still as the act left it', async () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const make = (board) => new Function('board', `
+    const S = { M: board }; const COLNAME = { ready: 'Ready', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
+    const calls = []; let cols = {};
+    const getJson = async (u) => ({ card: { column: cols[decodeURIComponent(u.split('=')[1])] } });
+    const cardName = (n) => 'card ' + n; const plural = (n, a, b) => n + ' ' + (n === 1 ? a : b || a + 's');
+    const doneMark = (id, st) => calls.push(['mark', id, st]); const toast = (t) => calls.push(['toast', t]); const render = () => {};
+    const confirmAct = (o) => calls.push(['ask', o.title, o.yes]);
+    const doAct = (b) => { calls.push(['act', b.do]); return Promise.resolve({ ok: true }); };
+    ${['engineAsk', 'seriesNow', 'undoAsk', 'undoMoved', 'runUndo'].map((n) => pageCode(html, n)).join('\n')}
+    return { runUndo, calls, setCols: (c) => { cols = c; } };`)(board);
+  const board = { st: { board: { engine: { on: true }, wip: 2 } }, running: [], ready: [], series: [{ tag: 'later', state: 'open', total: 3, done: 0 }], tags: [] };
+  let h = make(board);
+  await h.runUndo({ id: 'a', undo: { do: 'park', tag: 'later' } });
+  assert.deepEqual(h.calls, [['ask', 'Put away later again?', 'Put away 3 cards']], 'putting a series away again asks first and counts its cards');
+  h = make(board);
+  await h.runUndo({ id: 'b', undo: { do: 'engine', on: false } });
+  assert.deepEqual(h.calls, [['ask', 'Pause the engine?', 'Pause · nothing new starts']], 'flipping the engine back asks first');
+  h = make(board);
+  await h.runUndo({ id: 'c', undo: { do: 'engine', on: true } });
+  assert.deepEqual(h.calls.map((c) => c[0]), ['mark', 'toast'], 'the engine is on already: nothing to undo');
+  h = make(board);
+  h.setCols({ 7: 'done' });
+  await h.runUndo({ id: 'd', undo: { do: 'drop', cards: [7] }, expect: { card: 7, cols: ['ideas', 'considering', 'ready'] } });
+  assert.deepEqual(h.calls, [['mark', 'd', 'gone'], ['toast', 'Not undone: card 7 has moved on since (done).']], 'a card that landed is never dropped by the Undo of its filing');
+  h = make(board);
+  h.setCols({ 7: 'parked' });
+  await h.runUndo({ id: 'e', undo: { do: 'unpark', cards: [7] }, expect: { card: 7, cols: ['parked'] } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(h.calls, [['act', 'unpark'], ['mark', 'e', 'undone'], ['toast', 'Undone.']], 'a light Undo on a card still where the act left it runs at once, unasked');
 });
