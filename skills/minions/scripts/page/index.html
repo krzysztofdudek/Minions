@@ -1323,13 +1323,18 @@ function engineText(L) {
   const run = L.running.length;
   const workers = L.running.filter((a) => a.role === 'worker').length;
   const slots = workers + ' of ' + (b.wip || 0) + ' slot' + (b.wip === 1 ? '' : 's');
-  if (b.credit) {
-    const here = (iso) => (sameDay(ms(iso), now()) ? '' : dayLabel(ms(iso)) + ' ') + clock(ms(iso));
-    return ['paused', 'Agents cannot run', 'no credit or usage left since ' + here(b.credit.since), b.credit.unzoned.replace('{since}', () => here(b.credit.since)).replace('{next}', () => here(b.credit.next))];
-  }
+  const here = (iso) => (sameDay(ms(iso), now()) ? '' : dayLabel(ms(iso)) + ' ') + clock(ms(iso));
+  const lamp = (h) => {
+    const fill = (t) => t.replace(/\{(since|next|to)\}/g, (all, k) => (h[k] ? here(h[k]) : all));
+    return [h.stops ? 'paused' : 'on', h.title, fill(h.unzonedShort), fill(h.unzoned)];
+  };
+  const holds = b.holds || [];
+  const stop = holds.find((h) => h.stops);
+  if (stop) return lamp(stop);
   if (!e.on) return ['off', 'Engine off', (run ? plural(run, 'agent') + ' finishing · ' : '') + (sessionLeads(L) ? 'it starts nothing' : 'nothing new starts'), e.why || 'the engine is off'];
   const wait = ownerWait(L.st);
   if (wait) return ['you', 'Waits on you', wait.text, 'waits on you: ' + wait.text];
+  if (holds[0]) return lamp(holds[0]);
   if (/no server/.test(e.why || '')) return ['paused', 'Engine waiting', 'no server process drives it', e.why];
   if (/budget/.test(e.why || '')) return ['paused', 'Engine stopped', 'the daily budget is used', e.why];
   if (/no worker runner/.test(e.why || '')) return ['paused', 'Engine waiting', 'no worker runner is set', e.why];

@@ -5,6 +5,12 @@ const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
 
+const NO_ATTEMPT = new Set(['limit', 'gap', 'remote']);
+
+export function isAttempt(a) {
+  return !NO_ATTEMPT.has(a.state);
+}
+
 function markerFiles(f) {
   const found = f.files ?? String(f.detail ?? '').replace(/ …$/, '').split(', ').filter(Boolean);
   return [...new Set(found.map((m) => m.replace(/:\d+$/, '')))];
@@ -41,6 +47,7 @@ export class Board {
     this.fine = new Set();
     this.owedLines = new Map();
     this.refStates = new Map();
+    this.remotes = new Map();
     this.oracle = null;
     this.memo = new Map();
   }
@@ -141,7 +148,7 @@ export class Board {
 
   workerAttempts(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    const workers = [...this.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.state !== 'limit' && a.n > since).sort((x, y) => x.n - y.n);
+    const workers = [...this.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && isAttempt(a) && a.n > since).sort((x, y) => x.n - y.n);
     const free = new Set();
     const tips = new Set();
     let owed = 0;
@@ -159,7 +166,7 @@ export class Board {
 
   attemptsUsed(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && a.state !== 'limit' && a.n > since)) return this.workerAttempts(batch);
+    if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && isAttempt(a) && a.n > since)) return this.workerAttempts(batch);
     const backs = batch.backList.filter((f) => f.n > since);
     const tips = new Set();
     let free = 0;
@@ -844,6 +851,7 @@ const HANDLERS = {
     batch.tip = e.tip ?? batch.tip;
     batch.state = 'reported';
     batch.green = null;
+    batch.remote = false;
     touch(batch, e);
     const keep = [];
     for (const id of batch.active) {
@@ -862,6 +870,7 @@ const HANDLERS = {
   'batch.fail'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
+    batch.remote = false;
     const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, files: e.files ?? null, n: e.n, at: e.at };
     batch.fails.push(f);
     touch(batch, e);
@@ -886,6 +895,7 @@ const HANDLERS = {
     batch.busy = null;
     batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: b.batchRequirement(batch) };
     batch.state = 'landed';
+    batch.remote = false;
     touch(batch, e);
     for (const id of batch.active) {
       const c = b.cards.get(id);
@@ -895,6 +905,7 @@ const HANDLERS = {
   'batch.green'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
+    batch.remote = false;
     batch.green = { commit: e.commit, target: e.target ?? null, tip: e.tip ?? null, run: e.run ?? null, n: e.n, at: e.at };
     touch(batch, e);
   },
@@ -963,7 +974,7 @@ const HANDLERS = {
   'run.end'(b, e) {
     const r = b.runs.get(e.run);
     if (!r) return;
-    r.state = e.state === 'lost' ? 'lost' : 'done';
+    r.state = ['lost', 'gap'].includes(e.state) ? e.state : 'done';
     r.exit = e.exit ?? null;
     r.secs = e.secs ?? r.secs;
     r.tail = e.tail ?? r.tail;
@@ -1089,8 +1100,22 @@ const HANDLERS = {
     a.secs = e.secs ?? null;
     a.usage = e.usage ?? null;
     a.limit = e.limit ?? null;
+    a.gap = e.gap ?? null;
     a.endAt = e.at;
     a.endN = e.n;
+  },
+  'remote.down'(b, e) {
+    const key = e.repo ?? '';
+    b.remotes.set(key, { since: b.remotes.get(key)?.since ?? e.at, at: e.at, n: e.n, remote: e.remote, said: e.said });
+    const batch = e.batch ? b.batches.get(e.batch) : null;
+    if (batch) batch.remote = true;
+  },
+  'remote.up'(b, e) {
+    b.remotes.delete(e.repo ?? '');
+  },
+  'batch.retry'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (batch) batch.remote = false;
   },
   'lead.open'(b, e) {
     b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, state: 'open', note: null });

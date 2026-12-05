@@ -112,7 +112,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null)).pop();
   const first = [...d.batches].sort((x, y) => x.landed.n - y.landed.n)[0];
   const from = last?.to ?? ((repo ?? null) === null ? b.init?.commit : null) ?? first.base;
-  const t = repoDir && b.target ? freshTarget(ctx, repoDir) : null;
+  const t = repoDir && b.target ? freshTarget(ctx, repoDir, { repo: repo ?? null }) : null;
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const to = t?.tip ?? null;
   const workers = new Set(d.batches.flatMap((x) => x.workers));
