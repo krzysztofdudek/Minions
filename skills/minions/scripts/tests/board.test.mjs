@@ -188,3 +188,16 @@ test('a card of a bulk add keeps its own series, named tags or tag, over the ser
   e.ok(['add', '-', '--words', 'w'], { input: JSON.stringify({ defaults: { tag: 'shared' }, cards: [{ title: 'long over short', tags: ['own'] }, { title: 'short default' }] }) });
   assert.deepEqual([1, 2, 3, 4, 5].map((n) => e.json(['show', String(n)]).tags), [['own'], ['own'], ['shared'], ['own'], ['shared']]);
 }));
+
+test('a card of a bulk add keeps its own criteria, caused-by and need over the long names of the defaults', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'first cause', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'second cause', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', '-', '--words', 'w'], { input: JSON.stringify({ defaults: { criteria: ['[see] shared'], caused_by: [1], needs: ['vpn'] }, cards: [{ title: 'short names', c: ['[see] mine'], 'caused-by': [2], need: ['test-vm'] }] }) });
+  const card = e.ok(['show', '3']);
+  assert.match(card, /\[see\] mine$/m);
+  assert.doesNotMatch(card, /shared/);
+  assert.match(card, /^caused by: 2$/m);
+  assert.match(card, /^needs: test-vm/m);
+  assert.doesNotMatch(card, /vpn/);
+}));

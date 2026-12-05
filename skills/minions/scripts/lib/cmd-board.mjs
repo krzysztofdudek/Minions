@@ -207,12 +207,12 @@ export function engineOnHere(ctx) {
 
 function normalizeInputCard(raw, defaults) {
   const c = { ...defaults, ...raw };
-  const crit = c.criteria ?? c.c ?? [];
+  const crit = raw.criteria ?? raw.c ?? defaults.criteria ?? defaults.c ?? [];
   const tags = raw.tags ?? raw.tag ?? defaults.tags ?? defaults.tag ?? [];
   return {
     title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, difficulty: c.difficulty ?? null, kind: c.kind ?? null,
-    area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
-    from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, for: c.for ?? null, needs: c.needs ?? c.need ?? [], result: c.result ?? null, on: c.on ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], out: c.out ?? null, once: !!c.once,
+    area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: raw.caused_by ?? raw['caused-by'] ?? defaults.caused_by ?? defaults['caused-by'] ?? [],
+    from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, for: c.for ?? null, needs: raw.needs ?? raw.need ?? defaults.needs ?? defaults.need ?? [], result: c.result ?? null, on: c.on ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], out: c.out ?? null, once: !!c.once,
     remark: raw.remark ?? null,
   };
 }
