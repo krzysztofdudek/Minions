@@ -49,7 +49,7 @@ export function oneRef(ctx, raw, usage) {
   return refsArg(ctx, [raw])[0];
 }
 
-const COLUMNS = ['ideas', 'ready', 'owner', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
+const COLUMNS = ['ideas', 'considering', 'ready', 'owner', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
 
 export function refStand(b, cards) {
   const live = cards.filter((c) => b.column(c) !== 'dropped');
