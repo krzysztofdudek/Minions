@@ -393,7 +393,7 @@ function cardEvents(b, card) {
 
 export function cardState(ctx, no) {
   const b = ctx.board();
-  const card = b.find('card', Number(String(no).replace(/^#/, '')));
+  const card = b.cardOf(no);
   if (!card) throw new Refusal(`there is no card ${no}`, ctx.cmd('list cards'));
   const batch = card.batch ? b.batches.get(card.batch) : null;
   const probes = card.probes.map((id) => b.probes.get(id)).filter(Boolean).map((p) => ({

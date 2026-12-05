@@ -263,6 +263,71 @@ test('two batches opened on one card in two clones show as a conflict to settle 
   }
 }));
 
+test('a worker on a clone that does not drive the board reports and shows its card by the label its brief gives, and the card lands', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  gaia.ok(['sync']);
+  assert.match(gaia.ok(['add', 'a card filed on gaia', '--c', '[see] it shows', '--area', 'a', '--words', 'w']), /\bgaia-1\b/);
+  const bno = gaia.ok(['dispatch', 'gaia-1', '--here', '--worker', 'w-gaia']).match(/\bB(\d+) open/)[1];
+  const brief = gaia.ok(['brief', `B${bno}`]);
+  assert.match(brief, /\{"cards": \{"gaia-1": /);
+  const example = brief.split('\n').find((l) => /"exhibits": \[/.test(l));
+  assert.deepEqual(JSON.parse(`{${example.trim().replace(/,$/, '')}}`).exhibits[0].card, 'gaia-1');
+  const shot = path.join(e.base, 'shot.png');
+  fs.writeFileSync(shot, 'png');
+  const file = path.join(e.base, 'report.json');
+  fs.writeFileSync(file, JSON.stringify({ cards: { 'gaia-1': { state: 'done', proof: 'look at the card' } }, exhibits: [{ card: 'gaia-1', path: shot, caption: 'the card' }], not_covered: 'nothing' }));
+  const out = gaia.ok(['report', `B${bno}`, '--file', file]);
+  assert.doesNotMatch(out, /ignored|missing from the report/);
+  assert.match(out, /landed/);
+  const card = gaia.json(['show', 'gaia-1']);
+  assert.equal(card.column, 'checking');
+  assert.equal(card.stuck ?? null, null);
+}));
+
+test('two batches on one card that never saw each other stay a conflict after one of them landed: the other is held, not landed again', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  mac.ok(['add', 'the card', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
+  gaia.ok(['dispatch', '1', '--here', '--worker', 'w-gaia']);
+  const file = path.join(e.base, 'report.json');
+  fs.writeFileSync(file, JSON.stringify({ cards: { 1: { state: 'done', proof: 'look at it' } }, not_covered: 'nothing' }));
+  assert.match(mac.ok(['report', 'B1', '--file', file]), /^B1 landed/m);
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  mac.ok(['sync']);
+  const twin = /card 1 is in B1 and B2 at once, opened in two places: B1 brought it to the target already, so B2 cannot land: cancel it\s+→ .*cancel B2 --why/;
+  for (const m of [mac, gaia]) assert.match(m.ok(['next']), twin);
+  const held = gaia.ok(['report', 'B2', '--file', file]);
+  assert.match(held, /^B2 reported, held: card 1 is in B1 and B2/m);
+  assert.doesNotMatch(held, /^B2 landed/m);
+  assert.match(gaia.run(['land', 'B2']).all, /B2 cannot land/);
+  gaia.ok(['cancel', 'B2', '--why', 'the mac carried it']);
+  gaia.ok(['sync']);
+  mac.ok(['sync']);
+  for (const m of [mac, gaia]) {
+    assert.doesNotMatch(m.ok(['next']), /opened in two places/);
+    const card = m.json(['show', '1']);
+    assert.equal(card.batch, 'B1');
+    assert.equal(card.column, 'checking');
+  }
+}));
+
+test('a tag or series named like a card label (phase-2) is still a tag where no card carries that label', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['add', 'a card', '--c', '[see] it shows', '--area', 'a', '--tags', 'phase-2', '--words', 'w']);
+  e.ok(['series', 'phase-2', '--title', 'the second phase', '--c', '[owner] the owner likes it', '--words', 'w']);
+  e.ok(['tick', 'phase-2', '--words', 'it is fine']);
+  e.ok(['decide', 'hold the old style until the second phase is done', '--scope', 'area:a', '--until', 'phase-2', '--words', 'w']);
+  assert.match(e.run(['show', 'phase-2']).all, /there is no card phase-2/);
+}));
+
 test('two clones that wrote one file differently stop the sync loudly with the file named; the digests and the page say the record stands unsynced and since when', withEnv({ git: false }, async (e) => {
   const { one, two } = world(e);
   one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);

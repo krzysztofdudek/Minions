@@ -803,7 +803,7 @@ export function cmdDecide(ctx) {
   if (a.has('until')) {
     const u = a.get('until');
     const p = parseLabel(u);
-    until = p && p.kind === 'card' ? ctx.resolve(u, ['card']).id : 'tag:' + u.replace(/^tag:/, '');
+    until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + u.replace(/^tag:/, '');
   }
   const held = replaces.length ? heldUnder(ctx, replaces.map((x) => x.id), `${replaces.map((x) => 'D' + x.no).join(' ')}, which it was built under, no longer holds`) : { events: [], lines: [] };
   const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }, ...held.events]);
@@ -935,7 +935,7 @@ export function cmdTick(ctx) {
   ctx.requireOwner('a tick');
   const idx = n != null ? Number(n) - 1 : null;
   const p = parseLabel(target);
-  if (p && p.kind === 'card') {
+  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
     const card = ctx.resolve(target, ['card']);
     const owners = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner');
     if (idx != null && card.criteria[idx]?.by !== 'owner') throw new Refusal(`criterion ${n} of card ${card.no} is not an [owner] criterion`, ctx.cmd(`show ${card.no}`));

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { byRank, twinText } from './state.mjs';
+import { byRank, twinText, twinToCancel } from './state.mjs';
 import { numberingWriter } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
@@ -220,7 +220,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const numberer = numberingWriter(b.events);
   const waiting = b.mode === 'shared' ? [...b.cards.values()].filter((c) => typeof c.no === 'string') : [];
   if (waiting.length && numberer && numberer.writer === writerId(ctx.root)) add(`card${waiting.length > 1 ? 's' : ''} ${waiting.map((c) => c.no).join(' ')} filed in another clone wait${waiting.length > 1 ? '' : 's'} for a number`, `${m} renumber`, { engine: true });
-  for (const t of b.twinBatches()) add(`${twinText(t)}: neither lands until one is cancelled`, `${m} cancel B${t.batches[t.batches.length - 1].no} --why "…"`, { engine: false });
+  for (const t of b.twinBatches()) add(twinText(t), `${m} cancel B${twinToCancel(t).no} --why "…"`, { engine: false });
   if (b.dups.length) add(`${b.dups.length} duplicate number${b.dups.length > 1 ? 's' : ''} from two writers`, `${m} renumber`, { engine: false });
   if (engineOn) return moves.filter((x) => !x.engine);
   return moves;

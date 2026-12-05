@@ -1,4 +1,4 @@
-import { KINDS, KIND_BY_DO, label, compareNos } from './ids.mjs';
+import { KINDS, KIND_BY_DO, label, compareNos, parseLabel } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
@@ -107,6 +107,12 @@ export class Board {
     return id ? this[KINDS[kind].map].get(id) : null;
   }
 
+  cardOf(text) {
+    if (text == null || text === '') return null;
+    const p = parseLabel(String(text));
+    return p?.kind === 'card' ? this.find('card', p.no) : null;
+  }
+
   cardsOf(ids) {
     return (ids ?? []).map((id) => this.cards.get(id)).filter(Boolean);
   }
@@ -140,16 +146,35 @@ export class Board {
     return [...this.batches.values()].filter((b) => OPEN_BATCH.has(b.state));
   }
 
-  batchesOn(card) {
-    return this.openBatches().filter((x) => x.active.includes(card.id)).sort((x, y) => x.n - y.n);
+  liveBatch(x) {
+    return !!x && (OPEN_BATCH.has(x.state) || (x.state === 'landed' && !x.reverted));
+  }
+
+  knewOf(x, cardId) {
+    if (!x.prior) return null;
+    const seen = new Set();
+    let id = x.prior[cardId] ?? null;
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      id = this.batches.get(id)?.prior?.[cardId] ?? null;
+    }
+    return seen;
+  }
+
+  apart(x, y, cardId) {
+    const [kx, ky] = [this.knewOf(x, cardId), this.knewOf(y, cardId)];
+    if (!kx || !ky) return OPEN_BATCH.has(x.state) && OPEN_BATCH.has(y.state);
+    return !kx.has(y.id) && !ky.has(x.id);
   }
 
   twinBatches() {
     return this.m('twinBatches', () => {
       const out = [];
       for (const c of this.cards.values()) {
-        const on = this.batchesOn(c);
-        if (on.length > 1) out.push({ card: c, batches: on });
+        const live = [...this.batches.values()].filter((x) => this.liveBatch(x) && x.active.includes(c.id)).sort((x, y) => x.n - y.n);
+        if (live.length < 2) continue;
+        const apart = live.filter((x) => live.some((y) => y !== x && this.apart(x, y, c.id)));
+        if (apart.length > 1 && apart.some((x) => OPEN_BATCH.has(x.state))) out.push({ card: c, batches: apart, open: apart.filter((x) => OPEN_BATCH.has(x.state)), landed: apart.filter((x) => x.state === 'landed') });
       }
       return out;
     });
@@ -793,7 +818,13 @@ export class Board {
 const byNo = compareNos;
 
 export function twinText(twin) {
-  return `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
+  const head = `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
+  if (!twin.landed.length) return `${head}: neither lands until one is cancelled`;
+  return `${head}: ${twin.landed.map((x) => `B${x.no}`).join(' and ')} brought it to the target already, so ${twin.open.map((x) => `B${x.no}`).join(' and ')} cannot land: cancel ${twin.open.length > 1 ? 'them' : 'it'}`;
+}
+
+export function twinToCancel(twin) {
+  return twin.open[twin.open.length - 1];
 }
 
 export function byRank(a, b) {
@@ -1010,10 +1041,13 @@ const HANDLERS = {
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
     });
+    batch.prior = e.prior ?? null;
     for (const id of cards) {
       const c = b.cards.get(id);
       if (c) {
-        if (!b.inOpenBatch(c)) c.batch = batch.id;
+        const was = c.batch ? b.batches.get(c.batch) : null;
+        const apart = e.prior ? b.liveBatch(was) && (e.prior[id] ?? null) !== was.id : b.inOpenBatch(c);
+        if (!apart) c.batch = batch.id;
         c.stuck = null;
       }
     }
@@ -1134,7 +1168,7 @@ const HANDLERS = {
     batch.cancelled = { why: e.why ?? null, n: e.n, at: e.at, by: e.by };
     batch.state = 'cancelled';
     for (const c of b.cardsOf(batch.active)) {
-      const other = c.batch === batch.id ? b.batchesOn(c)[0] : null;
+      const other = c.batch === batch.id ? [...b.batches.values()].filter((x) => x !== batch && b.liveBatch(x) && x.active.includes(c.id)).sort((x, y) => x.n - y.n)[0] : null;
       if (other) c.batch = other.id;
     }
   },

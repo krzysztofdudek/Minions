@@ -22,7 +22,7 @@ export function parseLabel(text) {
   const t = String(text).trim().replace(/^#/, '');
   let m = t.match(/^(\d+)$/);
   if (m) return { kind: 'card', no: Number(m[1]) };
-  if (ALIAS_RE.test(t)) return { kind: 'card', no: t.toLowerCase() };
+  if (ALIAS_RE.test(t)) return { kind: 'card', no: t.toLowerCase(), alias: true };
   m = t.match(/^([A-Za-z])(\d+)$/);
   if (m && KIND_BY_PREFIX[m[1].toUpperCase()]) return { kind: KIND_BY_PREFIX[m[1].toUpperCase()], no: Number(m[2]) };
   return null;
