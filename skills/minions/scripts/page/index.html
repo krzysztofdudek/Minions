@@ -413,6 +413,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 
 .insp { width: 400px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border: 1px solid var(--lit); border-radius: 14px; overflow: hidden; animation: slidein .2s var(--ease); }
 @keyframes slidein { from { opacity: 0; transform: translateX(14px); } }
+.insp.still { animation: none; }
 .insp.over { position: absolute; top: 0; right: 0; bottom: 0; z-index: 8; box-shadow: -24px 0 60px rgba(0,0,0,.55); }
 .insp.sheet { position: absolute; inset: 0; width: auto; z-index: 8; border-radius: 14px; }
 .insp-h { padding: 14px 16px 0; flex: none; border-bottom: 1px solid var(--border); }
@@ -1136,7 +1137,20 @@ function loadState(reason) {
   });
   return loading;
 }
+const HAND = { on: 0, end: 0, scroll: 0, timer: null, update: null, body: false };
+function handBusy() { return HAND.on > 0 || (HAND.scroll >= HAND.end && now() - HAND.scroll < 700); }
+function afterHand() {
+  clearTimeout(HAND.timer);
+  HAND.timer = setTimeout(() => {
+    if (handBusy()) { afterHand(); return; }
+    const u = HAND.update, b = HAND.body; HAND.update = null; HAND.body = false;
+    if (u) applyUpdate(u); else if (b) renderBodyKeep();
+  }, 250);
+}
+app.addEventListener('touchstart', (e) => { HAND.on = e.touches.length; }, { passive: true, capture: true });
+['touchend', 'touchcancel'].forEach((t) => app.addEventListener(t, (e) => { HAND.on = e.touches.length; if (!HAND.on) HAND.end = now(); }, { passive: true, capture: true }));
 function applyUpdate(reason) {
+  if (handBusy()) { if (HAND.update !== 'act') HAND.update = reason; renderRail(); renderTabbar(); afterHand(); return; }
   const scr = S.screen;
   const own = reason === 'act';
   const was = S.queueCount;
@@ -1370,7 +1384,7 @@ function render() {
   restoreView(v);
   S.freshCards.clear();
 }
-function renderBodyKeep() { if (!S.ready || layerOpen()) return; const v = snapshotView(); renderBody(); restoreView(v); }
+function renderBodyKeep() { if (!S.ready || layerOpen()) return; if (handBusy()) { HAND.body = true; afterHand(); return; } const v = snapshotView(); renderBody(); restoreView(v); }
 
 function navInd(id) {
   const L = S.M;
@@ -2110,7 +2124,9 @@ function vLive() {
     '<div class="tabrow"><div class="tabs" role="tablist" aria-label="What to show">' + tabs.filter((t) => sel || (t[0] !== 'output' && t[0] !== 'brief')).map((t) => '<button type="button" role="tab" data-act="ltab" data-arg="' + t[0] + '" data-k="lt-' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' + t[1] + '</button>').join('') + '</div>' + (tab === 'output' ? svcBtn(sel.label) : '') + '</div>' + (sel ? content : '<div class="pane-b" data-scroll="nosel-' + tab + '">' + batchesNote(L) + content + '</div>') + '</section>';
   const eng = '<aside class="pane engp" aria-label="Engine"><div class="pane-b" data-scroll="eng"><div class="pane-h" style="padding-left:0"><h2 class="lbl">Engine</h2></div>' + engineHtml(L) + '</div></aside>';
   const body = $('#body');
-  const sheet = S.liveCard != null ? inspector(S.liveCard, S.mode === 'phone' ? 'sheet' : 'over', true) : '';
+  let sheet = S.liveCard != null ? inspector(S.liveCard, S.mode === 'phone' ? 'sheet' : 'over', true) : '';
+  if (sheet && S.liveSheetSeen === S.liveCard) sheet = sheet.replace('<aside class="insp ', '<aside class="insp still ');
+  S.liveSheetSeen = S.liveCard;
   if (S.mode === 'wide') return agents + outPane + eng + sheet;
   if (S.mode === 'phone') { body.classList.add('one'); return (S.phonePane.live === 'detail' ? outPane : agents) + sheet; }
   body.classList.add('two');
@@ -3216,6 +3232,7 @@ function holding(which) {
   return false;
 }
 function releaseHold(k) {
+  if (handBusy()) { if (!HAND.update) HAND.update = 'event'; afterHand(); return; }
   const map = { board: 'board', queue: 'turn', agents: 'live' };
   if ((S.held[k] || S.stale) && S.screen === map[k] && !holding(k)) { S.held[k] = 0; S.stale = false; S.MS = S.M; if (k === 'queue') fixTurn(); render(); }
 }
@@ -3349,6 +3366,7 @@ setInterval(() => {
 }, 1000);
 app.addEventListener('scroll', (e) => {
   const t = e.target;
+  if (HAND.on || now() - HAND.end < 1500) HAND.scroll = now();
   if (t.id === 'cols') { updatePeek(); if (S.mode === 'phone') followLane(t); }
   if (t.id === 'term') {
     const atEnd = t.scrollHeight - t.scrollTop - t.clientHeight < 24;

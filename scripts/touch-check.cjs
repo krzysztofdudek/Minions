@@ -17,6 +17,7 @@ function ok(cond, msg) {
   else { fail++; console.log('FAIL', tag, msg); }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(fn, ms) { const end = Date.now() + ms; while (Date.now() < end) { const v = await fn().catch(() => null); if (v) return v; await sleep(200); } return null; }
 
 async function swipe(cdp, x, y, dx, dy) {
   const steps = 10;
@@ -360,6 +361,27 @@ async function demo(cdp, page) {
       ok(to > from + 4, 'a tick with an exhibit: a finger on the exhibit scrolls it or the page around it (' + from + ' to ' + to + ')');
     }
   }
+  await go(page, '#/board');
+  await sleep(800);
+  if (W < 760) await click(main, '[data-k="pc-ready"]');
+  const lane = main.locator('#cols .col[data-colid="ready"] .col-b');
+  const lb = await lane.boundingBox();
+  await lane.evaluate((e) => { e.scrollTop = 0; e.dataset.mark = 'kept'; });
+  const x = lb.x + lb.width / 2, y = lb.y + lb.height * 0.7;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let i = 1; i <= 4; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 20 * i }] }); await sleep(30); }
+  await page.evaluate(() => window.__minions.reload());
+  await sleep(900);
+  const held = await page.evaluate(() => { const e = document.querySelector('#cols .col[data-colid="ready"] .col-b'); return !!e && e.dataset.mark === 'kept'; });
+  ok(held, 'a change that comes while a finger is on a lane does not redraw the lane under it');
+  for (let i = 5; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 20 * i }] }); await sleep(30); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const scrolled = await lane.evaluate((e) => e.scrollTop);
+  ok(scrolled > 40, 'the lane followed the whole swipe: ' + scrolled);
+  const redrawn = await until(() => page.evaluate(() => { const e = document.querySelector('#cols .col[data-colid="ready"] .col-b'); return !!e && e.dataset.mark !== 'kept'; }), 5000);
+  ok(!!redrawn, 'once the finger is off and the lane at rest, the change shows');
+  const after = await page.evaluate(() => document.querySelector('#cols .col[data-colid="ready"] .col-b').scrollTop);
+  ok(Math.abs(after - scrolled) < 30, 'and the lane keeps where it was scrolled to: ' + scrolled + ' then ' + after);
   await go(page, '#/series/invoicing');
   await audit(cdp, page, 'register of the demo');
   await go(page, '#/rules');
