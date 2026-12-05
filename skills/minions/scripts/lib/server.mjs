@@ -233,7 +233,13 @@ async function runAct(root, act) {
       const text = need(act.text, 'text');
       const scopes = list(act.scope).flatMap((s) => ['--scope', s]);
       const replaces = list(act.replaces).flatMap((d) => ['--replaces', d]);
-      return call('decide', B.cmdDecide, [text, ...scopes, ...replaces, ...(act.boundary ? ['--boundary'] : []), ...w(text)]);
+      const replaced = list(act.replaces);
+      const decide = (c) => {
+        const old = replaced.length === 1 ? c.resolve(replaced[0], ['decision']) : null;
+        if (old && c.board().decisionInForce(old)) c.keptUntil = old.until ?? undefined;
+        return B.cmdDecide(c);
+      };
+      return call('decide', decide, [text, ...scopes, ...replaces, ...(act.boundary ? ['--boundary'] : []), ...w(text)]);
     }
     case 'end': {
       const rule = need(act.rule, 'rule');
