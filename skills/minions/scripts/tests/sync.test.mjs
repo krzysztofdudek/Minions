@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, git, commitFile, trackEvents, SCRIPT, script, codeOf, PATIENCE, cloneRepo } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile, trackEvents, SCRIPT, script, codeOf, PATIENCE, cloneRepo, parts } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
 import { tamperedFile } from '../lib/probes.mjs';
@@ -421,8 +421,8 @@ test('what a clone that does not drive the board opens takes a label until the d
   fs.writeFileSync(verdictFile, JSON.stringify({ findings: [], covered: 'everything', not_covered: 'nothing' }));
   assert.match(gaia.ok(['verdict', 'Vgaia-v1', '--code', codeOf(gaiaReview)]), /^V2 /m);
 
-  assert.match(gaia.ok(['ask', 'which colour on gaia?', '--default', 'blue']), /^Qgaia-q1\b/m);
-  assert.match(mac.ok(['ask', 'which colour on the mac?', '--default', 'red']), /^Q1\b/m);
+  assert.match(gaia.ok(['ask', 'which colour on gaia?', ...parts({ meanwhile: 'blue' })]), /^Qgaia-q1\b/m);
+  assert.match(mac.ok(['ask', 'which colour on the mac?', ...parts({ meanwhile: 'red' })]), /^Q1\b/m);
   gaia.ok(['sync']);
   const questions = mac.ok(['sync']);
   assert.doesNotMatch(questions, /^renumbered/m);

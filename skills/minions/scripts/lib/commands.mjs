@@ -45,7 +45,7 @@ export const COMMANDS = {
   import: { usage: 'import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"', booleans: ['dry'], run: lazy('./import.mjs', 'cmdImport') },
   decide: { usage: 'decide "<text>" [--scope <s>]… [--replaces <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]', booleans: ['boundary'], run: lazy(B, 'cmdDecide') },
   overturn: { usage: 'overturn <D> --words "…" ["<what holds instead>"]', run: lazy(B, 'cmdOverturn') },
-  ask: { usage: 'ask "<question>" [--default "<what happens meanwhile>"] [--option "<a choice>"]… [--blocks <cards or references>] [--to owner|lead|outside] [--who "<who outside>"] [--card <card>] [--remark <address> --from <B>]', run: lazy(B, 'cmdAsk') },
+  ask: { usage: 'ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--meanwhile <n> | --blocks <cards or references> | --nothing-waits) [--look <card>/<exhibit>|<http address>]… [--card <card>] [--rewrites <Q>] [--remark <address> --from <B>]   or   ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>"] [--option "<a choice>"]… [--blocks <cards or references>]', booleans: ['nothing-waits'], run: lazy(B, 'cmdAsk') },
   answer: { usage: 'answer <Q> "<text>" [--who "<who gave it>"] [--scope <s>]', run: lazy(B, 'cmdAnswer') },
   done: { usage: 'done <cards> --note "…"', run: lazy(B, 'cmdDone') },
   see: { usage: 'see <cards> --note "<what you looked at>"', run: lazy(B, 'cmdSee') },

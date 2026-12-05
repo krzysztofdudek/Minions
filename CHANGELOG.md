@@ -11,6 +11,9 @@ What changed between versions of Minions, for the person who runs one version an
 - A script of yours that reads the output of the tool has to read the new words. `next` and the session start print `tags:` and `Tags:` where they printed `series:` and `Series:`, and `minions filed --json` lists a card's tags under `tags`. `minions list tags --json` takes the place of `minions list series --json`.
 - A colon in a new tag now ends its family. A script or agent of yours that files a tag with a colon is refused when the part before it is not one word that starts with a letter, or when either side is empty. The family is stored in lower case, and a leading `tag:` is taken off.
 - Replacing a rule (`minions decide --replaces`, or `Replace…` and `End…` on the board page) no longer sends back the work built under it. If the old rule was wrong and the work has to change, run `minions overturn D<n> --words "…"` instead. Answering a question against its default still sends work back.
+- A question to you that a script or agent asks without your words now needs five parts, or it is refused: the question, `--context`, two to four `--option "<choice> => <what it leads to>"`, `--recommend <n>` with `--because`, and one of `--meanwhile <n>`, `--blocks <cards>` or `--nothing-waits`. `--default` no longer goes with a question to you; use `--meanwhile <n>`. The refusal prints the command to complete.
+- A reviewer's `drift` entries in a verdict are now objects with the same five parts, not lines of text. A verdict with a plain line under `drift` is refused.
+- An open question to you asked before this version, without the five parts, no longer shows on Your turn or in `minions owner`. `minions next` lists it with the `minions ask … --rewrites Q<n>` command that replaces it.
 
 ### Added
 
@@ -21,6 +24,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Changed
 
+- A question on Your turn now shows what you need to know to answer it, what each option leads to, which option is recommended and why, and links to anything it names to look at. `minions show Q<n>`, `minions owner` and the board's JSON carry the same parts. The board's own questions (a used daily limit, a helper that cannot start, a decision nobody else made, the end of handovers) come in the same form, in English or Polish.
 - `minions move <card> --before <card>` and `--after <card>` now work between any two cards that have not started, such as an idea and a card in Ready. All of them stand in one order. The answer gives the card's place in its column and in that order, and `minions board --json` lists the order. A card in work, finished or dropped is now refused there.
 - On a tablet held upright and on a phone, Your turn now says under `Where the work stands` who leads the board, what the engine does, how much of the day's budget is used and when the page was last updated. The narrow side rail no longer shows cut-off words and bare dots. On a wide screen the bottom of the rail says the same in fuller words, such as `Agents started today` and `Page updated 15 s ago`.
 - When a session drives the board by hand, the Minions skill now has it raise each agent by a means that outlives the session's turn and gives the agent its own checkout, such as a thread in T3 Code. A subagent is left for platforms with nothing else. Your own rules on raising agents come first. What a helper hands in is read from the board, not from the message the platform shows when it ends.

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, BIN } from './helpers.mjs';
+import { withEnv, script, commitFile, BIN, parts } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
@@ -111,7 +111,7 @@ test('the budgets of 8.5: static brief text under 2750 characters, the digest of
   fs.writeFileSync(f, JSON.stringify(cards));
   e.ok(['add', '--file', f, '--words', 'all']);
   for (let i = 0; i < 6; i++) e.ok(['decide', `rule number ${i} that is somewhat long to read in the digest of the board`, '--scope', 'lead']);
-  e.ok(['ask', 'a question?', '--default', 'yes']);
+  e.ok(['ask', 'a question?', ...parts({ meanwhile: 'yes' })]);
   const d = e.ok(['next']);
   assert.ok(d.length < 3000, `digest ${d.length}`);
   assert.ok(d.split('\n').length <= 32);

@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { byRank, twinText, twinToCancel, keepsDefault } from './state.mjs';
+import { askCommand } from './asked.mjs';
 import { numberingWriter } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
@@ -202,6 +203,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (keepsDefault(q.default, q.answer.text)) continue;
     const filed = [...b.cards.values()].some((c) => c.from === q.id);
     if (!filed) add(`Q${q.no} answered against its default: "${cut(q.answer.text, 40)}"`, `${m} show Q${q.no}`, { owner: true, engine: false });
+  }
+  for (const q of b.questionsOpen().filter((x) => b.toRewrite(x))) {
+    const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
+    add(`Q${q.no} was asked without its five parts: the owner does not see it until it is rewritten`, askCommand(ctx, { text: q.text, options: [...(q.default && !q.options.includes(q.default) ? [{ choice: q.default, leads: null }] : []), ...q.options.map((choice, i) => ({ choice, leads: q.leads[i] }))], held }, [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`]), { engine: false, rewrite: true });
   }
   for (const r of [...b.cardsIn('agreed'), ...b.cardsIn('delivered')]) {
     const st = b.requirementState(r);

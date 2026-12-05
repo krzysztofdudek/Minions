@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile } from './helpers.mjs';
+import { withEnv, script, git, commitFile, parts } from './helpers.mjs';
 
 const col = (e, no) => e.json(['show', String(no)]).column;
 
@@ -108,9 +108,9 @@ test('owner-only changes are refused without words and recorded with them', with
 test('questions: a default holds nothing, blocks holds exactly those cards, an answer closes it', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--c', '[see] looks right', '--words', 'w']);
-  assert.match(e.ok(['ask', 'which colour?', '--default', 'blue']), /Q1 asked to the owner: holds nothing; meanwhile: blue/);
+  assert.match(e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'blue' })]), /Q1 asked to the owner: holds nothing; meanwhile: blue/);
   assert.equal(e.json(['show', '1']).blocked, false);
-  assert.match(e.ok(['ask', 'which size?', '--blocks', '1,2']), /holds cards 1 2/);
+  assert.match(e.ok(['ask', 'which size?', ...parts({ blocks: '1,2' })]), /holds cards 1 2/);
   assert.equal(e.json(['show', '1']).blocked, true);
   assert.equal(e.json(['show', '2']).blocked, true);
   assert.equal(e.json(['show', '3']).blocked, false);
