@@ -91,7 +91,9 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .eng-sub { color: var(--gray); font-size: 12px; margin: 2px 0 10px 17px; }
 .eng-lead { font-size: 12px; color: var(--gray); padding-bottom: 8px; margin-bottom: 9px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
 .eng-lead b { color: var(--bone); font-weight: 600; }
-.eng-lead .who { font: 11px var(--mono); }
+.eng-lead > span:first-child { display: block; }
+.eng-lead .who { display: block; font-size: 11.5px; }
+.short { display: none; }
 .eng .btn { width: 100%; justify-content: center; }
 .eng.you { border-color: var(--gold-dim); background: rgba(248,215,148,.07); }
 .eng-wait { display: block; color: var(--gold); border-radius: 7px; margin-bottom: 10px; }
@@ -107,7 +109,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .lamp.idle { border: 2px solid var(--gray2); }
 .lamp.you { background: var(--gold); box-shadow: 0 0 12px rgba(248,215,148,.95); }
 .budget { padding: 2px 12px 0; }
-.budget .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 12px; color: var(--gray); }
+.budget .row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 8px; font-size: 12px; color: var(--gray); }
 .budget .row b { color: var(--bone); font-weight: 500; font-family: var(--mono); font-size: 11.5px; }
 .meter { height: 4px; border-radius: 3px; background: var(--border); overflow: hidden; margin-top: 6px; }
 .meter i { display: block; height: 100%; background: var(--gold-dim); border-radius: 3px; }
@@ -118,22 +120,21 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 #app[data-mode="narrow"] { grid-template-columns: 64px minmax(0, 1fr); }
 #app[data-mode="narrow"] .rail { padding: 16px 8px 12px; align-items: center; }
 #app[data-mode="narrow"] .brand { padding: 2px 0 18px; }
-#app[data-mode="narrow"] .brand b, #app[data-mode="narrow"] .loop, #app[data-mode="narrow"] .nl, #app[data-mode="narrow"] .hk, #app[data-mode="narrow"] .eng-sub, #app[data-mode="narrow"] .eng-row b, #app[data-mode="narrow"] .budget, #app[data-mode="narrow"] .conn span:not(.lamp), #app[data-mode="narrow"] .unsynced span:not(.lamp), #app[data-mode="narrow"] .eng .btn span, #app[data-mode="narrow"] .eng .btn kbd { display: none; }
+#app[data-mode="narrow"] .brand b, #app[data-mode="narrow"] .loop, #app[data-mode="narrow"] .nl, #app[data-mode="narrow"] .hk, #app[data-mode="narrow"] .eng-lead, #app[data-mode="narrow"] .eng > .eng-row, #app[data-mode="narrow"] .eng > .eng-sub, #app[data-mode="narrow"] .eng-wait .eng-sub, #app[data-mode="narrow"] .eng-wait .eng-row b, #app[data-mode="narrow"] .eng.bare, #app[data-mode="narrow"] .budget, #app[data-mode="narrow"] .conn:not(.warn), #app[data-mode="narrow"] .full, #app[data-mode="narrow"] .eng .btn span, #app[data-mode="narrow"] .eng .btn kbd { display: none; }
 #app[data-mode="narrow"] .nav a { width: 46px; justify-content: center; padding: 0; }
 #app[data-mode="narrow"] .nav a[aria-current="page"]::before { left: -8px; }
 #app[data-mode="narrow"] .nav .ind { position: absolute; top: 3px; right: 2px; margin: 0; }
 #app[data-mode="narrow"] .nav a:hover .ind { opacity: 1; }
 #app[data-mode="narrow"] .badge { min-width: 17px; height: 16px; font-size: 10px; padding: 0 4px; }
 #app[data-mode="narrow"] .cnt { font-size: 10px; background: var(--panel2); border-radius: 8px; padding: 0 4px; gap: 3px; }
-#app[data-mode="narrow"] .eng { padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 48px; }
+#app[data-mode="narrow"] .eng:not(.bare) { padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 48px; }
 #app[data-mode="narrow"] .eng-row { justify-content: center; }
 #app[data-mode="narrow"] .eng .btn { width: 34px; padding: 0; }
-#app[data-mode="narrow"] .eng-lead { text-align: center; font-size: 10px; padding-bottom: 5px; margin: 0; }
-#app[data-mode="narrow"] .eng-lead > span { display: none; }
-#app[data-mode="narrow"] .eng-lead b { display: block; overflow-wrap: normal; }
 #app[data-mode="narrow"] .eng-wait { display: grid; place-items: center; width: 34px; height: 28px; margin: 0; border: 1px solid var(--gold-dim); }
 #app[data-mode="narrow"] .eng-go { display: none; }
-#app[data-mode="narrow"] .conn { padding: 4px 0 0; justify-content: center; }
+#app[data-mode="narrow"] .conn, #app[data-mode="narrow"] .unsynced { flex-direction: column; align-items: center; gap: 4px; padding: 4px 0 0; font-size: 10px; }
+#app[data-mode="narrow"] .short { display: block; }
+#app[data-mode="narrow"] .unsynced .lamp { margin: 0; }
 
 .tabbar { display: none; }
 #app[data-mode="phone"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
@@ -242,6 +243,11 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .stands .srow span { flex: 1 1 auto; min-width: 0; }
 .stands .srow svg { width: 16px; height: 16px; color: var(--gray); flex: none; }
 .stands .srow:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.stands .stat { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--border); display: grid; gap: 6px; font-size: 12.5px; line-height: 1.45; }
+.stands .stat div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.stands .stat dt { color: var(--gray); }
+.stands .stat dd { margin: 0; color: var(--bone); overflow-wrap: anywhere; }
+.stands .stat .warn dd { color: var(--amber); }
 .empty-turn ~ .stands, .empty-turn ~ .outside { max-width: 640px; width: calc(100% - 16px); margin-left: auto; margin-right: auto; }
 .done-today .olist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; background: rgba(255,255,255,.018); }
 .done-today .olist li .oc { grid-column: 1; }
@@ -1081,7 +1087,8 @@ function buildModel(st) {
 function atWork(L) { return L.running.length + L.handed.length; }
 function sessionLeads(L) { return L.lead.who === 'session'; }
 function leadWord(L) { return L.lead.who === 'engine' ? 'The engine' : L.lead.who === 'session' ? 'A session' : 'Nobody'; }
-function leadHtml(L) { return '<div class="eng-lead" data-k="lead"><span>Leads now:</span> <b>' + leadWord(L) + '</b>' + (L.lead.sessions.length ? ' <span class="who">' + esc(L.lead.sessions.join(', ')) + '</span>' : '') + '</div>'; }
+function leadName(L) { return L.lead.sessions.length ? 'named “' + L.lead.sessions.join(', ') + '”' : ''; }
+function leadHtml(L) { return '<div class="eng-lead" data-k="lead"><span>Leads now:</span> <b>' + leadWord(L) + '</b>' + (L.lead.sessions.length ? ' <span class="who">' + esc(leadName(L)) + '</span>' : '') + '</div>'; }
 function startedWord(x) { return x.by === 'session' ? 'started by a session' + (x.session ? ' (' + x.session + ')' : '') : 'started by the engine'; }
 function waitingOf(st) {
   const stalled = (st.reviews || []).filter((r) => r.stalled).map((r) => ({ kind: 'stalled', label: r.label, since: r.since, cards: r.cards, review: r, title: r.label + (r.kind === 'batch' ? ', the review of ' + r.batches[0] + ',' : ', a review of the debt,') + ' is stalled' }));
@@ -1497,27 +1504,51 @@ function engineText(L) {
   if (e.idle) return ['idle', 'Engine idle', e.why || 'nothing to start', e.why];
   return ['on', 'Engine driving', plural(run, 'agent') + ' · ' + slots, e.why];
 }
-function budgetLine(L) {
+function budgetOf(L) {
   const bd = (L.st.board || {}).budget || {};
   const pick = ['tokens', 'usd', 'agents'].find((k) => bd[k] && bd[k].limit);
-  if (!pick) return '';
+  if (!pick) return null;
   const x = bd[pick];
   const fmt = pick === 'tokens' ? tok : pick === 'usd' ? (v) => '$' + Number(v || 0).toFixed(2) : (v) => String(v || 0);
-  const label = pick === 'tokens' ? ' tokens' : pick === 'usd' ? '' : ' agents';
-  const pct = Math.min(100, 100 * (x.used || 0) / x.limit);
-  return '<div class="budget" title="Used today, against the daily budget"><div class="row"><span>Today</span><b>' + fmt(x.used || 0) + ' of ' + fmt(x.limit) + label + '</b></div><div class="meter" role="meter" aria-label="Budget used today" aria-valuemin="0" aria-valuemax="' + x.limit + '" aria-valuenow="' + (x.used || 0) + '"><i style="width:' + pct.toFixed(1) + '%"></i></div></div>';
+  const label = pick === 'tokens' ? 'Tokens used today' : pick === 'usd' ? 'Spent today' : 'Agents started today';
+  const unit = pick === 'tokens' ? ' tokens used' : pick === 'usd' ? ' spent' : ' agents started';
+  return { label, unit, value: fmt(x.used || 0) + ' of ' + fmt(x.limit), used: x.used || 0, limit: x.limit };
 }
+function budgetLine(L) {
+  const x = budgetOf(L);
+  if (!x) return '';
+  const pct = Math.min(100, 100 * x.used / x.limit);
+  return '<div class="budget" title="Used today, against the daily budget"><div class="row"><span>' + x.label + '</span><b>' + x.value + '</b></div><div class="meter" role="meter" aria-label="Budget used today" aria-valuemin="0" aria-valuemax="' + x.limit + '" aria-valuenow="' + x.used + '"><i style="width:' + pct.toFixed(1) + '%"></i></div></div>';
+}
+function unsyncedSince(u) { const t = ms(u.since); return (sameDay(t, now()) ? '' : dayLabel(t) + ' ') + clock(t); }
 function unsyncedHtml(L) {
   const u = (L.st.board || {}).unsynced;
   if (!u) return '';
-  const t = ms(u.since);
-  const when = (sameDay(t, now()) ? '' : dayLabel(t) + ' ') + clock(t);
-  return '<div class="unsynced" data-k="rail-unsynced" title="' + esc(u.why) + '"><span class="lamp warn" aria-hidden="true"></span><span>Record unsynced since ' + esc(when) + '</span></div>';
+  return '<div class="unsynced" data-k="rail-unsynced" title="' + esc(u.why) + '"><span class="lamp warn" aria-hidden="true"></span><span class="full">Record unsynced since ' + esc(unsyncedSince(u)) + '</span><span class="short">Unsynced</span></div>';
 }
-function updText() { if (!S.lastUpdate) return 'now'; const s = Math.max(0, Math.round((now() - S.lastUpdate) / 1000)); return s < 1 ? 'now' : s < 60 ? s + ' s ago' : ago(S.lastUpdate); }
+function updText() { if (!S.lastUpdate) return 'just now'; const s = Math.max(0, Math.round((now() - S.lastUpdate) / 1000)); return s < 1 ? 'just now' : s < 60 ? s + ' s ago' : ago(S.lastUpdate); }
+function connWords() { return S.connected ? 'Page updated <span class="upd">' + updText() + '</span>' : 'Reconnecting…' + (S.asOf ? ' · as of ' + clock(S.asOf) : ''); }
 function connHtml() {
-  if (S.connected) return '<div class="conn" title="Connected to the board server"><span class="lamp live" aria-hidden="true"></span><span>Live · updated <span id="upd">' + updText() + '</span></span></div>';
-  return '<div class="conn warn" title="The board lost its connection to the server"><span class="lamp warn" aria-hidden="true"></span><span>Reconnecting…' + (S.asOf ? ' · as of ' + clock(S.asOf) : '') + '</span></div>';
+  if (S.connected) return '<div class="conn" title="Connected to the board server"><span class="lamp live" aria-hidden="true"></span><span class="full">' + connWords() + '</span></div>';
+  return '<div class="conn warn" title="The board lost its connection to the server"><span class="lamp warn" aria-hidden="true"></span><span class="full">' + connWords() + '</span><span class="short">Offline</span></div>';
+}
+function statHtml(L) {
+  const e = engineText(L);
+  const word = e[1].replace(/^Engine (.)/, (all, c) => c.toUpperCase());
+  const x = budgetOf(L);
+  const u = (L.st.board || {}).unsynced;
+  const row = (k, v, warn) => '<div' + (warn ? ' class="warn"' : '') + '><dt>' + k + '</dt><dd>' + v + '</dd></div>';
+  return '<dl class="stat" data-k="stat">' +
+    row('Leads now', esc(leadWord(L) + (L.lead.sessions.length ? ', ' + leadName(L) : ''))) +
+    row('Engine', esc(word + (e[2] ? ' · ' + e[2] : ''))) +
+    (x ? row('Today', esc(x.value + x.unit)) : '') +
+    (u ? row('Record', 'Unsynced since ' + esc(unsyncedSince(u)), true) : '') +
+    row('Connection', connWords(), !S.connected) +
+    '</dl>';
+}
+function renderStat() {
+  const el = $('#body [data-k="stat"]');
+  if (el) el.outerHTML = statHtml(S.M);
 }
 function renderRail() {
   const L = S.M; const st = L.st; const b = st.board || {};
@@ -1528,13 +1559,15 @@ function renderRail() {
   const engState = wait
     ? '<a class="eng-wait" href="#/turn" data-k="rail-wait" title="The engine waits on you: ' + esc(wait.text) + '. Open Your turn" aria-label="The engine waits on you: ' + esc(wait.text) + '. Open Your turn"><span class="eng-row">' + lamp + '</span><span class="eng-sub">' + esc(wait.text) + '</span><span class="eng-go">Open Your turn</span></a>'
     : '<div class="eng-row">' + lamp + '</div><div class="eng-sub" title="' + esc(e[3] || '') + '">' + esc(e[2]) + '</div>';
+  const swtch = engineOffered(L) ? '<button type="button" class="btn sm" data-act="engine" data-k="rail-engine" title="' + (on ? 'Pause the engine' : 'Resume the engine') + '; asks first" aria-haspopup="dialog">' + ic(on ? 'pause' : 'play') + '<span>' + (on ? 'Pause…' : 'Resume…') + '</span></button>' : '';
+  const merges = mergesRail(L, wait);
+  renderStat();
   $('#rail').innerHTML =
     '<div class="brand"><i aria-hidden="true"></i><b>MINIONS</b></div>' +
     '<div class="loop" title="' + esc(loopName(st) + ' · ' + (b.root || '')) + '"><b>' + esc(loopName(st)) + '</b><small>' + esc(shortPath(b.root)) + '</small></div>' +
     '<nav class="nav" aria-label="Screens">' + SCREENS.map((s) => '<a href="#/' + s.id + '" data-k="nav-' + s.id + '"' + (S.screen === s.id ? ' aria-current="page"' : '') + ' title="' + s.label + ' · G then ' + s.key.toUpperCase() + '">' + ic(s.id) + '<span class="nl">' + s.label + '</span>' + navInd(s.id) + '<kbd class="hk" aria-hidden="true">G ' + s.key.toUpperCase() + '</kbd></a>').join('') + '</nav>' +
     '<div class="railfoot">' +
-      '<section class="eng' + (wait ? ' you' : '') + '" aria-label="Engine">' + leadHtml(L) + engState + mergesRail(L, wait) +
-      (engineOffered(L) ? '<button type="button" class="btn sm" data-act="engine" data-k="rail-engine" title="' + (on ? 'Pause the engine' : 'Resume the engine') + '; asks first" aria-haspopup="dialog">' + ic(on ? 'pause' : 'play') + '<span>' + (on ? 'Pause…' : 'Resume…') + '</span></button>' : '') + '</section>' +
+      '<section class="eng' + (wait ? ' you' : '') + (wait || merges || swtch ? '' : ' bare') + '" aria-label="Engine">' + leadHtml(L) + engState + merges + swtch + '</section>' +
       budgetLine(L) + unsyncedHtml(L) + connHtml() +
     '</div>';
 }
@@ -1679,7 +1712,7 @@ function standsText(L) {
 }
 function standsHtml(L) {
   const t = standsText(L);
-  return '<section class="stands" aria-labelledby="stands-h" data-k="stands"><h2 class="lbl" id="stands-h">Where the work stands</h2><p data-k="stands-lead">' + esc(t[0]) + '.</p><a class="srow" href="#/live" data-k="stands-live"><span>' + esc(t[1]) + '.</span>' + ic('right') + '</a><a class="srow" href="#/board" data-k="stands-ready"><span>' + esc(t[2]) + '.</span>' + ic('right') + '</a></section>';
+  return '<section class="stands" aria-labelledby="stands-h" data-k="stands"><h2 class="lbl" id="stands-h">Where the work stands</h2><p data-k="stands-lead">' + esc(t[0]) + '.</p><a class="srow" href="#/live" data-k="stands-live"><span>' + esc(t[1]) + '.</span>' + ic('right') + '</a><a class="srow" href="#/board" data-k="stands-ready"><span>' + esc(t[2]) + '.</span>' + ic('right') + '</a>' + (S.mode === 'narrow' || S.mode === 'phone' ? statHtml(L) : '') + '</section>';
 }
 function doneBlock() {
   const list = doneAll().slice().reverse().map((e) => (e.asked && !askedUndoable(e.asked) ? Object.assign({}, e, { asked: null }) : e));
@@ -3248,7 +3281,7 @@ function openMore() {
   const on = !!((L.st.board || {}).engine || {}).on;
   const hl = healthLevel(L);
   const html = '<div class="sheet-menu" role="dialog" aria-modal="true" aria-label="More"><a href="#/rules" data-dlg="close">' + ic('rules') + 'Rules</a><a href="#/health" data-dlg="close">' + ic('health') + 'Health' + (hl ? '<i class="hdot ' + hl + '" style="margin-left:auto"></i>' : '') + '</a>' +
-    '<div class="st2">' + leadHtml(L) + '<div style="display:flex;align-items:center;gap:10px"><span class="lamp ' + e[0] + '"></span><b>' + e[1] + '</b><span class="grow"></span>' + (engineOffered(L) ? '<button type="button" class="btn sm" data-dlg="eng" aria-haspopup="dialog">' + (on ? 'Pause…' : 'Resume…') + '</button>' : '') + '</div>' + (ownerWait(L.st) ? '<a class="eng-go" href="#/turn" data-dlg="close">' + esc(e[2]) + ' · Open Your turn</a>' : '<div class="muted">' + esc(e[2]) + '</div>') + budgetLine(L).replace('class="budget"', 'class="budget" style="padding:0"') + '<div class="muted">' + (S.connected ? 'Live · updated ' + updText() : 'Reconnecting…' + (S.asOf ? ' · as of ' + clock(S.asOf) : '')) + '</div></div></div>';
+    '<div class="st2">' + leadHtml(L) + '<div style="display:flex;align-items:center;gap:10px"><span class="lamp ' + e[0] + '"></span><b>' + e[1] + '</b><span class="grow"></span>' + (engineOffered(L) ? '<button type="button" class="btn sm" data-dlg="eng" aria-haspopup="dialog">' + (on ? 'Pause…' : 'Resume…') + '</button>' : '') + '</div>' + (ownerWait(L.st) ? '<a class="eng-go" href="#/turn" data-dlg="close">' + esc(e[2]) + ' · Open Your turn</a>' : '<div class="muted">' + esc(e[2]) + '</div>') + budgetLine(L).replace('class="budget"', 'class="budget" style="padding:0"') + '<div class="muted">' + connWords() + '</div></div></div>';
   openLayer(html, { bottom: true, focus: '.sheet-menu a' });
 }
 DLG.eng = () => { closeLayer(true); toggleEngine(); };
@@ -3640,7 +3673,7 @@ setInterval(() => {
   if (!S.ready) return;
   $$('[data-since]', app).forEach((el) => { el.textContent = dur((now() - (+el.getAttribute('data-since'))) / 1000); });
   $$('[data-ago]', app).forEach((el) => { el.textContent = ago(+el.getAttribute('data-ago')); });
-  const u = $('#upd'); if (u) u.textContent = updText();
+  $$('.upd', app).forEach((el) => { el.textContent = updText(); });
 }, 1000);
 app.addEventListener('scroll', (e) => {
   const t = e.target;

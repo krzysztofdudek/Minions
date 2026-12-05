@@ -10,6 +10,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Changed
 
+- On a tablet held upright and on a phone, Your turn now says under `Where the work stands` who leads the board, what the engine does, how much of the day's budget is used and when the page was last updated. The narrow side rail no longer shows cut-off words and bare dots. On a wide screen the bottom of the rail says the same in fuller words, such as `Agents started today` and `Page updated 15 s ago`.
 - The filters on the board page (series, area, reference) and on the hub (board, series, reference) now take several values at once, with a search field and the chosen values shown as chips. The board page and the hub keep them after a reload, in the same browser. On a phone the board's filters sit behind a `Filters` button that counts the active ones.
 
 ### Fixed
