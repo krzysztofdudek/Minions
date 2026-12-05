@@ -110,11 +110,16 @@ export function withRecordLock(root, fn) {
 }
 
 export function append(root, who, items) {
+  return appendWith(root, who, () => items);
+}
+
+export function appendWith(root, who, build) {
   const writer = writerId(root);
   const file = path.join(recDir(root), 'events', `${writer}.jsonl`);
   return withRecordLock(root, () => {
     const events = readEvents(root);
     if (events.some((e) => e.do === 'close')) throw new Refusal('the board is closed: nothing more is recorded', 'do: read it with minions next, or start a new board with minions init');
+    const items = build(events) ?? [];
     let n = events.reduce((m, e) => Math.max(m, e.n), 0);
     let seq = events.reduce((m, e) => {
       const i = e.id.lastIndexOf('.');

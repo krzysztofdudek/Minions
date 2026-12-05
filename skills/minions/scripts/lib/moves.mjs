@@ -53,7 +53,7 @@ export function backReason(b, batch) {
   if (!f) return 'came back';
   if (f.kind === 'red') return `landing check red (${b.label(f.run)})`;
   if (f.kind === 'guard') return `a standing probe turned red (${b.label(f.run)})`;
-  if (f.kind === 'conflict') return `conflict with ${b.target}${f.detail ? ` in ${f.detail}` : ''}`;
+  if (f.kind === 'conflict') return `conflict with ${b.config.get('deliver') === 'pr' ? `${b.config.get('deliver.remote')}/${b.target}` : b.target}${f.detail ? ` in ${f.detail}` : ''}`;
   if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${b.label(f.run)})` : ''}`;
   if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
   if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;
@@ -112,10 +112,21 @@ export function staleBatches(b, repoDirOf, nowMs = Date.now()) {
   return b.openBatches().filter((x) => isStale(b, x, nowMs));
 }
 
+export function byHand(b, x) {
+  return x.by !== 'engine' && ![...b.agents.values()].some((a) => a.ref === x.id && a.by === 'engine');
+}
+
 export function handHeld(b, x, nowMs = Date.now()) {
-  if (x.state !== 'open' || x.by === 'engine' || x.takeovers.length || x.reports.length) return false;
-  if ([...b.agents.values()].some((a) => a.ref === x.id && a.by === 'engine')) return false;
+  if (x.state !== 'open' || x.takeovers.length || x.reports.length || !byHand(b, x)) return false;
   return !isStale(b, x, nowMs);
+}
+
+export function sessionName(by, via) {
+  return by === 'owner' ? via ?? 'lead' : by;
+}
+
+export function handedOut(b) {
+  return b.openBatches().filter((x) => handHeld(b, x));
 }
 
 export function handHeldText(b, x) {
@@ -162,13 +173,16 @@ export function computeMoves(ctx, { engineOn } = {}) {
       add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: false });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
   }
+  for (const x of b.batches.values()) {
+    if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });
+  }
   for (const r of b.openReviews().filter((x) => reviewStalled(b, x) && !(x.kind === 'batch' && ctx.noCheckout(b.batches.get(x.batch).repo)))) {
     const l = [...b.leads.values()].filter((x) => x.ref === r.id && x.situation === 'stalled').pop();
     const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
     add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}`, { engine: false });
   }
   for (const r of b.runs.values()) {
-    if (!r.detached || r.state === 'running') continue;
+    if (!r.detached || r.state === 'running' || r.state === 'gap') continue;
     const later = [...b.runs.values()].some((o) => o.n > r.n && o.check === r.check && o.commit === r.commit);
     if (later) continue;
     if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });

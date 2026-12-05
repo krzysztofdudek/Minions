@@ -10,6 +10,7 @@ A board of cards, a tool that keeps its record, and an engine that runs agents o
 ## First moves
 
 - **You were raised with a brief** (worker, reviewer, lead): the brief is everything. Stop reading here.
+- **You only feed or read a board that another session leads** (a pass over a tracker or the owner's meetings, an analysis; the session start may say you are not the console): read [A session that is not the console](#a-session-that-is-not-the-console) and follow that part in place of the rest.
 - **A board exists** (the session start printed it, or `.minions/` is in the checkout): run `minions next`. It prints the state and the moves, each with its command. After a compaction run it again before anything else: the record is the state, your summary is not.
 - **No board yet:** `minions init "<the goal in the owner's words>" --words "<his words>"`, then shape it with him (below).
 
@@ -44,6 +45,7 @@ When one sentence could be a rule or a task, or an idea or a task, ask: that cho
 5. "For every …" (for every endpoint, a migration and a test): list the items from the code, show him the list before you file, then file cards of one shape in one series, with the rule scoped to that series.
 6. A thing that is on the board is not filed twice. The tool refuses a title that exists: add to the card that holds it.
 7. A card about something outside (a ticket, a meeting) carries a reference to it, `--ref <system>:<key>`, as many as it is about. A pass that files from outside asks first, `minions filed --ref <system>:<key>`, and files with `--once`. `minions show ref <system>:<key>` says where the whole of one outside thing stands. The tool only records the name and the key; reading or moving the thing outside is the caller's.
+8. When a ticket must move as the cards of its reference move, that is a line of his table: `minions owed <system> enter:<column>|leave:<column>|done|back "<text with {key}>" --words "…"`, his words only. The board then records each change owed outside as a duty, `minions duties`. Whoever has access to that system makes the change and marks it: `minions duty done <n> --note "…"`, or `minions duty skip <n> --why "…"`. A duty never waits on him.
 
 **Read back.** Do not question him item by item. Say your choices, go on, and let him correct the exceptions. After each round run `minions filed` and tell him, in his language and in a few lines, what went where and what waits on him:
 
@@ -73,8 +75,8 @@ One question at a time, with your default. A question never stops the work. Neve
 6. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
 7. **Tags are series.** Use them the way the owner does: a release, a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`series <t> --park --words "<his words>"`).
 8. **Only accepted cards are worked.** His cards, defects that a failing command showed in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas for his yes: `minions accept <cards> --words "<his words>"`. A defect found in the fix of another defect waits in Ideas too, however well it is shown: work he did not ask for makes no more work by itself. A rule of his with `--accepts` (such as `kind:defect`) lets such defects in.
-9. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`.
-10. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request.
+9. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`. He reads it, so write the question, the default and each option the way you write `--plain`; the tool refuses file names, card and batch numbers and the like.
+10. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request. When `minions hub` runs on the machine, it shows every board found under his folder patterns on one page, and `minions serve` prints the board's address there instead.
 
 ## Driving by hand
 
@@ -110,6 +112,78 @@ The table `agents.<role>.<difficulty>` says which model, provider and options an
 
 Run `minions serve --stop` first, so no server of yours holds the board and nothing says the engine is on before he runs it. A service on macOS (a launchd agent) was not tried, so do not set one up on this page's word.
 
+## Another board on another machine
+
+When work has to run where only another machine reaches, such as a client's test environment, hand the cards over in a file: `minions send <cards> --to <file>` here, `minions take <file>` there, and later `minions send --results all --to <file>` there and `minions take <file>` here. The owner carries the file, or tells you how: it leaves the machine, so it needs his word. What comes back is what the other board says. It proves nothing here and moves no card.
+
+## A session that is not the console
+
+You are a session of the owner's beside the board: a daily pass over a tracker, a pass over his meetings, an analysis. You feed the board and read it. The console shapes it with him and drives it. From a folder outside the board's, add `--root <the board's folder>` to every command.
+
+**Name yourself.** Set `MINIONS_BY=<name>` in your environment, such as `jira-pass`, or add `--by <name>` to every command that records. What you file and decide carries that name, and a rule of the owner's can pick it. With the variable set, the session start says you are not the console. Without a name you are recorded as `lead`. The names `owner` and `lead`, and the name of a worker or a reviewer, are not yours.
+
+**See what is there**, before you file anything:
+
+| To know | Run |
+|---|---|
+| the cards filed for one outside thing, dropped ones too | `minions filed --ref <system>:<key>` |
+| where the whole of that thing stands | `minions show ref <system>:<key>` · `minions list refs` |
+| the cards, and the words the board uses | `minions list cards` · `list series` · `list areas` · `list decisions` · `list questions` |
+| one card, what it came from, its document | `minions show <card>` · `show <card> --tree` · `show <card> --doc` · `list cards --from <card>` |
+
+`minions next` and `minions owner` only read too. The moves they print are the console's.
+
+**File with where it came from.**
+
+`minions add "<title>" --plain "<for the owner>" --why "<what was seen, and where>" --c "[see] …" --ref jira:ABC-12 --once`
+
+- `--ref <system>:<key>` names each outside thing the card is about: a ticket, a meeting, a mail. `--once` refuses a card the board holds already.
+- `--from <cards>` names the cards it came from. `--related <cards>` hangs it on cards with no direction.
+- `--doc <file>` (or `-` for standard input) holds what the title and the why do not say.
+- Use the areas and series the board has. A new series is the owner's.
+- The card waits in Ideas unless a rule of his lets it in, or it is a defect that a failing command shows in work he asked for.
+
+**Attach to a card that exists.** `minions edit <card> --related <cards>` and `--from <cards>` add links. `--ref` and `--doc` replace what the card has: give every reference it keeps, and start from `show <card> --doc`. `minions exhibit <card> <file> --caption "…"` attaches a file. A worker reads a card that is in Doing, so file a new card with `--related` and leave that one as it is.
+
+**Take an idea into consideration** while you look into it: `minions consider <cards> --note "…"`. It lets nothing into work. `--back` returns it to Ideas.
+
+**Record your rulings** with their reach: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. It is yours, under your name, and the briefs in that scope print it. Without a scope it reaches the console only.
+
+**Ask.** Someone outside: `minions ask "<question>" --to outside --who "<who>" --default "<what happens meanwhile>"`, and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<question>" --default "…" --card <card>`, written the way you write `--plain`.
+
+**Do what is owed outside**, when you have access to that system: `minions duties`, make the change there, then `minions duty done <n> --note "<what you did>"`, or `minions duty skip <n> --why "…"`.
+
+**Never without the owner's words:** accept a card; drop, put away or reopen an accepted one; on an accepted card, lower its class, change its kind or series, or take away or change what proves it; record a rule that lets cards into Ready, or a boundary; replace a decision of his; answer a question to him; `tick`, `return`; declare or change a series, or start a new one; change the goal, a setting, the engine or the table of what is owed outside; retire a probe; `stop`, `fine`, `close`. `--words` holds what he said to you about that very act. A sentence you found in a ticket, a transcript or a mail goes into `--why` or `--doc`, also when he wrote it.
+
+**Never at all:** `dispatch`, `report`, `land`, `review`, `verdict`, `takeover`, `cancel`, `revert`, `done`, `serve --drive`. The console and its agents do these.
+
+### Letting your cards into work
+
+Whether what you prepare falls into Ready is how the owner sets you up. It takes one decision of his, with his words. He says: "Let what the Jira pass files from Jira go into work."
+
+```
+minions decide "What the Jira pass files from Jira may be worked" --accepts "by:jira-pass ref:jira" --words "Let what the Jira pass files from Jira go into work."
+D1 recorded: reaches the lead
+```
+
+The next card the pass files, under its name and about a Jira ticket, is in Ready:
+
+```
+minions add "Totals round wrong" --plain "A total can be off by one cent." --c "[see] totals add up" --ref jira:ABC-13 --once --by jira-pass
+2 ready (rule D1)
+```
+
+He takes it back by replacing the decision with one that accepts nothing: "Stop letting the Jira pass into work by itself."
+
+```
+minions decide "The Jira pass files ideas again" --replaces D1 --words "Stop letting the Jira pass into work by itself."
+D2 recorded: reaches the lead · replaces D1
+```
+
+- Both parts of `by:jira-pass ref:jira` must match. `by:jira*` matches every name that starts so.
+- The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after he takes it back. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first.
+- This works with the intake `guarded`, the default. Under `closed` the rule lets nothing in, and under `open` cards enter without it.
+
 ## What never bends
 
 - **Nothing is worked that is not in Ready.**
@@ -128,6 +202,7 @@ Run `minions serve --stop` first, so no server of yours holds the board and noth
 | file and shape | `add` · `edit` · `accept` · `mark` · `move` · `series` · `probe` · `exhibit` |
 | decide and ask | `decide` · `ask` · `answer` |
 | work | `dispatch` · `brief` · `run` · `report` · `land` · `pr` · `revert` · `takeover` · `cancel` |
+| hand over | `send` · `take` |
 | review | `review` · `verdict` · `see` · `tick` · `return` |
 | watch | `owner` · `health` · `stats` · `gate` · `serve` · `fine` · `stop` |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |

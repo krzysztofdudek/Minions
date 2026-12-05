@@ -5,6 +5,12 @@ const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
 
+const NO_ATTEMPT = new Set(['limit', 'gap', 'remote']);
+
+export function isAttempt(a) {
+  return !NO_ATTEMPT.has(a.state);
+}
+
 function markerFiles(f) {
   const found = f.files ?? String(f.detail ?? '').replace(/ …$/, '').split(', ').filter(Boolean);
   return [...new Set(found.map((m) => m.replace(/:\d+$/, '')))];
@@ -39,6 +45,9 @@ export class Board {
     this.engine = { on: false, at: null };
     this.ownerActs = [];
     this.fine = new Set();
+    this.owedLines = new Map();
+    this.refStates = new Map();
+    this.remotes = new Map();
     this.oracle = null;
     this.memo = new Map();
   }
@@ -139,7 +148,7 @@ export class Board {
 
   workerAttempts(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    const workers = [...this.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.state !== 'limit' && a.n > since).sort((x, y) => x.n - y.n);
+    const workers = [...this.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && isAttempt(a) && a.n > since).sort((x, y) => x.n - y.n);
     const free = new Set();
     const tips = new Set();
     let owed = 0;
@@ -157,7 +166,7 @@ export class Board {
 
   attemptsUsed(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && a.state !== 'limit' && a.n > since)) return this.workerAttempts(batch);
+    if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && isAttempt(a) && a.n > since)) return this.workerAttempts(batch);
     const backs = batch.backList.filter((f) => f.n > since);
     const tips = new Set();
     let free = 0;
@@ -281,7 +290,7 @@ export class Board {
     if (r.where === 'target') return true;
     if (r.where !== 'landing' || !r.commit) return false;
     const x = r.batch ? this.batches.get(r.batch) : null;
-    return !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit);
+    return !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit || (!!x.reverted?.checked && x.reverted.checked === r.commit));
   }
 
   greenAt(card, pred) {
@@ -738,7 +747,7 @@ const HANDLERS = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no,
       doc: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
-      exhibits: [], returns: [], proof: null, stuck: null, resetN: 0,
+      exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {},
     };
     setCard(card, e);
     card.classGiven = e.class != null;
@@ -750,6 +759,14 @@ const HANDLERS = {
     if (!c || !e.set) return;
     setCard(c, e.set);
     if (e.set.class != null) c.classGiven = true;
+  },
+  'card.origin'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c && e.origin) c.origin = e.origin;
+  },
+  'card.said'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c && e.board) c.said[e.board] = { board: e.board, name: e.name ?? '', state: e.state, proof: e.proof ?? null, note: e.note ?? null, done_when: e.done_when ?? [], digest: e.digest, at_n: e.at_n, n: e.n, at: e.at };
   },
   'card.accept'(b, e) {
     for (const id of e.cards ?? []) {
@@ -795,6 +812,7 @@ const HANDLERS = {
     c.done = null;
     c.ticks = new Set();
     c.resetN = e.n;
+    c.backN = e.n;
     c.rank = b.minRank() - 1;
     c.mark = null;
   },
@@ -804,7 +822,7 @@ const HANDLERS = {
     else b.cards.get(e.card)?.ticks.add(idx);
   },
   exhibit(b, e) {
-    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by });
+    b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, ...(e.board ? { board: e.board, sha: e.sha } : {}) });
   },
   'probe.add'(b, e) {
     const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null });
@@ -823,7 +841,7 @@ const HANDLERS = {
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null,
-      state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, cancelled: null, busy: null,
+      state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
     });
     for (const id of cards) {
@@ -841,6 +859,7 @@ const HANDLERS = {
     batch.tip = e.tip ?? batch.tip;
     batch.state = 'reported';
     batch.green = null;
+    batch.remote = false;
     touch(batch, e);
     const keep = [];
     for (const id of batch.active) {
@@ -859,6 +878,7 @@ const HANDLERS = {
   'batch.fail'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
+    batch.remote = false;
     const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, files: e.files ?? null, n: e.n, at: e.at };
     batch.fails.push(f);
     touch(batch, e);
@@ -883,6 +903,7 @@ const HANDLERS = {
     batch.busy = null;
     batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: b.batchRequirement(batch) };
     batch.state = 'landed';
+    batch.remote = false;
     touch(batch, e);
     for (const id of batch.active) {
       const c = b.cards.get(id);
@@ -892,6 +913,7 @@ const HANDLERS = {
   'batch.green'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
+    batch.remote = false;
     batch.green = { commit: e.commit, target: e.target ?? null, tip: e.tip ?? null, run: e.run ?? null, n: e.n, at: e.at };
     touch(batch, e);
   },
@@ -901,16 +923,24 @@ const HANDLERS = {
     batch.pr = { url: e.url, by: e.by, n: e.n, at: e.at };
     touch(batch, e);
   },
+  'batch.reverting'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.reverting = { commit: e.commit, branch: e.branch, why: e.why ?? null, run: e.run ?? null, n: e.n, at: e.at, by: e.by };
+    touch(batch, e);
+  },
   'batch.revert'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.reverted = { commit: e.commit ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by };
+    batch.reverted = { commit: e.commit ?? null, checked: e.checked ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by };
+    batch.reverting = null;
     batch.state = 'reverted';
     for (const id of batch.active) {
       const c = b.cards.get(id);
       if (c) {
         c.landed = null;
         c.resetN = e.n;
+        c.backN = e.n;
       }
     }
   },
@@ -952,7 +982,7 @@ const HANDLERS = {
   'run.end'(b, e) {
     const r = b.runs.get(e.run);
     if (!r) return;
-    r.state = e.state === 'lost' ? 'lost' : 'done';
+    r.state = ['lost', 'gap'].includes(e.state) ? e.state : 'done';
     r.exit = e.exit ?? null;
     r.secs = e.secs ?? r.secs;
     r.tail = e.tail ?? r.tail;
@@ -1012,7 +1042,7 @@ const HANDLERS = {
     }
   },
   question(b, e) {
-    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, answer: null });
+    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, answer: null });
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
@@ -1078,8 +1108,22 @@ const HANDLERS = {
     a.secs = e.secs ?? null;
     a.usage = e.usage ?? null;
     a.limit = e.limit ?? null;
+    a.gap = e.gap ?? null;
     a.endAt = e.at;
     a.endN = e.n;
+  },
+  'remote.down'(b, e) {
+    const key = e.repo ?? '';
+    b.remotes.set(key, { since: b.remotes.get(key)?.since ?? e.at, at: e.at, n: e.n, remote: e.remote, said: e.said });
+    const batch = e.batch ? b.batches.get(e.batch) : null;
+    if (batch) batch.remote = true;
+  },
+  'remote.up'(b, e) {
+    b.remotes.delete(e.repo ?? '');
+  },
+  'batch.retry'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (batch) batch.remote = false;
   },
   'lead.open'(b, e) {
     b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, state: 'open', note: null });
@@ -1092,10 +1136,36 @@ const HANDLERS = {
       l.closedAt = e.at;
     }
   },
+  'owed.line'(b, e) {
+    if (e.by !== 'owner' || !e.system || !e.moment) return;
+    const key = `${e.system} ${e.moment}`;
+    if (e.text == null || e.text === '') b.owedLines.delete(key);
+    else b.owedLines.set(key, { key, system: e.system, moment: e.moment, text: String(e.text), by: e.by, words: e.words, via: e.via, n: e.n, at: e.at, id: e.id });
+  },
+  'ref.state'(b, e) {
+    if (!e.ref) return;
+    b.refStates.set(e.ref, { columns: Array.isArray(e.columns) ? e.columns : [], done: !!e.done, n: e.n });
+  },
+  duty(b, e) {
+    b.create('duty', e, { system: e.system ?? null, moment: e.moment ?? null, ref: e.ref ?? null, text: e.text ?? '', line: e.line ?? null, cards: e.cards ?? [], state: 'open', closed: null });
+  },
+  'duty.done'(b, e) {
+    closeDuty(b, e, 'done', e.note);
+  },
+  'duty.skip'(b, e) {
+    closeDuty(b, e, 'skipped', e.why);
+  },
   close(b, e) {
     b.closed = { summary: e.summary ?? null, at: e.at, n: e.n };
   },
 };
+
+function closeDuty(b, e, state, note) {
+  const d = b.duties.get(e.duty);
+  if (!d || d.state !== 'open') return;
+  d.state = state;
+  d.closed = { by: e.by, note: note ?? null, words: e.words ?? null, n: e.n, at: e.at };
+}
 
 function touch(batch, e) {
   batch.lastEventN = e.n;

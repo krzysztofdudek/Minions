@@ -153,13 +153,13 @@ export function mergeBase(dir, a, b) {
 }
 
 export function scopeFrom(dir, from, to, target) {
-  const tip = dir && target ? revParse(dir, `refs/heads/${target}`) : null;
+  const tip = dir && target ? revParse(dir, target.ref) : null;
   const met = tip && from && to ? mergeBase(dir, to, tip) : null;
   if (!met || met === to || isAncestor(dir, met, from)) return { from, merged: null };
   if (isAncestor(dir, from, met)) return { from: met, merged: met };
   const tree = git(dir, ['merge-tree', '--write-tree', from, met], { allowFail: true });
   const oid = [0, 1].includes(tree.code) ? tree.out.split('\n')[0].trim() : '';
   if (!/^[0-9a-f]{40,64}$/.test(oid)) return { from, merged: null };
-  const c = git(dir, ['-c', 'user.name=minions', '-c', 'user.email=minions@localhost', 'commit-tree', oid, '-p', from, '-p', met, '-m', `the reviewed ${short(from)} with ${target} at ${short(met)} merged in, conflicts left as markers`], { allowFail: true });
+  const c = git(dir, ['-c', 'user.name=minions', '-c', 'user.email=minions@localhost', 'commit-tree', oid, '-p', from, '-p', met, '-m', `the reviewed ${short(from)} with ${target.name} at ${short(met)} merged in, conflicts left as markers`], { allowFail: true });
   return c.ok ? { from: c.out, merged: met, made: true } : { from, merged: null };
 }

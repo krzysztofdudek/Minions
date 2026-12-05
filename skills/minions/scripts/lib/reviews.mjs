@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
-import { git, revParse, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
+import { git, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards, plainRefusal } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
-import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName } from './batches.mjs';
-import { Refusal, realpath, cut, ensureDir, plural, insidePath, samePath } from './util.mjs';
+import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget } from './batches.mjs';
+import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
+import { DIFFICULTIES } from './agents.mjs';
 
 function refuseWorker(ctx, batches) {
   const by = ctx.who.by;
@@ -78,7 +79,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   if (spent >= rounds && !pass) throw new Refusal(`B${batch.no} has had ${plural(spent, 'round')}: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
   const prev = reviews[reviews.length - 1];
   const dir = ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? batch.worktree;
-  const scope = scopeFrom(dir, pass?.tip ?? prev?.to ?? batch.base, batch.tip, b.target);
+  const scope = scopeFrom(dir, pass?.tip ?? prev?.to ?? batch.base, batch.tip, b.target ? targetOf(b) : null);
   const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
     const no = nextNo('review');
@@ -111,7 +112,9 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null)).pop();
   const first = [...d.batches].sort((x, y) => x.landed.n - y.landed.n)[0];
   const from = last?.to ?? ((repo ?? null) === null ? b.init?.commit : null) ?? first.base;
-  const to = repoDir ? revParse(repoDir, `refs/heads/${b.target}`) : null;
+  const t = repoDir && b.target ? freshTarget(ctx, repoDir, { repo: repo ?? null }) : null;
+  if (t && !t.tip) throw noTarget(ctx, t, repoDir);
+  const to = t?.tip ?? null;
   const workers = new Set(d.batches.flatMap((x) => x.workers));
   const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
@@ -138,6 +141,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
     head: `V${r.no} open: the debt of ${plural(d.batches.length, 'batch', 'batches')} (${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}) · reviewer ${r.reviewer} · ${r.worktree}`,
     model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
   });
+  if (t?.unfetched) lines.splice(1, 0, `git could not fetch ${b.target} from ${t.remote} (${t.unfetched}): the review opens on ${t.name} as fetched before, at ${short(to)}`);
   return Object.assign(lines, { review: r, code });
 }
 
@@ -180,12 +184,18 @@ export function verdict(ctx, review, data, code) {
     if (!raw || !raw.title) return;
     const problem = raw.plain != null && typeof raw.plain !== 'string' ? 'it is not one string' : plainProblem(raw.plain);
     if (problem) throw plainRefusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"), which becomes a card unless its probe confirms it,`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the verdict, then ${ctx.retry()}`);
+    if (raw.difficulty && !DIFFICULTIES.includes(raw.difficulty)) throw new Refusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"): difficulty is mechanical, ordinary, hard or hardest, got ${raw.difficulty}`, ctx.retry());
+  });
+  const drift = (Array.isArray(data.drift) ? data.drift : []).filter(Boolean);
+  drift.forEach((line, i) => {
+    const problem = plainProblem(line);
+    if (problem) throw plainRefusal(`drift line ${i + 1} ("${cut(String(line), 50)}"), which becomes a question to the owner,`, problem, `do: write that line for him in the verdict, then ${ctx.retry()}`);
   });
   for (const raw of Array.isArray(data.findings) ? data.findings : []) {
     if (!raw || !raw.title) continue;
     const about = aboutCard(b, raw, review);
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
-    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? 'defect', card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false };
+    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? 'defect', difficulty: raw.difficulty || null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false };
     const missing = raw.probe ? missingProbeFiles(ctx.root, raw.probe) : [];
     if (raw.probe && missing.length) {
       f.cmd = null;
@@ -215,7 +225,7 @@ export function verdict(ctx, review, data, code) {
     const guarded = f.failed && !!f.cmd;
     const res = fileCards(ctx, [{
       title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.done, fallback: !guarded, probe: null,
-      class: null, kind: blocker ? 'defect' : ['defect', 'idea', 'task'].includes(f.kind) ? f.kind : 'defect', area: f.about ? b.cards.get(f.about).area ?? null : null, tags: blocker ? ['blocker'] : [],
+      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : ['defect', 'idea', 'task'].includes(f.kind) ? f.kind : 'defect', area: f.about ? b.cards.get(f.about).area ?? null : null, tags: blocker ? ['blocker'] : [],
       after: [], caused_by: f.about ? [String(b.cards.get(f.about).no)] : [], from: `V${review.no}`, repo: review.repo ?? null, top: blocker, done: false, by,
     }], { silent: true });
     f.card = res[0].card.id;
@@ -226,9 +236,8 @@ export function verdict(ctx, review, data, code) {
   }
   const confirmed = findings.filter((f) => f.confirmed);
   const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';
-  const drift = (Array.isArray(data.drift) ? data.drift : []).filter(Boolean).map(String);
-  const qs = drift.map((d) => ({ do: 'question', no: NEXT, text: `Drift seen by V${review.no}: ${d}`, default: 'leave it', blocks: [], to: 'owner' }));
-  const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, card }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, card }));
+  const qs = drift.map((d) => ({ do: 'question', no: NEXT, text: d.trim(), default: 'leave it', blocks: [], to: 'owner', review: review.id }));
+  const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card }));
   ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift }, ...qs], who);
   b = ctx.board();
   const filed = findings.filter((f) => f.card).map((f) => b.cards.get(f.card).no);

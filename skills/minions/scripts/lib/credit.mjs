@@ -96,24 +96,30 @@ export function knownLimits(b) {
   return [...out];
 }
 
-function ran(a, nowMs) {
-  if (a.state === 'limit') return false;
+function ran(a, without, nowMs) {
+  if (a.state === without) return false;
   if (a.state === 'running') return nowMs - Date.parse(a.at) >= RAN_MS;
   return true;
 }
 
-export function creditOut(b, nowMs = Date.now()) {
+export function spell(b, state, nowMs = Date.now()) {
   const agents = [...b.agents.values()];
-  const limits = agents.filter((a) => a.state === 'limit' && a.endN != null).sort((x, y) => x.endN - y.endN);
-  const last = limits[limits.length - 1];
+  const ended = agents.filter((a) => a.state === state && a.endN != null).sort((x, y) => x.endN - y.endN);
+  const last = ended[ended.length - 1];
   if (!last) return null;
-  const lifted = (n) => agents.some((a) => a.n > n && ran(a, nowMs)) || b.events.some((e) => e.n > n && WORK.has(e.do) && e.by !== 'engine' && e.by !== 'owner');
+  const lifted = (n) => agents.some((a) => a.n > n && ran(a, state, nowMs)) || b.events.some((e) => e.n > n && WORK.has(e.do) && e.by !== 'engine' && e.by !== 'owner');
   if (lifted(last.endN)) return null;
   let first = last;
-  for (let i = limits.length - 2; i >= 0 && !lifted(limits[i].endN); i--) first = limits[i];
-  const next = Date.parse(last.endAt) + b.config.get('credit.pause') * 60 * 1000;
+  for (let i = ended.length - 2; i >= 0 && !lifted(ended[i].endN); i--) first = ended[i];
   const trying = agents.find((a) => a.n > last.endN && a.state === 'running') ?? null;
-  return { since: first.endAt, last, said: last.limit ?? null, next, trying };
+  return { first, last, trying };
+}
+
+export function creditOut(b, nowMs = Date.now()) {
+  const s = spell(b, 'limit', nowMs);
+  if (!s) return null;
+  const next = Date.parse(s.last.endAt) + b.config.get('credit.pause') * 60 * 1000;
+  return { since: s.first.endAt, last: s.last, said: s.last.limit ?? null, next, trying: s.trying };
 }
 
 export function clock(iso) {

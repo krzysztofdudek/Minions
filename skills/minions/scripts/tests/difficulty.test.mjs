@@ -120,3 +120,22 @@ test('difficulty: the engine starts what the table names for the batch and says 
   const result = path.join(e.dir, '.minions', 'local', 'agents', 'A1.result.json');
   for (let i = 0; i < 100 && !fs.existsSync(result); i++) await new Promise((r) => setTimeout(r, 100));
 }));
+
+test('difficulty: a finding of a review takes it; another value is refused before anything is recorded', withEnv({}, (e) => {
+  e.ok(['init', 'g', ...words]);
+  e.ok(['add', 'one', '--c', '[see] ok', '--class', 'critical', ...words]);
+  const wt = e.ok(['dispatch', '1']).match(/^B1 open: .* · (.+)$/m)[1];
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const rv = e.ok(['review', 'B1']);
+  const inbox = path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json');
+  fs.mkdirSync(path.dirname(inbox), { recursive: true });
+  const verdict = (difficulty) => JSON.stringify({ findings: [{ plain: 'The owner would lose time.', title: 'seen later', difficulty }], covered: 'a.txt', not_covered: 'nothing else' });
+  fs.writeFileSync(inbox, verdict('easy'));
+  assert.match(e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt }).err, /finding 1 \("seen later"\): difficulty is mechanical, ordinary, hard or hardest, got easy/);
+  assert.equal(e.events().filter((x) => x.do === 'review.verdict').length, 0);
+  fs.writeFileSync(inbox, verdict('hard'));
+  e.ok(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
+  assert.equal(show(e, 2), 'hard');
+  assert.equal(e.events().find((x) => x.do === 'review.verdict').findings[0].difficulty, 'hard');
+}));
