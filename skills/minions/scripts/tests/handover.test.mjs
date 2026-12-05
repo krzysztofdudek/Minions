@@ -1,0 +1,171 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Env } from './helpers.mjs';
+
+const PLAIN = 'The owner would lose time.';
+
+function two(fn) {
+  return async () => {
+    const a = new Env({ git: false });
+    const b = new Env({ git: false });
+    const dir = fs.mkdtempSync(path.join(a.base, 'carried-'));
+    const file = (name) => path.join(dir, name);
+    try {
+      a.ok(['init', 'The main product', '--words', 'go']);
+      b.ok(['init', 'The test machine', '--words', 'go']);
+      await fn(a, b, file);
+    } finally {
+      await a.cleanup();
+      await b.cleanup();
+    }
+  };
+}
+
+function twoToTest(a) {
+  a.ok(['add', 'login works there', '--words', 'w', '--c', '[see] logged in', '--tag', 'rel', '--ref', 'jira:ABC-1', '--doc', '-'], { input: 'Open it and log in.' });
+  a.ok(['add', 'export works there', '--words', 'w', '--c', '[owner] the file opens', '--related', '1', '--class', 'critical']);
+  a.ok(['add', 'stays at home', '--words', 'w']);
+  a.ok(['edit', '2', '--after', '1,3']);
+  fs.writeFileSync(path.join(a.dir, 'how.txt'), 'how to log in\n');
+  a.ok(['exhibit', '1', 'how.txt', '--caption', 'the steps']);
+}
+
+const cards = (e) => e.json(['list', 'cards']).cards.map((c) => c.no);
+const exhibit = (e, rel) => fs.readFileSync(path.join(e.dir, '.minions', 'local', 'exhibits', ...rel.split('/')), 'utf8');
+
+test('cards go in one file with documents, exhibits and links, and arrive as ideas that name where they came from', two((a, b, file) => {
+  twoToTest(a);
+  const before = a.events().length;
+  assert.match(a.ok(['send', '1', '2', '--to', file('c.json')]), /linked, not sent: 3/);
+  const bytes = fs.readFileSync(file('c.json'), 'utf8');
+  assert.match(a.ok(['send', '1,2', '--to', file('c.json')]), /^unchanged:/);
+  assert.equal(fs.readFileSync(file('c.json'), 'utf8'), bytes);
+  assert.equal(a.events().length, before);
+
+  b.ok(['add', 'a card of its own', '--words', 'w']);
+  const out = b.ok(['take', file('c.json')]);
+  assert.match(out, /^2 ideas .* from card 1 of board "The main product" \([a-z0-9]+\) · without series rel/m);
+  const one = b.ok(['show', '2']);
+  assert.match(one, /^came from outside: card 1 of board "The main product"/m);
+  assert.match(one, /^refs: jira:ABC-1$/m);
+  assert.match(one, /^ {2}Open it and log in\.$/m);
+  assert.match(one, /^exhibit: 2\/how\.txt \(the steps\) · from board /m);
+  assert.equal(exhibit(b, '2/how.txt'), 'how to log in\n');
+  const second = b.ok(['show', '3']);
+  assert.match(second, /^ideas · critical/m);
+  assert.match(second, /^after: 2$/m);
+  assert.match(second, /^related: 2 login works there/m);
+  assert.match(second, /^linked there, not sent: 3 stays at home$/m);
+
+  const taken = b.events().length;
+  assert.match(b.ok(['take', file('c.json')]), /nothing new in this file/);
+  assert.equal(b.events().length, taken);
+  assert.deepEqual(cards(b), [1, 2, 3]);
+}));
+
+test('a rule of the taking board lets sent cards in, and the owner\'s words keep their series', two((a, b, file) => {
+  twoToTest(a);
+  a.ok(['send', '1', '--to', file('c.json')]);
+  b.ok(['decide', 'take what the main board sends', '--accepts', 'by:board*', '--words', 'let them in']);
+  assert.match(b.ok(['take', file('c.json')]), /^1 ready \(rule D1\)/m);
+  a.ok(['send', '2', '--to', file('d.json')]);
+  b.ok(['take', file('d.json'), '--words', 'work this one']);
+  assert.match(b.ok(['show', '2']), /^accepted: owner$/m);
+  assert.match(b.ok(['show', '2']), /^after: 1$/m);
+}));
+
+test('results come back as said, with exhibits and the cards found on the way; taking twice changes nothing', two((a, b, file) => {
+  twoToTest(a);
+  a.ok(['send', '1', '2', '--to', file('c.json')]);
+  b.ok(['take', file('c.json'), '--words', 'work them']);
+  fs.writeFileSync(path.join(b.dir, 'shot.txt'), 'it worked\n');
+  b.ok(['exhibit', '1', 'shot.txt']);
+  b.ok(['done', '1', '--note', 'logged in on the second try']);
+  b.ok(['add', 'logout is dead there', '--from', '1', '--kind', 'defect', '--plain', PLAIN]);
+  b.ok(['add', 'nothing to do with it', '--plain', PLAIN]);
+  assert.match(b.ok(['send', '--results', 'all', '--to', file('r.json')]), /results of cards 1 2 .* 1 card found while working them: 3/);
+  const sent = fs.readFileSync(file('r.json'), 'utf8');
+  b.ok(['send', '--results', '1,2', '--to', file('r.json')]);
+  assert.equal(fs.readFileSync(file('r.json'), 'utf8'), sent);
+
+  const out = a.ok(['take', file('r.json')]);
+  assert.match(out, /^1 · said by board "The test machine" \([a-z0-9]+\): checking there · 1 exhibit added$/m);
+  assert.match(out, /^found there, filed: 4 ideas .* from card 3 of board "The test machine"/m);
+  const one = a.ok(['show', '1']);
+  assert.match(one, /^ready · /m);
+  assert.match(one, /^said by board "The test machine" .*, not seen by this board: checking/m);
+  assert.match(one, /^ {2}note: logged in on the second try$/m);
+  assert.match(one, /^ {2}1\. pending: \[see\] logged in$/m);
+  assert.match(one, /^exhibit: 1\/shot\.txt · from board /m);
+  assert.equal(one.match(/how\.txt/g).length, 1);
+  assert.match(a.ok(['show', '4']), /^came from: 1 login works there/m);
+  const json = a.json(['show', '1']);
+  assert.equal(json.said[0].state, 'checking');
+  assert.equal(json.column, 'ready');
+
+  const n = a.events().length;
+  assert.match(a.ok(['take', file('r.json')]), /nothing new in this file/);
+  assert.equal(a.events().length, n);
+  assert.deepEqual(cards(a), [1, 2, 3, 4]);
+}));
+
+test('cards are matched by a label that outlives renumbering, and an older file does not undo a newer one', two((a, b, file) => {
+  twoToTest(a);
+  a.ok(['send', '1', '--to', file('c.json')]);
+  b.ok(['take', file('c.json'), '--words', 'work it']);
+  b.ok(['send', '--results', '1', '--to', file('old.json')]);
+  b.ok(['done', '1', '--note', 'fine']);
+  b.ok(['send', '--results', '1', '--to', file('new.json')]);
+  const events = path.join(a.dir, '.minions', 'events');
+  const own = fs.readdirSync(events)[0];
+  const card = a.events().find((x) => x.do === 'card.add' && x.no === 1);
+  fs.appendFileSync(path.join(events, own), JSON.stringify({ id: 'zzzzzzzz.1', n: 999, at: card.at, by: 'lead', do: 'renumber', target: card.id, no: 40 }) + '\n');
+  assert.match(a.ok(['take', file('new.json')]), /^40 · said by .*: checking there$/m);
+  assert.match(a.ok(['take', file('old.json')]), /older than what is recorded/);
+  assert.match(a.ok(['show', '40']), /not seen by this board: checking/);
+}));
+
+test('a found card sent back is recognised, and its results go home', two((a, b, file) => {
+  a.ok(['add', 'check the shop', '--words', 'w']);
+  a.ok(['send', '1', '--to', file('c.json')]);
+  b.ok(['take', file('c.json'), '--words', 'work it']);
+  b.ok(['add', 'the basket is empty', '--from', '1', '--plain', PLAIN]);
+  b.ok(['send', '--results', '1', '--to', file('r.json')]);
+  a.ok(['take', file('r.json')]);
+  a.ok(['send', '2', '--to', file('again.json')]);
+  assert.match(b.ok(['take', file('again.json')]), /^2 is the card board "The main product" .* sends: its results can go back now$/m);
+  assert.deepEqual(cards(b), [1, 2]);
+  b.ok(['accept', '2', '--words', 'fix it']);
+  b.ok(['done', '2', '--note', 'full again']);
+  b.ok(['send', '--results', '2', '--to', file('r2.json')]);
+  assert.match(a.ok(['take', file('r2.json')]), /^2 · said by .* there$/m);
+  assert.deepEqual(cards(a), [1, 2]);
+}));
+
+test('a file for the wrong board, a foreign file and a path in an exhibit name are refused and record nothing', two((a, b, file) => {
+  twoToTest(a);
+  a.ok(['send', '1', '--to', file('c.json')]);
+  assert.match(a.run(['take', file('c.json')]).err, /this board wrote that file/);
+  b.ok(['take', file('c.json')]);
+  b.ok(['send', '--results', '1', '--to', file('r.json')]);
+  assert.match(b.run(['take', file('r.json')]).err, /this board wrote that file/);
+  const wrong = JSON.parse(fs.readFileSync(file('r.json'), 'utf8'));
+  wrong.to.board = 'someoneelse';
+  fs.writeFileSync(file('w.json'), JSON.stringify(wrong));
+  assert.match(a.run(['take', file('w.json')]).err, /answers board someoneelse/);
+  const evil = JSON.parse(fs.readFileSync(file('c.json'), 'utf8'));
+  evil.from.board = 'other';
+  evil.cards[0].exhibits[0].name = '../../escape';
+  fs.writeFileSync(file('e.json'), JSON.stringify(evil));
+  const n = b.events().length;
+  assert.match(b.run(['take', file('e.json')]).err, /an exhibit's name is a plain file name/);
+  fs.writeFileSync(file('x.json'), '{"a": 1}\n');
+  assert.match(b.run(['take', file('x.json')]).err, /not a file of cards handed over/);
+  assert.match(a.run(['send', '1', '--to', file('x.json')]).err, /it is left as it is/);
+  assert.equal(fs.readFileSync(file('x.json'), 'utf8'), '{"a": 1}\n');
+  assert.equal(b.events().length, n);
+  b.ok(['add', 'local only', '--words', 'w']);
+  assert.match(b.run(['send', '--results', '2', '--to', file('n.json')]).err, /did not come from another board/);
+}));
