@@ -6,8 +6,8 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
-import { dispatch, targetOf, deliversPr, freshTarget, land, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
-import { commonDir } from './git.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, land, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
+import { commonDir, isAncestor, revParse } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { enginePlan } from './live.mjs';
@@ -20,6 +20,9 @@ import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { dirLock, pidAlive, readJson, cut, plural, Refusal } from './util.mjs';
 
 export const TICK_SECS = 15;
+
+const fetchedAt = new Map();
+const lookedAt = new Map();
 
 export function engineCtx(root, env = process.env) {
   const ctx = new Ctx({ args: parseArgs(['--by', 'engine']), cwd: root, env, stdin: () => '', command: 'engine' });
@@ -224,7 +227,7 @@ export class Tick {
     if (liveWorkers(b) >= b.config.get('wip')) return null;
     return this.start('worker', batch.id, {
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
-      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, bring: batch.bring, prompt: batch.bring ? () => bringPrompt(this.ctx, batch, { runner: true }) : undefined,
+      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? () => bringPrompt(this.ctx, batch, { runner: true }) : undefined,
     });
   }
 
@@ -301,10 +304,52 @@ export class Tick {
     }
   }
 
+  merged() {
+    const b = this.b;
+    const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo));
+    const targets = new Map();
+    for (const batch of waiting) {
+      const repoDir = this.ctx.repoDir(batch.repo ?? null, { quiet: true });
+      if (!repoDir) continue;
+      if (!targets.has(repoDir)) targets.set(repoDir, this.target(repoDir, batch.repo ?? null));
+      const t = targets.get(repoDir);
+      if (!t.tip) continue;
+      const key = `${this.ctx.root}\0${batch.id}`;
+      const seen = `${t.tip}\0${batch.tip}`;
+      if (lookedAt.get(key) === seen) continue;
+      let named = null;
+      if (!isAncestor(repoDir, batch.tip, t.tip)) {
+        named = squashFound(repoDir, batch, t);
+        if (!named) {
+          lookedAt.set(key, seen);
+          continue;
+        }
+      }
+      try {
+        const r = land(this.ctx, this.b.batches.get(batch.id), { auto: true, named, lockWait: 0 });
+        r.lines.forEach((l) => this.say(l));
+        lookedAt.set(key, seen);
+      } catch (e) {
+        if (!(e instanceof Refusal)) throw e;
+        if (/^the lock /.test(e.message)) continue;
+        lookedAt.set(key, seen);
+        this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
+      }
+    }
+  }
+
+  target(repoDir, repo) {
+    const last = fetchedAt.get(repoDir) ?? 0;
+    const t = targetOf(this.b);
+    if (Date.now() - last < (TICK_SECS - 1) * 1000) return { ...t, tip: revParse(repoDir, t.ref) };
+    fetchedAt.set(repoDir, Date.now());
+    return freshTarget(this.ctx, repoDir, { repo });
+  }
+
   reviews() {
     const b = this.b;
     for (const batch of b.openBatches()) {
-      if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo)) continue;
+      if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo) || b.orphanOf(batch)) continue;
       let review = b.openReview(batch);
       if (!review) {
         if (roundsUsed(b, batch)) {
@@ -338,7 +383,7 @@ export class Tick {
     const b = this.b;
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
-      if (batch.state === 'reported' || this.away(batch.repo)) continue;
+      if (batch.state === 'reported' || this.away(batch.repo) || b.orphanOf(batch)) continue;
       if (liveAgent(b, batch.id) || handHeld(b, batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
@@ -448,6 +493,7 @@ export class Tick {
     const b = this.b;
     if (!b.engine.on) return this.result('off');
     this.remotes();
+    this.merged();
     if (!runnerOf(b, 'worker')) return this.result('no worker runner');
     if (!this.canStart()) return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
     this.reviews();

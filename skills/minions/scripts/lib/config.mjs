@@ -26,6 +26,7 @@ const FIXED = {
   'land.size': { def: 1048576, type: 'int' },
   deliver: { def: 'local', values: ['local', 'pr'] },
   'deliver.remote': { def: 'origin' },
+  'pr.depth': { def: 2, type: 'int' },
   'checkpoint.cards': { def: 15, type: 'int' },
   'checkpoint.lines': { def: 2000, type: 'int' },
   'checkpoint.check': {},
