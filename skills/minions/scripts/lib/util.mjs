@@ -26,7 +26,7 @@ export class UsageError extends Refusal {
   }
 }
 
-// A cache lives as long as the process; a caller that runs many commands in one process forgets them between commands.
+// the tests run many commands in one process and forget these between commands, as a new process would
 const remembered = [];
 export function processCache() {
   const m = new Map();

@@ -14,7 +14,7 @@ export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 // how long a test waits for an event before it calls it missing: a busy machine runs a whole agent round in tens of seconds
 export const PATIENCE = 180000;
 
-// MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command, as the check full does
+// MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command: the check full and CI set it
 export const PROCESSES = !!process.env.MINIONS_TEST_PROCESSES;
 const KEEPS_RUNNING = new Set(['serve', 'hub', 'hook', '_engine', '_exec']);
 if (!PROCESSES) await prepareAll();
@@ -36,7 +36,6 @@ function capture(stream) {
   return got;
 }
 
-// A command that finishes at once runs in this process, as a fresh process would see it: its own folder, environment, input and output.
 export function runInside(args, { cwd, env, input }) {
   const was = { cwd: process.cwd(), env: { ...process.env } };
   try {
