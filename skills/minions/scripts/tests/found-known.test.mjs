@@ -117,3 +117,23 @@ test('a reviewer\'s finding adds to a card that exists instead of filing one, an
   assert.match(e.ok(['show', '1']), /^added by a finding of V1 \(r1\): off by a cent on long invoices too: twelve lines or more · where: page\.txt:1$/m);
   assert.match(e.ok(['show', 'V1']), /^- off by a cent on long invoices too → added to card 1$/m);
 }));
+
+test('neither a worker\'s entry nor a reviewer\'s finding adds to a requirement, agreed or not: nobody works one', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--words', 'agreed']);
+  e.ok(['add', 'credit notes show the tax', '--kind', 'requirement', '--plain', PLAIN]);
+  e.ok(['add', 'a page', '--c', '[see] ok', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '3']));
+  commitFile(wt, 'page.txt', 'page\n', '3: page');
+  for (const no of [1, 2]) {
+    const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: 'done' }, found: [{ plain: PLAIN, title: 't', adds_to: no }] }) });
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.err, new RegExp(`found entry 1: card ${no} is a requirement: nobody works it, so file the entry as a card cut from it \\(give it "requirement": ${no}\\)`));
+  }
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const code = e.ok(['review', 'B1']).match(/--code ([a-z0-9]+)/)[1];
+  const r = e.run(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [{ plain: PLAIN, title: 't', adds_to: 1, blocks: false }] }) });
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.err, /finding 1 \("t"\): card 1 is a requirement: nobody works it, so leave adds_to out/);
+}));

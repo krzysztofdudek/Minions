@@ -204,6 +204,7 @@ export function verdict(ctx, review, data, code) {
         instead: () => 'leave adds_to out',
         finished: () => 'leave adds_to out',
         ownText: (c) => `card ${c.no} is in the scope of this review: leave adds_to out`,
+        requirement: () => 'leave adds_to out',
       });
       if (raw.blocks) refuse(`a finding that adds to card ${card.no} does not block this batch: give it "blocks": false, or leave adds_to out`);
       addsTo.set(raw, card);

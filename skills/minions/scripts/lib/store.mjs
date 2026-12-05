@@ -31,6 +31,15 @@ export function sharedEventsDir(root) {
   return localDir(root, 'shared', 'events');
 }
 
+function parseEvent(line) {
+  try {
+    const e = JSON.parse(line);
+    return e && typeof e === 'object' && e.id && typeof e.n === 'number' && e.do ? e : null;
+  } catch {
+    return null;
+  }
+}
+
 export function readEvents(root) {
   const dir = path.join(recDir(root), 'events');
   if (!fs.existsSync(dir)) return [];
@@ -47,13 +56,11 @@ export function readEvents(root) {
       const text = fs.readFileSync(path.join(d, f), 'utf8');
       for (const line of text.split('\n')) {
         if (!line.trim()) continue;
-        try {
-          const e = JSON.parse(line);
-          if (e && typeof e === 'object' && e.id && typeof e.n === 'number' && e.do && !seen.has(e.id)) {
-            seen.add(e.id);
-            events.push(e);
-          }
-        } catch {}
+        const e = parseEvent(line);
+        if (e && !seen.has(e.id)) {
+          seen.add(e.id);
+          events.push(e);
+        }
       }
     }
   }
@@ -78,25 +85,25 @@ function endsOpen(file) {
 }
 
 export function damagedLines(root) {
-  const dir = path.join(recDir(root), 'events');
   const out = [];
-  let files = [];
-  try {
-    files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl'));
-  } catch {
-    return out;
-  }
-  for (const f of files) {
-    const lines = fs.readFileSync(path.join(dir, f), 'utf8').split('\n');
-    lines.forEach((line, i) => {
-      if (!line.trim()) return;
-      let ok = false;
-      try {
-        const e = JSON.parse(line);
-        ok = !!(e && typeof e === 'object' && e.id && typeof e.n === 'number' && e.do);
-      } catch {}
-      if (!ok) out.push({ file: f, line: i + 1 });
-    });
+  const seen = new Set();
+  for (const [dir, shown] of [[path.join(recDir(root), 'events'), 'events'], [sharedEventsDir(root), 'local/shared/events']]) {
+    let files = [];
+    try {
+      files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl'));
+    } catch {
+      continue;
+    }
+    for (const f of files) {
+      const lines = fs.readFileSync(path.join(dir, f), 'utf8').split('\n');
+      lines.forEach((line, i) => {
+        if (!line.trim() || parseEvent(line)) return;
+        const key = `${f}\n${line}`;
+        if (shown !== 'events' && seen.has(key)) return;
+        seen.add(key);
+        out.push({ file: `${shown}/${f}`, line: i + 1 });
+      });
+    }
   }
   return out;
 }

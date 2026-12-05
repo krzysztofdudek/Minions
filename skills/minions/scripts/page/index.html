@@ -911,6 +911,7 @@ const IC = {
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   drop: '<path d="M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13"/>',
+  eye: '<path d="M2.5 12C5 7.8 8.4 6 12 6s7 1.8 9.5 6c-2.5 4.2-5.9 6-9.5 6S5 16.2 2.5 12z"/><circle cx="12" cy="12" r="2.6"/>',
   card: '<rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8 10h8M8 14h5"/>',
   agent: '<circle cx="12" cy="9" r="3.5"/><path d="M5 20c1-3.5 3.8-5.5 7-5.5s6 2 7 5.5"/>',
   bringback: '<path d="M9 14l-4-4 4-4"/><path d="M5 10h9a5 5 0 0 1 0 10h-3"/>',
@@ -998,7 +999,8 @@ const HEALTH = [
   { id: 'letin', key: 'let_in', name: 'Cards let in without you' },
   { id: 'defaults', key: 'defaults', name: 'Defaults in force' },
   { id: 'red', key: 'landings', name: 'Red landings, conflicts, reverts' },
-  { id: 'stalled', key: 'stalled', name: 'Stalled work' }
+  { id: 'stalled', key: 'stalled', name: 'Stalled work' },
+  { id: 'damaged', key: 'damaged', name: 'Damaged record lines', whenPresent: true }
 ];
 
 function waitsOf(c, st) {
@@ -1071,7 +1073,7 @@ function queueItem(w) {
 }
 function healthTiles(M) {
   const h = (M.st.health) || {};
-  return HEALTH.map((d) => {
+  return HEALTH.filter((d) => !d.whenPresent || h[d.key]).map((d) => {
     const x = h[d.key] || { value: 0, level: 'ok' };
     const t = { id: d.id, key: d.key, name: d.name, value: String(x.value == null ? 0 : x.value), level: x.level || 'plain', raw: x };
     if (d.id === 'outside') { t.line = x.value ? plural(x.value, 'commit') + ' on the target that no card carries' : 'every commit on the target belongs to a card'; t.word = x.value ? 'needs a look' : 'fine'; }
@@ -1089,6 +1091,7 @@ function healthTiles(M) {
     if (d.id === 'defaults') { t.line = x.value ? (x.detail || '').split(', ').slice(0, 2).map((s) => s.replace(/ since .*/, '')).join(', ') + ' running on ' + (x.value === 1 ? 'its default' : 'their defaults') : 'every question has an answer'; t.word = x.value ? 'waits on you' : 'fine'; if (x.value) t.level = 'you'; }
     if (d.id === 'red') { const conf = x.conflicts || 0, rev = x.reverts || 0; t.value = String((x.value || 0) + conf + rev); t.line = 'red ' + (x.value || 0) + ' · conflicts ' + conf + ' · reverts ' + rev; t.word = (x.value || conf || rev) ? 'see the detail' : 'fine'; if (t.level === 'warn') t.level = 'plain'; }
     if (d.id === 'stalled') { t.line = x.value ? 'open batches with no agent, commit or event: ' + (x.detail || '') : 'no open batch has gone quiet'; t.word = x.value ? 'needs a look' : 'fine'; }
+    if (d.id === 'damaged') { t.line = plural(x.value, 'line') + ' of the record cannot be read, so what ' + (x.value === 1 ? 'it' : 'they') + ' held is missing'; t.word = 'needs a look'; }
     return t;
   });
 }
@@ -1543,7 +1546,7 @@ function renderHeader() {
     hdr('Rules', 'What you decided', plural(live.filter((r) => !r.boundary).length, 'rule') + ' in force' + SEP + plural(live.filter((r) => r.boundary).length, 'boundary', 'boundaries'), primaryBtn('New rule', 'newrule', '↵', { icon: 'plus' }));
   } else if (s === 'health') {
     const n = healthLook(L);
-    hdr('Health', n ? plural(n, 'thing') + ' to look at' : 'No signs of drift', '8 indicators' + SEP + 'computed from the record and the target each time the board changes', '');
+    hdr('Health', n ? plural(n, 'thing') + ' to look at' : 'No signs of drift', healthTiles(L).length + ' indicators' + SEP + 'computed from the record and the target each time the board changes', '');
   }
 }
 
@@ -1865,6 +1868,7 @@ function cardFact(c) {
   if (c.col === 'checking') bits.push(c.waits === 'tick' ? ev('you', '', 'your tick') : c.waits === 'review' ? ev('pending', '', 'review') : c.waits === 'probe' ? ev('pending', '', 'probe') : c.waits === 'red' ? ev('failed', '', 'red') : c.waits === 'run' ? ev('pending', '', 'a run') : ev('pending', '', 'waits'));
   if (c.col === 'done') { const s = evs.find((e) => e.level === 'seen'); const sd = evs.find((e) => e.level === 'said'); bits.push(s ? ev('seen', '', evShort(s) || 'seen') : sd ? ev('said', '', 'said') : ev('plain', '', 'done')); }
   if (c.col === 'parked') bits.push('<span class="by">put away</span>');
+  if (c.repo) bits.push('<span class="by">repo ' + esc(c.repo) + '</span>');
   const lab = labelOf(c);
   if (lab) bits.push('<span class="tag">' + esc(lab) + '</span>');
   return bits.join('');
@@ -1874,7 +1878,7 @@ function cardBtn(c, drag) {
   return '<button type="button" class="' + cls + '" data-act="card" data-arg="' + c.no + '" data-card="' + c.no + '" data-col="' + c.col + '" data-k="c-' + c.no + '"' + (drag ? ' data-drag="1"' : '') + (S.sel === c.no ? ' aria-current="true"' : '') + ' aria-label="Card ' + c.no + ': ' + esc(c.title) + '"><span class="t"><span class="no">' + c.no + '</span>' + esc(c.title) + '</span><span class="f">' + cardFact(c) + '</span></button>';
 }
 function hovActs(c) {
-  if (c.col === 'ideas' || c.col === 'considering') return '<span class="hov"><button type="button" data-act="accept" data-arg="' + c.no + '" title="Accept (A)" aria-label="Accept card ' + c.no + '">' + ic('check') + '</button><button type="button" data-act="park" data-arg="' + c.no + '" title="Put away (P)" aria-label="Put away card ' + c.no + '">' + ic('box') + '</button><button type="button" data-act="dropcard" data-arg="' + c.no + '" title="Drop (D)" aria-label="Drop card ' + c.no + '">' + ic('drop') + '</button></span>';
+  if (c.col === 'ideas' || c.col === 'considering') return '<span class="hov"><button type="button" data-act="accept" data-arg="' + c.no + '" title="Accept (A)" aria-label="Accept card ' + c.no + '">' + ic('check') + '</button>' + (c.col === 'ideas' ? '<button type="button" data-act="consider" data-arg="' + c.no + '" title="Take into consideration (C)" aria-label="Take card ' + c.no + ' into consideration">' + ic('eye') + '</button>' : '') + '<button type="button" data-act="park" data-arg="' + c.no + '" title="Put away (P)" aria-label="Put away card ' + c.no + '">' + ic('box') + '</button><button type="button" data-act="dropcard" data-arg="' + c.no + '" title="Drop (D)" aria-label="Drop card ' + c.no + '">' + ic('drop') + '</button></span>';
   if (c.col === 'parked') return '<span class="hov"><button type="button" data-act="unpark" data-arg="' + c.no + '" title="Bring back (B)" aria-label="Bring back card ' + c.no + '">' + ic('bringback') + '</button></span>';
   return '';
 }
@@ -1956,6 +1960,7 @@ function inspector(no, how) {
   const col = c.column;
   const acts = [];
   if (col === 'ideas' || col === 'considering') acts.push(['accept', 'Accept', 'A', 'check'], ['park', 'Put away', 'P', 'box'], ['dropcard', 'Drop', 'D', 'drop']);
+  if (col === 'ideas') acts.splice(1, 0, ['consider', 'Take into consideration', 'C', 'eye']);
   if (col === 'ready' && matchMedia('(pointer: coarse)').matches) acts.push(['moveup', 'Move up', '⌥↑', 'up'], ['movedown', 'Move down', '⌥↓', 'down']);
   if (col === 'ready') acts.push(['totop', 'Move to top', 'T', 'up'], ['park', 'Put away', 'P', 'box'], ['edit', 'Edit', 'E', 'edit']);
   if (col === 'doing' && c.batch) { const ag = (c.batch.agents || []).slice(-1)[0]; if (ag) acts.push(['openagent', 'Watch the ' + ag.role, 'L', 'live']); }
@@ -1963,7 +1968,7 @@ function inspector(no, how) {
   if (col === 'parked' || col === 'dropped') acts.push(['unpark', 'Bring back', 'B', 'bringback']);
   const place = base && base.col === 'ready' ? ' · place ' + base.place : '';
   const st = (COLNAME[col] || col) + place + (col === 'doing' && c.batch ? ' · ' + c.batch.label : '');
-  const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>series <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + ((c.refs || []).length ? '<span>' + (c.refs.length > 1 ? 'references' : 'reference') + ' <b>' + c.refs.map(esc).join(', ') + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
+  const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>series <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + (c.repo ? '<span>repo <b>' + esc(c.repo) + '</b></span>' : '') + ((c.refs || []).length ? '<span>' + (c.refs.length > 1 ? 'references' : 'reference') + ' <b>' + c.refs.map(esc).join(', ') + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
   const tabs = [['overview', 'Overview'], ['history', 'History'], ['batch', 'Batch']];
   return '<aside class="insp ' + (how || '') + '" id="insp" aria-label="Card ' + no + '" data-scroll="sheet-' + no + '-' + S.inspTab + '"><div class="insp-h"><div class="r">' + back + '<span class="no" style="font-size:12.5px;color:var(--bone)">' + no + '</span><span class="state">' + esc(st) + '</span>' + (c.class === 'critical' ? '<span class="crit-l">critical</span>' : '') + closeX + '</div>' +
     '<h2 id="insp-title" tabindex="-1">' + esc(c.title) + '</h2>' + facts +
@@ -2377,6 +2382,7 @@ function healthDetail(t) {
   if (t.id === 'red') return items.length ? '<ul class="lands">' + items.map((l) => '<li>' + ev(l.kind === 'revert' ? 'failed' : l.landed ? 'seen' : 'failed', '', ' ') + '<span class="mono">' + esc(l.label) + '</span><span class="mono">' + esc(l.run || '') + '</span><span class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + esc(l.detail || '') + '">' + esc(l.kind === 'revert' ? 'reverted' : l.kind === 'conflict' ? 'conflict' : 'came back ' + l.kind) + (l.landed ? ' · landed later' : '') + '</span>' + tc(l.at) + '</li>').join('') + '</ul><p class="muted" style="font-size:12.5px;margin-top:10px">A red landing leaves the target untouched: the batch goes back to its worker.</p>' : hEmpty('No landing came back red.', 'Conflicts and reverts would show here too.');
   if (t.id === 'probes') return items.length ? '<p style="font-size:13.5px">' + plural(items.length, 'probe') + ' guard done cards and run at every landing.</p><ul class="hlist" style="margin-top:10px">' + items.map((p) => '<li>' + ev(p.state === 'green' ? 'seen' : p.state === 'red' ? 'failed' : 'pending', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(p.label) + '</span><span>' + (p.card ? '<a class="lnk" style="border:0" href="#/board/' + p.card.no + '">card ' + p.card.no + ' · ' + esc(p.card.title) + '</a>' : '') + '<br><span class="muted" style="font-size:12px">' + esc(p.state === 'unknown' ? 'not run at the tip yet' : p.state + ' at the tip (' + p.run + ')') + '</span></span></li>').join('') + '</ul>' : hEmpty('No probe stands guard yet.', 'A probe of a done card runs at every later landing.');
   if (t.id === 'outside') return items.length ? '<p style="font-size:13.5px">Commits on the target that no landing and no card carries:</p><ul class="hlist" style="margin-top:10px">' + items.map((c) => '<li><span class="mono" style="font-size:12px">' + esc(c.commit) + '</span><span>' + esc(c.subject || '') + (c.at ? ' <span class="muted">· ' + tc(c.at) + '</span>' : '') + '</span></li>').join('') + '</ul>' : hEmpty('Every commit belongs to a card.', 'The tool compares the target with the landings of the board.');
+  if (t.id === 'damaged') return '<p style="font-size:13.5px">The board is shown without these lines:</p><ul class="hlist" style="margin-top:10px">' + items.map((l) => '<li><span class="mono" style="font-size:12px">' + esc(l.file) + '</span><span>line ' + l.line + '</span></li>').join('') + '</ul>';
   if (t.id === 'stalled') return items.length ? items.map((b) => '<div class="hitem"><h3>' + aboutHtml(b.cards.map((c) => c.no), 'A batch') + ' <span class="muted mono" style="font-size:11.5px">' + esc(b.label + (b.worker ? ' · worker ' + b.worker : b.reviewer ? ' · reviewer ' + b.reviewer : '')) + '</span></h3><p>No agent, commit or event since ' + tc(b.since) + '</p><p>' + cardsInline(b.cards) + '</p></div>').join('') : hEmpty('Nothing has stalled.', plural(M().running.length, 'agent') + ' alive; every open batch moved recently or has a live agent.');
   return '';
 }
@@ -2556,6 +2562,7 @@ const ACT = {
   closeinsp: () => closeInspector(),
   itab: (a) => { S.inspTab = a; const base = S.screen === 'series' ? 'series/' + encodeURIComponent(S.seriesSel) + '/' + S.sel : 'board/' + S.sel; history.replaceState(null, '', '#/' + base + (S.screen === 'board' && a !== 'overview' ? '/' + a : '')); render(); },
   accept: (a) => doAct({ do: 'accept', cards: [cno(a)] }),
+  consider: (a) => doAct({ do: 'consider', cards: [cno(a)] }),
   owndone: (a) => doAct({ do: 'tick', card: cno(a) }),
   park: (a) => doAct({ do: 'park', cards: [cno(a)] }, { undo: { do: 'unpark', cards: [cno(a)] } }),
   unpark: (a) => doAct({ do: 'unpark', cards: [cno(a)] }, { undo: { do: 'park', cards: [cno(a)] } }),
@@ -2669,7 +2676,7 @@ function openKeys() {
   const body = '<div class="keys">' +
     '<h3 class="lbl">Everywhere</h3>' + row('Find and run', [MOD + ' K']) + row('Find and run (not on Board)', ['/']) + row('Go to Your turn, Board, Live', ['G', 'T · B · L']) + row('Go to Series, Rules, Health', ['G', 'S · R · H']) + row('New card', ['N']) + row('Pause or resume the engine', ['⇧', 'P']) + row('Move in the focused list', ['J', 'K']) + row('The primary action', ['↵']) + row('Close what is open', ['Esc']) + row('Undo the last act', ['U']) + row('All keys', ['?']) +
     '<h3 class="lbl">Your turn</h3>' + row('Pick an option', ['1', '2', '…']) + row('Answer', [MOD + ' ↵']) + row('Keep the default', ['K']) + row('Open the card', ['O']) + row('This is it', ['↵']) + row('Not this', ['X']) + row('Accept selected ideas', ['↵']) + row('Put away, drop ideas', ['P', 'D']) +
-    '<h3 class="lbl">Board</h3>' + row('Search', ['/']) + row('Next column, previous column', ['→', '←']) + row('Accept an idea', ['A']) + row('Put away, drop', ['P', 'D']) + row('Move to the top of Ready', ['T']) + row('Move down, up in Ready', ['⇧J', '⇧K']) + row('Edit the card', ['E']) + row('Bring back', ['B']) + row('Watch its agent', ['L']) +
+    '<h3 class="lbl">Board</h3>' + row('Search', ['/']) + row('Next column, previous column', ['→', '←']) + row('Accept an idea', ['A']) + row('Take an idea into consideration', ['C']) + row('Put away, drop', ['P', 'D']) + row('Move to the top of Ready', ['T']) + row('Move down, up in Ready', ['⇧J', '⇧K']) + row('Edit the card', ['E']) + row('Bring back', ['B']) + row('Watch its agent', ['L']) +
     '<h3 class="lbl">Live, Rules, Health</h3>' + row('Stop the agent (asks first)', ['S']) + row('Jump to the live end', ['End']) + row('Replace, end a rule', ['R', 'E']) + row('It is fine', ['F']) +
     '</div>';
   openLayer(dlgShell('keys', 'Keys', 'Every action also works with the pointer.', body, '', ''), { focus: '[data-dlg="close"]' });
@@ -2989,6 +2996,7 @@ const SCREEN_KEYS = {
     if (c.col === 'ready' && e.altKey && (k === 'ArrowDown' || k === 'ArrowUp')) { moveReady(c.no, c.place - 1 + (k === 'ArrowDown' ? 1 : -1)); return true; }
     if (e.shiftKey || e.altKey) return false;
     if (lk === 'a' && (c.col === 'ideas' || c.col === 'considering')) { ACT.accept(String(c.no)); return true; }
+    if (lk === 'c' && c.col === 'ideas') { ACT.consider(String(c.no)); return true; }
     if (lk === 'p' && (c.col === 'ideas' || c.col === 'considering' || c.col === 'ready')) { ACT.park(String(c.no)); return true; }
     if (lk === 'd' && (c.col === 'ideas' || c.col === 'considering')) { ACT.dropcard(String(c.no)); return true; }
     if (lk === 't' && c.col === 'ready') { ACT.totop(String(c.no)); return true; }
@@ -3033,7 +3041,7 @@ function listMove(d, e, a) {
     const items = allSeriesTags(); const i = items.indexOf(S.seriesSel); const n = items[i + d]; if (n) { go('series/' + encodeURIComponent(n), true); setTimeout(() => { const el = app.querySelector('[data-k="se-' + CSS.escape(n) + '"]'); if (el && inList(a)) el.focus(); }, 0); } return true;
   }
   if (s === 'rules') { const lis = $$('[data-rule]'); const i = lis.indexOf(a && a.closest ? a.closest('[data-rule]') : null); const n = lis[i < 0 ? 0 : i + d]; if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } return true; }
-  if (s === 'health') { const t = HEALTH; const i = t.findIndex((x) => x.id === S.healthSel); const n = t[i + d]; if (n) { go('health/' + n.id, true); setTimeout(() => { const el = app.querySelector('[data-k="ht-' + n.id + '"]'); if (el) el.focus(); }, 0); } return true; }
+  if (s === 'health') { const t = healthTiles(M()); const i = t.findIndex((x) => x.id === S.healthSel); const n = t[i + d]; if (n) { go('health/' + n.id, true); setTimeout(() => { const el = app.querySelector('[data-k="ht-' + n.id + '"]'); if (el) el.focus(); }, 0); } return true; }
   return false;
 }
 function visibleCols() { return $$('#cols .col').map((c) => c.getAttribute('data-colid')); }
