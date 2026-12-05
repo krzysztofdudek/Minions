@@ -69,7 +69,21 @@ export function columnCounts(b) {
 
 export function ownerCounts(b) {
   const qs = b.questionsOpen().filter((q) => q.to === 'owner');
-  return { questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, considering: b.cardsIn('considering').length, markers: markersHeld(b).length };
+  const m = merges(b);
+  return { questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, considering: b.cardsIn('considering').length, markers: markersHeld(b).length, merges: m.count, mergeAreas: m.areas.length };
+}
+
+export function merges(b) {
+  const list = b.prBatches();
+  const areas = [...new Set(list.map((x) => `${x.repo ? `${x.repo}:` : ''}${x.area ?? ''}`).filter((a) => !a.endsWith(':') && a))];
+  return {
+    count: list.length, areas,
+    batches: list.map((x) => ({ batch: `B${x.no}`, url: x.pr.url, base: x.pr.base ?? b.target, area: x.area, repo: x.repo, on: b.standsOn(x) ? `B${b.standsOn(x).no}` : null, cards: b.cardsOf(x.active).map((c) => c.no) })),
+  };
+}
+
+export function mergesText(m) {
+  return `${plural(m.count, 'pull request')} to merge${m.areas.length ? `, holding ${plural(m.areas.length, 'area')}` : ''}`;
 }
 
 export function outsideItems(ctx) {
@@ -132,6 +146,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.ideas) op.push(`${o.ideas} idea${o.ideas > 1 ? 's' : ''}`);
   if (o.considering) op.push(`${o.considering} in consideration`);
   if (o.markers) op.push(plural(o.markers, 'batch with conflict markers', 'batches with conflict markers'));
+  if (o.merges) op.push(mergesText(merges(b)));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
   const outside = outsideItems(ctx);
   if (outside.length) {
@@ -611,9 +626,10 @@ export function cmdOwner(ctx) {
   const held = holdLines(b);
   const owed = owedLines(ctx, { max: 20 });
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
-  if (ctx.json) return { credit, unsynced, holds: held, waiting: items, outside, owed: openDuties(b).map((d) => dutyJson(b, d)), away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  const m = merges(b);
+  if (ctx.json) return { credit, unsynced, holds: held, waiting: items, merges: m, outside, owed: openDuties(b).map((d) => dutyJson(b, d)), away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
   held.forEach((l) => ctx.out(l));
-  ctx.out(`waiting on you${items.length || away.length ? '' : ': nothing'}`);
+  ctx.out(`waiting on you${items.length || away.length || m.count ? '' : ': nothing'}`);
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`);
     for (const [no, plain] of Object.entries(it.plains ?? {})) {
@@ -627,6 +643,10 @@ export function cmdOwner(ctx) {
     }
   });
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
+  if (m.count) {
+    ctx.out(`${mergesText(m)}:`);
+    for (const x of m.batches) ctx.out(`- ${x.batch} (card${x.cards.length > 1 ? 's' : ''} ${x.cards.join(' ')})${x.area ? ` · area ${x.area}` : ''} · ${x.url}${x.base !== b.target ? ` into ${x.base}` : ''}${x.on ? ` · stands on ${x.on}` : ''}   → ${ctx.m} land ${x.batch} once it is merged`);
+  }
   for (const x of away) ctx.out(`card${x.cards.length > 1 ? 's' : ''} ${x.cards.map((c) => c.no).join(' ')} stay${x.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${x.repo} here   → ${ctx.m} repo add ${x.repo} <its folder>`);
   if (outside.length) {
     ctx.out(outsideText(outside.length));
@@ -822,6 +842,7 @@ export function boardJson(ctx) {
       parked: { count: parked.length, latest: parked.slice(-10).map((c) => cardJson(ctx, c)) },
     },
     outside: outsideItems(ctx),
+    merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
     waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys, plains, by, card, release, series, pending, where, leftovers, considered, exhibitsOf }) => ({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys: whys ?? null, plains: plains ?? null, by, card, release: !!release, series: series ?? null, pending: pending ?? null, where: where ?? null, leftovers: leftovers ?? null, ...(kind === 'considering' ? { considered, exhibitsOf } : {}) })),

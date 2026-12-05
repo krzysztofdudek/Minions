@@ -44,6 +44,59 @@ A board does not have to sit at the top of a repository. Run `minions init` in a
 - **Where the working copies go.** `minions set worktrees "{repo}.trees/{name}" --words "…"`. `{repo}` is the repository's folder name, and a relative path starts beside that repository.
 - **More than one machine.** Start the board with `--shared` and commit its folder once, so the other clones know the board. From then on `minions sync` carries the record on a branch of its own, `minions-record/<id>`, and never touches your working copy: no pull, no checkout, nothing staged. It pushes that branch only after you allow it once for this board: `minions set sync.push true --words "…"`. Every machine writes a file of its own, and sync renumbers what two machines numbered the same. If two machines ever wrote one file, sync stops and names it, and the board says since when it stands unsynced. `minions hub` runs it for every shared board it holds, once a minute (`--sync-every <seconds>` to change that). Without the hub, call it from a timer of your own, for example the cron line `*/5 * * * * cd "<the board's folder>" && minions sync`. On a new machine run `minions repo add` again, because the paths stay local. Pull the code repositories too. Run logs, pictures and working copies stay on the machine that made them, so finish a batch where it was started. Sync before you hand out work: a machine that has not seen the other's latest record can start the same card.
 
+## One process for the whole machine
+
+`minions hub` serves every board it finds on one page and drives every board whose engine is on. Each board gets an engine process of its own, so a busy board never holds up another. Tell it where your boards are once: `minions hub find add "~/repos/*/*"`.
+
+- **Turning a board's engine on or off** works as before: `minions engine on --words "…"` or the switch on the board's page. The hub picks the change up within a few seconds.
+- **One driver per board.** While the hub drives a board, `minions serve` there says so and starts nothing. A second hub says which hub holds the port or the board.
+- **Stopping the hub** (`minions hub --stop`) leaves every engine on in its record. The next start goes on from the records.
+- **A shared board** names the machine that drives it. An engine on another machine does not touch it and says where it runs. `minions engine on --words "…"` on the other machine moves it there. The machine's name is your computer's name, or `"machine": "<name>"` in the hub's `settings.json`.
+- **What the work stands on.** The first line of the hub's page, and of `minions hub --status`, says what holds the work now: you (and how many things), the gates of pull requests, credit, people outside, a place this machine cannot reach, or nothing. Each board has the same line, and stale work is listed with its move.
+
+The hub runs on port 4516 unless `--port` or `"hub": { "port": … }` in `settings.json` says otherwise. It keeps nothing of its own, so it fits a user service. The tool installs none; copy one of these.
+
+Linux, `~/.config/systemd/user/minions-hub.service`, then `systemctl --user daemon-reload && systemctl --user enable --now minions-hub` (and `loginctl enable-linger $USER` to keep it running without a login):
+
+```
+[Unit]
+Description=Minions hub
+
+[Service]
+ExecStart=/usr/bin/node /path/to/minions/skills/minions/scripts/minions.mjs hub
+Restart=on-failure
+KillMode=process
+
+[Install]
+WantedBy=default.target
+```
+
+macOS, `~/Library/LaunchAgents/com.minions.hub.plist`, then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.minions.hub.plist`:
+
+```
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.minions.hub</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/node</string>
+    <string>/path/to/minions/skills/minions/scripts/minions.mjs</string>
+    <string>hub</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>StandardOutPath</key><string>/tmp/minions-hub.log</string>
+  <key>StandardErrorPath</key><string>/tmp/minions-hub.log</string>
+</dict>
+</plist>
+```
+
+`KillMode=process` matters. Agents and check runs are started apart from the hub so that they outlive it, and the next engine picks them up. With any other setting, systemd kills every one of them at each stop or restart of the service. On macOS, launchd stops only the hub's own processes, so the plist needs nothing for this.
+
+Put your own paths in place of `/path/to/minions` and of `node` (`which node` prints it). A service has no shell profile, so the runners the boards use must be on the service's `PATH`: add `Environment=PATH=…` to the Linux unit, or an `EnvironmentVariables` dictionary to the plist.
+
 ## A machine that alone reaches the test environment
 
 Say a client's test environment opens only from a virtual machine, and your main board cannot reach it. Run a second board on that machine. One file goes there with what to test, and one file comes back with what happened. You carry them however files get in and out of the machine.
@@ -76,7 +129,7 @@ Sending changes nothing on your board, so put a card away if nobody here should 
 
 - **An agent stops in the middle.** The engine starts a worker again on the same batch. After the same batch has come back three times, it raises a lead agent for one decision, or asks you.
 - **You have uncommitted work.** A landing is made in the batch's own copy and then moves your branch forward. If your uncommitted changes overlap what lands, the landing waits and says so.
-- **You want it to stop.** `minions serve --stop`. Cards in work stay in Doing with their branches. The record on disk is the whole state, so `minions serve --drive --words "…"` picks up where it was.
+- **You want it to stop.** `minions serve --stop`, or `minions engine off` for a board the hub drives. Cards in work stay in Doing with their branches. The record on disk is the whole state, so `minions serve --drive --words "…"` or `minions engine on --words "…"` picks up where it was.
 - **A landed batch was a mistake.** `minions revert B1 --why "…"` undoes its merge commit and puts its cards back in Ready.
 - **A batch is stuck with its worker.** `minions takeover B1 --why "…"` gives it to a fresh worker, and `minions cancel B1 --why "…"` puts its cards back in Ready.
 - **It has a question for you.** The question comes with a default, and the work goes on with the default until you answer: `minions answer Q1 "…" --words "…"`.
@@ -145,7 +198,19 @@ D2 recorded: reaches the lead · replaces D1
 
 ## Your pull requests and your CI
 
-Minions lands on a local branch and never pushes your work. The one push it makes is a shared board's own record, and only after you allow it. Push the branch and open a pull request when you are satisfied, and your CI runs as it always did. A board is one person's on one machine, unless you start it with `--shared`, which keeps its record in git (see [One board per topic](#one-board-per-topic)). A shared board was not tried with a team yet.
+Minions never pushes your work: the one push it makes is a shared board's own record, and only after you allow it. By default it merges each finished batch into your branch once the check is green. Push that branch and open a pull request when you are satisfied, and your CI runs as it always did.
+
+To send the work through pull requests, run `minions set deliver pr --words "…"`. A finished batch then waits for its pull request instead of moving your branch.
+
+- **The check comes first.** When a worker reports, the tool fetches the target from `origin`, or from the remote that `deliver.remote` names, and runs your test command on the batch merged into it. Green moves nothing. Red sends the batch back to its worker. If the target itself is red, the batch waits instead, and the tool files a defect card for it.
+- **The agent opens the pull request.** The worker's agent pushes the batch's branch and opens a pull request into the target with the tools it has. It then records the address: `minions pr B1 <address>`. Your CI runs on the pull request as it always did.
+- **Land it once it is merged.** The tool does not keep watching the pull request. After the merge, run `minions land B1`, and the tool fetches the target and looks for the work in it. After a merge commit or a fast-forward, it finds the work without help. After a squash or a rebase the target holds new commits, so name the one that brought the work: `minions land B1 --commit <commit>`.
+- **A closed pull request sends the batch back.** `minions pr B1 --closed --why "…"` sends the batch back to its worker and forgets the pull request.
+- **An unreachable remote holds the batch.** While the remote cannot be reached, the batch waits. With the engine on, the tool tries the remote again every `remote.pause` minutes, five by default. Once the remote answers, it tries the held landing again.
+
+Undoing a batch takes a pull request too. `minions revert B1 --why "…"` makes the undo on a branch of its own, and your agent opens a pull request from it. When that is merged, run `minions revert B1` again, with `--commit <commit>` after a squash or a rebase. The cards go back to Ready once the target holds the undo.
+
+A board is one person's on one machine, unless you start it with `--shared`, which keeps its record in git (see [One board per topic](#one-board-per-topic)). A shared board was not tried with a team yet.
 
 ## Windows
 

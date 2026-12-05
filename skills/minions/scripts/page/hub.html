@@ -99,7 +99,13 @@ main { max-width: 1440px; margin: 0 auto; padding: 22px 24px 48px; }
 .board .cols b { color: var(--bone); font-weight: 600; }
 .board .lead { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--gray); }
 .board .root { font: 500 11px var(--mono); color: var(--gray2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board .on { font-size: 12.5px; color: var(--bone); }
+.board .on i { font-style: normal; color: var(--gray); }
 .board.bad { border-color: rgba(229,103,92,.35); }
+.stands { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--lit); border-radius: 14px; background: var(--panel); }
+.stands .line { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
+.stands .stale { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; color: var(--amber); }
+.stands .stale code { font: 500 12px var(--mono); color: var(--gold); }
 .board.bad .why { font-size: 12.5px; color: var(--fail); }
 .hint { margin-top: 8px; padding: 18px; border: 1px solid var(--lit); border-radius: 14px; background: var(--panel); }
 .hint code { font: 500 12.5px var(--mono); color: var(--gold); }
@@ -216,9 +222,10 @@ function queue(id, title, sub, list) {
 function boardCard(b) {
   if (b.error) return '<li class="board bad"><div class="h"><b>' + esc(b.name) + '</b></div><p class="why">Cannot be read: ' + esc(b.error) + '</p><p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></li>';
   const cols = COLS.map((c) => '<span>' + c + ' <b>' + (b.columns[c] || 0) + '</b></span>').join('');
+  const on = b.stands ? '<p class="on" title="What the work stands on now"><i>Stands on</i> ' + esc(b.stands.line) + '</p>' : '';
   const lead = b.lead ? '<p class="lead"><span class="lamp ' + (b.lead.who === 'engine' ? 'on' : 'idle') + '"></span><span>Led by ' + esc(b.lead.line) + (b.lead.at ? ' · ' + esc(ago(b.lead.at)) : '') + '</span></p>' : '';
   return '<li><a class="board" href="#/b/' + encodeURIComponent(b.key) + '" data-key="' + esc(b.key) + '"><div class="h"><b>' + esc(b.name) + '</b>' + (b.waiting ? '<span class="w" title="Waits on you">' + b.waiting + '</span>' : '') + '</div>' +
-    (b.goal ? '<p class="goal" title="' + esc(b.goal) + '">' + esc(b.goal) + '</p>' : '') + '<p class="cols">' + cols + '</p>' + lead + '<p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></a></li>';
+    (b.goal ? '<p class="goal" title="' + esc(b.goal) + '">' + esc(b.goal) + '</p>' : '') + '<p class="cols">' + cols + '</p>' + on + lead + '<p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></a></li>';
 }
 function renderHome() {
   $('frame').hidden = true;
@@ -226,6 +233,11 @@ function renderHome() {
   const d = S.data;
   if (!d) { $('main').innerHTML = S.err ? '<p class="empty">The hub did not answer: ' + esc(S.err) + '</p>' : '<p class="muted">Loading the boards…</p>'; return; }
   let h = '';
+  if (d.machine) {
+    const m = d.machine;
+    h += '<section class="stands" aria-label="What the work stands on"><p class="line"><span class="lamp ' + (m.on === 'nothing' ? 'idle' : 'on') + '"></span><span>' + esc(m.line) + '</span></p>' +
+      (m.stale.length ? '<ul class="stale">' + m.stale.map((x) => '<li>' + esc(x.boardName) + ': ' + esc(x.text) + ' → <code>' + esc(x.move) + '</code></li>').join('') + '</ul>' : '') + '</section>';
+  }
   if (!d.patterns.length) h += '<div class="hint"><p>The hub looks for boards in no folder yet. Tell it where, on this machine:</p><p style="margin-top:8px"><code>minions hub find add "~/repos/*/*"</code></p></div>';
   h += filters(d);
   h += '<div class="queues">' + queue('himself', 'Yours to do', 'Questions, ticks and tasks only you can settle', d.queues.himself) + queue('ready', 'Yours to make ready', 'Ideas, cards in consideration and agreed requirements', d.queues.ready) + '</div>';
