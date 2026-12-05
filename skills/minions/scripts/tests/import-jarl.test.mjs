@@ -227,6 +227,6 @@ test('a ruling that only settles an issue is no agreement, a rule past its date 
   assert.match(out, /^note: D3 long-freeze: it ends on 2999-01-01 in the loop/m);
   assert.equal(card(e, 1).column, 'ideas');
   assert.deepEqual(e.events().find((x) => x.do === 'card.add').criteria, [{ text: 'the letter reads well · material: a draft · check: the tone', by: 'owner' }]);
-  assert.match(e.ok(['show', 'D2']), /^ended · reaches nobody/m);
-  assert.match(e.ok(['show', 'D3']), /^in force/m);
+  assert.match(e.ok(['show', 'D2']), /^in force · reaches nobody \(recorded once\)/m);
+  assert.match(e.ok(['show', 'D3']), /^in force · reaches every/m);
 }));
