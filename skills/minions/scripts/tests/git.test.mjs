@@ -353,6 +353,23 @@ test('the protection heuristic counts only test files: a spec document quoting a
   assert.match(e.ok(['health']), /protection changes: 1/);
 }));
 
+test('the protection heuristic knows the test layouts of Go, RSpec, .NET and pytest', withEnv({}, (e) => {
+  setup(e, { check: false });
+  const shrunk = ['spec/models/user_spec.rb', 'specs/cart.rb', 'lib/user_spec.rb', 'src/Shop.Tests/CartTests.cs', 'src/Shop.Test/OrderTests.cs'];
+  const skipped = { 'pkg/parse/parse_test.go': 't.Skip("flaky")', 'app/test_orders.py': '@pytest.mark.skip' };
+  const other = ['app/tests_helper.py', 'app/latest_orders.py', 'src/Shop.Contests/Entry.cs', 'docs/inspect/notes.md'];
+  for (const f of [...shrunk, ...other]) commitFile(e.dir, f, 'a()\nb()\nc()\n', 'before');
+  e.ok(['add', 'loosen', '--c', '[see] ok', '--words', 'w']);
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  for (const f of [...shrunk, ...other]) commitFile(wt, f, 'a()\n', '1: fewer lines');
+  for (const [f, mark] of Object.entries(skipped)) commitFile(wt, f, `${mark}\n`, '1: skip');
+  const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  for (const f of shrunk) assert.ok(out.includes(`deleted test lines: ${f} (-2 +0)`), f);
+  for (const f of Object.keys(skipped)) assert.ok(out.includes(`added skip: ${f}:`), f);
+  for (const f of other) assert.ok(!out.includes(f), f);
+  assert.match(e.ok(['health']), /protection changes: 7/);
+}));
+
 test('takeover, cancel and revert', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
