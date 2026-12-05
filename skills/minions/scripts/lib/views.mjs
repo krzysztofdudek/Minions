@@ -9,6 +9,7 @@ import { byRank } from './state.mjs';
 import { reachText, classText, askedTo, requirementText } from './cmd-board.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
+import { keptBranch } from './batches.mjs';
 import { showRef, refRows } from './refs.mjs';
 import { owedLines, openDuties, dutyJson, momentText } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
@@ -200,6 +201,11 @@ export function evidence(ctx, card) {
   const st = b.cardStatus(card);
   const ev = [];
   for (const it of st.items) {
+    if (it.type === 'look') {
+      const where = card.landed?.batch ? ctx.board().batches.get(card.landed.batch)?.landed?.kept : null;
+      ev.push(it.ok ? { level: 'said', text: `looked at by ${it.detail.how === 'review' ? `${ctx.board().label(it.detail.review)} (${it.detail.by})` : it.detail.by}` } : { level: 'pending', text: `someone who is not its author looks at what it shows${where ? ` (branch ${where})` : ''}` });
+      continue;
+    }
     if (it.type === 'probe') {
       const p = it.probe;
       if (it.ok) ev.push({ level: 'seen', text: `probe P${p.no} green at ${short(it.detail.run.commit)} (R${it.detail.run.no})` });
@@ -311,7 +317,7 @@ export function batchLine(ctx, x) {
   let state = x.state;
   if (x.state === 'back') state = `back: ${backReason(b, x)}`;
   if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : `reported, ${heldText(b, x) ?? prText(b, x) ?? 'ready to land'}`;
-  if (x.state === 'landed') state = `landed at ${short(x.landed.commit)}${x.reverting ? `, its revert waits for its pull request on ${x.reverting.branch}` : ''}`;
+  if (x.state === 'landed') state = x.landed.result === 'show' ? `shown${x.landed.kept ? ` on the branch ${x.landed.kept}${x.sweep ? ' (removed)' : x.kept ? ' (kept by the owner)' : ''}` : ''}` : x.landed.result === 'record' ? 'recorded' : `landed at ${short(x.landed.commit)}${x.reverting ? `, its revert waits for its pull request on ${x.reverting.branch}` : ''}`;
   if (x.state === 'open' && checkoutWait(x)) state = `open, ${checkoutWait(x)}`;
   return `B${x.no} ${state} · cards ${cards} · worker ${x.worker}${x.area ? ` · area ${x.area}` : ''}`;
 }
@@ -353,6 +359,7 @@ export function cmdShow(ctx) {
       const bl = b.blockers(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => (x.kind === 'after' ? `card ${x.card.no}` : `Q${x.question.no}`)).join(', ')}`);
       if (b.column(c) === 'ready' && ctx.noCheckout(c.repo)) out.push(`no checkout of ${c.repo} here: it stays in Ready (${ctx.m} repo add ${c.repo} <its folder>)`);
+      if (c.result) out.push(`result: ${c.result}${c.on ? ` from ${c.on}` : ''}${c.result === 'show' ? ` · ${(() => { const x = c.landed ? b.batches.get(c.landed.batch) : c.batch ? b.batches.get(c.batch) : null; return x?.landed?.kept ? `kept on the branch ${x.landed.kept}${x.sweep ? ', removed when its cards were done or dropped' : ''}` : x ? `kept on the branch ${keptBranch(b, x)} when it is reported` : 'kept on a branch of its own, named when it is dispatched'; })()}` : ''}`);
       if (c.needs.length) out.push(`needs: ${c.needs.map((n) => `${n}${ctx.lacks(c).includes(n) ? ' (this machine cannot reach it)' : ''}`).join(', ')}`);
       if (c.for === 'owner') out.push(`the owner's own task${c.accepted ? '' : `, proposed by ${c.by}`}: nobody is sent to it; ${c.done ? 'closed' : 'his tick or his words close it'}`);
       if (c.batch) out.push(`batch: ${batchLine(ctx, b.batches.get(c.batch))}`);
@@ -389,7 +396,8 @@ export function cmdShow(ctx) {
       for (const r of b.batchReviews(x)) out.push(`V${r.no} round ${r.round} by ${r.reviewer}: ${r.verdict ? r.verdict.verdict : 'open'}`);
       if (x.green && x.green.tip === x.tip && x.state === 'reported') out.push(`green ${x.green.at} at ${short(x.green.commit)}: ${short(x.tip)} merged into ${b.config.get('deliver.remote')}/${b.target} at ${short(x.green.target)}`);
       if (x.pr) out.push(`pull request ${x.pr.url} · recorded ${x.pr.at} by ${x.pr.by}`);
-      if (x.landed) out.push(`landed ${x.landed.at} at ${short(x.landed.commit)} · ${plural(x.landed.lines, 'line')}${x.landed.protect.length ? ` · protection: ${x.landed.protect.join('; ')}` : ''}`);
+      if (x.result !== 'merge') out.push(`result: ${x.result}${x.on ? ` from ${x.on}` : ''}${x.links?.length ? ` · to look at: ${x.links.join(' ')}` : ''}`);
+      if (x.landed && !x.landed.result) out.push(`landed ${x.landed.at} at ${short(x.landed.commit)} · ${plural(x.landed.lines, 'line')}${x.landed.protect.length ? ` · protection: ${x.landed.protect.join('; ')}` : ''}`);
       json = { ...json, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed };
       break;
     }
@@ -885,7 +893,7 @@ export function feedLine(b, e) {
     case 'batch.adopt': text = `${L(e.batch)} took the checkout of ${who(e.by)} on ${e.branch}`; break;
     case 'batch.green': text = `${L(e.batch)} green on the target, waits for its pull request`; level = 'ok'; break;
     case 'batch.pr': text = `${L(e.batch)} in a pull request: ${cut(e.url, 80)}`; break;
-    case 'batch.land': text = `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
+    case 'batch.land': text = e.result === 'show' ? `${L(e.batch)} shown${e.kept ? ` on ${e.kept}` : ''}` : e.result === 'record' ? `${L(e.batch)} recorded` : `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
     case 'batch.reverting': text = `${L(e.batch)} revert made on ${e.branch}, waits for its pull request`; break;
     case 'batch.fail': text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
     case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : e.exit === 0 ? 'green' : 'RED'}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.expect === 'fail' ? 'plain' : 'bad'; break;

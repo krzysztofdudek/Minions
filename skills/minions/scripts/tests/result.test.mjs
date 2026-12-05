@@ -1,0 +1,130 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, git, commitFile } from './helpers.mjs';
+
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+
+function setup(e, check = 'node -e 0') {
+  e.ok(['init', 'g', '--check', `fast=${check}`, '--words', 'go']);
+}
+
+const landings = (e) => e.events().filter((x) => x.do === 'run' && x.where === 'landing');
+
+test('--result is merge, show or record; --on goes with record; a batch never mixes them and proposals keep them apart', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'a merged card', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'a prototype', '--result', 'show', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'an analysis', '--result', 'record', '--on', 'main', '--c', '[see] ok', '--words', 'w']);
+  assert.match(e.run(['add', 'x', '--result', 'ship', '--words', 'w']).err, /--result is merge, show or record, got ship/);
+  assert.match(e.run(['add', 'y', '--result', 'show', '--on', 'main', '--words', 'w']).err, /--on names the branch a record is made from, so it goes with --result record/);
+  const r = e.run(['dispatch', '1', '2', '3']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /a batch never mixes where results go: merge for 1, show for 2, record for 3/);
+  assert.match(e.run(['dispatch', '2', '--here']).err, /a batch in place cannot keep that apart from main/);
+  const next = e.ok(['next']);
+  assert.match(next, /dispatch 1$/m);
+  assert.match(next, /dispatch 2$/m);
+  assert.match(next, /dispatch 3$/m);
+  assert.match(e.ok(['show', '3']), /^result: record from main$/m);
+  assert.match(e.run(['edit', '2', '--result', 'merge']).err, /changing where the result of card 2 goes is the owner's/);
+}));
+
+test('show: the work is kept on a branch the card names, nothing is merged and no landing check runs; a report with nothing to look at is refused; someone not the author, and the owner for his criterion, finish it; done removes the branch unless the owner keeps it', withEnv({}, (e) => {
+  setup(e, 'node -e "process.exit(1)"');
+  e.ok(['add', 'a prototype of the screen', '--result', 'show', '--c', '[see] it reads well', '--c', '[owner] I like it', '--words', 'w']);
+  e.ok(['add', 'a second prototype', '--result', 'show', '--c', '[see] ok', '--words', 'w']);
+  const tip = git(e.dir, 'rev-parse', 'main');
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const brief = e.ok(['brief', 'B1']);
+  assert.match(brief, /^Result: show, not merged: commit your work; the tool keeps it on the branch minions\/\w+\/show-B1-a-prototype-of-the-scree for someone who is not you to look at, and merges nothing into main\. Hand in at least one exhibit, or an address to look at in "links"\.$/m);
+  assert.match(brief, /^ "links": \["<an address to look at>"\],$/m);
+  commitFile(wt, 'proto.html', '<p>proto</p>\n', '1: the prototype');
+  const none = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' } }) });
+  assert.equal(none.code, 1);
+  assert.match(none.err, /B1 is shown, not merged, and its report gives nothing to look at/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'open the link' } }, links: ['http://example.test/proto'] }) });
+  const kept = out.match(/its work is kept on the branch (\S+?)[;,]/)[1];
+  assert.match(out, /^B1 shown: its work is kept on the branch minions\/\w+\/show-B1-a-prototype-of-the-scree, to look at: http:\/\/example\.test\/proto; nothing was merged into main · 1 checking$/m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
+  assert.deepEqual(landings(e), []);
+  assert.equal(git(e.dir, 'show', `${kept}:proto.html`), '<p>proto</p>');
+  assert.ok(!fs.existsSync(wt));
+  const show = e.ok(['show', '1']);
+  assert.match(show, new RegExp(`^result: show · kept on the branch ${kept}$`, 'm'));
+  assert.match(show, /someone who is not its author looks at what it shows/);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  assert.match(e.run(['see', '1', '--note', 'x', '--by', 'w1']).err, /w1 worked card 1: someone else looks/);
+  e.ok(['see', '1', '--note', 'it reads well', '--by', 'tester']);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  assert.ok(git(e.dir, 'branch', '--list', kept));
+  e.ok(['tick', '1', '--words', 'I like it']);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(git(e.dir, 'branch', '--list', kept), '');
+  assert.match(e.ok(['show', 'B1']), new RegExp(`^B1 shown on the branch ${kept} \\(removed\\)`, 'm'));
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt2, 'b.html', 'b\n', '2: b');
+  const out2 = e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: 'done' }, exhibits: [{ card: 2, path: 'b.html' }] }) });
+  const kept2 = out2.match(/its work is kept on the branch (\S+?)[;,]/)[1];
+  assert.match(e.run(['keep', 'B2']).err, /keeping the branch of B2 is the owner's/);
+  assert.match(e.ok(['keep', 'B2', '--words', 'keep it']), /the branch .* stays when its cards are done or dropped/);
+  e.ok(['see', '2', '--note', 'ok', '--by', 'tester']);
+  assert.equal(e.json(['show', '2']).column, 'done');
+  assert.ok(git(e.dir, 'branch', '--list', kept2));
+  assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
+}));
+
+test('record: the worker gets a copy of the target, or of the branch --on names; a report with no document, exhibit or found card is refused; the document is recorded and nothing lands', withEnv({}, (e) => {
+  setup(e, 'node -e "process.exit(1)"');
+  git(e.dir, 'branch', 'collective');
+  commitFile(e.dir, 'only-on-main.txt', 'm\n');
+  const tip = git(e.dir, 'rev-parse', 'main');
+  e.ok(['add', 'analyse the flow', '--result', 'record', '--c', '[see] read', '--words', 'w']);
+  e.ok(['add', 'look at the collective branch', '--result', 'record', '--on', 'collective', '--c', '[see] read', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  assert.equal(git(wt, 'rev-parse', 'HEAD'), tip);
+  assert.equal(git(wt, 'branch', '--show-current'), '');
+  const brief = e.ok(['brief', 'B1']);
+  assert.match(brief, /^You carry batch B1 on the board "g"\. Work only in .*, a copy of main as it stands\./m);
+  assert.match(brief, /^Result: record only: nothing you commit lands, and no commit is expected\. Hand in a document/m);
+  assert.match(brief, /"proof": "…", "doc": "…"/);
+  fs.writeFileSync(path.join(wt, 'scratch.md'), 'notes\n');
+  const none = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' } }) });
+  assert.equal(none.code, 1);
+  assert.match(none.err, /B1 is only recorded, and its report records nothing: hand in a document/);
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'the document', doc: '# The flow\nThree steps.' } } }) });
+  assert.match(out, /^B1 recorded: nothing was merged into main · 1 checking$/m);
+  assert.equal(e.ok(['show', '1', '--doc']).trim(), '# The flow\nThree steps.');
+  assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
+  assert.deepEqual(landings(e), []);
+  assert.ok(!fs.existsSync(wt));
+  e.ok(['see', '1', '--note', 'read it', '--by', 'tester']);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  assert.equal(git(wt2, 'rev-parse', 'HEAD'), git(e.dir, 'rev-parse', 'collective'));
+  assert.ok(!fs.existsSync(path.join(wt2, 'only-on-main.txt')));
+  const wrong = e.run(['report', 'B1', '-'], { cwd: wt2, input: '{}' });
+  assert.equal(wrong.code, 1);
+  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ title: 'the branch lacks a test', plain: 'A part of the shared work has no check, so a break there goes unseen.', kind: 'idea' }] }) });
+  assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
+  assert.match(e.run(['report', 'B9', '-'], { cwd: e.dir, input: '{}' }).err, /there is no batch B9/);
+}));
+
+test('a merge batch refuses a document in its report, and a review the class asks for comes before a show is kept', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'a merged card', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'a critical prototype', '--class', 'critical', '--result', 'show', '--c', '[see] ok', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'x.txt', 'x\n', '1: x');
+  const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', doc: 'no' } } }) });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /card 1: a document comes in the report only from a batch whose result is record; B1's is merge/);
+  e.ok(['cancel', 'B1', '--why', 'next']);
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt2, 'p.html', 'p\n', '2: p');
+  const out = e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: 'done' }, links: ['http://example.test/p'] }) });
+  assert.match(out, /^B2 reported: waits for a review\./m);
+  assert.ok(!e.events().some((x) => x.do === 'batch.land'));
+}));

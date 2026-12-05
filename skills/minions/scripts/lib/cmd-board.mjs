@@ -356,6 +356,7 @@ export function missingText(ctx, card) {
     if (it.ok) continue;
     if (it.type === 'probe') parts.push(`probe P${it.probe.no} not green`);
     else if (it.c.by === 'run') parts.push(`[run${it.c.check ? ':' + it.c.check : ''}] needs a green run${it.detail?.check ? ` of ${it.detail.check}` : ': no landing check'}`);
+    else if (it.type === 'look') parts.push('someone who is not its author looks at what it shows');
     else if (it.c.by === 'see') parts.push('[see] needs someone else to look');
     else parts.push(`[owner] tick ${it.index + 1}`);
   }
@@ -374,6 +375,17 @@ export function needsList(ctx, v, where = '') {
   const bad = list.find((x) => !NEED_RE.test(x));
   if (bad) throw new Refusal(`${where}a need is one word of letters, digits, . - and _, naming what a machine must reach: got ${bad}`, ctx.retry());
   return [...new Set(list)];
+}
+
+export const RESULTS = ['merge', 'show', 'record'];
+
+export function resultValue(ctx, result, on, where = '') {
+  const r = result == null || result === '' ? null : String(result);
+  if (r != null && !RESULTS.includes(r)) throw new Refusal(`${where}--result is merge, show or record, got ${r}`, ctx.retry());
+  const o = on == null || on === '' ? null : String(on).trim();
+  if (o != null && r !== 'record') throw new Refusal(`${where}--on names the branch a record is made from, so it goes with --result record`, ctx.retry('--result record', { drop: ['result'] }));
+  if (o != null && !/^[A-Za-z0-9._/-]+$/.test(o)) throw new Refusal(`${where}--on takes a branch name, got ${o}`, ctx.retry());
+  return { result: r === 'merge' ? null : r, on: o };
 }
 
 export function forValue(ctx, v, where = '') {
@@ -403,6 +415,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     const criteria = parseCriteria(ctx, inp.criteria, b.config.landCheck());
     const forWho = forValue(ctx, inp.for);
     const needs = needsList(ctx, inp.needs);
+    const res = resultValue(ctx, inp.result, inp.on);
     const links = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
     const doc = inp.doc == null ? '' : normDoc(inp.doc);
     const ev = {
@@ -410,7 +423,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
       repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1, doc: doc || undefined,
-      for: forWho ?? undefined, needs: needs.length ? needs : undefined,
+      for: forWho ?? undefined, needs: needs.length ? needs : undefined, result: res.result ?? undefined, on: res.on ?? undefined,
       ...(inp.refs?.length ? { refs: inp.refs } : {}),
       ...(inp.by ? { by: inp.by } : {}),
     };
@@ -537,6 +550,7 @@ export function cmdAdd(ctx) {
     const where = inputs.length > 1 ? `card ${i + 1} of the list: ` : '';
     forValue(ctx, inp.for, where);
     needsList(ctx, inp.needs, where);
+    resultValue(ctx, inp.result, inp.on, where);
   });
   refuseOwnTaskWithoutWhat(ctx, inputs);
   refuseRepeats(ctx, inputs, titleKey);
@@ -569,6 +583,7 @@ function editNeedsOwner(b, card, set) {
   }
   if (set.class && CLASS_RANK[set.class] < CLASS_RANK[card.class]) return `lowering the class of card ${card.no} from ${card.class} to ${set.class}`;
   if (set.kind && set.kind !== card.kind) return `changing the kind of card ${card.no}`;
+  if ('result' in set && ((set.result ?? null) !== (card.result ?? null) || (set.on ?? null) !== (card.on ?? null))) return `changing where the result of card ${card.no} goes`;
   if ('for' in set && (set.for ?? null) !== (card.for ?? null)) return set.for ? `making card ${card.no} the owner's own task` : `making card ${card.no} work for an agent`;
   if (set.criteria) {
     if (set.criteria.length < card.criteria.length) return `removing a criterion of card ${card.no}`;
@@ -622,6 +637,11 @@ export function cmdEdit(ctx) {
   if (a.has('ref')) set.refs = refsArg(ctx, a.all('ref'));
   if (a.has('for')) set.for = forValue(ctx, a.get('for'));
   if (a.has('needs')) set.needs = needsList(ctx, a.all('needs'));
+  if (a.has('result') || a.has('on')) {
+    const r = resultValue(ctx, a.has('result') ? a.get('result') : card.result, a.has('on') ? a.get('on') : a.has('result') && a.get('result') !== 'record' ? null : card.on);
+    set.result = r.result;
+    set.on = r.on;
+  }
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
   if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {

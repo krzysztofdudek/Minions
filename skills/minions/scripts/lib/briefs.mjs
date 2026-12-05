@@ -2,7 +2,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
-import { targetOf } from './batches.mjs';
+import { targetOf, keptBranch, resultFrom } from './batches.mjs';
 import { probesDir, runLine } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { backReason } from './moves.mjs';
@@ -80,10 +80,13 @@ export function workerBrief(ctx, batch) {
   const cards = b.cardsOf(batch.active);
   const goal = cut(b.goal ?? '', 120);
   const out = [`# Worker brief · batch B${batch.no}`];
-  let where = `Work only in ${batch.worktree}, on branch ${batch.branch}.`;
+  const from = resultFrom(b, batch);
+  let where = batch.branch ? `Work only in ${batch.worktree}, on branch ${batch.branch}.` : `Work only in ${batch.worktree}, a copy of ${from} as it stands.`;
   if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
-  else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${targetOf(b).name}.`;
+  else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${from}.`;
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`);
+  if (batch.result === 'show') out.push(`Result: show, not merged: commit your work; the tool keeps it on the branch ${keptBranch(b, batch)} for someone who is not you to look at, and merges nothing into ${b.target}. Hand in at least one exhibit, or an address to look at in "links".`);
+  else if (batch.result === 'record') out.push(`Result: record only: nothing you commit lands, and no commit is expected. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);
   const dec = decisions(b, 'worker', cards);
   section(out, 'Boundaries', dec.boundaries);
   const cl = [];
@@ -136,7 +139,8 @@ export function workerBrief(ctx, batch) {
   }
   section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
   const n1 = cards[0]?.no ?? 1;
-  const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"}}`;
+  const docPart = batch.result === 'record' ? ', "doc": "…"' : '';
+  const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"${docPart}}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"${docPart}}}`;
   out.push('', '## How you work',
     `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use \`git stash\`: every worktree shares one list, so you can apply another worker\'s entry. To set work aside, commit it.`,
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.`,
@@ -151,6 +155,7 @@ export function workerBrief(ctx, batch) {
     ' "not_covered": "what your proof does not show",',
     ' "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect"}],',
     ` "exhibits": [{"card": ${n1}, "path": "…", "caption": "…"}],`,
+    ...(batch.result === 'show' ? [' "links": ["<an address to look at>"],'] : []),
     ' "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}',
     '',
     `Then run: ${ctx.cmd(`report B${batch.no}`)}`,

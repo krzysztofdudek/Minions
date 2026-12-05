@@ -6,7 +6,7 @@ import { NEXT, readEvents } from './store.mjs';
 import { git, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
-import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, linkRefs, linkTokens, listLinkFix, docProblem } from './cmd-board.mjs';
+import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel } from './ids.mjs';
 import { plainProblem } from './plain.mjs';
 import { refsOf } from './refs.mjs';
@@ -44,7 +44,8 @@ export function bringPrompt(ctx, batch, { runner = false } = {}) {
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   const repo = runner ? String(batch.repo ?? path.basename(repoDir ?? ctx.root)).replace(PROMPT_SAFE, '-') : repoDir ?? ctx.root;
   const target = runner ? String(targetOf(b).name).replace(PROMPT_SAFE, '-') : targetOf(b).name;
-  return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${target}, run: ${runner ? 'minions' : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints. End with the one line the tool gives you.`;
+  const from = batch.on ? (runner ? String(batch.on).replace(PROMPT_SAFE, '-') : batch.on) : target;
+  return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${from}, run: ${runner ? 'minions' : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints. End with the one line the tool gives you.`;
 }
 
 export function agentTitle(lbl, role, name) {
@@ -109,6 +110,13 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => (x.kind === 'after' ? `card ${x.card.no}` : `Q${x.question.no}`)).join(', ')}`, ctx.cmd(`show ${bl[0].kind === 'after' ? bl[0].card.no : 'Q' + bl[0].question.no}`));
     if (b.unshaped(c)) throw new Refusal(`card ${c.no} has no criterion and no probe: nobody could tell when it is done`, ctx.cmd(`edit ${c.no} --c "<criterion>"`));
   }
+  const results = [...new Set(cards.map((c) => c.result ?? 'merge'))];
+  if (results.length > 1) throw new Refusal(`a batch never mixes where results go: ${results.map((r) => `${r} for ${cardsNos(cards.filter((c) => (c.result ?? 'merge') === r))}`).join(', ')}`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.result ?? 'merge') === results[0]))}`));
+  const result = results[0];
+  const ons = [...new Set(cards.map((c) => c.on ?? null))];
+  if (ons.length > 1) throw new Refusal(`a record is made from one copy: the cards name different branches (${ons.map((o) => o ?? b.target).join(', ')})`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.on ?? null) === ons[0]))}`));
+  const on = ons[0];
+  if (here && result !== 'merge') throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} ${result === 'show' ? 'are shown on a branch of their own' : 'are recorded from a copy'}: ${result === 'show' ? 'a batch in place' : 'work in place'} cannot keep that apart from ${b.target}`, ctx.retry('', { drop: ['here'] }));
   const repos = new Set(cards.map((c) => c.repo ?? null));
   if (repos.size > 1) throw new Refusal('the cards belong to different repositories: one batch works one repository', ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.repo ?? null) === (cards[0].repo ?? null)))}`));
   const repo = cards[0].repo ?? null;
@@ -140,7 +148,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     }
   }
   const lines = [];
-  const t = here ? null : freshTarget(ctx, repoDir);
+  const t = here ? null : on ? onBranch(ctx, repoDir, on) : freshTarget(ctx, repoDir);
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const [ev] = ctx.append([(prev, nextNo) => {
     const no = nextNo('batch');
@@ -150,23 +158,36 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
       worktree = null;
     } else if (!here) {
       const s = slug(cards[0].title, 24);
-      branch = `minions/${b.loop}/B${no}-${s}`;
+      branch = result === 'record' ? null : `minions/${b.loop}/B${no}-${s}`;
       worktree = worktreePath(ctx, repoDir, `${b.loop}-B${no}-${s}`);
       const tip = t.tip;
       if (fs.existsSync(worktree)) throw new Refusal(`${worktree} exists already`, `do: remove ${worktree} (or point MINIONS_WORKTREES elsewhere), then run the dispatch again`);
       fs.mkdirSync(path.dirname(worktree), { recursive: true });
-      git(repoDir, ['worktree', 'add', '-q', '-b', branch, worktree, tip]);
+      git(repoDir, branch ? ['worktree', 'add', '-q', '-b', branch, worktree, tip] : ['worktree', 'add', '-q', '--detach', worktree, tip]);
       worktree = realpath(worktree);
       writeRootPointer(worktree, ctx.root);
       base = tip;
     }
-    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here, bring: bring || undefined };
+    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here, bring: bring || undefined, result: result === 'merge' ? undefined : result, on: on ?? undefined };
   }]);
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
   if (t?.unfetched) lines.push(`git could not fetch ${b.target} from ${t.remote} (${t.unfetched}): B${batch.no} starts from ${t.name} as fetched before, at ${short(t.tip)}`);
   if (batch.worktree) lines.push(...probesBefore(ctx, batch));
   return { batch, lines };
+}
+
+function onBranch(ctx, repoDir, on) {
+  const tip = revParse(repoDir, `refs/heads/${on}`) ?? revParse(repoDir, `refs/remotes/${ctx.board().config.get('deliver.remote')}/${on}`);
+  return { name: on, tip, remote: null, on: true };
+}
+
+export function keptBranch(b, batch) {
+  return `minions/${b.loop}/show-B${batch.no}-${slug(b.cards.get(batch.cards[0])?.title ?? '', 24)}`;
+}
+
+export function resultFrom(b, batch) {
+  return batch.on ?? targetOf(b).name;
 }
 
 function probesBefore(ctx, batch) {
@@ -238,7 +259,7 @@ export function dispatchLines(ctx, batch) {
   });
 }
 
-function normReport(ctx, batch, data) {
+function normReport(ctx, batch, data, docs = {}) {
   const b = ctx.board();
   const out = {};
   const ignored = [];
@@ -252,6 +273,12 @@ function normReport(ctx, batch, data) {
     const val = typeof v === 'string' ? { state: v } : { ...(v ?? {}) };
     val.state = val.state === 'stuck' ? 'stuck' : val.state === 'done' || val.state == null ? 'done' : val.state;
     out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined };
+    if (val.doc != null) {
+      if ((batch.result ?? 'merge') !== 'record') throw reportRefusal(ctx, `card ${card.no}: a document comes in the report only from a batch whose result is record; B${batch.no}'s is ${batch.result ?? 'merge'}`);
+      const bad = docProblem(val.doc);
+      if (bad) throw reportRefusal(ctx, `card ${card.no}: ${bad}`);
+      if (normDoc(val.doc)) docs[card.id] = normDoc(val.doc);
+    }
   }
   if (ignored.length) ctx.readAs(`card${ignored.length > 1 ? 's' : ''} ${ignored.join(' ')} not in B${batch.no}: ignored`);
   return out;
@@ -277,6 +304,13 @@ function exhibitEntries(ctx, exhibits) {
     if (x.caption != null && typeof x.caption !== 'string') refuse(`${at}: caption is one string`);
     return { card: Number(raw.replace(/^#/, '')), path: file, caption: x.caption ?? null };
   });
+}
+
+function linkEntries(ctx, links) {
+  if (links == null) return [];
+  const list = [links].flat();
+  if (!list.every((x) => typeof x === 'string' && x.trim())) throw reportRefusal(ctx, 'links is a list of addresses to look at, each one string');
+  return list.map((x) => x.trim());
 }
 
 function noteEntries(ctx, notes) {
@@ -343,7 +377,8 @@ export function report(ctx, batch, data) {
     const lives = batch.here ? `is worked in place, in ${wt}` : `lives in ${wt}, on branch ${batch.branch}`;
     throw new Refusal(`B${batch.no} ${lives}: its report is taken only from there`, `do: run ${ctx.retry()} in ${wt}`);
   }
-  if (inGit) {
+  const result = batch.result ?? 'merge';
+  if (inGit && result !== 'record') {
     const dirty = dirtyFiles(wt, [ctx.rec]);
     if (dirty.length) {
       throw new Refusal(`B${batch.no} has uncommitted changes: ${dirty.slice(0, 8).join(', ')}${dirty.length > 8 ? ' …' : ''}`, `do: commit them in ${wt} (each message starts with the card number), then ${ctx.retry()}`);
@@ -353,7 +388,15 @@ export function report(ctx, batch, data) {
   const exhibits = exhibitEntries(ctx, data.exhibits);
   const noted = noteEntries(ctx, data.notes);
   refuseNewSeries(ctx, found.flatMap((f) => f.tags), 'report again');
-  const cards = normReport(ctx, batch, data);
+  const docs = {};
+  const cards = normReport(ctx, batch, data, docs);
+  const links = linkEntries(ctx, data.links);
+  if (result === 'show' && !links.length && !exhibits.some((x) => fs.existsSync(path.resolve(wt, x.path)) && fs.statSync(path.resolve(wt, x.path)).isFile())) {
+    throw reportRefusal(ctx, `B${batch.no} is shown, not merged, and its report gives nothing to look at: hand in an exhibit (a file in ${wt}) or a link in "links"`);
+  }
+  if (result === 'record' && !Object.keys(docs).length && !exhibits.length && !found.length) {
+    throw reportRefusal(ctx, `B${batch.no} is only recorded, and its report records nothing: hand in a document ("doc" of a card), an exhibit or a found card`);
+  }
   const notes = {};
   for (const [area, text] of noted) {
     if (text.length > 600) ctx.out(`the note for ${area} is ${text.length} characters: cut to 600`);
@@ -369,7 +412,8 @@ export function report(ctx, batch, data) {
       stuckEvents.push({ do: 'question', no: NEXT, text: r.note ?? `card ${c.no} needs a decision`, blocks: [id], to: 'lead', card: id, by: ctx.who.by === 'owner' ? undefined : ctx.who.by });
     }
   }
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, notes }, ...stuckEvents]);
+  const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, notes, links: links.length ? links : undefined }, ...docEdits, ...stuckEvents]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = [];
@@ -825,6 +869,7 @@ export function land(ctx, batch, { auto = false, named = null } = {}) {
   if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is not reported (${batch.state})`, ctx.cmd(`report B${batch.no}`));
   if (b.needsReview(batch)) throw new Refusal(`B${batch.no} needs a review before it lands`, ctx.cmd(`review B${batch.no}`));
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  if ((batch.result ?? 'merge') !== 'merge') return keepResult(ctx, batch, { repoDir, auto });
   if (!repoDir) return landPlain(ctx, batch, { auto });
   const release = landLock(ctx, repoDir);
   try {
@@ -839,6 +884,54 @@ export function land(ctx, batch, { auto = false, named = null } = {}) {
   } finally {
     release();
   }
+}
+
+function keepResult(ctx, batch, { repoDir, auto }) {
+  const b = ctx.board();
+  const show = batch.result === 'show';
+  const lines = [];
+  let kept = null;
+  if (show && repoDir && batch.tip) {
+    kept = keptBranch(b, batch);
+    const r = git(repoDir, ['branch', '-f', kept, batch.tip], { allowFail: true });
+    if (!r.ok) throw new Refusal(`B${batch.no} not shown: git could not keep its work on the branch ${kept}: ${cut((r.err || r.out).split('\n')[0], 200)}`, `do: look at ${repoDir}, then ${ctx.cmd(`land B${batch.no}`)}`);
+  }
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit: null, auto: !!auto, protect: [], lines: 0, result: batch.result, kept: kept ?? undefined, tip: batch.tip ?? undefined }]);
+  if (repoDir && batch.worktree && !batch.here) {
+    const extra = batch.branch && batch.base ? Number(git(repoDir, ['rev-list', '--count', `${batch.tip ?? batch.base}..${batch.branch}`], { allowFail: true }).out || 0) : 0;
+    const own = !show && batch.branch && batch.base ? Number(git(repoDir, ['rev-list', '--count', `${batch.base}..${batch.branch}`], { allowFail: true }).out || 0) : 0;
+    if (extra || own) lines.push(`${plural(extra || own, 'commit')} on ${batch.branch} ${show ? 'came after the report' : 'landed nowhere: a record lands no commit'}; the branch and ${batch.worktree} stay`);
+    else {
+      const warn = removeWorktree(ctx, repoDir, batch.worktree, batch.branch);
+      if (warn) lines.push(warn);
+    }
+  }
+  const nb = ctx.board().batches.get(batch.id);
+  const head = show
+    ? `B${batch.no} shown: ${kept ? `its work is kept on the branch ${kept}` : 'its work stays where it was done'}${nb.links?.length ? `, to look at: ${nb.links.join(' ')}` : ''}; nothing was merged into ${b.target}`
+    : `B${batch.no} recorded: nothing was merged into ${b.target}`;
+  return { lines: [`${head} · ${doneLine(ctx, nb)}`, ...lines], batch: nb, landed: true };
+}
+
+export function sweepShown(ctx) {
+  let b;
+  try {
+    b = ctx.board();
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const x of b.batches.values()) {
+    if (x.landed?.result !== 'show' || !x.landed.kept || x.kept || x.sweep) continue;
+    const cards = b.cardsOf(x.active);
+    if (!cards.every((c) => ['done', 'dropped'].includes(b.column(c)))) continue;
+    const repoDir = ctx.repoDir(x.repo ?? null, { quiet: true });
+    if (!repoDir) continue;
+    git(repoDir, ['branch', '-D', x.landed.kept], { allowFail: true });
+    ctx.append([{ do: 'batch.sweep', batch: x.id, branch: x.landed.kept }], { by: 'engine' });
+    out.push(`B${x.no}: its cards are done or dropped, so the branch ${x.landed.kept} is removed`);
+  }
+  return out;
 }
 
 export function deliversPr(b) {
@@ -864,6 +957,7 @@ export function freshTarget(ctx, repoDir) {
 
 export function noTarget(ctx, t, repoDir) {
   const b = ctx.board();
+  if (t.on) return new Refusal(`there is no branch ${t.name} in ${repoDir} to make the record from`, `do: name a branch that exists (edit <card> --on <branch>), or fetch ${t.name} into ${repoDir}`);
   if (!t.remote) return new Refusal(`the target branch ${b.target} does not exist in ${repoDir}`, ctx.cmd('set target <branch> --words "<the owner\'s exact words>"'));
   if (t.unfetched) return new Refusal(`git could not fetch ${b.target} from ${t.remote}, and ${repoDir} has no ${t.name} fetched before: ${t.unfetched}`, `do: make ${t.remote} reachable from ${repoDir}, then run the command again`);
   return new Refusal(`${t.remote} has no branch ${b.target}`, ctx.cmd('set target <branch> --words "<the owner\'s exact words>"'));
@@ -1067,6 +1161,7 @@ export function landHere(ctx, cards, { since } = {}) {
     if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
     if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
+    if ((c.result ?? 'merge') !== 'merge') throw new Refusal(`card ${c.no}'s result is ${c.result}: work already on ${b.target} is merged, so it cannot be attached to it`, ctx.cmd(`show ${c.no}`));
     const held = b.blockers(c).filter((x) => x.kind === 'question');
     if (held.length) throw new Refusal(`card ${c.no} is held by ${held.map((x) => `Q${x.question.no}`).join(', ')}: it waits for the answer`, ctx.cmd(`show Q${held[0].question.no}`));
   }

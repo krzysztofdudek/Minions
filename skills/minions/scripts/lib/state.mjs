@@ -287,6 +287,13 @@ export class Board {
   }
 
   greenAt(card, pred) {
+    if (card.landed?.result) {
+      for (const r of this.runs.values()) {
+        if (!pred(r) || r.n < card.resetN || r.batch !== card.landed.batch || r.commit == null) continue;
+        if (card.landed.result === 'record' || r.commit === card.landed.tip) return r;
+      }
+      return null;
+    }
     if (card.landed) {
       const commit = card.landed.commit;
       for (const r of this.runs.values()) {
@@ -364,6 +371,10 @@ export class Board {
         if (!p || p.retired) continue;
         const r = this.probeGreen(card, p);
         items.push({ type: 'probe', probe: p, ok: !!r, detail: r ? { run: r } : null });
+      }
+      if (card.landed?.result === 'show') {
+        const s = this.seeOk(card);
+        items.push({ type: 'look', ok: !!s, detail: s });
       }
       let reviewOk = true;
       const lb = card.landed ? this.batches.get(card.landed.batch) : null;
@@ -536,7 +547,7 @@ export class Board {
 
   debtBatches(repo, area) {
     return this.m(`debt:${repo}:${area}`, () => [...this.batches.values()].filter((b) => {
-      if (b.state !== 'landed' || b.coveredBy) return false;
+      if (b.state !== 'landed' || b.coveredBy || b.landed.result) return false;
       if (repo !== undefined && (b.repo ?? null) !== (repo ?? null)) return false;
       if (area && b.area !== area) return false;
       if (b.landed.req === 'checkpoint') return true;
@@ -858,7 +869,7 @@ const HANDLERS = {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null,
       state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
-      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
+      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', on: e.on ?? null, kept: null, sweep: null,
     });
     for (const id of cards) {
       const c = b.cards.get(id);
@@ -871,7 +882,8 @@ const HANDLERS = {
   'batch.report'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, notes: e.notes ?? {} });
+    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
+    batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
     batch.state = 'reported';
     batch.green = null;
@@ -915,12 +927,12 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.busy = null;
-    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: b.batchRequirement(batch) };
+    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: b.batchRequirement(batch), result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null };
     batch.state = 'landed';
     touch(batch, e);
     for (const id of batch.active) {
       const c = b.cards.get(id);
-      if (c) c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at };
+      if (c) c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
     }
   },
   'batch.green'(b, e) {
@@ -955,6 +967,14 @@ const HANDLERS = {
         c.backN = e.n;
       }
     }
+  },
+  'batch.keep'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (batch && e.by === 'owner') batch.kept = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+  },
+  'batch.sweep'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (batch) batch.sweep = { branch: e.branch ?? null, n: e.n, at: e.at };
   },
   'batch.adopt'(b, e) {
     const batch = b.batches.get(e.batch);
