@@ -27,6 +27,7 @@ What changed between versions of Minions, for the person who runs one version an
 - A task only you can do (`--for owner`), such as one that needs your access to production. No agent is sent to it, and the cards after it wait until you tick it. An agent can propose one.
 - A card can say what a machine must reach to work it (`--needs <name>`). `minions reach <name>` says what this machine reaches, and the card waits in Ready on the others.
 - A card can ask for work you only look at (`--result show`, kept on a branch) or only a record such as a document (`--result record`). Neither is merged.
+- The branch of work you only look at is deleted once all its cards are done or dropped. To keep it, run `minions keep B<n> --words "…"` before that.
 - A card says how hard it is (`--difficulty mechanical|ordinary|hard|hardest`). A table (`agents.<role>.<difficulty>`) says which model and options each agent gets, and `minions runner preset` writes a starting one.
 - An agent that finds something a card already describes can add the finding to that card instead of filing a second one. A worker's instructions now list the known defects and the files attached to its cards.
 
