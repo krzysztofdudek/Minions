@@ -140,3 +140,42 @@ test('a report with a found entry that is not well formed records nothing', with
   assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
   assert.equal(e.events().filter((x) => x.do === 'card.add').length, 1);
 }));
+
+test('a report whose exhibits or notes are not well formed records nothing', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['dispatch', '1', '--here']);
+  const cases = [
+    [{ exhibits: { card: 1, path: 'shot.png' } }, /exhibits is a list of entries/],
+    [{ exhibits: [null] }, /exhibit entry 1 is not an object/],
+    [{ exhibits: ['shot.png'] }, /exhibit entry 1 is not an object/],
+    [{ exhibits: [{ card: 'one', path: 'shot.png' }] }, /exhibit entry 1: card is a card number/],
+    [{ exhibits: [{ card: [1], path: 'shot.png' }] }, /exhibit entry 1: card is a card number/],
+    [{ exhibits: [{ card: 1 }] }, /exhibit entry 1: path is one string/],
+    [{ exhibits: [{ card: 1, path: ['shot.png'] }] }, /exhibit entry 1: path is one string/],
+    [{ exhibits: [{ card: 1, path: 'shot.png', caption: 3 }] }, /exhibit entry 1: caption is one string/],
+    [{ notes: 'pages live in shots/' }, /notes is a map from an area to one string/],
+    [{ notes: ['pages live in shots/'] }, /notes is a map from an area to one string/],
+    [{ notes: { ui: ['pages live in shots/'] } }, /the note for ui is one string/],
+  ];
+  for (const [extra, said] of cases) {
+    const r = e.run(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, ...extra }) });
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.err, said);
+    assert.match(r.err, /nothing is recorded/);
+    assert.match(r.err, /^do: /m);
+  }
+  assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+}));
+
+test('an exhibit that names a folder is skipped with a line, and the report still lands', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'page', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
+  e.ok(['dispatch', '1', '--here']);
+  commitFile(e.dir, 'shots/pin.png', 'png\n', '1: page');
+  const out = e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, exhibits: [{ card: 1, path: 'shots' }] }) });
+  assert.match(out, /^exhibit shots is not a file in .+: skipped$/m);
+  assert.match(out, /B1 landed/);
+  assert.doesNotMatch(e.ok(['show', '1']), /^exhibit:/m);
+}));

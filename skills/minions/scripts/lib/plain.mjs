@@ -9,15 +9,18 @@ const JARGON = [
   [/\b[BVQLPDR]\d+\b/, 'a label such as B12 or V3'],
   [/\b[\w-]+\.(?:mjs|cjs|js|jsx|ts|tsx|json|md|py|sh|ya?ml|html|css|toml|lock)\b/i, 'a file name'],
   [/(?:^|\s)--[a-z]/i, 'a command flag'],
-  [/\b[A-Za-z_$][\w$]*\((?:\)|[\w$]+[,)])/, 'a function call'],
+  [/\b[A-Za-z_$][\w$]*\((?:\)|(?!(?:s|es|ies|ren|en|i|y|e|a|zy|cy|owie|om|ach|ami)\))[\w$]+[,)])/, 'a function call'],
 ];
 
 export function plainProblem(text) {
   if (text == null || !String(text).trim()) return 'it is missing';
-  const t = String(text);
-  if (!hasWords(t)) return 'it holds no letter or digit';
-  if (t.length > 500) return `it is ${t.length} characters: keep it to three sentences`;
-  for (const [re, what] of JARGON) if (re.test(t)) return `it holds ${what}: the owner reads it, not an agent`;
+  if (typeof text !== 'string') return 'it is not one string';
+  if (!hasWords(text)) return 'it holds no letter or digit';
+  if (text.length > 500) return `it is ${text.length} characters: keep it to three sentences`;
+  for (const [re, what] of JARGON) {
+    const hit = re.exec(text);
+    if (hit) return `it holds ${what} ("${hit[0].trim()}"): the owner reads it, not an agent`;
+  }
   return null;
 }
 
