@@ -4,7 +4,7 @@ import { byRank } from './state.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
-import { lookWho } from './care.mjs';
+import { lookWho, blindSince, blindText } from './care.mjs';
 
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
@@ -187,6 +187,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
       const visited = !!b.config.get('runner.worker.cmd') && !x.here;
       if (b.mergeWaitsOnOwner(x)) add(`B${x.no} can be merged, ${lookWho(b.lastLook(x))}: ${x.pr.url}; the owner merges it`, `${m} land B${x.no}`, { owner: true, engine: visited });
       else add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: visited });
+      const blind = blindSince(b, x);
+      if (blind) add(`B${x.no}: ${blindText(blind)}; the owner looks at the command in pr.status`, `${m} pr B${x.no} --look`, { owner: true, engine: false });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
   }
   for (const x of b.batches.values()) {

@@ -1111,7 +1111,7 @@ const HANDLERS = {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null,
       state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
-      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [],
+      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
     });
     for (const id of cards) {
@@ -1205,6 +1205,13 @@ const HANDLERS = {
     if (!batch) return;
     const gates = ['green', 'red', 'pending'].includes(e.gates) ? e.gates : 'pending';
     batch.looks.push({ gates, remarks: Array.isArray(e.remarks) ? e.remarks.filter((x) => typeof x === 'string') : [], mergeable: !!e.mergeable, note: e.note ?? null, tool: !!e.tool, by: e.by, n: e.n, at: e.at });
+  },
+  'pr.blind'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    const seen = [...batch.looks].reverse().find((l) => l.tool);
+    const since = batch.blind && (!seen || batch.blind.n > seen.n) ? batch.blind.since : e.at;
+    batch.blind = { said: String(e.said ?? ''), since, n: e.n, at: e.at };
   },
   'pr.wake'(b, e) {
     const batch = b.batches.get(e.batch);

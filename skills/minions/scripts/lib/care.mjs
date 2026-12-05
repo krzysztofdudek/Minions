@@ -81,12 +81,16 @@ export function lookPr(ctx, batch, { repoDir } = {}) {
   const env = { ...process.env, ...ctx.env, MINIONS_PR_URL: batch.pr.url, MINIONS_PR_BRANCH: batch.branch ?? '', MINIONS_PR_BASE: batch.pr.base ?? b.target ?? '' };
   const r = spawnSync(cmd, { cwd: dir, env, shell: b.config.get('shell') || true, encoding: 'utf8', timeout: 120000, windowsHide: true });
   const said = cut(String(r.stderr || r.stdout || r.error?.message || '').trim().split('\n')[0] ?? '', 200);
-  if (r.status !== 0) throw new Refusal(`pr.status ended with ${r.status ?? 'no exit code'} on ${batch.pr.url}${said ? `: ${said}` : ''}; nothing is recorded`, 'do: ask the owner to look at the command in pr.status');
+  const blind = (what) => {
+    ctx.append([{ do: 'pr.blind', batch: batch.id, said: what }]);
+    return new Refusal(`pr.status ${what} on ${batch.pr.url}; no look is recorded, and visits look after it every pr.visit minutes until pr.status answers`, 'do: ask the owner to look at the command in pr.status');
+  };
+  if (r.status !== 0) throw blind(`ended with ${r.status ?? 'no exit code'}${said ? `: ${said}` : ''}`);
   const o = parseStatus(r.stdout);
   const gates = o?.gates;
   const remarks = Array.isArray(o?.remarks) ? o.remarks.map(String) : null;
   if (!o || !GATES.includes(gates) || !remarks || typeof o.mergeable !== 'boolean') {
-    throw new Refusal(`pr.status answered something the tool does not read on ${batch.pr.url}: it prints one JSON object {"gates": "green|red|pending", "remarks": ["<address>", …], "mergeable": true|false}; nothing is recorded`, 'do: ask the owner to look at the command in pr.status');
+    throw blind('answered something the tool does not read: it prints one JSON object {"gates": "green|red|pending", "remarks": ["<address>", …], "mergeable": true|false}');
   }
   ctx.append([{ do: 'pr.seen', batch: batch.id, gates, remarks, mergeable: o.mergeable, tool: true }]);
   return seenLines(ctx, batch);
@@ -106,13 +110,28 @@ function older(at, mins, nowMs) {
   return !at || nowMs - Date.parse(at) >= mins * 60000;
 }
 
+export function toolLook(batch) {
+  return [...batch.looks].reverse().find((l) => l.tool) ?? null;
+}
+
+export function blindSince(b, batch) {
+  if (!b.config.get('pr.status') || !batch.blind) return null;
+  const seen = toolLook(batch);
+  return !seen || batch.blind.n > seen.n ? batch.blind : null;
+}
+
+export function blindText(blind, nowMs = Date.now()) {
+  return `the tool cannot look: pr.status ${blind.said} (first ${ageText(blind.since, nowMs)}, last ${ageText(blind.at, nowMs)}); visits look after it every pr.visit minutes until it answers`;
+}
+
 export function lookDue(b, batch, nowMs = Date.now()) {
   if (!b.config.get('pr.status') || !batch.pr || !b.prWaits(batch)) return false;
-  const look = [...batch.looks].reverse().find((l) => l.tool);
+  const seen = toolLook(batch);
+  const tried = [seen, blindSince(b, batch)].filter(Boolean).sort((x, y) => x.n - y.n).pop();
   const wake = batch.wakes[batch.wakes.length - 1];
-  if (!look) return true;
-  if (wake && wake.n > look.n) return true;
-  return older(look.at, b.config.get('pr.visit'), nowMs);
+  if (!tried) return true;
+  if (wake && wake.n > tried.n) return true;
+  return older(tried.at, b.config.get('pr.visit'), nowMs);
 }
 
 export function visitWhy(b, batch, nowMs = Date.now()) {
@@ -126,8 +145,8 @@ export function visitWhy(b, batch, nowMs = Date.now()) {
   if (!batch.pr) return 'its pull request is not open yet';
   if (joined.length) return `card${joined.length > 1 ? 's' : ''} ${b.cardsOf(joined).map((c) => c.no).join(' ')} joined it`;
   const look = b.lastLook(batch);
-  if (b.config.get('pr.status')) {
-    const seen = [...batch.looks].reverse().find((l) => l.tool);
+  if (b.config.get('pr.status') && !blindSince(b, batch)) {
+    const seen = toolLook(batch);
     if (!seen || seen.n < sinceN) return null;
     if (seen.gates === 'red') return 'a gate is red';
     if (seen.remarks.some((u) => !b.remarkFiled(u))) return 'a remark is not filed yet';

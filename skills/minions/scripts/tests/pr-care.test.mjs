@@ -285,6 +285,45 @@ test('with pr.status the engine looks by itself and starts a visit only for what
   await settle(e);
 }));
 
+test('a pr.status that cannot answer is shown where the owner looks, and visits look after the pull request every pr.visit until it answers again', withEnv({}, async (e) => {
+  prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const answer = path.join(e.base, 'answer.json');
+  fs.writeFileSync(answer, 'fail');
+  e.ok(['set', 'pr.status', script(e, 'status.mjs', `import fs from 'node:fs';\nconst a = fs.readFileSync(${JSON.stringify(answer)}, 'utf8');\nif (a === 'fail') { process.stderr.write('gh: authentication required\\n'); process.exit(4); }\nprocess.stdout.write(a);\n`), '--words', 'ask the forge']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'visitor.mjs', VISITOR)} {prompt}`, '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  plan(e, ['--gates', 'pending', '--mergeable', 'no']);
+
+  assert.match(tick(e), /A1 visit w1 started on B1/, 'the tool cannot look, so a visit looks');
+  await settle(e);
+  assert.equal(of(e, 'pr.blind').length, 1);
+  assert.match(of(e, 'pr.blind')[0].said, /^ended with 4: gh: authentication required$/);
+  assert.doesNotMatch(tick(e), /visit/, 'within pr.visit neither a look nor a visit comes again');
+  assert.equal(of(e, 'pr.blind').length, 1);
+  const line = /the tool cannot look: pr\.status ended with 4: gh: authentication required \(first just now, last just now\); visits look after it every pr\.visit minutes until it answers/;
+  assert.match(e.ok(['owner']), line);
+  assert.match(e.ok(['next']), /B1: the tool cannot look: pr\.status ended with 4/);
+  assert.match(e.ok(['next']), /minions pr B1 --look/);
+  assert.match(e.ok(['show', 'B1']), line);
+  assert.match(e.ok(['visit', 'B1']), line);
+  assert.equal(e.json(['owner']).merges.batches[0].blind.startsWith('the tool cannot look'), true);
+
+  e.ok(['set', 'pr.visit', '0']);
+  assert.match(tick(e), /A2 visit w1 started on B1/, 'the period is over: the next visit comes as without pr.status');
+  await settle(e);
+  assert.equal(of(e, 'pr.blind').length, 2);
+  assert.equal(e.json(['show', 'B1']).blind.since, of(e, 'pr.blind')[0].at, 'the failure counts from its first time');
+
+  fs.writeFileSync(answer, JSON.stringify({ gates: 'pending', remarks: [], mergeable: false }));
+  assert.doesNotMatch(tick(e), /visit/, 'pr.status answers again: a visit starts only for what its look asks');
+  assert.doesNotMatch(e.ok(['owner']), /cannot look/);
+  assert.doesNotMatch(e.ok(['next']), /cannot look/);
+}));
+
 test('a pull request that goes into the branch of a batch below is never merged by its worker before that batch lands', withEnv({}, (e) => {
   prBoard(e);
   e.ok(['set', 'merge.by', 'worker', '--words', 'merge them yourselves']);

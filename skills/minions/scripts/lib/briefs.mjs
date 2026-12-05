@@ -12,7 +12,7 @@ import { cut, short, plural, Refusal } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { plainHowLine } from './plain.mjs';
 import { isAttempt } from './state.mjs';
-import { lookText, mergeByText, mergeByKey } from './care.mjs';
+import { lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 
 const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find)';
 
@@ -198,6 +198,7 @@ export function visitBrief(ctx, batch) {
   pr.push(`cards: ${b.cardsOf(batch.active).map((c) => `${c.no} ${cut(c.title, 60)}`).join('; ')}`);
   pr.push(`${mergeByText(b, batch.repo)} (${mergeByKey(batch.repo)})`);
   if (batch.pr) pr.push(`last look: ${lookText(b, b.lastLook(batch))}`);
+  if (blindSince(b, batch)) pr.push(`${blindText(blindSince(b, batch))}: look with the forge's own means and record it with --seen`);
   const joined = b.cardsOf(b.joinedUnreported(batch));
   for (const c of joined) pr.push(`joined since the last report: ${c.no} ${c.title} (from the remark ${c.remark?.url ?? '?'}): its criteria are in ${ctx.cmd(`show ${c.no}`)}`);
   const filed = [...b.cards.values()].filter((c) => c.remark?.batch === batch.id).map((c) => c.remark.url).concat([...b.questions.values()].filter((q) => q.remark?.batch === batch.id).map((q) => q.remark.url));
