@@ -2,7 +2,7 @@
 
 What changed between versions of Minions, for the person who runs one version and thinks about the next.
 
-## Unreleased
+## 0.2.0 (2026-12-05)
 
 ### Before you upgrade
 
