@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { REC } from './root.mjs';
-import { compareEvents, maxNumbers, KINDS, KIND_BY_DO, numberingWriter, aliasPrefix, aliasSeq, aliasStem } from './ids.mjs';
+import { compareEvents, maxNumbers, KINDS, KIND_BY_DO, numberingWriter, labelBlock, LABEL_BLOCK, aliasPrefix, aliasSeq, aliasStem } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { dirLock, ensureDir, nowIso, randomBase36, Refusal, hasWords } from './util.mjs';
 
@@ -159,8 +159,11 @@ export function appendWith(root, who, build, env = process.env) {
     const aliases = {};
     const alias = (kind) => {
       if (!aliases[kind]) {
-        const stem = aliasStem(aliasPrefix(machineName(env)), kind);
-        aliases[kind] = { stem, seq: events.reduce((m, e) => (e.do === KINDS[kind].do ? Math.max(m, aliasSeq(e.no, stem)) : m), 0) };
+        const machine = machineName(env);
+        const stem = aliasStem(aliasPrefix(machine), kind);
+        const from = labelBlock(events, writer, machine) * LABEL_BLOCK;
+        const counts = (e, s) => e.do === KINDS[kind].do && s > 0 && ((s > from && s <= from + LABEL_BLOCK) || e.id.slice(0, e.id.lastIndexOf('.')) === writer);
+        aliases[kind] = { stem, seq: events.reduce((m, e) => (counts(e, aliasSeq(e.no, stem)) ? Math.max(m, aliasSeq(e.no, stem)) : m), from) };
       }
       return aliases[kind];
     };

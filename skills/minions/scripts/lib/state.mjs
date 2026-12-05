@@ -305,6 +305,7 @@ export class Board {
     const list = this.dispatchBlockers(card);
     if (!this.deliversPr() || this.column(card) !== 'ready') return list;
     const st = this.stackFor([card]);
+    if (st.two) return [...list, { kind: 'two', batches: st.two }];
     return st.deep ? [...list, { kind: 'deep', card: st.via?.after, area: st.area, batch: st.deep }] : list;
   }
 
@@ -1083,6 +1084,7 @@ export function blockerText(x) {
   if (x.kind === 'after') return `card ${x.card.no}`;
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
+  if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
   return `Q${x.question.no}`;
 }

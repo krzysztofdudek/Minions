@@ -50,6 +50,20 @@ export function aliasPrefix(machine) {
   return /^[a-z]/.test(slug) ? slug : `m${slug ? '-' + slug : ''}`;
 }
 
+export const LABEL_BLOCK = 1000;
+
+export function labelBlock(events, writer, machine) {
+  const prefix = aliasPrefix(machine);
+  const order = [];
+  for (const e of events) {
+    if (e.do !== 'clone' || !e.machine || aliasPrefix(e.machine) !== prefix) continue;
+    const w = splitId(e.id)[0];
+    if (!order.includes(w)) order.push(w);
+  }
+  const k = order.indexOf(writer);
+  return k < 0 ? order.length : k;
+}
+
 export function aliasSeq(alias, stem) {
   return typeof alias === 'string' && alias.startsWith(stem) && /^\d+$/.test(alias.slice(stem.length)) ? Number(alias.slice(stem.length)) : 0;
 }
