@@ -3,6 +3,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { findCommand } from '../lib/args.mjs';
+import { cli, prepareAll } from '../lib/cli.mjs';
+import { forgetProcessCaches } from '../lib/util.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
@@ -10,6 +13,56 @@ export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 
 // how long a test waits for an event before it calls it missing: a busy machine runs a whole agent round in tens of seconds
 export const PATIENCE = 180000;
+
+// MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command: the check full and CI set it
+export const PROCESSES = !!process.env.MINIONS_TEST_PROCESSES;
+const KEEPS_RUNNING = new Set(['serve', 'hub', 'hook', '_engine', '_exec']);
+if (!PROCESSES) await prepareAll();
+
+function setEnv(next) {
+  for (const k of Object.keys(process.env)) if (!(k in next)) delete process.env[k];
+  for (const [k, v] of Object.entries(next)) process.env[k] = v;
+}
+
+function capture(stream) {
+  const was = stream.write;
+  const got = { text: '', restore: () => (stream.write = was) };
+  stream.write = (chunk, enc, cb) => {
+    got.text += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString(typeof enc === 'string' ? enc : 'utf8');
+    const done = typeof enc === 'function' ? enc : cb;
+    if (done) done();
+    return true;
+  };
+  return got;
+}
+
+export function runInside(args, { cwd, env, input }) {
+  const was = { cwd: process.cwd(), env: { ...process.env } };
+  try {
+    process.chdir(cwd);
+  } catch {
+    return null;
+  }
+  setEnv(env);
+  forgetProcessCaches();
+  const out = capture(process.stdout);
+  const err = capture(process.stderr);
+  let code;
+  try {
+    code = cli(args, { cwd: process.cwd(), env: process.env, stdin: () => input ?? '' });
+  } finally {
+    out.restore();
+    err.restore();
+    setEnv(was.env);
+    process.chdir(was.cwd);
+  }
+  if (typeof code?.then === 'function') throw new Error(`minions ${args.join(' ')} keeps running: start it as a process`);
+  return { code, out: out.text, err: err.text, all: out.text + err.text };
+}
+
+export function startsProcess(args) {
+  return PROCESSES || KEEPS_RUNNING.has(findCommand(args).name);
+}
 
 export async function until(what, cond, ms = PATIENCE) {
   const end = Date.now() + ms;
@@ -78,7 +131,8 @@ export function node(code) {
 }
 
 export class Env {
-  constructor({ git: withGit = true, name = 'repo' } = {}) {
+  constructor({ git: withGit = true, name = 'repo', processes = false } = {}) {
+    this.processes = processes;
     this.base = tmpDir();
     this.dir = path.join(this.base, name);
     if (withGit) makeRepo(this.dir);
@@ -96,7 +150,11 @@ export class Env {
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
     return e;
   }
-  run(args, { cwd = this.dir, input, env = {} } = {}) {
+  run(args, { cwd = this.dir, input, env = {}, processes = this.processes } = {}) {
+    if (!processes && !startsProcess(args)) {
+      const r = runInside(args, { cwd, env: this.env(env), input });
+      if (r) return r;
+    }
     const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', input, env: this.env(env) });
     const res = { code: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
     res.all = res.out + res.err;
@@ -149,14 +207,24 @@ export function codeOf(out) {
   return out.match(/--code ([a-z0-9]+)/)?.[1];
 }
 
-export async function stopServer(e, child) {
-  if (child.exitCode != null || child.signalCode != null) return;
+export async function stopByCommand(e, child, args, opts, ms = PATIENCE) {
   const closed = new Promise((r) => child.once('close', r));
-  const r = e.run(['serve', '--stop']);
-  const late = setTimeout(() => child.kill('SIGKILL'), PATIENCE);
+  const r = e.run(args, opts);
+  let killed = false;
+  const late = setTimeout(() => {
+    killed = true;
+    child.kill('SIGKILL');
+  }, ms);
   await closed;
   clearTimeout(late);
-  if (r.code !== 0) throw new Error(`serve --stop exited ${r.code}: ${r.all}`);
+  if (killed) throw new Error(`${args.join(' ')} left its process running and the test had to kill it: ${r.all}`);
+  if (r.code !== 0) throw new Error(`${args.join(' ')} exited ${r.code}: ${r.all}`);
+  return r.out;
+}
+
+export async function stopServer(e, child, ms) {
+  if (child.exitCode != null || child.signalCode != null) return;
+  await stopByCommand(e, child, ['serve', '--stop'], undefined, ms);
 }
 
 // A shared record started before its folder ignored events/: git still tracks its event files.

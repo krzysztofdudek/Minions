@@ -1,4 +1,17 @@
-const lazy = (mod, fn, ...extra) => async (ctx) => (await import(mod))[fn](ctx, ...extra);
+const loaded = new Map();
+
+export async function loadModule(mod) {
+  if (!loaded.has(mod)) loaded.set(mod, await import(mod));
+  return loaded.get(mod);
+}
+
+export function loadedModule(mod) {
+  const m = loaded.get(mod);
+  if (!m) throw new Error(`${mod} is not loaded`);
+  return m;
+}
+
+const lazy = (mod, fn, ...extra) => Object.assign((ctx) => (loaded.has(mod) ? loaded.get(mod)[fn](ctx, ...extra) : loadModule(mod).then((m) => m[fn](ctx, ...extra))), { mod });
 const B = './cmd-board.mjs';
 const V = './views.mjs';
 const W = './cmd-work.mjs';
@@ -81,7 +94,7 @@ export const COMMANDS = {
   help: { usage: 'help [<command>]', root: false, run: helpCmd },
 };
 
-async function helpCmd(ctx) {
+function helpCmd(ctx) {
   const name = ctx.args.pos[0];
   if (name && COMMANDS[name]) {
     ctx.out(`${ctx.m} ${COMMANDS[name].usage}`);

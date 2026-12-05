@@ -16,6 +16,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 - On a tablet, a tap on the area or reference filter of the board page opened its list and closed it again, over and over, while agents were at work. The list now stays open until you tap outside it, press `Esc` or tap `Done`.
 - The series filter of the board page was a row of chips that scrolled sideways on a tablet. The filters now wrap onto a second line instead.
+- `minions serve --stop` and `minions hub --stop` printed `not running` for a server started with `--host` on another address of the machine. They removed its record and left it running. Both now ask at that address. When the recorded process runs and does not answer, `--stop` fails and keeps the record, and `--status` prints `no answer from <url>` instead of `not running`.
 - With the engine on and no server or hub running, `minions next` said the engine makes the other moves itself. Nothing was driving it, so the moves waited. It now says that no server or hub drives the engine, and names `minions serve` or `minions hub` as the way to start one.
 
 ## 0.2.0 (2026-12-05)

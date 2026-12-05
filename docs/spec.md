@@ -1049,7 +1049,7 @@ The server acts for the owner, so it makes sure a request comes from its own pag
 - Every answer but an exhibit carries `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`, so no other site can put the board in a frame and steer the owner's clicks. An exhibit carries `frame-ancestors 'self'` beside its sandbox.
 - A name or address given with `--host` is allowed as a `Host` too, so the address `serve` prints always answers.
 - `serve --stop` ends the server and the engine it started, on every system, and returns only when both are gone, so the record's folder can be removed right after.
-- `serve --status` and `serve --stop` do not trust a recorded process number alone: `server.json` also holds a random id that `GET /ping` returns, and they ask it first.
+- `serve --status` and `serve --stop` do not trust a recorded process number alone: `server.json` also holds a random id that `GET /ping` returns, and they ask it first, at the address `serve` printed. A server that does not answer is not called gone while its process lives: `--status` prints `no answer from <url>; its process <pid> still runs`, and `--stop` fails, keeps `server.json` and says what to do (it still records the engine as off). When another server answers at that address, the recorded one is gone. `hub --status` and `hub --stop` do the same with `hub.json`.
 
 ### 10.1.1 One page for every board of the machine
 
@@ -1229,7 +1229,7 @@ A session that names itself only with `--by` is not seen by the hook and gets th
 
 ## 13. Tests
 
-`scripts/test.sh` runs `node --test` from the repository root inside the dev container (Node 22 takes no directory there and finds `*.test.mjs` itself). The suite builds throwaway git repositories under the system temporary directory (`mkdtemp`) and removes them. Agents are played by small node scripts used as runners; no test calls a model. The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
+`scripts/test.sh` runs `node --test` from the repository root inside the dev container (Node 22 takes no directory there and finds `*.test.mjs` itself). The suite builds throwaway git repositories under the system temporary directory (`mkdtemp`) and removes them. Agents are played by small node scripts used as runners; no test calls a model. A command that ends on its own runs inside the test process, with its own folder, environment, input and output; `serve`, `hub`, `hook` and the engine loop start as processes. `MINIONS_TEST_PROCESSES=1` starts a process for every command: the check `full` and CI set it, and a parity test runs one script both ways and compares output, exit codes and events. The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
 
 Scenarios the suite must hold, each as its own test:
 

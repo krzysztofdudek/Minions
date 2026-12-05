@@ -26,6 +26,17 @@ export class UsageError extends Refusal {
   }
 }
 
+// the tests run many commands in one process and forget these between commands, as a new process would
+const remembered = [];
+export function processCache() {
+  const m = new Map();
+  remembered.push(m);
+  return m;
+}
+export function forgetProcessCaches() {
+  for (const m of remembered) m.clear();
+}
+
 export function nowIso(date = new Date()) {
   return date.toISOString().slice(0, 19) + 'Z';
 }

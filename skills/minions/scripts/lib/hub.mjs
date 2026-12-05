@@ -13,7 +13,7 @@ import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
-  PAGE_DIR, PICKER_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer,
+  PAGE_DIR, PICKER_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
@@ -488,8 +488,9 @@ export async function cmdHub(ctx) {
   if (a.pos[0] === 'find') return findCmd(ctx);
   if (a.pos.length) throw new UsageError(`hub takes find, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
   const file = hubFile(env);
-  const running = await runningServer(file);
+  const { running, silent } = await lookForServer(file);
   if (a.bool('status')) {
+    if (silent) return silentStatus(ctx, silent);
     if (!running) {
       ctx.out('not running');
       return { running: false };
@@ -504,6 +505,7 @@ export async function cmdHub(ctx) {
     return { url: running.url, pid: running.pid, port: running.port, started: running.started, boards: roots.length, machine: st.machine, stands: st.boards.map((b) => ({ key: b.key, name: b.name, engine: b.engine, stands: b.stands })) };
   }
   if (a.bool('stop')) {
+    if (silent) throw silentRefusal(ctx, 'hub', silent, file, 'hub --stop');
     if (!running) {
       fs.rmSync(file, { force: true });
       ctx.out('not running');
