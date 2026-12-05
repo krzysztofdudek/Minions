@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, SCRIPT, PATIENCE, parts } from './helpers.mjs';
+import { pidAlive } from '../lib/util.mjs';
+
+const S = JSON.stringify(SCRIPT);
+const HEAD = `import fs from 'node:fs';\nimport path from 'node:path';\nimport { spawnSync } from 'node:child_process';\nconst m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };\nconst label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];\n`;
+const LEAD_SEES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
+m('lead', label, '--note', 'settled it');
+`;
+const DIES = `${HEAD}process.exit(1);\n`;
+
+const runner = (e, name, code) => `${script(e, name, code)} {prompt}`;
+const tick = (e) => e.ok(['_engine', '--once']);
+const of = (e, kind) => e.events().filter((x) => x.do === kind);
+const brief = (e, label) => fs.readFileSync(path.join(e.dir, '..', `brief-${label}.txt`), 'utf8');
+const moves = (e) => e.json(['next']).moves;
+
+function setup(e, lead) {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
+  if (lead) e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', lead), '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+}
+
+async function settle(e) {
+  const end = Date.now() + PATIENCE;
+  for (;;) {
+    const alive = of(e, 'agent.start').filter((a) => !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
+    if (!alive.length) return;
+    if (Date.now() > end) throw new Error(`agents still running: ${alive.map((a) => `A${a.no}`).join(' ')}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+test('with a lead runner the engine raises one lead call per thing and one for all waiting ideas together; the brief says what to decide and what to ask; a thing settled is not raised again', withEnv({}, async (e) => {
+  setup(e, LEAD_SEES);
+  e.ok(['add', 'first idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  e.ok(['add', 'second idea', '--kind', 'idea', '--plain', 'You would wait less.']);
+  e.ok(['add', 'third idea', '--kind', 'idea', '--plain', 'You would see more.']);
+  e.ok(['consider', '3', '--note', 'worth a look']);
+  e.ok(['add', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
+  assert.deepEqual(e.json(['board']).waiting, [], 'none of them is an item of the owner\'s queue');
+  assert.deepEqual(e.json(['board']).next.filter((x) => x.kind === 'lead').map((x) => [x.cards, x.waits]), [[[4], null], [[1, 2], null], [[3], null]]);
+  const t = tick(e);
+  assert.match(t, /L1 tick on 4/);
+  assert.match(t, /L2 ideas\n/);
+  assert.match(t, /L3 considering on 3/);
+  const opened = of(e, 'lead.open');
+  assert.equal(opened.length, 3);
+  assert.equal(opened[1].cards.length, 2, 'one call for all waiting ideas together');
+  await settle(e);
+  tick(e);
+  assert.equal(of(e, 'lead.open').length, 3, 'no thing is raised again after its lead settled it');
+  assert.deepEqual(['L1', 'L2', 'L3'].map((l) => e.json(['show', l]).state), ['closed', 'closed', 'closed']);
+  const ideas = brief(e, 'L2');
+  assert.match(ideas, /^Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts\. The tool asks him nothing about it by itself/m);
+  assert.match(ideas, /^2 ideas wait for a word: 1 first idea: You would find things sooner; 2 second idea: You would wait less\.$/m);
+  assert.match(ideas, /^- letting a card into Ready is the owner's: write it up for the owner, one question in the five parts: minions ask .* --blocks 1,2$/m);
+  assert.match(brief(e, 'L1'), /^Card 4 \(the new screen\) is done, and 1 criterion of the owner waits for his tick: "it looks right on the phone"\.$/m);
+  assert.match(brief(e, 'L1'), /--nothing-waits --card 4 --look <card>\/<exhibit>/);
+  assert.match(brief(e, 'L3'), /^Card 3 \(third idea\) is in consideration: taken in by lead at .*: worth a look\. For the owner: You would see more\.$/m);
+  assert.equal(of(e, 'question').length, 0);
+  assert.deepEqual(moves(e).filter((x) => x.settle), [], 'what a lead settled is no move of the console');
+
+  e.ok(['add', 'fourth idea', '--kind', 'idea', '--plain', 'You would keep your place.']);
+  assert.match(tick(e), /L4 ideas\n/);
+  assert.equal(of(e, 'lead.open')[3].cards.length, 1, 'a new idea gets a call of its own; the ones settled before are not in it');
+  await settle(e);
+  assert.match(brief(e, 'L4'), /^1 idea waits for a word: 5 fourth idea: You would keep your place\.$/m);
+}));
+
+test('a lead that ends as often as attempts allows without settling leaves the move with the console: next lists it, the owner is asked nothing; once it no longer waits the engine closes the call', withEnv({}, async (e) => {
+  setup(e, DIES);
+  e.ok(['set', 'attempts', '2', '--words', 'w']);
+  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  assert.match(tick(e), /L1 ideas\n.*A1 lead lead started on L1/);
+  assert.deepEqual(moves(e).filter((x) => x.settle), [], 'while the lead works on it, the engine holds the move');
+  await settle(e);
+  assert.match(tick(e), /A2 lead lead started on L1/);
+  await settle(e);
+  assert.doesNotMatch(tick(e), /started|Q\d/);
+  assert.equal(of(e, 'lead.open').length, 1);
+  assert.equal(of(e, 'question').length, 0, 'the tool asks the owner nothing by itself');
+  assert.deepEqual(e.json(['owner']).waiting, []);
+  const st = e.json(['board']);
+  assert.equal(st.board.engine.waitsOnOwner, 0);
+  assert.deepEqual(st.next.filter((x) => x.kind === 'lead').map((x) => [x.label, x.waits]), [['L1', 'whoever leads the board']]);
+  assert.deepEqual(st.settle.map((x) => [x.kind, x.cards, x.lead, x.console]), [['ideas', [1], 'L1', true]]);
+  assert.match(e.ok(['next']), /^1\. 1 idea waits for a word: 1: settle it, or write it up for the owner → minions ask .* --blocks 1$/m);
+  e.ok(['drop', '1', '--why', 'not worth doing']);
+  assert.match(tick(e), /L1 closed: what it was raised for no longer waits/);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.deepEqual(moves(e).filter((x) => x.settle), []);
+}));
+
+test('without a lead runner the engine raises no call: next lists each thing as a move of the console; a question to the owner about it takes the move away, and his answer brings it back to be acted on; gate counts the tick all along', withEnv({}, (e) => {
+  setup(e, null);
+  e.ok(['add', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
+  assert.doesNotMatch(tick(e), /L\d/);
+  assert.equal(of(e, 'lead.open').length, 0);
+  const move = () => moves(e).filter((x) => x.settle).map((x) => x.text);
+  assert.deepEqual(move(), ['card 1 waits for the owner\'s tick on 1 criterion: settle it, or write it up for the owner']);
+  assert.equal(e.run(['next', '--check']).code, 0);
+  assert.match(e.run(['gate']).out, /^not ready: .*1 tick waiting/m);
+  e.ok(['ask', 'Does the new screen look right on your phone?', ...parts(), '--card', '1']);
+  assert.deepEqual(move(), [], 'written up for the owner: no move of the console');
+  assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label), ['Q1']);
+  assert.match(e.run(['gate']).out, /^not ready: .*1 tick waiting/m);
+  e.ok(['answer', 'Q1', 'yes, it does', '--words', 'yes, it does']);
+  assert.deepEqual(move(), ['card 1 waits for the owner\'s tick on 1 criterion: settle it, or write it up for the owner'], 'his answer is acted on');
+  e.ok(['tick', '1', '--words', 'yes, it does']);
+  assert.deepEqual(move(), []);
+  assert.doesNotMatch(e.run(['gate']).out, /tick waiting/);
+}));

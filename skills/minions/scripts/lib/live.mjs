@@ -7,6 +7,7 @@ import { holds, unreachable } from './holds.mjs';
 import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
 import { cardJson, exhibitUrl, evidence, feedLine, ownerItems, outsideItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
+import { consoleThings, settles, thingLabel } from './settle.mjs';
 import { criterionText } from './input.mjs';
 import { farCards } from './boards.mjs';
 import { runLine } from './runs.mjs';
@@ -45,9 +46,9 @@ export function enginePlan(ctx, { gated = true } = {}) {
   const attempts = b.config.get('attempts');
   const reviewerWait = runnerOf(b, 'reviewer') ? null : 'a reviewer runner';
   const add = (kind, label, text, cards = [], waits = null, more = {}) => out.push({ kind, label, text, cards: cards.map((c) => c.no), waits, ...more });
-  const leadWait = (ref) => (leadStarts(b, ref) ? null : 'an answer from the owner');
+  const leadWait = (ref, situation) => (leadStarts(b, ref) ? null : settles(situation) ? 'whoever leads the board' : 'an answer from the owner');
   const stall = (r, cards) => {
-    if (reviewStalled(b, r) && !stallCalled(b, r)) add('lead', `V${r.no}`, `a lead call on V${r.no}: its reviewer ended without a verdict`, cards, leadWait(r.id));
+    if (reviewStalled(b, r) && !stallCalled(b, r)) add('lead', `V${r.no}`, `a lead call on V${r.no}: its reviewer ended without a verdict`, cards, leadWait(r.id, 'stalled'));
   };
   const escalation = (x, cards, why) => {
     if (!escalated(b, x)) add('lead', `B${x.no}`, `a lead call on B${x.no}: ${why}`, cards, leadWait(x.id));
@@ -80,7 +81,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
       continue;
     }
     if (handHeld(b, x)) add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, handHeldText(b, x), { hand: true });
-    else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the owner's word on its conflict markers (fine B${x.no})`);
+    else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `a word on its conflict markers, from whoever leads the board`);
     else if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
     else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);
     else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, down ?? (workerSlots-- > 0 ? null : 'a free slot'));
@@ -91,7 +92,10 @@ export function enginePlan(ctx, { gated = true } = {}) {
   for (const l of b.leads.values()) {
     if (l.state !== 'open' || liveAgent(b, l.id)) continue;
     const byConsole = CONSOLE_LEADS.has(l.situation) && !leadStarts(b, l.id);
-    add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, refCards(b, l.id), byConsole ? 'the session' : leadWait(l.id), byConsole ? { hand: true } : {});
+    add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, l.cards.length ? b.cardsOf(l.cards) : refCards(b, l.id), byConsole ? 'the session' : leadWait(l.id, l.situation), byConsole ? { hand: true } : {});
+  }
+  if (runnerOf(b, 'lead')) {
+    for (const t of consoleThings(ctx)) if (t.kind !== 'stalled' && t.raise) add('lead', null, `a lead call on ${thingLabel(b, t)}: ${t.line}`, t.group ? t.fresh : t.cards);
   }
   const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
   for (const repo of repos) {
@@ -130,14 +134,8 @@ export function heldByOwner(ctx) {
   const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.heldCards(q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
   const parts = [
     [b.ownerQuestions().filter(holds).length, 'question'],
-    [b.ownerTicksWaiting().length, 'tick'],
-    [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
-    [boardStill(b) ? b.cardsIn('considering').length : 0, 'card in consideration', 'cards in consideration'],
     [b.cardsIn('owner').filter((c) => [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],
-    [markersHeld(b).length, 'batch with conflict markers', 'batches with conflict markers'],
     [b.prBatches().filter((x) => b.ownerMerges(x)).length, 'pull request to merge', 'pull requests to merge'],
-    [b.openReviews().filter((r) => reviewStalled(b, r)).length, 'stalled review'],
-    [awayCards(ctx).length, 'repository with no checkout', 'repositories with no checkout'],
   ].filter(([n]) => n);
   return { total: parts.reduce((s, [n]) => s + n, 0), text: parts.map(([n, one, many]) => plural(n, one, many)).join(', ') };
 }
@@ -162,7 +160,8 @@ export function engineStatus(ctx) {
   if (idle && !why && held.total) why = `waits on the owner: ${held.text}`;
   if (idle && !why) {
     const waiting = ownerItems(ctx).length;
-    why = waiting ? `nothing to start: ${plural(waiting, 'thing')} ${waiting === 1 ? 'waits' : 'wait'} on the owner` : 'nothing to start';
+    const settle = consoleThings(ctx).length;
+    why = waiting ? `nothing to start: ${plural(waiting, 'thing')} ${waiting === 1 ? 'waits' : 'wait'} on the owner` : settle ? `nothing to start: ${plural(settle, 'thing')} ${settle === 1 ? 'waits' : 'wait'} for whoever leads the board` : 'nothing to start';
   }
   return { on, idle, why, waitsOnOwner: held.total };
 }
@@ -188,6 +187,8 @@ export function standsOn(ctx) {
     away: away.length + remotes.length,
   };
   const things = counts.owner ? `${plural(counts.owner, 'thing')} ${counts.owner === 1 ? 'waits' : 'wait'} on the owner` : '';
+  const settle = consoleThings(ctx).length;
+  const leads = settle ? `${plural(settle, 'thing')} ${settle === 1 ? 'waits' : 'wait'} for whoever leads the board` : '';
   const text = {
     credit: credit ? `credit: ${creditLine(b, credit)}` : budget ? `credit: the daily budget of ${budget} is used` : '',
     owner: `the owner: ${plural(counts.owner, 'thing')}`,
@@ -201,7 +202,7 @@ export function standsOn(ctx) {
   if (!b.engine.on) {
     on = left || counts.owner ? 'owner' : 'nothing';
     held = on === 'owner' && left ? 'off' : null;
-    line = on === 'owner' ? `the owner: the engine is off${things ? `, ${things}` : ''}` : 'nothing: the engine is off and nothing is left to do';
+    line = on === 'owner' ? `the owner: the engine is off${things ? `, ${things}` : ''}` : leads ? `nothing on the owner: the engine is off; ${leads}` : 'nothing: the engine is off and nothing is left to do';
   } else if (elsewhere) {
     on = 'nothing';
     line = `nothing here: it runs on ${elsewhere}`;
@@ -220,7 +221,7 @@ export function standsOn(ctx) {
     line = 'nothing: work is starting';
   } else {
     on = STANDS.find((k) => counts[k]) ?? 'nothing';
-    line = on === 'nothing' ? 'nothing: nothing is left to do' : text[on];
+    line = on !== 'nothing' ? text[on] : leads ? `nothing on the owner: ${leads}` : 'nothing: nothing is left to do';
   }
   const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => text[k]);
   const stale = [
