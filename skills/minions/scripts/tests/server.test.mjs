@@ -341,3 +341,34 @@ test('server: serve --drive beside a server that runs turns its engine on, says 
     await stopServer(e, child);
   }
 }));
+
+test('serve --stop stops a server too busy to answer its first ping in time', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const busy = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const gone = new Promise((r) => busy.once('exit', r));
+  let pings = 0;
+  const id = 'busy-server';
+  const fake = http.createServer((req, res) => {
+    pings++;
+    if (pings === 1) return;
+    res.end(JSON.stringify({ id }));
+  });
+  await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+  const port = fake.address().port;
+  const url = `http://127.0.0.1:${port}/`;
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: busy.pid, engine: null, port, url, started: new Date().toISOString(), id }));
+  try {
+    const stop = spawn(process.execPath, [SCRIPT, 'serve', '--stop'], { cwd: e.dir, env: e.env() });
+    let out = '';
+    stop.stdout.on('data', (d) => (out += d));
+    stop.stderr.on('data', (d) => (out += d));
+    await new Promise((r) => stop.once('close', r));
+    assert.match(out, new RegExp(`^stopped the server at ${url}`, 'm'));
+    assert.equal(pings, 2);
+    await gone;
+  } finally {
+    busy.kill('SIGKILL');
+    fake.closeAllConnections();
+    fake.close();
+  }
+}));

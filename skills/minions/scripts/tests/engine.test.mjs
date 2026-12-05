@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { withEnv, script, SCRIPT, stopServer, codeOf, commitFile, git, until, PATIENCE } from './helpers.mjs';
-import { pidAlive, OWNERLESS_MS } from '../lib/util.mjs';
+import { pidAlive, readJson, OWNERLESS_MS } from '../lib/util.mjs';
 import { engineCtx, Tick, engineLoop } from '../lib/engine.mjs';
 import { plainProblem } from '../lib/plain.mjs';
 import { Refusal } from '../lib/util.mjs';
@@ -401,14 +401,37 @@ test('engine: when the wrapper around an agent dies, what is left of the agent i
   const t = tick(e);
   assert.match(t, /A1 ended: lost/);
   assert.match(t, /A2 worker w1 started on B1/);
-  assert.ok(!pidAlive(first), 'the first agent still runs');
+  await until('the first agent is gone', () => !pidAlive(first));
   const r = e.run(['stop', 'A2']);
   assert.equal(r.code, 1);
   assert.match(r.err, /stopping A2 is the owner's/);
   assert.match(e.ok(['stop', 'A2', '--words', 'stop it']), /A2 stopped: B1 goes to its next attempt/);
   assert.equal(of(e, 'agent.end').pop().state, 'lost');
   for (const p of fs.readFileSync(pids, 'utf8').trim().split('\n').map(Number)) {
-    assert.ok(!pidAlive(p), `agent ${p} still runs`);
+    await until(`agent ${p} is gone`, () => !pidAlive(p));
+  }
+}));
+
+test('engine: an agent whose wrapper dies before it records the agent is still stopped before a new one starts', withEnv({}, async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
+  setup(e, { worker: SLEEPER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await until('the first agent wrote its pid', () => fs.existsSync(pids));
+  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const wrapper = of(e, 'agent.start')[0].pid;
+  process.kill(wrapper, 'SIGKILL');
+  await until('the wrapper is gone', () => !pidAlive(wrapper));
+  fs.rmSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid'), { force: true });
+  assert.ok(pidAlive(first), 'the first agent ended with its wrapper');
+  const t = tick(e);
+  assert.match(t, /A1 ended: lost/);
+  assert.match(t, /A2 worker w1 started on B1/);
+  await until('the first agent is gone', () => !pidAlive(first));
+  e.ok(['stop', 'A2', '--words', 'stop it']);
+  for (const p of fs.readFileSync(pids, 'utf8').trim().split('\n').map(Number)) {
+    await until(`agent ${p} is gone`, () => !pidAlive(p));
   }
 }));
 
@@ -583,9 +606,14 @@ test('engine: serve --stop turns the engine off, a plain serve then starts no ag
   assert.equal(of(e, 'engine').pop().on, false);
   assert.equal(e.ok(['serve', '--stop']).trim(), 'not running');
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const since = Date.now();
   child = await serveUntilUrl(e);
   try {
-    await new Promise((r) => setTimeout(r, 2000));
+    const round = path.join(e.dir, '.minions', 'local', 'engine.round.json');
+    await until('the plain server\'s engine ended a round', () => {
+      const r = readJson(round, null);
+      return r && !r.busy && Date.parse(r.at) >= since;
+    });
     assert.deepEqual(of(e, 'agent.start'), []);
     assert.deepEqual(of(e, 'batch.open'), []);
   } finally {
@@ -623,6 +651,32 @@ test('engine: an engine that finds the lock of the engine named by no one waits 
     await loop;
   }
   assert.ok(!fs.existsSync(lock));
+}));
+
+test('engine: an engine that finds the lock held by the engine of a stopped server waits for it to end, then takes the lock', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'off']);
+  const gone = spawnSync(process.execPath, ['-e', '']).pid;
+  const old = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const lock = path.join(e.dir, '.minions', 'local', 'engine.lock');
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'owner'), `${old.pid}\n`);
+  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: old.pid, via: 'serve', url: null, parent: gone }));
+  const next = spawn(process.execPath, [SCRIPT, '_engine'], { cwd: e.dir, env: e.env() });
+  let out = '';
+  next.stdout.on('data', (d) => (out += d));
+  next.stderr.on('data', (d) => (out += d));
+  const ended = new Promise((r) => next.once('close', r));
+  try {
+    await until(() => `the engine waits for the old one: ${out}`, () => new RegExp(`waiting for the engine of a stopped server \\(pid ${old.pid}\\) to end`).test(out));
+    old.kill('SIGKILL');
+    await until(() => `the engine takes the lock: ${out}`, () => fs.readFileSync(path.join(lock, 'owner'), 'utf8').startsWith(`${next.pid}\n`));
+    assert.doesNotMatch(out, /another engine runs/);
+  } finally {
+    old.kill('SIGKILL');
+    next.kill('SIGTERM');
+    await ended;
+  }
 }));
 
 test('engine: an engine that cannot take its lock for another reason says why, not that another engine runs', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, withEnv({}, async (e) => {
@@ -740,7 +794,9 @@ test('engine: a batch sent back for conflict markers gets no new worker until th
   tick(e);
   assert.deepEqual(started(e), ['worker']);
   assert.equal(of(e, 'lead.open').length, 0);
-  assert.match(e.ok(['next']), /^1\. B1 came back: conflict markers in fixture\.txt:1, fixture\.txt:3, fixture\.txt:5; the owner says whether they are meant to be there +→ minions fine B1 --words "…"$/m);
+  const next = e.ok(['next']);
+  assert.match(next, /^1\. B1 came back: conflict markers in fixture\.txt:1, fixture\.txt:3, fixture\.txt:5; the owner says whether they are meant to be there +→ minions fine B1 --words "…"$/m);
+  assert.match(next, /^2\. B1: when they are leftovers, a fresh worker takes it over +→ minions takeover B1 --worker <name> --why "…"$/m);
   assert.equal(e.json(['board']).board.engine.waitsOnOwner, 1);
   e.ok(['fine', 'B1', '--words', 'the fixture keeps them']);
   assert.match(tick(e), /A2 worker w1 started on B1/);
@@ -824,14 +880,19 @@ test('engine: a takeover with --hand keeps the batch with the session that took 
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await settle(e);
-  assert.match(e.ok(['takeover', 'B1', '--worker', 'mine', '--hand', '--why', 'a helper of the session takes it']), /^B1 taken over by mine/m);
+  const hand = e.ok(['takeover', 'B1', '--worker', 'mine', '--hand', '--why', 'a helper of the session takes it']);
+  assert.match(hand, /^B1 taken over by mine/m);
+  assert.match(hand, /^Raise a fresh agent with exactly this prompt:$/m);
   assert.doesNotMatch(tick(e), /started on B1/);
   assert.equal(of(e, 'agent.start').length, 1);
   const coming = e.json(['board']).next.find((x) => x.label === 'B1');
   assert.match(coming.text, /^worker mine on B1/);
   assert.equal(coming.hand, true);
   assert.equal(e.json(['board']).columns.doing[0].session, 'lead');
-  e.ok(['takeover', 'B1', '--why', 'the session lets the engine have it']);
+  const plain = e.ok(['takeover', 'B1', '--why', 'the session lets the engine have it']);
+  assert.match(plain, /^B1 taken over by w1-3 · cards 1 · /m);
+  assert.match(plain, /^the engine starts its worker w1-3 on its next round: raise no agent for it yourself; to keep it with this session, take it over with --hand instead$/m);
+  assert.doesNotMatch(plain, /Raise a fresh agent/);
   assert.match(tick(e), /A2 worker w1-3 started on B1/);
   await settle(e);
 }));

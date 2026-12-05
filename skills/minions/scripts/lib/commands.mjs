@@ -22,7 +22,7 @@ export const COMMANDS = {
   defer: { usage: 'defer <cards> --why "…"', run: lazy(B, 'cmdMark', 'deferred') },
   reopen: { usage: 'reopen <cards> --why "…"', run: lazy(B, 'cmdMark', 'open') },
   move: { usage: 'move <card> --top | --bottom | --before <card> | --after <card>', booleans: ['top', 'bottom'], run: lazy(B, 'cmdMove') },
-  probe: { usage: 'probe <card> "<command>"   or   probe retire <P> --why "…" --words "…"', run: lazy(B, 'cmdProbe') },
+  probe: { usage: 'probe <card> "<command>" [--at <commit>]   or   probe retire <P> --why "…" --words "…"', run: lazy(B, 'cmdProbe') },
   probes: { usage: 'probes', read: true, run: lazy(V, 'cmdProbes') },
   exhibit: { usage: 'exhibit <card> <file> [--caption "…"]', run: lazy(B, 'cmdExhibit') },
   import: { usage: 'import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"', booleans: ['dry'], run: lazy('./import.mjs', 'cmdImport') },

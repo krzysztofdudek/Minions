@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL, fileURLToPath } from 'node:url';
-import { withEnv, script, git } from './helpers.mjs';
+import { withEnv, script, git, PATIENCE } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const LIB = pathToFileURL(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'git.mjs')).href;
@@ -18,6 +18,7 @@ function onTerminal(argv, cwd) {
 }
 
 function remoteCall(e, sshCode, timeout) {
+  spawnSync('git', ['remote', 'remove', 'origin'], { cwd: e.dir, stdio: 'ignore' });
   git(e.dir, 'remote', 'add', 'origin', 'ssh://nowhere.invalid/repo.git');
   git(e.dir, 'config', 'core.sshCommand', script(e, 'ssh.mjs', sshCode));
   const result = path.join(e.base, 'result.json');
@@ -47,14 +48,24 @@ process.exit(1);
 
 test('git: a call on a terminal that runs past its time limit leaves nothing it started running', { skip }, withEnv({}, (e) => {
   const pids = path.join(e.base, 'pids');
-  const r = remoteCall(e, `import fs from 'node:fs';
+  const ssh = `import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'inherit' });
-fs.writeFileSync(${JSON.stringify(pids)}, process.pid + ' ' + child.pid);
+fs.writeFileSync(${JSON.stringify(pids)} + '.tmp', process.pid + ' ' + child.pid);
+fs.renameSync(${JSON.stringify(pids)} + '.tmp', ${JSON.stringify(pids)});
 setInterval(() => {}, 1000);
-`, 3000);
+`;
+  // a busy machine may not start the stand-in ssh within the limit: the limit grows until the stand-in is running when it strikes
+  let limit = 3000;
+  let r;
+  for (;;) {
+    fs.rmSync(pids, { force: true });
+    r = remoteCall(e, ssh, limit);
+    if (fs.existsSync(pids) || limit >= PATIENCE) break;
+    limit *= 2;
+  }
   assert.equal(r.timedOut, true);
-  assert.equal(r.err, 'no answer within 3 s');
+  assert.equal(r.err, `no answer within ${limit / 1000} s`);
   const started = fs.readFileSync(pids, 'utf8').split(' ').map(Number);
   assert.equal(started.length, 2);
   assert.deepEqual(started.filter((pid) => pidAlive(pid)), []);

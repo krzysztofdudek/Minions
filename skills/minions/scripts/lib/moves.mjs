@@ -73,7 +73,7 @@ export function markersHeld(b) {
 
 export function leftoverMove(b, batch) {
   return batch.takeovers.length < b.config.get('takeovers')
-    ? { kind: 'takeover', args: `takeover B${batch.no} --worker <name> --why "…"` }
+    ? { kind: 'takeover', args: `takeover B${batch.no} --worker <name>${handHeld(b, batch) ? ' --hand' : ''} --why "…"` }
     : { kind: 'cancel', args: `cancel B${batch.no} --why "…"` };
 }
 
@@ -113,14 +113,36 @@ export function isStale(b, x, nowMs = Date.now()) {
   if (!b.isOpenBatch(x) || x.state === 'reported') return false;
   if (liveAgent(b, x.id)) return false;
   if (nowMs - Date.parse(x.lastEventAt) < limit) return false;
-  let lastCommit = null;
-  if (x.worktree && !x.here) {
-    const info = commitInfo(x.worktree, 'HEAD');
-    if (info) lastCommit = info.time * 1000;
-  }
+  if (!x.worktree || x.here) return true;
+  const seen = checkoutSeen(b, x.worktree);
+  const lastCommit = seen.lastCommit();
   if (lastCommit && nowMs - lastCommit < limit && lastCommit > Date.parse(x.at)) return false;
-  if (x.worktree && !x.here && uncommittedPaths(x.worktree).some((f) => nowMs - changedAt(x.worktree, f) < limit)) return false;
-  return true;
+  return !(nowMs - seen.lastChange() < limit);
+}
+
+const seenOn = new WeakMap();
+
+// a board is folded for one command, one page state or one engine round, so what a checkout showed holds for all of its callers
+function checkoutSeen(b, dir) {
+  let all = seenOn.get(b);
+  if (!all) seenOn.set(b, (all = new Map()));
+  let seen = all.get(dir);
+  if (!seen) {
+    let commit;
+    let change;
+    seen = {
+      lastCommit: () => {
+        if (commit === undefined) commit = (commitInfo(dir, 'HEAD')?.time ?? 0) * 1000 || null;
+        return commit;
+      },
+      lastChange: () => {
+        if (change === undefined) change = uncommittedPaths(dir).reduce((at, f) => Math.max(at, changedAt(dir, f)), 0);
+        return change;
+      },
+    };
+    all.set(dir, seen);
+  }
+  return seen;
 }
 
 export function staleBatches(b, repoDirOf, nowMs = Date.now()) {

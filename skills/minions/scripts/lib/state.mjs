@@ -865,6 +865,10 @@ export class Board {
     return [...this.batches.values()].filter((x) => x.built && (x.built.decisions.includes(id) || x.built.defaults.includes(id)));
   }
 
+  heldIfEnded(id) {
+    return this.builtUnder(id).filter((x) => x.state === 'open' || x.state === 'reported');
+  }
+
   decisionsFor(role, cards) {
     const list = this.decisionsInForce().filter((d) => this.reaches(d, role, cards));
     return { boundaries: list.filter((d) => d.boundary), rules: list.filter((d) => !d.boundary) };

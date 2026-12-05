@@ -612,14 +612,23 @@ export function driverText(d) {
 }
 
 // a lock with no live engine in it is one being taken or left by a process killed while taking it: wait until it can be taken
-function takeEngineLock(root) {
+// an engine whose server or hub is gone stops once its round ends: wait for it too
+function takeEngineLock(root, parent, log) {
   const end = Date.now() + OWNERLESS_MS + 5000;
+  let said = null;
   for (;;) {
     try {
       return dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
-      if (engineDriver(root) || Date.now() > end) return null;
+      if (parent && !pidAlive(parent)) return null;
+      const d = engineDriver(root);
+      if (d && !(d.parent && !pidAlive(d.parent))) return null;
+      if (d && said !== d.pid) {
+        said = d.pid;
+        log(`waiting for the engine of a stopped ${d.via === 'hub' ? 'hub' : 'server'} (pid ${d.pid}) to end`);
+      }
+      if (!d && Date.now() > end) return null;
     }
     sleepSync(200);
   }
@@ -634,7 +643,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   }
   let release;
   try {
-    release = takeEngineLock(root);
+    release = takeEngineLock(root, parent, log);
   } catch (e) {
     log(`the engine cannot take its lock ${engineLockDir(root)}: ${e.message}`);
     return null;
