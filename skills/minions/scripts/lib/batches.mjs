@@ -1465,8 +1465,6 @@ export function landHere(ctx, cards, { since } = {}) {
     if (held.length) throw new Refusal(`card ${c.no} is held by ${held.map((x) => `Q${x.question.no}`).join(', ')}: it waits for the answer`, ctx.cmd(`show Q${held[0].question.no}`));
     const changed = b.blockers(c).filter((x) => x.kind === 'requirement');
     if (changed.length) throw new Refusal(`card ${c.no} is held by ${changed.map((x) => blockerText(x)).join(', ')}: it waits until the owner agrees it again`, ctx.cmd(`show ${changed[0].card.no}`));
-    const away = b.blockers(c).find((x) => x.kind === 'sent');
-    if (away) throw new Refusal(`card ${c.no} is held by ${blockerText(away)}`, ctx.cmd(`send --back ${c.no}`));
   }
   const repo = cards[0].repo ?? null;
   const lack = ctx.lacks(cards);

@@ -196,7 +196,6 @@ test('a sent card is not started on the sending board until it is taken back', t
   assert.doesNotMatch(next, /dispatch [\d ]*\b1\b/);
   assert.match(a.run(['dispatch', '1']).err, /card 1 is blocked by another board .*send --back 1/);
   assert.match(a.ok(['show', '1']), /^sent to another board in c\.json \(.*send --back 1/m);
-  assert.match(a.run(['land', '--here', '1']).err, /card 1 is held/);
 
   b.ok(['take', file('c.json'), '--words', 'work it']);
   b.ok(['done', '1', '--note', 'fine']);
