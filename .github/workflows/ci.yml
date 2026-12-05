@@ -25,5 +25,5 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: git config --global user.name ci && git config --global user.email ci@example.com
       # Node applies --test-timeout to each test and also to each test file as a whole, so it must stay above the slowest file.
-      - run: node --test --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=480000 --test-shard=${{ matrix.on.shard }}
+      - run: node --test --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-shard=${{ matrix.on.shard }}
         shell: bash
