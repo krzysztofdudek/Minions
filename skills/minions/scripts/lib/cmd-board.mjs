@@ -1169,6 +1169,10 @@ export function cmdSee(ctx) {
   const who = ctx.who.by === 'owner' ? 'owner' : ctx.who.by;
   for (const c of cards) {
     if (b.workersOf(c).includes(who)) throw new Refusal(`${who} worked card ${c.no}: someone else looks`, 'do: leave it to someone who did not work it');
+    if (c.kind === 'requirement') {
+      const built = b.ledTo(c).filter((x) => x.mark !== 'dropped' && b.buildersOf(x).includes(who));
+      if (built.length) throw new Refusal(`${who} built card ${built.map((x) => x.no).join(' ')} of requirement ${c.no}: someone else looks`, 'do: leave it to someone who built no card of it');
+    }
     if (c.done && c.done.by === who) throw new Refusal(`${who} declared card ${c.no} done: someone else looks`, 'do: leave it to someone who did not declare it');
   }
   ctx.append([{ do: 'card.see', cards: cards.map((c) => c.id), note: a.get('note') }]);
@@ -1213,12 +1217,16 @@ export function cmdReturn(ctx) {
   const a = ctx.args;
   const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
   ctx.requireOwner('returning a card');
-  if (!card.landed && !card.done) throw new Refusal(`card ${card.no} is not landed or done: nothing to return`, ctx.cmd(`edit ${card.no} --c "…"`));
+  const b = ctx.board();
+  if (card.kind === 'requirement') {
+    if (b.column(card) !== 'delivered') throw new Refusal(`requirement ${card.no} is not delivered: nothing to return`, ctx.cmd(`show ${card.no}`));
+  } else if (!card.landed && !card.done) throw new Refusal(`card ${card.no} is not landed or done: nothing to return`, ctx.cmd(`edit ${card.no} --c "…"`));
   ctx.append([
     { do: 'card.return', card: card.id, why: ctx.who.words },
     { do: 'decision', no: NEXT, text: ctx.who.words, scope: [`card:${card.id}`] },
   ]);
-  ctx.out(`${card.no} back in Ready at the top, with your words as a rule for it`);
+  if (card.kind === 'requirement') ctx.out(`${card.no} not delivered: back in agreed, with your words as a rule for it; its tick and the mark that cutting it is finished are taken back, and its own criteria are proven again · ${requirementText(ctx.board(), ctx.board().cards.get(card.id))}`);
+  else ctx.out(`${card.no} back in Ready at the top, with your words as a rule for it`);
 }
 
 export function cmdRenumber(ctx) {

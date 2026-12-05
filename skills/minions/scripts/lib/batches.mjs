@@ -410,6 +410,7 @@ function foundEntries(ctx, found, batch) {
       addsTo = cardOf(ctx, f.adds_to);
       if (!addsTo) refuse(`${at}: adds_to names a card that exists, got ${JSON.stringify(f.adds_to)}`);
       if (addsTo.mark === 'dropped') refuse(`${at}: card ${addsTo.no} is dropped: file the entry as a card of its own`);
+      if (addsTo.landed || addsTo.done || ctx.board().isDone(addsTo)) refuse(`${at}: card ${addsTo.no} is ${ctx.board().column(addsTo)}: its work is finished and nobody works it again, so file the entry as a card of its own (give it "from": ${addsTo.no})`);
       if (batch.cards.includes(addsTo.id)) refuse(`${at}: card ${addsTo.no} is a card of this batch: say it in its proof or as stuck`);
       if (f.probe) refuse(`${at}: an entry that adds to card ${addsTo.no} carries no probe: a defect one command shows is a card of its own; leave adds_to out`);
     }
