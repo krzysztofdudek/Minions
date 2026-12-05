@@ -57,7 +57,7 @@ test('a stale lock is taken over; a held lock is waited for', withEnv({}, async 
   assert.equal(e.json(['list', 'cards']).cards.length, 2);
 }));
 
-test('two writers: event files merge, a number given twice while the board changed the clone that drives it is reported and renumbered, references resolve', withEnv({}, (e) => {
+test('two writers: event files merge, a number given twice while the board changed the clone that drives it, as a tool from before the hand-over of numbering wrote it, is reported and renumbered, references resolve', withEnv({}, (e) => {
   e.ok(['init', 'shared goal', '--shared', '--words', 'go']);
   e.ok(['add', 'base card', '--words', 'w']);
   git(e.dir, 'add', '-A');
@@ -69,8 +69,12 @@ test('two writers: event files merge, a number given twice while the board chang
   e.ok(['runner', 'preset', 'claude', '--words', 'w'], { cwd: b });
   e.ok(['engine', 'on', '--words', 'drive it from B'], { cwd: b });
   e.ok(['add', 'card of A', '--words', 'w']);
-  e.ok(['add', 'card of B', '--words', 'w'], { cwd: b });
-  e.ok(['add', 'needs B', '--after', '2', '--words', 'w'], { cwd: b });
+  const writerB = fs.readFileSync(path.join(b, '.minions', 'local', 'writer'), 'utf8').trim();
+  const fileB = path.join(b, '.minions', 'events', `${writerB}.jsonl`);
+  const n = Math.max(...fs.readFileSync(fileB, 'utf8').trim().split('\n').map((l) => JSON.parse(l).n));
+  const seq = fs.readFileSync(fileB, 'utf8').trim().split('\n').length;
+  const added = (i, no, title, after) => ({ id: `${writerB}.${seq + i}`, n: n + i, at: '2026-12-05T10:00:00Z', by: 'owner', via: 'lead', words: 'w', do: 'card.add', no, title, criteria: [], kind: 'task', tags: [], after, caused_by: [], rank: no });
+  fs.appendFileSync(fileB, [added(1, 2, 'card of B', []), added(2, 3, 'needs B', [`${writerB}.${seq + 1}`])].map((x) => JSON.stringify(x)).join('\n') + '\n');
   git(e.dir, 'add', '-A');
   git(e.dir, 'commit', '-q', '-m', 'A cards');
   git(b, 'add', '-A');
