@@ -1387,7 +1387,7 @@ export function landedApart(ctx, lower) {
 }
 
 export function rebaseLine(ctx, upper, lower) {
-  const t = targetOf(ctx.board());
+  const t = targetOf(ctx.board(), upper.repo ?? null);
   const from = upper.onTip ?? lower.tip;
   return `git fetch ${t.remote}, then git rebase --onto ${t.name} ${from} ${upper.branch ?? '<its branch>'}, which keeps only its own commits, then git push --force-with-lease ${t.remote} ${upper.branch ?? '<its branch>'}`;
 }
