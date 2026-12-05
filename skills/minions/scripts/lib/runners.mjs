@@ -10,6 +10,7 @@ import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { limitInLog } from './credit.mjs';
 import { splitId } from './ids.mjs';
+import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
@@ -36,17 +37,24 @@ export function splitTemplate(tmpl) {
   return out;
 }
 
-const PLACEHOLDERS = /\{(prompt|dir|root|model|log|usage|repo|ref|title)\}/g;
+const PLACEHOLDERS = /\{(prompt|dir|root|model|provider|effort|options|log|usage|repo|ref|title)(?::([^{}]*))?\}/g;
 
 export function buildArgv(tmpl, vars) {
   const parts = splitTemplate(tmpl);
   const out = [];
+  const flagBefore = () => !!out.length && out[out.length - 1].startsWith('-') && !out[out.length - 1].includes('=');
   for (const part of parts) {
-    if (part.includes('{model}') && !vars.model) {
-      if (part === '{model}' && out.length && out[out.length - 1].startsWith('-')) out.pop();
+    if (part === '{options}') {
+      const flag = flagBefore() ? out.pop() : null;
+      for (const option of vars.options ?? []) out.push(...(flag ? [flag, option] : [option]));
       continue;
     }
-    out.push(part.replace(PLACEHOLDERS, (all, k) => (vars[k] ?? '')));
+    const empty = ['model', 'effort'].find((k) => part.includes(`{${k}}`) && !vars[k]);
+    if (empty) {
+      if (new RegExp(`^([\\w.-]+=)?\\{${empty}\\}$`).test(part) && flagBefore()) out.pop();
+      continue;
+    }
+    out.push(part.replace(PLACEHOLDERS, (all, k, fallback) => (vars[k] || fallback || '')));
   }
   return out;
 }
@@ -98,6 +106,10 @@ export function promptInput(tmpl, prompt) {
   return /\{prompt\}/.test(String(tmpl)) ? undefined : prompt;
 }
 
+export function agentVars(choice) {
+  return { model: choice?.model ?? '', provider: choice?.provider ?? '', effort: choice?.options.effort ?? '', options: Object.entries(choice?.options ?? {}).map(([k, v]) => `${k}=${v}`) };
+}
+
 export function runnerOf(b, role) {
   const cmd = b.config.get(`runner.${role}.cmd`);
   if (!cmd) return null;
@@ -117,7 +129,7 @@ export function stopAgentTree(ctx, a) {
   if (child && pidAlive(child)) killTree(child);
 }
 
-export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, modelKey, code, before = [], repo, gitRef, title }) {
+export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt, code, before = [], repo, gitRef, title }) {
   const b = ctx.board();
   const runner = runnerOf(b, role);
   if (!runner) return null;
@@ -128,11 +140,12 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, 
     const log = path.join(dir, `A${no}.log`);
     const usage = path.join(dir, `A${no}.usage.json`);
     const env = agentEnv(ctx.root, name, { ...process.env, ...ctx.env });
-    const vars = { prompt, dir: cwd, root: ctx.root, model: model ?? '', log, usage, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '' };
+    const vars = { prompt, dir: cwd, root: ctx.root, ...agentVars(choice), log, usage, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '' };
     const argv = buildArgv(runner.cmd, vars);
     const launch = launchSpec(argv, env);
     if (launch.viaCmd) {
-      const key = cmdUnsafe(role, runner.cmd, vars, { model: modelKey ?? `models.${role}.*`, dir: 'the worktree path', root: 'the record path', log: 'the record path', usage: 'the record path', repo: 'the repository path', ref: 'the target or the batch branch' });
+      const from = choice?.from ?? `agents.${role}.*`;
+      const key = cmdUnsafe(role, runner.cmd, vars, { model: from, provider: from, effort: from, options: from, dir: 'the worktree path', root: 'the record path', log: 'the record path', usage: 'the record path', repo: 'the repository path', ref: 'the target or the batch branch' });
       if (key) throw new Refusal(`${key} holds a character that cmd.exe cannot take safely (" % ^ & | < > ! or a line break): the ${role} runner is not started`, `do: ask the owner to change ${key}`);
     }
     writeJson(path.join(dir, `A${no}.json`), {
@@ -143,7 +156,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, model, attempt, 
     if (code) childEnv.MINIONS_REVIEW_CODE = code;
     const child = spawn(process.execPath, [SCRIPT, '_exec', `A${no}`], { cwd, detached: true, stdio: 'ignore', windowsHide: true, env: childEnv });
     child.unref();
-    return { do: 'agent.start', no: NEXT, role, ref, runner: runner.cmd, model: model || undefined, pid: child.pid, attempt: attempt ?? 1 };
+    return { do: 'agent.start', no: NEXT, role, ref, runner: runner.cmd, model: choice?.model || undefined, pid: child.pid, attempt: attempt ?? 1 };
   }]);
   return ctx.board().agents.get(written[written.length - 1].id);
 }
@@ -269,7 +282,39 @@ function preset(ctx, name) {
   }
   ctx.out(`runner ${name} set for ${roles.join(', ')}: ${p.cmd} · usage ${p.usage} · output ${p.output}${p.session === 'remote' ? ' · session remote' : ''}${bring ? ' · dispatch.bring on' : ''}${p.verified ? '' : ' · not yet verified on the platform'}`);
   if (p.note) ctx.out(p.note);
+  writeTable(ctx, name, roles);
   ctx.next(ctx.cmd(`runner test ${roles[0]}`));
+}
+
+function writeTable(ctx, name, roles) {
+  const p = PRESETS[name];
+  const shipped = new Set(Object.values(PRESETS).flatMap((x) => Object.values(x.table)));
+  const written = [];
+  const kept = [];
+  for (const role of roles) {
+    const b = ctx.board();
+    const lines = DIFFICULTIES.map((d) => `agents.${role}.${d}`);
+    if (!lines.some((k) => b.config.has(k)) && ['routine', 'standard', 'critical'].some((c) => b.config.has(`models.${role}.${c}`))) {
+      kept.push(`models.${role}.*`);
+      continue;
+    }
+    for (const d of DIFFICULTIES) {
+      const key = `agents.${role}.${d}`;
+      const now = b.config.has(key) ? b.config.get(key) : null;
+      if (now != null && !shipped.has(now)) {
+        kept.push(key);
+        continue;
+      }
+      if (now !== p.table[d]) {
+        const save = ctx.lines.length;
+        setConfig(ctx, key, p.table[d]);
+        ctx.lines.splice(save);
+      }
+      if (!written.includes(role)) written.push(role);
+    }
+  }
+  if (written.length) ctx.out(`agents.<role>.<difficulty> for ${written.join(', ')}: ${DIFFICULTIES.map((d) => `${d} = ${p.table[d]}`).join(' · ')} (defaults of the ${name} preset, looked at ${p.looked}; change a line: ${ctx.m} set agents.<role>.<difficulty> "<model> effort=<level>" --words "…")`);
+  if (kept.length) ctx.out(`kept as you set them: ${kept.join(', ')}`);
 }
 
 function runnerTest(ctx, role) {
@@ -284,10 +329,10 @@ function runnerTest(ctx, role) {
     const result = path.join(tmp, 'result.json');
     const specFile = path.join(tmp, 'spec.json');
     const env = agentEnv(ctx.root, `${role}-test`, { ...process.env, ...ctx.env });
-    const model = b.config.get(`models.${role}.standard`) ?? '';
+    const choice = chooseAgent(b, role, [{ difficulty: 'ordinary', class: 'standard' }]);
     const repo = ctx.repoDir(null, { quiet: true }) ?? tmp;
     const prompt = 'Reply with the single word: ready';
-    const argv = buildArgv(runner.cmd, { prompt, dir: tmp, root: ctx.root, model, log, usage, repo, ref: b.target ?? '', title: `${role} runner test` });
+    const argv = buildArgv(runner.cmd, { prompt, dir: tmp, root: ctx.root, ...agentVars(choice), log, usage, repo, ref: b.target ?? '', title: `${role} runner test` });
     const launch = launchSpec(argv, env);
     writeJson(specFile, { argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd: tmp, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: `${role}-test` }, bin: BIN, log, result, timeout: Math.min(runner.timeout, 600) }, { mode: 0o600 });
     spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: 'ignore', windowsHide: true, env: withoutCode({ ...process.env, ...ctx.env }) });
@@ -296,6 +341,7 @@ function runnerTest(ctx, role) {
     try { out = readText(log); } catch {}
     const u = readUsage(runner.usage, { log, usage });
     ctx.out(`${role} runner: ${argv.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}`);
+    if (choice.from) ctx.out(`model: ${choiceText(choice)}`);
     ctx.out(`exit ${res.exit}${res.timedOut ? ' (timeout)' : ''} · ${Math.round(res.secs ?? 0)} s`);
     const messages = readMessages(runner.output, out).items;
     const shown = messages.filter((m) => !m.service);

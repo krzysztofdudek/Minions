@@ -6,12 +6,13 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
-import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, modelFor, newCode, hashCode, takeoverQuestion } from './batches.mjs';
+import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { enginePlan } from './live.mjs';
 import { creditOut } from './credit.mjs';
+import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { dirLock, pidAlive, readJson, cut, plural, Refusal } from './util.mjs';
 
 export const TICK_SECS = 15;
@@ -20,12 +21,6 @@ export function engineCtx(root, env = process.env) {
   const ctx = new Ctx({ args: parseArgs(['--by', 'engine']), cwd: root, env, stdin: () => '', command: 'engine' });
   ctx.root = root;
   return ctx;
-}
-
-function modelKey(role, cards) {
-  const order = ['routine', 'standard', 'critical'];
-  const cls = cards.reduce((m, c) => (order.indexOf(c.class) > order.indexOf(m) ? c.class : m), 'routine');
-  return `models.${role}.${cls}`;
 }
 
 function localDay(at) {
@@ -193,12 +188,13 @@ export class Tick {
     const lbl = b.label(ref);
     const repoDir = repo ?? this.ctx.repoDir(null, { quiet: true }) ?? this.ctx.root;
     const remote = runnerOf(b, role)?.session === 'remote';
+    const choice = chooseAgent(b, role, cards);
     let a;
     try {
       const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : '');
       a = startAgent(this.ctx, {
         role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
-        model: modelFor(b, role, cards) ?? '', attempt, modelKey: modelKey(role, cards), code, before, repo: repoDir, gitRef: gitRef ?? b.target ?? '', title: agentTitle(lbl, role, name),
+        choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? b.target ?? '', title: agentTitle(lbl, role, name),
       });
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
@@ -208,7 +204,8 @@ export class Tick {
     }
     if (a) {
       this.started++;
-      this.say(`A${a.no} ${role} ${name} started on ${lbl}`);
+      const lost = choice.from ? unplaced(runnerOf(b, role).cmd, choice) : [];
+      this.say(`A${a.no} ${role} ${name} started on ${lbl}${choice.from ? ` · model: ${choiceText(choice)}` : ''}${lost.length ? ` · the runner command takes no ${lost.join(', ')}` : ''}`);
     }
     return a;
   }

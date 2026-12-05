@@ -10,6 +10,7 @@ import { worktreePattern } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel } from './ids.mjs';
 import { PLAIN_HOW, plainProblem } from './plain.mjs';
+import { DIFFICULTIES } from './agents.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -168,7 +169,7 @@ function normalizeInputCard(raw, defaults) {
   const crit = c.criteria ?? c.c ?? [];
   const tags = c.tags ?? c.tag ?? [];
   return {
-    title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, kind: c.kind ?? null,
+    title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, difficulty: c.difficulty ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
     from: c.from ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top,
   };
@@ -254,11 +255,12 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     const b = ctx.board();
     if (!inp.title || !String(inp.title).trim()) throw new UsageError('a card needs a title', ctx.cmd('add "<title>"'));
     if (inp.class && !CLASSES.includes(inp.class)) throw new Refusal(`class is routine, standard or critical, got ${inp.class}`, ctx.retry());
+    if (inp.difficulty && !DIFFICULTIES.includes(inp.difficulty)) throw new Refusal(`difficulty is mechanical, ordinary, hard or hardest, got ${inp.difficulty}`, ctx.retry());
     if (inp.kind && !KINDS.includes(inp.kind)) throw new Refusal(`kind is task, defect or idea, got ${inp.kind}`, ctx.retry());
     if (inp.repo) ctx.repoDir(inp.repo);
     const criteria = parseCriteria(ctx, inp.criteria, b.config.landCheck());
     const ev = {
-      do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : undefined, criteria, class: inp.class ?? undefined, kind: inp.kind ?? 'task',
+      do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : undefined, criteria, class: inp.class ?? undefined, difficulty: inp.difficulty ?? undefined, kind: inp.kind ?? 'task',
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: resolveFrom(ctx, inp.from) ?? undefined, repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1,
       ...(inp.by ? { by: inp.by } : {}),
@@ -316,6 +318,7 @@ function addToCard(ctx, card, inp) {
   const flags = [];
   if (inp.why && !(card.why ?? '').includes(inp.why)) flags.push('--why', card.why ? `${card.why} · ${inp.why}` : inp.why);
   if (inp.plain && !card.plain) flags.push('--plain', inp.plain);
+  if (inp.difficulty && inp.difficulty !== card.difficulty) flags.push('--difficulty', inp.difficulty);
   const tags = inp.tags.filter(Boolean).map(String).filter((t) => !card.tags.includes(t));
   if (tags.length && (!card.accepted || ctx.isOwner)) for (const t of new Set([...card.tags, ...tags])) flags.push('--tag', t);
   if (inp.probe) flags.push('--probe', inp.probe);
@@ -364,7 +367,7 @@ export function cmdAdd(ctx) {
   } else {
     if (!a.pos[0]) throw new UsageError('add needs a title', `${ctx.m} add "<title>" --c "<criterion>"`);
     inputs = [normalizeInputCard({
-      title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), kind: a.get('kind'), area: a.get('area'),
+      title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.get('from'), repo: a.get('repo'), done: a.bool('done'),
       note: a.get('note'), top: a.bool('top'),
     }, {})];
@@ -427,6 +430,10 @@ export function cmdEdit(ctx) {
   if (a.has('class')) {
     if (!CLASSES.includes(a.get('class'))) throw new Refusal(`class is routine, standard or critical, got ${a.get('class')}`, ctx.retry());
     set.class = a.get('class');
+  }
+  if (a.has('difficulty')) {
+    if (!DIFFICULTIES.includes(a.get('difficulty'))) throw new Refusal(`difficulty is mechanical, ordinary, hard or hardest, got ${a.get('difficulty')}`, ctx.retry());
+    set.difficulty = a.get('difficulty');
   }
   if (a.has('kind')) {
     if (!KINDS.includes(a.get('kind'))) throw new Refusal(`kind is task, defect or idea, got ${a.get('kind')}`, ctx.retry());
