@@ -143,6 +143,24 @@ test('a batch records the rulings and defaults it was built under; an answer aga
   assert.match(e.ok(['show', 'D1']), /^built under it: B1 \(back\) B2 \(landed\) B3 \(back\)$/m);
 }));
 
+test('an answer that keeps the default in other words holds nothing; a yes that changes it holds what was built under it', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['ask', 'the list of changes was rewritten too: keep it?', '--default', 'leave it', '--card', '1']);
+  e.ok(['ask', 'which colour?', '--default', 'gold', '--card', '2']);
+  e.ok(['dispatch', '1']);
+  e.ok(['dispatch', '2']);
+  assert.doesNotMatch(e.ok(['answer', 'Q1', 'zostaw', '--words', 'zostaw']), /built under|the default was in force/);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+  const but = e.ok(['answer', 'Q2', 'yes, but in blue', '--words', 'yes, but in blue']);
+  assert.match(but, /^B2 \(cards 2\) was built under it: held, back to its worker$/m);
+  assert.equal(e.json(['show', 'B2']).state, 'back');
+  const moves = e.ok(['next']);
+  assert.doesNotMatch(moves, /Q1 answered against its default/);
+  assert.match(moves, /Q2 answered against its default/);
+}));
+
 test('a new ruling prints the rulings in force that overlap its scope', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'ui card', '--area', 'ui', '--tag', 'ux', '--c', 'works', '--words', 'w']);

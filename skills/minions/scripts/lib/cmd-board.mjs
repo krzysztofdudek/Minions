@@ -15,7 +15,7 @@ import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs'
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
-import { changedSinceAgreed, builtToEarlier } from './state.mjs';
+import { changedSinceAgreed, builtToEarlier, keepsDefault } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -1134,7 +1134,7 @@ export function cmdAnswer(ctx) {
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : ['once'];
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
-  const against = !!q.default && !/^\s*(yes|ok|tak)\b/i.test(text);
+  const against = !!q.default && !keepsDefault(q.default, text);
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const [, d] = ctx.append([
     { do: 'answer', question: q.id, text, scope, who },

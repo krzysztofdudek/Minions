@@ -1074,6 +1074,24 @@ export function changedSinceAgreed(card) {
   return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
 }
 
+const CHANGES = /^[\s,;:.!\u2013\u2014-]*(but|except|however|only|instead|ale|tylko|lecz|jednak|zamiast|opr\u00f3cz)\b/i;
+const AS_IT_IS = /^(leave( it| them| this| that)?( as (it|they) (is|are))?|keep( it| them| this| that)?( as (it|they) (is|are))?|as (it )?is|zostaw( to| je| tak)?|niech zostanie|bez zmian)$/i;
+
+export function keepsDefault(fallback, answer) {
+  const plain = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
+  const text = plain(answer);
+  const said = plain(fallback);
+  const yes = /^(yes|ok|tak)\b(.*)$/.exec(text);
+  if (yes) return !CHANGES.test(yes[2]);
+  if (said && text.startsWith(said)) {
+    const rest = text.slice(said.length);
+    if (!rest) return true;
+    if (/^\s*[,;:\u2013\u2014-]/.test(rest) || /^\.\s/.test(rest)) return !CHANGES.test(rest);
+  }
+  const [head, ...more] = text.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
+  return AS_IT_IS.test(head) && AS_IT_IS.test(said.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/)[0]) && !CHANGES.test(more.join(' '));
+}
+
 export function builtToEarlier(card, requirement) {
   const t = card.builtTo?.[requirement.id];
   return !!t && t.text !== agreedText(requirement);
