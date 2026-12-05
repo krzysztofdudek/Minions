@@ -281,7 +281,7 @@ export class Board {
     if (r.where === 'target') return true;
     if (r.where !== 'landing' || !r.commit) return false;
     const x = r.batch ? this.batches.get(r.batch) : null;
-    return !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit);
+    return !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit || (!!x.reverted?.checked && x.reverted.checked === r.commit));
   }
 
   greenAt(card, pred) {
@@ -782,7 +782,7 @@ const HANDLERS = {
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null,
-      state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, cancelled: null, busy: null,
+      state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
     });
     for (const id of cards) {
@@ -860,10 +860,17 @@ const HANDLERS = {
     batch.pr = { url: e.url, by: e.by, n: e.n, at: e.at };
     touch(batch, e);
   },
+  'batch.reverting'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.reverting = { commit: e.commit, branch: e.branch, why: e.why ?? null, run: e.run ?? null, n: e.n, at: e.at, by: e.by };
+    touch(batch, e);
+  },
   'batch.revert'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.reverted = { commit: e.commit ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by };
+    batch.reverted = { commit: e.commit ?? null, checked: e.checked ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by };
+    batch.reverting = null;
     batch.state = 'reverted';
     for (const id of batch.active) {
       const c = b.cards.get(id);

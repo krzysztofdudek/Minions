@@ -162,6 +162,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
       add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: false });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
   }
+  for (const x of b.batches.values()) {
+    if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });
+  }
   for (const r of b.openReviews().filter((x) => reviewStalled(b, x) && !(x.kind === 'batch' && ctx.noCheckout(b.batches.get(x.batch).repo)))) {
     const l = [...b.leads.values()].filter((x) => x.ref === r.id && x.situation === 'stalled').pop();
     const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
