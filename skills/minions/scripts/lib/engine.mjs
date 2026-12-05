@@ -260,7 +260,7 @@ export class Tick {
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1 });
       return;
     }
-    if (settles(lead.situation)) return;
+    if (settles(lead.situation) || lead.situation === 'drift') return;
     const s = leadSituation(this.ctx, lead);
     const runner = !!runnerOf(b, 'lead');
     const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';

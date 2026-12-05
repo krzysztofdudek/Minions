@@ -88,7 +88,9 @@ export function enginePlan(ctx, { gated = true } = {}) {
     if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), leadWait(q.id));
   }
   for (const l of b.leads.values()) {
-    if (l.state === 'open' && !liveAgent(b, l.id)) add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, l.cards.length ? b.cardsOf(l.cards) : refCards(b, l.id), leadWait(l.id, l.situation));
+    if (l.state !== 'open' || liveAgent(b, l.id)) continue;
+    const byConsole = l.situation === 'drift' && !leadStarts(b, l.id);
+    add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, l.cards.length ? b.cardsOf(l.cards) : refCards(b, l.id), byConsole ? 'the session' : leadWait(l.id, l.situation), byConsole ? { hand: true } : {});
   }
   if (runnerOf(b, 'lead')) {
     for (const t of consoleThings(ctx)) if (t.kind !== 'stalled' && t.raise) add('lead', null, `a lead call on ${thingLabel(b, t)}: ${t.line}`, t.group ? t.fresh : t.cards);

@@ -167,7 +167,7 @@ test('one hop: the debt brief lists the batches in its range that it does not ju
   const lines = also.split('\n\n')[0].split('\n');
   assert.deepEqual(lines, [`B2, landed at ${at(2)}: 2 invoice numbers never repeat`, `B3, landed at ${at(3)}: 3 a typo`]);
   assert.ok(brief.indexOf('## Cards in scope') < brief.indexOf('## Also in this range'));
-  assert.match(brief, /^6\. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words\? List what does not under "drift", one question to the owner each: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits\. Ask only what he could answer from knowing the product alone\.$/m);
+  assert.match(brief, /^6\. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words\? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits\. Ask only what he could answer from knowing the product alone\.$/m);
   inbox(e, 'V2', { findings: [], covered: 'all' });
   e.ok(['verdict', 'V2', '--code', codeOf(d)]);
   e.ok(['add', 'totals', '--c', '[see] ok', '--area', 'a', '--words', 'w']);

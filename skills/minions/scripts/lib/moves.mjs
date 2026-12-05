@@ -6,7 +6,8 @@ import { numberingWriter } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
-import { reviewStalled, stallText } from './engine.mjs';
+import { reviewStalled, stallText, leadStarts } from './engine.mjs';
+import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
 import { consoleThings, thingMove } from './settle.mjs';
 
@@ -266,6 +267,12 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const l = t.open[t.open.length - 1];
     const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
     add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l ? `${m} show L${l.no}` : `${m} ${again}`, { engine: !t.console, settle: t.kind });
+  }
+  for (const l of b.leads.values()) {
+    if (l.situation !== 'drift' || l.state !== 'open') continue;
+    const review = b.reviews.get(l.ref);
+    const taken = b.engine.on && !!b.config.get('runner.worker.cmd') && (!!liveAgent(b, l.id) || leadStarts(b, l.id));
+    add(`${b.label(review)} saw drift: "${cut(driftEntries(review)[l.entry - 1]?.question ?? '', 60)}"; ${taken ? 'a lead decides' : 'you decide as the lead'} (L${l.no})`, `${m} brief L${l.no}`, { engine: taken });
   }
   for (const r of b.runs.values()) {
     if (!r.detached || r.state === 'running' || r.state === 'gap') continue;
