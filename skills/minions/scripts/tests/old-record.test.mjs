@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv } from './helpers.mjs';
+
+const W = 'aaaaaaaa';
+let seq = 0;
+const ev = (fields) => {
+  seq++;
+  return { id: `${W}.${seq}`, n: seq, at: `2026-01-0${1 + Math.floor(seq / 10)}T0${seq % 10}:00:00Z`, ...fields };
+};
+const id = (k) => `${W}.${k}`;
+
+const OLD_EVENTS = [
+  ev({ by: 'owner', via: 'cli', words: 'start it', do: 'init', goal: 'A board written before links, consideration and documents', target: 'main', mode: 'local', loop: 'old123', commit: null }),
+  ev({ by: 'owner', via: 'cli', words: 'call it old', do: 'series', tag: 'old', title: 'The old series', criteria: [], declare: true }),
+  ev({ by: 'owner', via: 'cli', words: 'file the first one', do: 'card.add', no: 1, title: 'Owner card', why: 'the owner wants it', criteria: [{ text: 'it works', by: 'see' }], kind: 'task', area: 'ui', tags: ['old'], after: [], caused_by: [], rank: 1 }),
+  ev({ by: 'lead', do: 'card.add', no: 2, title: 'An idea of the lead', why: 'maybe', plain: 'You would get a quicker board.', criteria: [], kind: 'idea', tags: [], after: [], caused_by: [], rank: 2 }),
+  ev({ by: 'owner', via: 'cli', words: 'do it this way', do: 'decision', no: 1, text: 'do it this way', scope: ['lead'], replaces: [] }),
+  ev({ by: 'lead', do: 'card.add', no: 3, title: 'A card from a rule', plain: 'The rule would hold everywhere.', criteria: [{ text: 'held', by: 'see' }], kind: 'task', tags: [], after: [], caused_by: [], from: id(5), rank: 3 }),
+  ev({ by: 'owner', via: 'cli', words: 'a defect of the first', do: 'card.add', no: 4, title: 'A defect of the first card', criteria: [{ text: 'fixed', by: 'see' }], kind: 'defect', area: 'ui', tags: [], after: [id(3)], caused_by: [id(3)], rank: 4 }),
+  ev({ by: 'lead', do: 'card.mark', cards: [id(6)], state: 'deferred', why: 'later' }),
+  ev({ by: 'owner', via: 'cli', words: 'already done', do: 'card.add', no: 5, title: 'A register entry', criteria: [{ text: 'looked at', by: 'see' }], kind: 'task', tags: ['old'], after: [], caused_by: [], rank: 5 }),
+  ev({ by: 'owner', via: 'cli', words: 'already done', do: 'card.done', cards: [id(9)], note: 'done by hand' }),
+  ev({ by: 'r1', do: 'card.see', cards: [id(9)], note: 'looked at it' }),
+  ev({ by: 'lead', do: 'card.edit', card: id(3), set: { why: 'the owner wants it, edited' } }),
+  ev({ by: 'lead', do: 'question', no: 1, text: 'Which way first?', default: 'the first way', options: [], blocks: [id(7)], to: 'owner' }),
+  ev({ by: 'lead', do: 'card.add', no: 6, title: 'A dropped card', plain: 'Nothing changes for you.', criteria: [], kind: 'idea', tags: [], after: [], caused_by: [], rank: 6 }),
+  ev({ by: 'lead', do: 'card.mark', cards: [id(14)], state: 'dropped', why: 'not wanted' }),
+];
+
+function writeOldRecord(dir) {
+  const rec = path.join(dir, '.minions');
+  fs.mkdirSync(path.join(rec, 'events'), { recursive: true });
+  fs.mkdirSync(path.join(rec, 'local'), { recursive: true });
+  fs.writeFileSync(path.join(rec, '.gitignore'), '*\n');
+  fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
+  fs.writeFileSync(path.join(rec, 'local', 'writer'), `${W}\n`);
+  fs.writeFileSync(path.join(rec, 'events', `${W}.jsonl`), OLD_EVENTS.map((x) => JSON.stringify(x)).join('\n') + '\n');
+}
+
+const TEXTS = {
+ "show 1": "1 · Owner card\nready · standard · task · area ui · tags old · by owner\nwhy: the owner wants it, edited\naccepted: owner\ndone when:\n  1. pending: [see] it works\n",
+ "show 2": "2 · An idea of the lead\nideas · standard · idea · by lead\nfor the owner: You would get a quicker board.\nwhy, for agents: maybe\n",
+ "show 3": "3 · A card from a rule\nparked · standard · task · by lead\nfor the owner: The rule would hold everywhere.\ndone when:\n  1. pending: [see] held\nfrom: D1\ndeferred: later\n",
+ "show 4": "4 · A defect of the first card\nready · standard · defect · area ui · by owner\naccepted: owner\ndone when:\n  1. pending: [see] fixed\nblocked by: card 1, Q1\ncaused by: 1\nafter: 1\n",
+ "show 5": "5 · A register entry\ndone · standard · task · tags old · by owner\naccepted: owner\ndone when:\n  1. said: [see] looked at: seen by r1: looked at it\n",
+ "show 6": "6 · A dropped card\ndropped · standard · idea · by lead\nfor the owner: Nothing changes for you.\ndropped: not wanted\n",
+ "list cards": "1 · Owner card   [standard (default) · area ui · old] · ready\n2 · An idea of the lead   [standard (default) · idea] · ideas\n3 · A card from a rule   [standard (default)] · parked\n4 · A defect of the first card   [standard (default) · defect · area ui] · ready (blocked)\n5 · A register entry   [standard (default) · old] · done\n6 · A dropped card   [standard (default) · idea] · dropped\n",
+ "list series": "old (The old series) · open · 1 ready · 1 done\n",
+ "owner": "waiting on you\n1. Q1: Which way first? (default since 2026-01-02T03:00:00Z: the first way) · holds 4   → minions answer Q1 \"…\" --words \"…\"\n2. 1 card waits in ideas: 2 An idea of the lead   → minions accept <cards> --words \"…\"\n   2 An idea of the lead: You would get a quicker board.\nrecorded in your name since the start:\n- 2026-01-01T01:00:00Z init via cli: \"start it\"\n- 2026-01-01T02:00:00Z series via cli: \"call it old\"\n- 2026-01-01T03:00:00Z card.add via cli: \"file the first one\"\n- 2026-01-01T05:00:00Z decision via cli: \"do it this way\"\n- 2026-01-01T07:00:00Z card.add via cli: \"a defect of the first\"\n- 2026-01-01T09:00:00Z card.add, card.done via cli: \"already done\"\nhealth: side work 0 commits · cards let in without the owner 0 · protection changes 0 · defaults in force 1 · debt 0 cards, 0 lines · probes 0 standing · red landings 0 · stale 0 · owner's words 6 since the last seen\nwhen you have read these, press \"I have seen these\" on the board page\n",
+ "next": "Minions · A board written before links, consideration and documents\nbalanced · intake guarded · target main · landing check none · engine off\ncards: 1 ideas · 2 ready (1 blocked) · 0 doing in 0 batches · 0 checking · 1 done · 1 parked\nseries: old 1/2\non the owner: 1 question (1 running on its default) · 1 idea     → minions owner\nhealth: side work 0 commits · debt 0 cards, 0 lines · red landings 0 · stale 0 · protection changes 0 · probes 0 standing\n\nmoves:\n1. 1 ready card in area ui → minions dispatch 1\nboundaries and rules for you:\n- D1 (owner: \"do it this way\"): do it this way\n",
+ "board": "IDEAS (1)\n  2 · An idea of the lead   [idea]\nREADY (2)\n  1 · Owner card   [area ui · old]\n  4 · A defect of the first card   [defect · area ui] (blocked)\nDOING (0)\nCHECKING (0)\nDONE (1)\n  5 · A register entry   [old]\nPARKED (1)\n  3 · A card from a rule\n"
+};
+
+const JSON_BEFORE = {"columns": {"ideas": [{"no": 2, "title": "An idea of the lead", "class": "standard", "kind": "idea", "area": null, "tags": [], "by": "lead", "blocked": false, "unshaped": true, "evidence": []}], "ready": [{"no": 1, "title": "Owner card", "class": "standard", "kind": "task", "area": "ui", "tags": ["old"], "by": "owner", "blocked": false, "unshaped": false, "evidence": [{"level": "pending", "text": "[see] it works"}]}, {"no": 4, "title": "A defect of the first card", "class": "standard", "kind": "defect", "area": "ui", "tags": [], "by": "owner", "blocked": true, "unshaped": false, "evidence": [{"level": "pending", "text": "[see] fixed"}]}], "doing": [], "checking": [], "done": {"count": 1, "latest": [{"no": 5, "title": "A register entry", "class": "standard", "kind": "task", "area": null, "tags": ["old"], "by": "owner", "blocked": false, "unshaped": false, "evidence": [{"level": "said", "text": "[see] looked at: seen by r1: looked at it"}]}]}, "parked": {"count": 1, "latest": [{"no": 3, "title": "A card from a rule", "class": "standard", "kind": "task", "area": null, "tags": [], "by": "lead", "blocked": false, "unshaped": false, "evidence": [{"level": "pending", "text": "[see] held"}]}]}}, "waiting": [{"kind": "question", "label": "Q1", "title": "Which way first?", "default": "the first way", "options": [], "since": "2026-01-02T03:00:00Z", "holds": 1, "exhibits": [], "ref": "aaaaaaaa.13", "cards": [4], "whys": null, "plains": null, "by": "lead", "card": null, "release": false, "series": null, "pending": null, "where": null, "leftovers": null}, {"kind": "ideas", "label": "ideas", "title": "1 idea: 2", "default": null, "options": [], "since": "2026-01-01T04:00:00Z", "holds": 1, "exhibits": [], "ref": null, "cards": [2], "whys": {"2": "maybe"}, "plains": {"2": "You would get a quicker board."}, "by": null, "card": null, "release": false, "series": null, "pending": null, "where": null, "leftovers": null}], "series": [{"tag": "old", "title": "The old series", "declared": true, "done": 1, "total": 2, "state": "open", "notes": []}], "show 1": {"label": "1", "no": 1, "title": "Owner card", "class": "standard", "kind": "task", "area": "ui", "tags": ["old"], "by": "owner", "blocked": false, "unshaped": false, "evidence": [{"level": "pending", "text": "[see] it works"}], "column": "ready", "plain": null, "why": "the owner wants it, edited", "batch": null}, "list cards": {"cards": [{"no": 1, "title": "Owner card", "class": "standard", "kind": "task", "area": "ui", "tags": ["old"], "by": "owner", "blocked": false, "unshaped": false, "evidence": [{"level": "pending", "text": "[see] it works"}], "column": "ready"}, {"no": 2, "title": "An idea of the lead", "class": "standard", "kind": "idea", "area": null, "tags": [], "by": "lead", "blocked": false, "unshaped": true, "evidence": [], "column": "ideas"}, {"no": 3, "title": "A card from a rule", "class": "standard", "kind": "task", "area": null, "tags": [], "by": "lead", "blocked": false, "unshaped": false, "evidence": [{"level": "pending", "text": "[see] held"}], "column": "parked"}, {"no": 4, "title": "A defect of the first card", "class": "standard", "kind": "defect", "area": "ui", "tags": [], "by": "owner", "blocked": true, "unshaped": false, "evidence": [{"level": "pending", "text": "[see] fixed"}], "column": "ready"}, {"no": 5, "title": "A register entry", "class": "standard", "kind": "task", "area": null, "tags": ["old"], "by": "owner", "blocked": false, "unshaped": false, "evidence": [{"level": "said", "text": "[see] looked at: seen by r1: looked at it"}], "column": "done"}, {"no": 6, "title": "A dropped card", "class": "standard", "kind": "idea", "area": null, "tags": [], "by": "lead", "blocked": false, "unshaped": true, "evidence": [], "column": "dropped"}]}};
+
+function holds(now, before, at = '') {
+  if (before === null || typeof before !== 'object') {
+    assert.deepEqual(now, before, at);
+    return;
+  }
+  if (Array.isArray(before)) {
+    assert.ok(Array.isArray(now), `${at} is a list`);
+    assert.equal(now.length, before.length, `${at} keeps its length`);
+    before.forEach((x, i) => holds(now[i], x, `${at}[${i}]`));
+    return;
+  }
+  assert.ok(now && typeof now === 'object', `${at} is an object`);
+  for (const [k, v] of Object.entries(before)) holds(now[k], v, `${at}.${k}`);
+}
+
+test('a record written before card links, consideration and documents reads as before', withEnv({ git: false }, (e) => {
+  writeOldRecord(e.dir);
+  for (const [cmd, out] of Object.entries(TEXTS)) assert.equal(e.run(cmd.split(' ')).out, out, cmd);
+  const board = e.json(['board']);
+  holds(board.columns, JSON_BEFORE.columns, 'columns');
+  holds(board.waiting, JSON_BEFORE.waiting, 'waiting');
+  holds(board.series, JSON_BEFORE.series, 'series');
+  holds(e.json(['show', '1']), JSON_BEFORE['show 1'], 'show 1');
+  holds(e.json(['list', 'cards']), JSON_BEFORE['list cards'], 'list cards');
+}));
