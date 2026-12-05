@@ -1,4 +1,4 @@
-import { proposals, liveAgent, boardStill, checkoutWait, markersHeld } from './moves.mjs';
+import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, handHeld, handHeldText } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { budgetUse, budgetReached, serverRecord, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
 import { cardJson, evidence, feedLine, ownerItems } from './views.mjs';
@@ -45,7 +45,8 @@ export function enginePlan(ctx, { gated = true } = {}) {
       else add('review', `B${x.no}`, `a review of B${x.no}`, cards, reviewerWait);
       continue;
     }
-    if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the owner's word on its conflict markers (fine B${x.no})`);
+    if (handHeld(b, x)) add('worker', `B${x.no}`, `worker ${x.worker} on B${x.no}`, cards, handHeldText(b, x));
+    else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the owner's word on its conflict markers (fine B${x.no})`);
     else if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
     else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);
     else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, workerSlots-- > 0 ? null : 'a free slot');

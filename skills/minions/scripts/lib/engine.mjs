@@ -5,7 +5,7 @@ import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
-import { proposals, liveAgent, boardStill } from './moves.mjs';
+import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
 import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, modelFor, newCode, hashCode, takeoverQuestion } from './batches.mjs';
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
@@ -326,7 +326,7 @@ export class Tick {
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
       if (batch.state === 'reported' || this.ctx.noCheckout(batch.repo)) continue;
-      if (liveAgent(b, batch.id)) continue;
+      if (liveAgent(b, batch.id) || handHeld(b, batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
         this.escalate(batch);

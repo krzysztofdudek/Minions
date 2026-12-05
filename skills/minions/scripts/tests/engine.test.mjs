@@ -651,3 +651,35 @@ test('engine: a batch sent back for conflict markers gets no new worker until th
   await settle(e);
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
+
+test('engine: a batch a session handed out by hand gets no second worker from the engine until it goes stale', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'other', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const t1 = tick(e);
+  assert.doesNotMatch(t1, /started on B1/);
+  assert.match(t1, /B2 dispatched/);
+  await settle(e);
+  assert.doesNotMatch(tick(e), /started on B1/);
+  assert.deepEqual(of(e, 'agent.start').map((a) => a.ref), [of(e, 'batch.open')[1].id]);
+  const coming = e.json(['board']).next.find((x) => x.label === 'B1');
+  assert.match(coming.waits, /^the worker lead handed it to by hand, until it reports or goes stale/);
+  e.ok(['set', 'stale', '0']);
+  assert.match(tick(e), /A2 worker w1 started on B1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+}));
+
+test('engine: a batch handed out by hand and then taken over is the engine\'s to start', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  assert.doesNotMatch(tick(e), /started on B1/);
+  e.ok(['takeover', 'B1', '--why', 'the session lets the engine have it']);
+  assert.match(tick(e), /A1 worker w1-2 started on B1/);
+  await settle(e);
+}));
