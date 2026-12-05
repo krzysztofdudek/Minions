@@ -11,6 +11,7 @@ import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { enginePlan } from './live.mjs';
+import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { dirLock, pidAlive, readJson, cut, plural, Refusal } from './util.mjs';
@@ -269,6 +270,7 @@ export class Tick {
   reconcile() {
     const ctx = this.ctx;
     reconcileRuns(ctx);
+    sweepOwed(ctx);
     for (const e of reconcileAgents(ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
     const b = this.b;
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
@@ -421,6 +423,7 @@ export class Tick {
   }
 
   result(stop) {
+    sweepOwed(this.ctx);
     return { done: this.done, started: this.started, stop: stop ?? null };
   }
 }

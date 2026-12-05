@@ -39,6 +39,8 @@ export class Board {
     this.engine = { on: false, at: null };
     this.ownerActs = [];
     this.fine = new Set();
+    this.owedLines = new Map();
+    this.refStates = new Map();
     this.oracle = null;
     this.memo = new Map();
   }
@@ -738,7 +740,7 @@ const HANDLERS = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no,
       doc: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
-      exhibits: [], returns: [], proof: null, stuck: null, resetN: 0,
+      exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0,
     };
     setCard(card, e);
     card.classGiven = e.class != null;
@@ -795,6 +797,7 @@ const HANDLERS = {
     c.done = null;
     c.ticks = new Set();
     c.resetN = e.n;
+    c.backN = e.n;
     c.rank = b.minRank() - 1;
     c.mark = null;
   },
@@ -911,6 +914,7 @@ const HANDLERS = {
       if (c) {
         c.landed = null;
         c.resetN = e.n;
+        c.backN = e.n;
       }
     }
   },
@@ -1092,10 +1096,36 @@ const HANDLERS = {
       l.closedAt = e.at;
     }
   },
+  'owed.line'(b, e) {
+    if (e.by !== 'owner' || !e.system || !e.moment) return;
+    const key = `${e.system} ${e.moment}`;
+    if (e.text == null || e.text === '') b.owedLines.delete(key);
+    else b.owedLines.set(key, { key, system: e.system, moment: e.moment, text: String(e.text), by: e.by, words: e.words, via: e.via, n: e.n, at: e.at, id: e.id });
+  },
+  'ref.state'(b, e) {
+    if (!e.ref) return;
+    b.refStates.set(e.ref, { columns: Array.isArray(e.columns) ? e.columns : [], done: !!e.done, n: e.n });
+  },
+  duty(b, e) {
+    b.create('duty', e, { system: e.system ?? null, moment: e.moment ?? null, ref: e.ref ?? null, text: e.text ?? '', line: e.line ?? null, cards: e.cards ?? [], state: 'open', closed: null });
+  },
+  'duty.done'(b, e) {
+    closeDuty(b, e, 'done', e.note);
+  },
+  'duty.skip'(b, e) {
+    closeDuty(b, e, 'skipped', e.why);
+  },
   close(b, e) {
     b.closed = { summary: e.summary ?? null, at: e.at, n: e.n };
   },
 };
+
+function closeDuty(b, e, state, note) {
+  const d = b.duties.get(e.duty);
+  if (!d || d.state !== 'open') return;
+  d.state = state;
+  d.closed = { by: e.by, note: note ?? null, words: e.words ?? null, n: e.n, at: e.at };
+}
 
 function touch(batch, e) {
   batch.lastEventN = e.n;
