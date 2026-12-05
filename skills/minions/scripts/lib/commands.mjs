@@ -13,7 +13,7 @@ export const COMMANDS = {
   repo: { usage: 'repo add <name> <path>', run: lazy(B, 'cmdRepo') },
   engine: { usage: 'engine on|off [--words "…"]', run: lazy(B, 'cmdEngine') },
   add: { usage: 'add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <label>] [--repo <name>] [--top] [--done [--note "…"]] [--again]   or   add --file <path> | add -', booleans: ['top', 'done', 'again'], run: lazy(B, 'cmdAdd') },
-  edit: { usage: 'edit <card> [the add flags] [--title "…"]', run: lazy(B, 'cmdEdit') },
+  edit: { usage: 'edit <card> [the add flags] [--title "…"] [--after none]', run: lazy(B, 'cmdEdit') },
   accept: { usage: 'accept <cards|all> --words "…"', run: lazy(B, 'cmdAccept') },
   mark: { usage: 'mark <cards> dropped|deferred|open --why "…"', run: lazy(B, 'cmdMark') },
   drop: { usage: 'drop <cards> --why "…"', run: lazy(B, 'cmdMark', 'dropped') },

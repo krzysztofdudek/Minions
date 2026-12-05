@@ -181,6 +181,13 @@ function refList(ctx, v) {
   return parseCards(ctx, tokens).map((c) => c.id);
 }
 
+function waitList(ctx, v) {
+  const tokens = splitTokens(v);
+  if (!tokens.some((t) => t.toLowerCase() === 'none')) return refList(ctx, v);
+  if (tokens.length > 1) throw new Refusal('--after none takes every wait off the card, so it names no card beside it', ctx.retry('--after none', { drop: ['after'] }));
+  return [];
+}
+
 function resolveFrom(ctx, v) {
   if (v == null || v === '') return null;
   const p = parseLabel(String(v));
@@ -441,7 +448,7 @@ export function cmdEdit(ctx) {
   }
   if (a.has('area')) set.area = a.get('area') || null;
   if (a.has('tag')) set.tags = a.all('tag').filter(Boolean);
-  if (a.has('after')) set.after = refList(ctx, a.all('after'));
+  if (a.has('after')) set.after = waitList(ctx, a.all('after'));
   if (a.has('caused-by')) set.caused_by = refList(ctx, a.all('caused-by'));
   if (a.has('from')) set.from = resolveFrom(ctx, a.get('from'));
   if (a.has('repo')) set.repo = a.get('repo') || null;

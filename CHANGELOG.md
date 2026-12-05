@@ -10,6 +10,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Added
 
+- **No more waiting on a card.** `minions edit <card> --after none` takes every wait off a card.
 - **A hold when credit or a usage limit runs out.** The engine recognises what Claude Code and T3 Code print then. It does not count that agent as a failed try, and it starts no new agents for a while (`credit.pause`, 30 minutes). Then it tries one. `minions next`, `minions owner` and the board page say since when and when the next try is due. The command line names the time zone and the page uses your browser's.
 - **`minions ended`.** When you lead the board by hand and a helper stops without finishing, `minions ended <batch, review or lead call> --said "<what it printed>"` records that it ran into the limit.
 - **Delivery through pull requests.** With `minions set deliver pr`, a finished batch is checked against the target branch on the remote, and the tool then waits for its pull request instead of moving the branch itself. Your agent pushes and opens the pull request with its own means and records the address with `minions pr B<n> <address>`. The cards are done only when the tool fetches the target and finds the work there: after a merge commit by itself, after a squash or a rebase with `minions land B<n> --commit <commit>`. `minions pr B<n> --closed --why "…"` sends the batch back. Without the setting, work lands locally as before.
