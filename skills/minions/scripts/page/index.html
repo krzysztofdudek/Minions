@@ -3009,6 +3009,8 @@ skeleton();
 connect();
 loadState('first');
 setInterval(() => { if (!S.ready && !loading) loadState('first'); }, 4000);
+// A session's hold goes stale by the clock alone, which writes nothing to the record, so no change event comes.
+setInterval(() => { if (S.ready && S.connected && !loading && S.M.lead.who === 'session') loadState('event'); }, 30000);
 window.__minions = { S, queue, M: () => S.MS, reload: () => loadState('act') };
 })();
 </script>
