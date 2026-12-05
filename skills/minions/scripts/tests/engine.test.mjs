@@ -609,6 +609,7 @@ test('engine: a review whose reviewer ends as often as attempts allows with no v
   assert.match(owner, /^- V1 of B1 · cards 1 · reviewer r1 · stalled: /m);
   const h = e.json(['health']).stalled;
   assert.deepEqual([h.value, h.level, h.detail], [1, 'warn', 'V1']);
+  assert.equal(e.json(['board']).board.engine.waitsOnOwner, 2);
   e.ok(['set', 'attempts', '3', '--words', 'one more try']);
   assert.match(tick(e), /A4 reviewer r1 started on V1/);
 }));

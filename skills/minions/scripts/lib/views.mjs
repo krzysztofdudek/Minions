@@ -431,7 +431,7 @@ export function actsText(what) {
   return [...counts].map(([x, n]) => (n === 1 ? x : plural(n, ...(COUNTED[x] ?? [`${x} act`])))).join(', ');
 }
 
-function awayCards(ctx) {
+export function awayCards(ctx) {
   const by = new Map();
   for (const c of ctx.board().cardsIn('ready')) {
     if (!ctx.noCheckout(c.repo)) continue;

@@ -1,7 +1,7 @@
 import { proposals, liveAgent, boardStill, checkoutWait, markersHeld } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { budgetUse, budgetReached, serverRecord, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
-import { cardJson, evidence, feedLine, ownerItems } from './views.mjs';
+import { cardJson, evidence, feedLine, ownerItems, awayCards } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { criterionText } from './input.mjs';
 import { runLine } from './runs.mjs';
@@ -79,13 +79,16 @@ export function enginePlan(ctx, { gated = true } = {}) {
   return out;
 }
 
-export function heldByOwner(b) {
+export function heldByOwner(ctx) {
+  const b = ctx.board();
   const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.cardsOf(q.blocks).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
   const parts = [
     [b.questionsOpen().filter((q) => q.to === 'owner' && holds(q)).length, 'question'],
     [b.ownerTicksWaiting().length, 'tick'],
     [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
     [markersHeld(b).length, 'batch with conflict markers', 'batches with conflict markers'],
+    [b.openReviews().filter((r) => reviewStalled(b, r)).length, 'stalled review'],
+    [awayCards(ctx).length, 'repository with no checkout', 'repositories with no checkout'],
   ].filter(([n]) => n);
   return { total: parts.reduce((s, [n]) => s + n, 0), text: parts.map(([n, one, many]) => plural(n, one, many)).join(', ') };
 }
@@ -104,7 +107,7 @@ export function engineStatus(ctx) {
   else if (live.length) why = `${plural(live.length, 'agent')} at work`;
   else if (plan.some((p) => !p.waits)) why = 'starting work';
   const idle = on && !live.length && !plan.some((p) => !p.waits);
-  const held = heldByOwner(b);
+  const held = heldByOwner(ctx);
   if (idle && !why && held.total) why = `waits on the owner: ${held.text}`;
   if (idle && !why) {
     const waiting = ownerItems(ctx).length;

@@ -169,6 +169,8 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await goScreen(page, 'l');
     await settle(page, 900);
     ok((await page.textContent('#body')).includes('stalled: its reviewer ended 1 time without a verdict'), 'Live marks the open review as stalled');
+    const why = await page.evaluate(() => fetch('/state').then((r) => r.json()).then((s) => s.board.engine.why));
+    ok(why.includes('1 stalled review') && why.includes('1 repository with no checkout'), 'the engine line counts the stalled review and the missing checkout: ' + why);
     await noScroll(page, 'stalled live');
     await shot(page, 'stalled-live');
     const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
