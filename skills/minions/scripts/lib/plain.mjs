@@ -2,6 +2,8 @@ import { hasWords, cut } from './util.mjs';
 
 export const PLAIN_HOW = '1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool';
 
+export const QUESTION_HOW = 'it in the language of his own words here, with no file, function or setting names, no card or batch numbers and no terms of the tool';
+
 const JARGON = [
   [/`/, 'a backtick'],
   [/\b(?:card|cards|batch|batches)\s+#?\d+/i, 'a card or batch number'],

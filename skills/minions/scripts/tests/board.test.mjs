@@ -150,3 +150,20 @@ test('a check set after init becomes the landing check when the board had none, 
   e.ok(['set', 'checks.unit.cmd', 'node -v', '--words', 'w']);
   assert.equal(e.json(['config'])['land.check'], 'unit');
 }));
+
+test('edit --after none takes every wait off a card, which is then dispatched like any other', withEnv({}, (e) => {
+  const chk = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${chk}`]);
+  e.ok(['add', 'first', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'second', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
+  e.ok(['add', 'third', '--c', '[see] ok', '--area', 'c', '--after', '1,2', '--words', 'w']);
+  assert.match(e.ok(['show', '3']), /^blocked by: card 1, card 2$/m);
+  const mixed = e.run(['edit', '3', '--after', 'none,1']);
+  assert.equal(mixed.code, 1);
+  assert.match(mixed.err, /--after none takes every wait off the card/);
+  assert.match(e.ok(['edit', '3', '--after', 'none']), /^3 edited: after/m);
+  const shown = e.ok(['show', '3']);
+  assert.doesNotMatch(shown, /^(after|blocked by):/m);
+  assert.deepEqual(e.json(['show', '3']).after ?? [], []);
+  assert.match(e.ok(['dispatch', '3']), /^B1 open: /m);
+}));

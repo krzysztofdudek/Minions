@@ -43,7 +43,7 @@ export function bringPrompt(ctx, batch, { runner = false } = {}) {
   const b = ctx.board();
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   const repo = runner ? String(batch.repo ?? path.basename(repoDir ?? ctx.root)).replace(PROMPT_SAFE, '-') : repoDir ?? ctx.root;
-  const target = runner ? String(b.target).replace(PROMPT_SAFE, '-') : b.target;
+  const target = runner ? String(targetOf(b).name).replace(PROMPT_SAFE, '-') : targetOf(b).name;
   return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${target}, run: ${runner ? 'minions' : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints. End with the one line the tool gives you.`;
 }
 
@@ -140,19 +140,19 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     }
   }
   const lines = [];
+  const t = here ? null : freshTarget(ctx, repoDir);
+  if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const [ev] = ctx.append([(prev, nextNo) => {
     const no = nextNo('batch');
     const w = worker ?? `w${no}`;
     if (bring) {
-      base = revParse(repoDir, `refs/heads/${b.target}`);
-      if (!base) throw new Refusal(`the target branch ${b.target} does not exist in ${repoDir}`, ctx.cmd('set target <branch>'));
+      base = t.tip;
       worktree = null;
     } else if (!here) {
       const s = slug(cards[0].title, 24);
       branch = `minions/${b.loop}/B${no}-${s}`;
       worktree = worktreePath(ctx, repoDir, `${b.loop}-B${no}-${s}`);
-      const tip = revParse(repoDir, `refs/heads/${b.target}`);
-      if (!tip) throw new Refusal(`the target branch ${b.target} does not exist in ${repoDir}`, ctx.cmd('set target <branch>'));
+      const tip = t.tip;
       if (fs.existsSync(worktree)) throw new Refusal(`${worktree} exists already`, `do: remove ${worktree} (or point MINIONS_WORKTREES elsewhere), then run the dispatch again`);
       fs.mkdirSync(path.dirname(worktree), { recursive: true });
       git(repoDir, ['worktree', 'add', '-q', '-b', branch, worktree, tip]);
@@ -164,6 +164,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   }]);
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
+  if (t?.unfetched) lines.push(`git could not fetch ${b.target} from ${t.remote} (${t.unfetched}): B${batch.no} starts from ${t.name} as fetched before, at ${short(t.tip)}`);
   if (batch.worktree) lines.push(...probesBefore(ctx, batch));
   return { batch, lines };
 }
@@ -184,7 +185,8 @@ function probesBefore(ctx, batch) {
 function adoptRefusal(ctx, batch, what, how) {
   const b = ctx.board();
   const brief = ctx.cmd(`brief B${batch.no}`);
-  return new Refusal(`${what}: B${batch.no} waits for a worktree of its own on a branch other than ${b.target}`, how ?? `do: make a worktree on a new branch from ${b.target} (git worktree add -b <branch> <folder> ${b.target}), then run ${brief} there`);
+  const from = targetOf(b).name;
+  return new Refusal(`${what}: B${batch.no} waits for a worktree of its own on a branch other than ${b.target}`, how ?? `do: make a worktree on a new branch from ${from} (git worktree add -b <branch> <folder> ${from}), then run ${brief} there`);
 }
 
 export function adopt(ctx, batch) {
@@ -199,7 +201,7 @@ export function adopt(ctx, batch) {
   const other = b.openBatches().find((x) => x.id !== batch.id && !x.here && ((x.worktree && samePath(x.worktree, top)) || x.branch === branch));
   if (other) throw adoptRefusal(ctx, batch, `this checkout is the worktree of B${other.no}`);
   if (!isAncestor(top, batch.base, head(top))) {
-    throw adoptRefusal(ctx, batch, `this checkout does not contain the batch's base ${short(batch.base)}`, `do: merge ${b.target} into this branch (git merge ${b.target}), then run ${ctx.cmd(`brief B${batch.no}`)} again`);
+    throw adoptRefusal(ctx, batch, `this checkout does not contain the batch's base ${short(batch.base)}`, `do: merge ${targetOf(b).name} into this branch (git merge ${targetOf(b).name}), then run ${ctx.cmd(`brief B${batch.no}`)} again`);
   }
   const written = ctx.append([() => {
     const now = fold(readEvents(ctx.root)).batches.get(batch.id);
@@ -848,12 +850,29 @@ function remoteTarget(b) {
   return { remote, ref: `refs/remotes/${remote}/${b.target}`, name: `${remote}/${b.target}` };
 }
 
-function fetchTarget(ctx, batch, repoDir) {
+export function targetOf(b) {
+  return deliversPr(b) ? remoteTarget(b) : { remote: null, ref: `refs/heads/${b.target}`, name: b.target };
+}
+
+export function freshTarget(ctx, repoDir) {
   const b = ctx.board();
-  const t = remoteTarget(b);
+  const t = targetOf(b);
+  if (!t.remote) return { ...t, tip: revParse(repoDir, t.ref), unfetched: null };
   const f = git(repoDir, ['fetch', '-q', t.remote, `+refs/heads/${b.target}:${t.ref}`], { allowFail: true });
-  if (!f.ok) throw new Refusal(`B${batch.no} not landed: git could not fetch ${b.target} from ${t.remote}: ${cut((f.err || f.out).split('\n')[0], 200)}`, `do: make ${t.remote} reachable from ${repoDir}, then ${ctx.cmd(`land B${batch.no}`)}`);
-  return { ...t, tip: revParse(repoDir, t.ref) };
+  return { ...t, tip: revParse(repoDir, t.ref), unfetched: f.ok ? null : cut((f.err || f.out).split('\n')[0], 200) };
+}
+
+export function noTarget(ctx, t, repoDir) {
+  const b = ctx.board();
+  if (!t.remote) return new Refusal(`the target branch ${b.target} does not exist in ${repoDir}`, ctx.cmd('set target <branch> --words "<the owner\'s exact words>"'));
+  if (t.unfetched) return new Refusal(`git could not fetch ${b.target} from ${t.remote}, and ${repoDir} has no ${t.name} fetched before: ${t.unfetched}`, `do: make ${t.remote} reachable from ${repoDir}, then run the command again`);
+  return new Refusal(`${t.remote} has no branch ${b.target}`, ctx.cmd('set target <branch> --words "<the owner\'s exact words>"'));
+}
+
+function fetchTarget(ctx, batch, repoDir) {
+  const t = freshTarget(ctx, repoDir);
+  if (t.unfetched) throw new Refusal(`B${batch.no} not landed: git could not fetch ${ctx.board().target} from ${t.remote}: ${t.unfetched}`, `do: make ${t.remote} reachable from ${repoDir}, then ${ctx.cmd(`land B${batch.no}`)}`);
+  return t;
 }
 
 function prNext(ctx, batch) {
@@ -1075,7 +1094,7 @@ export function landHere(ctx, cards, { since } = {}) {
   return land(ctx, batch, { auto: false });
 }
 
-export function revert(ctx, batch, why) {
+export function revert(ctx, batch, why, { named = null } = {}) {
   const b = ctx.board();
   if (batch.state !== 'landed') throw new Refusal(`B${batch.no} is ${batch.state}, not landed`, ctx.cmd(`show B${batch.no}`));
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
@@ -1083,6 +1102,8 @@ export function revert(ctx, batch, why) {
     ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }]);
     return [`B${batch.no} reverted in the record; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   }
+  if (deliversPr(b) && !batch.here) return revertPr(ctx, batch, why, repoDir, named);
+  if (named) throw new Refusal(`--commit names where a revert made for a pull request was found; B${batch.no} is reverted by the tool itself`, ctx.retry('', { drop: ['commit'] }));
   const release = landLock(ctx, repoDir);
   let wt = null;
   let made = false;
@@ -1112,6 +1133,91 @@ export function revert(ctx, batch, why) {
     return [`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   } finally {
     if (made && fs.existsSync(wt)) removeWorktree(ctx, repoDir, wt, null);
+    release();
+  }
+}
+
+function revertedChange(ctx, repoDir, batch) {
+  const info = commitInfo(repoDir, batch.landed.commit);
+  const own = info?.parents.length > 1 && info.trailers['Minions-Batch'] === `B${batch.no}` && info.trailers['Minions-Loop'] === ctx.board().loop;
+  if (own) return { from: info.parents[0], to: info.hash };
+  const tip = batch.tip && revParse(repoDir, batch.tip);
+  if (tip) {
+    const from = git(repoDir, ['merge-base', tip, batch.green?.target ?? batch.base], { allowFail: true }).out;
+    if (from) return { from, to: tip };
+  }
+  return info?.parents.length > 1 ? { from: info.parents[0], to: info.hash } : null;
+}
+
+function revertNext(ctx, batch) {
+  return `when it is merged: ${ctx.cmd(`revert B${batch.no}`)}; after a squash or a rebase, name the commit that brought it: ${ctx.cmd(`revert B${batch.no} --commit <commit>`)}`;
+}
+
+function findRevert(ctx, batch, repoDir, t, named) {
+  const b = ctx.board();
+  const w = batch.reverting;
+  let commit = null;
+  let how = null;
+  if (isAncestor(repoDir, w.commit, t.tip)) {
+    commit = landingOnTarget(repoDir, w.commit, t.tip);
+    how = `the revert ${short(w.commit)} is in ${t.name}`;
+  } else if (named) {
+    const c = revParse(repoDir, named);
+    if (!c || !isAncestor(repoDir, c, t.tip)) throw new Refusal(`B${batch.no} not reverted yet: ${c ? `${short(c)} is not in ${t.name} (fetched at ${short(t.tip)})` : `there is no commit ${named} in ${repoDir}`}`, `do: name the commit of ${t.name} that brought the revert of B${batch.no}, then ${ctx.cmd(`revert B${batch.no} --commit <commit>`)}`);
+    if (!holds(repoDir, c, w.commit)) throw new Refusal(`B${batch.no} not reverted yet: ${short(c)} does not hold its revert ${short(w.commit)}`, `do: name the commit of ${t.name} that brought it, then ${ctx.cmd(`revert B${batch.no} --commit <commit>`)}`);
+    commit = c;
+    how = `${short(c)} in ${t.name} brings the revert`;
+  } else {
+    throw new Refusal(`B${batch.no} not reverted yet: ${t.name} at ${short(t.tip)} does not hold its revert ${short(w.commit)} (branch ${w.branch})`, `do: push ${w.branch} and open a pull request into ${b.target}; ${revertNext(ctx, batch)}`);
+  }
+  ctx.append([{ do: 'batch.revert', batch: batch.id, commit, checked: commit === w.commit ? undefined : w.commit, why: w.why ?? undefined }]);
+  if (!checkoutOf(repoDir, w.branch)) git(repoDir, ['branch', '-D', w.branch], { allowFail: true });
+  return [`B${batch.no} reverted at ${short(commit)} · found in ${t.name}: ${how} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
+}
+
+function revertPr(ctx, batch, why, repoDir, named) {
+  const b = ctx.board();
+  const t = freshTarget(ctx, repoDir);
+  const again = ctx.cmd(`revert B${batch.no} --why "…"`);
+  if (t.unfetched) throw new Refusal(`B${batch.no} not reverted: git could not fetch ${b.target} from ${t.remote}: ${t.unfetched}`, `do: make ${t.remote} reachable from ${repoDir}, then ${batch.reverting ? ctx.cmd(`revert B${batch.no}`) : again}`);
+  if (!t.tip) throw noTarget(ctx, t, repoDir);
+  if (batch.reverting) return findRevert(ctx, batch, repoDir, t, named);
+  if (named) throw new Refusal(`B${batch.no} has no revert made yet: --commit names where one was found`, ctx.retry('', { drop: ['commit'] }));
+  if (!isAncestor(repoDir, batch.landed.commit, t.tip)) throw new Refusal(`B${batch.no} not reverted: ${t.name} at ${short(t.tip)} no longer holds its landing ${short(batch.landed.commit)}`, `do: ask the owner how to take B${batch.no} back`);
+  const change = revertedChange(ctx, repoDir, batch);
+  if (!change) throw new Refusal(`B${batch.no} not reverted: its reported tip ${short(batch.tip)} is gone from ${repoDir}, so the tool cannot tell its change apart from what ${short(batch.landed.commit)} holds`, `do: ask the owner how to take B${batch.no} back`);
+  const branch = `minions/${b.loop}/B${batch.no}-revert`;
+  if (revParse(repoDir, `refs/heads/${branch}`)) throw new Refusal(`B${batch.no} has a revert waiting on branch ${branch} already`, `do: push ${branch} and open a pull request into ${b.target}; to make it again, delete the branch, then ${again}`);
+  const release = landLock(ctx, repoDir);
+  const wt = worktreePath(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
+  let made = false;
+  let keep = false;
+  try {
+    if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt}, then ${again}`);
+    fs.mkdirSync(path.dirname(wt), { recursive: true });
+    git(repoDir, ['worktree', 'add', '-q', '-b', branch, wt, t.tip]);
+    made = true;
+    const undo = git(repoDir, ['-c', 'user.name=minions', '-c', 'user.email=minions@localhost', 'commit-tree', `${change.from}^{tree}`, '-p', change.to, '-m', `undo B${batch.no}`]).out;
+    const r = git(wt, ['cherry-pick', '--no-commit', undo], { allowFail: true });
+    if (!r.ok) {
+      git(wt, ['cherry-pick', '--abort'], { allowFail: true });
+      throw new Refusal(`git could not revert B${batch.no} on ${t.name}: ${cut((r.err || r.out).split('\n')[0], 200)}`, `do: ask the owner how to take B${batch.no} back`);
+    }
+    const c = git(wt, ['commit', '-q', '-m', cut(`Revert B${batch.no}: ${why ?? ''}`, 72), '-m', `Minions-Batch: B${batch.no}\nMinions-Loop: ${b.loop}`], { allowFail: true });
+    if (!c.ok) throw new Refusal(`B${batch.no} not reverted: ${t.name} at ${short(t.tip)} holds none of its change any more`, `do: ask the owner how to take B${batch.no} back`);
+    const commit = head(wt);
+    const v = verifyLanding(ctx, batch, wt, { skipOwn: true });
+    if (v.red) throw new Refusal(`B${batch.no} not reverted: ${v.red.text} on the revert; nothing was kept`, `do: look at the output (${ctx.cmd(`log R${v.red.run.no}`)}), then decide what to file`);
+    ctx.append([{ do: 'batch.reverting', batch: batch.id, commit, branch, why, run: v.check?.id }]);
+    keep = true;
+    const runText = v.check ? `${v.check.check} green (R${v.check.no})` : 'no landing check';
+    const nb = ctx.board().batches.get(batch.id);
+    return [
+      `B${batch.no} revert made at ${short(commit)} on branch ${branch}, on ${t.name} at ${short(t.tip)} · ${runText} · nothing moved: cards ${cardsNos(b.cardsOf(batch.active))} stay landed until ${t.name} holds the revert`,
+      `it waits for its pull request: push ${branch} and open one into ${b.target}; ${revertNext(ctx, nb)}`,
+    ];
+  } finally {
+    if (made) removeWorktree(ctx, repoDir, wt, keep ? null : branch);
     release();
   }
 }

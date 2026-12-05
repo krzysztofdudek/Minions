@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readEvents, append, localDir, recDir } from './store.mjs';
+import { readEvents, append, appendWith, localDir, recDir } from './store.mjs';
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, isAncestor, checkoutOf } from './git.mjs';
@@ -27,7 +27,7 @@ export function ownName(env = process.env) {
   return `node "${SCRIPT}"`;
 }
 
-const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again', 'all', 'tree', 'back']);
+const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again', 'all', 'tree', 'back', 'off']);
 
 export class Ctx {
   constructor({ args, cwd, env, stdin, command, wordsFilter = false }) {
@@ -119,6 +119,13 @@ export class Ctx {
   append(items, who) {
     const evs = append(this.root, who ?? this.who, Array.isArray(items) ? items : [items]);
     this.invalidate();
+    if (evs.length) this.wrote = true;
+    return evs;
+  }
+
+  appendBuilt(build, who) {
+    const evs = appendWith(this.root, who ?? this.who, build);
+    if (evs.length) this.invalidate();
     return evs;
   }
 

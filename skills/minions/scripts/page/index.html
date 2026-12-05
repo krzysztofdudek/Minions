@@ -1476,18 +1476,25 @@ function outsideBlock(L) {
     out.map((o) => '<li><b>' + esc(o.label) + '</b> to ' + esc(o.who) + ': ' + esc(o.title) + '<span class="oc">Default in force since ' + tc(o.since) + ': ' + esc(o.default) + '</span></li>').join('') +
     '</ul><p class="onote">The work runs on the default meanwhile. The answer is recorded with <span class="mono">minions answer</span>, naming who gave it.</p></section>';
 }
+function owedBlock(L) {
+  const owed = (L.st && L.st.owed) || [];
+  if (!owed.length) return '';
+  return '<section class="outside owed" aria-labelledby="ow-h"><h2 class="lbl" id="ow-h">Owed outside · ' + owed.length + '</h2><ul class="olist">' +
+    owed.map((d) => '<li><b>' + esc(d.ref) + '</b>: ' + esc(d.text) + '<span class="oc">' + esc(d.label) + ' · ' + esc(d.when) + ' · since ' + tc(d.since) + (d.cards.length ? ' · cards ' + esc(d.cards.join(' ')) : '') + '</span></li>').join('') +
+    '</ul><p class="onote">Nothing here waits on you: an agent with access to that system does it and marks it with <span class="mono">minions duty done</span>.</p></section>';
+}
 
 function vTurn() {
   const L = M();
   const q = queue();
   if (!q.length) {
     $('#body').classList.add('one');
-    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing waits on you.</h2><p>' + esc(anyWorking(L)) + ' New questions, ticks and ideas appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + ownBlock(L) + outsideBlock(L);
+    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing waits on you.</h2><p>' + esc(anyWorking(L)) + ' New questions, ticks and ideas appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + ownBlock(L) + outsideBlock(L) + owedBlock(L);
   }
   const it = curItem();
   const pillQ = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
   const list = '<section class="pane" aria-labelledby="q-h" data-hold="queue"><div class="pane-h"><h2 class="lbl" id="q-h">Queue</h2><span class="n">' + q.length + '</span><span class="grow"></span>' + pillQ + '</div>' +
-    '<div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column"><ol class="qlist" data-list="queue">' + q.map((w) => '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>').join('') + '</ol>' + ownBlock(L) + outsideBlock(L) + '<p class="qnote">First what holds the most cards, then the oldest. <kbd>J</kbd> <kbd>K</kbd> move.</p></div></section>';
+    '<div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column"><ol class="qlist" data-list="queue">' + q.map((w) => '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>').join('') + '</ol>' + ownBlock(L) + outsideBlock(L) + owedBlock(L) + '<p class="qnote">First what holds the most cards, then the oldest. <kbd>J</kbd> <kbd>K</kbd> move.</p></div></section>';
   const ctx = '<aside class="pane ctx" aria-label="Context of this item"><div class="pane-b" data-scroll="ctx">' + ctxHtml(it) + '</div></aside>';
   S.stageKey = stageKey(it);
   if (S.mode === 'wide') return list + '<div class="stage-col"><div class="stage-wrap" data-scroll="stage">' + stageHtml(it) + '</div></div>' + ctx;
