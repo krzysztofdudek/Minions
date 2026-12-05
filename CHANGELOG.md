@@ -6,7 +6,13 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Before you upgrade
 
+- A colon in a new tag now ends its family. A script or agent of yours that files a tag with a colon is refused when the part before it is not one word that starts with a letter, or when either side is empty. The family is stored in lower case, and a leading `tag:` is taken off.
 - Replacing a rule (`minions decide --replaces`, or `Replace…` and `End…` on the board page) no longer sends back the work built under it. If the old rule was wrong and the work has to change, run `minions overturn D<n> --words "…"` instead. Answering a question against its default still sends work back.
+
+### Added
+
+- A tag can have a family before a colon, such as `release:0.3.0`, `epic:plan` or `client:jb`, and a card can carry several tags of one family. The family is stored in lower case. A tag with an empty family or name is refused. In `--scope`, `--accepts` and `--blocks`, write it with `tag:` in front (`tag:release:0.3.0`).
+- `minions list tags` shows your tags grouped by family, with the title, state and card count in each column. `--family release` shows one family. `minions board --json` now lists the families under `families`.
 
 ### Changed
 

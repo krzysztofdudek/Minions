@@ -60,7 +60,7 @@ export const COMMANDS = {
   take: { usage: 'take <file>', run: lazy('./handover.mjs', 'cmdTake') },
   next: { usage: 'next [--check]', booleans: ['check'], read: true, run: lazy(V, 'cmdNext') },
   show: { usage: 'show <label> [--tree] [--doc]   or   show ref <system>:<key>', booleans: ['tree', 'doc'], read: true, run: lazy(V, 'cmdShow') },
-  list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents|series|areas|refs] [--column <c>] [--area <a>] [--tag <t>] [--from <card>]', read: true, run: lazy(V, 'cmdList') },
+  list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents|series|tags|areas|refs] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>]', read: true, run: lazy(V, 'cmdList') },
   owner: { usage: 'owner', read: true, run: lazy(V, 'cmdOwner') },
   filed: { usage: 'filed [--words "<start of a sentence>" | --all | --ref <system>:<key>…]', booleans: ['all'], wordsFilter: true, read: true, run: lazy('./filed.mjs', 'cmdFiled') },
   health: { usage: 'health', read: true, run: lazy(V, 'cmdHealth') },

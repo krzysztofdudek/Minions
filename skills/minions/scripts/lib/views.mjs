@@ -17,6 +17,7 @@ import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { keptBranch } from './batches.mjs';
 import { showRef, refRows } from './refs.mjs';
+import { tagArg, byFamily, familiesOf } from './tags.mjs';
 import { handoverLines, handoverJson, boardName } from './handover.mjs';
 import { owedLines, openDuties, dutyJson, momentText } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
@@ -620,6 +621,21 @@ function seriesRows(b) {
   });
 }
 
+function tagRows(b, only) {
+  const cards = [...b.cards.values()];
+  const want = only?.replace(/:$/, '').toLowerCase();
+  return byFamily(b.seriesTags()).filter((g) => want === undefined || g.family === want).flatMap(({ family, tags }) => tags.map((tag, i) => {
+    const s = b.series.get(tag);
+    const state = s?.state ?? 'open';
+    const columns = perColumn(b, cards.filter((c) => c.tags.includes(tag)));
+    const line = `  ${tag}${s?.title ? ` (${s.title})` : ''} · ${state === 'parked' ? 'put away' : state} · ${columnsText(columns)}`;
+    return {
+      line: i ? line : `${family ? `${family}:` : 'no family:'}\n${line}`,
+      json: { tag, family, title: s?.title ?? null, state, columns },
+    };
+  }));
+}
+
 function areaRows(b) {
   const areas = new Map();
   for (const c of b.cards.values()) {
@@ -649,7 +665,10 @@ export function cmdList(ctx) {
     let cards = [...b.cards.values()].sort(byRank);
     if (a.has('column')) cards = cards.filter((c) => b.column(c) === a.get('column'));
     if (a.has('area')) cards = cards.filter((c) => c.area === a.get('area'));
-    if (a.has('tag')) cards = cards.filter((c) => c.tags.includes(a.get('tag')));
+    if (a.has('tag')) {
+      const tag = tagArg(ctx, a.get('tag'));
+      cards = cards.filter((c) => c.tags.includes(tag));
+    }
     if (a.has('from')) {
       const src = ctx.resolve(String(a.get('from')), ['card']);
       cards = cards.filter((c) => c.from_cards.includes(src.id));
@@ -672,12 +691,14 @@ export function cmdList(ctx) {
     for (const l of b.leads.values()) rows.push({ line: `L${l.no} lead ${l.situation} · ${l.state}`, json: { label: `L${l.no}`, situation: l.situation, state: l.state } });
   } else if (what === 'series') {
     rows.push(...seriesRows(b));
+  } else if (what === 'tags') {
+    rows.push(...tagRows(b, a.get('family')));
   } else if (what === 'areas') {
     rows.push(...areaRows(b));
   } else if (what === 'refs') {
     rows.push(...refRows(b));
   } else {
-    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, series, areas or refs, got ${what}`, `${ctx.m} list cards`);
+    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, series, tags, areas or refs, got ${what}`, `${ctx.m} list cards`);
   }
   if (ctx.json) return { [what]: rows.map((r) => r.json) };
   if (!rows.length) ctx.out(`no ${what}`);
@@ -987,7 +1008,7 @@ function behindRemote(ctx, tip) {
 }
 
 export function cmdGate(ctx) {
-  const g = gate(ctx, ctx.args.get('tag'));
+  const g = gate(ctx, ctx.args.get('tag') ? tagArg(ctx, ctx.args.get('tag')) : undefined);
   ctx.exitCode = g.ready ? 0 : 1;
   if (ctx.json) return g;
   g.lines.forEach((l) => ctx.out(l));
@@ -1029,6 +1050,7 @@ export function boardJson(ctx) {
       return { tag: s.tag, title: s.title, declared: !!s.declared, done: p.done, total: p.total, state: s.state, notes: rules ? [`${rules} rule${rules > 1 ? 's' : ''} pinned`] : [] };
     }),
     tags: [...new Set([...b.cards.values()].flatMap((c) => c.tags))].filter((t) => !b.series.has(t)).sort().map((tag) => ({ tag, ...b.seriesProgress(tag) })),
+    families: familiesOf(b.seriesTags()),
     columns: {
       ideas: col('ideas'),
       considering: b.cardsIn('considering').map((c) => ({ ...cardJson(ctx, c), plain: c.plain ?? null, exhibits: exhibitsJson(c), considered: consideredText(b, c) })),

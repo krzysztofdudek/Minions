@@ -14,6 +14,7 @@ import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
 import { takeoverQuestion } from './asked.mjs';
 import { refsOf } from './refs.mjs';
+import { tagsOf } from './tags.mjs';
 import { fold, MARKERS_ITEM, blockerText, twinText, twinToCancel } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
@@ -395,8 +396,9 @@ function foundEntries(ctx, found, batch) {
     if (f.class && !CLASSES.includes(f.class)) refuse(`${at}: class is routine, standard or critical`);
     if (f.kind && !KINDS.includes(f.kind)) refuse(`${at}: kind is ${KINDS_TEXT}`);
     if (f.difficulty && !DIFFICULTIES.includes(f.difficulty)) refuse(`${at}: difficulty is mechanical, ordinary, hard or hardest`);
-    const tags = [f.tags ?? []].flat();
-    if (!tags.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
+    const given = [f.tags ?? []].flat();
+    if (!given.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
+    const tags = tagsOf(ctx.board().seriesTags(), given, (problem) => refuse(`${at}: ${problem}`));
     const criteria = [f.criteria ?? f.c ?? []].flat();
     if (!criteria.every((c) => c == null || typeof c === 'string' || typeof c.text === 'string')) refuse(`${at}: a criterion is a string`);
     for (const key of ['from', 'related']) {

@@ -74,6 +74,20 @@ const byTitle = (e, title) => {
   }
 };
 
+test('import jarl takes tags with a family and refuses one with an empty name before anything is recorded', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const loop = makeLoop(path.join(e.base, 'loop'));
+  const file = path.join(loop, 'issues', '2-issue.md');
+  const text = fs.readFileSync(file, 'utf8');
+  const before = e.events().length;
+  fs.writeFileSync(file, text.replace('**Tags:** totals', '**Tags:** release:'));
+  assert.match(e.run(['import', 'jarl', loop, '--words', 'w']).err, /issue 2 of the loop: "release:" has an empty name: write <family>:<name>; nothing is recorded/);
+  assert.equal(e.events().length, before);
+  fs.writeFileSync(file, text.replace('**Tags:** totals', '**Tags:** Release:0.3.0'));
+  e.ok(['import', 'jarl', loop, '--words', 'w']);
+  assert.deepEqual(byTitle(e, 'Totals round the wrong way').tags, ['release:0.3.0']);
+}));
+
 test('import jarl refuses a folder with no loop and a loop of another format, and records nothing', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const before = e.events().length;
