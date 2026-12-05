@@ -856,6 +856,7 @@ export function cmdConfirm(ctx) {
     const reqs = b.requirementsOf(c).filter((r) => builtToEarlier(c, r));
     if (!reqs.length) throw new Refusal(`card ${c.no} is built to no earlier text of a requirement: nothing to confirm`, ctx.cmd(`show ${c.no}`));
     if (b.workersOf(c).includes(ctx.who.by)) throw new Refusal(`${ctx.who.by} worked card ${c.no}: someone else confirms it`, 'do: leave it to someone who did not work it');
+    if (c.done?.by === ctx.who.by) throw new Refusal(`${ctx.who.by} declared card ${c.no} done: someone else confirms it`, 'do: leave it to someone who did not declare it');
   }
   ctx.append([{ do: 'card.confirm', cards: cards.map((c) => c.id), note: a.get('note') }]);
   for (const c of cards) ctx.out(`${c.no} confirmed: it holds to ${b.requirementsOf(c).map((r) => `requirement ${r.no}`).join(', ')} as ${b.requirementsOf(c).length > 1 ? 'they read' : 'it reads'} now`);
