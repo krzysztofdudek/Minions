@@ -8,6 +8,35 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
 export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 
+// how long a test waits for an event before it calls it missing: a busy machine runs a whole agent round in tens of seconds
+export const PATIENCE = 180000;
+
+export async function until(what, cond, ms = PATIENCE) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await cond();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timed out: ${typeof what === 'function' ? what() : what}`);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+
+// a file another process writes can be read while it is half written
+export function jsonWhenWhole(file, what = `${file} written whole`) {
+  return until(what, () => {
+    try {
+      return JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      return null;
+    }
+  });
+}
+
+// a stand-in agent or check that must still run while the test acts waits for the test's go, not for a time
+export function waitForGo(file) {
+  return `await (async () => { const fs = await import('node:fs'); const end = Date.now() + ${PATIENCE}; while (!fs.existsSync(${JSON.stringify(file)}) && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); })();\n`;
+}
+
 export function tmpDir(prefix = 'minions-test-') {
   return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 }
@@ -119,7 +148,7 @@ export async function stopServer(e, child) {
   if (child.exitCode != null || child.signalCode != null) return;
   const closed = new Promise((r) => child.once('close', r));
   const r = e.run(['serve', '--stop']);
-  const late = setTimeout(() => child.kill('SIGKILL'), 15000);
+  const late = setTimeout(() => child.kill('SIGKILL'), PATIENCE);
   await closed;
   clearTimeout(late);
   if (r.code !== 0) throw new Error(`serve --stop exited ${r.code}: ${r.all}`);

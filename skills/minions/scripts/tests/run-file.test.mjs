@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv, script, jsonWhenWhole } from './helpers.mjs';
 
 const TOKEN = 'tok-8d2b6f4a1c';
 
@@ -24,12 +24,7 @@ fs.writeFileSync(path.join(${JSON.stringify(seenDir)}, process.argv[2] + '.json'
   const env = { MINIONS_TEST_TOKEN: TOKEN };
   e.ok(['run', 'here', '--cmd', `${look} here`], { env });
   e.ok(['run', 'away', '--cmd', `${look} away`, '--detach'], { env });
-  const away = path.join(seenDir, 'away.json');
-  const end = Date.now() + 20000;
-  while (!fs.existsSync(away)) {
-    if (Date.now() > end) throw new Error('the detached run did not start');
-    await new Promise((r) => setTimeout(r, 100));
-  }
+  await jsonWhenWhole(path.join(seenDir, 'away.json'), 'the detached run did not start');
   for (const kind of ['here', 'away']) {
     const got = JSON.parse(fs.readFileSync(path.join(seenDir, `${kind}.json`), 'utf8'));
     assert.equal(got.token, TOKEN, `${kind}: the check inherits the environment`);

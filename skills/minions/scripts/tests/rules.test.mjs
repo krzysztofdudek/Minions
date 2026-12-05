@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, tmpDir } from './helpers.mjs';
+import { withEnv, script, git, commitFile, tmpDir, waitForGo, PATIENCE } from './helpers.mjs';
 import { dirLock, OWNERLESS_MS } from '../lib/util.mjs';
 import { act } from '../lib/server.mjs';
 
@@ -100,7 +100,8 @@ test('a stale lock is taken over by renaming it away; a lock the taker did not t
 });
 
 test('a detached run whose checkout moved to another commit while it ran proves nothing', withEnv({}, async (e) => {
-  const slow = script(e, 'slow.mjs', 'setTimeout(() => process.exit(0), 1500);\n');
+  const go = path.join(e.base, 'go');
+  const slow = script(e, 'slow.mjs', waitForGo(go));
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`, '--check', `full=${slow}`]);
   const start = git(e.dir, 'rev-parse', 'HEAD');
   e.ok(['add', 'export', '--c', '[run:full] green', '--words', 'w']);
@@ -108,7 +109,8 @@ test('a detached run whose checkout moved to another commit while it ran proves 
   e.ok(['land', '--here', '1', '--since', start]);
   e.ok(['run', 'full', '--detach']);
   commitFile(e.dir, 'y.txt', 'y\n', 'side work while the run goes');
-  const end = Date.now() + 15000;
+  fs.writeFileSync(go, '');
+  const end = Date.now() + PATIENCE;
   while (!e.events().some((x) => x.do === 'run.end')) {
     if (Date.now() > end) throw new Error('the detached run never ended');
     await new Promise((r) => setTimeout(r, 200));

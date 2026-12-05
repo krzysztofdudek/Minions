@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT, stopServer } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE } from './helpers.mjs';
 
 function startServer(e) {
   const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() });
@@ -41,7 +41,7 @@ function events(url) {
   return {
     seen,
     close: () => req.destroy(),
-    wait: (pred, ms = 10000) => new Promise((resolve, reject) => {
+    wait: (pred, ms = PATIENCE) => new Promise((resolve, reject) => {
       const t = setTimeout(() => reject(new Error(`no matching event in ${JSON.stringify(seen)}`)), ms);
       const check = () => {
         const hit = seen.find(pred);
@@ -330,7 +330,7 @@ test('server: serve --drive beside a server that runs turns its engine on, says 
     assert.equal(e.ok(['serve', '--drive', '--words', 'drive it']).trim(), `a server runs already for this record: ${url}; the engine is on now`);
     assert.deepEqual(e.events().filter((x) => x.do === 'engine').map((x) => [x.on, x.words]), [[true, 'drive it']]);
     assert.equal(e.json(['board']).board.engine.on, true);
-    const end = Date.now() + 30000;
+    const end = Date.now() + PATIENCE;
     while (!e.events().some((x) => x.do === 'agent.start')) {
       assert.ok(Date.now() < end, 'the running server drove nothing');
       await new Promise((r) => setTimeout(r, 100));

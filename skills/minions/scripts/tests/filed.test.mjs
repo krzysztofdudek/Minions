@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, node } from './helpers.mjs';
+import { withEnv, node, until } from './helpers.mjs';
 
 function board(e) {
   e.ok(['init', 'g', '--words', 'go']);
@@ -61,10 +61,10 @@ test('the words that pick a sentence record nothing in the owner\'s name', withE
   e.ok(['set', 'checks.slow.cmd', node('process.exit(0)'), '--words', 'a slow check']);
   e.ok(['run', 'slow', '--detach']);
   const ended = () => e.events().filter((x) => x.do === 'run.end');
-  for (let i = 0; i < 100 && !ended().length; i++) {
-    await new Promise((r) => setTimeout(r, 100));
+  await until('the run ended', () => {
     e.ok(['filed', '--words', 'and fix']);
-  }
+    return ended().length;
+  });
   assert.equal(ended().length, 1);
   assert.notEqual(ended()[0].by, 'owner');
 }));

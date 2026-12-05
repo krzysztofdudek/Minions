@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, tmpDir } from './helpers.mjs';
+import { withEnv, script, tmpDir, PATIENCE } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { OUTPUTS, readMessages, printMessage, lastLine } from '../lib/agentlog.mjs';
 import { readUsage } from '../lib/runners.mjs';
@@ -235,7 +235,7 @@ test('an agent\'s output: the route answers messages after a line, log prints th
   e.ok(['_engine', '--once']);
   const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
   try {
-    const end = Date.now() + 20000;
+    const end = Date.now() + PATIENCE;
     while (!(fs.existsSync(log) && fs.readFileSync(log, 'utf8').split('\n').length > 3)) {
       assert.ok(Date.now() < end, 'the agent printed nothing');
       await new Promise((r) => setTimeout(r, 100));
