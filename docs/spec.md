@@ -166,8 +166,10 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `probe.retire` | `probe`, `why` (owner only) |
 | `batch.open` | `no`, `cards[]`, `worker`, `model`, `repo`, `branch`, `base`, `worktree`, `here`, `bring` (the batch waits for its worker's checkout, 7.4.1) |
 | `batch.report` | `batch`, `tip`, `cards{<card id>: {state, note, proof}}`, `not_covered`, `notes{<area>: text}` |
-| `batch.fail` | `batch`, `kind` (`conflict`, `markers`, `red`, `busy`, `waits`, `probe`, `guard`), `detail`, `run`, `commit` (the kept merge commit for `busy`; the target's tip for `conflict` and `waits`), `card` (the defect a `waits` holds landings for), `files` (every file with markers, for `markers`) |
-| `batch.land` | `batch`, `commit`, `run`, `auto`, `protect[]`, `lines` |
+| `batch.green` | `batch`, `commit` (the checked merge `M`), `target` (the remote target's tip it was merged into), `tip` (the reported tip), `run` (7.7.1) |
+| `batch.pr` | `batch`, `url` (the address of the batch's pull request, as given, 7.7.1) |
+| `batch.fail` | `batch`, `kind` (`conflict`, `markers`, `red`, `busy`, `waits`, `probe`, `guard`, `closed`), `detail`, `run`, `commit` (the kept merge commit for `busy`; the target's tip for `conflict` and `waits`), `card` (the defect a `waits` holds landings for), `files` (every file with markers, for `markers`) |
+| `batch.land` | `batch`, `commit`, `checked` (with `deliver pr`: the merge `M` the landing check ran on, whose runs count as proof), `run`, `auto`, `protect[]`, `lines` |
 | `batch.revert` | `batch`, `commit`, `why` |
 | `batch.adopt` | `batch`, `worktree`, `branch` (a checkout the platform made becomes the batch's, 7.4.1) |
 | `batch.takeover` | `batch`, `worker`, `model`, `why` |
@@ -211,6 +213,8 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `land.probes` | `all` | probes run on the merged result: `all` standing probes, or `batch` (only the batch's own) |
 | `land.auto` | `true` | land at report time when the gate allows |
 | `land.size` | `1048576` | bytes; a landing that adds or changes a file larger than this is flagged as a protection change (9) |
+| `deliver` | `local` | how work reaches the target: `local` (the tool moves the target after the landing check, 7.7) or `pr` (through pull requests into the target on the remote, 7.7.1) |
+| `deliver.remote` | `origin` | the remote whose target branch a board with `deliver pr` fetches and looks in |
 | `checkpoint.cards` | `15` | review debt threshold in cards |
 | `checkpoint.lines` | `2000` | review debt threshold in changed lines |
 | `checkpoint.check` | `full` when `checks.full` exists | check expected green at the tip for the release gate |
@@ -537,7 +541,7 @@ An `approve` covers the tip it judged, and nothing after it. When the batch come
 
 ### 7.7 Landing
 
-`land <B>`; `land --here <cards> [--since <commit>]`; `revert <B> --why "…"`.
+`land <B> [--commit <commit>]`; `land --here <cards> [--since <commit>]`; `revert <B> --why "…"`; `pr <B> <address>`; `pr <B> --closed --why "…"`.
 
 A batch that has a worktree lands in that worktree, so the target is never touched by work that has not passed:
 
@@ -560,6 +564,25 @@ A batch opened with `--here` has no worktree: it lands by recording the range fr
 When the folder of a batch's worktree is gone and its branch is intact, `land` makes the worktree again.
 
 `revert <B>` is built the same way as a landing, in a detached worktree the tool makes for it and removes after: the revert commit (`git revert -m 1` for a merge), the landing check and the probes on it, then the target moves to it as in step 5. It records `batch.revert` and returns the cards to Ready. The owner's staged and unstaged work is never part of it.
+
+### 7.7.1 Delivery through pull requests
+
+With `deliver pr` (the owner's words, 4.1) the work reaches the target through pull requests on the remote, and the tool does not move the target. The tool never pushes and never calls a forge: the worker's agent pushes its branch and opens the pull request with its own means, and tells the tool the address. What the tool keeps is the proof: a batch lands only when the tool, after fetching the target, finds the batch's work in it. Batches opened with `--here` and boards without a repository land as above.
+
+1. On a report (or `land`, when `land.auto` is off) the tool fetches the target from `deliver.remote` (`git fetch <remote> +refs/heads/<target>:refs/remotes/<remote>/<target>`) and does steps 1 to 4 above in the batch's worktree against that fetched tip: the merge `M`, the markers, the landing check and the probes, the target red by itself. A conflict and a red result send the batch back as above, with the remote target named (`B3 back to you: conflict with origin/main in …: merge origin/main into your branch, resolve, commit, report again`).
+2. Green moves nothing. The tool records `batch.green` with `M`, keeps `M` under `refs/minions/<loop>/<B>`, puts the worktree back on the batch's branch and answers `B3 green on origin/main at abc1234 · fast green in 41 s (R14) · probes 63/63 · nothing moved: it lands when the tool finds its work in origin/main`, then `it waits for its pull request: open one into main and record it: minions pr B3 <address>`. The batch stays reported and keeps its slot; `next` shows it with the move `minions pr B3 <address>`.
+3. `pr <B> <address>` records `batch.pr`. It is refused on a board with `deliver local`, and on a batch with no green check at its reported tip. The address is one word, kept as given. From then on the batch and its cards show as in a pull request, with the address: in `next` (the move is `minions land B3`), in `show`, in `board --json` (`pr` on the batch and on each of its cards) and on the page.
+4. `land <B>` fetches the target again and looks for the batch's work in it:
+   - by ancestry: the reported tip is in the fetched target. The landing is recorded at the first commit of the target's first-parent line that holds it (the merge commit, or the tip itself after a fast-forward);
+   - after a squash or a rebase: `land <B> --commit <commit>` names the commit that brought the work. It counts when that commit is in the fetched target, when merging the reported tip into it changes nothing (it holds the batch's change to the batch's files) and when merging the reported tip into its first parent would change something (the commit brought it, not an earlier one). Anything else is refused and records nothing: `B3 not landed: abc1234 does not bring B3's change to page.txt, style.txt: what it holds there is not what was reported and checked at def5678`.
+   What reached the target must be what was checked, so three more things are looked at before anything is recorded:
+   - Commits after the report. The tool takes the head of the batch's branch, and the head of the branch of the same name on `deliver.remote` when there is one (fetched into a ref it removes after). When such a head carries more than `M` and the fetched target holds its change, by ancestry or as rebased copies, the landing is refused, whichever way the forge merged (a merge commit, a fast-forward, a rebase, a squash): `B3 not landed: the pull request carries 1 commit made after the report, and origin/main holds them; the landing check never ran on what origin/main holds`. The worker brings those commits into its branch and reports again; the new tip is checked and then lands. Commits after the report that the target does not hold stop nothing, and the answer says they did not land.
+   - The commit found brings exactly the reported tip's change: merging the reported tip into its first parent gives its tree (the reported tip itself passes as it is). A merge commit with a different resolution, or a squash with more in it, is refused the same way.
+   - The target that moved. When the commit found has another tree than `M` (the pull request was merged onto a newer target), the tool runs the landing check and the probes again on that commit, in the batch's worktree. Red: `B3 back to you: origin/main holds its work at abc1234, on a target that moved since the check, and there landing check fast RED (R15): fix it on your branch, commit, report again`, a `batch.fail` as in step 4. Green: the landing rests on those runs.
+   What the tool cannot see: a commit added on the forge to a branch of another name, or to one deleted after the merge, that the forge fast-forwards or rebases into the target after the batch's own commits. In the target it looks like any later work, and the tool does not tell them apart without the forge.
+   Found: the tool records `batch.land` with that commit and `checked` set to `M` (left out when the landing rests on the runs on the commit itself), and goes on as in steps 6 and 7. The runs on `M` count as the landing's proof. Not found: `B3 not landed: origin/main at abc1234 does not hold its work yet (<address>)` with the moves for a merge and for a squash or a rebase; nothing is recorded.
+5. `pr <B> --closed --why "…"` records a `batch.fail` of kind `closed`: the batch goes back to its worker as any return does and spends an attempt, and its pull request is forgotten. Once it is green again, a new address is recorded.
+6. A target that moved is the worker's to merge in, and it is not an attempt: the worker merges the fetched target into its branch, commits and reports again. A batch that is green and waits for its pull request takes a report again when its worktree holds a new tip; the tool checks it as in item 1, and a recorded pull request stays recorded. A report again on the same tip is refused.
 
 ### 7.8 Closing work that has no commits
 

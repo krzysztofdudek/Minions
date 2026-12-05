@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { dispatch, dispatchLines, report, land, landHere, revert, takeover, cancel, adopt, waitsForCheckout } from './batches.mjs';
+import { dispatch, dispatchLines, report, land, landHere, revert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr } from './batches.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
 import { brief } from './briefs.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
@@ -191,9 +191,21 @@ export function cmdLand(ctx) {
     return;
   }
   const batch = batchArg(ctx);
-  const r = land(ctx, batch, { auto: false });
+  const r = land(ctx, batch, { auto: false, named: a.get('commit') ?? null });
   r.lines.forEach((l) => ctx.out(l));
   if (r.busy) ctx.exitCode = 1;
+}
+
+export function cmdPr(ctx) {
+  const a = ctx.args;
+  const batch = batchArg(ctx);
+  if (a.bool('closed')) {
+    const why = a.get('why');
+    if (!why) throw new UsageError('why was it closed?', `${ctx.m} pr B${batch.no} --closed --why "…"`);
+    closedPr(ctx, batch, why).forEach((l) => ctx.out(l));
+    return;
+  }
+  recordPr(ctx, batch, a.pos[1]).forEach((l) => ctx.out(l));
 }
 
 export function cmdRevert(ctx) {
