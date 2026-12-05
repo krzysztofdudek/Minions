@@ -25,6 +25,7 @@ test('a worker\'s brief lists the open defects as known; a finding adds to a car
   const bad = [
     [{ plain: PLAIN, title: 't', adds_to: 99 }, /found entry 1: adds_to names a card that exists, got 99/],
     [{ plain: PLAIN, title: 't', adds_to: 4 }, /found entry 1: card 4 is a card of this batch/],
+    [{ plain: PLAIN, title: 't', adds_to: 3 }, /found entry 1: card 3 is done: nobody works it again, so file the entry as a card of its own \(give it "from": 3\)/],
     [{ plain: PLAIN, title: 't', adds_to: 2, probe: 'node -e "process.exit(1)"' }, /found entry 1: an entry that adds to card 2 carries no probe/],
     [{ plain: PLAIN, title: 't', requirement: 2 }, /found entry 1: card 2 is no requirement/],
   ];
