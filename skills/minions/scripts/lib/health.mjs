@@ -34,16 +34,16 @@ export function sideWork(ctx) {
 
 const sideLogs = new Map();
 function sideLog(dir, from, tip) {
-  const key = `${dir}\0${from}\0${tip}`;
-  if (sideLogs.has(key)) return sideLogs.get(key);
-  const r = git(dir, ['log', '--first-parent', '-m', '--no-renames', '--name-only', '--format=%x01%H%x00%B%x00', `${from}..${tip}`], { allowFail: true });
+  const range = `${from}..${tip}`;
+  const known = sideLogs.get(dir);
+  if (known?.range === range) return known.list;
+  const r = git(dir, ['log', '--first-parent', '-m', '--no-renames', '--name-only', '--format=%x01%H%x00%B%x00', range], { allowFail: true });
   if (!r.ok) return [];
   const list = r.out.split('\x01').filter(Boolean).map((entry) => {
     const [hash, body, files = ''] = entry.split('\0');
     return { hash, body, files: files.split('\n').filter(Boolean) };
   });
-  sideLogs.clear();
-  sideLogs.set(key, list);
+  sideLogs.set(dir, { range, list });
   return list;
 }
 
