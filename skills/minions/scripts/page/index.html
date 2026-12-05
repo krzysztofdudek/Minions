@@ -1096,9 +1096,7 @@ function leadName(L) { return L.lead.sessions.length ? 'named “' + L.lead.sess
 function leadHtml(L) { return '<div class="eng-lead" data-k="lead"><span>Leads now:</span> <b>' + leadWord(L) + '</b>' + (L.lead.sessions.length ? ' <span class="who">' + esc(leadName(L)) + '</span>' : '') + '</div>'; }
 function startedWord(x) { return x.by === 'session' ? 'started by a session' + (x.session ? ' (' + x.session + ')' : '') : 'started by the engine'; }
 function waitingOf(st) {
-  const stalled = (st.reviews || []).filter((r) => r.stalled).map((r) => ({ kind: 'stalled', label: r.label, since: r.since, cards: r.cards, review: r, title: r.label + (r.kind === 'batch' ? ', the review of ' + r.batches[0] + ',' : ', a review of the debt,') + ' is stalled' }));
-  const away = (st.away || []).map((a) => ({ kind: 'away', label: null, repo: a.repo, since: a.since, cards: a.cards, title: 'No checkout of ' + a.repo + ' here: ' + (a.cards.length > 4 ? a.cards.length + ' cards stay' : (a.cards.length === 1 ? 'card ' + a.cards[0] + ' stays' : 'cards ' + a.cards.join(' ') + ' stay')) + ' in Ready' }));
-  return (st.waiting || []).concat(stalled, away);
+  return st.waiting || [];
 }
 function queueItem(w) {
   let id;
@@ -1735,7 +1733,7 @@ function vTurn() {
   if (!q.length) {
     $('#body').classList.add('one');
     const mg = mergesOf(L.st);
-    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>' + (mg.count ? plural(mg.count, 'pull request') + ' wait' + (mg.count === 1 ? 's' : '') + ' for your merge.' : 'Nothing waits on you.') + '</h2><p>New questions, ticks and ideas appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + standsHtml(L) + doneBlock() + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L);
+    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>' + (mg.count ? plural(mg.count, 'pull request') + ' wait' + (mg.count === 1 ? 's' : '') + ' for your merge.' : 'Nothing waits on you.') + '</h2><p>New questions appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + standsHtml(L) + doneBlock() + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L);
   }
   const it = curItem();
   const pillQ = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';

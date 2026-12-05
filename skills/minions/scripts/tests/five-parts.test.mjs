@@ -107,7 +107,7 @@ test('the tool\'s own questions to the owner have the five parts in English and 
   for (const lang of LANGS) {
     for (const kind of ['agents', 'tokens', 'usd']) own.push([`budget ${kind} ${lang}`, budgetQuestion(lang, kind), 'option']);
     for (const role of ['worker', 'reviewer', 'lead', 'visit']) own.push([`cannot start ${role} ${lang}`, cannotStartQuestion(lang, role, cards), 'option']);
-    for (const situation of ['stuck', 'escalated', 'stalled', 'shape']) {
+    for (const situation of ['stuck', 'escalated', 'shape']) {
       for (const runner of [true, false]) own.push([`lead call ${situation} ${runner} ${lang}`, decisionQuestion(lang, situation, { runner, tries: 2 }, cards), situation === 'stuck' ? 'held' : 'option']);
     }
     for (const takeovers of [[], ['x', 'y']]) own.push([`takeover ${takeovers.length} ${lang}`, takeoverQuestion(b, { takeovers, active: [] }, lang), 'held']);

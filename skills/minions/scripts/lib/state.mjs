@@ -1812,7 +1812,7 @@ const HANDLERS = {
     if (batch) batch.remote = false;
   },
   'lead.open'(b, e) {
-    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, state: 'open', note: null });
+    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, key: e.key ?? null, cards: e.cards ?? [], state: 'open', note: null });
   },
   'lead.close'(b, e) {
     const l = b.leads.get(e.lead);
