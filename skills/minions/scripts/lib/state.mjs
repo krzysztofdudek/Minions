@@ -142,6 +142,7 @@ export class Board {
     const workers = [...this.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since).sort((x, y) => x.n - y.n);
     const free = new Set();
     const tips = new Set();
+    let owed = 0;
     for (const f of batch.fails) {
       if (f.kind !== 'conflict' || f.n <= since) continue;
       const seen = !f.commit || tips.has(f.commit);
@@ -149,8 +150,9 @@ export class Board {
       if (seen) continue;
       const next = workers.find((a) => a.n > f.n);
       if (next) free.add(next.id);
+      else if (f.n === batch.lastBack?.n && workers.length) owed = 1;
     }
-    return workers.length - free.size;
+    return workers.length - free.size - owed;
   }
 
   attemptsUsed(batch) {

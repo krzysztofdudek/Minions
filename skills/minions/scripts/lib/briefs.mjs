@@ -62,7 +62,7 @@ export function workerBrief(ctx, batch) {
   }
   section(out, 'Cards', cl);
   const takenFromMarkers = batch.state === 'open' && b.markersWaiting(batch);
-  if ((batch.state === 'back' || takenFromMarkers) && batch.lastBack) {
+  if ((batch.state === 'back' || batch.state === 'open') && batch.lastBack) {
     const f = batch.lastBack;
     const back = [];
     if (f.kind === 'changes') {
