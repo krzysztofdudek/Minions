@@ -150,3 +150,15 @@ test('a card in consideration is counted and listed under its reference', withEn
   assert.deepEqual(e.ok(['show', 'ref', 'jira:A-1']).trimEnd().split('\n'), ['jira:A-1 · nothing accepted · 1 card: 1 considering', 'considering:', '  1 · an idea']);
   assert.equal(e.json(['show', 'ref', 'jira:A-1']).columns.considering, 1);
 }));
+
+test('show of a decision names the cards it let in, also after it is taken back', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['decide', 'the tracker cards go in', '--accepts', 'ref:jira', '--words', 'let the tracker in']);
+  e.ok(['add', 'first from the tracker', '--c', '[see] ok', '--ref', 'jira:ABC-1', '--plain', 'A total can be off by one cent.', '--by', 'jira-pass']);
+  e.ok(['add', 'his own', '--c', '[see] ok', '--ref', 'jira:ABC-2', '--words', 'w']);
+  assert.match(e.ok(['show', 'D1']), /^let in 1 card:\n  1 · first from the tracker.* \(ready\)$/m);
+  e.ok(['decide', 'the tracker cards wait again', '--replaces', 'D1', '--words', 'stop']);
+  assert.match(e.ok(['show', 'D1']), /^let in 1 card:\n  1 · first from the tracker/m);
+  assert.doesNotMatch(e.ok(['show', 'D2']), /let in/);
+  assert.deepEqual(e.json(['show', 'D1']).letIn.map((c) => c.no), [1]);
+}));

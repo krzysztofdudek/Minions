@@ -14,6 +14,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Added
 
+- **See what a rule of yours let in.** `minions show D<n>` lists the cards the decision let into work, each with its column, also after you took it back.
 - **A sentence for you on what waits for your decision.** An agent that files a card without your words, or reports something it found, now writes one to three sentences for you: what goes wrong or what you gain. `minions owner`, `minions show` and the board page show it. A line with file names, card numbers and the like is refused.
 - **Overturn an agent's ruling in one move.** `minions owner`, `minions next` and the board page list the rulings agents made without asking since your last visit. `minions overturn D<n> --words "…" ["<what holds instead>"]` ends one and records yours in its place, and the page has an Overturn button for each. Briefs stop carrying the old ruling.
 - **Work remembers what it was built under.** Each batch records the rulings and the defaults of open questions about its cards that it was worked under: those in force when it starts and those that come while it is in work. When you overturn a ruling or answer a question against its default, the tool lists the batches built under it: the ones that landed, so you can file what to undo, and the ones not landed yet, which go back to their worker. Their worker cannot report the same work again: it changes what it built or says why nothing it built depends on the old ruling. An answer that keeps the default holds nothing, also when you say it in your own words, such as "zostaw" for "leave it". An answer such as "yes, but in blue" counts as against it.
@@ -46,6 +47,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Fixed
 
+- A board whose record held a line that cannot be read looked healthy everywhere but in `minions doctor`. `minions health`, `minions next`, `minions owner` and the board page now say how many lines are skipped, and they count the shared copy of the record too.
 - On a phone, a finger could not scroll the board: a swipe that started on a card did nothing, so cards below the first screen were out of reach. Lanes now scroll, a swipe sideways goes to the next lane, and on a tablet a finger no longer drags cards. `Move up` and `Move down` in a card's panel change the order in Ready by touch.
 - On a phone and a tablet, the board page and the hub page had buttons too small to tap and actions that appeared only under a mouse pointer. Both are now sized and shown for a finger, and tapping a text field no longer makes Safari zoom in.
 - A board kept in a folder with a space or an apostrophe in its path, below the top of its repository, could not start agents in another program's session, such as T3 threads. They now start, and their commands carry `--record <id>` in place of the folder's path.

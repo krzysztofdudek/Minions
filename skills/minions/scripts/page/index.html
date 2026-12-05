@@ -999,7 +999,8 @@ const HEALTH = [
   { id: 'letin', key: 'let_in', name: 'Cards let in without you' },
   { id: 'defaults', key: 'defaults', name: 'Defaults in force' },
   { id: 'red', key: 'landings', name: 'Red landings, conflicts, reverts' },
-  { id: 'stalled', key: 'stalled', name: 'Stalled work' }
+  { id: 'stalled', key: 'stalled', name: 'Stalled work' },
+  { id: 'damaged', key: 'damaged', name: 'Damaged record lines', whenPresent: true }
 ];
 
 function waitsOf(c, st) {
@@ -1072,7 +1073,7 @@ function queueItem(w) {
 }
 function healthTiles(M) {
   const h = (M.st.health) || {};
-  return HEALTH.map((d) => {
+  return HEALTH.filter((d) => !d.whenPresent || h[d.key]).map((d) => {
     const x = h[d.key] || { value: 0, level: 'ok' };
     const t = { id: d.id, key: d.key, name: d.name, value: String(x.value == null ? 0 : x.value), level: x.level || 'plain', raw: x };
     if (d.id === 'outside') { t.line = x.value ? plural(x.value, 'commit') + ' on the target that no card carries' : 'every commit on the target belongs to a card'; t.word = x.value ? 'needs a look' : 'fine'; }
@@ -1090,6 +1091,7 @@ function healthTiles(M) {
     if (d.id === 'defaults') { t.line = x.value ? (x.detail || '').split(', ').slice(0, 2).map((s) => s.replace(/ since .*/, '')).join(', ') + ' running on ' + (x.value === 1 ? 'its default' : 'their defaults') : 'every question has an answer'; t.word = x.value ? 'waits on you' : 'fine'; if (x.value) t.level = 'you'; }
     if (d.id === 'red') { const conf = x.conflicts || 0, rev = x.reverts || 0; t.value = String((x.value || 0) + conf + rev); t.line = 'red ' + (x.value || 0) + ' · conflicts ' + conf + ' · reverts ' + rev; t.word = (x.value || conf || rev) ? 'see the detail' : 'fine'; if (t.level === 'warn') t.level = 'plain'; }
     if (d.id === 'stalled') { t.line = x.value ? 'open batches with no agent, commit or event: ' + (x.detail || '') : 'no open batch has gone quiet'; t.word = x.value ? 'needs a look' : 'fine'; }
+    if (d.id === 'damaged') { t.line = plural(x.value, 'line') + ' of the record cannot be read, so what ' + (x.value === 1 ? 'it' : 'they') + ' held is missing'; t.word = 'needs a look'; }
     return t;
   });
 }
@@ -1544,7 +1546,7 @@ function renderHeader() {
     hdr('Rules', 'What you decided', plural(live.filter((r) => !r.boundary).length, 'rule') + ' in force' + SEP + plural(live.filter((r) => r.boundary).length, 'boundary', 'boundaries'), primaryBtn('New rule', 'newrule', '↵', { icon: 'plus' }));
   } else if (s === 'health') {
     const n = healthLook(L);
-    hdr('Health', n ? plural(n, 'thing') + ' to look at' : 'No signs of drift', '8 indicators' + SEP + 'computed from the record and the target each time the board changes', '');
+    hdr('Health', n ? plural(n, 'thing') + ' to look at' : 'No signs of drift', healthTiles(L).length + ' indicators' + SEP + 'computed from the record and the target each time the board changes', '');
   }
 }
 
@@ -2380,6 +2382,7 @@ function healthDetail(t) {
   if (t.id === 'red') return items.length ? '<ul class="lands">' + items.map((l) => '<li>' + ev(l.kind === 'revert' ? 'failed' : l.landed ? 'seen' : 'failed', '', ' ') + '<span class="mono">' + esc(l.label) + '</span><span class="mono">' + esc(l.run || '') + '</span><span class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + esc(l.detail || '') + '">' + esc(l.kind === 'revert' ? 'reverted' : l.kind === 'conflict' ? 'conflict' : 'came back ' + l.kind) + (l.landed ? ' · landed later' : '') + '</span>' + tc(l.at) + '</li>').join('') + '</ul><p class="muted" style="font-size:12.5px;margin-top:10px">A red landing leaves the target untouched: the batch goes back to its worker.</p>' : hEmpty('No landing came back red.', 'Conflicts and reverts would show here too.');
   if (t.id === 'probes') return items.length ? '<p style="font-size:13.5px">' + plural(items.length, 'probe') + ' guard done cards and run at every landing.</p><ul class="hlist" style="margin-top:10px">' + items.map((p) => '<li>' + ev(p.state === 'green' ? 'seen' : p.state === 'red' ? 'failed' : 'pending', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(p.label) + '</span><span>' + (p.card ? '<a class="lnk" style="border:0" href="#/board/' + p.card.no + '">card ' + p.card.no + ' · ' + esc(p.card.title) + '</a>' : '') + '<br><span class="muted" style="font-size:12px">' + esc(p.state === 'unknown' ? 'not run at the tip yet' : p.state + ' at the tip (' + p.run + ')') + '</span></span></li>').join('') + '</ul>' : hEmpty('No probe stands guard yet.', 'A probe of a done card runs at every later landing.');
   if (t.id === 'outside') return items.length ? '<p style="font-size:13.5px">Commits on the target that no landing and no card carries:</p><ul class="hlist" style="margin-top:10px">' + items.map((c) => '<li><span class="mono" style="font-size:12px">' + esc(c.commit) + '</span><span>' + esc(c.subject || '') + (c.at ? ' <span class="muted">· ' + tc(c.at) + '</span>' : '') + '</span></li>').join('') + '</ul>' : hEmpty('Every commit belongs to a card.', 'The tool compares the target with the landings of the board.');
+  if (t.id === 'damaged') return '<p style="font-size:13.5px">The board is shown without these lines:</p><ul class="hlist" style="margin-top:10px">' + items.map((l) => '<li><span class="mono" style="font-size:12px">' + esc(l.file) + '</span><span>line ' + l.line + '</span></li>').join('') + '</ul>';
   if (t.id === 'stalled') return items.length ? items.map((b) => '<div class="hitem"><h3>' + aboutHtml(b.cards.map((c) => c.no), 'A batch') + ' <span class="muted mono" style="font-size:11.5px">' + esc(b.label + (b.worker ? ' · worker ' + b.worker : b.reviewer ? ' · reviewer ' + b.reviewer : '')) + '</span></h3><p>No agent, commit or event since ' + tc(b.since) + '</p><p>' + cardsInline(b.cards) + '</p></div>').join('') : hEmpty('Nothing has stalled.', plural(M().running.length, 'agent') + ' alive; every open batch moved recently or has a live agent.');
   return '';
 }
@@ -3038,7 +3041,7 @@ function listMove(d, e, a) {
     const items = allSeriesTags(); const i = items.indexOf(S.seriesSel); const n = items[i + d]; if (n) { go('series/' + encodeURIComponent(n), true); setTimeout(() => { const el = app.querySelector('[data-k="se-' + CSS.escape(n) + '"]'); if (el && inList(a)) el.focus(); }, 0); } return true;
   }
   if (s === 'rules') { const lis = $$('[data-rule]'); const i = lis.indexOf(a && a.closest ? a.closest('[data-rule]') : null); const n = lis[i < 0 ? 0 : i + d]; if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } return true; }
-  if (s === 'health') { const t = HEALTH; const i = t.findIndex((x) => x.id === S.healthSel); const n = t[i + d]; if (n) { go('health/' + n.id, true); setTimeout(() => { const el = app.querySelector('[data-k="ht-' + n.id + '"]'); if (el) el.focus(); }, 0); } return true; }
+  if (s === 'health') { const t = healthTiles(M()); const i = t.findIndex((x) => x.id === S.healthSel); const n = t[i + d]; if (n) { go('health/' + n.id, true); setTimeout(() => { const el = app.querySelector('[data-k="ht-' + n.id + '"]'); if (el) el.focus(); }, 0); } return true; }
   return false;
 }
 function visibleCols() { return $$('#cols .col').map((c) => c.getAttribute('data-colid')); }
