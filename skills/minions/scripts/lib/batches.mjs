@@ -6,14 +6,15 @@ import { NEXT, readEvents, writerId } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { runProbe } from './probes.mjs';
+import { runProbe, runWaitingProbes } from './probes.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
 import { farParts, boardKey } from './boards.mjs';
 import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
-import { takeoverQuestion } from './asked.mjs';
+import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
+import { tagsOf } from './tags.mjs';
 import { fold, MARKERS_ITEM, blockerText, twinText, twinToCancel } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
@@ -395,8 +396,9 @@ function foundEntries(ctx, found, batch) {
     if (f.class && !CLASSES.includes(f.class)) refuse(`${at}: class is routine, standard or critical`);
     if (f.kind && !KINDS.includes(f.kind)) refuse(`${at}: kind is ${KINDS_TEXT}`);
     if (f.difficulty && !DIFFICULTIES.includes(f.difficulty)) refuse(`${at}: difficulty is mechanical, ordinary, hard or hardest`);
-    const tags = [f.tags ?? []].flat();
-    if (!tags.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
+    const given = [f.tags ?? []].flat();
+    if (!given.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
+    const tags = tagsOf(ctx.board().seriesTags(), given, (problem) => refuse(`${at}: ${problem}`));
     const criteria = [f.criteria ?? f.c ?? []].flat();
     if (!criteria.every((c) => c == null || typeof c === 'string' || typeof c.text === 'string')) refuse(`${at}: a criterion is a string`);
     for (const key of ['from', 'related']) {
@@ -637,7 +639,7 @@ function greenAtCommit(ctx, batch, commit) {
   return { check, probes: { total: probes.length, green: probes.filter((r) => r.exit === 0 && !r.tampered).length } };
 }
 
-const PROTECT_PATH = /(test|spec|__tests__|\.github\/workflows|e2e)/i;
+const PROTECT_PATH = /(^|\/)(tests?|specs?|__tests__|e2e|[^/]+\.tests?)\/|(^|\/)\.github\/workflows\/|(^|\/)([^/]*(\.(test|spec)|_(test|spec))\.[^/.]+|test_[^/]*\.py)$/i;
 const SKIP_RE = /(\.skip\(|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip\(|#\[ignore\])/;
 
 export function protection(dir, from, to, maxSize = null) {
@@ -651,7 +653,7 @@ export function protection(dir, from, to, maxSize = null) {
   let file = null;
   for (const line of diff.split('\n')) {
     if (line.startsWith('+++ ')) file = line.slice(4).replace(/^b\//, '');
-    else if (line.startsWith('+') && SKIP_RE.test(line)) items.push(`added skip: ${file}: ${cut(line.slice(1).trim(), 60)}`);
+    else if (line.startsWith('+') && PROTECT_PATH.test(file ?? '') && SKIP_RE.test(line)) items.push(`added skip: ${file}: ${cut(line.slice(1).trim(), 60)}`);
   }
   items.push(...fileFlags(dir, from, to, maxSize));
   return { items, lines };
@@ -796,10 +798,12 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, keep
     const warn = removeWorktree(ctx, repoDir, batch.worktree, batch.branch);
     if (warn) lines.push(warn);
   }
+  const waited = commit && ctx.board().config.get('land.probes') === 'all' ? runWaitingProbes(ctx, (c) => (c.repo ?? null) === (batch.repo ?? null)) : [];
   const nb = ctx.board().batches.get(batch.id);
   const lc = v.check ? `${v.check.check} green in ${secs(v.check.secs)} (R${v.check.no})` : 'no landing check';
   lines.unshift(`B${batch.no} landed at ${short(commit)} · ${lc}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`);
   if (prot.items.length) lines.push(`protection changes: ${prot.items.join('; ')}`);
+  lines.push(...waited);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
   return { lines, batch: nb, landed: true };
@@ -1731,7 +1735,7 @@ export function takeover(ctx, batch, { worker, model, why, hand = false }) {
   const lack = ctx.lacks(held);
   if (lack.length) throw new Refusal(`this machine cannot reach ${lack.join(', ')}, which B${batch.no} needs: no worker takes it over here`, `do: take it over on a machine that reaches ${lack.join(' and ')}; when this one does, say so: ${ctx.cmd(`reach ${lack.join(' ')}`)}`);
   const limit = b.config.get('takeovers');
-  if (batch.takeovers.length >= limit) throw new Refusal(`B${batch.no} was taken over ${plural(batch.takeovers.length, 'time')}, the most the owner allows (takeovers ${limit}): the owner decides what happens to it`, ctx.cmd(`ask "${takeoverQuestion(b, batch)}" --blocks ${b.cardsOf(batch.active).map((c) => c.no).join(' ')}`));
+  if (batch.takeovers.length >= limit) throw new Refusal(`B${batch.no} was taken over ${plural(batch.takeovers.length, 'time')}, the most the owner allows (takeovers ${limit}): the owner decides what happens to it`, askCommand(ctx, { ...takeoverQuestion(b, batch), held: b.cardsOf(batch.active).map((c) => c.no).join(',') }));
   const w = worker ?? `w${batch.no}-${batch.workers.length + 1}`;
   refuseOwnerName(ctx, w, 'worker', ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
   if (batch.workers.includes(w)) throw new Refusal(`${w} worked B${batch.no} already: name a fresh worker`, ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));

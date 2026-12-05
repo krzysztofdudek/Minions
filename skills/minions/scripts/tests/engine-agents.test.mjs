@@ -125,7 +125,7 @@ test('engine: the budget question is withdrawn when nothing is left to start, an
   assert.equal(tick(e), '');
   assert.equal(e.events().length, before);
   e.ok(['add', 'three', '--c', 'works', '--area', 'c', '--words', 'w']);
-  assert.match(tick(e), /Q2 to the owner: the daily budget of agents is used/);
+  assert.match(tick(e), /Q2 to the owner: Today's limit on helpers started is reached/);
   assert.deepEqual(openQuestions(e), ['Q2']);
 }));
 

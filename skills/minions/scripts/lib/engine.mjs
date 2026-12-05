@@ -7,7 +7,7 @@ import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode } from './batches.mjs';
-import { LANGS, ownerLang, budgetQuestion, cannotStartQuestion, decisionQuestion, takeoverQuestion } from './asked.mjs';
+import { LANGS, ownerLang, budgetQuestion, cannotStartQuestion, decisionQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
@@ -159,14 +159,15 @@ export class Tick {
     const x = budgetReached(this.b);
     if (x) {
       this.stopped = x;
-      if (leftToStart(this.ctx)) this.askOnce(budgetQuestion(ownerLang(this.b), x), { day: true, same: LANGS.map((l) => budgetQuestion(l, x)) });
+      if (leftToStart(this.ctx)) this.askOnce(budgetQuestion(ownerLang(this.b), x), { day: true, same: LANGS.map((l) => budgetQuestion(l, x).text) });
       return false;
     }
     return true;
   }
 
-  askOnce(text, { lead, blocks = [], day = false, same = [text], since = 0, about, detail } = {}) {
+  askOnce(parts, { lead, blocks = [], day = false, same = [parts.text], since = 0, about, detail } = {}) {
     const b = this.b;
+    const { text } = parts;
     const today = localDay(clockNow());
     const sameBlocks = (q) => q.blocks.length === blocks.length && blocks.every((id) => q.blocks.includes(id));
     const asked = [...b.questions.values()].some((q) => {
@@ -176,13 +177,13 @@ export class Tick {
       return q.n > since && same.includes(q.text) && sameBlocks(q);
     });
     if (asked) return null;
-    const [q] = this.ctx.append([{ do: 'question', no: NEXT, text, blocks, to: 'owner', lead: lead ?? undefined, about, detail }]);
+    const [q] = this.ctx.append([{ do: 'question', no: NEXT, ...partsEvent(parts), waits: parts.meanwhile != null ? 'option' : blocks.length ? 'held' : 'nothing', default: undefined, blocks, to: 'owner', lead: lead ?? undefined, about, detail }]);
     this.say(`Q${q.no} to the owner: ${cut(detail ?? text, 80)}`);
     return q;
   }
 
   withdrawBudgetQuestions() {
-    const kinds = new Map(BUDGETS.flatMap((k) => LANGS.map((l) => [budgetQuestion(l, k), k])));
+    const kinds = new Map(BUDGETS.flatMap((k) => LANGS.map((l) => [budgetQuestion(l, k).text, k])));
     const today = localDay(clockNow());
     for (const q of this.b.questionsOpen()) {
       if (q.by !== 'engine' || !kinds.has(q.text)) continue;
@@ -259,6 +260,7 @@ export class Tick {
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1 });
       return;
     }
+    if (lead.situation === 'drift') return;
     const s = leadSituation(this.ctx, lead);
     const runner = !!runnerOf(b, 'lead');
     const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
@@ -276,7 +278,7 @@ export class Tick {
     const b = this.b;
     if (batch.takeovers.length >= b.config.get('takeovers')) {
       this.askOnce(takeoverQuestion(b, batch), {
-        blocks: [...batch.active], since: batch.n, same: LANGS.map((l) => takeoverQuestion(b, batch, l)), about: batch.id,
+        blocks: [...batch.active], since: batch.n, same: LANGS.map((l) => takeoverQuestion(b, batch, l).text), about: batch.id,
         detail: `B${batch.no} (cards ${b.cardsOf(batch.active).map((c) => c.no).join(' ')}) came back after ${plural(batch.takeovers.length, 'takeover')}, the most takeovers allows`,
       });
       return;

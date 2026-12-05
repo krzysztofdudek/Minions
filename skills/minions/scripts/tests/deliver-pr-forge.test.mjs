@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, parts } from './helpers.mjs';
 import { wtOf, prBoard, forgeTakes, forgeMoves, oneBatch } from './deliver-pr-kit.mjs';
 
 function landedThroughPr(e) {
@@ -360,7 +360,7 @@ test('with deliver pr the release check is not ready while the local target does
 test('with deliver pr a question that holds a card keeps its batch from going green for a pull request until it is answered', withEnv({}, (e) => {
   prBoard(e);
   const { wt } = oneBatch(e);
-  e.ok(['ask', 'Should this wait for the bank?', '--blocks', '1']);
+  e.ok(['ask', 'Should this wait for the bank?', ...parts({ blocks: '1' })]);
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /reported, not landed: card 1 is held by Q1/);
   assert.equal(e.events().filter((x) => x.do === 'batch.green').length, 0);
   e.ok(['answer', 'Q1', 'yes', '--words', 'yes']);

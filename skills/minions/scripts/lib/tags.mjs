@@ -1,0 +1,67 @@
+import { Refusal, cut } from './util.mjs';
+
+const FAMILY = /^[A-Za-z][A-Za-z0-9._-]*$/;
+const PREFIX = /^\s*tag:/i;
+
+function parts(tag) {
+  const i = tag.indexOf(':');
+  return i < 0 ? { family: null, name: tag } : { family: tag.slice(0, i).trim(), name: tag.slice(i + 1).trim() };
+}
+
+export function familyOf(tag) {
+  const { family, name } = parts(tag);
+  return family != null && FAMILY.test(family) && name ? family.toLowerCase() : null;
+}
+
+export function canonTag(raw) {
+  const s = String(raw).replace(PREFIX, '');
+  const { family, name } = parts(s);
+  return family == null ? s : `${family.toLowerCase()}:${name}`;
+}
+
+export function tagProblem(raw) {
+  const s = String(raw);
+  const { family, name } = parts(s.replace(PREFIX, ''));
+  const said = `"${cut(s, 60)}"`;
+  if (family == null) return name.trim() ? null : `${said} has no name`;
+  if (!family) return `${said} has an empty family: write <family>:<name>, or the name alone`;
+  if (!FAMILY.test(family)) return `${said}: a family is one word of letters, digits, dots, dashes or underscores that starts with a letter`;
+  if (!name) return `${said} has an empty name: write <family>:<name>`;
+  return null;
+}
+
+// A tag the board carries already is taken as written: a record filed before families existed may hold one that no longer reads.
+export function tagsOf(have, list, refuse) {
+  const out = [];
+  for (const raw of list) {
+    if (raw == null || raw === '') continue;
+    let tag = String(raw);
+    if (!have.includes(tag)) {
+      const problem = tagProblem(tag);
+      if (problem) refuse(problem);
+      tag = canonTag(tag);
+    }
+    if (!out.includes(tag)) out.push(tag);
+  }
+  return out;
+}
+
+export function tagsArg(ctx, list, where = '') {
+  return tagsOf(ctx.board().seriesTags(), list, (problem) => {
+    throw new Refusal(`${where}a tag is refused: ${problem}; nothing is recorded`, ctx.retry());
+  });
+}
+
+export const tagArg = (ctx, raw) => tagsArg(ctx, [raw])[0];
+
+export function byFamily(tags) {
+  const groups = new Map();
+  for (const tag of tags) {
+    const family = familyOf(tag);
+    if (!groups.has(family)) groups.set(family, []);
+    groups.get(family).push(tag);
+  }
+  return [...groups].sort(([x], [y]) => (x === null) - (y === null) || (x < y ? -1 : x > y ? 1 : 0)).map(([family, list]) => ({ family, tags: list.sort() }));
+}
+
+export const familiesOf = (tags) => byFamily(tags).map((g) => g.family).filter(Boolean);

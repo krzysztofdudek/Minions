@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, script, codeOf, PATIENCE } from './helpers.mjs';
+import { withEnv, git, script, codeOf, PATIENCE, parts } from './helpers.mjs';
 import { at, clone, world, sameBoard, onMachine, numbered } from './sync-kit.mjs';
 
 test('two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards', withEnv({ git: false }, (e) => {
@@ -225,8 +225,8 @@ test('what a clone that does not drive the board opens takes a label until the d
   fs.writeFileSync(verdictFile, JSON.stringify({ findings: [], covered: 'everything', not_covered: 'nothing' }));
   assert.match(gaia.ok(['verdict', 'Vgaia-v1', '--code', codeOf(gaiaReview)]), /^V2 /m);
 
-  assert.match(gaia.ok(['ask', 'which colour on gaia?', '--default', 'blue']), /^Qgaia-q1\b/m);
-  assert.match(mac.ok(['ask', 'which colour on the mac?', '--default', 'red']), /^Q1\b/m);
+  assert.match(gaia.ok(['ask', 'which colour on gaia?', ...parts({ meanwhile: 'blue' })]), /^Qgaia-q1\b/m);
+  assert.match(mac.ok(['ask', 'which colour on the mac?', ...parts({ meanwhile: 'red' })]), /^Q1\b/m);
   gaia.ok(['sync']);
   const questions = mac.ok(['sync']);
   assert.doesNotMatch(questions, /^renumbered/m);

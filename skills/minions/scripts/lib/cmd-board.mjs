@@ -6,16 +6,18 @@ import { REC, isRecord } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
+import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
+import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
+import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
-import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText } from './state.mjs';
+import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText, byRank } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -113,15 +115,15 @@ export function cmdGoal(ctx) {
 
 export function cmdSeries(ctx) {
   const a = ctx.args;
-  const tag = a.pos[0];
   const b = ctx.board();
-  if (!tag) {
+  if (!a.pos[0]) {
     for (const s of b.series.values()) {
       const p = b.seriesProgress(s.tag);
       ctx.out(`${s.tag}${s.title ? ` (${s.title})` : ''} ${p.done}/${p.total} · ${s.state}`);
     }
     return { series: [...b.series.values()].map((s) => ({ tag: s.tag, title: s.title, state: s.state, ...b.seriesProgress(s.tag) })) };
   }
+  const tag = tagArg(ctx, a.pos[0]);
   const s = b.series.get(tag);
   const change = ['close', 'reopen', 'park', 'unpark'].find((f) => a.bool(f));
   if (change) {
@@ -570,7 +572,11 @@ export function refuseNewSeries(ctx, tags, how = 'run the command again') {
   const have = ctx.board().seriesTags();
   const fresh = [...new Set(tags.filter(Boolean).map(String))].filter((t) => !have.includes(t));
   if (!fresh.length) return;
-  const exist = have.length ? `the series that exist: ${have.join(', ')}` : 'no series exists yet';
+  const groups = byFamily(have);
+  const listed = groups.some((g) => g.family)
+    ? `, by family: ${groups.map((g) => `${g.family ?? 'no family'} (${g.tags.join(', ')})`).join(' · ')}`
+    : `: ${have.join(', ')}`;
+  const exist = have.length ? `the series that exist${listed}` : 'no series exists yet';
   throw new Refusal(`there is no series ${fresh.join(', ')}, and a new series is the owner's; ${exist}`,
     `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a series that exists, or none`);
 }
@@ -644,10 +650,11 @@ export function cmdAdd(ctx) {
       note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
     }, {}), linkFix: linkFix(ctx) }];
   }
-  for (const inp of inputs) {
+  inputs.forEach((inp, i) => {
     inp.refs = refsArg(ctx, inp.refs);
     inp.out = outArg(ctx, inp.out, inp.refs);
-  }
+    inp.tags = tagsArg(ctx, inp.tags, inputs.length > 1 ? `card ${i + 1} of the list: ` : '');
+  });
   inputs.forEach((inp, i) => {
     const problem = docProblem(inp.doc);
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
@@ -805,7 +812,7 @@ export function cmdEdit(ctx) {
     set.kind = a.get('kind');
   }
   if (a.has('area')) set.area = a.get('area') || null;
-  if (a.has('tag')) set.tags = a.all('tag').filter(Boolean);
+  if (a.has('tag')) set.tags = tagsArg(ctx, a.all('tag'));
   if (a.has('after')) set.after = waitList(ctx, a.all('after'));
   if (a.has('caused-by')) set.caused_by = refList(ctx, a.all('caused-by'));
   if (a.has('from') || a.has('related')) {
@@ -972,26 +979,48 @@ export function cmdMark(ctx, forced) {
   ctx.out(`${cards.map((c) => c.no).join(' ')} ${state === 'open' ? 'reopened' : state}: ${[...new Set(cards.map((c) => nb.column(nb.cards.get(c.id))))].join(', ')}`);
 }
 
+// Equal ranks happen (two clones filing at once) and halving runs out of precision: then the cards right after the place are spread too, in the order they had.
+function ranksBeside(b, card, other, before) {
+  const list = [...b.cards.values()].filter((c) => c.id !== card.id).sort(byRank);
+  const at = list.findIndex((c) => c.id === other.id) + (before ? 0 : 1);
+  const prev = list[at - 1];
+  const next = list[at];
+  if (!prev) return [[card, next.rank - 1]];
+  if (!next) return [[card, prev.rank + 1]];
+  for (let end = at; ; end++) {
+    const moved = [card, ...list.slice(at, end)];
+    const lo = prev.rank;
+    const hi = list[end]?.rank ?? lo + moved.length + 1;
+    const ranks = moved.map((c, i) => [c, lo + ((hi - lo) * (i + 1)) / (moved.length + 1)]);
+    if (ranks.every(([, r], i) => r > (i ? ranks[i - 1][1] : lo) && r < hi)) return ranks;
+  }
+}
+
 export function cmdMove(ctx) {
   const a = ctx.args;
   const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
   const b = ctx.board();
   const col = b.column(card);
   const list = b.cardsIn(col).filter((c) => c.id !== card.id);
-  let rank;
-  if (a.bool('top')) rank = (list[0]?.rank ?? card.rank) - 1;
-  else if (a.bool('bottom')) rank = (list[list.length - 1]?.rank ?? card.rank) + 1;
+  const besideColumn = (end, before) => (end ? ranksBeside(b, card, end, before) : [[card, card.rank]]);
+  let ranks;
+  if (a.bool('top')) ranks = list.length && byRank(card, list[0]) < 0 ? [[card, card.rank]] : besideColumn(list[0], true);
+  else if (a.bool('bottom')) ranks = list.length && byRank(list[list.length - 1], card) < 0 ? [[card, card.rank]] : besideColumn(list[list.length - 1], false);
   else if (a.has('before') || a.has('after')) {
     const before = a.has('before');
     const other = parseCards(ctx, [a.get(before ? 'before' : 'after')], { what: 'card' })[0];
-    const i = list.findIndex((c) => c.id === other.id);
-    if (i < 0) throw new Refusal(`card ${other.no} is not in ${col} with card ${card.no}`, ctx.cmd(`move ${card.no} --top`));
-    const nb = before ? list[i - 1] : list[i + 1];
-    rank = nb ? (other.rank + nb.rank) / 2 : other.rank + (before ? -1 : 1);
+    if (other.id === card.id) throw new Refusal(`card ${card.no} cannot be placed ${before ? 'before' : 'after'} itself`, ctx.cmd(`move ${card.no} --top`));
+    for (const c of [card, other]) {
+      const started = b.startedAs(c);
+      if (started) throw new Refusal(`card ${c.no} ${started}: only a card that has not started is placed before or after another`, ctx.cmd(`show ${c.no}`));
+    }
+    ranks = ranksBeside(b, card, other, before);
   } else throw new UsageError('move needs --top, --bottom, --before <card> or --after <card>', ctx.retry('--top'));
-  ctx.append([{ do: 'card.rank', card: card.id, rank }]);
-  const order = ctx.board().cardsIn(col);
-  ctx.out(`${card.no} is ${order.findIndex((c) => c.id === card.id) + 1} of ${order.length} in ${col}`);
+  ctx.append(ranks.map(([c, rank]) => ({ do: 'card.rank', card: c.id, rank })));
+  const nb = ctx.board();
+  const order = nb.cardsIn(col);
+  const place = nb.placeOf(nb.cards.get(card.id));
+  ctx.out(`${card.no} is ${order.findIndex((c) => c.id === card.id) + 1} of ${order.length} in ${col}${place ? ` · ${place} of ${nb.wholeOrder().length} in the whole order` : ''}`);
 }
 
 export function cmdProbe(ctx) {
@@ -1027,6 +1056,7 @@ function probeAt(ctx, card, cmd, at) {
   }
   if (r.passes) throw new Refusal(`the probe passes at ${at} too (R${r.run.no}): it shows nothing there`, retry);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red at ${at} (R${r.run.no}, exit ${r.run.exit})`);
+  for (const line of runWaitingProbes(ctx, (c) => c.id === card.id)) ctx.out(line);
 }
 
 function probeRetire(ctx) {
@@ -1071,7 +1101,8 @@ function parseScopes(ctx, list) {
   for (const s of list) {
     for (const part of String(s).split(/\s+/).filter(Boolean)) {
       if (SCOPE_WORDS.includes(part)) out.push(part);
-      else if (/^(area|tag):.+/.test(part)) out.push(part);
+      else if (/^area:.+/.test(part)) out.push(part);
+      else if (/^tag:.+/.test(part)) out.push('tag:' + tagArg(ctx, part.slice(4)));
       else if (/^card:.+/.test(part)) out.push('card:' + parseCards(ctx, [part.slice(5)]).map((c) => c.id).join(','));
       else {
         const fix = part.startsWith('role:') && SCOPE_WORDS.includes(part.slice(5)) ? part.slice(5) : null;
@@ -1146,12 +1177,13 @@ export function cmdDecide(ctx) {
   const b = ctx.board();
   const replaces = a.all('replaces').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']));
   if (replaces.some((d) => d.by === 'owner')) ctx.requireOwner(`replacing ${replaces.filter((d) => d.by === 'owner').map((d) => 'D' + d.no).join(' ')}`);
-  const accepts = a.get('accepts');
+  let accepts = a.get('accepts');
   if (accepts) {
     for (const p of accepts.split(/\s+/)) {
       if (!/^(kind|area|tag|by|class|ref):.+/.test(p) && p !== 'from:remark') throw new Refusal(`selector ${p} means nothing: use kind:, area:, tag:, by:, class:, ref: or from:remark`, ctx.retry());
     }
     ctx.requireOwner('a rule that lets cards into Ready');
+    accepts = accepts.split(/\s+/).map((p) => (p.startsWith('tag:') ? 'tag:' + tagArg(ctx, p.slice(4)) : p)).join(' ');
   }
   if (a.bool('boundary')) ctx.requireOwner('a boundary');
   if (!a.has('scope') && !ctx.isOwner) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes: ${scopeChoices(b)}; nothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
@@ -1161,7 +1193,7 @@ export function cmdDecide(ctx) {
     const u = a.get('until');
     const p = parseLabel(u);
     if (/^\d{4}-\d{2}-\d{2}$/.test(u)) until = untilDate(ctx, u);
-    else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + u.replace(/^tag:/, '');
+    else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + tagArg(ctx, u);
   }
   const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }]);
   const nb = ctx.board();
@@ -1193,27 +1225,40 @@ export function askedTo(q) {
   return q.to === 'outside' ? `someone outside (${q.who})` : `the ${q.to}`;
 }
 
-function refuseAgentsQuestion(ctx, text, fallback, options) {
-  const b = ctx.board();
-  const said = [['the question', text], ['the default', fallback], ...options.map((o, i) => [`option ${i + 1}`, o])];
-  for (const [what, value] of said) {
-    const problem = value ? plainProblem(value) : null;
-    if (!problem) continue;
-    const sample = ownerSample(b);
-    throw new Refusal(`the owner reads a question to him, and ${what} is not written for him: ${problem}. Write ${QUESTION_HOW}${sample ? `. His words: "${sample}"` : ''}; nothing is recorded`, `do: say ${what} in plain words, then ask again`);
+function lookArg(ctx, list) {
+  const out = [];
+  for (const raw of list) {
+    const t = String(raw).trim();
+    if (/^https?:\/\/\S+$/i.test(t)) { out.push(t); continue; }
+    const slash = t.indexOf('/');
+    if (slash > 0 && /^#?[\w-]+$/.test(t.slice(0, slash))) {
+      const [card] = parseCards(ctx, [t.slice(0, slash)], { what: 'card' });
+      const file = `${card.no}/${t.slice(slash + 1)}`;
+      if (card.exhibits.some((e) => e.file === file)) { out.push(file); continue; }
+      throw new Refusal(`card ${card.no} has no exhibit ${t.slice(slash + 1)}${card.exhibits.length ? `: it has ${card.exhibits.map((e) => e.file).join(', ')}` : ''}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
+    }
+    throw new Refusal(`--look takes an exhibit of a card (<card>/<file>, as show lists it) or an http or https address, not ${t}; nothing is recorded`, ctx.retry('', { drop: ['look'] }));
   }
+  return out;
+}
+
+function partsRefusal(ctx, parts, problem, extra) {
+  const sample = ownerSample(ctx.board());
+  return new Refusal(`the owner reads a question to him, and ${problem.part} does not stand: ${problem.problem}. ${PARTS_HOW[0].toUpperCase()}${PARTS_HOW.slice(1)}; each part is written ${QUESTION_HOW.slice(3)}${sample ? `. His words: "${sample}"` : ''}; nothing is recorded`, askCommand(ctx, parts, extra));
 }
 
 export function cmdAsk(ctx) {
   const a = ctx.args;
-  const text = a.pos.join(' ');
-  if (!text) throw new UsageError('ask needs the question', `${ctx.m} ask "<question>" --default "<what happens meanwhile>"`);
+  const b = ctx.board();
+  const text = a.pos.join(' ').trim();
   const to = a.get('to') ?? 'owner';
   if (!['owner', 'lead', 'outside'].includes(to)) throw new Refusal(`--to is owner, lead or outside, got ${to}`, ctx.retry());
+  const strict = to === 'owner' && !ctx.isOwner;
+  if (!text && !strict) throw new UsageError('ask needs the question', `${ctx.m} ask "<question>" --default "<what happens meanwhile>"`);
   const who = a.get('who')?.trim() || undefined;
   if (to === 'outside') {
     if (!who) throw new Refusal('a question to someone outside names who: --who "<who>"', ctx.retry('--who "<who>"', { drop: ['who'] }));
-    if (!a.get('default')?.trim()) throw new Refusal('a question to someone outside needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
+    if (!a.get('default')?.trim() && !a.has('meanwhile')) throw new Refusal('a question to someone outside needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
   } else if (a.has('who')) throw new Refusal(`--who goes with --to outside: this question is to the ${to}`, ctx.retry('', { drop: ['who'] }));
   const tokens = a.has('blocks') ? splitTokens(a.all('blocks')) : [];
   const isRef = (t) => t.includes(':') && !/^#?tag:/i.test(t);
@@ -1221,19 +1266,47 @@ export function cmdAsk(ctx) {
   const cardTokens = tokens.filter((t) => !isRef(t));
   const blocks = cardTokens.length || (a.has('blocks') && !refs.length) ? parseCards(ctx, cardTokens) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
-  const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
-  if (to === 'owner' && !ctx.isOwner) refuseAgentsQuestion(ctx, text, a.get('default'), options);
+  const look = lookArg(ctx, a.all('look'));
+  const parts = {
+    text, context: a.get('context')?.trim(), options: a.all('option').map((o) => String(o).trim()).filter(Boolean).map(splitOption),
+    recommend: a.get('recommend'), because: a.get('because')?.trim(), meanwhile: a.has('meanwhile') ? a.get('meanwhile') : null,
+    held: a.has('blocks') ? tokens.join(',') : null, nothing: a.bool('nothing-waits'), look,
+  };
+  let old = null;
+  if (a.has('rewrites')) {
+    old = ctx.resolve(a.get('rewrites'), ['question']);
+    if (to !== 'owner') throw new Refusal(`--rewrites gives a question to the owner its five parts: this one is to the ${to}`, ctx.retry('', { drop: ['to'] }));
+    if (old.answer) throw new Refusal(`Q${old.no} is answered already: there is nothing to rewrite`, ctx.cmd(`show Q${old.no}`));
+    if (!b.toRewrite(old)) throw new Refusal(`Q${old.no} is not a question to rewrite: ${old.to !== 'owner' ? `it is to the ${old.to}` : old.by === 'owner' ? 'the owner asked it himself' : 'it has its five parts'}`, ctx.cmd(`show Q${old.no}`));
+  }
+  const extra = [
+    ...(card ? ['--card', String(card.no)] : []), ...(a.has('remark') ? ['--remark', quote(a.get('remark'))] : []), ...(a.has('from') ? ['--from', quote(a.get('from'))] : []),
+    ...(old ? ['--rewrites', `Q${old.no}`] : []),
+  ];
+  if (strict) {
+    if (a.has('default')) throw new Refusal('a question to the owner says what happens meanwhile with --meanwhile <n>, the option the work goes on with, not with --default; nothing is recorded', askCommand(ctx, parts, extra));
+    const problem = partsProblem(parts);
+    if (problem) throw partsRefusal(ctx, parts, problem, extra);
+  } else if (parts.meanwhile != null) {
+    const m = Number(parts.meanwhile);
+    if (!Number.isInteger(m) || m < 1 || m > parts.options.length) throw new Refusal(`--meanwhile names the option the work goes on with: give one from 1 to ${parts.options.length}${parts.options.length ? '' : ' (there is no --option)'}`, ctx.retry());
+    if (a.has('default')) throw new Refusal('--meanwhile and --default both say what happens meanwhile: give one', ctx.retry('', { drop: ['default'] }));
+  }
   let remark = null;
   if (a.has('remark')) {
     if (to !== 'owner') throw new Refusal(`a remark on a pull request is the owner's to answer: it goes --to owner, not to the ${to}`, ctx.retry('', { drop: ['to'] }));
     remark = remarkOn(ctx, a.get('remark'), a.has('from') ? ctx.resolve(a.get('from'), ['batch']).id : null);
   } else if (a.has('from')) throw new Refusal('--from goes with --remark: it names the batch whose pull request holds the remark', ctx.retry('', { drop: ['from'] }));
-  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id, ...(remark ? { remark } : {}) }]);
+  const ev = partsEvent(parts);
+  const carried = old ? { lead: old.lead ?? undefined, about: old.about ?? undefined, detail: old.detail ?? undefined, review: old.review ?? undefined, ...(old.remark && !remark ? { remark: old.remark } : {}) } : {};
+  const fallback = ev.default ?? a.get('default');
+  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id ?? (old?.card || undefined), ...carried, ...(remark ? { remark } : {}) }]);
+  if (old) ctx.append([{ do: 'answer', question: old.id, text: `rewritten as Q${q.no}`, rewritten: q.id }]);
   const nb = ctx.board();
   const held = nb.heldCards(nb.questions.get(q.id));
   const heldText = held.length ? `card${held.length > 1 ? 's' : ''} ${held.map((c) => c.no).join(' ')}` : '';
-  const hold = refs.length ? `holds ${refs.join(' ')} (${heldText || 'no card yet'})` : blocks.length ? `holds ${heldText}` : a.has('default') ? `holds nothing; meanwhile: ${a.get('default')}` : 'holds nothing';
-  ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}`);
+  const hold = refs.length ? `holds ${refs.join(' ')} (${heldText || 'no card yet'})` : blocks.length ? `holds ${heldText}` : fallback ? `holds nothing; meanwhile: ${fallback}` : 'holds nothing';
+  ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}${old ? ` · rewrites Q${old.no}, which is closed` : ''}`);
   return q;
 }
 
@@ -1329,7 +1402,7 @@ export function cmdTick(ctx) {
     ctx.out(`ticked: ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
     return;
   }
-  const tag = target.replace(/^tag:/, '');
+  const tag = tagArg(ctx, target);
   const s = b.series.get(tag);
   if (!s) throw new Refusal(`there is no card or series ${target}`, ctx.cmd('series'));
   ctx.append([{ do: 'tick', series: tag, index: idx }]);

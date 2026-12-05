@@ -3,6 +3,7 @@ import path from 'node:path';
 import { NEXT, recDir } from './store.mjs';
 import { KINDS, DOC_MAX, normDoc } from './cmd-board.mjs';
 import { parseRef } from './refs.mjs';
+import { canonTag, tagsOf } from './tags.mjs';
 import { readJarlLoop, readScope, JARL_FORMAT } from './jarl.mjs';
 import { snapshot, bringUpToDate } from './reimport.mjs';
 import { Refusal, UsageError, plural, cut, nowIso, localDay } from './util.mjs';
@@ -49,7 +50,7 @@ export function tagsAndRefs(tags, patterns) {
   const refs = [];
   for (const t of tags) {
     const hit = patterns.map((p) => ({ p, m: p.re.exec(t) })).find((x) => x.m);
-    if (!hit) keep.push(t);
+    if (!hit) keep.push(canonTag(t));
     else refs.push(`${hit.p.system}:${(hit.m[1] ?? hit.m[0]).trim() || t}`);
   }
   return { tags: [...new Set(keep)], refs: [...new Set(refs)] };
@@ -98,7 +99,7 @@ function scopeOf(r, cardOrigin, issueAt) {
   const cards = [];
   for (const x of flat) {
     if (x.word === 'role' && ROLE_OF[x.value?.toLowerCase()]) roles.push(ROLE_OF[x.value.toLowerCase()]);
-    else if (x.word === 'tag' && x.value) filters.push(`tag:${x.value}`);
+    else if (x.word === 'tag' && x.value) filters.push(`tag:${canonTag(x.value)}`);
     else if (x.word === 'issue' && cardOrigin(Number(String(x.value).replace(/^#/, '')))) cards.push(cardOrigin(Number(String(x.value).replace(/^#/, ''))));
     else return lost(`the board has no scope for ${x.value == null ? x.word : `${x.word} ${x.value}`}`);
   }
@@ -131,6 +132,12 @@ function plan(ctx, loop, kinds, patterns) {
     const { tags, refs } = tagsAndRefs(i.tags, patterns);
     return { i, origin: issueOrigin(i), kind: kinds[String(i.kind ?? '').toLowerCase()] ?? 'task', tags, refs, agreed: !!i.agreed };
   });
+  const have = b.seriesTags();
+  for (const i of loop.issues) {
+    tagsOf(have, tagsAndRefs(i.tags.filter((t) => !have.includes(t)), patterns).tags, (problem) => {
+      throw new Refusal(`issue ${i.no} of the loop: ${problem}; nothing is recorded`, ctx.retry());
+    });
+  }
   const issueAt = (no) => loop.issues.find((i) => i.no === no);
   const reach = loop.rulings.map((r) => ({ r, origin: rulingOrigin(r), ...scopeOf(r, (no) => inLoop.get(no) ?? null, issueAt) }));
   const rulings = reach.filter((d) => !decided.has(d.origin));

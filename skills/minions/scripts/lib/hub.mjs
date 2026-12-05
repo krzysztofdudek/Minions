@@ -6,7 +6,7 @@ import { ownerItems } from './views.mjs';
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
-import { sessionName } from './moves.mjs';
+import { sessionName, liveAgent } from './moves.mjs';
 import { engineDriver, driverText, drivenElsewhere, serverRecord } from './engine.mjs';
 import { readEvents, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
 import { SCRIPT } from './context.mjs';
@@ -52,7 +52,7 @@ function cardIndex(b) {
 
 function leadOf(ctx, b) {
   const lead = boardLead(ctx);
-  const leads = [...(b.leads?.values() ?? [])].filter((l) => l.state === 'open');
+  const leads = [...(b.leads?.values() ?? [])].filter((l) => l.state === 'open' && (l.situation !== 'drift' || liveAgent(b, l.id)));
   const deciding = leads.length ? ` · ${plural(leads.length, 'lead agent')} deciding: ${leads.map((l) => `L${l.no}`).join(' ')}` : '';
   if (lead.who === 'engine') {
     const away = drivenElsewhere(b, ctx.env);
@@ -91,7 +91,7 @@ function queueItems(ctx, b, key, name) {
     const plain = w.kind === 'question' || w.kind === 'markers' ? w.title : cards.length === 1 ? cards[0].plain ?? cards[0].title : w.title;
     return {
       board: key, boardName: name, queue: QUEUE_OF[w.kind] ?? 'himself', kind: w.kind, label: w.label, title: w.title, plain,
-      default: w.default ?? null, holds: w.holds ?? cards.length, since: w.since ?? null, release: !!w.release,
+      default: w.default ?? null, ...(w.kind === 'question' ? { parts: w.parts } : {}), holds: w.holds ?? cards.length, since: w.since ?? null, release: !!w.release,
       cards: cards.map((c) => ({ no: c.no, title: c.title, plain: c.plain ?? null })),
       pending: w.pending ?? null, series, refs, exhibits, open: `#/b/${key}/turn/${encodeURIComponent(itemId(w))}`,
     };

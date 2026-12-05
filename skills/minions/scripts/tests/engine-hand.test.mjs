@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, codeOf, commitFile, git, until } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
-import { plainProblem } from '../lib/plain.mjs';
+import { partsProblem } from '../lib/asked.mjs';
 import { Refusal } from '../lib/util.mjs';
 import { HEAD, WORKER, MARKERS, GO, go, DIES, runner, setup, tick, of, settle, coming, started, LEAD_SEES, stallReview } from './engine-kit.mjs';
 
@@ -15,8 +15,10 @@ test('engine: a review whose reviewer ends as often as attempts allows with no v
   assert.match(t, /L1 stalled on V1/);
   assert.match(t, /Q1 to the owner: L1 needs a decision and no lead runner is set: Review V1 of batch B1 \(cards 1\)/);
   const q = of(e, 'question')[0];
-  assert.match(q.text, /^The check of finished work ended several times without a result, and nobody is set up to decide it in your place\. /);
-  assert.equal(plainProblem(q.text), null);
+  assert.equal(q.text, 'The check of finished work ended several times without a result: check it again, or drop that work?');
+  assert.match(q.context, /^Meanwhile that work goes no further, and nobody is set up to decide it in your place\. /);
+  assert.equal(partsProblem(q), null);
+  assert.deepEqual([q.waits, q.meanwhile, q.default], ['option', 3, undefined]);
   assert.match(q.detail, /is stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)\. The engine starts it no more; nothing lands meanwhile\.$/);
   tick(e);
   assert.equal(of(e, 'question').length, 1);
@@ -59,6 +61,36 @@ test('engine: a review whose reviewer never hands in a verdict opens a lead call
   assert.equal(of(e, 'lead.open').length, 1);
   assert.match(e.ok(['next']), /V1 of B1 is stalled/);
   assert.equal(e.json(['health']).stalled.value, 1);
+}));
+
+const drifts = async (e) => {
+  setup(e);
+  await stallReview(e);
+  const code = codeOf(e.ok(['review', 'B1']));
+  fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays', 'undo it => it goes back'], recommend: 1, because: 'nothing broke', meanwhile: 1 }] }));
+  e.ok(['verdict', 'V1', '--code', code]);
+};
+
+test('engine: with no lead runner a drift entry waits as a move of the console, and the engine asks the owner nothing', withEnv({}, async (e) => {
+  await drifts(e);
+  assert.doesNotMatch(tick(e), /to the owner/);
+  tick(e);
+  assert.equal(of(e, 'question').length, 0);
+  assert.equal(e.json(['show', 'L1']).state, 'open');
+  assert.deepEqual(coming(e).filter((x) => x[1] === 'L1'), [['lead', 'L1', 'the session']]);
+  assert.match(e.ok(['next']), /V1 saw drift: .*you decide as the lead \(L1\) +→ minions brief L1$/m);
+}));
+
+test('engine: a lead runner takes a drift entry, and the move leaves the console', withEnv({}, async (e) => {
+  await drifts(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}m('lead', label, '--left', '--note', 'nobody sees it');\n`), '--words', 'use the script']);
+  assert.doesNotMatch(e.ok(['next']), /saw drift/);
+  assert.match(tick(e), /A\d+ lead lead started on L1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.equal(of(e, 'question').length, 0);
 }));
 
 test('engine: a batch sent back for conflict markers gets no new worker until the owner has cleared them; then it lands', withEnv({}, async (e) => {
@@ -252,10 +284,11 @@ test('engine: the questions the tool writes itself reach a Polish owner in Polis
   tick(e);
   const asked = of(e, 'question').map((q) => q.text);
   assert.deepEqual(asked, [
-    'Praca wróciła, a przekazanie jej nowemu wykonawcy nie jest dozwolone: porzucić ją czy pozwolić na więcej prób i przekazać ją jeszcze raz? Chodzi o: „Strona z fakturami będzie działać.”',
+    'Praca wróciła, a przekazanie jej nowemu wykonawcy nie jest dozwolone: porzucić ją czy pozwolić na więcej prób i przekazać ją jeszcze raz?',
     'Dzisiejszy limit uruchomień pomocników jest wyczerpany: podnieść go czy poczekać do jutra?',
   ]);
-  for (const text of asked) assert.equal(plainProblem(text), null);
+  assert.match(of(e, 'question')[0].context, / Chodzi o: „Strona z fakturami będzie działać\.”$/);
+  for (const q of of(e, 'question')) assert.equal(partsProblem({ ...q, held: q.waits === 'held', nothing: q.waits === 'nothing' }), null, q.text);
   e.ok(['set', 'budget.agents.day', '9', '--words', 'w']);
   assert.match(tick(e), /withdrawn: the daily budget of agents is no longer used up/);
 }));
@@ -271,7 +304,8 @@ test('engine: a runner that cannot start asks the owner in plain words once, and
   for (let i = 0; i < 2; i++) new Tick(ctx).start('reviewer', ctx.board().find('batch', 1).id, { cards: ctx.board().cardsOf([...ctx.board().cards.keys()]), prompt: refused });
   const qs = of(e, 'question');
   assert.equal(qs.length, 1);
-  assert.equal(qs[0].text, 'A helper to check finished work could not be started, so that work waits. Should someone repair how helpers are started on this machine, or should it be left waiting? This is about: “secure it”');
-  assert.equal(plainProblem(qs[0].text), null);
+  assert.equal(qs[0].text, 'A helper to check finished work could not be started, so that work waits: repair how helpers start on this machine, or leave it waiting?');
+  assert.match(qs[0].context, / This is about: “secure it”$/);
+  assert.equal(partsProblem({ ...qs[0], nothing: qs[0].waits === 'nothing' }), null);
   assert.equal(qs[0].detail, "the reviewer runner cannot start on B1: the record's path /a b holds a character that a runner prompt cannot carry");
 }));

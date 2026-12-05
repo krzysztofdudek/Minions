@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv, script, parts } from './helpers.mjs';
 
 const column = (e, no) => e.json(['show', String(no)]).column;
 
@@ -85,7 +85,7 @@ test('a plain folder: cards, decisions, questions, done, see, tick work; dispatc
   e.ok(['add', 'write notes', '--c', '[see] readable', '--c', '[owner] I like them', '--words', 'w']);
   e.ok(['add', 'second', '--c', '[see] ok', '--words', 'w']);
   e.ok(['decide', 'keep it short', '--scope', 'all']);
-  e.ok(['ask', 'which tone?', '--default', 'plain']);
+  e.ok(['ask', 'which tone?', ...parts({ meanwhile: 'plain' })]);
   const r = e.run(['dispatch', '1']);
   assert.equal(r.code, 1);
   assert.match(r.err, /try: minions dispatch 1 --here/);
@@ -112,7 +112,7 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   for (const k of ['n', 'at', 'board', 'series', 'columns', 'waiting', 'agents', 'health', 'words', 'feed']) assert.ok(k in bj, k);
   assert.deepEqual(Object.keys(bj.columns), ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked']);
   assert.equal(bj.columns.ideas[0].no, 4);
-  assert.deepEqual(Object.keys(bj.columns.ready[0]), ['no', 'title', 'class', 'kind', 'area', 'repo', 'tags', 'refs', 'by', 'blocked', 'unshaped', 'evidence', 'links']);
+  assert.deepEqual(Object.keys(bj.columns.ready[0]), ['no', 'title', 'class', 'kind', 'area', 'repo', 'tags', 'refs', 'by', 'blocked', 'unshaped', 'evidence', 'links', 'place']);
   assert.equal(bj.waiting[0].kind, 'ideas');
   assert.match(e.ok(['board']), /READY \(3\)/);
   assert.match(e.ok(['owner']), /1 card waits in ideas/);

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile } from './helpers.mjs';
+import { withEnv, script, commitFile, parts } from './helpers.mjs';
 import { act } from '../lib/server.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -114,8 +114,8 @@ test('a batch records the rulings and defaults it was built under; an answer aga
   e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--from', '1', '--words', 'w']);
   e.ok(['add', 'third', '--c', 'works', '--area', 'c', '--from', '1', '--words', 'w']);
   e.ok(['decide', 'workers keep the old names', '--scope', 'worker']);
-  e.ok(['ask', 'which colour?', '--default', 'gold', '--card', '1']);
-  e.ok(['ask', 'about the third?', '--default', 'leave it', '--card', '3']);
+  e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' }), '--card', '1']);
+  e.ok(['ask', 'about the third?', ...parts({ meanwhile: 'leave it' }), '--card', '3']);
   const w1 = wtOf(e.ok(['dispatch', '1']));
   assert.match(e.ok(['show', 'B1']), /^built under: D1 Q1$/m);
   assert.deepEqual(e.events().find((x) => x.do === 'batch.open').built.defaults.length, 1);
@@ -180,8 +180,8 @@ test('an answer that keeps the default in other words holds nothing; a yes that 
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
-  e.ok(['ask', 'the list of changes was rewritten too: keep it?', '--default', 'leave it', '--card', '1']);
-  e.ok(['ask', 'which colour?', '--default', 'gold', '--card', '2']);
+  e.ok(['ask', 'the list of changes was rewritten too: keep it?', ...parts({ meanwhile: 'leave it' }), '--card', '1']);
+  e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' }), '--card', '2']);
   e.ok(['dispatch', '1']);
   e.ok(['dispatch', '2']);
   assert.doesNotMatch(e.ok(['answer', 'Q1', 'zostaw', '--words', 'zostaw']), /built under|the default was in force/);
@@ -211,7 +211,7 @@ test('a default that leaves things as they are is kept by the same in other word
 test('a default that names no card is built under by no batch: an answer against it sends no work back', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['ask', 'the list of changes was rewritten too, though nothing asked for it: keep it?', '--default', 'leave it']);
+  e.ok(['ask', 'the list of changes was rewritten too, though nothing asked for it: keep it?', ...parts({ meanwhile: 'leave it' })]);
   e.ok(['dispatch', '1']);
   assert.doesNotMatch(e.ok(['show', 'B1']), /^built under:.*Q1/m);
   const out = e.ok(['answer', 'Q1', 'no, put it back', '--words', 'no, put it back']);
@@ -227,7 +227,7 @@ test('a ruling or a default that comes while a batch is in work is recorded as b
   e.ok(['dispatch', '1']);
   const w2 = wtOf(e.ok(['dispatch', '2']));
   e.ok(['decide', 'the bundle shows the list price', '--scope', 'card:1', '--by', 'lead']);
-  e.ok(['ask', 'which colour?', '--default', 'gold', '--card', '1']);
+  e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' }), '--card', '1']);
   assert.match(e.ok(['show', 'B1']), /^built under: D1 Q1$/m);
   commitFile(w2, 'b.txt', 'b\n', '2: b');
   e.ok(['report', 'B2', '--done', 'all'], { cwd: w2 });

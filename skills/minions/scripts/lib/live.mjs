@@ -88,7 +88,9 @@ export function enginePlan(ctx, { gated = true } = {}) {
     if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), leadWait(q.id));
   }
   for (const l of b.leads.values()) {
-    if (l.state === 'open' && !liveAgent(b, l.id)) add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, refCards(b, l.id), leadWait(l.id));
+    if (l.state !== 'open' || liveAgent(b, l.id)) continue;
+    const byConsole = l.situation === 'drift' && !leadStarts(b, l.id);
+    add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, refCards(b, l.id), byConsole ? 'the session' : leadWait(l.id), byConsole ? { hand: true } : {});
   }
   const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
   for (const repo of repos) {
@@ -126,7 +128,7 @@ export function heldByOwner(ctx) {
   const b = ctx.board();
   const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.heldCards(q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
   const parts = [
-    [b.questionsOpen().filter((q) => q.to === 'owner' && holds(q)).length, 'question'],
+    [b.ownerQuestions().filter(holds).length, 'question'],
     [b.ownerTicksWaiting().length, 'tick'],
     [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
     [boardStill(b) ? b.cardsIn('considering').length : 0, 'card in consideration', 'cards in consideration'],

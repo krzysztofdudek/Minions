@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, script, SCRIPT, stopServer, commitFile, git, PATIENCE } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
-import { plainProblem } from '../lib/plain.mjs';
+import { partsProblem } from '../lib/asked.mjs';
 import { S, HEAD, go, DIES, STUCK, REVIEWER, APPROVE, SEEN, REMOTE, LEAD, runner, setup, tick, of, settle, started } from './engine-kit.mjs';
 
 test('engine: a ready card is dispatched, worked, reported and landed by the running server with no other command', withEnv({}, async (e) => {
@@ -67,8 +67,9 @@ test('engine: a worker that dies is started again, then the batch escalates; wit
   assert.match(t3, /L1 escalated on B1/);
   const qs = of(e, 'question');
   assert.equal(qs.length, 1);
-  assert.equal(qs[0].text, 'Work failed several times, and nobody is set up to decide it in your place. Should it be tried again another way, split into smaller pieces, or left? This is about: “make it”');
-  assert.equal(plainProblem(qs[0].text), null);
+  assert.equal(qs[0].text, 'Work failed several times: try again another way, split it into smaller pieces, or leave it?');
+  assert.equal(qs[0].context, 'It came back unfinished each time, and nobody is set up to decide it in your place. This is about: “make it”');
+  assert.equal(partsProblem({ ...qs[0], options: qs[0].options, nothing: qs[0].waits === 'nothing', held: qs[0].waits === 'held' }), null);
   assert.match(qs[0].detail, /^L1 needs a decision and no lead runner is set: Batch B1 \(cards 1\): 2 workers ended without a report \(last: failed\)\.$/);
   assert.match(e.ok(['show', 'Q1']), /^for agents: L1 needs a decision and no lead runner is set: /m);
   tick(e);
@@ -95,7 +96,8 @@ test('engine: a batch that comes back after its last allowed takeover goes to th
   const q = of(e, 'question')[0];
   assert.equal(q.to, 'owner');
   assert.match(q.text, /^Work came back after being handed to a new worker 2 times, the most allowed: /);
-  assert.equal(plainProblem(q.text), null);
+  assert.equal(q.waits, 'held');
+  assert.equal(partsProblem({ ...q, held: true }), null);
   tick(e);
   assert.equal(of(e, 'question').length, 1);
   assert.equal(of(e, 'agent.start').length, 2);
@@ -231,12 +233,16 @@ test('engine: a reached daily budget stops new agents and asks the owner once', 
   e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   const t1 = tick(e);
   assert.match(t1, /A1 worker w1 started on B1/);
-  assert.match(t1, /Q1 to the owner: the daily budget of agents is used: raise it or wait for tomorrow/);
+  assert.match(t1, /Q1 to the owner: Today's limit on helpers started is reached: raise it, or wait for tomorrow\?/);
   await settle(e);
   tick(e);
   tick(e);
   assert.equal(of(e, 'agent.start').length, 1);
   assert.equal(of(e, 'question').length, 1);
+  const budget = of(e, 'question')[0];
+  assert.deepEqual([budget.waits, budget.meanwhile, budget.default], ['option', 2, undefined], 'the work waits for tomorrow meanwhile, and that is no default an answer could go against');
+  assert.match(e.ok(['show', 'Q1']), /^meanwhile the work goes on with option 2: wait for tomorrow$/m);
+  assert.doesNotMatch(e.ok(['show', 'Q1']), /^default:/m);
   assert.equal(of(e, 'batch.open').length, 1);
   const st = e.json(['board']);
   assert.deepEqual(st.board.budget.agents, { used: 1, limit: 1 });
