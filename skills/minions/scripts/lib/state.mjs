@@ -1194,7 +1194,9 @@ const HANDLERS = {
     touch(batch, e);
     for (const id of batch.active) {
       const c = b.cards.get(id);
-      if (c) c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
+      if (!c) continue;
+      c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
+      if (c.batch !== batch.id && batch.prior) c.batch = batch.id;
     }
   },
   'batch.green'(b, e) {

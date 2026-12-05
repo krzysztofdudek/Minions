@@ -302,19 +302,26 @@ test('two batches on one card that never saw each other stay a conflict after on
   mac.ok(['sync']);
   gaia.ok(['sync']);
   mac.ok(['sync']);
-  const twin = /card 1 is in B1 and B2 at once, opened in two places: B1 brought it to the target already, so B2 cannot land: cancel it\s+→ .*cancel B2 --why/;
-  for (const m of [mac, gaia]) assert.match(m.ok(['next']), twin);
-  const held = gaia.ok(['report', 'B2', '--file', file]);
-  assert.match(held, /^B2 reported, held: card 1 is in B1 and B2/m);
-  assert.doesNotMatch(held, /^B2 landed/m);
-  assert.match(gaia.run(['land', 'B2']).all, /B2 cannot land/);
-  gaia.ok(['cancel', 'B2', '--why', 'the mac carried it']);
+  const twin = /card 1 is in (B\d+) and (B\d+) at once, opened in two places: (B\d+) brought it to the target already, so (B\d+) cannot land: cancel it\s+→ .*cancel (B\d+) --why/;
+  const seen = gaia.ok(['next']).match(twin);
+  assert.ok(seen, 'gaia shows the two batches on card 1');
+  assert.deepEqual(mac.ok(['next']).match(twin)?.slice(1), seen.slice(1));
+  const [landed, held] = [seen[3], seen[4]];
+  assert.notEqual(landed, held);
+  assert.equal(seen[5], held);
+  assert.deepEqual([seen[1], seen[2]].sort(), [landed, held].sort());
+  for (const m of [mac, gaia]) assert.equal(m.json(['show', '1']).column, 'checking');
+  const out = gaia.ok(['report', held, '--file', file]);
+  assert.match(out, new RegExp(`^${held} reported, held: card 1 is in`, 'm'));
+  assert.doesNotMatch(out, new RegExp(`^${held} landed`, 'm'));
+  assert.match(gaia.run(['land', held]).all, new RegExp(`${held} cannot land`));
+  gaia.ok(['cancel', held, '--why', 'the mac carried it']);
   gaia.ok(['sync']);
   mac.ok(['sync']);
   for (const m of [mac, gaia]) {
     assert.doesNotMatch(m.ok(['next']), /opened in two places/);
     const card = m.json(['show', '1']);
-    assert.equal(card.batch, 'B1');
+    assert.equal(card.batch, landed);
     assert.equal(card.column, 'checking');
   }
 }));
