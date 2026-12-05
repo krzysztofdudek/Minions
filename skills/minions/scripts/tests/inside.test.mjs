@@ -16,7 +16,7 @@ function story(e) {
   step(['help', 'dispatch']);
   step(['frobnicate']);
   step(['next']);
-  step(['init', 'the goal', '--words', 'go', '--check', `fast=${pass}`]);
+  e.loop = step(['init', 'the goal', '--words', 'go', '--check', `fast=${pass}`]).out.match(/ · loop ([a-z0-9]+)/)[1];
   step(['goal', 'another goal']);
   step(['add']);
   step(['add', 'first card', '--plain', 'The owner sees it.', '--c', '[run] the check is green', '--area', 'a', '--words', 'make it']);
@@ -42,23 +42,25 @@ function events(e) {
   return fs.readdirSync(dir).sort().flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
 }
 
-const VARYING = /\b[0-9a-f]{7,64}\b|\d{4}-\d\d-\d\dT[\d:.]+Z|\b\d+(\.\d+)? ?(ms|s)\b|\b[a-z0-9]{10}\b/g;
+const VARYING = /\b[0-9a-f]{7,64}\b|\d{4}-\d\d-\d\dT[\d:.]+Z|\b\d+(\.\d+)? ?(ms|s)\b|(?<=--code )[a-z0-9]+/g;
 
-function same(e, text) {
-  return text.split(e.base).join('<base>').replace(VARYING, '<v>');
+function same(e, value) {
+  const writer = events(e)[0].id.split('.')[0];
+  const text = JSON.stringify(value).split(JSON.stringify(e.base).slice(1, -1)).join('<base>').split(e.loop).join('<loop>').split(writer).join('<writer>');
+  return JSON.parse(text.replace(VARYING, '<v>'));
 }
 
 test('a script gives the same output, exit codes and events whether its commands run in the test process or as processes', async () => {
   const inside = new Env();
   const apart = new Env({ processes: true });
   try {
-    const a = story(inside).map((s) => ({ ...s, out: same(inside, s.out), err: same(inside, s.err) }));
-    const b = story(apart).map((s) => ({ ...s, out: same(apart, s.out), err: same(apart, s.err) }));
+    const a = same(inside, story(inside));
+    const b = same(apart, story(apart));
     assert.ok(a.some((s) => s.code === 0) && a.some((s) => s.code === 1) && a.some((s) => s.code === 2));
     assert.ok(a.some((s) => /landed at/.test(s.out)), 'the script reaches a landing');
     assert.deepEqual(a, b);
-    const ea = events(inside).map((x) => JSON.parse(same(inside, JSON.stringify(x))));
-    const eb = events(apart).map((x) => JSON.parse(same(apart, JSON.stringify(x))));
+    const ea = same(inside, events(inside));
+    const eb = same(apart, events(apart));
     assert.ok(ea.length > 5);
     assert.deepEqual(ea, eb);
   } finally {
