@@ -42,6 +42,8 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Fixed
 
+- On a phone, a finger could not scroll the board: a swipe that started on a card did nothing, so cards below the first screen were out of reach. Lanes now scroll, a swipe sideways goes to the next lane, and on a tablet a finger no longer drags cards. `Move up` and `Move down` in a card's panel change the order in Ready by touch.
+- On a phone and a tablet, the board page and the hub page had buttons too small to tap and actions that appeared only under a mouse pointer. Both are now sized and shown for a finger, and tapping a text field no longer makes Safari zoom in.
 - A check or a probe that built a board of its own, in its own folder, wrote the cards into your board. They now go into the board it built.
 - Questions that agents and reviews asked you could name files and card numbers. A question an agent asks you, its default, its options and the lines a review of finished work asks you about are now held to the same rule as the sentence for you. The questions the tool writes itself are unchanged.
 - A review the engine opened and no reviewer finished could not be finished by hand. `minions review` now takes it over.
