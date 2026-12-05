@@ -234,6 +234,18 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .qi[aria-current="true"] svg { color: var(--gold); }
 .qi .qt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 550; font-size: 13px; line-height: 1.38; }
 .qi .qc { display: block; font-size: 12px; color: var(--gray); margin-top: 4px; line-height: 1.4; }
+.qi .qk { display: block; font-size: 11px; letter-spacing: .02em; color: var(--gold-dim); margin-bottom: 3px; font-weight: 550; }
+.stands { margin: 4px 8px 6px; padding: 12px 12px 12px; border-radius: 12px; background: var(--panel2); box-shadow: inset 0 0 0 1px var(--border); }
+.stands .lbl { display: block; margin-bottom: 6px; }
+.stands p { font-size: 13px; line-height: 1.5; color: var(--bone); }
+.stands .srow { display: flex; align-items: center; gap: 8px; padding: 7px 0 0; font-size: 13px; line-height: 1.45; color: var(--bone); }
+.stands .srow span { flex: 1 1 auto; min-width: 0; }
+.stands .srow svg { width: 16px; height: 16px; color: var(--gray); flex: none; }
+.stands .srow:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.empty-turn ~ .stands, .empty-turn ~ .outside { max-width: 640px; width: calc(100% - 16px); margin-left: auto; margin-right: auto; }
+.done-today .olist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; background: rgba(255,255,255,.018); }
+.done-today .olist li .oc { grid-column: 1; }
+.done-today .olist li .btn { grid-column: 2; grid-row: 1 / span 2; }
 .qi .qc b { font-weight: 500; color: var(--gold); }
 .qnote { margin-top: auto !important; padding: 12px 18px 14px; font-size: 12px; color: var(--gray); line-height: 1.5; }
 .outside { margin: 6px 8px 0; padding: 12px 10px 4px; border-top: 1px solid var(--border); }
@@ -283,6 +295,8 @@ textarea.field { min-height: 66px; resize: vertical; }
 .flabel small { font-weight: 400; color: var(--gray); font-size: 12px; }
 .st-acts { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 20px -24px 0; padding: 14px 24px 16px; background: var(--panel); border-top: 1px solid var(--border); border-radius: 0 0 14px 14px; }
 .st-acts .hint { font-size: 12px; line-height: 1.35; color: var(--gray); margin-left: auto; text-align: right; flex: 1 1 120px; min-width: 0; }
+.stage details.cmds { margin-top: 10px; }
+.stage details.cmds > summary { cursor: pointer; font-size: 12.5px; color: var(--gray); padding: 6px 0; }
 .st-acts .hint.warn { color: var(--amber); }
 .stage .cmdl { display: block; margin-top: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--ink); font: 12px/1.6 var(--mono); color: var(--bone); white-space: pre-wrap; overflow-wrap: anywhere; }
 .upn .stall { display: block; font-style: normal; color: var(--amber); }
@@ -425,8 +439,14 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .state { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 20px; border: 1px solid var(--lit); font: 500 11px var(--mono); color: var(--bone); }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 12px; color: var(--gray); }
 .facts b { color: var(--bone); font-weight: 500; font-family: var(--mono); font-size: 11.5px; }
-.iacts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 12px; }
-.insp .tabs { margin: 0 -4px; padding-bottom: 8px; }
+.iacts { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px 14px; border-top: 1px solid var(--border); background: var(--panel); flex: none; }
+.insp.sheet .iacts { position: sticky; bottom: 0; z-index: 2; }
+.istate { margin-top: 6px; font-size: 13.5px; line-height: 1.45; color: var(--bone); }
+.iser { display: block; margin-top: 4px; font-size: 12px; color: var(--gray); }
+.insp-b details.tech { margin-top: 18px; border-top: 1px solid var(--border); padding-top: 10px; }
+.insp-b details.tech > summary { cursor: pointer; font-size: 13px; font-weight: 550; color: var(--bone); padding: 6px 0; list-style-position: inside; }
+.insp-b details.tech > summary small { display: block; font-weight: 400; font-size: 11.5px; color: var(--gray); margin-top: 2px; }
+.insp-b details.tech .facts { margin-top: 10px; }
 .insp-b { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 16px 18px; overscroll-behavior: contain; }
 .insp-b section { margin-top: 14px; }
 .insp-b .lbl { display: block; margin-bottom: 8px; }
@@ -465,6 +485,15 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .body.live { grid-template-columns: 320px minmax(0, 1fr) 320px; position: relative; }
 .body.live.two { grid-template-columns: 280px minmax(0, 1fr); }
 .body.live.one { grid-template-columns: minmax(0, 1fr); }
+.body.live.tilesonly > .pane:first-child { max-width: 1120px; width: 100%; justify-self: center; }
+.body.live.tilesonly .agl { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 8px; }
+.ag.tile { grid-template-columns: 10px minmax(0, 1fr); gap: 3px 10px; padding: 11px 12px; }
+.body.live.tilesonly .ag.tile { border: 1px solid var(--border); background: rgba(255,255,255,.012); min-height: 76px; align-content: start; }
+.ag.tile .an { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
+.ag.tile .lst, .ag.tile .lsince { grid-column: 2; font-size: 12px; color: var(--gray); min-width: 0; }
+.ag.tile .lst .ev { white-space: normal; }
+.ag.tile .lsince:empty { display: none; }
+div.ag.tile:hover { background: transparent; }
 .agl { padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; }
 .engwait { margin: 0 12px 12px; padding: 16px 14px; border: 1px solid var(--gold-dim); border-radius: 12px; background: rgba(248,215,148,.06); text-align: center; }
 .engwait b { display: block; color: var(--gold); font-size: 14px; font-weight: 600; }
@@ -763,7 +792,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 #app[data-mode="phone"] .posn .btn { display: none; }
 #app[data-mode="phone"] .stage { padding: 16px 16px 0; }
 #app[data-mode="phone"] .st-acts { margin: 18px -16px 0; padding: 12px 16px 14px; }
-#app[data-mode="phone"] .st-acts .hint { display: none; }
+#app[data-mode="phone"] .st-acts .hint { order: -1; flex: 1 0 100%; margin: 0 0 2px; text-align: left; color: var(--bone); }
 #app[data-mode="phone"] .st-title { font-size: 18px; }
 #app[data-mode="phone"] .btn kbd { display: none; }
 #app[data-mode="phone"] .cols { scroll-snap-type: x mandatory; gap: 10px; }
@@ -842,6 +871,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
   #app .chk, #app .pal-o, #app .msg summary { min-height: 44px; }
   #app .rtab tbody tr { height: 44px; }
   #app .nav a, #app[data-mode="narrow"] .eng-wait { min-height: 44px; min-width: 44px; }
+  #app .stands .srow { min-height: 44px; padding: 0; }
   #app .olist a:not(.orow) { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
   #app .itab label.box { display: grid; place-items: center; width: 44px; height: 44px; margin: -12px 0 0 -10px; }
   #app .itab td:first-child { width: 44px; }
@@ -1293,7 +1323,7 @@ function agentByLabel(l) { return S.MS.agents.find((a) => a.label === l) || null
 function route() {
   if (!S.ready) return;
   const p = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
-  const scr = SCREENS.some((s) => s.id === p[0]) ? p[0] : (queue().length ? 'turn' : 'board');
+  const scr = SCREENS.some((s) => s.id === p[0]) ? p[0] : 'turn';
   if (!SCREENS.some((s) => s.id === p[0])) history.replaceState(null, '', '#/' + scr);
   const prev = S.screen;
   S.screen = scr;
@@ -1302,16 +1332,19 @@ function route() {
     const q = queue();
     if (p[1] && q.some((w) => w.id === p[1])) S.turnId = p[1];
     else { S.turnId = q[0] ? q[0].id : null; if (p[1]) history.replaceState(null, '', '#/turn' + (S.turnId ? '/' + encodeURIComponent(S.turnId) : '')); }
-    S.phonePane.turn = p[1] ? 'stage' : (S.phonePane.turn || 'stage');
+    S.phonePane.turn = p[1] ? 'stage' : 'queue';
+    S.phoneFromStage = false;
     const it = curItem(); if (it && it.card) loadCard(it.card);
   }
+  const opened = scr === 'live' ? (p[1] === 'card' ? cno(p[2]) : null) : scr === 'board' ? cno(p[1]) : scr === 'series' ? cno(p[2]) : null;
+  if (opened !== S.techFor) { S.inspTech = false; S.techFor = opened; }
   if (scr === 'board') { if (p[1] && cno(p[1]) != null) { S.sel = cno(p[1]); S.inspTab = ['overview', 'history', 'batch'].includes(p[2]) ? p[2] : 'overview'; loadCard(S.sel); } }
   S.liveCard = null;
   if (scr === 'live') {
     const sheet = p[1] === 'card' && cno(p[2]) != null;
     if (sheet) { S.liveCard = cno(p[2]); S.inspTab = ['overview', 'history', 'batch'].includes(p[3]) ? p[3] : 'overview'; loadCard(S.liveCard); }
     const a = !sheet && p[1] && agentByLabel(p[1]);
-    if (a) S.liveSel = a.label; else if (!agentByLabel(S.liveSel)) S.liveSel = (S.MS.running[0] || S.MS.agents[0] || {}).label || null;
+    if (a) { S.liveSel = a.label; if (S.mode !== 'phone') S.liveTech = true; } else if (!agentByLabel(S.liveSel)) S.liveSel = (S.MS.running[0] || S.MS.agents[0] || {}).label || null;
     if (!sheet && ['output', 'brief', 'events', 'engine'].includes(p[2])) S.liveTab = p[2];
     S.phonePane.live = p[1] && !sheet ? 'detail' : 'list';
     if (p[1]) S.follow = true;
@@ -1339,6 +1372,7 @@ function route() {
   }
 }
 window.addEventListener('hashchange', route);
+document.addEventListener('toggle', (e) => { if (e.target && e.target.matches && e.target.matches('#insp details.tech')) S.inspTech = e.target.open; }, true);
 
 function snapshotView() {
   const a = document.activeElement;
@@ -1465,7 +1499,7 @@ function unsyncedHtml(L) {
   if (!u) return '';
   const t = ms(u.since);
   const when = (sameDay(t, now()) ? '' : dayLabel(t) + ' ') + clock(t);
-  return '<div class="unsynced" data-k="rail-unsynced" title="' + esc(u.why + ' · minions sync') + '"><span class="lamp warn" aria-hidden="true"></span><span>Record unsynced since ' + esc(when) + '</span></div>';
+  return '<div class="unsynced" data-k="rail-unsynced" title="' + esc(u.why) + '"><span class="lamp warn" aria-hidden="true"></span><span>Record unsynced since ' + esc(when) + '</span></div>';
 }
 function updText() { if (!S.lastUpdate) return 'now'; const s = Math.max(0, Math.round((now() - S.lastUpdate) / 1000)); return s < 1 ? 'now' : s < 60 ? s + ' s ago' : ago(S.lastUpdate); }
 function connHtml() {
@@ -1542,9 +1576,8 @@ function renderHeader() {
   } else if (s === 'live') {
     const r = L.running;
     const rv = r.filter((a) => a.role === 'reviewer').length;
-    const workers = r.filter((a) => a.role === 'worker').length + L.handed.length;
     const n = atWork(L);
-    hdr('Live', n ? plural(n, 'agent') + ' at work' : 'Nobody is at work', workers + ' of ' + (b.wip || 0) + ' slot' + (b.wip === 1 ? '' : 's') + (rv ? SEP + plural(rv, 'review') : '') + (/agents? at work/.test((b.engine || {}).why || '') ? '' : SEP + esc(ownerWait(st) ? 'waits on you: ' + ownerWait(st).text : (b.engine || {}).why || '')), '');
+    hdr('Live', n ? plural(n, 'agent') + ' at work' : 'Nobody is at work', esc(standsText(L)[0]) + (rv ? SEP + plural(rv, 'review') + ' running' : ''), '');
   } else if (s === 'series') {
     const tag = S.seriesSel;
     if (!tag) { hdr('Series', 'No series yet', 'Cards carry tags; a series is a tag you declared with a title and criteria.', ''); return; }
@@ -1590,13 +1623,6 @@ function consequence(w) {
   if (w.kind === 'refs') s = '<span>' + plural((w.cards || []).length, 'card') + '</span> · nothing is stopped';
   return s;
 }
-function anyWorking(L) {
-  const n = atWork(L);
-  const doing = n ? plural(n, 'agent') + (n === 1 ? ' is' : ' are') + ' working.' : 'No agent is working right now.';
-  const b = L.doing[0];
-  const what = b ? ' ' + b.batch + ' ' + (b.state === 'reported' ? 'is reported and ' + (b.line || 'waits') : 'is in work') + '.' : L.ready.length ? ' ' + plural(L.ready.length, 'card') + ' ' + (L.ready.length === 1 ? 'is' : 'are') + ' ready.' : '';
-  return doing + what;
-}
 function ownBlock(L) {
   const own = ((L.st && L.st.own) || []).filter((t) => !S.hideCards.has(t.no));
   if (!own.length) return '';
@@ -1610,28 +1636,60 @@ function outsideBlock(L) {
   if (!out.length) return '';
   return '<section class="outside" aria-labelledby="o-h"><h2 class="lbl" id="o-h">Waiting outside · ' + out.length + '</h2><ul class="olist">' +
     out.map((o) => '<li><b>' + esc(o.label) + '</b> to ' + esc(o.who) + ': ' + esc(o.title) + '<span class="oc">Default in force since ' + tc(o.since) + ': ' + esc(o.default) + '</span></li>').join('') +
-    '</ul><p class="onote">The work runs on the default meanwhile. The answer is recorded with <span class="mono">minions answer</span>, naming who gave it.</p></section>';
+    '</ul><p class="onote">The work runs on the default meanwhile. When the answer comes, it is recorded with the name of who gave it.</p></section>';
 }
 function owedBlock(L) {
   const owed = (L.st && L.st.owed) || [];
   if (!owed.length) return '';
   return '<section class="outside owed" aria-labelledby="ow-h"><h2 class="lbl" id="ow-h">Owed outside · ' + owed.length + '</h2><ul class="olist">' +
     owed.map((d) => '<li><b>' + esc(d.ref) + '</b>: ' + esc(d.text) + '<span class="oc">' + esc(d.label) + ' · ' + esc(d.when) + ' · since ' + tc(d.since) + (d.cards.length ? ' · cards ' + esc(d.cards.join(' ')) : '') + '</span></li>').join('') +
-    '</ul><p class="onote">Nothing here waits on you: an agent with access to that system does it and marks it with <span class="mono">minions duty done</span>.</p></section>';
+    '</ul><p class="onote">Nothing here waits on you: an agent with access to that system does it and marks it done.</p></section>';
 }
 
+function standsText(L) {
+  const b = L.st.board || {}, e = b.engine || {};
+  const holds = b.holds || [];
+  const stop = holds.find((h) => h.stops);
+  const wait = ownerWait(L.st);
+  const lead = stop ? stop.title + ': ' + engineText(L)[2]
+    : wait ? 'The work waits on you: ' + wait.text
+    : sessionLeads(L) ? 'A session leads the board and hands out the work'
+    : !e.on ? 'The engine is off, so no new work starts'
+    : e.idle ? 'The engine is on and has nothing to start' + (e.why ? ': ' + e.why : '')
+    : 'The engine is on and starts work by itself';
+  const n = atWork(L);
+  const doing = L.doing.filter((x) => x.state !== 'reported');
+  const work = n ? plural(n, 'agent') + (n === 1 ? ' is' : ' are') + ' at work' + (doing[0] ? ' on “' + aboutText(doing[0].cards.map((c) => c.no), 'a batch') + '”' + (doing.length > 1 ? ' and ' + plural(doing.length - 1, 'more batch', 'more batches') : '') : '')
+    : 'Nobody is at work';
+  const ready = L.ready.filter((c) => !c.blocked && !c.unshaped).length;
+  return [lead, work, ready ? plural(ready, 'card') + (ready === 1 ? ' is' : ' are') + ' ready to be taken' : 'Nothing in Ready can be taken'];
+}
+function standsHtml(L) {
+  const t = standsText(L);
+  return '<section class="stands" aria-labelledby="stands-h" data-k="stands"><h2 class="lbl" id="stands-h">Where the work stands</h2><p data-k="stands-lead">' + esc(t[0]) + '.</p><a class="srow" href="#/live" data-k="stands-live"><span>' + esc(t[1]) + '.</span>' + ic('right') + '</a><a class="srow" href="#/board" data-k="stands-ready"><span>' + esc(t[2]) + '.</span>' + ic('right') + '</a></section>';
+}
+function doneBlock() {
+  const list = doneAll().slice().reverse();
+  const row = (e) => '<li data-k="done-' + esc(e.id) + '"><span class="dt">' + esc(e.text) + '</span><span class="oc">' + clock(e.at) + (e.state === 'undone' ? ' · undone' : e.state === 'gone' ? ' · can no longer be undone' : '') + '</span>' +
+    (e.undo && !e.state ? '<button type="button" class="btn sm" data-act="undodone" data-arg="' + esc(e.id) + '" data-k="undo-' + esc(e.id) + '" aria-label="Undo: ' + esc(e.text) + '">' + ic('back') + 'Undo</button>' : '') + '</li>';
+  return '<section class="outside done-today" aria-labelledby="dt-h" data-k="done-today"><h2 class="lbl" id="dt-h">Done here today' + (list.length ? ' · ' + list.length : '') + '</h2>' +
+    (list.length ? '<ul class="olist">' + list.map(row).join('') + '</ul>' : '<p class="onote">Nothing yet. What you do on this page today shows here, with Undo while it can still be taken back.</p>') + '</section>';
+}
+function waitRow(w, it) {
+  return '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qk">' + esc(KIND[w.kind][0]) + (isFinite(w.since) ? ' · since ' + (sameDay(w.since, now()) ? clock(w.since) : dayLabel(w.since)) : '') + '</span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>';
+}
 function vTurn() {
   const L = M();
   const q = queue();
   if (!q.length) {
     $('#body').classList.add('one');
     const mg = mergesOf(L.st);
-    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>' + (mg.count ? plural(mg.count, 'pull request') + ' wait' + (mg.count === 1 ? 's' : '') + ' for your merge.' : 'Nothing waits on you.') + '</h2><p>' + esc(anyWorking(L)) + ' New questions, ticks and ideas appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L);
+    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>' + (mg.count ? plural(mg.count, 'pull request') + ' wait' + (mg.count === 1 ? 's' : '') + ' for your merge.' : 'Nothing waits on you.') + '</h2><p>New questions, ticks and ideas appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + standsHtml(L) + doneBlock() + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L);
   }
   const it = curItem();
   const pillQ = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
-  const list = '<section class="pane" aria-labelledby="q-h" data-hold="queue"><div class="pane-h"><h2 class="lbl" id="q-h">Queue</h2><span class="n">' + q.length + '</span><span class="grow"></span>' + pillQ + '</div>' +
-    '<div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column"><ol class="qlist" data-list="queue">' + q.map((w) => '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>').join('') + '</ol>' + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L) + '<p class="qnote">First what holds the most cards, then the oldest. <span class="keyhint"><kbd>J</kbd> <kbd>K</kbd> move.</span></p></div></section>';
+  const list = '<section class="pane" aria-labelledby="q-h" data-hold="queue"><div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column">' + standsHtml(L) + '<div class="pane-h"><h2 class="lbl" id="q-h">Waits on you</h2><span class="n">' + q.length + '</span><span class="grow"></span>' + pillQ + '</div>' +
+    '<ol class="qlist" data-list="queue">' + q.map((w) => waitRow(w, S.mode === 'phone' ? null : it)).join('') + '</ol><p class="qnote">First what holds the most cards, then the oldest. <span class="keyhint"><kbd>J</kbd> <kbd>K</kbd> move.</span></p>' + doneBlock() + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L) + '</div></section>';
   const ctx = '<aside class="pane ctx" aria-label="Context of this item"><div class="pane-b" data-scroll="ctx">' + ctxHtml(it) + '</div></aside>';
   S.stageKey = stageKey(it);
   if (S.mode === 'wide') return list + '<div class="stage-col"><div class="stage-wrap" data-scroll="stage">' + stageHtml(it) + '</div></div>' + ctx;
@@ -1642,7 +1700,7 @@ function vTurn() {
   const main = '<div class="stage-col">' + fold + (S.fold.turn === 'ctx' ? '<aside class="pane ctx" style="flex:1 1 auto" aria-label="Context of this item"><div class="pane-b" data-scroll="ctx">' + ctxHtml(it) + '</div></aside>' : '<div class="stage-wrap" data-scroll="stage">' + stageHtml(it) + '</div>') + '</div>';
   if (S.mode === 'phone') {
     $('#body').classList.add('one');
-    if (S.phonePane.turn === 'queue') return '<div class="stage-col"><div class="backbar"><button type="button" class="btn sm quiet" data-act="phonestage" data-k="ph-back">' + ic('back') + 'Back to the item</button></div>' + list.replace('class="pane"', 'class="pane" style="flex:1 1 auto"') + '</div>';
+    if (S.phonePane.turn === 'queue') return '<div class="stage-col">' + (S.phoneFromStage ? '<div class="backbar"><button type="button" class="btn sm quiet" data-act="phonestage" data-k="ph-back">' + ic('back') + 'Back to the item</button></div>' : '') + list.replace('class="pane"', 'class="pane" style="flex:1 1 auto"') + '</div>';
     return main;
   }
   $('#body').classList.add('two');
@@ -1710,7 +1768,7 @@ function stageHtml(it) {
 function stTerminal(it, meta, happened, todo, commands, open) {
   return '<article class="stage" aria-labelledby="stage-title">' + stageHead(it, meta) +
     '<section class="sec"><h3 class="lbl">What happened</h3><p>' + happened + '</p></section>' +
-    '<section class="sec"><h3 class="lbl">In a terminal</h3><p>' + todo + '</p>' + commands.map((c) => '<code class="cmdl">' + esc(c) + '</code>').join('') + '</section>' +
+    '<section class="sec"><h3 class="lbl">What it needs</h3><p>' + todo + '</p><details class="cmds"><summary data-k="st-cmds">Commands for a terminal</summary>' + commands.map((c) => '<code class="cmdl">' + esc(c) + '</code>').join('') + '</details></section>' +
     '<footer class="st-acts"><button type="button" class="btn primary" data-act="opencard" data-k="act-opencard">' + open + ' <kbd>↵</kbd></button></footer></article>';
 }
 function stStalled(it) {
@@ -1814,11 +1872,16 @@ function stTick(it) {
     : '<section class="sec"><p class="muted" style="font-size:13px">No exhibit was attached to this card. Judge it from its criteria and its batch.</p></section>';
   const acts = nt
     ? '<button type="button" class="btn primary" data-act="sendback" data-k="act-sendback"' + (nt.text.trim() ? '' : ' aria-disabled="true"') + '>Send back to Ready <kbd>' + MOD + ' ↵</kbd></button><button type="button" class="btn quiet" data-act="nothis-x" data-k="act-cancel">Cancel <kbd>Esc</kbd></button><span class="hint">Card ' + c.no + ' goes to the top of Ready with your words</span>'
-    : '<button type="button" class="btn primary" data-act="tickyes" data-k="act-yes">' + ic('check') + 'This is it</button><button type="button" class="btn" data-act="nothis" data-k="act-no">Not this <kbd>X</kbd></button><button type="button" class="btn quiet tert" data-act="opencard" data-k="act-open">Open the card <kbd>O</kbd></button><span class="hint">' + (tickIsLast(c) ? 'Your tick is the last thing card ' + c.no + ' needs' : 'Your tick covers your criteria of card ' + c.no) + '</span>';
+    : '<button type="button" class="btn primary" data-act="tickyes" data-k="act-yes">' + ic('check') + esc(tickLabel(c)) + '</button><button type="button" class="btn" data-act="nothis" data-k="act-no">Not this <kbd>X</kbd></button><button type="button" class="btn quiet tert" data-act="opencard" data-k="act-open">Open the card <kbd>O</kbd></button><span class="hint">' + (tickIsLast(c) ? 'Your tick is the last thing card ' + c.no + ' needs' : 'Your tick covers your criteria of card ' + c.no) + '</span>';
   return '<article class="stage" aria-labelledby="stage-title">' + head + exh +
     '<section class="sec"><h3 class="lbl">Done when</h3>' + critList(c.criteria) + '</section>' +
     (nt ? '<section class="sec"><label class="flabel" for="nothis-text">What is wrong, in your words</label><textarea class="field" id="nothis-text" data-k="nothis-text" placeholder="Say what you expected to see">' + esc(nt.text) + '</textarea></section>' : '') +
     '<footer class="st-acts">' + acts + '</footer></article>';
+}
+function tickLabel(c) {
+  const own = (c.criteria || []).filter((k) => k.by === 'owner' && (!k.evidence || k.evidence.level !== 'seen'));
+  const cut = (t) => (t.length > 60 ? t.slice(0, 58).replace(/\s+\S*$/, '') + '…' : t);
+  return 'This is it: ' + (own.length === 1 ? cut(own[0].text) : own.length ? plural(own.length, 'criterion', 'criteria') + ' of card ' + c.no : 'card ' + c.no + ' is right');
 }
 function tickIsLast(c) { return (c.evidence || []).filter((e) => e.level === 'pending' || e.level === 'failed').every((e) => /^\[owner\]/.test(e.text)); }
 function stSeriesTick(it) {
@@ -1846,7 +1909,7 @@ function stIdeas(it) {
   return '<article class="stage" aria-labelledby="stage-title">' + head +
     '<p class="muted" style="margin-top:8px;font-size:13px">' + (cons ? 'These are taken in to be analysed. Nobody works them until you accept them; put away or drop what the analysis rules out.' : 'Nobody works an idea until you accept it or a rule of yours lets it in.') + ' Accepted cards join Ready in the order of the board.</p>' +
     '<section class="sec"><table class="itab"><thead><tr><th><label class="box"><input type="checkbox" data-act="ideaall" data-k="isel-all" aria-label="Select all ideas"' + (all ? ' checked' : '') + '></label></th><th>Card and what it means for you</th><th class="ideas-by">Proposed by</th><th class="ideas-se">Series</th></tr></thead><tbody>' + rows + '</tbody></table></section>' +
-    '<footer class="st-acts"><button type="button" class="btn primary" data-act="ideasaccept" data-k="act-accept"' + (chosen.length ? '' : ' aria-disabled="true"') + '>' + ic('check') + 'Accept selected (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><button type="button" class="btn" data-act="ideaspark" data-k="act-park"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Put away</button><button type="button" class="btn quiet" data-act="ideasdrop" data-k="act-drop"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Drop' + (chosen.length > 1 ? '…' : '') + '</button><span class="hint">' + (chosen.length ? chosen.length + ' of ' + cards.length + ' selected' : 'Select the ideas to act on') + ' · Space toggles</span></footer></article>';
+    '<footer class="st-acts"><button type="button" class="btn primary" data-act="ideasaccept" data-k="act-accept"' + (chosen.length ? '' : ' aria-disabled="true"') + '>' + ic('check') + 'Accept selected (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><button type="button" class="btn" data-act="ideaspark" data-k="act-park"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Put away (' + chosen.length + ')</button><button type="button" class="btn quiet" data-act="ideasdrop" data-k="act-drop"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Drop (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><span class="hint">' + (chosen.length ? chosen.length + ' of ' + cards.length + ' selected' : 'Select the ideas to act on') + '<span class="keyhint"> · Space toggles</span></span></footer></article>';
 }
 
 function filtered(list) {
@@ -1979,16 +2042,26 @@ function inspector(no, how, readonly) {
     if (col === 'parked' || col === 'dropped') acts.push(['unpark', 'Bring back', '', 'bringback']);
   }
   if (col === 'doing' && c.batch) { const ag = (c.batch.agents || []).slice(-1)[0]; if (ag) acts.push(['openagent', 'Watch the ' + ag.role, readonly ? '' : 'L', 'live']); }
-  const place = base && base.col === 'ready' ? ' · place ' + base.place : '';
-  const st = (COLNAME[col] || col) + place + (col === 'doing' && c.batch ? ' · ' + c.batch.label : '');
   const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>series <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + (c.repo ? '<span>repo <b>' + esc(c.repo) + '</b></span>' : '') + ((c.refs || []).length ? '<span>' + (c.refs.length > 1 ? 'references' : 'reference') + ' <b>' + c.refs.map(esc).join(', ') + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
-  const tabs = [['overview', 'Overview'], ['history', 'History'], ['batch', 'Batch']];
-  return '<aside class="insp ' + (how || '') + '" id="insp" aria-label="Card ' + no + '" data-scroll="sheet-' + no + '-' + S.inspTab + '"><div class="insp-h"><div class="r">' + back + '<span class="no" style="font-size:12.5px;color:var(--bone)">' + no + '</span><span class="state">' + esc(st) + '</span>' + (c.class === 'critical' ? '<span class="crit-l">critical</span>' : '') + closeX + '</div>' +
-    '<h2 id="insp-title" tabindex="-1">' + esc(c.title) + '</h2>' + facts +
-    (readonly ? '<p class="muted ro" data-k="insp-ro" style="font-size:12.5px;margin-top:8px">Read only here. <a class="lnk" href="#/board/' + no + '" data-k="insp-board">Open it on the Board</a> to act on it.</p>' : '') +
-    (acts.length ? '<div class="iacts">' + acts.map((a, i) => '<button type="button" class="btn sm' + (i === 0 ? '' : ' quiet') + '" data-act="' + a[0] + '" data-arg="' + no + '" data-k="ia-' + a[0] + '">' + ic(a[3]) + esc(a[1]) + (a[2] ? ' <kbd>' + a[2] + '</kbd>' : '') + '</button>').join('') + '</div>' : '<div style="height:12px"></div>') +
-    '<div class="tabs" role="tablist" aria-label="Card details">' + tabs.map((t) => '<button type="button" role="tab" id="it-' + t[0] + '" data-act="itab" data-arg="' + t[0] + '" data-k="itab-' + t[0] + '" aria-selected="' + (S.inspTab === t[0]) + '" aria-controls="insp-b">' + t[1] + '</button>').join('') + '</div></div>' +
-    '<div class="insp-b" id="insp-b" role="tabpanel" aria-labelledby="it-' + S.inspTab + '" data-scroll="insp-' + no + '-' + S.inspTab + '">' + inspBody(c, readonly) + '</div></aside>';
+  const series = (c.tags || []).length ? '<span class="iser">' + c.tags.map((t) => 'series ' + esc(t)).join(' · ') + '</span>' : '';
+  const actBar = acts.length ? '<footer class="iacts" aria-label="What you can do with card ' + no + '">' + acts.map((a, i) => '<button type="button" class="btn sm' + (i === 0 ? '' : ' quiet') + '" data-act="' + a[0] + '" data-arg="' + no + '" data-k="ia-' + a[0] + '">' + ic(a[3]) + esc(a[1]) + (a[2] ? ' <kbd>' + a[2] + '</kbd>' : '') + '</button>').join('') + '</footer>' : '';
+  return '<aside class="insp ' + (how || '') + '" id="insp" aria-label="Card ' + no + '" data-scroll="sheet-' + no + '"><div class="insp-h"><div class="r">' + back + '<span class="no" style="font-size:12.5px;color:var(--bone)">' + no + '</span>' + (c.class === 'critical' ? '<span class="crit-l">critical</span>' : '') + closeX + '</div>' +
+    '<h2 id="insp-title" tabindex="-1">' + esc(c.title) + '</h2><p class="istate" data-k="insp-state">' + esc(stateWords(c, base)) + '</p>' + series +
+    (readonly ? '<p class="muted ro" data-k="insp-ro" style="font-size:12.5px;margin-top:8px">Read only here. <a class="lnk" href="#/board/' + no + '" data-k="insp-board">Open it on the Board</a> to act on it.</p>' : '') + '<div style="height:12px"></div></div>' +
+    '<div class="insp-b" id="insp-b" data-scroll="insp-' + no + '">' + inspBody(c, readonly, facts) + '</div>' + actBar + '</aside>';
+}
+function stateWords(c, base) {
+  const col = c.column;
+  if (col === 'ideas') return 'An idea: nobody works it until you accept it.';
+  if (col === 'considering') return 'Taken in to be analysed: nobody works it until you accept it.';
+  if (col === 'owner') return c.accepted ? 'Yours to do: nobody is sent to it.' : 'Proposed as yours to do: take it or say it is not yours.';
+  if (col === 'ready') return (base && base.col === 'ready' ? 'Ready, place ' + base.place + ' of ' + M().ready.length + ': ' : 'Ready: ') + (base && base.blocked ? 'it waits for other cards first.' : base && base.unshaped ? 'it needs a criterion before anyone takes it.' : 'it waits for a worker.');
+  if (col === 'doing') { const ag = c.batch && (c.batch.agents || []).find((a) => a.alive); return ag ? (ag.role === 'reviewer' ? 'Being reviewed now.' : 'Being worked on now.') : c.batch && c.batch.state === 'reported' ? 'The work is reported and waits to land.' : c.batch && c.batch.state === 'back' ? 'The work came back for a fix.' : 'In work.'; }
+  if (col === 'checking') { const w = base && base.waits; return w === 'tick' ? 'Landed; it waits for your tick.' : w === 'red' ? 'Landed, but a check failed: it needs a fix.' : w === 'review' ? 'Landed; it waits for a review.' : w === 'run' || w === 'probe' ? 'Landed; its checks still have to run.' : 'Landed; it is being checked.'; }
+  if (col === 'done') return 'Done.';
+  if (col === 'parked') return 'Put away: nobody works it until it is brought back.';
+  if (col === 'dropped') return 'Dropped.';
+  return cap(COLNAME[col] || col || '') + '.';
 }
 function mdInline(t) {
   return String(t).split(/(`[^`]*`)/).map((seg, i) => {
@@ -2045,44 +2118,52 @@ function mdHtml(src) {
   return out.join('');
 }
 function viaWord(via) { return !via ? '' : via === 'board' ? 'from the board' : via === 'cli' || via === 'console' ? 'from the command line' : 'relayed by ' + via; }
-function inspBody(c, readonly) {
-  if (S.inspTab === 'history') return '<section>' + ((c.history || []).length ? '<ol class="hist">' + c.history.map((h) => '<li>' + tc(h.at) + '<span>' + esc(h.text) + '</span></li>').join('') + '</ol>' : '<p class="muted">No events yet.</p>') + '</section>';
-  if (S.inspTab === 'batch') {
+function inspHistory(c) { return '<section data-k="insp-history"><span class="lbl">History</span>' + ((c.history || []).length ? '<ol class="hist">' + c.history.map((h) => '<li>' + tc(h.at) + '<span>' + esc(h.text) + '</span></li>').join('') + '</ol>' : '<p class="muted">No events yet.</p>') + '</section>'; }
+function inspBatch(c) {
+  {
     const b = c.batch;
-    if (!b) return '<section><p class="muted">No batch has held this card yet. ' + (c.column !== 'ready' ? '' : sessionLeads(M()) ? 'It waits to be handed out: a session leads the board.' : (M().st.board.engine || {}).on ? 'The engine takes it when it reaches the top of Ready and nothing blocks it.' : 'It waits for the engine to be on, or for a session to hand it out.') + '</p></section>';
+    if (!b) return '<section><span class="lbl">Batch</span><p class="muted">No batch has held this card yet. ' + (c.column !== 'ready' ? '' : sessionLeads(M()) ? 'It waits to be handed out: a session leads the board.' : (M().st.board.engine || {}).on ? 'The engine takes it when it reaches the top of Ready and nothing blocks it.' : 'It waits for the engine to be on, or for a session to hand it out.') + '</p></section>';
     const ag = (b.agents || []);
     const runs = (b.runs || []).map((r) => '<li>' + ev(/green/.test(r.text) ? 'seen' : /RED|red|lost/.test(r.text) ? 'failed' : 'plain', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(r.label) + '</span><span>' + esc(r.text.replace(/^R\d+\s*/, '')) + '</span></li>').join('') +
       (b.reviews || []).map((v) => '<li>' + ev(v.verdict === 'changes' ? 'failed' : v.verdict ? 'said' : 'pending', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(v.label) + '</span><span>review round ' + v.round + ' by ' + esc(v.reviewer || '') + (v.verdict ? ' · ' + esc(v.verdict) : ' · in progress') + '</span></li>').join('');
     return '<section><span class="lbl">Batch ' + esc(b.label) + '</span><dl class="kv"><dt>Worker</dt><dd>' + esc(b.worker || '—') + (b.model ? ' <span class="muted mono">· ' + esc(b.model) + '</span>' : '') + '</dd><dt>Started by</dt><dd data-k="batch-by">' + (b.session ? 'a session (' + esc(b.session) + ')' + (b.atWork ? ', at work there' : '') : 'the engine') + '</dd><dt>State</dt><dd>' + esc(b.state) + '</dd>' + (b.branch ? '<dt>Branch</dt><dd class="mono" style="font-size:11.5px;word-break:break-all">' + esc(b.branch) + '</dd>' : '') + (b.bring ? '<dt>Checkout</dt>' + (b.checkout ? '<dd class="muted" data-k="batch-checkout">' + esc(b.checkout) + '</dd>' : '<dd class="mono" style="font-size:11.5px;word-break:break-all" data-k="batch-checkout">' + esc(b.worktree || '') + '</dd>') : '') + '<dt>Agents</dt><dd>' + (ag.length ? ag.map((a) => '<a href="#/live/' + a.label + '">' + esc(cap(a.role)) + ', ' + (a.alive ? 'running' : esc(a.state)) + '</a> <span class="muted mono">' + a.label + '</span>').join('<br>') : '<span class="muted">none started by the engine</span>') + '</dd></dl></section>' +
       '<section><span class="lbl">Runs and reviews</span>' + (runs ? '<ul class="runs">' + runs + '</ul>' : '<p class="muted">No run yet. The tool records each check when the worker runs it.</p>') + '</section>';
   }
+}
+function inspBody(c, readonly, facts) {
   const words = [];
   if (c.words) words.push('<div class="words"><q>' + esc(c.words) + '</q><small>your words when you filed it, ' + esc(viaWord(c.via)) + '</small></div>');
   (c.returns || []).forEach((r) => words.push('<div class="words"><q>' + esc(r.words) + '</q><small>you sent it back · ' + tc(r.at) + '</small></div>'));
   const why = c.plain ? '<span class="lbl">For you</span><p data-k="card-plain">' + esc(c.plain) + '</p>' + (c.why ? '<span class="lbl" style="margin-top:12px">Why, for agents</span><p class="muted" data-k="card-why">' + esc(c.why) + '</p>' : '') : '<span class="lbl">Why</span><p>' + (c.why ? esc(c.why) : '<span class="muted">No reason recorded.</span>') + '</p>';
   let h = '<section>' + why + words.join('') + (c.accepted ? '<p class="muted" style="font-size:12px;margin-top:8px">In Ready by: ' + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + '</section>';
-  if (c.doc) h += '<section data-k="card-doc"><span class="lbl">Document</span><div class="md">' + mdHtml(c.doc) + '</div></section>';
+  let t = '';
   const lk = c.linked || {};
   const far = c.far || [];
   const farLink = (l) => (l.url ? '<a href="' + esc(l.url) + '" target="_self">' + esc(l.name + '#' + l.no) + '</a> ' + esc(l.title) + ' <span class="muted">' + esc(COLNAME[l.column] || l.column) + '</span>' : esc(l.name + '#' + l.no));
   const lkRows = [['from', 'Came from'], ['to', 'Came from it'], ['related', 'Related']].filter((x) => (lk[x[0]] || []).length || far.some((l) => l.rel === x[0]));
-  if (lkRows.length) h += '<section data-k="card-links"><span class="lbl">Links</span><dl class="kv">' + lkRows.map((x) => '<dt>' + x[1] + '</dt><dd>' + (lk[x[0]] || []).map((l) => '<a class="no" href="#/board/' + l.no + '">' + l.no + '</a> ' + esc(l.title) + ' <span class="muted">' + esc(COLNAME[l.column] || l.column) + '</span>').concat(far.filter((l) => l.rel === x[0]).map(farLink)).join('<br>') + '</dd>').join('') + '</dl></section>';
+  if (lkRows.length) t += '<section data-k="card-links"><span class="lbl">Links</span><dl class="kv">' + lkRows.map((x) => '<dt>' + x[1] + '</dt><dd>' + (lk[x[0]] || []).map((l) => '<a class="no" href="#/board/' + l.no + '">' + l.no + '</a> ' + esc(l.title) + ' <span class="muted">' + esc(COLNAME[l.column] || l.column) + '</span>').concat(far.filter((l) => l.rel === x[0]).map(farLink)).join('<br>') + '</dd>').join('') + '</dl></section>';
   const said = c.said || [];
-  if (c.origin || said.length) h += '<section data-k="card-handover"><span class="lbl">Another board</span>' + (c.origin ? '<p>Came from ' + esc(c.origin) + '.</p>' : '') + said.map((s) => '<p>' + esc(s.board) + ' says: <b>' + esc(COLNAME[s.state] || s.state) + '</b>. <span class="muted">This board did not see it. Taken ' + tc(s.at) + '.</span></p>' + [s.proof, s.note].filter(Boolean).concat(s.done_when || []).map((x) => '<p class="muted">' + esc(x) + '</p>').join('')).join('') + '</section>';
+  if (c.origin || said.length) t += '<section data-k="card-handover"><span class="lbl">Another board</span>' + (c.origin ? '<p>Came from ' + esc(c.origin) + '.</p>' : '') + said.map((s) => '<p>' + esc(s.board) + ' says: <b>' + esc(COLNAME[s.state] || s.state) + '</b>. <span class="muted">This board did not see it. Taken ' + tc(s.at) + '.</span></p>' + [s.proof, s.note].filter(Boolean).concat(s.done_when || []).map((x) => '<p class="muted">' + esc(x) + '</p>').join('')).join('') + '</section>';
   h += '<section><span class="lbl">Done when</span>' + ((c.criteria || []).length ? critList(c.criteria) : '<p class="muted">No criterion yet, so the card is unshaped. A card needs one before an agent takes it.' + (c.column === 'ready' && !readonly ? ' <button type="button" class="lnk" data-act="edit" data-arg="' + c.no + '">Add one</button>' : '') + '</p>') + '</section>';
   const extra = (c.evidence || []).filter((e) => !/^\[/.test(e.text) && !/^probe /.test(e.text));
-  if (extra.length) h += '<section><span class="lbl">Also needed</span><ul class="crits">' + extra.map((e) => '<li><span class="ct">' + esc(e.text) + '</span><span></span><span class="cm">' + ev(e.level, '') + '</span></li>').join('') + '</ul></section>';
-  if ((c.probes || []).length) h += '<section><span class="lbl">Probes</span>' + c.probes.map((p) => {
+  if (extra.length) t += '<section><span class="lbl">Also needed</span><ul class="crits">' + extra.map((e) => '<li><span class="ct">' + esc(e.text) + '</span><span></span><span class="cm">' + ev(e.level, '') + '</span></li>').join('') + '</ul></section>';
+  if ((c.probes || []).length) t += '<section><span class="lbl">Probes</span>' + c.probes.map((p) => {
     const before = p.runs.filter((r) => r.expect === 'fail');
     const after = p.runs.filter((r) => r.expect !== 'fail');
     const runEv = (r) => r ? ev(r.exit === 0 && !r.tampered ? 'seen' : 'failed', (r.exit === 0 && !r.tampered ? 'green' : r.tampered ? 'tampered' : 'red') + ' at ' + (r.commit || '?') + ' (' + r.label + ')', ' ') : ev('pending', 'runs at the landing', ' ');
     return '<div class="probe"><b class="mono" style="font-size:12px">' + esc(p.label) + '</b>' + (p.retired ? ' <span class="muted" style="font-size:12px">retired</span>' : '') + '<code>' + esc(p.cmd) + '</code><div class="pr"><span>before ' + runEv(before[before.length - 1] || p.runs[0]) + '</span><span>after ' + runEv(after[after.length - 1]) + '</span></div></div>';
   }).join('') + '</section>';
-  if ((c.findings || []).length) h += '<section><span class="lbl">Added by findings</span><ul class="findings">' + c.findings.map((f) => '<li>' + esc(f.plain || f.title) + (f.from ? ' <span class="muted">· ' + esc(f.from) + '</span>' : '') + '</li>').join('') + '</ul></section>';
-  if ((c.exhibits || []).length) h += '<section><span class="lbl">Exhibits</span><div class="thumbs">' + c.exhibits.map((e) => '<a class="thumb" href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer" title="Open ' + esc(e.file) + ' in a new tab"><span class="tv2">' + (/\.(png|jpe?g|gif|webp|svg)$/i.test(e.file) ? '<img src="' + esc(e.url) + '" alt="">' : /\.html?$/i.test(e.file) ? '<iframe sandbox="allow-scripts" src="' + esc(e.url) + '" tabindex="-1" aria-hidden="true" loading="lazy"></iframe>' : '<span class="doc">' + esc(e.file.split('.').pop()) + '</span>') + '</span><span>' + esc(e.file.split('/').pop()) + '</span></a>').join('') + '</div></section>';
+  if ((c.findings || []).length) t += '<section><span class="lbl">Added by findings</span><ul class="findings">' + c.findings.map((f) => '<li>' + esc(f.plain || f.title) + (f.from ? ' <span class="muted">· ' + esc(f.from) + '</span>' : '') + '</li>').join('') + '</ul></section>';
+  if ((c.exhibits || []).length) h += '<section><span class="lbl">Pictures and exhibits</span><div class="thumbs">' + c.exhibits.map((e) => '<a class="thumb" href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer" title="Open ' + esc(e.file) + ' in a new tab"><span class="tv2">' + (/\.(png|jpe?g|gif|webp|svg)$/i.test(e.file) ? '<img src="' + esc(e.url) + '" alt="">' : /\.html?$/i.test(e.file) ? '<iframe sandbox="allow-scripts" src="' + esc(e.url) + '" tabindex="-1" aria-hidden="true" loading="lazy"></iframe>' : '<span class="doc">' + esc(e.file.split('.').pop()) + '</span>') + '</span><span>' + esc(e.file.split('/').pop()) + '</span></a>').join('') + '</div></section>';
+  if (c.doc) h += '<section data-k="card-doc"><span class="lbl">Document</span><div class="md">' + mdHtml(c.doc) + '</div></section>';
+  t += inspBatch(c) + inspHistory(c);
+  const open = S.inspTab === 'batch' || S.inspTab === 'history' || S.inspTech;
+  h += '<details class="tech"' + (open ? ' open' : '') + '><summary data-k="insp-tech">Technical details <small>class, kind, area, repository, batch, history, commands</small></summary>' + facts + t + '</details>';
   return h;
 }
 
+const RUN_WORD = { worker: 'Being worked on', reviewer: 'Being reviewed', lead: 'The lead decides' };
+const FIN_WORD = { landed: 'Landed', approve: 'The review approved it', findings: 'The review found things to fix', reported: 'Reported; waits to land', decided: 'Decided', 'came back': 'Came back for a fix', changes: 'The review asked for changes', escalated: 'Waits on you', failed: 'Failed', lost: 'Stopped unexpectedly', timeout: 'Ran out of time', ended: 'Ended', stopped: 'Stopped' };
 const OUTCOME = { landed: 'seen', approve: 'seen', findings: 'said', reported: 'said', decided: 'said', 'came back': 'failed', changes: 'failed', escalated: 'you', failed: 'failed', lost: 'failed', timeout: 'failed', ended: 'plain' };
 function liveList(L) { return L.running.concat(L.agents.filter((a) => !a.alive)); }
 function vLive() {
@@ -2091,29 +2172,40 @@ function vLive() {
   const engineOn = !!(b.engine || {}).on;
   const list = liveList(L);
   const sel = agentByLabel(S.liveSel) || list[0] || null;
-  const agRow = (a) => {
-    const fin = (L.finished || []).find((x) => x.label === a.label);
-    const outc = a.alive ? '' : fin ? ev(OUTCOME[fin.outcome] || 'plain', '', fin.outcome) : ev('plain', '', a.state);
-    return '<li><a class="ag' + (a.alive ? '' : ' fin') + '" href="#/live/' + a.label + '" data-k="ag-' + a.label + '"' + (sel && a.label === sel.label ? ' aria-current="true"' : '') + '><span class="lamp ' + (a.alive ? 'run' : 'idle') + '" aria-hidden="true"></span><span class="an" title="' + esc(agentAbout(a)) + '">' + aboutHtml(a.cards, NOCARD[a.role] || 'Work on the board') + '</span>' +
-      (a.alive ? '<span class="at" data-since="' + a.start + '">' + dur((now() - a.start) / 1000) + '</span>' : '<span class="at muted">' + (fin && fin.at ? clock(ms(fin.at)) : a.secs != null ? dur(a.secs) : '') + '</span>') +
-      '<span class="al">' + esc(agentTags(a)) + '</span>' + (a.alive ? '' : '<span class="al by">' + esc(startedWord(fin || a)) + '</span>') +
-      '<span class="ao" title="' + esc(a.line || '') + '">' + esc(a.alive ? (a.line || 'started') : (a.model || (a.secs != null ? 'ran ' + dur(a.secs) : ''))) + '</span>' + (a.alive ? '<span class="am">' + esc([a.model, a.tokens != null ? tok(a.tokens) + ' tokens' : ''].filter(Boolean).join(' · ')) + '</span>' : '<span class="am" style="display:flex;gap:8px;align-items:center">' + outc + (a.tokens != null ? '<span>' + tok(a.tokens) + ' tokens</span>' : '') + '</span>') + '</a></li>';
+  const when = (t) => (sameDay(t, now()) ? clock(t) : dayLabel(t) + ' ' + clock(t));
+  const tile = (o) => {
+    const tag = o.href ? 'a' : 'div';
+    return '<li><' + tag + ' class="ag tile' + (o.fin ? ' fin' : '') + '"' + (o.href ? ' href="' + o.href + '"' : '') + ' data-k="' + o.k + '"' + (sel && o.label && o.label === sel.label && S.liveTech ? ' aria-current="true"' : '') + '><span class="lamp ' + (o.fin ? 'idle' : o.lamp || 'run') + '" aria-hidden="true"></span><span class="an">' + aboutHtml(o.cards, o.none) + '</span>' +
+      '<span class="lst">' + ev(o.level || 'plain', '', o.state) + '</span><span class="lsince">' + esc(o.since || '') + '</span></' + tag + '></li>';
   };
-  const handRow = (h) => '<li><a class="ag" href="#/live/card/' + h.cards[0] + '" data-k="hand-' + esc(h.batch) + '"><span class="lamp run" aria-hidden="true"></span><span class="an">' + aboutHtml(h.cards, 'Work on a batch') + '</span><span class="at" data-since="' + h.start + '">' + dur((now() - h.start) / 1000) + '</span><span class="al">' + esc([cap(h.text), cardsTag(h.cards)].filter(Boolean).join(' · ')) + '</span><span class="ao">' + esc(h.line) + '</span></a></li>';
-  const doneByHand = (f) => '<li><a class="ag fin" href="#/live/card/' + f.cards[0] + '" data-k="fin-' + esc(f.label) + '"><span class="lamp idle" aria-hidden="true"></span><span class="an">' + aboutHtml(f.cards, NOCARD[f.role] || 'Work on the board') + '</span><span class="at muted">' + clock(f.end) + '</span><span class="al">' + esc([cap(f.role), f.label, cardsTag(f.cards)].filter(Boolean).join(' · ')) + '</span><span class="al by">' + esc(startedWord(f)) + '</span><span class="am" style="display:flex;gap:8px;align-items:center">' + ev(OUTCOME[f.outcome] || 'plain', '', f.outcome) + '</span></a></li>';
+  const cardHref = (cards) => (cards && cards.length ? '#/live/card/' + cards[0] : null);
+  const agTile = (a) => {
+    const fin = (L.finished || []).find((x) => x.label === a.label);
+    if (a.alive) return tile({ k: 'ag-' + a.label, label: a.label, href: cardHref(a.cards) || (S.mode === 'phone' ? null : '#/live/' + a.label), cards: a.cards, none: NOCARD[a.role] || 'Work on the board', state: RUN_WORD[a.role] || 'At work', level: 'pending', since: 'since ' + when(a.start) });
+    const out = fin ? fin.outcome : a.state;
+    return tile({ k: 'ag-' + a.label, label: a.label, fin: true, href: cardHref(a.cards) || (S.mode === 'phone' ? null : '#/live/' + a.label), cards: a.cards, none: NOCARD[a.role] || 'Work on the board', state: FIN_WORD[out] || cap(out || 'ended'), level: OUTCOME[out] || 'plain', since: fin && fin.at ? 'at ' + when(ms(fin.at)) : '' });
+  };
+  const handTile = (h) => tile({ k: 'hand-' + h.batch, href: cardHref(h.cards), cards: h.cards, none: 'Work on a batch', state: 'Being worked on in a session', level: 'pending', since: 'since ' + when(h.start) });
+  const doneByHand = (f) => tile({ k: 'fin-' + f.label, fin: true, href: cardHref(f.cards), cards: f.cards, none: NOCARD[f.role] || 'Work on the board', state: FIN_WORD[f.outcome] || cap(f.outcome || 'ended'), level: OUTCOME[f.outcome] || 'plain', since: 'at ' + when(f.end) });
   const wait = ownerWait(L.st);
   const nobody = wait
     ? '<div class="engwait"><b>The engine waits on you.</b><p>' + esc(cap(wait.text)) + (wait.n === 1 ? ' holds' : ' hold') + ' the work.</p><a class="btn" href="#/turn" data-k="live-turn">Open Your turn</a></div>'
-    : '<p class="muted" style="padding:0 18px 8px;font-size:13px">' + (engineOn ? 'No agent process runs right now.' : sessionLeads(L) ? 'No worker is at work: a session leads.' : 'No process is being watched: the engine is off.') + '</p>';
+    : '<p class="muted" style="padding:0 18px 8px;font-size:13px">' + (engineOn ? 'Nobody is at work right now.' : sessionLeads(L) ? 'No worker is at work: a session leads.' : 'Nobody is at work: the engine is off.') + '</p>';
   const pillA = S.held.agents ? '<button type="button" class="pill in-h" data-act="applyb" data-k="pill-a">' + plural(S.held.agents, 'update') + ' · show</button>' : '';
   const next = (L.st.next || []).filter((u) => !u.hand);
-  const fin = L.agents.filter((a) => !a.alive).map((a) => ({ end: ms(((L.finished || []).find((x) => x.label === a.label) || a).at), html: () => agRow(a) }));
+  const fin = L.agents.filter((a) => !a.alive).map((a) => ({ end: ms(((L.finished || []).find((x) => x.label === a.label) || a).at), html: () => agTile(a) }));
   L.finished.filter((f) => f.session && !L.agents.some((a) => a.label === f.label)).forEach((f) => { const i = fin.findIndex((x) => x.end <= f.end); fin.splice(i < 0 ? fin.length : i, 0, { end: f.end, html: () => doneByHand(f) }); });
-  const agents = '<section class="pane" aria-label="Agents" data-hold="agents"><div class="pane-b" data-scroll="agents" data-list="agents">' +
-    '<div class="pane-h"><h2 class="lbl">Running</h2><span class="n">' + atWork(L) + '</span><span class="grow"></span>' + pillA + '</div>' + (atWork(L) ? '<ul class="agl">' + L.running.map(agRow).join('') + L.handed.map(handRow).join('') + '</ul>' : nobody) +
-    ((st) => st.length ? '<div class="pane-h"><h2 class="lbl">Open reviews</h2><span class="n">' + st.length + '</span></div>' + st.map((r) => '<div class="upn"><b>' + aboutHtml(r.cards, NOCARD.review) + '</b><span>' + esc([r.label + (r.kind === 'batch' ? ' of ' + r.batches.join(' ') : ' of the debt, covers ' + r.batches.join(' ')), cardsTag(r.cards), 'reviewer ' + r.reviewer].filter(Boolean).join(' · ')) + (r.stalled ? '<i class="stall">' + esc('stalled: ' + r.stalled) + '</i>' : '') + '</span></div>').join('') : '')(L.st.reviews || []) +
-    '<div class="pane-h"><h2 class="lbl">Up next</h2><span class="n">' + next.length + '</span></div>' + (next.length ? next.slice(0, 8).map((u) => '<div class="upn"><b>' + aboutHtml(u.cards, NOCARD[u.kind] || 'Work on the board') + '</b><span class="nm">' + esc([u.text, cardsTag(u.cards)].filter(Boolean).join(' · ')) + '</span><span class="wt">' + esc(u.waits ? 'waits for ' + u.waits : 'the engine starts it next') + '</span></div>').join('') + (next.length > 8 ? '<p class="muted" style="padding:6px 18px;font-size:12px">and ' + (next.length - 8) + ' more</p>' : '') : '<p class="muted" style="padding:0 18px;font-size:13px">' + (sessionLeads(L) ? 'Nothing waits to be handed out.' : 'Nothing for the engine to start.') + '</p>') +
-    '<div class="pane-h" style="margin-top:6px"><h2 class="lbl">Finished</h2><span class="n">' + fin.length + '</span></div>' + (fin.length ? '<ul class="agl">' + fin.map((x) => x.html()).join('') + '</ul>' : '<p class="muted" style="padding:0 18px 12px;font-size:13px">No agent has finished yet.</p>') + '</div></section>';
+  const busy = new Set(L.running.flatMap((a) => a.cards || []).concat(L.handed.flatMap((h) => h.cards || [])));
+  const quiet = L.doing.filter((d) => !d.cards.some((c) => busy.has(c.no)));
+  const reviews = (L.st.reviews || []).filter((r) => !L.running.some((a) => a.role === 'reviewer' && a.on === r.label));
+  const sec = (title, n, body) => '<div class="pane-h"><h2 class="lbl">' + title + '</h2><span class="n">' + n + '</span></div>' + body;
+  const techBtn = S.mode === 'phone' ? '' : '<button type="button" class="btn sm quiet" data-act="livetech" data-k="live-tech" aria-expanded="' + !!S.liveTech + '">' + ic(S.liveTech ? 'x' : 'note') + (S.liveTech ? 'Hide technical details' : 'Technical details') + '</button>';
+  const agents = '<section class="pane" aria-label="Work in progress" data-hold="agents"><div class="pane-b" data-scroll="agents" data-list="agents">' +
+    '<div class="pane-h"><h2 class="lbl">At work</h2><span class="n">' + atWork(L) + '</span><span class="grow"></span>' + pillA + techBtn + '</div>' + (atWork(L) ? '<ul class="agl">' + L.running.map(agTile).join('') + L.handed.map(handTile).join('') + '</ul>' : nobody) +
+    (quiet.length ? sec('Waiting in Doing', quiet.length, '<ul class="agl">' + quiet.map((d) => tile({ k: 'doing-' + d.batch, lamp: 'idle', href: cardHref(d.cards.map((c) => c.no)), cards: d.cards.map((c) => c.no), none: 'Work on a batch', state: cap(d.line || (d.state === 'reported' ? 'reported; waits to land' : d.state === 'back' ? 'came back for a fix' : 'waits')), level: d.state === 'back' ? 'failed' : d.state === 'reported' ? 'said' : 'pending', since: 'since ' + when(d.start) })).join('') + '</ul>') : '') +
+    (reviews.length ? sec('Reviews', reviews.length, '<ul class="agl">' + reviews.map((r) => tile({ k: 'review-' + r.label, lamp: r.stalled ? 'idle' : 'run', href: cardHref(r.cards), cards: r.cards, none: NOCARD.review, state: r.stalled ? 'Review stalled: ' + r.stalled : 'Waits for its reviewer', level: r.stalled ? 'failed' : 'pending', since: isFinite(ms(r.since)) ? 'since ' + when(ms(r.since)) : '' })).join('') + '</ul>') : '') +
+    sec('Up next', next.length, next.length ? '<ul class="agl">' + next.slice(0, 8).map((u, i) => tile({ k: 'next-' + i, lamp: 'idle', href: cardHref(u.cards), cards: u.cards, none: NOCARD[u.kind] || 'Work on the board', state: u.waits ? 'Waits for ' + u.waits : sessionLeads(L) ? 'Waits to be handed out' : 'Starts next', level: 'plain', since: '' })).join('') + '</ul>' + (next.length > 8 ? '<p class="muted" style="padding:6px 18px;font-size:12px">and ' + (next.length - 8) + ' more</p>' : '') : '<p class="muted" style="padding:0 18px;font-size:13px">' + (sessionLeads(L) ? 'Nothing waits to be handed out.' : 'Nothing waits to start.') + '</p>') +
+    sec('Finished', fin.length, fin.length ? '<ul class="agl">' + fin.map((x) => x.html()).join('') + '</ul>' : '<p class="muted" style="padding:0 18px 12px;font-size:13px">Nothing has finished yet.</p>') + '</div></section>';
   const tabs = [['output', 'Output'], ['brief', 'Brief'], ['events', 'Events']];
   if (S.mode !== 'wide') tabs.push(['engine', 'Engine']);
   let tab = tabs.some((t) => t[0] === S.liveTab) ? S.liveTab : 'output';
@@ -2134,8 +2226,8 @@ function vLive() {
   let sheet = S.liveCard != null ? inspector(S.liveCard, S.mode === 'phone' ? 'sheet' : 'over', true) : '';
   if (sheet && S.liveSheetSeen === S.liveCard) sheet = sheet.replace('<aside class="insp ', '<aside class="insp still ');
   S.liveSheetSeen = S.liveCard;
+  if (S.mode === 'phone' || !S.liveTech) { body.classList.add('one', 'tilesonly'); return agents + sheet; }
   if (S.mode === 'wide') return agents + outPane + eng + sheet;
-  if (S.mode === 'phone') { body.classList.add('one'); return (S.phonePane.live === 'detail' ? outPane : agents) + sheet; }
   body.classList.add('two');
   return agents + outPane + sheet;
 }
@@ -2459,18 +2551,76 @@ async function post(body) {
   }
 }
 function plain(s) { return String(s || '').replace(/node "[^"]*minions\.mjs"/g, 'minions'); }
-function refused(r) { toast('Refused: ' + plain(r.said) + (r.try ? ' — ' + plain(r.try) : ''), null, { warn: true, long: true }); announce('Refused: ' + plain(r.said)); }
+function whyNot(said) {
+  const t = plain(said).trim();
+  if (!t) return 'the board gave no reason';
+  if (/^the server cannot be reached/.test(t)) return 'the page cannot reach the board server; check that it still runs';
+  if (/^the server answered/.test(t)) return 'the board server did not answer as expected';
+  if (/^internal error/.test(t)) return 'the board server hit an error it did not expect';
+  if (/token of this server|comes from another site|is not JSON/.test(t)) return 'this page is no longer the one the board server opened; reload it';
+  const tech = /\bminions\s+[a-z]|(^|\s)--[a-z]|`|\{"|<[a-z]+>|\bnode\s/i;
+  const parts = t.split(/;\s+|:\s+(?=[a-z])/).filter((p) => p && !tech.test(p));
+  const out = (parts.length ? parts.slice(0, 2).join(': ') : t.split(/[:;]/)[0]).replace(/\s*\([^)]*\)/g, '').replace(/[\s.,:;]+$/, '');
+  return out || 'the board gave no reason';
+}
+function actWhat(b) {
+  b = b || {};
+  const list = (b.cards != null ? [].concat(b.cards) : b.card != null ? [b.card] : []).map((x) => cno(x)).filter((x) => x != null);
+  const nm = list.length ? cardsName(list) : 'the card';
+  switch (b.do) {
+    case 'answer': return 'send your answer to ' + b.q;
+    case 'keep': return 'keep the default of ' + b.q;
+    case 'tick': return list.length ? 'record your tick on ' + nm : 'tick the series ' + b.card;
+    case 'return': return 'send ' + nm + ' back to Ready';
+    case 'accept': return 'accept ' + nm;
+    case 'consider': return 'take ' + nm + ' into consideration';
+    case 'drop': return 'drop ' + nm;
+    case 'park': return b.tag ? 'put away the series ' + b.tag : 'put away ' + nm;
+    case 'unpark': return b.tag ? 'bring back the series ' + b.tag : 'bring back ' + nm;
+    case 'move': return 'move ' + nm;
+    case 'add': return 'file the new card';
+    case 'edit': return 'save ' + nm;
+    case 'decide': return 'record the rule';
+    case 'end': return 'end rule ' + b.rule;
+    case 'overturn': return 'overturn ' + b.rule;
+    case 'series': return (b.state === 'closed' ? 'close' : 'reopen') + ' the series ' + b.tag;
+    case 'engine': return b.on ? 'resume the engine' : 'pause the engine';
+    case 'stop': return 'stop ' + b.agent;
+    case 'fine': return 'record that the change in ' + b.label + ' is fine';
+    case 'seen': return 'mark these as seen';
+    default: return 'do that';
+  }
+}
+function refusedText(r, what) { return 'Could not ' + what + ': ' + whyNot(r.said) + '.'; }
+function refused(r, what) { const t = refusedText(r, what || 'do that'); toast(t, null, { warn: true, long: true }); announce(t); }
+const DONE_MAX = 40;
+function doneKey() { return 'minions-done:' + (((S.M || {}).st || {}).board || {}).root; }
+function doneAll() { try { return JSON.parse(localStorage.getItem(doneKey()) || '[]').filter((e) => e && sameDay(e.at, now())); } catch (e) { return []; } }
+function doneSave(list) { try { localStorage.setItem(doneKey(), JSON.stringify(list.slice(-DONE_MAX))); } catch (e) { /* private mode keeps no list */ } }
+function doneAdd(text, undo, undone) { const list = doneAll(); const e = { id: now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), text, undo: undo || null, undone: undone || null, state: '' }; list.push(e); doneSave(list); return e.id; }
+function doneMark(id, state) { const list = doneAll(); const e = list.find((x) => x.id === id); if (e) { e.state = state; doneSave(list); } }
+function undoDone(id) {
+  const e = doneAll().find((x) => x.id === id);
+  if (!e || !e.undo || e.state) return;
+  if (UNDO && UNDO.id === id) { doUndo(); return; }
+  doAct(Object.assign({ words: 'Undo' }, e.undo), { quiet: true, what: 'undo “' + e.text.replace(/\.$/, '') + '”' }).then((u) => {
+    doneMark(id, u.ok ? 'undone' : 'gone');
+    if (u.ok) toast(e.undone || 'Undone.');
+    render();
+  });
+}
 function rebuild() { if (S.data) { S.M = buildModel(S.data); S.MS = S.M; } }
 async function doAct(body, opts) {
   opts = opts || {};
   endUndo();
   const r = await post(body);
-  if (!r.ok) { refused(r); if (opts.onFail) opts.onFail(r); loadState('act'); return r; }
+  if (!r.ok) { refused(r, opts.what || actWhat(body)); if (opts.onFail) opts.onFail(r); loadState('act'); return r; }
   if (opts.onOk) opts.onOk(r);
   const ub = typeof opts.undo === 'function' ? opts.undo(r) : opts.undo;
-  const said = typeof opts.text === 'function' ? opts.text(r) : opts.text || cap(plain(r.said));
-  const undo = ub ? () => { doAct(Object.assign({ words: 'Undo' }, ub), { quiet: true }).then((u) => { if (u.ok) toast(opts.undone || 'Undone: ' + plain(u.said)); }); } : null;
-  if (!opts.quiet) toast(said, undo);
+  const said = typeof opts.text === 'function' ? opts.text(r) : opts.text || 'Done: ' + actWhat(body).replace(/^(\w+)/, (w) => ({ send: 'sent', keep: 'kept', record: 'recorded', accept: 'accepted', take: 'took', drop: 'dropped', put: 'put', bring: 'brought', move: 'moved', file: 'filed', save: 'saved', end: 'ended', overturn: 'overturned', close: 'closed', reopen: 'reopened', resume: 'resumed', pause: 'paused', stop: 'stopped', mark: 'marked', tick: 'ticked' }[w] || w)) + '.';
+  const id = opts.quiet ? null : doneAdd(said, ub, opts.undone);
+  const undo = ub ? () => { doAct(Object.assign({ words: 'Undo' }, ub), { quiet: true, what: 'undo it' }).then((u) => { doneMark(id, u.ok ? 'undone' : 'gone'); if (u.ok) toast(opts.undone || 'Undone.'); }); } : null;
+  if (!opts.quiet) { toast(said, undo); if (UNDO && undo) UNDO.id = id; }
   await loadState('act');
   return r;
 }
@@ -2503,8 +2653,8 @@ async function sendPending(p) {
   if (UNDO && UNDO.held === p) { UNDO = null; showUndo(); }
   const r = await post(p.body);
   const i = PENDING.indexOf(p); if (i >= 0) PENDING.splice(i, 1);
-  if (!r.ok) { if (p.hide) S.hide.delete(p.hide); if (p.hideCard != null) S.hideCards.delete(p.hideCard); rebuild(); render(); refused(r); }
-  else announce(cap(r.said));
+  if (!r.ok) { if (p.hide) S.hide.delete(p.hide); if (p.hideCard != null) S.hideCards.delete(p.hideCard); rebuild(); render(); refused(r, actWhat(p.body)); }
+  else { doneAdd('Recorded ' + p.what + '.'); announce('Recorded ' + p.what + '.'); }
   loadState('act');
 }
 function flushPending() { PENDING.filter((p) => !p.sending).forEach((p) => sendPending(p)); }
@@ -2586,7 +2736,8 @@ const ACT = {
   prev: () => stepTurn(-1),
   next: () => stepTurn(1),
   fold: (a) => { const p = a.split(':'); S.fold[p[0]] = p[1]; render(); },
-  phonequeue: () => { S.phonePane.turn = 'queue'; render(); },
+  phonequeue: () => { S.phonePane.turn = 'queue'; S.phoneFromStage = true; render(); },
+  undodone: (a) => undoDone(a),
   phonestage: () => { S.phonePane.turn = 'stage'; render(); },
   choose: (a) => { const it = curItem(); if (!it || !(it.options || [])[+a]) return; const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' }); st.choice = st.choice === +a ? null : +a; render(); },
   answer: () => {
@@ -2644,7 +2795,6 @@ const ACT = {
   ideasdrop: () => ideasDo('drop'),
   card: (a) => { if (suppressClick) return; go('board/' + a); },
   closeinsp: () => closeInspector(),
-  itab: (a) => { S.inspTab = a; const base = S.screen === 'live' ? 'live/card/' + S.liveCard : S.screen === 'series' ? 'series/' + encodeURIComponent(S.seriesSel) + '/' + S.sel : 'board/' + S.sel; history.replaceState(null, '', '#/' + base + ((S.screen === 'board' || S.screen === 'live') && a !== 'overview' ? '/' + a : '')); render(); },
   accept: (a) => { const n = cno(a); const name = cardName(n); const own = isOwnTask(n); holdAct({ do: 'accept', cards: [n] }, (own ? 'Took ' + name + ' as yours.' : 'Accepted ' + name + ': it joins Ready.') + ' Recorded at your next act or when you close this note.', { hideCard: n, after: () => leaveCard(n), what: (own ? 'taking ' : 'accepting ') + name, undone: name + (own ? ' is not taken' : ' stays in Ideas') }); },
   consider: (a) => { const n = cno(a); const name = cardName(n); holdAct({ do: 'consider', cards: [n] }, 'Took ' + name + ' into consideration. Recorded at your next act or when you close this note.', { hideCard: n, after: () => leaveCard(n), what: 'taking ' + name + ' into consideration', undone: name + ' stays in Ideas' }); },
   owndone: (a) => { const n = cno(a); const name = cardName(n); holdAct({ do: 'tick', card: n }, 'Marked ' + name + ' done. Recorded at your next act or when you close this note.', { hideCard: n, after: () => leaveCard(n), what: 'marking ' + name + ' done', undone: name + ' stays yours to do' }); },
@@ -2669,6 +2819,7 @@ const ACT = {
   jump: () => { S.follow = true; S.unread = 0; const j = $('[data-act="jump"]'); if (j) j.remove(); const t = $('#term'); if (t) t.scrollTop = t.scrollHeight; },
   stopagent: () => openStop(),
   liveback: () => go('live'),
+  livetech: () => { S.liveTech = !S.liveTech; if (!S.liveTech && S.liveCard == null) history.replaceState(null, '', '#/live'); render(); },
   regf: (a) => { S.regFilter = a; render(); },
   regrow: (a) => { go('series/' + encodeURIComponent(S.seriesSel) + '/' + a); },
   seriesback: () => go('series'),
@@ -2899,7 +3050,7 @@ DLG.cardsave = () => {
     if (c.length) body.c = c;
     if (why.trim()) body.words = why;
     closeLayer(true);
-    doAct(body).then(() => { loadCard(edit.no, true); setTimeout(() => { const h = $('#insp-title'); if (h) h.focus(); }, 0); });
+    doAct(body, { text: 'Saved ' + cardName(edit.no) + '.' }).then(() => { loadCard(edit.no, true); setTimeout(() => { const h = $('#insp-title'); if (h) h.focus(); }, 0); });
     return;
   }
   const top = $('#nc-top').checked;
@@ -2907,7 +3058,7 @@ DLG.cardsave = () => {
   if (why.trim()) body.words = why;
   closeLayer(true);
   const num = (r) => { const m = String(r.said).match(/^(\d+|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)\b/i); return m ? cno(m[1]) : null; };
-  doAct(body, { undo: (r) => (num(r) ? { do: 'drop', cards: [num(r)] } : null), onOk: (r) => { if (num(r)) S.freshCards.add(num(r)); } }).then((r) => { if (r.ok && num(r)) go('board/' + num(r)); });
+  doAct(body, { undo: (r) => (num(r) ? { do: 'drop', cards: [num(r)] } : null), text: (r) => (num(r) ? 'Filed card ' + num(r) + ' “' + title + '”' + (top ? ' at the top of Ready.' : ' in Ready.') : 'Filed the card “' + title + '”.'), undone: 'Undone: the new card is dropped.', onOk: (r) => { if (num(r)) S.freshCards.add(num(r)); } }).then((r) => { if (r.ok && num(r)) go('board/' + num(r)); });
 };
 
 const REACH = [['all', 'Everyone'], ['lead', 'Lead'], ['worker', 'Workers'], ['reviewer', 'Reviewers']];
@@ -2944,7 +3095,7 @@ DLG.rulesave = (b) => {
   if (words.trim()) body.words = words;
   if (rep) body.replaces = rep;
   closeLayer(true);
-  doAct(body).then((r) => {
+  doAct(body, { text: (r) => { const d = String(r.said).match(/^(D\d+)/); return (rep ? 'Replaced rule ' + rep + ' with ' : 'Recorded the new rule ') + (d ? d[1] + ': ' : ': ') + '“' + text + '”. It reaches the next briefs.'; } }).then((r) => {
     const m = r.ok && String(r.said).match(/^(D\d+)/);
     if (m) { S.ruleSel = m[1]; history.replaceState(null, '', '#/rules/' + m[1]); render(); setTimeout(() => { const el = app.querySelector('[data-k="rule-' + m[1] + '"]'); if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus({ preventScroll: true }); } }, 0); }
   });
