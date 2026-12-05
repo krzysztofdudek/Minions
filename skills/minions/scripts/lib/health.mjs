@@ -19,16 +19,11 @@ export function sideWork(ctx) {
   if (!dir || !from || !tip) return { count: 0, commits: [] };
   const r = git(dir, ['rev-list', '--first-parent', `${from}..${tip}`], { allowFail: true });
   if (!r.ok || !r.out) return { count: 0, commits: [] };
-  const inHere = new Set();
-  for (const x of b.batches.values()) {
-    if (!x.here || !x.landed?.commit || !x.base) continue;
-    const rr = git(dir, ['rev-list', '--first-parent', `${x.base}..${x.landed.commit}`], { allowFail: true });
-    if (rr.ok) rr.out.split('\n').filter(Boolean).forEach((h) => inHere.add(h));
-  }
+  const brought = batchCommits(b, dir);
   const recRel = recordRel(ctx);
   const commits = [];
   for (const h of r.out.split('\n').filter(Boolean)) {
-    if (inHere.has(h)) continue;
+    if (brought.has(h)) continue;
     const info = commitInfo(dir, h);
     if (info?.trailers['Minions-Batch']) continue;
     if (recRel != null) {
@@ -38,6 +33,21 @@ export function sideWork(ctx) {
     commits.push(h);
   }
   return { count: commits.length, commits };
+}
+
+function batchCommits(b, dir) {
+  const out = new Set();
+  const lines = (args) => git(dir, args, { allowFail: true }).out.split('\n').filter(Boolean);
+  for (const x of b.batches.values()) {
+    if (x.reverted?.commit) out.add(x.reverted.commit);
+    const commit = x.landed?.commit;
+    if (!commit) continue;
+    out.add(commit);
+    if (!x.base) continue;
+    if (x.here || commit === x.tip) lines(['rev-list', '--first-parent', `${x.base}..${commit}`]).forEach((h) => out.add(h));
+    else if (x.tip) lines(['cherry', x.tip, commit, x.base]).filter((l) => l.startsWith('- ')).forEach((l) => out.add(l.slice(2)));
+  }
+  return out;
 }
 
 function recordRel(ctx) {

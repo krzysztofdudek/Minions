@@ -727,3 +727,33 @@ test('handing out, reporting and landing through pull requests leave the reposit
   e.ok(['land', 'B1']);
   same('land');
 }));
+
+test('with deliver pr what the forge brought for a batch is no side work once the owner pulls main: a merge, a squash, a fast-forward and rebased copies', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  const ways = {
+    merge: (branch) => { forgeTakes(e, forge, branch); git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request', 'FETCH_HEAD'); },
+    squash: (branch) => { forgeTakes(e, forge, branch); git(forge, 'merge', '--squash', '-q', 'FETCH_HEAD'); git(forge, 'commit', '-q', '-m', 'a squashed pull request'); },
+    fastForward: (branch) => { forgeTakes(e, forge, branch); git(forge, 'merge', '--ff-only', '-q', 'FETCH_HEAD'); },
+    rebase: (branch) => { forgeTakes(e, forge, branch); git(forge, 'cherry-pick', 'FETCH_HEAD~2..FETCH_HEAD'); },
+  };
+  let n = 0;
+  for (const [way, take] of Object.entries(ways)) {
+    n++;
+    e.ok(['add', `a ${way} page`, '--c', '[run] green', '--area', way, '--words', 'make it']);
+    const wt = wtOf(e.ok(['dispatch', String(n)]));
+    const branch = git(wt, 'branch', '--show-current');
+    commitFile(wt, `${way}-one.txt`, 'one\n', `${n}: one`);
+    commitFile(wt, `${way}-two.txt`, 'two\n', `${n}: two`);
+    e.ok(['report', `B${n}`, '--done', 'all'], { cwd: wt });
+    if (way === 'rebase') forgeMoves(forge, 'moved.txt', 'someone else\n', 'someone else');
+    take(branch);
+    git(forge, 'push', '-q', 'origin', 'main');
+    const named = way === 'squash' || way === 'rebase' ? ['--commit', git(forge, 'rev-parse', 'HEAD')] : [];
+    e.ok(['land', `B${n}`, ...named]);
+    git(e.dir, 'fetch', '-q', 'origin');
+    git(e.dir, 'merge', '--ff-only', '-q', 'origin/main');
+    const side = e.json(['health']).side_work;
+    assert.equal(side.value, way === 'rebase' ? 1 : 0, `${way}: ${side.detail}`);
+    if (way === 'rebase') assert.equal(git(e.dir, 'log', '-1', '--format=%s', side.detail), 'someone else');
+  }
+}));
