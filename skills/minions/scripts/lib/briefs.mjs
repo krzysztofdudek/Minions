@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
@@ -47,6 +48,16 @@ function docLines(ctx, c, budget) {
   part = part.trimEnd();
   budget.left = Math.max(0, budget.left - part.length);
   return ['   document, its first part:', ...ind(part), `   … ${plural(c.doc.length - part.length, 'more character')}: ${ctx.cmd(`show ${c.no} --doc`)}`];
+}
+
+function exhibitLines(ctx, c) {
+  const last = new Map(c.exhibits.map((x) => [x.file, x]));
+  if (!last.size) return [];
+  const oneLine = (s) => String(s).replace(/\s+/g, ' ').trim();
+  return ['   exhibits, look at each:', ...[...last.values()].map((x) => {
+    const file = ctx.local('exhibits', ...x.file.split('/'));
+    return `   - ${file}${x.caption ? ` (${oneLine(x.caption)})` : ''}${x.board ? ' · from another board' : ''}${fs.existsSync(file) ? '' : ' · not on this machine'}`;
+  })];
 }
 
 function requirementLines(ctx, c, budget, shown) {
@@ -117,6 +128,7 @@ export function workerBrief(ctx, batch) {
     cl.push(cardHead(b, c));
     if (c.why) cl.push(`   why: ${c.why}`);
     cl.push(...docLines(ctx, c, budget));
+    cl.push(...exhibitLines(ctx, c));
     cl.push(...requirementLines(ctx, c, budget, reqShown));
     cl.push(...addedLines(b, c));
     const items = c.criteria.map((x) => critText(b, x));

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Env } from './helpers.mjs';
+import { Env, withEnv } from './helpers.mjs';
 
 const PLAIN = 'The owner would lose time.';
 
@@ -194,4 +194,15 @@ test('a card goes out under the same reference on the other board', two((a, b, f
   data.cards[0].out = 'jira:OTHER-9';
   fs.writeFileSync(file('d.json'), JSON.stringify(data));
   assert.match(b.run(['take', file('d.json')]).err, /out is one of the card's refs/);
+}));
+
+test('a worker brief lists the exhibits of its cards, with where each file is', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'login', '--words', 'w', '--c', '[see] ok']);
+  fs.writeFileSync(path.join(e.dir, 'how.txt'), 'how\n');
+  e.ok(['exhibit', '1', 'how.txt', '--caption', 'the steps']);
+  e.ok(['dispatch', '1']);
+  const brief = e.ok(['brief', 'B1']);
+  const file = path.join(e.dir, '.minions', 'local', 'exhibits', '1', 'how.txt');
+  assert.ok(brief.includes(`   exhibits, look at each:\n   - ${fs.realpathSync(file)} (the steps)`), brief);
 }));
