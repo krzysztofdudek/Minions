@@ -1050,6 +1050,21 @@ function beyondReport(ctx, batch, repoDir, commit, t, checked) {
   return refuse(`${short(commit)} brings more than the reported tip ${short(batch.tip)}`);
 }
 
+function takenOut(repoDir, batch, commit, t) {
+  if (holds(repoDir, t.tip, batch.tip)) return null;
+  const before = commit === batch.tip ? batch.green?.target ?? batch.base : commitInfo(repoDir, commit)?.parents[0];
+  if (!before) return null;
+  const changed = (a, b, files = []) => git(repoDir, ['diff', '--no-renames', '--name-only', a, b, '--', ...files], { allowFail: true }).out.split('\n').filter(Boolean);
+  const files = changed(before, commit);
+  if (!files.length) return null;
+  for (const c of revList(repoDir, ['--first-parent', '--reverse', `${commit}..${t.tip}`])) {
+    const differ = new Set(changed(before, c, files));
+    const back = files.filter((f) => !differ.has(f));
+    if (back.length) return { commit: c, files: back };
+  }
+  return null;
+}
+
 function landedRange(b, repoDir, batch, commit, green) {
   const lower = batch.on ? b.batches.get(batch.on) : null;
   const stacked = !!lower && (b.isOpenBatch(lower) || lower.state === 'landed');
@@ -1093,6 +1108,8 @@ function landPr(ctx, batch, { repoDir, auto, named }) {
   }
   const extra = beyondReport(ctx, batch, repoDir, commit, t, green?.commit ?? commit);
   if (extra) throw extra;
+  const out = takenOut(repoDir, batch, commit, t);
+  if (out) throw new Refusal(`B${batch.no} not landed: ${short(commit)} brought its work into ${t.name}, and ${short(out.commit)} took it out again (${out.files.slice(0, 5).join(', ')}${out.files.length > 5 ? ' …' : ''}): ${t.name} does not hold it`, `do: when the work is still wanted, bring it into ${t.name} again; when it was taken out on purpose, ${ctx.cmd(`cancel B${batch.no} --why "…"`)}`);
   let checked = green?.commit ?? null;
   let v = green ? greenAtCommit(ctx, batch, green.commit) ?? { check: null, probes: { total: 0, green: 0 } } : null;
   if (!green || treeOf(repoDir, commit) !== treeOf(repoDir, green.commit)) {
