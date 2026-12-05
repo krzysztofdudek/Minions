@@ -2,6 +2,7 @@ import { KINDS, KIND_BY_DO, label } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
+const TOOL_TAGS = new Set(['blocker', 'flaky']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
 
@@ -42,7 +43,7 @@ export class Board {
     this.series = new Map();
     this.notes = new Map();
     this.seen = null;
-    this.engine = { on: false, at: null };
+    this.engine = { on: false, at: null, machine: null };
     this.ownerActs = [];
     this.fine = new Set();
     this.owedLines = new Map();
@@ -143,7 +144,97 @@ export class Board {
   }
 
   slotBatches() {
-    return this.openBatches().filter((x) => !this.heldByTarget(x));
+    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.inPr(x));
+  }
+
+  deliversPr() {
+    return this.config.get('deliver') === 'pr';
+  }
+
+  inPr(batch) {
+    return this.deliversPr() && batch.state === 'reported' && !!batch.pr && !!batch.green && batch.green.tip === batch.tip;
+  }
+
+  requestOf(card) {
+    const series = card.tags.filter((t) => !TOOL_TAGS.has(t)).sort();
+    const refs = [...(card.refs ?? [])].sort();
+    return { series, refs, key: JSON.stringify([series, refs]) };
+  }
+
+  prBatches() {
+    return this.openBatches().filter((x) => this.inPr(x));
+  }
+
+  standsOn(batch) {
+    const x = batch.on ? this.batches.get(batch.on) : null;
+    return x && this.isOpenBatch(x) ? x : null;
+  }
+
+  orphanOf(batch) {
+    const x = batch.on ? this.batches.get(batch.on) : null;
+    return x && ['cancelled', 'reverted'].includes(x.state) ? x : null;
+  }
+
+  stackDepth(batch) {
+    const seen = new Set([batch.id]);
+    let d = 1;
+    for (let x = this.standsOn(batch); x && !seen.has(x.id); x = this.standsOn(x)) {
+      seen.add(x.id);
+      d++;
+    }
+    return d;
+  }
+
+  below(batch, other) {
+    const seen = new Set();
+    for (let x = this.standsOn(other); x && !seen.has(x.id); x = this.standsOn(x)) {
+      if (x.id === batch.id) return true;
+      seen.add(x.id);
+    }
+    return false;
+  }
+
+  prOf(card) {
+    const x = this.batchOf(card);
+    return x && this.inOpenBatch(card) && this.inPr(x) ? x : null;
+  }
+
+  dispatchBlockers(card) {
+    return this.blockers(card).filter((x) => !(x.kind === 'after' && this.prOf(x.card)));
+  }
+
+  stackFor(cards) {
+    const repo = cards[0]?.repo ?? null;
+    const ons = new Map();
+    const vias = new Map();
+    for (const c of cards) {
+      for (const x of this.blockers(c)) {
+        const pr = x.kind === 'after' ? this.prOf(x.card) : null;
+        if (!pr) continue;
+        ons.set(pr.id, pr);
+        vias.set(pr.id, { card: c, after: x.card });
+      }
+    }
+    const tallest = () => [...ons.values()].filter((x) => ![...ons.values()].some((y) => y.id !== x.id && this.below(x, y)));
+    const areas = new Map();
+    let held = null;
+    for (const area of new Set(cards.map((c) => c.area).filter(Boolean))) {
+      const open = this.openBatches().filter((x) => (x.repo ?? null) === repo && x.area === area);
+      if (!open.length) continue;
+      const tops = open.filter((x) => !open.some((y) => this.standsOn(y)?.id === x.id));
+      if (!this.deliversPr() || tops.length !== 1 || !this.inPr(tops[0])) {
+        held ??= { held: tops.find((x) => !this.inPr(x)) ?? tops[0] ?? open[0], area };
+        continue;
+      }
+      ons.set(tops[0].id, tops[0]);
+      areas.set(tops[0].id, area);
+    }
+    const list = tallest();
+    if (list.length > 1) return { two: list };
+    const on = list[0] ?? null;
+    if (held) return { ...held, on };
+    if (on && this.stackDepth(on) + 1 > this.config.get('pr.depth')) return { deep: on, on, via: vias.get(on.id), area: areas.get(on.id) };
+    return { on };
   }
 
   workerAttempts(batch) {
@@ -421,7 +512,7 @@ export class Board {
   }
 
   blocked(card) {
-    return this.blockers(card).length > 0;
+    return this.dispatchBlockers(card).length > 0;
   }
 
   unshaped(card) {
@@ -480,8 +571,58 @@ export class Board {
     const v = f.slice(i + 1);
     if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
     if (k === 'tag') return card.tags.includes(v);
-    if (k === 'card') return v.split(',').includes(card.id);
+    if (k === 'card') return v.split(',').some((id) => this.lineage(card).has(id));
     return false;
+  }
+
+  lineage(card) {
+    return this.m(`lineage:${card.id}`, () => {
+      const seen = new Set([card.id]);
+      const next = [card];
+      while (next.length) {
+        for (const p of this.cameFrom(next.pop())) {
+          if (seen.has(p.id)) continue;
+          seen.add(p.id);
+          next.push(p);
+        }
+      }
+      return seen;
+    });
+  }
+
+  decisionsAbout(card) {
+    return [...this.decisions.values()].filter((d) => (d.scope ?? []).some((s) => s.startsWith('card:') && this.filterMatches(s, card)));
+  }
+
+  agentDecisionsSince(n = 0) {
+    return [...this.decisions.values()].filter((d) => d.n > n && d.by !== 'owner' && this.decisionInForce(d));
+  }
+
+  overlaps(d1, d2) {
+    const r1 = this.decisionReach(d1);
+    const r2 = this.decisionReach(d2);
+    if (r1.once || r2.once) return false;
+    const all = (r) => r.roles.includes('all');
+    if (!all(r1) && !all(r2) && !r1.roles.some((x) => r2.roles.includes(x))) return false;
+    if (!r1.filters.length || !r2.filters.length) return true;
+    if (r1.filters.every((f) => r2.filters.includes(f)) || r2.filters.every((f) => r1.filters.includes(f))) return true;
+    const fs = [...r1.filters, ...r2.filters];
+    return [...this.cards.values()].some((c) => fs.every((f) => this.filterMatches(f, c)));
+  }
+
+  overlapping(d) {
+    const gone = new Set(d.replaces ?? []);
+    return this.decisionsInForce().filter((x) => x.id !== d.id && !gone.has(x.id) && this.overlaps(d, x));
+  }
+
+  defaultsFor(cards) {
+    const lines = cards.map((c) => this.lineage(c));
+    const about = (ids) => ids.some((id) => lines.some((l) => l.has(id)));
+    return [...this.questions.values()].filter((q) => !q.answer && q.default && (q.card ? about([q.card]) : !q.blocks.length || about(q.blocks)));
+  }
+
+  builtUnder(id) {
+    return [...this.batches.values()].filter((x) => x.built && (x.built.decisions.includes(id) || x.built.defaults.includes(id)));
   }
 
   decisionsFor(role, cards) {
@@ -842,9 +983,10 @@ const HANDLERS = {
     const first = b.cards.get(cards[0]);
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
-      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null,
+      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null,
       state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
+      built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
     });
     for (const id of cards) {
       const c = b.cards.get(id);
@@ -922,7 +1064,7 @@ const HANDLERS = {
   'batch.pr'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.pr = { url: e.url, by: e.by, n: e.n, at: e.at };
+    batch.pr = { url: e.url, base: e.base ?? null, by: e.by, n: e.n, at: e.at };
     touch(batch, e);
   },
   'batch.reverting'(b, e) {
@@ -1036,7 +1178,7 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, answers: e.answers ?? null, ended: null, imported: e.imported ?? null,
+      boundary: !!e.boundary, answers: e.answers ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null,
     });
     for (const id of d.replaces) {
       const old = b.decisions.get(id);
@@ -1095,7 +1237,7 @@ const HANDLERS = {
     if (e.by !== 'engine') r.opener = e.by;
   },
   engine(b, e) {
-    b.engine = { on: !!e.on, at: e.at, n: e.n };
+    b.engine = { on: !!e.on, at: e.at, n: e.n, machine: e.machine ?? null };
   },
   'agent.start'(b, e) {
     b.create('agent', e, { role: e.role, ref: e.ref ?? null, runner: e.runner ?? null, model: e.model ?? null, pid: e.pid ?? null, attempt: e.attempt ?? 1, state: 'running', exit: null, secs: null, usage: null });

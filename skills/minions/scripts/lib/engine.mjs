@@ -6,8 +6,8 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
-import { dispatch, targetOf, deliversPr, freshTarget, land, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
-import { commonDir } from './git.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
+import { commonDir, isAncestor, revParse } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { enginePlan } from './live.mjs';
@@ -17,9 +17,13 @@ import { remoteDown, remoteTryDue } from './holds.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { isAttempt } from './state.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
-import { dirLock, pidAlive, readJson, cut, plural, Refusal } from './util.mjs';
+import { machineName } from './machine.mjs';
+import { dirLock, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
 
 export const TICK_SECS = 15;
+
+const fetchedAt = new Map();
+const lookedAt = new Map();
 
 export function engineCtx(root, env = process.env) {
   const ctx = new Ctx({ args: parseArgs(['--by', 'engine']), cwd: root, env, stdin: () => '', command: 'engine' });
@@ -224,7 +228,7 @@ export class Tick {
     if (liveWorkers(b) >= b.config.get('wip')) return null;
     return this.start('worker', batch.id, {
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
-      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, bring: batch.bring, prompt: batch.bring ? () => bringPrompt(this.ctx, batch, { runner: true }) : undefined,
+      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? () => bringPrompt(this.ctx, batch, { runner: true }) : undefined,
     });
   }
 
@@ -284,12 +288,10 @@ export class Tick {
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
     for (const repo of repos) {
       const dir = ctx.repoDir(repo, { quiet: true });
-      if (!dir || !b.target) continue;
-      const lock = commonDir(dir);
-      if (!lock) continue;
+      if (!dir || !b.target || !commonDir(dir)) continue;
       let release;
       try {
-        release = dirLock(path.join(lock, 'minions-land.lock'), { waitMs: 0, staleMs: null, pidCheck: true });
+        release = landLock(ctx, dir, { waitMs: 0 });
       } catch {
         continue;
       }
@@ -301,10 +303,52 @@ export class Tick {
     }
   }
 
+  merged() {
+    const b = this.b;
+    const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo));
+    const targets = new Map();
+    for (const batch of waiting) {
+      const repoDir = this.ctx.repoDir(batch.repo ?? null, { quiet: true });
+      if (!repoDir) continue;
+      if (!targets.has(repoDir)) targets.set(repoDir, this.target(repoDir, batch.repo ?? null));
+      const t = targets.get(repoDir);
+      if (!t.tip) continue;
+      const key = `${this.ctx.root}\0${batch.id}`;
+      const seen = `${t.tip}\0${batch.tip}`;
+      if (lookedAt.get(key) === seen) continue;
+      let named = null;
+      if (!isAncestor(repoDir, batch.tip, t.tip)) {
+        named = squashFound(repoDir, batch, t);
+        if (!named) {
+          lookedAt.set(key, seen);
+          continue;
+        }
+      }
+      try {
+        const r = land(this.ctx, this.b.batches.get(batch.id), { auto: true, named, lockWait: 0 });
+        r.lines.forEach((l) => this.say(l));
+        lookedAt.set(key, seen);
+      } catch (e) {
+        if (!(e instanceof Refusal)) throw e;
+        if (/^the lock /.test(e.message)) continue;
+        lookedAt.set(key, seen);
+        this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
+      }
+    }
+  }
+
+  target(repoDir, repo) {
+    const last = fetchedAt.get(repoDir) ?? 0;
+    const t = targetOf(this.b);
+    if (Date.now() - last < (TICK_SECS - 1) * 1000) return { ...t, tip: revParse(repoDir, t.ref) };
+    fetchedAt.set(repoDir, Date.now());
+    return freshTarget(this.ctx, repoDir, { repo });
+  }
+
   reviews() {
     const b = this.b;
     for (const batch of b.openBatches()) {
-      if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo)) continue;
+      if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo) || b.orphanOf(batch)) continue;
       let review = b.openReview(batch);
       if (!review) {
         if (roundsUsed(b, batch)) {
@@ -338,7 +382,7 @@ export class Tick {
     const b = this.b;
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
-      if (batch.state === 'reported' || this.away(batch.repo)) continue;
+      if (batch.state === 'reported' || this.away(batch.repo) || b.orphanOf(batch)) continue;
       if (liveAgent(b, batch.id) || handHeld(b, batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
@@ -434,6 +478,13 @@ export class Tick {
   }
 
   run() {
+    this.claim();
+    const away = drivenElsewhere(this.b, this.ctx.env);
+    if (away) {
+      reconcileRuns(this.ctx);
+      for (const e of reconcileAgents(this.ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+      return { done: this.done, started: 0, stop: 'elsewhere', machine: away };
+    }
     beginRound(this.ctx);
     try {
       return this.round();
@@ -442,12 +493,21 @@ export class Tick {
     }
   }
 
+  claim() {
+    const b = this.b;
+    if (b.mode !== 'shared' || !b.engine.on || b.engine.machine) return;
+    const machine = machineName(this.ctx.env);
+    this.ctx.append([{ do: 'engine', on: true, machine }]);
+    this.say(`the engine of this shared board is driven on ${machine}: the record named no machine`);
+  }
+
   round() {
     this.reconcile();
     this.withdrawBudgetQuestions();
     const b = this.b;
     if (!b.engine.on) return this.result('off');
     this.remotes();
+    this.merged();
     if (!runnerOf(b, 'worker')) return this.result('no worker runner');
     if (!this.canStart()) return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
     this.reviews();
@@ -470,27 +530,54 @@ export function engineTick(ctx) {
   return new Tick(ctx).run();
 }
 
+export function drivenElsewhere(b, env = process.env) {
+  if (b.mode !== 'shared' || !b.engine.on || !b.engine.machine) return null;
+  return b.engine.machine === machineName(env) ? null : b.engine.machine;
+}
+
 export function engineLockDir(root) {
   return path.join(root, '.minions', 'local', 'engine.lock');
 }
 
-export async function engineLoop(root, { once = false, log = () => {}, signal, parent } = {}) {
+export function engineDriver(root) {
+  const dir = engineLockDir(root);
+  let pid;
+  try {
+    pid = Number(fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0]);
+  } catch {
+    return null;
+  }
+  if (!pid || !pidAlive(pid)) return null;
+  const h = readJson(path.join(dir, 'holder.json'), null);
+  return h && h.pid === pid ? h : { pid, via: null, url: null, parent: null };
+}
+
+export function driverText(d) {
+  const who = d.via === 'hub' ? 'the hub' : d.via === 'serve' ? 'a server' : 'an engine';
+  return `${who}${d.url ? ` at ${d.url}` : ''} (pid ${d.parent ?? d.pid})`;
+}
+
+export async function engineLoop(root, { once = false, log = () => {}, signal, parent, via = null, url = null } = {}) {
   if (once) {
     const r = engineTick(engineCtx(root));
     r.done.forEach((l) => log(l));
+    if (r.stop === 'elsewhere') log(elsewhereText(r.machine));
     return r;
   }
   let release;
   try {
     release = dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
   } catch {
-    log('another engine runs for this record');
+    const d = engineDriver(root);
+    log(`another engine runs for this record${d ? `: ${driverText(d)}` : ''}`);
     return null;
   }
+  writeJson(path.join(engineLockDir(root), 'holder.json'), { pid: process.pid, via, url, parent: parent ?? null, machine: machineName(), started: nowIso() });
   let timer = null;
   let pending = false;
   let running = false;
   let stopped = false;
+  let lastStop = null;
   const watchers = [];
   const tick = () => {
     if (stopped) return;
@@ -502,6 +589,9 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     try {
       const r = engineTick(engineCtx(root));
       r.done.forEach((l) => log(l));
+      const said = r.stop === 'elsewhere' ? elsewhereText(r.machine) : null;
+      if (said && said !== lastStop) log(said);
+      lastStop = said;
     } catch (e) {
       log(`engine: ${e.message}`);
     }
@@ -515,7 +605,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     clearTimeout(timer);
     timer = setTimeout(tick, 300);
   };
-  for (const d of [path.join(root, '.minions', 'events'), path.join(root, '.minions', 'local', 'agents')]) {
+  for (const d of [path.join(root, '.minions', 'events'), path.join(root, '.minions', 'local', 'shared', 'events'), path.join(root, '.minions', 'local', 'agents')]) {
     try {
       fs.mkdirSync(d, { recursive: true });
       watchers.push(fs.watch(d, soon));
@@ -551,9 +641,13 @@ export async function cmdEngineLoop(ctx) {
   const root = ctx.root;
   const once = ctx.args.bool('once');
   const parent = ctx.args.has('parent') ? Number(ctx.args.get('parent')) : null;
-  const r = await engineLoop(root, { once, parent, log: (l) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${l}\n`) });
+  const r = await engineLoop(root, { once, parent, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log: (l) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${l}\n`) });
   ctx.quiet = true;
   return r;
+}
+
+export function elsewhereText(machine) {
+  return `the engine of this shared board runs on ${machine}: this machine does not drive it; the owner's words move it here (engine on --words "…")`;
 }
 
 export function serverRecord(ctx) {

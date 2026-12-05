@@ -111,10 +111,12 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .meter i { display: block; height: 100%; background: var(--gold-dim); border-radius: 3px; }
 .conn { display: flex; align-items: center; gap: 9px; padding: 6px 12px 0; font-size: 12px; color: var(--gray); }
 .conn.warn { color: var(--amber); }
+.unsynced { display: flex; align-items: flex-start; gap: 9px; padding: 6px 12px 0; font-size: 12px; color: var(--amber); }
+.unsynced .lamp { margin-top: 4px; flex: none; }
 #app[data-mode="narrow"] { grid-template-columns: 64px minmax(0, 1fr); }
 #app[data-mode="narrow"] .rail { padding: 16px 8px 12px; align-items: center; }
 #app[data-mode="narrow"] .brand { padding: 2px 0 18px; }
-#app[data-mode="narrow"] .brand b, #app[data-mode="narrow"] .loop, #app[data-mode="narrow"] .nl, #app[data-mode="narrow"] .hk, #app[data-mode="narrow"] .eng-sub, #app[data-mode="narrow"] .eng-row b, #app[data-mode="narrow"] .budget, #app[data-mode="narrow"] .conn span:not(.lamp), #app[data-mode="narrow"] .eng .btn span, #app[data-mode="narrow"] .eng .btn kbd { display: none; }
+#app[data-mode="narrow"] .brand b, #app[data-mode="narrow"] .loop, #app[data-mode="narrow"] .nl, #app[data-mode="narrow"] .hk, #app[data-mode="narrow"] .eng-sub, #app[data-mode="narrow"] .eng-row b, #app[data-mode="narrow"] .budget, #app[data-mode="narrow"] .conn span:not(.lamp), #app[data-mode="narrow"] .unsynced span:not(.lamp), #app[data-mode="narrow"] .eng .btn span, #app[data-mode="narrow"] .eng .btn kbd { display: none; }
 #app[data-mode="narrow"] .nav a { width: 46px; justify-content: center; padding: 0; }
 #app[data-mode="narrow"] .nav a[aria-current="page"]::before { left: -8px; }
 #app[data-mode="narrow"] .nav .ind { position: absolute; top: 3px; right: 2px; margin: 0; }
@@ -1005,6 +1007,7 @@ function buildModel(st) {
   M.queue.sort((a, b) => (b.held.length - a.held.length) || (a.since - b.since));
   M.rules = st.rules || [];
   M.words = S.hideWords ? [] : (st.words || []);
+  M.decided = S.hideWords ? [] : (st.decided || []);
   return M;
 }
 function atWork(L) { return L.running.length + L.handed.length; }
@@ -1372,6 +1375,13 @@ function budgetLine(L) {
   const pct = Math.min(100, 100 * (x.used || 0) / x.limit);
   return '<div class="budget" title="Used today, against the daily budget"><div class="row"><span>Today</span><b>' + fmt(x.used || 0) + ' of ' + fmt(x.limit) + label + '</b></div><div class="meter" role="meter" aria-label="Budget used today" aria-valuemin="0" aria-valuemax="' + x.limit + '" aria-valuenow="' + (x.used || 0) + '"><i style="width:' + pct.toFixed(1) + '%"></i></div></div>';
 }
+function unsyncedHtml(L) {
+  const u = (L.st.board || {}).unsynced;
+  if (!u) return '';
+  const t = ms(u.since);
+  const when = (sameDay(t, now()) ? '' : dayLabel(t) + ' ') + clock(t);
+  return '<div class="unsynced" data-k="rail-unsynced" title="' + esc(u.why + ' · minions sync') + '"><span class="lamp warn" aria-hidden="true"></span><span>Record unsynced since ' + esc(when) + '</span></div>';
+}
 function updText() { if (!S.lastUpdate) return 'now'; const s = Math.max(0, Math.round((now() - S.lastUpdate) / 1000)); return s < 1 ? 'now' : s < 60 ? s + ' s ago' : ago(S.lastUpdate); }
 function connHtml() {
   if (S.connected) return '<div class="conn" title="Connected to the board server"><span class="lamp live" aria-hidden="true"></span><span>Live · updated <span id="upd">' + updText() + '</span></span></div>';
@@ -1393,7 +1403,7 @@ function renderRail() {
     '<div class="railfoot">' +
       '<section class="eng' + (wait ? ' you' : '') + '" aria-label="Engine">' + leadHtml(L) + engState + mergesRail(L, wait) +
       '<button type="button" class="btn sm" data-act="engine" data-k="rail-engine" title="' + (on ? 'Pause the engine' : 'Resume the engine') + ' (Shift P)" aria-label="' + (on ? 'Pause the engine' : 'Resume the engine') + '">' + ic(on ? 'pause' : 'play') + '<span>' + (on ? 'Pause' : 'Resume') + '</span><kbd>⇧P</kbd></button></section>' +
-      budgetLine(L) + connHtml() +
+      budgetLine(L) + unsyncedHtml(L) + connHtml() +
     '</div>';
 }
 function renderTabbar() {
@@ -1426,7 +1436,8 @@ function sinceLine(L) {
   if (s.red) parts.push('<a href="#/health/red">' + (s.red === 1 ? '1 landing came back red' : s.red + ' landings came back red') + (s.fixed === s.red ? (s.red === 1 ? ' and was fixed' : ' and were fixed') : s.fixed ? ', ' + s.fixed + ' fixed' : '') + '</a>');
   if (s.reverts) parts.push('<a href="#/health/red">' + plural(s.reverts, 'revert') + '</a>');
   if (s.words) parts.push('<a href="#/rules">' + plural(s.words, 'act') + (wide ? ' recorded in your name</a> (review)' : ' in your name</a>'));
-  if (!parts.length) return head + 'nothing landed and nothing was recorded in your name.';
+  if (s.decided) parts.push('<a href="#/rules">' + plural(s.decided, 'ruling') + ' decided without asking</a>');
+  if (!parts.length) return head + 'nothing landed, nothing was recorded in your name and nothing was decided without asking.';
   return head + parts.join(SEP);
 }
 function renderHeader() {
@@ -2174,6 +2185,21 @@ function reachNow(r) {
   if (r.accepts) bits.push('lets in cards that match ' + r.accepts);
   return bits.length ? bits.join(' · ') : 'no open brief holds it right now';
 }
+function decidedHtml(list) {
+  if (!list.length) return '';
+  return '<h3 class="lbl" style="margin-top:16px" data-k="decided-h">Decided without asking <span class="n">' + list.length + '</span></h3>' +
+    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings agents made on their own since you last marked these seen. Overturn one and work built under it is held.</p>' +
+    '<ul class="wl" data-list="decided">' + list.map((d) => '<li data-k="decided-' + d.label + '"><div><b>' + esc(d.label) + '</b> ' + esc(d.text) + '</div><div class="how"><b>by ' + esc(whoText(d.by)) + '</b> · ' + esc(d.reach) + ' · ' + tm(d.at) + '</div><button type="button" class="btn sm" style="margin-top:6px" data-act="overturn" data-arg="' + d.label + '" data-k="ov-' + d.label + '">Overturn</button></li>').join('') + '</ul>';
+}
+function openOverturnDialog(label) {
+  const d = (M().decided || []).find((x) => x.label === label) || (M().rules || []).find((x) => x.label === label);
+  if (!d) return;
+  const body = '<p style="font-size:14px">' + esc(d.text) + '</p><p class="muted" style="font-size:12.5px">decided by ' + esc(whoText(d.by)) + '</p>' +
+    '<label class="flabel" for="ov-words">Your words <small>recorded exactly as typed</small></label><textarea class="field" id="ov-words" rows="2" placeholder="Why it does not hold"></textarea><div class="err" id="ov-err" hidden>Say it in your words.</div>' +
+    '<label class="flabel" for="ov-text">What holds instead <small>optional; it reaches the same briefs</small></label><textarea class="field" id="ov-text" rows="2" placeholder="Leave empty when nothing replaces it"></textarea>';
+  const foot = '<span class="note">' + esc(label) + ' ends. Work built under it and not landed yet is held.</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="overturnsave" data-rule="' + esc(label) + '">Overturn <kbd>' + MOD + ' ↵</kbd></button>';
+  openLayer(dlgShell('ov', 'Overturn ' + esc(label), '', body, foot), { focus: '#ov-words', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.overturnsave($('[data-dlg="overturnsave"]')); return true; } return false; } });
+}
 const GROUP_ORDER = ['Boundaries', 'Everyone', 'Lead', 'Workers', 'Reviewers'];
 function vRules() {
   const L = M();
@@ -2195,13 +2221,15 @@ function vRules() {
   const wl = '<ul class="wl">' + fresh.map((w) => '<li>' + (w.words ? '<q>' + esc(w.words) + '</q>' : '<span class="muted">no words recorded</span>') + '<div class="what">' + esc(cap(what(w))) + '</div><div class="how"><b>' + esc(viaWord(w.via) || 'from the command line') + '</b> · ' + tm(w.at) + '</div></li>').join('') + '</ul>';
   const seenAt = (L.st.board || {}).seen;
   const total = S.hideWords ? 0 : Math.max(fresh.length, (L.st.since || {}).words || 0);
+  const told = total + (L.decided || []).length;
   const yours = '<aside class="pane" aria-label="Recorded in your name"><div class="pane-h"><h2 class="lbl">In your name</h2><span class="n">' + total + ' new' + (total > fresh.length ? ' · the latest ' + fresh.length + ' shown' : '') + '</span></div><div class="pane-b" data-scroll="words" style="padding:0 16px 16px">' +
     '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Everything recorded as your words since you last marked them seen' + (seenAt ? ' (' + ago(ms(seenAt)) + ')' : '') + ', from chat and from the board alike. Check that each quote is yours.</p>' +
-    (fresh.length ? wl + '<button type="button" class="btn" style="margin-top:12px" data-act="seenwords" data-k="seen-words">' + ic('check') + 'I have seen these</button>' : '<div class="empty" style="padding:22px 4px"><span><b>Nothing new in your name.</b>New acts from chat and from the board appear here.</span></div>') + '</div></aside>';
+    (fresh.length ? wl : '<div class="empty" style="padding:22px 4px"><span><b>Nothing new in your name.</b>New acts from chat and from the board appear here.</span></div>') + decidedHtml(L.decided) +
+    (fresh.length || L.decided.length ? '<button type="button" class="btn" style="margin-top:12px" data-act="seenwords" data-k="seen-words">' + ic('check') + 'I have seen these</button>' : '') + '</div></aside>';
   const body = $('#body');
   if (S.mode === 'wide' || S.mode === 'mid') return main + yours;
   body.classList.add('one');
-  const tabs = '<div class="tabs" role="tablist" aria-label="Rules or your words" style="flex:none"><button type="button" role="tab" data-act="fold" data-arg="rules:rules" data-k="fr-rules" aria-selected="' + (S.fold.rules === 'rules') + '">Rules</button><button type="button" role="tab" data-act="fold" data-arg="rules:words" data-k="fr-words" aria-selected="' + (S.fold.rules === 'words') + '">In your name · ' + total + '</button></div>';
+  const tabs = '<div class="tabs" role="tablist" aria-label="Rules or your words" style="flex:none"><button type="button" role="tab" data-act="fold" data-arg="rules:rules" data-k="fr-rules" aria-selected="' + (S.fold.rules === 'rules') + '">Rules</button><button type="button" role="tab" data-act="fold" data-arg="rules:words" data-k="fr-words" aria-selected="' + (S.fold.rules === 'words') + '">In your name · ' + told + '</button></div>';
   return '<div class="stage-col">' + tabs + (S.fold.rules === 'words' ? yours : main) + '</div>';
 }
 
@@ -2452,6 +2480,7 @@ const ACT = {
   closeseries: () => { const m = closeMissing(S.seriesSel); if (m.length) { toast('Closing needs: ' + m.join(', ') + '.'); return; } openCloseSeries(); },
   reopenseries: () => doAct({ do: 'series', tag: S.seriesSel, state: 'open' }, { undo: { do: 'series', tag: S.seriesSel, state: 'closed' } }),
   replacerule: (a) => openRuleDialog(M().rules.find((r) => r.label === a)),
+  overturn: (a) => openOverturnDialog(a),
   endrule: (a) => { const r = M().rules.find((x) => x.label === a); if (!r || isOnce(r)) return; holdAct({ do: 'end', rule: a }, 'Rule ' + a + ' ends. Briefs from now on leave it out.', {}); },
   seenwords: () => { const n = M().words.length; holdAct({ do: 'seen' }, plural(n, 'act') + ' marked as seen.', {}); },
   htile: (a) => { go('health/' + a); },
@@ -2639,6 +2668,15 @@ function openRuleDialog(replace) {
   const foot = '<span class="note">' + (r ? 'Rule ' + r.label + ' ends and the new one takes its place.' : 'It reaches the next brief of everyone it names.') + '</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="rulesave" data-replace="' + (r ? r.label : '') + '">' + (r ? 'Replace rule' : 'Add rule') + ' <kbd>' + MOD + ' ↵</kbd></button>';
   openLayer(dlgShell('nr', r ? 'Replace rule ' + r.label : 'New rule', '', body, foot), { focus: '#nr-text', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.rulesave($('[data-dlg="rulesave"]')); return true; } return false; } });
 }
+DLG.overturnsave = (b) => {
+  const words = $('#ov-words').value;
+  if (!words.trim()) { $('#ov-err').hidden = false; $('#ov-words').focus(); return; }
+  const text = $('#ov-text').value;
+  const body = { do: 'overturn', rule: b.getAttribute('data-rule'), words };
+  if (text.trim()) body.text = text;
+  closeLayer(true);
+  doAct(body);
+};
 DLG.rulesave = (b) => {
   const text = $('#nr-text').value;
   if (!text.trim()) { $('#nr-err').hidden = false; $('#nr-text').focus(); return; }

@@ -1,0 +1,269 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { git as plainGit, topLevel, currentBranch, revParse, isAncestor } from './git.mjs';
+import { writerId, sharedEventsDir } from './store.mjs';
+import { REC } from './root.mjs';
+import { SCRIPT } from './context.mjs';
+import { splitId } from './ids.mjs';
+import { renumber } from './cmd-board.mjs';
+import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir } from './util.mjs';
+
+const TRIES = 5;
+const PLAIN_C = { LC_ALL: 'C', LANG: 'C', LANGUAGE: undefined };
+const git = (cwd, args, opts = {}) => plainGit(cwd, args, { ...opts, env: PLAIN_C });
+
+export function isSharedRecord(root) {
+  try {
+    return fs.readFileSync(path.join(root, REC, '.gitignore'), 'utf8').trim() === 'local/';
+  } catch {
+    return false;
+  }
+}
+
+export function syncInBackground(root, env = process.env) {
+  return new Promise((resolve) => {
+    let out = '';
+    let child;
+    try {
+      child = spawn(process.execPath, [SCRIPT, 'sync', '--root', root], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    } catch (e) {
+      resolve({ code: null, out: e.message });
+      return;
+    }
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (out += d));
+    child.on('error', (e) => resolve({ code: null, out: e.message }));
+    child.on('close', (code) => resolve({ code, out }));
+  });
+}
+
+class Stop extends Error {
+  constructor(why, file = null) {
+    super(why);
+    this.file = file;
+  }
+}
+
+export const recordLine = (loop) => `minions-record/${loop}`;
+
+export function syncState(ctx) {
+  const s = readJson(ctx.local('sync.json'), null);
+  return s && s.since ? { since: s.since, why: s.why, file: s.file ?? null, at: s.at } : null;
+}
+
+export function unsyncedLine(ctx) {
+  const s = syncState(ctx);
+  return s ? `record unsynced since ${s.since}: ${s.why}` : null;
+}
+
+export function cmdSync(ctx) {
+  const b = ctx.board();
+  if (b.mode !== 'shared') throw new Refusal('the record is local: only a shared record travels through git', `do: start a shared board with ${ctx.m} init "<goal>" --shared --words "…"`);
+  const top = topLevel(ctx.root);
+  if (!top) throw new Refusal(`the record at ${ctx.rec} is in no git repository`, `do: put its folder in a repository, then ${ctx.cmd('sync')}`);
+  if (!b.loop) throw new Refusal(`the record at ${ctx.rec} holds no start of a board`, `do: pull the commit that holds its folder, then ${ctx.cmd('sync')}`);
+  const remote = pickRemote(top);
+  if (!remote) throw new Refusal(`${top} has no remote to carry the record through`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd('sync')}`);
+
+  const line = recordLine(b.loop);
+  const mine = `refs/${line}`;
+  const theirs = `refs/remotes/${remote}/${line}`;
+  const writer = writerId(ctx.root);
+  const prev = readJson(ctx.local('sync.json'), {});
+  let committed = 0;
+  let took = 0;
+  let renumbered = [];
+  let waiting = null;
+  let pushed = false;
+  try {
+    for (let tries = 1; ; tries++) {
+      const has = git(top, ['ls-remote', '--exit-code', remote, `refs/heads/${line}`], { allowFail: true });
+      if (has.code === 2) git(top, ['update-ref', '-d', theirs], { allowFail: true });
+      else if (!has.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(has.err)}`);
+      else {
+        const f = git(top, ['fetch', '-q', remote, `+refs/heads/${line}:${theirs}`], { allowFail: true });
+        if (!f.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(f.err)}`);
+      }
+      const R = revParse(top, theirs);
+      const L = revParse(top, mine);
+      if (R && R !== L && !(L && isAncestor(top, R, L))) took += count(top, L ? `${L}..${R}` : R);
+      if (advance(ctx, top, mine, [L, R], writer)) committed++;
+      materialize(ctx, top, mine, writer);
+      ctx.invalidate();
+      const re = renumber(ctx);
+      if (re.length) {
+        renumbered = renumbered.concat(re);
+        const now = revParse(top, mine);
+        if (advance(ctx, top, mine, [now], writer)) committed++;
+      }
+      const ahead = R ? count(top, `${R}..${mine}`) : revParse(top, mine) ? count(top, mine) : 0;
+      if (!ahead) break;
+      ctx.invalidate();
+      if (!ctx.board().config.get('sync.push')) {
+        waiting = `${plural(ahead, 'record commit')} on ${line} wait${ahead === 1 ? 's' : ''} to be pushed to ${remote}: pushing the record is the owner's (${ctx.cmd('set sync.push true --words "…"')})`;
+        break;
+      }
+      const p = git(top, ['push', '--porcelain', remote, `${mine}:refs/heads/${line}`], { allowFail: true });
+      if (p.ok) {
+        git(top, ['update-ref', theirs, revParse(top, mine)]);
+        pushed = true;
+        break;
+      }
+      const now = git(top, ['ls-remote', remote, `refs/heads/${line}`], { allowFail: true });
+      const lost = now.ok && (now.out.split(/\s/)[0] || null) !== R;
+      if (!lost) throw new Stop(`pushing ${line} to ${remote} failed: ${gist(p.err || p.out)}`);
+      if (tries >= TRIES) throw new Stop(`another clone pushed ${line} first ${TRIES} times in a row`);
+    }
+  } catch (e) {
+    if (!(e instanceof Stop)) throw e;
+    const at = nowIso();
+    writeJson(ctx.local('sync.json'), { at, since: prev.since ?? at, why: e.message, file: e.file ?? null });
+    throw new Refusal(`sync stopped: ${e.message}; the working copy of ${top} is untouched`, e.file ? `do: say which clone writes ${e.file}: two clones of the record share one writer id; then ${ctx.cmd('sync')}` : `do: settle what git says, then ${ctx.cmd('sync')}`);
+  }
+
+  writeJson(ctx.local('sync.json'), { at: nowIso() });
+  const tip = short(revParse(top, mine));
+  const parts = [committed ? `record committed on ${line} at ${tip}` : 'nothing new in the record'];
+  parts.push(took ? `took in ${plural(took, 'commit')} from ${remote}` : `nothing new from ${remote}`);
+  if (pushed) parts.push(`pushed to ${remote}`);
+  else if (!waiting) parts.push(`in step with ${remote}`);
+  ctx.out(`sync: ${parts.join(' · ')}`);
+  if (renumbered.length) ctx.out(`renumbered: ${renumbered.join(', ')}`);
+  if (waiting) ctx.out(waiting);
+  if (ctx.json) return { line, committed, took, pushed, waiting, renumbered, tip };
+}
+
+function advance(ctx, top, ref, tips, writer) {
+  const heads = [...new Set(tips.filter(Boolean))];
+  const parents = heads.length === 2 ? (isAncestor(top, heads[0], heads[1]) ? [heads[1]] : isAncestor(top, heads[1], heads[0]) ? [heads[0]] : heads) : heads;
+  const files = joined(top, parents);
+  const own = `events/${writer}.jsonl`;
+  const there = files.has(own) ? blob(top, files.get(own)) : '';
+  const text = withOwn(there, readText(path.join(ctx.rec, 'events', `${writer}.jsonl`)), own);
+  if (text !== there) files.set(own, git(top, ['hash-object', '-w', '--stdin'], { input: text }).out);
+  const tree = mkTree(top, files);
+  const old = revParse(top, ref);
+  let tip = parents.length === 1 && git(top, ['rev-parse', `${parents[0]}^{tree}`]).out === tree ? parents[0] : null;
+  if (!tip && !parents.length && !files.size) return false;
+  const made = !tip;
+  if (made) tip = git(top, ['commit-tree', tree, ...parents.flatMap((p) => ['-p', p]), '-F', '-'], { input: `${parents.length > 1 ? 'Join the record' : 'Record'} of ${writer}\n` }).out;
+  if (tip !== old) git(top, ['update-ref', ref, tip, ...(old ? [old] : [])]);
+  return made;
+}
+
+function withOwn(there, local, own) {
+  const known = new Map();
+  for (const line of there.split('\n')) {
+    const e = parsed(line);
+    if (e) known.set(e.id, JSON.stringify(e));
+  }
+  const added = [];
+  for (const line of local.split('\n')) {
+    const e = parsed(line);
+    if (!e) continue;
+    const had = known.get(e.id);
+    if (had == null) {
+      known.set(e.id, JSON.stringify(e));
+      added.push(e);
+    } else if (had !== JSON.stringify(e)) throw new Stop(`two clones wrote ${own} differently`, own);
+  }
+  if (!added.length) return there;
+  added.sort((a, b) => splitId(a.id)[1] - splitId(b.id)[1]);
+  return there + (there && !there.endsWith('\n') ? '\n' : '') + added.map((e) => JSON.stringify(e)).join('\n') + '\n';
+}
+
+function parsed(line) {
+  if (!line.trim()) return null;
+  try {
+    const e = JSON.parse(line);
+    return e && typeof e === 'object' && e.id && typeof e.n === 'number' && e.do ? e : null;
+  } catch {
+    return null;
+  }
+}
+
+function joined(top, tips) {
+  const files = new Map();
+  for (const tip of tips) {
+    for (const row of git(top, ['ls-tree', '-r', tip]).out.split('\n').filter(Boolean)) {
+      const [meta, p] = [row.slice(0, row.indexOf('\t')), row.slice(row.indexOf('\t') + 1)];
+      const oid = meta.split(' ')[2];
+      const had = files.get(p);
+      if (!had || had === oid) {
+        files.set(p, oid);
+        continue;
+      }
+      const [a, b] = [blob(top, had), blob(top, oid)];
+      if (b.startsWith(a)) files.set(p, oid);
+      else if (!a.startsWith(b)) throw new Stop(`two clones wrote ${p} differently`, p);
+    }
+  }
+  return files;
+}
+
+function mkTree(top, files) {
+  const root = {};
+  for (const [p, oid] of files) {
+    const parts = p.split('/');
+    let node = root;
+    for (const d of parts.slice(0, -1)) node = node[d] ??= {};
+    node[parts[parts.length - 1]] = oid;
+  }
+  const write = (node) => {
+    const rows = Object.entries(node).map(([name, v]) => (typeof v === 'string' ? `100644 blob ${v}\t${name}` : `040000 tree ${write(v)}\t${name}`));
+    return git(top, ['mktree'], { input: rows.length ? rows.join('\n') + '\n' : '' }).out;
+  };
+  return write(root);
+}
+
+function materialize(ctx, top, ref, writer) {
+  const tip = revParse(top, ref);
+  if (!tip) return;
+  const dir = sharedEventsDir(ctx.root);
+  ensureDir(dir);
+  for (const [p, oid] of joined(top, [tip])) {
+    const m = p.match(/^events\/([^/]+\.jsonl)$/);
+    if (!m) continue;
+    const file = path.join(dir, m[1]);
+    const text = blob(top, oid);
+    const was = readText(file);
+    if (was === text || was.length > text.length) continue;
+    const tmp = `${file}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, text);
+    fs.renameSync(tmp, file);
+  }
+}
+
+function blob(top, oid) {
+  return git(top, ['cat-file', 'blob', oid], { raw: true }).out;
+}
+
+function readText(file) {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+function pickRemote(top) {
+  const branch = currentBranch(top);
+  const up = branch ? git(top, ['config', '--get', `branch.${branch}.remote`], { allowFail: true }).out : '';
+  if (up && up !== '.') return up;
+  const all = git(top, ['remote'], { allowFail: true }).out.split('\n').filter(Boolean);
+  return all.includes('origin') ? 'origin' : all.length === 1 ? all[0] : null;
+}
+
+function count(top, range) {
+  return Number(git(top, ['rev-list', '--count', range], { allowFail: true }).out || 0);
+}
+
+function gist(text) {
+  const ls = String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
+  return ls.find((l) => /^(fatal|error):/.test(l)) ?? ls.pop() ?? 'no answer';
+}
+
+function quoted(p) {
+  return /\s/.test(p) ? `"${p}"` : p;
+}

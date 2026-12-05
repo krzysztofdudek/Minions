@@ -8,7 +8,7 @@ const PLAIN = 'The owner would lose time.';
 function threeCards(e) {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a meeting item', '--words', 'from the meeting']);
-  e.ok(['decide', 'take the meeting items one by one']);
+  e.ok(['decide', 'take the meeting items one by one', '--scope', 'lead']);
   e.ok(['add', 'analyse the meeting item', '--from', '1', '--from', 'D1', '--plain', PLAIN, '--c', '[see] analysed']);
 }
 
