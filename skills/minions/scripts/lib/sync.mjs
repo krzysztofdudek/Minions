@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { git as plainGit, topLevel, currentBranch, revParse, isAncestor } from './git.mjs';
+import { git as plainGit, remoteGit as plainRemoteGit, topLevel, currentBranch, revParse, isAncestor } from './git.mjs';
 import { writerId, sharedEventsDir } from './store.mjs';
 import { REC } from './root.mjs';
 import { SCRIPT } from './context.mjs';
@@ -12,6 +12,7 @@ import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir } from '
 const TRIES = 5;
 const PLAIN_C = { LC_ALL: 'C', LANG: 'C', LANGUAGE: undefined };
 const git = (cwd, args, opts = {}) => plainGit(cwd, args, { ...opts, env: PLAIN_C });
+const remoteGit = (b, cwd, args) => plainRemoteGit(b, cwd, args, { env: PLAIN_C });
 
 export function isSharedRecord(root) {
   try {
@@ -78,11 +79,11 @@ export function cmdSync(ctx) {
   let pushed = false;
   try {
     for (let tries = 1; ; tries++) {
-      const has = git(top, ['ls-remote', '--exit-code', remote, `refs/heads/${line}`], { allowFail: true });
+      const has = remoteGit(ctx.board(), top, ['ls-remote', '--exit-code', remote, `refs/heads/${line}`]);
       if (has.code === 2) git(top, ['update-ref', '-d', theirs], { allowFail: true });
       else if (!has.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(has.err)}`);
       else {
-        const f = git(top, ['fetch', '-q', remote, `+refs/heads/${line}:${theirs}`], { allowFail: true });
+        const f = remoteGit(ctx.board(), top, ['fetch', '-q', remote, `+refs/heads/${line}:${theirs}`]);
         if (!f.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(f.err)}`);
       }
       const R = revParse(top, theirs);
@@ -104,13 +105,13 @@ export function cmdSync(ctx) {
         waiting = `${plural(ahead, 'record commit')} on ${line} wait${ahead === 1 ? 's' : ''} to be pushed to ${remote}: pushing the record is the owner's (${ctx.cmd('set sync.push true --words "…"')})`;
         break;
       }
-      const p = git(top, ['push', '--porcelain', remote, `${mine}:refs/heads/${line}`], { allowFail: true });
+      const p = remoteGit(ctx.board(), top, ['push', '--porcelain', remote, `${mine}:refs/heads/${line}`]);
       if (p.ok) {
         git(top, ['update-ref', theirs, revParse(top, mine)]);
         pushed = true;
         break;
       }
-      const now = git(top, ['ls-remote', remote, `refs/heads/${line}`], { allowFail: true });
+      const now = remoteGit(ctx.board(), top, ['ls-remote', remote, `refs/heads/${line}`]);
       const lost = now.ok && (now.out.split(/\s/)[0] || null) !== R;
       if (!lost) throw new Stop(`pushing ${line} to ${remote} failed: ${gist(p.err || p.out)}`);
       if (tries >= TRIES) throw new Stop(`another clone pushed ${line} first ${TRIES} times in a row`);

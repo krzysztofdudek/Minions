@@ -255,6 +255,7 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `runner.<role>.limit` | the platform's, else none | a regular expression for what the platform prints when credit or a usage limit ran out (11.3) |
 | `credit.pause` | `30` | minutes the engine waits after an agent ended on a credit or usage limit before it tries one agent again (11.3) |
 | `remote.pause` | `5` | minutes between the engine's tries of a remote that cannot be reached (11.4) |
+| `remote.timeout` | `60` | seconds a fetch, `ls-remote` or push may wait for a remote; one that has not answered by then cannot be reached (11.4); `0` sets no limit |
 | `engine.gap` | `5` | minutes without a round of the engine that count as a gap in its rounds; `0` counts none (11.4) |
 | `budget.agents.day`, `budget.tokens.day`, `budget.usd.day` | none | ceilings per calendar day; the engine stops starting agents at the first one reached |
 | `shell` | the system's | shell that runs checks and probes, when the system's own is not wanted (for example a path to bash on Windows) |
@@ -1091,7 +1092,7 @@ A hold is something outside the work that stops it or cuts it off. There are thr
 - A check that ends red after running across a gap runs again at once, twice at the most. The red run is not recorded, and green after it is not `flaky`. A detached run that ends red or is lost across a gap records `run.end` with `gap`, and a new detached run of the same command starts.
 - The hold lifts as the credit hold does: when an agent started after the cut one runs for a minute or ends any other way, or when the record shows work after it. It stops nothing: `the engine made no round from <time> to <time>: A3 on B1 ended across that gap and counts as no attempt; the engine starts it again` (`A4 runs now` while it does).
 
-**An unreachable remote** (with `deliver pr` only). A fetch of the target that fails while `git ls-remote <remote>` fails too records `remote.down`. A remote that answers and refuses the fetch, for example for a branch it lacks, is no hold. The next fetch that succeeds, whoever makes it, records `remote.up` and lifts the hold.
+**An unreachable remote** (with `deliver pr` only). A fetch of the target that fails while `git ls-remote <remote>` fails too records `remote.down`. A remote that answers and refuses the fetch, for example for a branch it lacks, is no hold. A fetch that gets no answer within `remote.timeout` seconds records `remote.down` at once, with `no answer within <n> s`; git and what it started for the remote (ssh, a remote helper, a credential helper) are stopped. Every git call to a remote that the tool makes has that limit, so a remote that hangs never holds the engine's round longer. The next fetch that succeeds, whoever makes it, records `remote.up` and lifts the hold.
 
 - While the hold stands the engine dispatches nothing from that repository and starts no worker and no reviewer there. An agent that ends without leaving its work while the remote does not answer records `agent.end` with `remote`: no attempt.
 - Every `remote.pause` minutes the engine, when it is on, fetches again by itself. No agent is started to try.

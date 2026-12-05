@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { NEXT, readEvents } from './store.mjs';
-import { git, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
+import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
@@ -1020,14 +1020,14 @@ export function targetOf(b) {
   return deliversPr(b) ? remoteTarget(b) : { remote: null, ref: `refs/heads/${b.target}`, name: b.target };
 }
 
-function noteRemote(ctx, repoDir, { remote, repo, batch, failed }) {
+function noteRemote(ctx, repoDir, { remote, repo, batch, failed, hung }) {
   const where = repo ?? undefined;
   if (!failed) {
     if (ctx.board().remotes.has(repo ?? '')) ctx.append([{ do: 'remote.up', repo: where }]);
     return;
   }
   // a remote that answers and refuses the fetch, such as for a branch it lacks, is no hold
-  if (git(repoDir, ['ls-remote', '-q', remote], { allowFail: true }).ok) return;
+  if (!hung && remoteGit(ctx.board(), repoDir, ['ls-remote', '-q', remote]).ok) return;
   ctx.append([{ do: 'remote.down', repo: where, remote, said: failed, batch }]);
 }
 
@@ -1035,9 +1035,10 @@ export function freshTarget(ctx, repoDir, { repo = null, batch } = {}) {
   const b = ctx.board();
   const t = targetOf(b);
   if (!t.remote) return { ...t, tip: revParse(repoDir, t.ref), unfetched: null };
-  const f = git(repoDir, ['fetch', '-q', t.remote, `+refs/heads/${b.target}:${t.ref}`], { allowFail: true });
-  noteRemote(ctx, repoDir, { remote: t.remote, repo, batch, failed: f.ok ? null : cut((f.err || f.out).split('\n')[0], 200) });
-  return { ...t, tip: revParse(repoDir, t.ref), unfetched: f.ok ? null : cut((f.err || f.out).split('\n')[0], 200) };
+  const f = remoteGit(b, repoDir, ['fetch', '-q', t.remote, `+refs/heads/${b.target}:${t.ref}`]);
+  const failed = f.ok ? null : cut((f.err || f.out).split('\n')[0], 200);
+  noteRemote(ctx, repoDir, { remote: t.remote, repo, batch, failed, hung: f.timedOut });
+  return { ...t, tip: revParse(repoDir, t.ref), unfetched: failed };
 }
 
 export function noTarget(ctx, t, repoDir) {
@@ -1116,7 +1117,7 @@ function prHeads(ctx, batch, repoDir, t) {
   const heads = [revParse(repoDir, `refs/heads/${batch.branch}`)];
   if (batch.branch) {
     const ref = `refs/minions/${b.loop}/B${batch.no}-pushed`;
-    const f = git(repoDir, ['fetch', '-q', t.remote, `+refs/heads/${batch.branch}:${ref}`], { allowFail: true });
+    const f = remoteGit(b, repoDir, ['fetch', '-q', t.remote, `+refs/heads/${batch.branch}:${ref}`]);
     if (f.ok) heads.push(revParse(repoDir, ref));
     git(repoDir, ['update-ref', '-d', ref], { allowFail: true });
   }

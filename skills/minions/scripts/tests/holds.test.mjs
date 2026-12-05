@@ -166,6 +166,26 @@ test('remote: a remote that answers but lacks the branch is no hold', withEnv({}
   assert.equal(of(e, 'remote.down').length, 0);
 }));
 
+test('remote: a remote that hangs counts as unreachable after remote.timeout, and nothing git started for it is left running', withEnv({}, (e) => {
+  setup(e);
+  const pids = path.join(e.base, 'ssh-pids');
+  const ssh = script(e, 'ssh.mjs', `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`);
+  git(e.dir, 'remote', 'add', 'origin', 'ssh://nowhere.invalid/repo.git');
+  git(e.dir, 'config', 'core.sshCommand', ssh);
+  e.ok(['set', 'deliver', 'pr', '--words', 'pull requests']);
+  e.ok(['set', 'remote.timeout', '1', '--words', 'one second']);
+  add(e, 'make it', 'a');
+  assert.match(tick(e), /no answer within 1 s/);
+  const down = of(e, 'remote.down');
+  assert.equal(down.length, 1);
+  assert.equal(down[0].said, 'no answer within 1 s');
+  assert.match(e.ok(['next']), /^origin cannot be reached since .* \("no answer within 1 s"\); the next try is due at /m);
+  const started = fs.readFileSync(pids, 'utf8').split('\n').filter(Boolean).map(Number);
+  assert.ok(started.length >= 1);
+  assert.deepEqual(started.filter((pid) => pidAlive(pid)), []);
+  assert.equal(of(e, 'agent.start').length, 0);
+}));
+
 const sleepingCheck = (e) => `import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
 const flag = ${JSON.stringify(path.join(e.base, 'sleep-once'))};
