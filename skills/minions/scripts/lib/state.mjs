@@ -17,6 +17,10 @@ function markerFiles(f) {
   return [...new Set(found.map((m) => m.replace(/:\d+$/, '')))];
 }
 
+export function engineApplies(state, e) {
+  return e.by !== 'engine' || (!!state.on && !state.machine);
+}
+
 export function fold(events) {
   const b = new Board();
   for (const e of events) b.apply(e);
@@ -1328,6 +1332,7 @@ const HANDLERS = {
     if (e.by !== 'engine') r.opener = e.by;
   },
   engine(b, e) {
+    if (!engineApplies(b.engine, e)) return;
     b.engine = { on: !!e.on, at: e.at, n: e.n, machine: e.machine ?? null };
   },
   'agent.start'(b, e) {

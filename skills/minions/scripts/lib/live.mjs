@@ -26,7 +26,7 @@ export function handedList(ctx) {
 
 export function boardLead(ctx) {
   const b = ctx.board();
-  if (b.engine.on && serverRecord(ctx)) return { who: 'engine', sessions: [] };
+  if (b.engine.on && (serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env))) return { who: 'engine', sessions: [] };
   const fresh = b.config.get('stale') * 60 * 1000;
   const reviewing = b.openReviews().filter((r) => r.opener !== 'engine' && Date.now() - Date.parse(r.at) < fresh).map((r) => sessionName(r.opener, r.via));
   const sessions = [...new Set([...handedList(ctx).map((x) => x.session), ...reviewing])];

@@ -7,10 +7,12 @@ import { isRecord, locateRoot } from './root.mjs';
 import { ownerItems } from './views.mjs';
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
-import { engineStatus, standsOn, STANDS } from './live.mjs';
+import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
+import { sessionName } from './moves.mjs';
 import { engineDriver, driverText, drivenElsewhere, serverRecord } from './engine.mjs';
 import { readEvents, localDir } from './store.mjs';
 import { SCRIPT } from './context.mjs';
+import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
   PAGE_DIR, FONTS_DIR, TYPES, NO_FRAMES, send, sendJson, sendFileUnder, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer,
@@ -158,25 +160,22 @@ function cardIndex(b) {
   return byNo;
 }
 
-function agentNames(b) {
-  const names = new Set(['engine', 'board']);
-  for (const x of b.batches.values()) if (x.worker) names.add(x.worker);
-  for (const r of b.reviews.values()) if (r.reviewer) names.add(r.reviewer);
-  return names;
-}
-
 function leadOf(ctx, b) {
-  const eng = engineStatus(ctx);
+  const lead = boardLead(ctx);
   const leads = [...(b.leads?.values() ?? [])].filter((l) => l.state === 'open');
   const deciding = leads.length ? ` · ${plural(leads.length, 'lead agent')} deciding: ${leads.map((l) => `L${l.no}`).join(' ')}` : '';
-  const away = drivenElsewhere(b, ctx.env);
-  if (away) return { who: 'engine', line: `the engine on ${away}${deciding}`, at: b.engine.at ?? null };
-  if (eng.on && (serverRecord(ctx) || engineDriver(ctx.root))) return { who: 'engine', line: `the engine: ${eng.why ?? 'at work'}${deciding}`, at: b.engine.at ?? null };
-  const agents = agentNames(b);
-  const last = [...b.events].reverse().find((e) => e.by && !agents.has(e.by) && e.by !== 'owner');
-  if (eng.on) return { who: null, line: `nobody: the engine is on, but nothing drives it${deciding}`, at: b.engine.at ?? null };
-  if (last) return { who: last.by, line: `${last.by} at the console${deciding}`, at: last.at };
-  return { who: null, line: `nobody yet${deciding}`, at: null };
+  if (lead.who === 'engine') {
+    const away = drivenElsewhere(b, ctx.env);
+    const line = away ? `the engine on ${away}` : `the engine: ${engineStatus(ctx).why ?? 'at work'}`;
+    return { who: 'engine', line: `${line}${deciding}`, at: b.engine.at ?? null };
+  }
+  if (lead.who === 'session') {
+    const who = lead.sessions.join(', ');
+    const last = [...b.events].reverse().find((e) => e.by && lead.sessions.includes(sessionName(e.by, e.via)));
+    return { who, line: `${who} at the console${deciding}`, at: last?.at ?? null };
+  }
+  if (b.engine.on) return { who: null, line: `nobody: the engine is on, but nothing drives it${deciding}`, at: b.engine.at ?? null };
+  return { who: null, line: `nobody${deciding}`, at: null };
 }
 
 const exhibitUrl = (key, file) => `/b/${key}/exhibit/${file.split('/').map(encodeURIComponent).join('/')}`;
@@ -323,14 +322,12 @@ function engineWanted(root, cache, env) {
   let on = false;
   let mode = 'local';
   let machine = null;
-  let last = -1;
   const writer = ownWriter(root);
   const running = new Set();
   try {
     for (const e of readEvents(root)) {
       if (e.do === 'init') mode = e.mode ?? mode;
-      if (e.do === 'engine' && e.n >= last) {
-        last = e.n;
+      if (e.do === 'engine' && engineApplies({ on, machine }, e)) {
         on = !!e.on;
         machine = e.machine ?? null;
       }
@@ -381,7 +378,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
       const w = engineWanted(root, wanted, env);
       const mine = engines.get(root);
       const live = !!mine?.child;
-      if (!w.on || (w.elsewhere && !w.own)) {
+      if (!w.own && (!w.on || w.elsewhere)) {
         if (live) stop(root);
         continue;
       }
