@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, writerId } from './store.mjs';
+import { machineName } from './machine.mjs';
 import { REC, isRecord } from './root.mjs';
 import { currentBranch, head, topLevel } from './git.mjs';
 import { parseValue, isOwnerOnlyKey } from './config.mjs';
@@ -161,8 +162,22 @@ export function cmdEngine(ctx) {
     ctx.requireOwner('turning the engine on');
     if (!b.config.has('runner.worker.cmd')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <claude|codex|copilot|cursor|t3> --words "<the owner's exact words>"`));
   }
-  ctx.append([{ do: 'engine', on: v === 'on' }]);
-  ctx.out(`engine ${v}${v === 'on' ? `: it runs while ${ctx.m} serve runs` : ''}`);
+  if (v === 'off') {
+    ctx.append([{ do: 'engine', on: false }]);
+    ctx.out('engine off');
+    return;
+  }
+  const r = engineOnHere(ctx);
+  ctx.out(`engine on${r.moved ? `: moved here from ${r.moved}` : ''}${b.mode === 'shared' ? ` · driven on ${r.machine}` : ''}: it runs while ${ctx.m} hub or ${ctx.m} serve runs`);
+}
+
+export function engineOnHere(ctx) {
+  const b = ctx.board();
+  const machine = machineName(ctx.env);
+  const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
+  const was = b.engine.on && b.engine.machine === machine;
+  if (!was) ctx.append([{ do: 'engine', on: true, machine }]);
+  return { machine, moved, was: b.engine.on && !moved };
 }
 
 function normalizeInputCard(raw, defaults) {

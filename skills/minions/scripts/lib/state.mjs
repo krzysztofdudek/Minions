@@ -43,7 +43,7 @@ export class Board {
     this.series = new Map();
     this.notes = new Map();
     this.seen = null;
-    this.engine = { on: false, at: null };
+    this.engine = { on: false, at: null, machine: null };
     this.ownerActs = [];
     this.fine = new Set();
     this.owedLines = new Map();
@@ -1175,7 +1175,7 @@ const HANDLERS = {
     if (e.by !== 'engine') r.opener = e.by;
   },
   engine(b, e) {
-    b.engine = { on: !!e.on, at: e.at, n: e.n };
+    b.engine = { on: !!e.on, at: e.at, n: e.n, machine: e.machine ?? null };
   },
   'agent.start'(b, e) {
     b.create('agent', e, { role: e.role, ref: e.ref ?? null, runner: e.runner ?? null, model: e.model ?? null, pid: e.pid ?? null, attempt: e.attempt ?? 1, state: 'running', exit: null, secs: null, usage: null });
