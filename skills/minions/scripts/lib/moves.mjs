@@ -4,10 +4,11 @@ import { byRank } from './state.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
+import { lookWho } from './care.mjs';
 
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
-  const slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
+  const slots = b.dispatchSlots();
   const pr = b.deliversPr();
   const cards = b.cardsIn('ready').filter((c) => !b.dispatchBlockers(c).length && !b.unshaped(c));
   const groups = new Map();
@@ -73,15 +74,24 @@ export function leftoverMove(b, batch) {
     : { kind: 'cancel', args: `cancel B${batch.no} --why "…"` };
 }
 
+export function noOneRefText(cards) {
+  return `${plural(cards.length, 'card')} would go out under no reference or under two`;
+}
+
 export function prText(b, batch) {
   if (batch.state !== 'reported' || b.config.get('deliver') !== 'pr') return null;
+  const joined = b.joinedUnreported(batch);
+  if (batch.pr && joined.length) return `in a pull request: ${batch.pr.url}, and card${joined.length > 1 ? 's' : ''} ${b.cardsOf(joined).map((c) => c.no).join(' ')} joined it from a remark: its worker commits the fix and reports again`;
   if (batch.pr) return `in a pull request: ${batch.pr.url}${batch.pr.base && batch.pr.base !== b.target ? ` into ${batch.pr.base}` : ''}`;
   if (batch.green && batch.green.tip === batch.tip) return `green on ${b.config.get('deliver.remote')}/${b.target}, waits for its pull request`;
   return null;
 }
 
 export function heldText(b, batch) {
-  if (!b.heldByTarget(batch)) return null;
+  if (!b.heldByTarget(batch)) {
+    const hold = batch.state === 'reported' ? b.batchHold(batch) : null;
+    return hold ? `waits: card ${hold.card.no} is held by Q${hold.question.no}, so it is not merged` : null;
+  }
   return `waits: ${b.target} is red by itself; card ${b.targetWait(batch.repo ?? null).card.no} fixes it`;
 }
 
@@ -181,8 +191,12 @@ export function computeMoves(ctx, { engineOn } = {}) {
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
     } else if (b.heldByTarget(x)) {
       add(`B${x.no} ${heldText(b, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
+    } else if (b.batchHold(x)) {
+      add(`B${x.no} ${heldText(b, x)}`, `${m} show Q${b.batchHold(x).question.no}`, { engine: true });
     } else if (prText(b, x)) {
-      add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: false });
+      const visited = !!b.config.get('runner.worker.cmd') && !x.here;
+      if (b.mergeWaitsOnOwner(x)) add(`B${x.no} can be merged, ${lookWho(b.lastLook(x))}: ${x.pr.url}; the owner merges it`, `${m} land B${x.no}`, { owner: true, engine: visited });
+      else add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: visited });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
   }
   for (const x of b.batches.values()) {
@@ -213,6 +227,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (b.debtOver(d)) add(`review debt is over the threshold${repo ? ` in ${repo}` : ''}: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, cmd, { engine: reviewer });
     else if (d.cards && boardStill(b)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${repo ? ` in ${repo}` : ''}: review it so the board can finish`, cmd, { engine: reviewer });
   }
+  const unnamed = b.noOneRef();
+  if (unnamed.length) add(`${noOneRefText(unnamed)}: ${unnamed.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} owner`, { owner: true, engine: false });
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });
   const offered = proposals(b, { every: true, lacks: (cs) => ctx.lacks(cs) });
@@ -225,7 +241,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const lack = ctx.lacks(p.cards);
     add(`card${p.cards.length > 1 ? 's' : ''} ${nos} stay${p.cards.length > 1 ? '' : 's'} in Ready: ${p.cards.length > 1 ? 'they need' : 'it needs'} ${lack.join(' and ')}, which this machine cannot reach`, `${m} reach ${lack.join(' ')}   (only where this machine reaches ${lack.length > 1 ? 'them' : 'it'})`, { engine: false });
   }
-  const slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
+  const slots = b.dispatchSlots();
   for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && !ctx.lacks(x.cards).length).slice(0, slots)) {
     const nos = p.cards.map((c) => c.no).join(' ');
     const what = `${p.cards.length} ready card${p.cards.length > 1 ? 's' : ''}${p.critical ? ' (critical)' : ''}`;

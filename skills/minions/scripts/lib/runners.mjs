@@ -112,7 +112,8 @@ export function agentVars(choice) {
   return { model: choice?.model ?? '', provider: choice?.provider ?? '', effort: choice?.options.effort ?? '', options: Object.entries(choice?.options ?? {}).map(([k, v]) => `${k}=${v}`) };
 }
 
-export function runnerOf(b, role) {
+export function runnerOf(b, asked) {
+  const role = asked === 'visit' ? 'worker' : asked;
   const cmd = b.config.get(`runner.${role}.cmd`);
   if (!cmd) return null;
   const runner = { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200, session: b.config.get(`runner.${role}.session`) ?? 'local' };
@@ -220,6 +221,10 @@ export function readUsage(kind, { log, usage }) {
 function leftWork(b, a) {
   if (a.role === 'worker') return !!b.batches.get(a.ref)?.reports.some((r) => r.n > a.n);
   if (a.role === 'reviewer') return b.reviews.get(a.ref)?.verdict?.n > a.n;
+  if (a.role === 'visit') {
+    const x = b.batches.get(a.ref);
+    return !!x && (x.looks.some((l) => l.n > a.n) || x.reports.some((r) => r.n > a.n) || (x.pr?.n ?? 0) > a.n || !b.isOpenBatch(x));
+  }
   return b.leads.get(a.ref)?.state === 'closed';
 }
 

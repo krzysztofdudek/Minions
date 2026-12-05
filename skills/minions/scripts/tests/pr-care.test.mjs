@@ -1,0 +1,301 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, git, commitFile, SCRIPT } from './helpers.mjs';
+import { pidAlive } from '../lib/util.mjs';
+
+const S = JSON.stringify(SCRIPT);
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+const of = (e, kind) => e.events().filter((x) => x.do === kind);
+
+const VISITOR = `import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+const m = (...a) => { const r = spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8' }); process.stdout.write(r.stdout + r.stderr); return r; };
+const prompt = process.argv[2];
+const label = prompt.match(/minions visit (B\\d+)/)[1];
+const root = process.env.MINIONS_ROOT;
+const out = path.join(root, '..');
+fs.writeFileSync(path.join(out, 'prompt-' + label + '.txt'), prompt);
+const brief = m('visit', label).stdout;
+fs.appendFileSync(path.join(out, 'briefs-' + label + '.txt'), brief + '\\n=====\\n');
+if (/not open yet/.test(brief)) m('pr', label, 'https://forge.example/pull/1');
+const plan = JSON.parse(fs.readFileSync(path.join(out, 'plan.json'), 'utf8'));
+m('pr', label, '--seen', ...plan);
+`;
+
+function prBoard(e, init = []) {
+  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') ? 1 : 0);\n");
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'clone', '-q', '--bare', e.dir, origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  git(e.dir, 'fetch', '-q', 'origin');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`, ...init]);
+  e.ok(['set', 'deliver', 'pr', '--words', 'the collective branch comes after the pull requests']);
+  const forge = path.join(e.base, 'forge');
+  git(e.base, 'clone', '-q', origin, forge);
+  git(forge, 'config', 'user.name', 'Forge');
+  git(forge, 'config', 'user.email', 'forge@example.com');
+  git(forge, 'config', 'commit.gpgsign', 'false');
+  return { origin, forge };
+}
+
+function forgeMerges(e, forge, branch) {
+  git(forge, 'fetch', '-q', 'origin');
+  git(forge, 'checkout', '-q', '-B', 'main', 'origin/main');
+  git(forge, 'fetch', '-q', e.dir, `refs/heads/${branch}`);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+}
+
+function work(e, no, files) {
+  const out = e.ok(['dispatch', String(no)]);
+  const wt = wtOf(out);
+  for (const [f, t] of files) commitFile(wt, f, t, `${no}: ${f}`);
+  return { wt, branch: git(wt, 'branch', '--show-current') };
+}
+
+function plan(e, args) {
+  fs.writeFileSync(path.join(e.base, 'plan.json'), JSON.stringify(args));
+}
+
+async function settle(e, ms = 30000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const alive = of(e, 'agent.start').filter((a) => !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
+    if (!alive.length) return;
+    if (Date.now() > end) throw new Error(`agents still running: ${alive.map((a) => `A${a.no}`).join(' ')}`);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+const tick = (e) => e.ok(['_engine', '--once']);
+
+test('a batch that waits for its pull request frees its worker slot and counts against pr.open, which the owner need not set', withEnv({}, (e) => {
+  prBoard(e);
+  e.ok(['set', 'wip', '1']);
+  for (const [t, a] of [['a page', 'pages'], ['a style', 'styles'], ['a menu', 'menus']]) e.ok(['add', t, '--c', '[run] green', '--area', a, '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  assert.deepEqual(e.json(['next']).moves.filter((m) => / dispatch /.test(m.cmd)), [], 'B1 at work holds the one slot');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  assert.ok(e.json(['next']).moves.some((m) => /dispatch 2$/.test(m.cmd)), 'green, B1 gives up its slot');
+  e.ok(['set', 'pr.open', '1']);
+  assert.ok(!e.json(['next']).moves.some((m) => / dispatch /.test(m.cmd)), 'one pull request waits and pr.open is 1');
+  assert.equal(of(e, 'config').find((x) => x.key === 'pr.open').by, 'lead', 'pr.open needs no words');
+  assert.notEqual(e.run(['set', 'merge.by', 'worker']).code, 0, 'merge.by is the owner\'s');
+  assert.notEqual(e.run(['set', 'pr.status', 'gh pr view']).code, 0, 'pr.status is the owner\'s');
+}));
+
+test('the engine starts a visit that opens the pull request and records what it saw; none while it waits only on the owner\'s merge, until a wake; a visit is no attempt', withEnv({}, async (e) => {
+  prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'visitor.mjs', VISITOR)} {prompt}`, '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  plan(e, ['--gates', 'pending', '--mergeable', 'no']);
+
+  const first = tick(e);
+  assert.match(first, /A1 visit w1 started on B1/);
+  await settle(e);
+  const start = of(e, 'agent.start')[0];
+  assert.deepEqual([start.role, start.by], ['visit', 'engine']);
+  assert.match(fs.readFileSync(path.join(e.base, 'prompt-B1.txt'), 'utf8'), /^You look after the pull request of a Minions batch\. Run: minions visit B1\. Do what it prints/);
+  const brief = fs.readFileSync(path.join(e.base, 'briefs-B1.txt'), 'utf8');
+  assert.match(brief, /^# Visit brief · the pull request of batch B1$/m);
+  assert.match(brief, /^not open yet: it goes into main$/m);
+  assert.match(brief, /^the owner merges it \(merge\.by\)$/m);
+  assert.match(brief, /^5\. Never write under the pull request: no comment, reply, review/m);
+  assert.match(brief, /^6\. Never merge it: the owner merges it\./m);
+  assert.ok(brief.split('\n=====')[0].length < 2750, `the visit brief is ${brief.length} characters`);
+  assert.equal(of(e, 'batch.pr')[0].by, 'w1');
+  const seen = of(e, 'pr.seen');
+  assert.deepEqual(seen.map((x) => [x.by, x.gates, x.mergeable, !!x.tool]), [['w1', 'pending', false, false]]);
+  assert.match(e.ok(['show', 'B1']), /^merge: the owner merges it \(merge\.by\) · last look: said by w1 just now: gates pending · no remark · cannot be merged yet$/m);
+
+  assert.doesNotMatch(tick(e), /visit/, 'within pr.visit nothing starts again');
+  assert.equal(of(e, 'agent.end')[0].state, 'done');
+  e.ok(['set', 'pr.visit', '0']);
+  plan(e, ['--gates', 'green', '--mergeable', 'yes']);
+  assert.match(tick(e), /A2 visit w1 started on B1/, 'the period is over and it does not yet wait only on the owner');
+  await settle(e);
+  const brief2 = fs.readFileSync(path.join(e.base, 'briefs-B1.txt'), 'utf8').split('\n=====\n')[1];
+  assert.match(brief2, /^https:\/\/forge\.example\/pull\/1 into main$/m);
+  assert.match(brief2, /^last look: said by w1 /m);
+  assert.doesNotMatch(tick(e), /visit/, 'it waits only on the owner\'s merge: no visit');
+
+  const owner = e.json(['owner']);
+  const item = owner.waiting.find((w) => w.kind === 'merge');
+  assert.equal(item.label, 'B1');
+  assert.equal(item.url, 'https://forge.example/pull/1');
+  assert.match(item.line, /^B1 \(card 1\) can be merged: https:\/\/forge\.example\/pull\/1 · said by w1 /);
+  assert.equal(owner.merges.batches[0].can, true);
+  assert.match(e.ok(['owner']), /^\s+can be merged now: said by w1 /m);
+  assert.equal(e.json(['board']).waiting.find((w) => w.kind === 'merge').label, 'B1');
+
+  assert.match(e.ok(['pr', 'B1', '--wake', '--why', 'a new review']), /^B1 woken: a new review: the engine looks at its pull request at its next round$/m);
+  assert.match(tick(e), /A3 visit w1 started on B1/, 'a wake brings a visit');
+  await settle(e);
+  assert.equal(of(e, 'pr.wake')[0].by, 'lead');
+  assert.deepEqual(e.json(['show', 'B1']).looks.length, 3);
+  const b = e.json(['show', 'B1']);
+  assert.equal(b.state, 'reported');
+  assert.equal(of(e, 'agent.start').filter((a) => a.role === 'worker').length, 0, 'no worker was started: visits are no attempts');
+  assert.doesNotMatch(e.ok(['next']), /is stale/);
+  assert.match(e.ok(['next']), /stale 0/);
+}));
+
+test('pr.status is run by the tool, which records what it answered as its own; an answer it cannot read records nothing', withEnv({}, (e) => {
+  prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  assert.notEqual(e.run(['pr', 'B1', '--look']).code, 0, 'no pr.status set');
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const answer = path.join(e.base, 'answer.json');
+  const status = script(e, 'status.mjs', `import fs from 'node:fs';\nconst a = JSON.parse(fs.readFileSync(${JSON.stringify(answer)}, 'utf8'));\nif (a.url) a.remarks = [process.env.MINIONS_PR_URL + '#r1'];\nprocess.stdout.write(typeof a.raw === 'string' ? a.raw : JSON.stringify(a));\n`);
+  e.ok(['set', 'pr.status', status, '--words', 'ask the forge']);
+  fs.writeFileSync(answer, JSON.stringify({ gates: 'red', url: true, mergeable: false }));
+  const out = e.ok(['pr', 'B1', '--look']);
+  assert.match(out, /^B1 https:\/\/forge\.example\/pull\/1: seen by the tool \(pr\.status\) just now: gates red · 1 remark · cannot be merged yet$/m);
+  assert.match(out, /^1 remark not filed yet: https:\/\/forge\.example\/pull\/1#r1$/m);
+  const seen = of(e, 'pr.seen').pop();
+  assert.deepEqual([seen.tool, seen.gates, seen.remarks], [true, 'red', ['https://forge.example/pull/1#r1']]);
+  fs.writeFileSync(answer, JSON.stringify({ raw: 'all fine' }));
+  const bad = e.run(['pr', 'B1', '--look']);
+  assert.notEqual(bad.code, 0);
+  assert.match(bad.all, /pr\.status answered something the tool does not read/);
+  assert.equal(of(e, 'pr.seen').length, 1);
+}));
+
+test('merge.by says who merges each repository\'s pull requests: repo add and show say it, and the visit brief merges only when the forge allows it', withEnv({}, (e) => {
+  prBoard(e);
+  const other = path.join(e.base, 'other');
+  git(e.base, 'init', '-q', '-b', 'main', other);
+  assert.match(e.ok(['repo', 'add', 'other', other]), /^repository other at .* · its pull requests are merged by the owner \(merge\.by\.other; the owner's words change it\)$/m);
+  assert.notEqual(e.run(['set', 'merge.by.other', 'worker']).code, 0);
+  e.ok(['set', 'merge.by.other', 'worker', '--words', 'merge them yourselves there']);
+  assert.match(e.ok(['repo', 'add', 'other', other]), /merged by the worker that stays with them/);
+  assert.match(e.ok(['config']), /merge\.by\.other = worker/);
+
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  assert.match(e.ok(['visit', 'B1']), /^6\. Never merge it: the owner merges it\./m);
+  e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--mergeable', 'yes'], { env: { MINIONS_BY: 'w1' } });
+  assert.match(e.ok(['next']), /B1 can be merged, said by w1 just now: https:\/\/forge\.example\/pull\/1; the owner merges it/, 'next says who said it and when');
+  e.ok(['set', 'merge.by', 'worker', '--words', 'merge them yourselves']);
+  const brief = e.ok(['visit', 'B1']);
+  assert.match(brief, /^its worker merges it \(merge\.by\)$/m);
+  assert.match(brief, /^6\. Merge it only when the forge reports that it can be merged: every required check green, every required approval given, no conflict\. Use the forge's own merge with the method the repository requires; never bypass a rule of the forge\. Then: .*land B1 /m);
+  assert.equal(e.json(['show', 'B1']).mergeBy, 'worker');
+  e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--mergeable', 'yes']);
+  const owner = e.json(['owner']);
+  assert.equal(owner.merges.count, 0, 'its worker merges it: nothing waits on the owner');
+  assert.ok(!owner.waiting.some((w) => w.kind === 'merge'));
+}));
+
+test('a remark is filed once as a card or a question with its address; the card joins the pull request\'s batch when the owner accepts it, and lands with it', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const r1 = 'https://forge.example/pull/1#discussion_r1';
+  const r2 = 'https://forge.example/pull/1#discussion_r2';
+  e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--remark', r1, '--remark', r2, '--mergeable', 'no'], { env: { MINIONS_BY: 'w1' } });
+  assert.match(e.ok(['show', 'B1']), new RegExp(`^remarks not filed yet: ${r1} ${r2}$`, 'm'));
+
+  assert.notEqual(e.run(['add', 'the title says page', '--plain', 'The heading reads wrong for readers.', '--c', 'the heading says page', '--remark', r1], { env: { MINIONS_BY: 'w1' } }).code, 0, 'a remark needs its batch');
+  const filed = e.ok(['add', 'the title says page', '--plain', 'The heading reads wrong for readers.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', r1], { env: { MINIONS_BY: 'w1' } });
+  assert.match(filed, /^2 ideas/m);
+  e.ok(['ask', 'The reviewer asks why the page is plain; I propose to answer that the style comes next.', '--from', 'B1', '--remark', r2], { env: { MINIONS_BY: 'w1' } });
+  assert.doesNotMatch(e.ok(['show', 'B1']), /remarks not filed yet/);
+  assert.match(e.ok(['visit', 'B1']), new RegExp(`^remarks filed already, never again: ${r1} ${r2}$`, 'm'));
+  assert.match(e.ok(['show', '2']), new RegExp(`^from the remark ${r1} on the pull request of B1$`, 'm'));
+  const q = e.json(['owner']).waiting.find((w) => w.kind === 'question');
+  assert.equal(q.remark, r2);
+  assert.match(q.line, new RegExp(`the remark ${r2} on the pull request of B1: you answer it there`));
+
+  const acc = e.ok(['accept', '2', '--words', 'yes, fix it there']);
+  assert.match(acc, new RegExp(`^card 2 joins B1, in its pull request https://forge\\.example/pull/1: it came from the remark ${r1}; its worker commits the fix and reports again$`, 'm'));
+  assert.equal(e.json(['show', '2']).column, 'doing');
+  assert.match(e.ok(['show', 'B1']), /^joined from a remark since the last report: 2 \(/m);
+  assert.match(e.ok(['visit', 'B1']), /^joined since the last report: 2 the title says page \(from the remark /m);
+  assert.match(e.ok(['next']), /card 2 joined it from a remark: its worker commits the fix and reports again/);
+  assert.equal(e.json(['owner']).merges.batches[0].joined[0], 2);
+
+  commitFile(b1.wt, 'page.txt', 'the page, titled\n', '2: the title');
+  const again = e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  assert.match(again, /^B1 green on origin\/main /m);
+  assert.match(again, /^in a pull request: https:\/\/forge\.example\/pull\/1/m, 'the recorded pull request stays recorded');
+  forgeMerges(e, forge, b1.branch);
+  assert.match(e.ok(['land', 'B1']), /^B1 landed at .* · cards 1 2 done$/m);
+}));
+
+test('a decision of the owner that accepts cards from remarks lets them join at filing; a pull request merged before the joined card was reported lands without it', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  assert.notEqual(e.run(['decide', 'fixes asked on a pull request join it', '--accepts', 'from:remarks', '--words', 'w']).code, 0);
+  e.ok(['decide', 'fixes asked on a pull request join it', '--accepts', 'from:remark', '--words', 'yes, let them join']);
+  const filed = e.ok(['add', 'a typo', '--plain', 'A word on the page is misspelt.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', 'https://forge.example/pull/1#r9'], { env: { MINIONS_BY: 'w1' } });
+  assert.match(filed, /^card 2 joins B1, in its pull request https:\/\/forge\.example\/pull\/1/m);
+  assert.deepEqual(of(e, 'batch.join').map((x) => x.cards.length), [1]);
+  forgeMerges(e, forge, b1.branch);
+  const landed = e.ok(['land', 'B1']);
+  assert.match(landed, /^B1 landed at .* · cards 1 done/m);
+  const two = e.json(['show', '2']);
+  assert.equal(two.column, 'ready');
+  assert.match(e.ok(['show', '2']), /it joined the pull request after the last report, and the pull request was merged without it/);
+}));
+
+test('with pr.status the engine looks by itself and starts a visit only for what the look asks: a red gate, a remark not filed, or a merge that is its worker\'s', withEnv({}, async (e) => {
+  prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const answer = path.join(e.base, 'answer.json');
+  e.ok(['set', 'pr.status', script(e, 'status.mjs', `import fs from 'node:fs';\nprocess.stdout.write(fs.readFileSync(${JSON.stringify(answer)}, 'utf8'));\n`), '--words', 'ask the forge']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'visitor.mjs', VISITOR)} {prompt}`, '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  plan(e, ['--gates', 'green', '--mergeable', 'no']);
+  fs.writeFileSync(answer, JSON.stringify({ gates: 'pending', remarks: [], mergeable: false }));
+  assert.doesNotMatch(tick(e), /visit/, 'pending gates ask for nothing');
+  assert.deepEqual(of(e, 'pr.seen').map((x) => [x.tool, x.gates]), [[true, 'pending']]);
+  assert.doesNotMatch(tick(e), /visit/);
+  assert.equal(of(e, 'pr.seen').length, 1, 'the next look comes after pr.visit minutes or a wake');
+
+  fs.writeFileSync(answer, JSON.stringify({ gates: 'red', remarks: [], mergeable: false }));
+  e.ok(['pr', 'B1', '--wake', '--why', 'a check ended']);
+  assert.match(tick(e), /A1 visit w1 started on B1/, 'the wake brings a look, and the red gate a visit');
+  await settle(e);
+  assert.deepEqual(of(e, 'pr.seen').map((x) => [!!x.tool, x.gates]), [[true, 'pending'], [true, 'red'], [false, 'green']]);
+
+  fs.writeFileSync(answer, JSON.stringify({ gates: 'green', remarks: [], mergeable: true }));
+  e.ok(['set', 'pr.visit', '0']);
+  assert.doesNotMatch(tick(e), /visit/, 'the owner merges it: a pull request that can be merged needs no visit');
+  e.ok(['set', 'merge.by', 'worker', '--words', 'merge them yourselves']);
+  assert.match(tick(e), /visit w1 started on B1/, 'its worker merges it: the visit merges');
+  await settle(e);
+}));
+
+test('a pull request that goes into the branch of a batch below is never merged by its worker before that batch lands', withEnv({}, (e) => {
+  prBoard(e);
+  e.ok(['set', 'merge.by', 'worker', '--words', 'merge them yourselves']);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const b2 = work(e, 2, [['style.txt', 'bold\n']]);
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: b2.wt });
+  e.ok(['pr', 'B2', 'https://forge.example/pull/2']);
+  assert.match(e.ok(['visit', 'B2']), /^6\. Never merge it while B1, whose branch it goes into, has not landed: that pull request is merged first\./m);
+  assert.match(e.ok(['visit', 'B1']), /^6\. Merge it only when the forge reports that it can be merged/m);
+}));

@@ -1,8 +1,9 @@
 import { syncState, unsyncedLine } from './sync.mjs';
-import { computeMoves,proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, sessionName } from './moves.mjs';
+import { computeMoves,proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, sessionName, noOneRefText } from './moves.mjs';
 import { liveState, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
 import { health, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
+import { farText } from './boards.mjs';
 import { runLine } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff } from './util.mjs';
@@ -20,6 +21,7 @@ import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
+import { lookText, mergeByText, mergeByKey } from './care.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -29,7 +31,7 @@ export function refCards(b, ref) {
   const lead = b.leads.get(ref);
   if (lead) return lead.ref ? refCards(b, lead.ref) : [];
   const q = b.questions.get(ref);
-  if (q) return b.cardsOf(q.blocks.length ? q.blocks : q.card ? [q.card] : []);
+  if (q) return q.blocks.length || q.refs.length ? b.heldCards(q) : b.cardsOf(q.card ? [q.card] : []);
   return b.cards.has(ref) ? [b.cards.get(ref)] : [];
 }
 
@@ -129,15 +131,22 @@ export function ownJson(b) {
 export function ownerCounts(b) {
   const qs = b.questionsOpen().filter((q) => q.to === 'owner');
   const m = merges(b);
-  return { own: b.cardsIn('owner').length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, considering: b.cardsIn('considering').length, markers: markersHeld(b).length, merges: m.count, mergeAreas: m.areas.length };
+  return { own: b.cardsIn('owner').length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, considering: b.cardsIn('considering').length, markers: markersHeld(b).length, merges: m.count, mergeAreas: m.areas.length, unnamed: b.noOneRef().length };
 }
 
 export function merges(b) {
-  const list = b.prBatches();
+  const list = b.prBatches().filter((x) => b.ownerMerges(x));
   const areas = [...new Set(list.map((x) => `${x.repo ? `${x.repo}:` : ''}${x.area ?? ''}`).filter((a) => !a.endsWith(':') && a))];
   return {
     count: list.length, areas,
-    batches: list.map((x) => ({ batch: `B${x.no}`, url: x.pr.url, base: x.pr.base ?? b.target, area: x.area, repo: x.repo, on: b.standsOn(x) ? `B${b.standsOn(x).no}` : null, cards: b.cardsOf(x.active).map((c) => c.no) })),
+    batches: list.map((x) => {
+      const look = b.lastLook(x);
+      return {
+        batch: `B${x.no}`, url: x.pr.url, base: x.pr.base ?? b.target, area: x.area, repo: x.repo, on: b.standsOn(x) ? `B${b.standsOn(x).no}` : null, cards: b.cardsOf(x.active).map((c) => c.no),
+        can: b.mergeWaitsOnOwner(x), look: look ? { gates: look.gates, remarks: look.remarks.length, mergeable: look.mergeable, tool: look.tool, by: look.by, at: look.at, line: lookText(b, look) } : null,
+        joined: b.cardsOf(b.joinedUnreported(x)).map((c) => c.no),
+      };
+    }),
   };
 }
 
@@ -148,9 +157,9 @@ export function mergesText(m) {
 export function outsideItems(ctx) {
   const b = ctx.board();
   return b.questionsOpen().filter((q) => q.to === 'outside').map((q) => {
-    const cards = b.cardsOf(q.blocks).map((c) => c.no);
+    const cards = b.heldCards(q).map((c) => c.no);
     return {
-      kind: 'outside', label: `Q${q.no}`, title: q.text, who: q.who, default: q.default, options: q.options, since: q.at, holds: q.blocks.length, ref: q.id, cards, by: q.by,
+      kind: 'outside', label: `Q${q.no}`, title: q.text, who: q.who, default: q.default, options: q.options, since: q.at, holds: cards.length, ref: q.id, cards, by: q.by,
       card: q.card ? b.cards.get(q.card)?.no ?? null : null,
       line: `Q${q.no} to ${q.who}: ${q.text} (default since ${q.at}: ${q.default})${cards.length ? ` · holds ${cards.join(' ')}` : ''}`,
       cmd: `${ctx.m} answer Q${q.no} "…" --who "…"`,
@@ -206,6 +215,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.considering) op.push(`${o.considering} in consideration`);
   if (o.own) op.push(plural(o.own, 'task of your own', 'tasks of your own'));
   if (o.markers) op.push(plural(o.markers, 'batch with conflict markers', 'batches with conflict markers'));
+  if (o.unnamed) op.push(`${plural(o.unnamed, 'card')} with no one reference`);
   if (o.merges) op.push(mergesText(merges(b)));
   const decided = b.agentDecisionsSince(b.seen?.n ?? 0);
   if (decided.length) op.push(`${decided.length} decided without asking`);
@@ -319,6 +329,7 @@ export function cardJson(ctx, card) {
     blocked: b.blocked(card), unshaped: b.unshaped(card), evidence: evidence(ctx, card),
     links: { from: b.cameFrom(card).map((c) => c.no), to: b.ledTo(card).map((c) => c.no), related: b.relatedOf(card).map((c) => c.no) },
     ...(b.inOpenBatch(card) && b.batchOf(card).pr ? { pr: b.batchOf(card).pr.url } : {}),
+    ...(card.remark ? { remark: card.remark.url } : {}),
     ...handoverJson(card),
   };
 }
@@ -354,6 +365,9 @@ export function linkLines(b, card, { tree = false } = {}) {
   }
   const rel = b.relatedOf(card);
   if (rel.length) out.push(`related: ${rel.map((c) => linkItem(b, c)).join(' · ')}`);
+  for (const [head, links] of [['came from another board', card.far_from], ['related on another board', card.far_related]]) {
+    if (links.length) out.push(`${head}: ${links.map(farText).join(' · ')}`);
+  }
   return out;
 }
 
@@ -421,6 +435,8 @@ export function cmdShow(ctx) {
       out.push(`${c.no} · ${c.title}`);
       out.push(`${b.column(c)} · ${c.class}${c.difficulty !== 'ordinary' ? ` · difficulty ${c.difficulty}` : ''} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
       if (c.refs.length) out.push(`refs: ${c.refs.join(' ')}`);
+      if (b.outRef(c)) out.push(`goes out under: ${b.outRef(c)}`);
+      else if (c.refs.length) out.push(`goes out under: not chosen (${ctx.m} edit ${c.no} --out <one of its references>)`);
       if (c.plain) out.push(`for the owner: ${c.plain}`);
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
       const cons = consideredText(b, c);
@@ -443,6 +459,7 @@ export function cmdShow(ctx) {
       if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from B${b.batches.get(c.stuck.batch)?.no}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
       if (c.proof) out.push(`proof: ${c.proof}`);
       if (c.from) out.push(`from: ${b.label(c.from)}`);
+      if (c.remark) out.push(`from the remark ${c.remark.url} on the pull request of ${b.label(c.remark.batch)}`);
       if (c.caused_by.length) out.push(`caused by: ${b.cardsOf(c.caused_by).map((x) => x.no).join(' ')}`);
       if (c.after.length) out.push(`after: ${b.cardsOf(c.after).map((x) => x.no).join(' ')}`);
       out.push(...linkLines(b, c, { tree: ctx.args.bool('tree') }));
@@ -477,9 +494,16 @@ export function cmdShow(ctx) {
       for (const r of b.batchReviews(x)) out.push(`V${r.no} round ${r.round} by ${r.reviewer}: ${r.verdict ? r.verdict.verdict : 'open'}`);
       if (x.green && x.green.tip === x.tip && x.state === 'reported') out.push(`green ${x.green.at} at ${short(x.green.commit)}: ${short(x.tip)} merged into ${b.config.get('deliver.remote')}/${b.target} at ${short(x.green.target)}`);
       if (x.pr) out.push(`pull request ${x.pr.url} · recorded ${x.pr.at} by ${x.pr.by}`);
+      if (b.prWaits(x)) {
+        out.push(`merge: ${mergeByText(b, x.repo)} (${mergeByKey(x.repo)})${x.pr ? ` · last look: ${lookText(b, b.lastLook(x))}` : ''}`);
+        const open = b.unfiledRemarks(x);
+        if (open.length) out.push(`remarks not filed yet: ${open.join(' ')}`);
+        const joined = b.cardsOf(b.joinedUnreported(x));
+        if (joined.length) out.push(`joined from a remark since the last report: ${joined.map((c) => `${c.no} (${c.remark?.url})`).join(', ')}: its worker commits the fix and reports again`);
+      }
       if (x.result !== 'merge') out.push(`result: ${x.result}${x.copyOf ? ` from ${x.copyOf}` : ''}${x.links?.length ? ` · to look at: ${x.links.join(' ')}` : ''}`);
       if (x.landed && !x.landed.result) out.push(`landed ${x.landed.at} at ${short(x.landed.commit)} · ${plural(x.landed.lines, 'line')}${x.landed.protect.length ? ` · protection: ${x.landed.protect.join('; ')}` : ''}`);
-      json = { ...json, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), built: x.built ? { decisions: x.built.decisions.map((id) => b.label(id)), defaults: x.built.defaults.map((id) => b.label(id)) } : null, worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed };
+      json = { ...json, state: x.state, mergeBy: b.config.mergeBy(x.repo ?? null), looks: x.looks, joined: x.joined.map((j) => ({ card: b.cards.get(j.card)?.no, at: j.at })), cards: x.cards.map((id) => b.cards.get(id)?.no), built: x.built ? { decisions: x.built.decisions.map((id) => b.label(id)), defaults: x.built.defaults.map((id) => b.label(id)) } : null, worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed };
       break;
     }
     case 'run': {
@@ -517,7 +541,7 @@ export function cmdShow(ctx) {
       if (ent.default) out.push(`default: ${ent.default} (since ${ent.at})`);
       ent.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}`));
       if (ent.review) out.push(`drift seen by ${b.label(ent.review)}`);
-      if (ent.blocks.length) out.push(`holds: ${b.cardsOf(ent.blocks).map((c) => c.no).join(' ')}`);
+      if (ent.blocks.length || ent.refs.length) out.push(`holds: ${[...ent.refs, ...b.heldCards(ent).map((c) => c.no)].join(' ')}`);
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
       json = { ...json, text: ent.text, default: ent.default, options: ent.options, answer: ent.answer, to: ent.to, who: ent.who };
@@ -665,7 +689,8 @@ export function ownerItems(ctx) {
   const b = ctx.board();
   const items = [];
   for (const q of b.questionsOpen().filter((x) => x.to === 'owner')) {
-    items.push({ kind: 'question', label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, since: q.at, holds: q.blocks.length, exhibits: [], ref: q.id, cards: b.cardsOf(q.blocks).map((c) => c.no), by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `Q${q.no}: ${q.text}${q.options.length ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length ? ` · holds ${b.cardsOf(q.blocks).map((c) => c.no).join(' ')}` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…" --words "…"` });
+    const held = b.heldCards(q).map((c) => c.no);
+    items.push({ kind: 'question', label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `Q${q.no}: ${q.text}${q.options.length ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length || q.refs.length ? ` · holds ${[...q.refs, ...held].join(' ')}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…" --words "…"`, remark: q.remark?.url ?? null });
   }
   for (const t of b.ownerTicksWaiting()) {
     if (t.card) {
@@ -680,6 +705,20 @@ export function ownerItems(ctx) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
     const out = leftoverMove(b, x);
     items.push({ kind: 'markers', label: `B${x.no}`, title: `B${x.no} came back for conflict markers`, default: null, options: [], since: x.lastBack.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: x.worker, card: null, where: x.lastBack.detail, leftovers: out.kind, line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) came back for conflict markers in ${x.lastBack.detail}: are they meant to be there?`, cmd: `${ctx.m} fine B${x.no} --words "…" (they are) · ${ctx.m} ${out.args} (they are leftovers)` });
+  }
+  for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y))) {
+    const cards = b.cardsOf(x.active).map((c) => c.no);
+    const look = b.lastLook(x);
+    items.push({ kind: 'merge', label: `B${x.no}`, title: `B${x.no} can be merged: ${x.pr.url}`, url: x.pr.url, base: x.pr.base ?? b.target, default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.target) !== b.target ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
+  }
+  const unnamed = b.noOneRef();
+  if (unnamed.length) {
+    const nos = unnamed.map((c) => c.no);
+    items.push({
+      kind: 'refs', label: 'refs', title: noOneRefText(unnamed), default: null, options: [], since: unnamed.map((c) => c.at).sort()[0], holds: unnamed.length, exhibits: [], ref: null, cards: nos, by: null, card: null,
+      line: `${noOneRefText(unnamed)}: ${unnamed.slice(0, 12).map((c) => `${c.no} (${c.refs.length ? c.refs.join(' ') : 'none'})`).join(' · ')}${unnamed.length > 12 ? ' …' : ''}`,
+      cmd: `${ctx.m} edit <card> --ref <system>:<key>, or --out <one of its references>`,
+    });
   }
   const blockers = heldBlockers(b);
   const ideas = b.cardsIn('ideas').filter((c) => !blockers.includes(c));
@@ -759,7 +798,10 @@ export function cmdOwner(ctx) {
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
   if (m.count) {
     ctx.out(`${mergesText(m)}:`);
-    for (const x of m.batches) ctx.out(`- ${x.batch} (card${x.cards.length > 1 ? 's' : ''} ${x.cards.join(' ')})${x.area ? ` · area ${x.area}` : ''} · ${x.url}${x.base !== b.target ? ` into ${x.base}` : ''}${x.on ? ` · stands on ${x.on}` : ''}   → ${ctx.m} land ${x.batch} once it is merged`);
+    for (const x of m.batches) {
+      ctx.out(`- ${x.batch} (card${x.cards.length > 1 ? 's' : ''} ${x.cards.join(' ')})${x.area ? ` · area ${x.area}` : ''} · ${x.url}${x.base !== b.target ? ` into ${x.base}` : ''}${x.on ? ` · stands on ${x.on}` : ''}   → ${ctx.m} land ${x.batch} once it is merged`);
+      ctx.out(`  ${x.can ? 'can be merged now' : 'in care'}: ${x.look ? x.look.line : 'not looked at yet'}${x.joined.length ? ` · card${x.joined.length > 1 ? 's' : ''} ${x.joined.join(' ')} joined it from a remark` : ''}`);
+    }
   }
   for (const x of away) ctx.out(`card${x.cards.length > 1 ? 's' : ''} ${x.cards.map((c) => c.no).join(' ')} stay${x.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${x.repo} here   → ${ctx.m} repo add ${x.repo} <its folder>`);
   if (own.length) {
@@ -900,7 +942,7 @@ export function gate(ctx, tag) {
     reasons.push(`${ticks.length} tick${ticks.length > 1 ? 's' : ''} waiting`);
     lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
   }
-  const qs = b.questionsOpen().filter((q) => !tag || !q.blocks.length || b.cardsOf(q.blocks).some(inScope));
+  const qs = b.questionsOpen().filter((q) => !tag || (!q.blocks.length && !q.refs.length) || b.heldCards(q).some(inScope));
   const asked = qs.filter((q) => q.to !== 'outside');
   if (asked.length) {
     reasons.push(`${asked.length} open question${asked.length > 1 ? 's' : ''}`);
@@ -1021,6 +1063,9 @@ export function feedLine(b, e) {
     case 'batch.adopt': text = `${L(e.batch)} took the checkout of ${who(e.by)} on ${e.branch}`; break;
     case 'batch.green': text = `${L(e.batch)} green on the target, waits for its pull request`; level = 'ok'; break;
     case 'batch.pr': text = `${L(e.batch)} in a pull request: ${cut(e.url, 80)}`; break;
+    case 'pr.seen': text = `${L(e.batch)}'s pull request ${e.tool ? 'seen by the tool' : `looked at by ${who(e.by)}`}: gates ${e.gates} · ${plural((e.remarks ?? []).length, 'remark')} · ${e.mergeable ? 'can be merged' : 'cannot be merged yet'}`; level = e.gates === 'red' ? 'warn' : 'plain'; break;
+    case 'pr.wake': text = `${L(e.batch)}'s pull request woken${e.why ? `: ${cut(e.why, 60)}` : ''}`; break;
+    case 'batch.join': text = `${(e.cards ?? []).map(L).join(' ')} joined ${L(e.batch)}'s pull request from a remark`; break;
     case 'batch.land': text = e.result === 'show' ? `${L(e.batch)} shown${e.kept ? ` on ${e.kept}` : ''}` : e.result === 'record' ? `${L(e.batch)} recorded` : `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
     case 'batch.reverting': text = `${L(e.batch)} revert made on ${e.branch}, waits for its pull request`; break;
     case 'batch.fail': text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
