@@ -13,7 +13,7 @@ export const COMMANDS = {
   repo: { usage: 'repo add <name> <path>', run: lazy(B, 'cmdRepo') },
   engine: { usage: 'engine on|off [--words "…"]', run: lazy(B, 'cmdEngine') },
   add: { usage: 'add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--once] [--top] [--done [--note "…"]] [--again]   or   add --file <path> | add -', booleans: ['top', 'done', 'again', 'once'], run: lazy(B, 'cmdAdd') },
-  edit: { usage: 'edit <card> [the add flags] [--title "…"]', run: lazy(B, 'cmdEdit') },
+  edit: { usage: 'edit <card> [the add flags] [--title "…"] [--after none]', run: lazy(B, 'cmdEdit') },
   accept: { usage: 'accept <cards|all> --words "…"', run: lazy(B, 'cmdAccept') },
   consider: { usage: 'consider <cards> [--note "…"] [--back]', booleans: ['back'], run: lazy(B, 'cmdConsider') },
   mark: { usage: 'mark <cards> dropped|deferred|open --why "…"', run: lazy(B, 'cmdMark') },

@@ -52,7 +52,7 @@ test('the lead brief of an escalated batch offers smaller cards for the owner to
   const batch = e.events().find((x) => x.do === 'batch.open').id;
   append(e.dir, { by: 'engine' }, [{ do: 'lead.open', no: '+', situation: 'escalated', ref: batch }]);
   const brief = e.ok(['brief', 'L1']);
-  assert.match(brief, /propose smaller cards and ask the owner to swap them in: minions add … --plain "…" --kind idea --from 1, then minions ask "replace card 1 by <m>, <k>\?" --default "keep card 1 as it is" --blocks 1/);
+  assert.match(brief, /propose smaller cards and ask the owner to swap them in: minions add … --plain "…" --kind idea --from 1, then minions ask "<the swap you propose, in plain words>\?" --default "keep it as it is" --blocks 1/);
   assert.doesNotMatch(brief, /minions drop/);
 }));
 
