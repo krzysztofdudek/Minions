@@ -209,7 +209,7 @@ test('page: an idea offers to be taken into consideration in its card sheet only
   assert.match(html, /^  eye: '<path /m);
 });
 
-const RECORD_ACTS = ['undodone', 'accept', 'consider', 'owndone', 'park', 'unpark', 'dropcard', 'totop', 'moveup', 'movedown', 'keep', 'answer', 'tickyes', 'sendback', 'ideasaccept', 'ideaspark', 'ideasdrop', 'parkseries', 'reopenseries', 'endrule', 'seenwords', 'protok', 'engine'];
+const RECORD_ACTS = ['undodone', 'accept', 'consider', 'owndone', 'park', 'unpark', 'dropcard', 'totop', 'moveup', 'movedown', 'keep', 'answer', 'tickyes', 'sendback', 'ideasaccept', 'ideasconsider', 'ideaspark', 'ideasdrop', 'parkseries', 'reopenseries', 'endrule', 'seenwords', 'protok', 'engine'];
 
 test('page: a lane, a Live row, the owner\'s tasks and every list carry no act that changes the record; a tap on them only opens', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
@@ -484,7 +484,8 @@ function ideasHarness(html) {
     const it = { id: 'i', kind: 'ideas', cards: [1, 2, 3, 4] };
     const curItem = () => it; const leaveItem = () => {}; const focusStage = () => {}; const hint = () => {};
     const titleOf = (n) => 'title ' + n; const cardName = (n) => 'card ' + n;
-    const holdAct = (b) => calls.push({ held: b });
+    const holdAct = (b, text, opts) => calls.push({ held: b, text, opts });
+    const M = () => ({ cards: { 4: { col: 'considering' } } }); const SENT_WHEN = 'later.';
     const doAct = (body, opts) => calls.push({ body, opts });
     const confirmAct = (o) => calls.push({ ask: o });
     ${['esc', 'plural', 'cap', 'cardsName', 'askBringBack', 'ideasDo', 'askedAgain', 'undoAsk'].map((n) => pageCode(html, n)).join('\n')}
@@ -638,3 +639,25 @@ test('page: the state carries the number the event stream greets with', withEnv(
     server.changes?.close();
   }
 }));
+
+test('page: the ideas on Your turn offer to be taken into consideration, held with an undo; a card in consideration is left out', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(pageCode(html, 'stIdeas'), /const considerBtn = cons \? '' : '<button type="button" class="btn" data-act="ideasconsider"/);
+  assert.match(pageCode(html, 'stIdeas'), /'<\/button>' \+ considerBtn \+ '<button type="button" class="btn" data-act="ideaspark"/);
+  assert.match(pageCode(html, 'ACT'), /^  ideasconsider: \(\) => ideasDo\('consider'\),$/m);
+  const h = ideasHarness(html);
+  h.pick([1, 2, 4]);
+  h.ideasDo('consider');
+  assert.equal(h.calls.length, 1, 'no question is asked');
+  assert.deepEqual(h.calls[0].held, { do: 'consider', cards: [1, 2] });
+  assert.deepEqual(h.calls[0].opts.hideCard, [1, 2]);
+  assert.match(h.calls[0].text, /into consideration\. Recorded later\.$/);
+  assert.match(h.calls[0].opts.undone, /stay in Ideas$/);
+});
+
+test('page: a held act can hide several cards at once', () => {
+  const h = pageHelpers(['cardsOfHeld']);
+  assert.deepEqual(h.cardsOfHeld({ hideCard: null }), []);
+  assert.deepEqual(h.cardsOfHeld({ hideCard: 3 }), [3]);
+  assert.deepEqual(h.cardsOfHeld({ hideCard: [3, 4] }), [3, 4]);
+});

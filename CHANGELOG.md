@@ -20,7 +20,7 @@ What changed between versions of Minions, for the person who runs one version an
 #### Cards and what you agree to
 
 - A sentence for you on every card or finding an agent files without your words: what goes wrong or what you gain. `minions owner`, `minions show` and the board page show it.
-- Take an idea into consideration while someone looks into it: `minions consider <cards>`, or the button in the idea's panel on the board page. It waits in the Considering column and nobody works it until you accept it.
+- Take an idea into consideration while someone looks into it: `minions consider <cards>`, or the button in the idea's panel on the board page and under the list of ideas on Your turn. It waits in the Considering column and nobody works it until you accept it.
 - A card can carry a document in markdown (`--doc <file>`) for what its title cannot say, such as the examples that make a requirement checkable. Workers and reviewers get it in their instructions, and the card's panel shows it.
 - Cards can name the cards they came from (`--from`) and cards related to them (`--related`), also on another board the hub finds. `minions show <card> --tree` follows the chain. `minions edit <card> --unfrom` and `--unrelated` take a link back.
 - A requirement (`--kind requirement`) is something you agree on and nobody works. You cut tasks from it, and it counts as delivered when you tick it, or when cutting it is marked finished, those tasks are done and its own criteria are proven on the target branch. When an agent changes its text, the cards not started wait until you agree again.
