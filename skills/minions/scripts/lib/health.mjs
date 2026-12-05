@@ -3,7 +3,6 @@ import { damagedLines } from './store.mjs';
 import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
 import { MARKERS_ITEM } from './state.mjs';
-import { actName } from './tags.mjs';
 import { median, plural, short, Refusal, processCache } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
@@ -374,7 +373,7 @@ export function healthDetail(ctx, key) {
       items.push({ label: b.label(r), reviewer: r.reviewer, since: r.at, cards: batches.flatMap((x) => b.cardsOf(x.active)).map(cardRef) });
     }
   } else if (key === 'words') {
-    items = b.ownerWords(b.seen?.n ?? 0).reverse().map((g) => ({ words: g.words, what: g.what.map(actName).join(', '), via: g.via, at: g.at }));
+    items = b.ownerWords(b.seen?.n ?? 0).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
   }
   const { cmd, ...indicator } = h[key];
   return { key, indicator, items };

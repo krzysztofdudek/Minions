@@ -1,6 +1,7 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay } from './util.mjs';
+import { tickedTag } from './tags.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
@@ -1237,7 +1238,7 @@ const HANDLERS = {
     b.cfgHistory.push({ key: e.key, value: e.value, old: prev?.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id });
     b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id };
   },
-  series(b, e) {
+  tag(b, e) {
     const s = b.series.get(e.tag) ?? { tag: e.tag, title: null, criteria: [], state: 'open', ticks: new Set(), declared: false, n: e.n, at: e.at };
     if (e.title != null) s.title = e.title;
     if (Array.isArray(e.criteria)) s.criteria = e.criteria;
@@ -1391,7 +1392,8 @@ const HANDLERS = {
   },
   tick(b, e) {
     const idx = e.index == null ? 'all' : e.index;
-    if (e.series) b.series.get(e.series)?.ticks.add(idx);
+    const tag = tickedTag(e);
+    if (tag) b.series.get(tag)?.ticks.add(idx);
     else {
       const c = b.cards.get(e.card);
       c?.ticks.add(idx);
@@ -1834,6 +1836,8 @@ const HANDLERS = {
     b.closed = { summary: e.summary ?? null, at: e.at, n: e.n };
   },
 };
+
+HANDLERS.series = HANDLERS.tag;
 
 function closeDuty(b, e, state, note) {
   const d = b.duties.get(e.duty);

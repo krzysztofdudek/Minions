@@ -134,19 +134,19 @@ export function cmdTag(ctx) {
   if (change) {
     ctx.requireOwner({ close: 'closing', reopen: 'reopening', park: 'putting away', unpark: 'bringing back' }[change] + ` the tag ${tag}`);
     if (change === 'park') {
-      ctx.append([{ do: 'series', tag, state: 'parked', why: a.get('why') }]);
+      ctx.append([{ do: 'tag', tag, state: 'parked', why: a.get('why') }]);
       const n = [...b.cards.values()].filter((c) => c.tags.includes(tag) && b.column(c) !== 'done').length;
       ctx.out(`tag ${tag} parked: ${plural(n, 'card')} put away`);
       return;
     }
-    ctx.append([{ do: 'series', tag, state: change === 'close' ? 'closed' : 'open' }]);
+    ctx.append([{ do: 'tag', tag, state: change === 'close' ? 'closed' : 'open' }]);
     ctx.out(change === 'close' ? `tag ${tag} closed` : change === 'reopen' ? `tag ${tag} open again` : `tag ${tag} back`);
     return;
   }
   const criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
   if (a.has('title') || criteria.length) {
     ctx.requireOwner(`giving the tag ${tag} a title or criteria`);
-    ctx.append([{ do: 'series', tag, title: a.get('title') ?? s?.title ?? null, criteria: criteria.length ? criteria : s?.criteria ?? [], state: s?.state ?? 'open', declare: true }]);
+    ctx.append([{ do: 'tag', tag, title: a.get('title') ?? s?.title ?? null, criteria: criteria.length ? criteria : s?.criteria ?? [], state: s?.state ?? 'open', declare: true }]);
     const p = ctx.board().seriesProgress(tag);
     ctx.out(`tag ${tag} declared: ${p.done}/${p.total} done${criteria.length ? ` · ${criteria.length} criteria of its own` : ''}`);
     return;
@@ -1367,7 +1367,7 @@ export function cmdTick(ctx) {
   const tag = tagArg(ctx, target);
   const s = b.series.get(tag);
   if (!s) throw new Refusal(`there is no card ${target} and no tag ${target} with criteria of its own`, ctx.cmd('tag'));
-  ctx.append([{ do: 'tick', series: tag, index: idx }]);
+  ctx.append([{ do: 'tick', tag, index: idx }]);
   ctx.out(`ticked tag ${tag}`);
 }
 

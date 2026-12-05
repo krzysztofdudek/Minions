@@ -3,7 +3,7 @@ import { farText } from './boards.mjs';
 import { classText } from './cmd-board.mjs';
 import { Refusal, cut } from './util.mjs';
 import { filedForRefs } from './refs.mjs';
-import { tagEventText } from './tags.mjs';
+import { tagEventText, tickedTag } from './tags.mjs';
 
 const NOT_FILING = new Set(['seen', 'run', 'run.end', 'agent.start', 'agent.end', 'remote.down', 'remote.up', 'batch.retry']);
 
@@ -65,7 +65,7 @@ function cardChanges(b, e) {
     case 'card.done': return each(`declared done${note}`);
     case 'card.see': return each(`looked at${note}`);
     case 'card.return': return one(e.card, 'sent back to Ready');
-    case 'tick': return e.series ? [] : one(e.card, e.index == null ? 'ticked' : `ticked line ${e.index + 1}`);
+    case 'tick': return tickedTag(e) ? [] : one(e.card, e.index == null ? 'ticked' : `ticked line ${e.index + 1}`);
     case 'probe.add': return one(e.card, `probe P${b.probes.get(e.id)?.no} added: \`${e.cmd}\``);
     case 'probe.retire': {
       const p = b.probes.get(e.probe);
@@ -81,8 +81,9 @@ function otherAct(b, e) {
     case 'init': return `board started: ${e.goal}`;
     case 'goal': return `goal: ${e.goal}`;
     case 'config': return `setting ${e.key} = ${e.value}`;
+    case 'tag':
     case 'series': return `tag ${e.tag} ${tagEventText(e)}`;
-    case 'tick': return `tag ${e.series} ticked`;
+    case 'tick': return `tag ${tickedTag(e)} ticked`;
     case 'engine': return `engine ${e.on ? 'on' : 'off'}`;
     case 'question': return `Q${b.questions.get(e.id)?.no} asked: ${e.text}`;
     case 'answer': return `${b.label(e.question)} answered: ${e.text}`;
