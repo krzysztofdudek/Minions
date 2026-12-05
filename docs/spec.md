@@ -34,7 +34,7 @@ Minions is a mechanism. It does four things:
 
 1. **It records what was asked and on whose word.** Cards, their links, decisions, questions and answers, each with who made it and, when it is the owner's, his quoted words.
 2. **It records the proof the tool saw.** Runs of checks and probes, landings, verdicts. What an agent says it saw is recorded as said.
-3. **It keeps the gates.** Nothing is worked that is not accepted, nothing lands without the check, and what protects changes only with the owner's words.
+3. **It keeps the gates.** Nothing is worked that is not accepted. Nothing lands before the landing check has passed on the merged result, where the board has one; a board without one lands unchecked and says so (7.1, 7.7). What protects changes only with the owner's words.
 4. **It shows the state.** The views, the board page and the session digest.
 
 What decides which things go on the board, when, and what is done outside the machine is policy. Policy is the owner's. It lives in his sessions, his schedules and his skills, and they call the tool's commands as any caller does. These stay outside the tool:
