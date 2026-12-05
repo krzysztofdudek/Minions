@@ -137,11 +137,13 @@ Pull requests in care. With `deliver pr` a batch that is green waits for its pul
 
 - In T3 Code, a thread that watches the pull request (`watch_pull_request`) is woken when its checks or reviews change; its answer to that is one command: `minions pr <B> --wake --why "<what changed>"`.
 - A forge's webhook, or a scheduled job of yours, can run the same command.
+- In T3 Code the runner gives every thread a new checkout (`--worktree {ref}`), and a visit works in the batch's own checkout instead. The tool notes the checkout T3 made when the visit reads its brief there, and removes it with its branch when the visit ends. It keeps them, and says so, when they hold uncommitted changes or commits that are nowhere else.
 - With `pr.status` set to a command of yours that answers a pull request's state (for GitHub, `gh pr view "$MINIONS_PR_URL"` with a `jq` filter that prints the JSON of the spec), the tool itself looks on every period and on every wake, and starts a visit only when there is something to do.
 
 | Part | Status |
 |---|---|
 | visits through any runner, with the period alone | verified by the tool's own tests, with a script as the runner |
+| the checkout T3 makes for a visit, removed when the visit ends | verified by the tool's own tests, with a script that makes a checkout as T3 does; not yet seen with T3 itself |
 | the wake from T3's watch | unverified: no T3 thread was woken by a pull request in a test |
 
 The engine in T3. T3 on Linux keeps every process a thread starts in that thread's own group and ends them when the thread goes quiet. An engine started from a thread's shell with `minions serve --drive` stops there. Start it outside the thread: in a terminal of your own, or as a service of your user.

@@ -9,8 +9,10 @@ import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel } from './ids.mjs';
-import { farParts } from './boards.mjs';
+import { farParts, boardKey } from './boards.mjs';
+import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
+import { takeoverQuestion } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { fold, MARKERS_ITEM, blockerText, twinText, twinToCancel } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
@@ -20,8 +22,8 @@ export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
 }
 
-export function runnerPrompt(role, lbl, root = '') {
-  if (role === 'visit') return `You look after the pull request of a Minions batch. Run: minions visit ${lbl}${root}. Do what it prints. End with the one line the tool gives you.`;
+export function runnerPrompt(role, lbl, root = '', key = null) {
+  if (role === 'visit') return `You look after the pull request of a Minions batch. Run: minions visit ${lbl}${key ? ` --key ${key}` : ''}${root}. Do what it prints. End with the one line the tool gives you.`;
   return `You are a Minions ${role}. Run: minions brief ${lbl}${root}. Do what it prints. End with the one line the tool gives you.`;
 }
 
@@ -39,7 +41,9 @@ export function rootArg(ctx, repoDir, { runner = false, always = false } = {}) {
   const root = runnerRoot(ctx);
   if (PATH_SAFE.test(root)) return main && !always ? '' : ` --root ${root}`;
   if (main) return '';
-  throw new Refusal(`the record's path ${root} holds a character that a runner prompt cannot carry (it takes letters, digits and . , : - _ /), and a checkout of ${repoDir ?? 'the repository'} does not lead to the record`, 'do: ask the owner to move the record to a path of those characters, or to the top of the main checkout of its repository');
+  const id = boardKey(ctx.root);
+  if (nameRecord(repoDir, id, ctx.root)) return ` --record ${id}`;
+  throw new Refusal(`the record's path ${root} holds a character that a runner prompt cannot carry (it takes letters, digits and . , : - _ /), and there is no checkout of the batch's repository here to name the record in`, `do: tell the record where the repository is checked out: ${ctx.m} repo add <name> <its folder>`);
 }
 
 export function bringPrompt(ctx, batch, { runner = false } = {}) {
@@ -109,7 +113,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     const bl = b.dispatchBlockers(c);
-    if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => blockerText(x)).join(', ')}`, ctx.cmd(`show ${bl[0].card ? bl[0].card.no : 'Q' + bl[0].question.no}`));
+    if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => blockerText(x)).join(', ')}`, ctx.cmd(`show ${bl[0].card ? bl[0].card.no : bl[0].question ? 'Q' + bl[0].question.no : c.no}`));
     if (b.unshaped(c)) throw new Refusal(`card ${c.no} has no criterion and no probe: nobody could tell when it is done`, ctx.cmd(`edit ${c.no} --c "<criterion>"`));
   }
   const results = [...new Set(cards.map((c) => c.result ?? 'merge'))];
@@ -175,7 +179,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     }
     const rules = b.decisionsFor('worker', cards);
     const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
-    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' && worktree ? machineName(ctx.env) : undefined, here: !!here, bring: bring || undefined, on: on?.id, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined };
+    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' && worktree ? machineName(ctx.env) : undefined, here: !!here, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined };
   }]);
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
@@ -363,6 +367,17 @@ function cardOf(ctx, v) {
   return p?.kind === 'card' ? ctx.board().find('card', p.no) : null;
 }
 
+export function addsToTarget(ctx, value, { refuse, probe, own, noun, instead, finished, ownText, requirement }) {
+  const card = cardOf(ctx, value);
+  if (!card) refuse(`adds_to names a card that exists, got ${JSON.stringify(value)}`);
+  if (card.mark === 'dropped') refuse(`card ${card.no} is dropped: ${instead()}`);
+  if (card.kind === 'requirement') refuse(`card ${card.no} is a requirement: nobody works it, so ${requirement(card)}`);
+  if (card.landed || card.done || ctx.board().isDone(card)) refuse(`card ${card.no} is ${ctx.board().column(card)}: its work is finished and nobody works it again, so ${finished(card)}`);
+  if (own.includes(card.id)) refuse(ownText(card));
+  if (probe) refuse(`${noun} that adds to card ${card.no} carries no probe: a defect one command shows is a card of its own; leave adds_to out`);
+  return card;
+}
+
 function foundEntries(ctx, found, batch) {
   const refuse = (what) => {
     throw reportRefusal(ctx, what);
@@ -407,12 +422,13 @@ function foundEntries(ctx, found, batch) {
     }
     let addsTo = null;
     if (f.adds_to != null) {
-      addsTo = cardOf(ctx, f.adds_to);
-      if (!addsTo) refuse(`${at}: adds_to names a card that exists, got ${JSON.stringify(f.adds_to)}`);
-      if (addsTo.mark === 'dropped') refuse(`${at}: card ${addsTo.no} is dropped: file the entry as a card of its own`);
-      if (addsTo.landed || addsTo.done || ctx.board().isDone(addsTo)) refuse(`${at}: card ${addsTo.no} is ${ctx.board().column(addsTo)}: its work is finished and nobody works it again, so file the entry as a card of its own (give it "from": ${addsTo.no})`);
-      if (batch.cards.includes(addsTo.id)) refuse(`${at}: card ${addsTo.no} is a card of this batch: say it in its proof or as stuck`);
-      if (f.probe) refuse(`${at}: an entry that adds to card ${addsTo.no} carries no probe: a defect one command shows is a card of its own; leave adds_to out`);
+      addsTo = addsToTarget(ctx, f.adds_to, {
+        refuse: (what) => refuse(`${at}: ${what}`), probe: f.probe, own: batch.cards, noun: 'an entry',
+        instead: () => 'file the entry as a card of its own',
+        finished: (c) => `file the entry as a card of its own (give it "from": ${c.no})`,
+        ownText: (c) => `card ${c.no} is a card of this batch: say it in its proof or as stuck`,
+        requirement: (c) => `file the entry as a card cut from it (give it "requirement": ${c.no})`,
+      });
     }
     return { ...f, tags, criteria, linkFix, refs, requirement, addsTo };
   });
@@ -474,6 +490,12 @@ export function report(ctx, batch, data) {
     notes[area] = text.slice(0, 600);
   }
   const tip = inGit ? head(wt) : null;
+  const ruled = [...batch.fails].reverse().find((f) => f.kind === 'ruling');
+  const ruling = typeof data.ruling === 'string' ? data.ruling.trim() : '';
+  if (ruled?.commit && ruled.commit === tip && ruled.n > (batch.reports.at(-1)?.n ?? 0) && !ruling) {
+    throw reportRefusal(ctx, `B${batch.no} came back because ${ruled.detail}, and ${short(tip)} is the work it came back with: read ${ctx.cmd(`brief B${batch.no}`)}, change what you built under the old ruling and commit; if nothing you built depends on it, say why under "ruling" in the report`);
+  }
+  const stack = inGit ? stackOnReport(ctx, batch, wt, tip) : {};
   const who = { by: batch.worker };
   const stuckEvents = [];
   for (const id of batch.active) {
@@ -483,10 +505,10 @@ export function report(ctx, batch, data) {
     }
   }
   const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, notes, links: links.length ? links : undefined }, ...docEdits, ...stuckEvents]);
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
-  const lines = [];
+  const lines = sendUppersBack(ctx, batch);
   for (const q of stuckEvents) lines.push(`card ${b.cards.get(q.card).no} back in Ready, held by a question to the lead`);
   const missing = batch.cards.filter((id) => !cards[id] && !batch.active.includes(id) && b.cards.get(id)?.stuck?.state === 'missing');
   if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);
@@ -1202,12 +1224,25 @@ function ownAfterReport(repoDir, batch, h, t, uppers = []) {
   return revList(repoDir, [`${batch.tip}..${h}`, ...sidesOut.map((x) => `^${x}`)]).filter((c) => !merges.has(c));
 }
 
+function rebasedCopy(repoDir, batch, h, t) {
+  const listed = git(repoDir, ['cherry', batch.tip, h], { allowFail: true });
+  if (!listed.ok) return false;
+  const rows = listed.out.split('\n').filter(Boolean).map((l) => ({ same: l[0] === '-', c: l.slice(2).trim() }));
+  const first = rows.find((r) => r.same);
+  if (!first) return false;
+  const onto = commitInfo(repoDir, first.c)?.parents[0];
+  if (!onto || !isAncestor(repoDir, onto, t.tip)) return false;
+  if (rows.some((r) => !r.same && !isAncestor(repoDir, r.c, onto))) return false;
+  return mergedTree(repoDir, onto, batch.tip) === treeOf(repoDir, h);
+}
+
 function beyondReport(ctx, batch, repoDir, commit, t, checked) {
   const refuse = (what) => new Refusal(`B${batch.no} not landed: ${what}; the landing check never ran on what ${t.name} holds`, `do: bring what the pull request holds into ${batch.branch} in ${batch.worktree}, report again so the tool checks it, then ${ctx.cmd(`land B${batch.no}`)}`);
   const uppers = upperTips(ctx.board(), batch, repoDir);
   for (const h of prHeads(ctx, batch, repoDir, t)) {
     if (h === batch.tip || holds(repoDir, checked, h)) continue;
     if (!isAncestor(repoDir, h, t.tip) && !holds(repoDir, t.tip, h)) continue;
+    if (!isAncestor(repoDir, batch.tip, h) && rebasedCopy(repoDir, batch, h, t)) continue;
     const own = isAncestor(repoDir, batch.tip, h) ? ownAfterReport(repoDir, batch, h, t, uppers).length : revList(repoDir, [`${batch.tip}..${h}`]).length;
     if (own === 0 && isAncestor(repoDir, batch.tip, h)) continue;
     return refuse(`the pull request carries ${own ? plural(own, 'commit') : 'changes'} made after the report, and ${t.name} holds them`);
@@ -1267,6 +1302,8 @@ function landPr(ctx, batch, { repoDir, auto, named }) {
     lines.push(nb.pr ? `in a pull request: ${nb.pr.url}; ${prNext(ctx, nb)}` : `it waits for its pull request: open one into ${b.branchOf(batch.repo ?? null)} and record it: ${ctx.cmd(`pr B${batch.no} <address>`)}`);
     return { lines, batch: nb, waits: true };
   }
+  const lower = b.standsOn(batch);
+  if (lower) throw new Refusal(`B${batch.no} not landed: it stands on B${lower.no}, which has not landed yet: ${lower.pr ? `${lower.pr.url} is merged` : `B${lower.no}'s pull request is merged`} and B${lower.no} lands first`, ctx.cmd(`land B${lower.no}`));
   let commit = null;
   let how = null;
   if (isAncestor(repoDir, batch.tip, t.tip)) {
@@ -1311,17 +1348,73 @@ function landPr(ctx, batch, { repoDir, auto, named }) {
   return { ...res, lines: [...lines, ...res.lines] };
 }
 
+export function landedApart(ctx, lower) {
+  const repoDir = ctx.repoDir(lower.repo ?? null, { quiet: true });
+  return !!repoDir && !!lower.tip && !!lower.landed?.commit && !!revParse(repoDir, lower.tip) && !isAncestor(repoDir, lower.tip, lower.landed.commit);
+}
+
+export function rebaseLine(ctx, upper, lower) {
+  const t = targetOf(ctx.board());
+  const from = upper.onTip ?? lower.tip;
+  return `git fetch ${t.remote}, then git rebase --onto ${t.name} ${from} ${upper.branch ?? '<its branch>'}, which keeps only its own commits, then git push --force-with-lease ${t.remote} ${upper.branch ?? '<its branch>'}`;
+}
+
 export function mergeInLine(ctx, upper, lower) {
   const b = ctx.board();
   const t = targetOf(b, upper.repo ?? null);
-  return `B${upper.no} stood on B${lower.no}, which landed at ${short(lower.landed.commit)}: merge ${t.name} into ${upper.branch ?? 'its branch'} (git fetch ${t.remote}, then git merge ${t.name}), commit, report again; its pull request now goes into ${b.branchOf(upper.repo ?? null)}${upper.pr ? `: when the forge did not point ${upper.pr.url} at ${b.branchOf(upper.repo ?? null)} by itself, point it there and record it: ${ctx.cmd(`pr B${upper.no} ${upper.pr.url} --base ${b.branchOf(upper.repo ?? null)}`)}` : ''}`;
+  const onPr = upper.pr ? `: when the forge did not point ${upper.pr.url} at ${b.branchOf(upper.repo ?? null)} by itself, point it there and record it: ${ctx.cmd(`pr B${upper.no} ${upper.pr.url} --base ${b.branchOf(upper.repo ?? null)}`)}` : '';
+  if (landedApart(ctx, lower)) return `B${upper.no} stood on B${lower.no}, which landed at ${short(lower.landed.commit)} as new commits (a squash or a rebase), so B${lower.no}'s own commits on ${upper.branch ?? 'its branch'} are not in ${t.name}: never merge ${t.name} in, rebase instead: ${rebaseLine(ctx, upper, lower)}; report again: the tool takes the report only when its change against ${t.name} is its own; its pull request now goes into ${b.branchOf(upper.repo ?? null)}${onPr}`;
+  return `B${upper.no} stood on B${lower.no}, which landed at ${short(lower.landed.commit)}: merge ${t.name} into ${upper.branch ?? 'its branch'} (git fetch ${t.remote}, then git merge ${t.name}), commit, report again; its pull request now goes into ${b.branchOf(upper.repo ?? null)}${onPr}`;
+}
+
+function stackOnReport(ctx, batch, wt, tip) {
+  const b = ctx.board();
+  const lower = batch.on ? b.batches.get(batch.on) : null;
+  if (!lower || !tip) return {};
+  if (b.isOpenBatch(lower) && lower.tip) {
+    if (isAncestor(wt, lower.tip, tip)) return { onTip: lower.tip !== batch.onTip ? lower.tip : undefined };
+    const again = batch.onTip && batch.onTip !== lower.tip;
+    throw new Refusal(`B${batch.no} not taken: it stands on B${lower.no}, and its branch does not hold B${lower.no}'s reported tip ${short(lower.tip)}${again ? `: B${lower.no} was reported again since this batch stood on it at ${short(batch.onTip)}` : ''}`, `do: merge B${lower.no}'s branch into yours (git merge ${lower.branch}), commit, then ${ctx.retry()}`);
+  }
+  if (lower.state !== 'landed' || !batch.onTip) return {};
+  const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  if (!repoDir) return {};
+  const t = freshTarget(ctx, repoDir, { repo: batch.repo ?? null, batch: batch.id });
+  if (!t.tip || !revParse(wt, batch.onTip)) return {};
+  const below = new Set(revList(wt, [batch.onTip, `^${t.tip}`, ...(lower.base ? [`^${lower.base}`] : [])]));
+  const carried = revList(wt, [tip, `^${t.tip}`]).filter((c) => below.has(c));
+  if (carried.length) throw new Refusal(`B${batch.no} not taken: its change against ${t.name} is not only its own: it carries ${plural(carried.length, 'commit')} of B${lower.no} (${carried.slice(0, 3).map(short).join(' ')}${carried.length > 3 ? ' …' : ''}) that ${t.name} does not hold, since B${lower.no} landed there as new commits at ${short(lower.landed.commit)}; through this pull request they would bring B${lower.no}'s work back as it was before it landed`, `do: ${rebaseLine(ctx, batch, lower)}; then ${ctx.retry()}`);
+  if (batch.base && !isAncestor(wt, batch.base, tip)) {
+    const base = git(wt, ['merge-base', tip, t.tip], { allowFail: true }).out.trim();
+    return base ? { base } : {};
+  }
+  return {};
+}
+
+function sendUppersBack(ctx, lower) {
+  const b = ctx.board();
+  const lines = [];
+  for (const x of b.openBatches().filter((y) => y.on === lower.id && y.onTip && y.onTip !== lower.tip)) {
+    if (x.state === 'reported') {
+      ctx.append([{ do: 'batch.fail', batch: x.id, kind: 'below', commit: lower.tip, detail: `B${lower.no}, which it stands on, was reported again at ${short(lower.tip)}: merge ${lower.branch} into ${x.branch}, commit, report again` }]);
+      lines.push(`B${x.no} stood on B${lower.no} at ${short(x.onTip)} and goes back to its worker: it merges ${lower.branch} at ${short(lower.tip)} into ${x.branch} and reports again`);
+    } else lines.push(`B${x.no} stands on B${lower.no} at ${short(x.onTip)}, an older state: its worker merges ${lower.branch} into ${x.branch} before it reports`);
+  }
+  return lines;
 }
 
 function stackedLines(ctx, batch) {
   const b = ctx.board();
   const landed = b.batches.get(batch.id);
   if (!landed?.landed) return [];
-  return b.openBatches().filter((x) => x.on === batch.id && (x.result ?? 'merge') === 'merge').map((x) => mergeInLine(ctx, x, landed));
+  const uppers = b.openBatches().filter((x) => x.on === batch.id && (x.result ?? 'merge') === 'merge');
+  const apart = landedApart(ctx, landed);
+  const lines = uppers.map((x) => mergeInLine(ctx, x, landed));
+  for (const x of uppers.filter((y) => apart && y.state === 'reported')) {
+    ctx.append([{ do: 'batch.fail', batch: x.id, kind: 'below', commit: landed.landed.commit, detail: `B${landed.no}, which it stood on, landed at ${short(landed.landed.commit)} as new commits (a squash or a rebase): rebase, never merge: ${rebaseLine(ctx, x, landed)}; report again` }]);
+    lines.push(`B${x.no} goes back to its worker: its pull request would bring B${landed.no}'s commits from before the squash, so it is rebased and reported again before it can be merged`);
+  }
+  return lines;
 }
 
 export function recordPr(ctx, batch, url, base = null) {
@@ -1554,10 +1647,6 @@ function revertPr(ctx, batch, why, repoDir, named) {
   }
 }
 
-export function takeoverQuestion(b, batch) {
-  return `B${batch.no} (cards ${cardsNos(b.cardsOf(batch.active))}) came back after ${plural(batch.takeovers.length, 'takeover')}, the most takeovers allows: cancel it, or raise takeovers and take it over again?`;
-}
-
 export function takeover(ctx, batch, { worker, model, why }) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to take over`, ctx.cmd(`show B${batch.no}`));
@@ -1567,7 +1656,7 @@ export function takeover(ctx, batch, { worker, model, why }) {
   const lack = ctx.lacks(held);
   if (lack.length) throw new Refusal(`this machine cannot reach ${lack.join(', ')}, which B${batch.no} needs: no worker takes it over here`, `do: take it over on a machine that reaches ${lack.join(' and ')}; when this one does, say so: ${ctx.cmd(`reach ${lack.join(' ')}`)}`);
   const limit = b.config.get('takeovers');
-  if (batch.takeovers.length >= limit) throw new Refusal(`B${batch.no} was taken over ${plural(batch.takeovers.length, 'time')}, the most the owner allows (takeovers ${limit}): the owner decides what happens to it`, ctx.cmd(`ask "${takeoverQuestion(b, batch).replace(/"/g, "'")}" --blocks ${b.cardsOf(batch.active).map((c) => c.no).join(' ')}`));
+  if (batch.takeovers.length >= limit) throw new Refusal(`B${batch.no} was taken over ${plural(batch.takeovers.length, 'time')}, the most the owner allows (takeovers ${limit}): the owner decides what happens to it`, ctx.cmd(`ask "${takeoverQuestion(b, batch)}" --blocks ${b.cardsOf(batch.active).map((c) => c.no).join(' ')}`));
   const w = worker ?? `w${batch.no}-${batch.workers.length + 1}`;
   refuseOwnerName(ctx, w, 'worker', ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
   if (batch.workers.includes(w)) throw new Refusal(`${w} worked B${batch.no} already: name a fresh worker`, ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile } from './helpers.mjs';
+import { withEnv, commitFile, script, makeRepo } from './helpers.mjs';
 import { makeServer, listenFree, act, Changes, PAGE_FILE, FONTS_DIR } from '../lib/server.mjs';
 
 async function serve(e, fn) {
@@ -64,7 +64,7 @@ function pageHelpers(names) {
 }
 
 test('page: pull requests to merge count among the things that wait on the owner: Your turn lists and counts them, the rail names them unless the engine already does', () => {
-  const h = pageHelpers(['esc', 'plural', 'cardsTag', 'mergesOf', 'thingsOnYou', 'mergesBlock', 'mergesRail']);
+  const h = pageHelpers(['esc', 'plural', 'cardsTag', 'mergesOf', 'thingsOnYou', 'mergesBlock', 'mergesRail', 'lookHtml']);
   const merges = { count: 2, areas: ['ui'], batches: [
     { batch: 'B12', url: 'https://forge.example/pull/12', base: 'main', area: 'ui', repo: null, on: null, cards: [118, 174] },
     { batch: 'B13', url: 'https://forge.example/pull/13', base: 'b12', area: 'ui', repo: null, on: 'B12', cards: [179] },
@@ -91,6 +91,20 @@ test('page: pull requests to merge count among the things that wait on the owner
   assert.match(left, /Pull requests to merge · 1/);
   assert.doesNotMatch(left, /<b>B12<\/b>/);
   assert.match(left, /<b>B13<\/b> card 179<span class="oc">area ui · stands on B12 · in care: said by w13 just now: gates red/);
+});
+
+test('page: a pull request to merge shows the age of its look as a live time that the page ticks, not the age the server computed when it loaded', () => {
+  const h = pageHelpers(['esc', 'pad', 'ms', 'now', 'clock', 'MONTHS', 'dayLabel', 'sameDay', 'exact', 'ago', 'tm', 'plural', 'cardsTag', 'mergesOf', 'mergesBlock', 'lookHtml']);
+  const at = new Date(Date.now() - 30 * 60000).toISOString();
+  const parts = { who: 'said by w13', at, rest: 'gates red · no remark · cannot be merged yet' };
+  const html = h.lookHtml(parts, 'said by w13 just now: gates red · no remark · cannot be merged yet');
+  assert.match(html, new RegExp(`^said by w13 <time datetime="${at}" title="[^"]+" data-ago="\\d+">30 min ago</time>: gates red · no remark · cannot be merged yet$`));
+  assert.equal(h.lookHtml(null, 'said by w13 just now'), 'said by w13 just now', 'a state without the parts shows its line');
+  const block = h.mergesBlock({ queue: [], st: { merges: { count: 1, areas: [], batches: [{ batch: 'B13', url: 'u', base: 'main', area: null, on: null, cards: [179], can: false, look: { line: 'said by w13 just now: …', parts } }] } } });
+  assert.match(block, /in care: said by w13 <time [^>]*data-ago="\d+">30 min ago<\/time>: gates red/);
+  const html2 = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(pageCode(html2, 'stMerge'), /lookHtml\(it\.lookParts, it\.look\)/, 'the item to merge renders its look through the live time as well');
+  assert.doesNotMatch(pageCode(html2, 'stMerge'), /esc\(it\.look\)/);
 });
 
 test('page data: since the last seen, today, the debt limits, the health details, a brief without its code; board --json stays equal to /state', withEnv({}, async (e) => {
@@ -185,6 +199,16 @@ test('page acts: replace and end a rule, close and reopen a series, edit a card,
   });
 }));
 
+test('page: an idea offers to be taken into consideration in the Ideas column and in its inspector, with the key C', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(html, /data-act="consider" data-arg="' \+ c\.no \+ '" title="Take into consideration \(C\)"/);
+  assert.match(html, /acts\.splice\(1, 0, \['consider', 'Take into consideration', 'C', 'eye'\]\)/);
+  assert.match(html, /^  consider: \(a\) => doAct\(\{ do: 'consider', cards: \[cno\(a\)\] \}\),$/m);
+  assert.match(html, /if \(lk === 'c' && c\.col === 'ideas'\) \{ ACT\.consider\(String\(c\.no\)\); return true; \}/);
+  assert.match(html, /row\('Take an idea into consideration', \['C'\]\)/);
+  assert.match(html, /^  eye: '<path /m);
+});
+
 test('page: telling the board where a repository is checked out reaches an open page, which then drops the card from what waits', withEnv({}, (e) => {
   e.ok(['init', 'two repositories', '--words', 'go']);
   const changes = new Changes(e.dir);
@@ -200,4 +224,21 @@ test('page: telling the board where a repository is checked out reaches an open 
   } finally {
     changes.close();
   }
+}));
+
+test('page data: a card names the repository it belongs to in the board, in its card and in show --json; a card of this record names none', withEnv({}, async (e) => {
+  const other = makeRepo(path.join(e.base, 'other'));
+  e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['repo', 'add', 'other', other]);
+  e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
+  e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
+  assert.equal(e.json(['show', '1']).repo, 'other');
+  assert.equal(e.json(['show', '2']).repo, null);
+  const ready = e.json(['board']).columns.ready;
+  assert.equal(ready.find((c) => c.no === 1).repo, 'other');
+  assert.equal(ready.find((c) => c.no === 2).repo, null);
+  await serve(e, async ({ json }) => {
+    assert.equal((await json('state?card=1')).card.repo, 'other');
+    assert.equal((await json('state?card=2')).card.repo, null);
+  });
 }));

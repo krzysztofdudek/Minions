@@ -47,7 +47,7 @@ export class Ctx {
   }
 
   get root() {
-    if (!this._root) this._root = requireRoot({ cwd: this.cwd, flagRoot: this.args.get('root'), env: this.env }, (extra) => this.retry(extra), this.m);
+    if (!this._root) this._root = requireRoot({ cwd: this.cwd, flagRoot: this.args.get('root'), flagRecord: this.args.get('record'), env: this.env }, (extra) => this.retry(extra), this.m);
     return this._root;
   }
 
@@ -149,8 +149,8 @@ export class Ctx {
   }
 
   cmd(rest) {
-    const root = this.args.get('root');
-    return `${this.m} ${rest}${root != null ? ` --root ${quote(root)}` : ''}`;
+    const flag = ['root', 'record'].find((k) => this.args.get(k) != null);
+    return `${this.m} ${rest}${flag ? ` --${flag} ${quote(this.args.get(flag))}` : ''}`;
   }
 
   retry(extra = '', { drop = [], map = {} } = {}) {

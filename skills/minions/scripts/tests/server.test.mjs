@@ -146,6 +146,7 @@ test('server: each action records the owner\'s act with via board and his words'
     [{ do: 'tick', card: 1, index: 0 }, 'tick', 'This is it'],
     [{ do: 'return', card: 6, text: 'not like this' }, 'card.return', 'not like this'],
     [{ do: 'accept', cards: [2] }, 'card.accept', 'Accept selected'],
+    [{ do: 'consider', cards: [3] }, 'card.consider', 'Take into consideration'],
     [{ do: 'drop', cards: '3', text: 'no need' }, 'card.mark', 'no need'],
     [{ do: 'park', cards: [4] }, 'card.mark', 'Put away'],
     [{ do: 'unpark', cards: [4] }, 'card.mark', 'Bring back'],

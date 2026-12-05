@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, git } from './helpers.mjs';
+import { act } from '../lib/server.mjs';
 
 const PLAIN = 'You would see the analysis before you decide.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -90,4 +91,24 @@ test('an idea shows as considered while a card that came from it is in work, and
   git(wt, 'commit', '-q', '--allow-empty', '-m', '2: analysis');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.equal(e.json(['show', '1']).column, 'ideas');
+}));
+
+test('the board takes an idea into consideration as its button does: an idea goes in, a card that is ready does not, and a second try is refused', withEnv({ git: false }, async (e) => {
+  ideas(e);
+  e.ok(['add', 'a ready card', '--c', '[see] ok', '--words', 'w']);
+  const put = await act(e.dir, { do: 'consider', cards: '1' });
+  assert.equal(put.ok, true, put.said);
+  assert.match(put.said, /^1 in consideration: nobody works it until the owner accepts/);
+  const ev = e.events().find((x) => x.do === 'card.consider');
+  assert.equal(ev.by, 'owner');
+  assert.equal(ev.via, 'board');
+  assert.equal(ev.words, 'Take into consideration');
+  assert.equal(e.json(['show', '1']).column, 'considering');
+  const again = await act(e.dir, { do: 'consider', cards: '1' });
+  assert.equal(again.ok, false);
+  assert.equal(again.said, 'card 1 is in consideration already');
+  const ready = await act(e.dir, { do: 'consider', cards: '3' });
+  assert.equal(ready.ok, false);
+  assert.equal(ready.said, 'card 3 is accepted already (ready): only an idea is taken into consideration');
+  assert.equal(e.json(['show', '3']).column, 'ready');
 }));

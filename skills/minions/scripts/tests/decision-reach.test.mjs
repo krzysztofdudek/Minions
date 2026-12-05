@@ -108,10 +108,10 @@ test('the board page lists the rulings decided without asking and offers to over
 test('a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
-  e.ok(['add', 'third', '--c', 'works', '--area', 'c', '--words', 'w']);
+  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--from', '1', '--words', 'w']);
+  e.ok(['add', 'third', '--c', 'works', '--area', 'c', '--from', '1', '--words', 'w']);
   e.ok(['decide', 'workers keep the old names', '--scope', 'worker']);
-  e.ok(['ask', 'which colour?', '--default', 'gold']);
+  e.ok(['ask', 'which colour?', '--default', 'gold', '--card', '1']);
   e.ok(['ask', 'about the third?', '--default', 'leave it', '--card', '3']);
   const w1 = wtOf(e.ok(['dispatch', '1']));
   assert.match(e.ok(['show', 'B1']), /^built under: D1 Q1$/m);
@@ -141,6 +141,81 @@ test('a batch records the rulings and defaults it was built under; an answer aga
   assert.match(e.ok(['show', 'B1']), /^B1 back: D1, which it was built under, was overturned/m);
   assert.equal(e.run(['land', 'B1']).code, 1);
   assert.match(e.ok(['show', 'D1']), /^built under it: B1 \(back\) B2 \(landed\) B3 \(back\)$/m);
+}));
+
+test('an answer that keeps the default in other words holds nothing; a yes that changes it holds what was built under it', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['ask', 'the list of changes was rewritten too: keep it?', '--default', 'leave it', '--card', '1']);
+  e.ok(['ask', 'which colour?', '--default', 'gold', '--card', '2']);
+  e.ok(['dispatch', '1']);
+  e.ok(['dispatch', '2']);
+  assert.doesNotMatch(e.ok(['answer', 'Q1', 'zostaw', '--words', 'zostaw']), /built under|the default was in force/);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+  const but = e.ok(['answer', 'Q2', 'yes, but in blue', '--words', 'yes, but in blue']);
+  assert.match(but, /^B2 \(cards 2\) was built under it: held, back to its worker$/m);
+  assert.equal(e.json(['show', 'B2']).state, 'back');
+  const moves = e.ok(['next']);
+  assert.doesNotMatch(moves, /Q1 answered against its default/);
+  assert.match(moves, /Q2 answered against its default/);
+}));
+
+test('a default that names no card is built under by no batch: an answer against it sends no work back', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['ask', 'the list of changes was rewritten too, though nothing asked for it: keep it?', '--default', 'leave it']);
+  e.ok(['dispatch', '1']);
+  assert.doesNotMatch(e.ok(['show', 'B1']), /^built under:.*Q1/m);
+  const out = e.ok(['answer', 'Q1', 'no, put it back', '--words', 'no, put it back']);
+  assert.match(out, /the default was in force since/);
+  assert.doesNotMatch(out, /B1/);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+}));
+
+test('a ruling or a default that comes while a batch is in work is recorded as built under; one that comes while it waits for landing is not', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const w2 = wtOf(e.ok(['dispatch', '2']));
+  e.ok(['decide', 'the bundle shows the list price', '--scope', 'card:1', '--by', 'lead']);
+  e.ok(['ask', 'which colour?', '--default', 'gold', '--card', '1']);
+  assert.match(e.ok(['show', 'B1']), /^built under: D1 Q1$/m);
+  commitFile(w2, 'b.txt', 'b\n', '2: b');
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: w2 });
+  e.ok(['decide', 'the second keeps its old name', '--scope', 'card:2', '--by', 'lead']);
+  assert.doesNotMatch(e.ok(['show', 'B2']), /^built under:.*D2/m);
+  e.ok(['decide', 'workers write short commit messages', '--scope', 'worker', '--by', 'lead']);
+  const over = e.ok(['overturn', 'D1', 'the bundle shows the discount', '--words', 'the discount']);
+  assert.match(over, /^B1 \(cards 1\) was built under it: held, back to its worker$/m);
+  assert.doesNotMatch(over, /B2/);
+  assert.match(e.ok(['show', 'B1']), /^built under: D1 D3 D4 Q1$/m);
+}));
+
+test('work sent back by an overturn is not taken again as it was: a new commit or a word on why it holds', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'price on the bundle page', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'price on the cart', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['decide', 'prices show the list price', '--scope', 'worker', '--by', 'lead']);
+  const w1 = wtOf(e.ok(['dispatch', '1']));
+  const w2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(w1, 'a.txt', 'list\n', '1: list price');
+  commitFile(w2, 'b.txt', 'list\n', '2: list price');
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: w2 });
+  e.ok(['overturn', 'D1', 'prices show the discount', '--words', 'the discount']);
+  for (const [n, wt] of [['B1', w1], ['B2', w2]]) {
+    const again = e.run(['report', n, '--done', 'all'], { cwd: wt });
+    assert.equal(again.code, 1, again.all);
+    assert.match(again.all, new RegExp(`${n} came back because D1, which it was built under, was overturned, and [0-9a-f]+ is the work it came back with`));
+    assert.equal(e.json(['show', n]).state, 'back');
+  }
+  assert.match(e.ok(['brief', 'B1']), /say why under "ruling"/);
+  commitFile(w1, 'a.txt', 'discount\n', '1: discount');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: w1 }), /B1 reported/);
+  const input = JSON.stringify({ cards: { 2: 'done' }, ruling: 'the cart shows no price of its own: it takes the one the bundle page gives' });
+  assert.match(e.ok(['report', 'B2', '-'], { cwd: w2, input }), /B2 reported/);
+  assert.match(e.events().filter((x) => x.do === 'batch.report').at(-1).ruling, /takes the one the bundle page gives/);
 }));
 
 test('a new ruling prints the rulings in force that overlap its scope', withEnv({ git: false }, (e) => {

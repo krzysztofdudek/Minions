@@ -123,3 +123,37 @@ test('an edit that only links a missing card is not told to run an empty edit', 
   }
   assert.match(e.run(['edit', '1', '--from', '99', '--title', 'two']).all, /^try: minions edit 1 --title two$/m);
 }));
+
+test('edit takes one link back out of from and related; a link the other card holds is taken back on that card', withEnv({ git: false }, (e) => {
+  threeCards(e);
+  e.ok(['add', 'an issue from the meeting', '--related', '1', '--words', 'hang it on the task']);
+  e.ok(['add', 'a second analysis', '--plain', PLAIN]);
+  e.ok(['edit', '4', '--from', '1', '--related', '3']);
+  assert.match(e.ok(['edit', '4', '--unfrom', '1']), /^4 edited: from_cards/m);
+  assert.doesNotMatch(e.ok(['show', '4']), /^came from:/m);
+  assert.doesNotMatch(e.ok(['show', '1']), /^came from it: .*\b4 /m);
+  assert.match(e.ok(['show', '4']), /^related: 3 an issue from the meeting \(ready\)$/m);
+  e.ok(['edit', '4', '--unrelated', '3']);
+  assert.doesNotMatch(e.ok(['show', '4']), /^related:/m);
+  assert.match(e.ok(['show', '3']), /^related: 1 a meeting item \(ready\)$/m);
+  const notFrom = e.run(['edit', '4', '--unfrom', '1']);
+  assert.equal(notFrom.code, 1);
+  assert.match(notFrom.err, /^minions: card 4 did not come from card 1$/m);
+  assert.match(e.run(['edit', '4', '--unrelated', '3']).err, /^minions: card 4 is not related to card 3$/m);
+  const held = e.run(['edit', '1', '--unfrom', '2']);
+  assert.equal(held.code, 1);
+  assert.match(held.err, /^minions: card 2 came from card 1: take the link back on card 2$/m);
+  assert.match(held.err, /^try: minions edit 2 --unfrom 1$/m);
+  e.ok(['edit', '1', '--related', '4']);
+  const heldRelated = e.run(['edit', '4', '--unrelated', '1']);
+  assert.match(heldRelated.err, /^minions: card 1 names card 4 as related: take the link back on card 1$/m);
+  e.ok(['edit', '1', '--unrelated', '4']);
+  assert.doesNotMatch(e.ok(['show', '4']), /^related:/m);
+  e.ok(['edit', '1', '--related', '3']);
+  assert.match(e.ok(['edit', '1', '--unrelated', '3']), /^card 3 still names card 1 as related: take it back there too: minions edit 3 --unrelated 1$/m);
+  assert.match(e.ok(['show', '1']), /^related: 3 an issue from the meeting \(ready\)$/m);
+  e.ok(['edit', '3', '--unrelated', '1']);
+  assert.doesNotMatch(e.ok(['show', '1']), /^related:/m);
+  assert.match(e.run(['edit', '4', '--unfrom', 'D1']).err, /^minions: --unfrom takes cards, got D1$/m);
+  assert.match(e.run(['edit', '4', '--unrelated', '99']).err, /^minions: there is no card 99: a card links only to cards on the board$/m);
+}));

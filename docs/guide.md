@@ -175,7 +175,7 @@ minions decide "The Jira pass files ideas again" --replaces D1 --words "Stop let
 D2 recorded: reaches the lead · replaces D1
 ```
 
-- The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after you take it back. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first.
+- The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after you take it back. `minions show D1` lists the cards it let in, each with its column. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first.
 - `by:jira-pass ref:jira` means both: that name and a Jira reference.
 - This works with the intake `guarded`, the default. Under `closed` the rule lets nothing in, and under `open` cards enter without it.
 
@@ -226,4 +226,4 @@ The tool itself runs under `cmd`, PowerShell and Git Bash, and `bin\minions.cmd`
 
 The plugin puts the `minions` command on the path of the agent's own shell. A clone gives you the same command in a terminal of your own. Keep the two at the same version: `minions --version` prints it.
 
-In a clone, `scripts/test.sh` runs the tests, and `scripts/page-check.sh` checks the board page in a browser. Both run in the project's dev container, so Docker and the `devcontainer` command must be installed. The first run, of the tests or of the page check, builds the dev container's image with the browser in it. The page check starts five kinds of board, from an empty one to one with a stalled review, and checks the board page of each. Its screenshots go to `${TMPDIR:-/tmp}/minions-page-shots`, or to the folder `SHOTS` names, and `SIZES` sets the window sizes. The script exits 1 when a check fails.
+In a clone, `scripts/test.sh` runs the tests, and `scripts/page-check.sh` checks the board page in a browser. Both run in the project's dev container, so Docker and the `devcontainer` command must be installed. The first run, of the tests or of the page check, builds the dev container's image with the browser in it. The page check starts five kinds of board, from an empty one to one with a stalled review, and checks the board page of each. It then opens a crowded board, the hub and the demo board as a phone and a tablet would, and swipes every part that scrolls; `TOUCH_SIZES` sets those window sizes. Its screenshots go to `${TMPDIR:-/tmp}/minions-page-shots`, or to the folder `SHOTS` names, and `SIZES` sets the window sizes. The script exits 1 when a check fails.

@@ -599,6 +599,41 @@ test('a pull request brought up to date on the forge that also carries a commit 
   assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
 }));
 
+function rebasedOnForge(e, forge, origin, wt, branch, extra = null) {
+  git(wt, 'push', '-q', origin, branch);
+  forgeMoves(forge, 'other.txt', 'someone else\n', 'unrelated work');
+  git(forge, 'fetch', '-q', 'origin');
+  git(forge, 'checkout', '-q', '-b', branch, `origin/${branch}`);
+  git(forge, 'rebase', '-q', 'origin/main');
+  if (extra) commitFile(forge, extra, 'added on the forge\n', 'a suggestion taken');
+  git(forge, 'push', '-q', '-f', 'origin', branch);
+  git(forge, 'checkout', '-q', 'main');
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #7', branch);
+  git(forge, 'push', '-q', 'origin', 'main');
+  return git(forge, 'rev-parse', 'HEAD');
+}
+
+test('a pull request brought up to date on the forge by a rebase, then merged, lands on the merge commit named, checked there', withEnv({}, (e) => {
+  const { origin, forge } = prBoard(e);
+  const { wt, branch } = oneBatch(e);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const merge = rebasedOnForge(e, forge, origin, wt, branch);
+  const out = e.ok(['land', 'B1', '--commit', merge]);
+  assert.match(out, /checked again on [0-9a-f]{7}, where its work is$/m);
+  assert.match(out, /^B1 landed at /m);
+}));
+
+test('a pull request rebased on the forge that also carries a commit after the report is refused', withEnv({}, (e) => {
+  const { origin, forge } = prBoard(e);
+  const { wt, branch } = oneBatch(e);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const merge = rebasedOnForge(e, forge, origin, wt, branch, 'style.txt');
+  const r = e.run(['land', 'B1', '--commit', merge]);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /made after the report, and origin\/main holds them/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
+}));
+
 function trimmedTests(e) {
   commitFile(e.dir, 'tests/page.test.js', 'test one\ntest two\ntest three\n', 'tests');
   const board = prBoard(e);

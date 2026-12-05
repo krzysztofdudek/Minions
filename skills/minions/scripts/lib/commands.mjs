@@ -14,7 +14,7 @@ export const COMMANDS = {
   reach: { usage: 'reach [<name>…] [--drop <name>]', run: lazy(B, 'cmdReach') },
   engine: { usage: 'engine on|off [--words "…"]', run: lazy(B, 'cmdEngine') },
   add: { usage: 'add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--remark <address> --from <B>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--out <system>:<key>] [--for owner] [--needs <name>]… [--result merge|show|record] [--on <branch>] [--once] [--top] [--done [--note "…"]] [--again]   or   add --file <path> | add -', booleans: ['top', 'done', 'again', 'once'], run: lazy(B, 'cmdAdd') },
-  edit: { usage: 'edit <card> [the add flags] [--title "…"] [--after none]', run: lazy(B, 'cmdEdit') },
+  edit: { usage: 'edit <card> [the add flags] [--unfrom <cards>] [--unrelated <cards>] [--title "…"] [--after none]', run: lazy(B, 'cmdEdit') },
   accept: { usage: 'accept <cards|all> --words "…"', run: lazy(B, 'cmdAccept') },
   consider: { usage: 'consider <cards> [--note "…"] [--back]', booleans: ['back'], run: lazy(B, 'cmdConsider') },
   mark: { usage: 'mark <cards> dropped|deferred|open --why "…"', run: lazy(B, 'cmdMark') },
@@ -43,7 +43,7 @@ export const COMMANDS = {
   duty: { usage: 'duty done <n> --note "<what was done outside>"   or   duty skip <n> --why "…"', run: lazy('./owed.mjs', 'cmdDuty') },
   fine: { usage: 'fine <B|P> --words "…"', run: lazy(B, 'cmdFine') },
   stop: { usage: 'stop <A> --words "…"', run: lazy(W, 'cmdStop') },
-  send: { usage: 'send <cards> --to <file>   or   send --results <cards|all> --to <file>', booleans: ['results'], read: true, run: lazy('./handover.mjs', 'cmdSend') },
+  send: { usage: 'send <cards> --to <file>   or   send --results <cards|all> --to <file>   or   send --back <cards>', booleans: ['results', 'back'], run: lazy('./handover.mjs', 'cmdSend') },
   take: { usage: 'take <file>', run: lazy('./handover.mjs', 'cmdTake') },
   next: { usage: 'next [--check]', booleans: ['check'], read: true, run: lazy(V, 'cmdNext') },
   show: { usage: 'show <label> [--tree] [--doc]   or   show ref <system>:<key>', booleans: ['tree', 'doc'], read: true, run: lazy(V, 'cmdShow') },
@@ -66,7 +66,7 @@ export const COMMANDS = {
   land: { usage: 'land <B> [--commit <commit>]   or   land --here <cards> [--since <commit>]', booleans: ['here'], run: lazy(W, 'cmdLand') },
   keep: { usage: 'keep <B> --words "…"', run: lazy(W, 'cmdKeep') },
   pr: { usage: 'pr <B> <address> [--base <branch>]   or   pr <B> --closed --why "…"   or   pr <B> --seen --gates green|red|pending [--remark <address>]… --mergeable yes|no [--note "…"]   or   pr <B> --look   or   pr <B> --wake [--why "…"]', booleans: ['closed', 'seen', 'look', 'wake'], run: lazy(W, 'cmdPr') },
-  visit: { usage: 'visit <B>', read: true, run: lazy(W, 'cmdVisit') },
+  visit: { usage: 'visit <B> [--key <key>]', read: true, run: lazy(W, 'cmdVisit') },
   revert: { usage: 'revert <B> --why "…" [--commit <commit>]', run: lazy(W, 'cmdRevert') },
   review: { usage: 'review <B> [--reviewer <name>] [--model "<text>"]   or   review --debt [--area <a>] [--repo <name>]', booleans: ['debt'], run: lazy(W, 'cmdReview') },
   verdict: { usage: 'verdict <V> --code <code> [-|--file <path>]', run: lazy(W, 'cmdVerdict') },
@@ -87,7 +87,7 @@ async function helpCmd(ctx) {
     ctx.out(`${ctx.m} ${COMMANDS[name].usage}`);
     return;
   }
-  ctx.out(`${ctx.m} <command> [arguments] [--root <dir>] [--by <name>] [--words "<owner's exact words>"] [--json]`);
+  ctx.out(`${ctx.m} <command> [arguments] [--root <dir>] [--record <id>] [--by <name>] [--words "<owner's exact words>"] [--json]`);
   ctx.out('');
   for (const [, c] of Object.entries(COMMANDS)) if (!c.hidden) ctx.out(`  ${c.usage}`);
   ctx.out('');

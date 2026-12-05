@@ -152,6 +152,13 @@ test('a duty for all done is withdrawn when the reference is no longer all done,
   assert.deepEqual(duties(e).map((d) => d.text), ['Move A-1 to In Progress', 'Answer 7']);
   e.ok(['add', 'four', '--c', '[see] ok', '--ref', 'mail:7', '--words', 'w']);
   assert.deepEqual(duties(e).map((d) => d.text), ['Move A-1 to In Progress']);
+
+  e.ok(['add', 'five', '--c', '[see] ok', '--ref', 'mail:8', '--done', '--words', 'w']);
+  e.ok(['add', 'six', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['see', '5', '--note', 'looked'], { env: { MINIONS_BY: 'someone' } });
+  assert.deepEqual(duties(e).map((d) => d.text), ['Move A-1 to In Progress', 'Answer 8']);
+  e.ok(['edit', '6', '--ref', 'mail:8']);
+  assert.deepEqual(duties(e).map((d) => d.text), ['Move A-1 to In Progress'], 'a card still to do pointed at the reference withdraws it too');
 }));
 
 test('a change of references records no duty, whether a card is pointed at another reference or loses one', withEnv({}, (e) => {

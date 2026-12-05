@@ -125,7 +125,7 @@ function need(v, what) {
 }
 
 const LABELS = {
-  keep: 'Keep the default', tick: 'This is it', accept: 'Accept selected', drop: 'Drop', park: 'Put away', unpark: 'Bring back',
+  keep: 'Keep the default', tick: 'This is it', accept: 'Accept selected', consider: 'Take into consideration', drop: 'Drop', park: 'Put away', unpark: 'Bring back',
   move: 'Move', seen: 'I have seen these', engineOn: 'Resume', engineOff: 'Pause', stop: 'Stop', fine: 'It is fine',
   close: 'Close series', reopen: 'Reopen series', end: 'End', edit: 'Save card', overturn: 'Overturn',
 };
@@ -165,6 +165,8 @@ async function runAct(root, act) {
     }
     case 'accept':
       return call('accept', B.cmdAccept, [...list(need(act.cards, 'cards')), ...w(LABELS.accept)]);
+    case 'consider':
+      return call('consider', B.cmdConsider, [...list(need(act.cards, 'cards')), ...w(LABELS.consider)]);
     case 'drop':
       return call('drop', (c) => B.cmdMark(c, 'dropped'), [...list(need(act.cards, 'cards')), '--why', act.text ?? typed ?? LABELS.drop, ...w(act.text ?? LABELS.drop)]);
     case 'park':
@@ -242,7 +244,7 @@ async function runAct(root, act) {
     case 'fine':
       return call('fine', B.cmdFine, [String(need(act.label, 'label')), ...w(LABELS.fine)]);
     default:
-      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|tick|return|accept|drop|park|unpark|move|add|edit|decide|end|overturn|series|engine|stop|fine|seen", …}');
+      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|tick|return|accept|consider|drop|park|unpark|move|add|edit|decide|end|overturn|series|engine|stop|fine|seen", …}');
   }
 }
 

@@ -1,4 +1,5 @@
 import { git, revParse, commitInfo } from './git.mjs';
+import { damagedLines } from './store.mjs';
 import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
 import { MARKERS_ITEM } from './state.mjs';
@@ -124,6 +125,10 @@ export function health(ctx) {
   const ov = b.debtOver(debt);
   const reqs = [...b.cardsIn('agreed'), ...b.cardsIn('delivered')].map((c) => ({ card: c, ...b.requirementState(c) }));
   const rk = { nothingCut: reqs.filter((x) => !x.cut.length), inWork: reqs.filter((x) => x.cut.length && !x.delivered), delivered: reqs.filter((x) => x.delivered) };
+  const broken = damagedLines(ctx.root);
+  const damaged = broken.length ? {
+    damaged: { value: broken.length, level: 'bad', detail: broken.slice(0, 10).map((d) => `${d.file} line ${d.line}`).join(', '), label: 'damaged lines', text: `${broken.length}, skipped`, cmd: `${m} doctor` },
+  } : {};
   const requirements = reqs.length ? {
     requirements: {
       value: reqs.length, nothingCut: rk.nothingCut.length, inWork: rk.inWork.length, delivered: rk.delivered.length, level: rk.nothingCut.length ? 'warn' : 'plain',
@@ -141,6 +146,7 @@ export function health(ctx) {
     landings: { value: landings.red + landings.probe + landings.guard, conflicts: landings.conflict, reverts: landings.reverts, level: landings.red + landings.probe + landings.guard ? 'warn' : 'ok', detail: `red ${landings.red}, probe ${landings.probe}, guard ${landings.guard}, conflicts ${landings.conflict}, reverts ${landings.reverts}`, label: 'red landings', text: `${landings.red + landings.probe + landings.guard}`, cmd: `${m} list batches` },
     stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => b.label(x)).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
     words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the last seen`, cmd: `${m} owner` },
+    ...damaged,
     ...requirements,
   };
 }
@@ -269,7 +275,9 @@ export function healthDetail(ctx, key) {
   if (!h[key]) throw new Refusal(`there is no indicator ${key}`, ctx.cmd('health'));
   const cardRef = (c) => ({ no: c.no, title: c.title });
   let items = [];
-  if (key === 'side_work') {
+  if (key === 'damaged') {
+    items = damagedLines(ctx.root);
+  } else if (key === 'side_work') {
     const dir = ctx.repoDir(null, { quiet: true });
     items = sideWork(ctx).commits.map((hash) => {
       const info = dir ? commitInfo(dir, hash) : null;
