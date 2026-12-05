@@ -116,6 +116,7 @@ export function workerBrief(ctx, batch) {
     if (c.why) cl.push(`   why: ${c.why}`);
     cl.push(...docLines(ctx, c, budget));
     cl.push(...requirementLines(ctx, c, budget, reqShown));
+    cl.push(...addedLines(b, c));
     const items = c.criteria.map((x) => critText(b, x));
     for (const pid of c.probes) {
       const p = b.probes.get(pid);
@@ -226,7 +227,7 @@ export function visitBrief(ctx, batch) {
 
 function reviewCardLines(ctx, c, review, batch, budget) {
   const b = ctx.board();
-  const lines = [cardHead(b, c, false), ...docLines(ctx, c, budget)];
+  const lines = [cardHead(b, c, false), ...docLines(ctx, c, budget), ...addedLines(b, c)];
   const items = [];
   const pad = (t) => (t.length < 30 ? t.padEnd(30) : t + '  ');
   for (const cr of c.criteria) {
@@ -259,6 +260,10 @@ function alsoInRange(b, review) {
   const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && r.verdict.n < review.n && (r.repo ?? null) === (review.repo ?? null) && (r.area ?? null) === (review.area ?? null)).pop();
   return [...b.batches.values()].filter((x) => x.state === 'landed' && (x.repo ?? null) === (review.repo ?? null) && x.landed.n < review.n
     && (!last || x.landed.n > last.n) && !review.covered.includes(x.id)).sort((x, y) => x.landed.n - y.landed.n);
+}
+
+function addedLines(b, c) {
+  return (c.findings ?? []).map((f) => `   added by a finding of ${f.from ? b.label(f.from) : f.by}: ${f.title}${f.why ? `: ${f.why}` : ''}`);
 }
 
 function findingLines(b, cards, known) {
