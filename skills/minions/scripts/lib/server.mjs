@@ -511,15 +511,17 @@ export async function cmdServe(ctx) {
     ctx.out(`stopped the server at ${running.url}${off()}`);
     return { stopped: running.url };
   }
-  if (running) {
-    ctx.out(`a server runs already for this record: ${running.url}`);
-    return { url: running.url, pid: running.pid, port: running.port, started: running.started };
-  }
-  const b = ctx.board();
+  let driven = '';
   if (a.bool('drive')) {
+    const b = ctx.board();
     ctx.requireOwner('turning the engine on');
     if (!runnerOf(b, 'worker')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <claude|codex|copilot|cursor|t3> --words "<the owner's exact words>"`));
+    driven = b.engine.on ? '; the engine was on already' : '; the engine is on now';
     if (!b.engine.on) ctx.append([{ do: 'engine', on: true }]);
+  }
+  if (running) {
+    ctx.out(`a server runs already for this record: ${running.url}${driven}`);
+    return { url: running.url, pid: running.pid, port: running.port, started: running.started };
   }
   const host = a.get('host') ?? '127.0.0.1';
   let port = null;

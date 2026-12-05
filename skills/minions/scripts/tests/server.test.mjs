@@ -316,3 +316,27 @@ test('server icon: /icon.svg answers the bytes of yggdrasil.svg under the Host a
     await stopServer(e, child);
   }
 }));
+
+test('server: serve --drive beside a server that runs turns its engine on, says so, and refuses without the owner\'s words', withEnv({}, async (e) => {
+  e.ok(['init', 'serve it', '--words', 'go']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', '')} {prompt}`, '--words', 'use the script']);
+  e.ok(['add', 'a card', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  const { child, url } = await startServer(e);
+  try {
+    const noWords = e.run(['serve', '--drive']);
+    assert.equal(noWords.code, 1);
+    assert.match(noWords.err, /turning the engine on is the owner's/);
+    assert.equal(e.events().filter((x) => x.do === 'engine').length, 0);
+    assert.equal(e.ok(['serve', '--drive', '--words', 'drive it']).trim(), `a server runs already for this record: ${url}; the engine is on now`);
+    assert.deepEqual(e.events().filter((x) => x.do === 'engine').map((x) => [x.on, x.words]), [[true, 'drive it']]);
+    assert.equal(e.json(['board']).board.engine.on, true);
+    const end = Date.now() + 30000;
+    while (!e.events().some((x) => x.do === 'agent.start')) {
+      assert.ok(Date.now() < end, 'the running server drove nothing');
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(e.ok(['serve', '--drive', '--words', 'again']).trim(), `a server runs already for this record: ${url}; the engine was on already`);
+  } finally {
+    await stopServer(e, child);
+  }
+}));

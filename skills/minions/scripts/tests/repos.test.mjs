@@ -131,6 +131,14 @@ test('an open batch of a repository with no checkout here gets no worker and no 
   e.ok(['engine', 'on', '--words', 'drive']);
   const tick = e.ok(['_engine', '--once']);
   assert.doesNotMatch(tick, /started|opened/);
+  const byHand = e.run(['review', 'B2']);
+  assert.equal(byHand.code, 1);
+  assert.match(byHand.err, /^minions: no checkout of other here: B2 cannot be reviewed on this machine$/m);
+  assert.match(byHand.err, /^do: .*minions repo add other <its folder>$/m);
+  assert.equal(e.events().filter((x) => x.do === 'review.open').length, 0);
+  const next = e.ok(['next']);
+  assert.match(next, /B2 is reported and needs a review: no checkout of other here\s+→ minions repo add other <its folder>/);
+  assert.doesNotMatch(next, /minions review B2/);
   assert.equal(e.events().filter((x) => x.do === 'agent.start' || x.do === 'review.open').length, 0);
   assert.deepEqual(e.json(['board']).next.map((x) => [x.label, x.waits]), [['B1', 'a checkout of other here'], ['B2', 'a checkout of other here']]);
   e.ok(['repo', 'add', 'other', other]);

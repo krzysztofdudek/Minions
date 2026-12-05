@@ -152,8 +152,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (x.state !== 'reported') continue;
     if (b.needsReview(x)) {
       const open = b.openReview(x);
-      if (open && reviewStalled(b, open)) continue;
-      if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
+      if (ctx.noCheckout(x.repo)) add(`B${x.no} ${open ? `is in review ${b.label(open)}` : 'is reported and needs a review'}: no checkout of ${x.repo} here`, `${m} repo add ${x.repo} <its folder>`, { owner: true, engine: false });
+      else if (open && reviewStalled(b, open)) continue;
+      else if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
     } else if (b.heldByTarget(x)) {
       add(`B${x.no} ${heldText(b, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
@@ -161,7 +162,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
       add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: false });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
   }
-  for (const r of b.openReviews().filter((x) => reviewStalled(b, x))) {
+  for (const r of b.openReviews().filter((x) => reviewStalled(b, x) && !(x.kind === 'batch' && ctx.noCheckout(b.batches.get(x.batch).repo)))) {
     const l = [...b.leads.values()].filter((x) => x.ref === r.id && x.situation === 'stalled').pop();
     const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
     add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}`, { engine: false });
