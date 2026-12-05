@@ -3,20 +3,31 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { realpath, short } from './util.mjs';
 
-export function git(cwd, args, { allowFail = false, input, raw = false, env } = {}) {
+export function git(cwd, args, { allowFail = false, input, raw = false, env, timeout } = {}) {
   let full;
   if (env) {
     full = { ...process.env, ...env };
     for (const [k, v] of Object.entries(env)) if (v === undefined) delete full[k];
   }
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', input, env: full, maxBuffer: 64 * 1024 * 1024 });
-  const res = { ok: r.status === 0, code: r.status, out: raw ? r.stdout ?? '' : (r.stdout ?? '').replace(/\n$/, ''), err: (r.stderr ?? '').trim() };
+  const group = !!timeout && process.platform !== 'win32';
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', input, env: full, maxBuffer: 64 * 1024 * 1024, timeout, detached: group });
+  const timedOut = r.error?.code === 'ETIMEDOUT';
+  // git leaves its transport (ssh, a remote helper, a credential helper) running when it is killed
+  if (timedOut && group && r.pid) {
+    try { process.kill(-r.pid, 'SIGKILL'); } catch {}
+  }
+  const res = { ok: r.status === 0, code: r.status, out: raw ? r.stdout ?? '' : (r.stdout ?? '').replace(/\n$/, ''), err: timedOut ? `no answer within ${Math.round(timeout / 1000)} s` : (r.stderr ?? '').trim(), timedOut };
   if (!res.ok && !allowFail) {
     const e = new Error(`git ${args.join(' ')} failed in ${cwd}: ${res.err || res.out}`);
     e.git = res;
     throw e;
   }
   return res;
+}
+
+export function remoteGit(b, cwd, args, opts = {}) {
+  const secs = b.config.get('remote.timeout');
+  return git(cwd, args, { ...opts, allowFail: true, timeout: secs > 0 ? secs * 1000 : undefined });
 }
 
 export function topLevel(dir) {

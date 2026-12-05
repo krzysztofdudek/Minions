@@ -50,6 +50,7 @@ const FIXED = {
   'budget.usd.day': { type: 'num' },
   'credit.pause': { def: 30, type: 'int' },
   'remote.pause': { def: 5, type: 'int' },
+  'remote.timeout': { def: 60, type: 'int' },
   'engine.gap': { def: 5, type: 'int' },
 };
 

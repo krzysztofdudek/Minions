@@ -15,6 +15,7 @@ import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs'
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
+import { changedSinceAgreed, builtToEarlier } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -367,7 +368,7 @@ export function cardLine(ctx, card) {
     const why = acceptReason(ctx, card);
     const extra = [];
     const bl = b.dispatchBlockers(card);
-    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'after' ? x.card.no : b.label(x.question))).join(' ')}`);
+    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);
@@ -386,9 +387,17 @@ export function cardLine(ctx, card) {
 
 export function requirementText(b, card) {
   const r = b.requirementState(card);
-  if (!r.cut.length) return 'nothing cut from it yet';
-  if (r.delivered) return `${plural(r.cut.length, 'card')} came from it, all done`;
-  return `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`;
+  const parts = [];
+  if (r.changed) parts.push('changed since agreed');
+  if (r.delivered) parts.push(r.by === 'tick' ? "by the owner's tick" : 'its own criteria proven on the target');
+  parts.push(!r.cut.length ? 'nothing cut from it yet' : r.done.length === r.cut.length ? `${plural(r.cut.length, 'card')} came from it, all done` : `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`);
+  if (r.earlier.length) parts.push(`${r.earlier.length} built to the earlier text`);
+  if (!r.delivered && card.accepted && !r.changed) {
+    if (!r.cutFinished) parts.push('cutting not finished');
+    if (!r.own.checkable) parts.push("no [run] or [see] criterion of its own: only the owner's tick delivers it");
+    else if (!r.own.ok) parts.push('its own criteria not proven on the target');
+  }
+  return parts.join(' · ');
 }
 
 export function notToWorker(c) {
@@ -506,7 +515,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
       const r = registerProbe(ctx, card, probe, { ...(inp.probeOpts ?? {}), filed: true });
       if (r.passes) {
         probeNote = `the probe passes already: it shows nothing (R${r.run.no}); card ${card.no} filed without it`;
-        if (shapeless) ctx.append([{ do: 'card.edit', card: card.id, set: { criteria: [resolvedCriterion(ev.title)] }, ...(inp.by ? { by: inp.by } : {}) }]);
+        if (shapeless) ctx.append([{ do: 'card.edit', card: card.id, set: { criteria: [resolvedCriterion(ev.title)] }, filing: true, ...(inp.by ? { by: inp.by } : {}) }]);
       } else probeNote = `P${r.probe.no} registered: red now (R${r.run.no})`;
       card = ctx.board().cards.get(added.id);
     }
@@ -776,13 +785,51 @@ export function cmdAccept(ctx) {
   const cards = parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
   ctx.requireOwner('accepting cards');
   const todo = cards.filter((c) => !c.accepted);
-  if (!todo.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
-  ctx.append([{ do: 'card.accept', cards: todo.map((c) => c.id) }]);
-  const joined = joinRemarks(ctx, todo);
+  const again = cards.filter((c) => c.accepted && changedSinceAgreed(c));
+  if (!todo.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
+  ctx.append([...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id) }] : []), ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : [])]);
+  const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
-  const now = todo.map((c) => nb.cards.get(c.id));
-  ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classesText(now)}`);
-  joined.forEach((l) => ctx.out(l));
+  if (todo.length) {
+    const now = todo.map((c) => nb.cards.get(c.id));
+    ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classesText(now)}`);
+    joined.forEach((l) => ctx.out(l));
+  }
+  for (const c of again) {
+    const r = nb.requirementState(nb.cards.get(c.id));
+    ctx.out(`agreed again ${c.no}: its title, plain line, criteria and document as they read now are the agreed text; its cards not started are free${r.cutFinished ? '' : `; cutting it is marked finished again once nothing more comes from the new text (${ctx.m} cut ${c.no} --finished --note "…")`}${r.earlier.length ? ` · built to the earlier text: ${r.earlier.map((x) => x.no).join(' ')}, until someone confirms each (${ctx.m} confirm ${r.earlier[0].no} --note "…")` : ''}`);
+  }
+}
+
+export function cmdConfirm(ctx) {
+  const a = ctx.args;
+  const b = ctx.board();
+  const cards = parseCards(ctx, a.pos);
+  if (!a.has('note') || !hasWords(a.get('note'))) throw new UsageError('confirm needs --note: what you compared', ctx.retry('--note "<what you compared>"', { drop: ['note'] }));
+  for (const c of cards) {
+    const reqs = b.requirementsOf(c).filter((r) => builtToEarlier(c, r));
+    if (!reqs.length) throw new Refusal(`card ${c.no} is built to no earlier text of a requirement: nothing to confirm`, ctx.cmd(`show ${c.no}`));
+    if (b.workersOf(c).includes(ctx.who.by)) throw new Refusal(`${ctx.who.by} worked card ${c.no}: someone else confirms it`, 'do: leave it to someone who did not work it');
+  }
+  ctx.append([{ do: 'card.confirm', cards: cards.map((c) => c.id), note: a.get('note') }]);
+  for (const c of cards) ctx.out(`${c.no} confirmed: it holds to ${b.requirementsOf(c).map((r) => `requirement ${r.no}`).join(', ')} as ${b.requirementsOf(c).length > 1 ? 'they read' : 'it reads'} now`);
+}
+
+export function cmdCut(ctx) {
+  const a = ctx.args;
+  const b = ctx.board();
+  const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'requirement' })[0];
+  const open = a.bool('open');
+  if (card.kind !== 'requirement') throw new Refusal(`card ${card.no} is no requirement: only cutting a requirement is finished`, ctx.cmd(`show ${card.no}`));
+  if (open === a.bool('finished')) throw new UsageError('cut takes --finished or --open', `${ctx.m} cut ${card.no} --finished --note "<why nothing more is cut from it>"`);
+  if (!card.accepted) throw new Refusal(`requirement ${card.no} waits in ${b.column(card)}: it is cut only once the owner agrees it`, ctx.cmd(`accept ${card.no} --words "…"`));
+  if (!open && card.cutDone) throw new Refusal(`cutting requirement ${card.no} is finished already`, ctx.cmd(`show ${card.no}`));
+  if (open && !card.cutDone) throw new Refusal(`cutting requirement ${card.no} is not finished`, ctx.cmd(`show ${card.no}`));
+  const note = a.get(open ? 'why' : 'note');
+  if (!note || !hasWords(note)) throw new UsageError(`cut --${open ? 'open needs --why' : 'finished needs --note'}`, ctx.retry(open ? '--why "…"' : '--note "<why nothing more is cut from it>"', { drop: [open ? 'why' : 'note'] }));
+  ctx.append([{ do: 'card.cut', card: card.id, open: open || undefined, note }]);
+  const nb = ctx.board();
+  ctx.out(`${card.no} ${open ? 'open for cutting again' : 'cut: nothing more comes from it'} · ${cardLine(ctx, nb.cards.get(card.id))}`);
 }
 
 export function cmdConsider(ctx) {
@@ -1107,7 +1154,7 @@ export function cmdDone(ctx) {
   const b = ctx.board();
   const cards = parseCards(ctx, a.pos);
   for (const c of cards) {
-    if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: it is delivered by itself when every card cut from it is done`, ctx.cmd(`show ${c.no}`));
+    if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: it is delivered when cutting it is finished and its own criteria are proven on the target, or by the owner's tick`, ctx.cmd(`cut ${c.no} --finished --note "…"`));
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
     if (c.for === 'owner') ctx.requireOwner(`closing card ${c.no}, the owner's own task`);
     if (!c.accepted && ['ideas', 'considering'].includes(b.column(c))) throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
@@ -1149,7 +1196,11 @@ export function cmdTick(ctx) {
       return;
     }
     if (idx != null && card.criteria[idx]?.by !== 'owner') throw new Refusal(`criterion ${n} of card ${card.no} is not an [owner] criterion`, ctx.cmd(`show ${card.no}`));
-    if (idx == null && !owners.length) throw new Refusal(`card ${card.no} has no [owner] criterion`, ctx.cmd(`show ${card.no}`));
+    if (card.kind === 'requirement' && idx == null) {
+      if (!card.accepted) throw new Refusal(`requirement ${card.no} waits in ${b.column(card)}: the owner agrees it first`, ctx.cmd(`accept ${card.no} --words "…"`));
+      if (changedSinceAgreed(card)) throw new Refusal(`requirement ${card.no} changed since agreed: agree it again first`, ctx.cmd(`accept ${card.no} --words "…"`));
+    }
+    if (idx == null && !owners.length && card.kind !== 'requirement') throw new Refusal(`card ${card.no} has no [owner] criterion`, ctx.cmd(`show ${card.no}`));
     ctx.append([{ do: 'tick', card: card.id, index: idx }]);
     ctx.out(`ticked: ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
     return;

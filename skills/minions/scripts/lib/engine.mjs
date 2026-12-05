@@ -21,7 +21,7 @@ import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
 import { giveNumbers } from './cmd-board.mjs';
-import { dirLock, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
+import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
 
 export const TICK_SECS = 15;
 
@@ -601,6 +601,19 @@ export function driverText(d) {
   return `${who}${d.url ? ` at ${d.url}` : ''} (pid ${d.parent ?? d.pid})`;
 }
 
+// a lock with no live engine in it is one being taken or left by a process killed while taking it: wait until it can be taken
+function takeEngineLock(root) {
+  const end = Date.now() + OWNERLESS_MS + 5000;
+  for (;;) {
+    try {
+      return dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
+    } catch (e) {
+      if (!(e instanceof Refusal) || engineDriver(root) || Date.now() > end) return null;
+    }
+    sleepSync(200);
+  }
+}
+
 export async function engineLoop(root, { once = false, log = () => {}, signal, parent, via = null, url = null } = {}) {
   if (once) {
     const r = engineTick(engineCtx(root));
@@ -608,10 +621,8 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     if (r.stop === 'elsewhere') log(elsewhereText(r.machine));
     return r;
   }
-  let release;
-  try {
-    release = dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
-  } catch {
+  const release = takeEngineLock(root);
+  if (!release) {
     const d = engineDriver(root);
     log(`another engine runs for this record${d ? `: ${driverText(d)}` : ''}`);
     return null;
@@ -656,9 +667,8 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     } catch {}
   }
   const interval = setInterval(tick, TICK_SECS * 1000);
-  tick();
   let watch = null;
-  await new Promise((resolve) => {
+  const ended = new Promise((resolve) => {
     const stop = () => {
       if (stopped) return;
       stopped = true;
@@ -678,6 +688,9 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     process.once('SIGTERM', stop);
     process.once('SIGINT', stop);
   });
+  // a stop asked for during this first round waits for its end, so the round never stops halfway with a lock held
+  tick();
+  await ended;
   return null;
 }
 
