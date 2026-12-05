@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, git, commitFile, SCRIPT, until } from './helpers.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, until, waitForGo } from './helpers.mjs';
 
 function setup(e, { check = true } = {}) {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nconsole.log('checking ' + process.cwd());\nif (fs.existsSync('BROKEN')) { console.log('BROKEN found'); process.exit(1); }\nconsole.log('all good');\n");
@@ -57,6 +57,14 @@ test('dispatch creates the branch, the worktree and the root pointer; the worktr
   });
 }));
 
+function spawnLive(e, cwd, args) {
+  const c = spawn(process.execPath, [SCRIPT, ...args], { cwd, env: e.env() });
+  let out = '';
+  c.stdout.on('data', (d) => (out += d));
+  c.stderr.on('data', (d) => (out += d));
+  return { out: () => out, done: new Promise((resolve) => c.on('close', () => resolve(out))) };
+}
+
 function spawnReport(e, cwd, args) {
   return new Promise((resolve) => {
     const c = spawn(process.execPath, [SCRIPT, ...args], { cwd, env: e.env() });
@@ -99,12 +107,17 @@ test('run records commit, exit, tail and log; dirty is flagged; detached runs fi
   assert.equal(end.exit, 3);
   assert.match(end.tail, /slow done/);
   const stamp = path.join(e.base, 'stamps.txt');
-  const excl = script(e, 'excl.mjs', `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(stamp)}, 'start ' + Date.now() + '\\n');\nsetTimeout(() => { fs.appendFileSync(${JSON.stringify(stamp)}, 'end ' + Date.now() + '\\n'); }, 400);\n`);
+  const go = path.join(e.base, 'go-exclusive');
+  const excl = script(e, 'excl.mjs', `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(stamp)}, 'start ' + Date.now() + '\\n');\n${waitForGo(go)}fs.appendFileSync(${JSON.stringify(stamp)}, 'end ' + Date.now() + '\\n');\n`);
   const name = `ex${process.pid}`;
   e.ok(['set', `checks.${name}.cmd`, excl, '--words', 'w']);
   e.ok(['set', `checks.${name}.exclusive`, 'true', '--words', 'w']);
-  const [a, b] = await Promise.all([spawnReport(e, e.dir, ['run', name]), spawnReport(e, e.dir, ['run', name])]);
-  assert.match(a + b, /waiting for the exclusive lock of check/);
+  const first = spawnLive(e, e.dir, ['run', name]);
+  await until('the first run holds the lock', () => fs.existsSync(stamp));
+  const second = spawnLive(e, e.dir, ['run', name]);
+  await until('the second run waits for the lock', () => /waiting for the exclusive lock of check/.test(second.out()));
+  fs.writeFileSync(go, '');
+  await Promise.all([first.done, second.done]);
   const lines = fs.readFileSync(stamp, 'utf8').trim().split('\n');
   assert.deepEqual(lines.map((l) => l.split(' ')[0]), ['start', 'end', 'start', 'end']);
   const counter = path.join(e.base, 'count.txt');

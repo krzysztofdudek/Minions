@@ -861,15 +861,16 @@ test('a background sync of the hub that hangs is stopped after its time limit: t
   git(two.dir, 'remote', 'set-url', 'origin', 'ssh://nowhere.invalid/repo.git');
   git(two.dir, 'config', 'core.sshCommand', ssh);
   e.ok(['hub', 'find', 'add', path.join(e.base, 'two', 'Workspace', 'Topics', '*')], { cwd: e.base, env: ENV });
-  const { server } = makeHub({ env: e.env(ENV), syncEvery: 300, syncLimit: 2000 });
-  const wait = async (ok, ms) => {
-    const until = Date.now() + ms;
+  let limit = 2000;
+  const { server } = makeHub({ env: e.env(ENV), syncEvery: 300, syncLimit: () => limit });
+  const wait = async (ok) => {
+    const until = Date.now() + PATIENCE;
     while (!ok() && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
     return ok();
   };
   try {
     const stopped = /^record unsynced since \S+: the sync gave no answer within 2 s and was stopped/m;
-    assert.ok(await wait(() => stopped.test(two.m.ok(['next'])), 15000), 'the hung sync shows on the board');
+    assert.ok(await wait(() => stopped.test(two.m.ok(['next']))), 'the hung sync shows on the board');
     const alive = (pid) => {
       try {
         process.kill(pid, 0);
@@ -880,14 +881,15 @@ test('a background sync of the hub that hangs is stopped after its time limit: t
     };
     const started = fs.readFileSync(pids, 'utf8').split('\n').filter(Boolean).map(Number);
     assert.ok(started.length >= 1);
-    assert.ok(await wait(() => !started.some(alive), 5000), 'nothing the stopped sync started runs on');
+    assert.ok(await wait(() => !started.some(alive)), 'nothing the stopped sync started runs on');
 
+    limit = PATIENCE;
     git(two.dir, 'remote', 'set-url', 'origin', url);
     one.m.ok(['add', 'filed on one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
     one.m.ok(['sync']);
     const seen = () => two.m.json(['list', 'cards']).cards.map((c) => c.title);
-    assert.ok(await wait(() => seen().includes('filed on one'), 15000), 'the next period carries the board');
-    assert.ok(await wait(() => !/record unsynced/.test(two.m.ok(['next'])), 5000));
+    assert.ok(await wait(() => seen().includes('filed on one')), 'the next period carries the board');
+    assert.ok(await wait(() => !/record unsynced/.test(two.m.ok(['next']))));
   } finally {
     server.close();
   }

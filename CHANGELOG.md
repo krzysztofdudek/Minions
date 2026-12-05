@@ -99,6 +99,8 @@ What changed between versions of Minions, for the person who runs one version an
 - A review the engine opened and no reviewer finished could not be finished by hand. `minions review` now takes it over.
 - `minions serve --drive` did nothing when the board page was already served.
 - An engine stopped while starting could block every later one, and the next said another engine runs. An engine that cannot start for another reason now names it.
+- `minions serve --stop` said `not running` when the server was too busy to answer within a second and a half, and left it and its engine running. It now waits for a busy server to answer.
+- A server started right after another one stopped could run with no engine, because the old engine was still finishing its round. The new engine now waits for it to end.
 - `minions review` opened a review for a repository that is not checked out on this machine. It now refuses.
 - `minions answer` said you had answered against the default unless your answer started with yes, ok or tak, also when you repeated the default. When the default is to leave things as they are, saying so in other words, such as `leave it as is` or `zostawmy to`, no longer counts as an answer against it.
 - Questions to you, from agents and from the tool itself, named files, batches and error messages. They now say what you decide.

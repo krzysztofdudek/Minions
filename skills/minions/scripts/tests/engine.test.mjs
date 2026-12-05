@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { withEnv, script, SCRIPT, stopServer, codeOf, commitFile, git, until, PATIENCE } from './helpers.mjs';
-import { pidAlive, OWNERLESS_MS } from '../lib/util.mjs';
+import { pidAlive, readJson, OWNERLESS_MS } from '../lib/util.mjs';
 import { engineCtx, Tick, engineLoop } from '../lib/engine.mjs';
 import { plainProblem } from '../lib/plain.mjs';
 import { Refusal } from '../lib/util.mjs';
@@ -606,9 +606,14 @@ test('engine: serve --stop turns the engine off, a plain serve then starts no ag
   assert.equal(of(e, 'engine').pop().on, false);
   assert.equal(e.ok(['serve', '--stop']).trim(), 'not running');
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const since = Date.now();
   child = await serveUntilUrl(e);
   try {
-    await new Promise((r) => setTimeout(r, 2000));
+    const round = path.join(e.dir, '.minions', 'local', 'engine.round.json');
+    await until('the plain server\'s engine ended a round', () => {
+      const r = readJson(round, null);
+      return r && !r.busy && Date.parse(r.at) >= since;
+    });
     assert.deepEqual(of(e, 'agent.start'), []);
     assert.deepEqual(of(e, 'batch.open'), []);
   } finally {
@@ -646,6 +651,32 @@ test('engine: an engine that finds the lock of the engine named by no one waits 
     await loop;
   }
   assert.ok(!fs.existsSync(lock));
+}));
+
+test('engine: an engine that finds the lock held by the engine of a stopped server waits for it to end, then takes the lock', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'off']);
+  const gone = spawnSync(process.execPath, ['-e', '']).pid;
+  const old = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const lock = path.join(e.dir, '.minions', 'local', 'engine.lock');
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'owner'), `${old.pid}\n`);
+  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: old.pid, via: 'serve', url: null, parent: gone }));
+  const next = spawn(process.execPath, [SCRIPT, '_engine'], { cwd: e.dir, env: e.env() });
+  let out = '';
+  next.stdout.on('data', (d) => (out += d));
+  next.stderr.on('data', (d) => (out += d));
+  const ended = new Promise((r) => next.once('close', r));
+  try {
+    await until(() => `the engine waits for the old one: ${out}`, () => new RegExp(`waiting for the engine of a stopped server \\(pid ${old.pid}\\) to end`).test(out));
+    old.kill('SIGKILL');
+    await until(() => `the engine takes the lock: ${out}`, () => fs.readFileSync(path.join(lock, 'owner'), 'utf8').startsWith(`${next.pid}\n`));
+    assert.doesNotMatch(out, /another engine runs/);
+  } finally {
+    old.kill('SIGKILL');
+    next.kill('SIGTERM');
+    await ended;
+  }
 }));
 
 test('engine: an engine that cannot take its lock for another reason says why, not that another engine runs', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, withEnv({}, async (e) => {
