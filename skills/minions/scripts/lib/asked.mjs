@@ -55,6 +55,12 @@ export function budgetQuestion(lang, kind) {
   };
 }
 
+const BUDGET_BEFORE = (kind) => [`the daily budget of ${kind} is used: raise it or wait for tomorrow`];
+
+export function budgetTexts(kind) {
+  return [...LANGS.map((l) => budgetQuestion(l, kind).text), ...BUDGET_BEFORE(kind)];
+}
+
 const JOBS = {
   en: { worker: 'to do a piece of work', reviewer: 'to check finished work', lead: 'to make a decision', visit: 'to look after work offered as a pull request' },
   pl: { worker: 'do wykonania pracy', reviewer: 'do sprawdzenia gotowej pracy', lead: 'do podjęcia decyzji', visit: 'do dopilnowania pracy czekającej na włączenie' },
