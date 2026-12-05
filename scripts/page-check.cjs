@@ -38,9 +38,19 @@ async function noScroll(page, label) {
 async function shot(page, name) { await page.screenshot({ path: SHOTS + tag + '-' + name + '.png' }); }
 async function key(page, k) { await page.keyboard.press(k); await sleep(160); }
 async function goScreen(page, letter) { await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur()); await key(page, 'g'); await key(page, letter); await sleep(500); }
-async function toast(page) { return page.evaluate(() => { const t = document.getElementById('toast'); return t.classList.contains('on') ? t.textContent : ''; }); }
+async function toast(page) { return page.evaluate(() => { const t = document.getElementById('toast'); return t.classList.contains('on') ? document.getElementById('toast-t').textContent : ''; }); }
 async function settle(page, ms = 600) { await sleep(ms); }
 async function queueIds(page) { return page.evaluate(() => window.__minions.queue().map((w) => w.id)); }
+async function confirmText(page) { const b = await until(() => page.$('#layer.on [data-k="confirm-yes"]'), 4000); return b ? b.textContent() : ''; }
+async function confirmFocus(page) { return page.evaluate(() => (document.activeElement && document.activeElement.textContent || '').trim()); }
+async function confirmYes(page) { await page.click('#layer.on [data-k="confirm-yes"]'); await settle(page, 500); }
+async function confirmNo(page) { await page.click('#layer.on [data-k="confirm-no"]'); await settle(page, 300); }
+async function undoOn(page) { return page.evaluate(() => { const t = document.getElementById('toast'); return t.classList.contains('on') && getComputedStyle(document.getElementById('toast-u')).display !== 'none'; }); }
+async function engineSwitch(page) {
+  if (phone) { await page.click('[data-k="tb-more"]'); await settle(page, 300); await page.click('#layer.on [data-dlg="eng"]'); }
+  else await page.click('[data-k="rail-engine"]');
+  await settle(page, 300);
+}
 
 const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], ['rules', 'r'], ['health', 'h']];
 
@@ -114,10 +124,22 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
       ok(/#\/turn/.test(await hash(page)), 'the rail link opens Your turn');
     }
     await goScreen(page, 'l');
+    ok(!(await page.$('#hdr [data-k="h-primary"]')), 'the Live header carries no engine switch');
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await key(page, 'Shift+P');
+    await settle(page, 800);
+    ok((await page.evaluate(() => fetch('/state').then((r) => r.json()).then((x) => x.board.engine.on))) === true && !(await page.$('#layer.on')), 'Shift P switches nothing');
+    await engineSwitch(page);
+    const pause = await confirmText(page);
+    ok(/^Pause · /.test(pause) && /nothing new starts/.test(pause), 'the engine switch asks first and names what pausing does: ' + pause);
+    ok(/^Cancel/.test(await confirmFocus(page)), 'the question starts on Cancel');
+    await shot(page, 'waits-engine-confirm');
+    await confirmYes(page);
     ok(!!(await until(() => page.evaluate(() => !document.querySelector('.engwait') && !document.querySelector('.eng.you')))), 'a paused engine no longer says it waits on you');
-    await key(page, 'Shift+P');
+    await engineSwitch(page);
+    const resume = await confirmText(page);
+    ok(/^Resume · \d+ ready cards?, up to \d+ at once$/.test(resume), 'resuming names how many ready cards and how many at once: ' + resume);
+    await confirmYes(page);
     ok(!!(await until(() => page.$('.engwait'))), 'resumed, it says so again');
     const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
     ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
@@ -204,6 +226,22 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     ok(!/null|undefined/.test(live), 'Live shows no empty value');
     await noScroll(page, 'bring live');
     await shot(page, 'bring-live');
+    ok((await page.evaluate(() => window.__minions.M().lead.who)) === 'session', 'a session leads this board');
+    ok(!(await page.$('[data-k="rail-engine"], [data-act="engine"]')), 'while a session leads, the engine switch is not offered');
+    if (phone) { await page.click('[data-k="tb-more"]'); await settle(page, 300); ok(!(await page.$('#layer.on [data-dlg="eng"]')), 'nor in the More sheet'); await key(page, 'Escape'); }
+    const hand = await page.$('[data-k="hand-B1"]');
+    ok(!!hand, 'Live lists the work the session handed out');
+    if (hand) {
+      await hand.click();
+      await until(() => page.$('#insp .facts'));
+      ok((await hash(page)) === '#/live/card/1', 'a tap on it opens a sheet over Live: ' + (await hash(page)));
+      ok(!!(await page.$('#insp [data-k="insp-ro"]')) && !(await page.$('#insp .iacts')), 'the sheet is read only');
+      await noScroll(page, 'bring live sheet');
+      await shot(page, 'bring-live-sheet');
+      if (phone) await page.click('[data-k="insp-back"]'); else await page.click('[data-k="insp-x"]');
+      await settle(page, 400);
+      ok((await hash(page)) === '#/live', 'Back returns to Live: ' + (await hash(page)));
+    }
     const st = await page.evaluate(() => fetch('/state').then((r) => r.json()));
     const d = st.columns.doing[0] || {};
     ok(d.line === WAIT && d.worktree === null && d.bring === true, 'the state object says so: ' + JSON.stringify({ line: d.line, worktree: d.worktree, bring: d.bring }));
@@ -295,22 +333,34 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await page.evaluate(() => { location.hash = '#/turn/Q2'; });
   await settle(page);
   await shot(page, 'turn-question');
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
   await key(page, '2');
   ok(await page.$eval('[data-k="choice-1"]', (e) => e.getAttribute('aria-checked')) === 'true', '2 picks the second option');
+  await key(page, 'Enter');
   await key(page, 'Control+Enter');
+  await settle(page, 400);
+  ok((await queueIds(page)).includes('Q2') && !(await ask('show', 'Q2')).answer, 'Enter and Ctrl Enter outside the field answer nothing');
+  await page.click('[data-k="act-answer"]');
   ok(!(await queueIds(page)).includes('Q2'), 'Answer takes Q2 off the queue at once');
-  ok(/Q2/.test(await toast(page)), 'a toast offers Undo for the answer');
+  ok(/Q2/.test(await toast(page)) && await undoOn(page), 'a note offers Undo for the answer: ' + await toast(page));
   await key(page, 'u');
+  ok(await undoOn(page), 'U undoes nothing');
+  await page.click('#toast-u');
   await settle(page, 300);
-  ok((await queueIds(page)).includes('Q2'), 'U brings Q2 back');
+  ok((await queueIds(page)).includes('Q2'), 'Undo brings Q2 back');
+  ok(/^Undone: your answer to Q2 was not sent/.test(await toast(page)), 'the undo says what it undid: ' + await toast(page));
   await sleep(500);
   ok(!(await ask('show', 'Q2')).answer, 'Undo sent nothing: Q2 has no answer in the record');
   await page.evaluate(() => { location.hash = '#/turn/Q2'; });
   await settle(page, 300);
-  await key(page, '1');
-  await key(page, 'Control+Enter');
+  await page.click('[data-k="choice-0"]');
+  await page.click('[data-k="act-answer"]');
+  await sleep(8000);
+  ok(await undoOn(page) && !(await ask('show', 'Q2')).answer, 'the Undo stays past the old six seconds and nothing is sent meanwhile');
+  await shot(page, 'turn-undo');
+  await page.click('#toast-x');
   const q2 = await until(async () => { const q = await ask('show', 'Q2'); return q.answer ? q : null; }, 15000);
-  ok(q2 && q2.answer && q2.answer.text === 'keep the original number', 'the answer reaches the record after the undo window: ' + JSON.stringify(q2 && q2.answer));
+  ok(q2 && q2.answer && q2.answer.text === 'keep the original number', 'dismissing the note sends the answer: ' + JSON.stringify(q2 && q2.answer));
   const words1 = await ask('owner');
   ok(words1.words.some((w) => w.words === 'keep the original number' && w.via === 'board'), 'the answer is recorded in the owner\'s words, via the board');
   ok(await until(async () => !(await page.evaluate(() => window.__minions.S.data.waiting.some((w) => w.label === 'Q2')))), 'the page drops Q2 after the record changed');
@@ -318,10 +368,22 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await page.evaluate(() => { location.hash = '#/turn/Q1'; });
   await settle(page);
   const typed = 'Our own SMTP server, the one at mail.example — not the built-in one';
-  await page.fill('#ans-text', typed);
+  await page.fill('#ans-text', 'a first draft');
   await key(page, 'Control+Enter');
-  const q1 = await until(async () => { const q = await ask('show', 'Q1'); return q.answer ? q : null; }, 15000);
-  ok(q1 && q1.answer && q1.answer.text === typed, 'a typed answer is recorded as typed');
+  ok(!(await queueIds(page)).includes('Q1'), 'Ctrl Enter in the field answers');
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await settle(page, 400);
+  ok((await queueIds(page)).includes('Q1') && !(await undoOn(page)), 'hiding the page drops the answer still undoable and brings Q1 back');
+  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  await settle(page, 300);
+  ok(/^Not sent, because the page was hidden/.test(await toast(page)) && /your answer to Q1/.test(await toast(page)), 'back on the page, a note says what was not sent: ' + await toast(page));
+  await sleep(500);
+  ok(!(await ask('show', 'Q1')).answer, 'the dropped answer never reached the record');
+  await page.evaluate(() => { location.hash = '#/turn/Q1'; });
+  await settle(page);
+  await page.fill('#ans-text', typed);
+  await page.focus('#ans-text');
+  await key(page, 'Control+Enter');
 
   await page.evaluate(() => { location.hash = '#/turn/T3'; });
   await settle(page, 1200);
@@ -333,6 +395,9 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   const back = 'The header must show our VAT number under the name';
   await page.fill('#nothis-text', back);
   await key(page, 'Control+Enter');
+  const q1 = await until(async () => { const q = await ask('show', 'Q1'); return q.answer ? q : null; }, 15000);
+  ok(q1 && q1.answer && q1.answer.text === typed, 'the next act sends the held answer, as typed');
+  await page.click('#toast-x');
   const c3 = await until(async () => { const c = await ask('show', '3'); return c.column === 'ready' ? c : null; }, 15000);
   ok(!!c3, 'Not this sends card 3 back to Ready');
   const w2 = await ask('owner');
@@ -356,11 +421,28 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   const ideaNos = await page.evaluate(() => (window.__minions.queue().find((w) => w.id === 'ideas') || {}).cards || []);
   ok(ideaNos.length === 4, 'four ideas wait: ' + ideaNos.join(' '));
   if (ideaNos.length) {
-    for (const n of ideaNos.slice(1)) await page.click('[data-k="isel-' + n + '"]');
+    ok(await page.$$eval('.itab tbody input[type="checkbox"]', (x) => x.every((c) => !c.checked)) && await page.$eval('[data-k="act-accept"]', (b) => b.getAttribute('aria-disabled') === 'true'), 'no idea is selected at first');
+    for (const n of ideaNos.slice(1, 3)) await page.click('[data-k="isel-' + n + '"]');
+    await page.click('[data-k="act-drop"]');
+    const drop = await confirmText(page);
+    ok(drop === 'Drop 2 ideas', 'dropping two ideas asks first and counts them: ' + drop);
+    await shot(page, 'turn-ideas-confirm');
+    await confirmNo(page);
+    ok((await ask('show', ideaNos[1])).column === 'ideas', 'Cancel drops nothing');
+    for (const n of ideaNos.slice(1, 3)) await page.click('[data-k="isel-' + n + '"]');
+    await page.click('[data-k="isel-' + ideaNos[0] + '"]');
     await page.evaluate(() => document.activeElement.blur());
     await key(page, 'Enter');
+    await key(page, 'p');
+    await key(page, 'd');
+    await settle(page, 400);
+    ok((await ask('show', ideaNos[0])).column === 'ideas', 'Enter, P and D do nothing to the selected idea');
+    await page.click('[data-k="act-accept"]');
+    await settle(page, 300);
+    ok(/^Accepted card \d+ “/.test(await toast(page)) && await undoOn(page), 'accepting one idea is light: no question, an Undo that names the card: ' + await toast(page));
+    await page.click('#toast-x');
     const acc = await until(async () => { const c = await ask('show', ideaNos[0]); return c.column === 'ready' ? c : null; });
-    ok(!!acc, 'Accept selected puts idea ' + ideaNos[0] + ' into Ready');
+    ok(!!acc, 'Accept puts idea ' + ideaNos[0] + ' into Ready');
     ok((await ask('show', ideaNos[1])).column === 'ideas', 'the unselected ideas stay ideas');
   }
 
@@ -465,14 +547,30 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await page.click('[data-k="lt-output"]');
     await page.evaluate(() => document.activeElement.blur());
     await key(page, 's');
-    ok(!!(await page.$('[data-dlg="stopyes"]')), 'S asks before it stops an agent');
+    const stop = await confirmText(page);
+    ok(/^Stop the worker on \d+ cards?$/.test(stop), 'S asks before it stops an agent and names its cards: ' + stop);
+    ok(/^Keep it running/.test(await confirmFocus(page)), 'the question starts on Keep it running');
     await page.click('[data-dlg="stopyes"]');
     ok(!!(await until(async () => (await ask('show', running[0])).state !== 'running')), 'stopping ' + running[0] + ' ends it in the record');
   }
 
+  ok(!(await page.$('#hdr [data-k="h-primary"]')), 'the Live header carries no engine switch');
+  const sheetNo = (await ask('list', 'cards', '--column', 'ready')).cards[0].no;
+  await page.evaluate((n) => { location.hash = '#/live/card/' + n; }, sheetNo);
+  await until(() => page.$('#insp .facts'));
+  ok(!!(await page.$('#insp [data-k="insp-ro"]')) && !(await page.$('#insp .iacts [data-act="park"], #insp .iacts [data-act="totop"], #insp .iacts [data-act="edit"]')), 'work opened in Live shows in a sheet that is read only');
+  await shot(page, 'live-sheet');
+  if (phone) await page.click('[data-k="insp-back"]'); else await key(page, 'Escape');
+  await settle(page, 400);
+  ok((await hash(page)) === '#/live', 'Back returns to Live: ' + (await hash(page)));
   await page.evaluate(() => document.activeElement.blur());
   await key(page, 'Shift+P');
-  ok(!!(await until(async () => (await ask('board')).board.engine.on === false)), 'Shift P pauses the engine');
+  await settle(page, 600);
+  ok((await ask('board')).board.engine.on === true, 'Shift P switches nothing');
+  await engineSwitch(page);
+  ok(/^Pause · /.test(await confirmText(page)), 'the engine switch asks first');
+  await confirmYes(page);
+  ok(!!(await until(async () => (await ask('board')).board.engine.on === false)), 'confirmed, the engine pauses');
   ok(await until(() => page.evaluate(() => /Engine off/.test((document.querySelector('.eng') || document.body).textContent) || window.__minions.S.data.board.engine.on === false)), 'the page shows the engine off');
   await settle(page, 800);
   await shot(page, 'live-paused');
@@ -482,19 +580,29 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   const third = ready[2];
   await page.evaluate((n) => { location.hash = '#/board/' + n; }, third);
   await until(() => page.$('#insp .facts'));
-  await key(page, 't');
+  ok(!(await page.$('#cols .hov, #cols .ci button:not([data-act="card"])')), 'the lanes carry no act buttons');
+  await page.evaluate(() => document.activeElement.blur());
+  for (const k of ['t', 'p', 'Alt+ArrowUp']) await key(page, k);
+  await settle(page, 600);
+  ok((await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no).indexOf(third) === 2 && (await ask('show', third)).column === 'ready', 'T, P and Alt Up change nothing');
+  await page.click('#insp [data-k="ia-totop"]');
   const top = await until(async () => { const r = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no); return r[0] === third ? r : null; });
-  ok(!!top, 'T moves card ' + third + ' to the top of Ready');
+  ok(!!top, 'Move to top moves card ' + third + ' to the top of Ready');
   ok(await until(() => page.evaluate((n) => { const el = document.querySelector('#cols .col[data-colid="ready"] [data-card]'); return el && +el.dataset.card === n; }, third)), 'the page shows card ' + third + ' first in Ready');
-  await key(page, 'u');
+  ok(new RegExp('^Moved card ' + third + ' “[^”]+” to place 1 in Ready\\.$').test(await toast(page)), 'the note says what moved where: ' + await toast(page));
+  await sleep(7000);
+  ok(await undoOn(page), 'the Undo is still there after seven seconds');
+  await page.click('#toast-u');
   const undone = await until(async () => { const r = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no); return r.indexOf(third) === 2 ? r : null; });
-  ok(!!undone, 'U puts card ' + third + ' back at place 3');
+  ok(!!undone, 'Undo puts card ' + third + ' back at place 3');
+  ok(await until(async () => /^Undone: card \d+ “[^”]+” is back at place 3\.$/.test(await toast(page))), 'and says so: ' + await toast(page));
 
   const parkNo = ready[1];
   await page.evaluate((n) => { location.hash = '#/board/' + n; }, parkNo);
   await until(() => page.$('#insp .facts'));
-  await key(page, 'p');
-  ok(!!(await until(async () => (await ask('show', parkNo)).column === 'parked')), 'P puts card ' + parkNo + ' away');
+  await page.click('#insp [data-k="ia-park"]');
+  ok(!!(await until(async () => (await ask('show', parkNo)).column === 'parked')), 'Put away puts card ' + parkNo + ' away');
+  ok(/^Put away card \d+ “/.test(await toast(page)), 'the note names the card: ' + await toast(page));
   await key(page, 'Escape');
 
   if (desktop) {
@@ -529,7 +637,8 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
       await page.mouse.move(a.x + a.width / 2 + 20, a.y + a.height / 2, { steps: 4 });
       await page.mouse.move(b.x + b.width / 2, b.y + 6, { steps: 12 });
       await page.mouse.up();
-      ok(!!(await until(async () => (await ask('show', idea)).column === 'ready')), 'dragging idea ' + idea + ' to Ready accepts it');
+      await settle(page, 1500);
+      ok((await ask('show', idea)).column === 'ideas', 'dragging idea ' + idea + ' to Ready accepts nothing');
     } else ok(false, 'the idea to drag is on the page');
   }
 
@@ -583,10 +692,16 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await goScreen(page, 's');
   await page.evaluate(() => { location.hash = '#/series/clients'; });
   await settle(page, 1200);
+  ok(/Put away/.test(await page.$eval('[data-k="h-park"]', (b) => b.innerText)), 'the Put away button shows its words');
   await page.click('[data-k="h-park"]');
+  const park = await confirmText(page);
+  ok(/^Put away \d+ cards?$/.test(park), 'putting a series away asks first and counts its cards: ' + park);
+  await shot(page, 'series-park-confirm');
+  await confirmYes(page);
   ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the series');
-  await key(page, 'u');
-  ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'open')), 'U brings the series back');
+  ok(/^Put away the series clients: \d+ cards? left the board\.$/.test(await toast(page)), 'the note says what left: ' + await toast(page));
+  await page.click('#toast-u');
+  ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'open')), 'Undo brings the series back');
   await page.evaluate(() => { location.hash = '#/series/invoicing'; });
   await settle(page, 1200);
   ok(await page.$eval('[data-k="h-primary"]', (b) => b.getAttribute('aria-disabled') === 'true'), 'Close series is disabled while cards are open');
@@ -605,10 +720,19 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   ok(w4.words.some((w) => w.words === 'liczby po polsku na PDF-ach'), 'the rule carries the owner\'s words as typed');
   if (dec) {
     await settle(page, 800);
+    ok(!(await page.$('[data-k="rule-' + dec.label + '"] button')), 'a rule in the list carries no button');
     await page.focus('[data-k="rule-' + dec.label + '"]');
     await key(page, 'e');
-    ok(await page.$eval('[data-k="rule-' + dec.label + '"]', (e) => e.classList.contains('ended')), 'E marks the rule as ending');
-    ok(!!(await until(async () => !(await ask('list', 'decisions')).decisions.find((d) => d.label === dec.label).inForce, 15000)), 'the rule ends in the record after the undo window');
+    await settle(page, 400);
+    ok(!(await page.$('#layer.on')) && (await ask('list', 'decisions')).decisions.find((d) => d.label === dec.label).inForce, 'E ends nothing');
+    await key(page, 'Enter');
+    ok(!!(await until(() => page.$('#layer.on [data-k="rs-rsend"]'), 4000)), 'Enter opens the rule');
+    await shot(page, 'rule-sheet');
+    await page.click('#layer.on [data-k="rs-rsend"]');
+    const end = await confirmText(page);
+    ok(new RegExp('^End ' + dec.label + ' · ').test(end), 'ending a rule asks first and says how many open briefs it leaves: ' + end);
+    await confirmYes(page);
+    ok(!!(await until(async () => !(await ask('list', 'decisions')).decisions.find((d) => d.label === dec.label).inForce, 15000)), 'the rule ends in the record');
   }
   await settle(page, 800);
   await shot(page, 'rules');
@@ -617,6 +741,9 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   ok(!!seenBtn, 'In your name offers I have seen these');
   if (seenBtn) {
     await seenBtn.click();
+    const seen = await confirmText(page);
+    ok(/^Mark \d+ acts?( and \d+ rulings?)? as seen$/.test(seen), 'I have seen these asks first and counts: ' + seen);
+    await confirmYes(page);
     ok(!!(await until(async () => (await ask('owner')).words.length === 0, 15000)), 'I have seen these records seen');
   }
 
@@ -627,15 +754,22 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   ok(await page.$$eval('.hdet .diff .rm', (x) => x.length) >= 2, 'the protection detail shows the removed test lines');
   await page.evaluate(() => document.activeElement.blur());
   await key(page, 'f');
-  ok(!!(await until(async () => (await ask('health')).protection.value === 0, 15000)), 'F records that the change is fine');
+  await settle(page, 600);
+  ok((await ask('health')).protection.value > 0, 'F records nothing');
+  await page.click('[data-act="protok"]');
+  const fine = await confirmText(page);
+  ok(/^It is fine · \d+ test lines? stays? removed/.test(fine), 'It is fine asks first and says what stays: ' + fine);
+  await confirmYes(page);
+  ok(!!(await until(async () => (await ask('health')).protection.value === 0, 15000)), 'confirmed, the change is fine');
 
   await page.evaluate(() => { location.hash = '#/health/debt'; });
   await settle(page, 1000);
   await shot(page, 'health-debt');
 
-  await page.evaluate(() => document.activeElement.blur());
-  await key(page, 'Shift+P');
-  ok(!!(await until(async () => (await ask('board')).board.engine.on === true)), 'Shift P resumes the engine');
+  await engineSwitch(page);
+  ok(/^Resume · /.test(await confirmText(page)), 'resuming asks first');
+  await confirmYes(page);
+  ok(!!(await until(async () => (await ask('board')).board.engine.on === true)), 'confirmed, the engine resumes');
 
   for (const [s, k] of SCREENS) {
     await goScreen(page, k);

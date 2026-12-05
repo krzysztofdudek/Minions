@@ -685,6 +685,8 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .toast.undo { border-color: var(--gold-dim); }
 .toast #toast-x { margin-left: -8px; }
 #app[data-mode="phone"] .toast { bottom: 78px; }
+#app.toasting[data-mode] .body { padding-bottom: calc(var(--toast-h, 52px) + 28px); }
+#app.toasting[data-mode] .insp.over, #app.toasting[data-mode] .insp.sheet { bottom: calc(var(--toast-h, 52px) + 28px); }
 .layer { position: absolute; inset: 0; z-index: 70; display: none; grid-template-rows: minmax(0, 1fr); background: rgba(6,6,8,.62); padding: 72px 16px 16px; justify-items: center; align-items: start; }
 .layer.on { display: grid; animation: fadein .15s var(--ease); }
 @keyframes fadein { from { opacity: 0; } }
@@ -2315,9 +2317,6 @@ function openRuleSheet(label) {
   const foot = '<button type="button" class="btn quiet" data-dlg="close" data-k="rs-close">Close <kbd>Esc</kbd></button>' + (d ? btn('rsoverturn', 'Overturn…', 'primary') : '') + (r && !isOnce(r) && !d ? btn('rsend', 'End…', '') + btn('rsreplace', 'Replace…', 'primary') : '');
   openLayer(dlgShell('rs', 'Rule ' + esc(label), esc(ruleGroup(x)), body, foot), { focus: '[data-k="rs-close"]' });
 }
-DLG.rsreplace = (b) => { const r = M().rules.find((x) => x.label === b.dataset.rule); closeLayer(true); if (r) openRuleDialog(r); };
-DLG.rsend = (b) => ACT.endrule(b.dataset.rule);
-DLG.rsoverturn = (b) => { const l = b.dataset.rule; closeLayer(true); openOverturnDialog(l); };
 const GROUP_ORDER = ['Boundaries', 'Everyone', 'Lead', 'Workers', 'Reviewers'];
 function vRules() {
   const L = M();
@@ -2402,8 +2401,10 @@ function paintToast(text, undo, warn) {
   t.classList.add('on');
   t.classList.toggle('undo', !!undo);
   t.classList.toggle('warn', !!warn);
+  app.style.setProperty('--toast-h', t.offsetHeight + 'px');
+  app.classList.add('toasting');
 }
-function showUndo() { clearTimeout(toastTimer); toastInfo = false; if (UNDO) paintToast(UNDO.text, true, false); else $('#toast').classList.remove('on'); }
+function showUndo() { clearTimeout(toastTimer); toastInfo = false; if (UNDO) paintToast(UNDO.text, true, false); else { $('#toast').classList.remove('on'); app.classList.remove('toasting'); } }
 function toast(text, undo, opts) {
   opts = opts || {};
   clearTimeout(toastTimer);
@@ -2778,6 +2779,9 @@ function confirmAct(o) {
   openLayer(dlgShell('cf', esc(o.title), o.sub ? esc(o.sub) : '', o.body || '', foot, 'confirm-dlg'), { focus: '[data-k="confirm-no"]' });
 }
 DLG.confirmyes = () => { const f = DLG._confirm; DLG._confirm = null; closeLayer(true); if (f) f(); };
+DLG.rsreplace = (b) => { const r = M().rules.find((x) => x.label === b.dataset.rule); closeLayer(true); if (r) openRuleDialog(r); };
+DLG.rsend = (b) => ACT.endrule(b.dataset.rule);
+DLG.rsoverturn = (b) => { const l = b.dataset.rule; closeLayer(true); openOverturnDialog(l); };
 
 function openKeys() {
   const row = (label, keys) => '<div><span>' + label + '</span><span>' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</span></div>';
