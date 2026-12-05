@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, git, script, commitFile, codeOf, SCRIPT } from './helpers.mjs';
 import { tamperedFile } from '../lib/probes.mjs';
-import { maxNumbers } from '../lib/ids.mjs';
+import { maxNumbers, parseLabel, label } from '../lib/ids.mjs';
 import { fold } from '../lib/state.mjs';
 
 test('appends carry ids, a logical clock and proposed numbers; one file per writer', withEnv({}, (e) => {
@@ -179,4 +179,21 @@ test('the next number counts every number a card was ever given: two clones that
   assert.equal(b.cards.get('gaia.1').no, 3);
   assert.equal(maxNumbers(events).card, 3);
   assert.equal(maxNumbers([...events.slice(0, 4), events[5], events[4]]).card, 3);
+});
+
+test('a label of any numbered kind reads the same shown with its letter or bare, never as a card, and a card label stays a card', () => {
+  const kinds = { B: 'batch', V: 'review', Q: 'question', D: 'decision', R: 'run', A: 'agent', P: 'probe', L: 'lead' };
+  for (const [letter, kind] of Object.entries(kinds)) {
+    const no = `gaia-box-${letter.toLowerCase()}3`;
+    assert.equal(label(kind, no), `${letter}${no}`);
+    const read = (t) => { const p = parseLabel(t); return p && { kind: p.kind, no: p.no, alias: p.alias }; };
+    assert.deepEqual(read(`${letter}${no}`), { kind, no, alias: true });
+    assert.deepEqual(read(`${letter}${no}`.toUpperCase()), { kind, no, alias: true });
+    assert.deepEqual(parseLabel(no), { kind, no, alias: true });
+    assert.deepEqual(parseLabel(`${letter}7`), { kind, no: 7 });
+  }
+  assert.deepEqual(parseLabel('gaia-box-3'), { kind: 'card', no: 'gaia-box-3', alias: true });
+  assert.deepEqual(parseLabel('gaia-b3-1'), { kind: 'card', no: 'gaia-b3-1', alias: true });
+  assert.deepEqual(parseLabel('Bbox-b1'), { kind: 'batch', no: 'box-b1', alias: true, alt: 'bbox-b1' });
+  assert.equal(parseLabel('gaia-x1'), null);
 });
