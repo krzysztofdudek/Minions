@@ -297,9 +297,9 @@ test('page: the Undo of a weighty act asks the same counted question again; it n
   assert.doesNotMatch(pageCode(html, 'ideasDo'), /undo: \{ do: 'unpark', cards: sel \}, text: 'Dropped ' \+ name \+ '\.', undone: 'Undone: ' \+ name \+ ' are back\.'/);
 });
 
-test('page: undo stays until the next act or until dismissed; a held decision is dropped, not sent, when the page is hidden', () => {
+test('page: undo stays until the next act or until dismissed; a held decision goes after a spell of quiet and is dropped, not sent, when the page is hidden', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.doesNotMatch(html, /HOLD_MS/, 'no timer sends a held decision');
+  assert.match(pageCode(html, 'armQuiet'), /setTimeout\(\(\) => \{ if \(document\.visibilityState !== 'visible'\) return; if \(handBusy\(\)\) armQuiet\(\); else flushPending\(\); \}, QUIET_MS\)/, 'a held decision is sent only after QUIET_MS of quiet on a page that is shown');
   assert.match(pageCode(html, 'toast'), /if \(undo\) \{ UNDO = \{ text, fn: undo, held: opts\.held \|\| null \}; showUndo\(\); return; \}/, 'an undo has no timer');
   assert.match(pageCode(html, 'holdAct'), /^  endUndo\(\);$/m, 'the next act ends the undo and sends what was held');
   assert.match(pageCode(html, 'doAct'), /^  endUndo\(\);$/m);
