@@ -390,6 +390,21 @@ test('what a clone that does not drive the board opens takes a label until the d
   assert.ok(verdictFile, 'the reviewer brief keeps the verdict file its reviewer was told first');
   fs.writeFileSync(verdictFile, JSON.stringify({ findings: [], covered: 'everything', not_covered: 'nothing' }));
   assert.match(gaia.ok(['verdict', 'Vgaia-v1', '--code', codeOf(gaiaReview)]), /^V2 /m);
+
+  assert.match(gaia.ok(['ask', 'which colour on gaia?', '--default', 'blue']), /^Qgaia-q1\b/m);
+  assert.match(mac.ok(['ask', 'which colour on the mac?', '--default', 'red']), /^Q1\b/m);
+  gaia.ok(['sync']);
+  const questions = mac.ok(['sync']);
+  assert.doesNotMatch(questions, /^renumbered/m);
+  assert.match(questions, /^numbered: Qgaia-q1 → Q2$/m);
+  gaia.ok(['sync']);
+  for (const m of [mac, gaia]) {
+    assert.equal(m.json(['show', 'Q1']).text, 'which colour on the mac?');
+    assert.equal(m.json(['show', 'Qgaia-q1']).label, 'Q2');
+    assert.equal(m.json(['show', 'Q2']).text, 'which colour on gaia?');
+  }
+  gaia.ok(['answer', 'Qgaia-q1', 'green', '--words', 'green']);
+  assert.equal(gaia.json(['show', 'Q2']).answer.text, 'green');
 }));
 
 test('a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone', withEnv({ git: false }, (e) => {
