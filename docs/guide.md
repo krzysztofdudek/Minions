@@ -44,6 +44,19 @@ A board does not have to sit at the top of a repository. Run `minions init` in a
 - **Where the working copies go.** `minions set worktrees "{repo}.trees/{name}" --words "…"`. `{repo}` is the repository's folder name, and a relative path starts beside that repository.
 - **More than one machine.** Start the board with `--shared`, commit `.minions/` with the folder, and pull and push it like any other file. Every machine writes a file of its own, so a pull does not conflict. On a new machine run `minions repo add` again, because the paths stay local. Pull the code repositories too. Run logs, pictures and working copies stay on the machine that made them, so finish a batch where it was started. Pull before you hand out work: a machine that has not seen the other's latest record can start the same card. Two machines can give two cards one number, and `minions renumber` repairs that.
 
+## A machine that alone reaches the test environment
+
+Say a client's test environment opens only from a virtual machine, and your main board cannot reach it. Run a second board on that machine. One file goes there with what to test, and one file comes back with what happened. You carry them however files get in and out of the machine.
+
+1. On your board: `minions send 12 13 --to checks.json`. The file holds the cards with their documents, done-when lines, links and pictures.
+2. On the machine: `minions take checks.json`. The cards wait in Ideas for your yes. If you want them let in by themselves, say so once there: `minions decide "take what the main board sends" --accepts "by:board*" --words "…"`.
+3. Work them there as any cards. Then `minions send --results all --to results.json`.
+4. Back on your board: `minions take results.json`.
+
+Each card you sent now shows what the other board says: its state, its proof and its pictures. The defects and ideas found on the way arrive as new cards that wait for your yes. Your board did not see any of it happen, so it marks nothing done: you or your rules decide what follows.
+
+Sending changes nothing on your board, so put a card away if nobody here should start it. Taking the same file twice changes nothing either. The file holds your goal's text and everything on the cards, so treat it as you treat the cards. Probes do not travel, because the tool runs no command that came in a file. Series and repository names the other board lacks are left off, and the card says so.
+
 ## Kinds of card and their risk
 
 - A card is a `task` unless you say otherwise. `--kind defect` marks something that is wrong now, and `--kind idea` a suggestion.
@@ -76,6 +89,7 @@ A board does not have to sit at the top of a repository. Run `minions init` in a
 | file a card, accept an agent's | `minions add "<title>" --c "[run] …" --words "…"` · `minions accept <cards> --words "…"` |
 | see the board and the next move | `minions next` · `minions show <card>` · `minions serve` |
 | see what waits on you | `minions owner` |
+| hand cards to another board and back | `minions send <cards> --to <file>` · `minions take <file>` · `minions send --results all --to <file>` |
 | hand out and hand in by hand | `minions dispatch <cards>` · `minions report <batch>` |
 | review | `minions review <batch>` · `minions review --debt` |
 | let the engine do it | `minions serve --drive --words "…"` · `minions serve --stop` |
