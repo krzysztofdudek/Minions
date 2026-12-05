@@ -122,9 +122,9 @@ export function boardKey(root) {
 }
 
 export function farParts(token) {
-  const m = String(token).trim().match(/^([^#]*[^#\s])#(\d+)$/);
-  if (!m || m[1].split(/\s+/).some((w) => parseLabel(w))) return null;
-  return { name: m[1], no: Number(m[2]) };
+  const m = String(token).trim().match(/^([^#]*[^#\s])#(\d+|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)$/i);
+  if (!m || m[1].split(/\s+/).some((w) => parseLabel(w) && !parseLabel(w).alias)) return null;
+  return { name: m[1], no: /^\d+$/.test(m[2]) ? Number(m[2]) : m[2].toLowerCase() };
 }
 
 export function readBoard(root) {
@@ -181,7 +181,7 @@ export function farCards(ctx, card, { hubbed = false } = {}) {
     if (!other || other.loop === b.loop) continue;
     for (const c of other.cards.values()) {
       for (const [rel, links] of [['to', c.far_from], ['related', c.far_related]]) {
-        if (!links.some((x) => x.board === b.loop && x.no === card.no)) continue;
+        if (!links.some((x) => x.board === b.loop && (x.no === card.no || (card.alias != null && x.no === card.alias)))) continue;
         if (!out.some((x) => x.rel === rel && x.no === c.no && x.name === board.name)) out.push(entry(rel, board, other, c.no, board.name));
       }
     }

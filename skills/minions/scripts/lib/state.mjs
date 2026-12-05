@@ -1,4 +1,4 @@
-import { KINDS, KIND_BY_DO, label } from './ids.mjs';
+import { KINDS, KIND_BY_DO, label, compareNos, parseLabel } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
@@ -84,7 +84,10 @@ export class Board {
     if (e.via != null) obj.via = e.via;
     map.set(e.id, obj);
     const nos = this.nos[kind];
-    if (nos.has(e.no)) {
+    if (typeof e.no === 'string') {
+      obj.alias = e.no;
+      if (!nos.has(e.no)) nos.set(e.no, e.id);
+    } else if (nos.has(e.no)) {
       obj.dup = true;
       this.dups.push(obj);
     } else nos.set(e.no, e.id);
@@ -107,6 +110,12 @@ export class Board {
   find(kind, no) {
     const id = this.nos[kind].get(no);
     return id ? this[KINDS[kind].map].get(id) : null;
+  }
+
+  cardOf(text) {
+    if (text == null || text === '') return null;
+    const p = parseLabel(String(text));
+    return p?.kind === 'card' ? this.find('card', p.no) : null;
   }
 
   cardsOf(ids) {
@@ -140,6 +149,40 @@ export class Board {
 
   openBatches() {
     return [...this.batches.values()].filter((b) => OPEN_BATCH.has(b.state));
+  }
+
+  liveBatch(x) {
+    return !!x && (OPEN_BATCH.has(x.state) || (x.state === 'landed' && !x.reverted));
+  }
+
+  knewOf(x, cardId) {
+    if (!x.prior) return null;
+    const seen = new Set();
+    let id = x.prior[cardId] ?? null;
+    while (id && !seen.has(id)) {
+      seen.add(id);
+      id = this.batches.get(id)?.prior?.[cardId] ?? null;
+    }
+    return seen;
+  }
+
+  apart(x, y, cardId) {
+    const [kx, ky] = [this.knewOf(x, cardId), this.knewOf(y, cardId)];
+    if (!kx || !ky) return OPEN_BATCH.has(x.state) && OPEN_BATCH.has(y.state);
+    return !kx.has(y.id) && !ky.has(x.id);
+  }
+
+  twinBatches() {
+    return this.m('twinBatches', () => {
+      const out = [];
+      for (const c of this.cards.values()) {
+        const live = [...this.batches.values()].filter((x) => this.liveBatch(x) && x.active.includes(c.id)).sort((x, y) => x.n - y.n);
+        if (live.length < 2) continue;
+        const apart = live.filter((x) => live.some((y) => y !== x && this.apart(x, y, c.id)));
+        if (apart.length > 1 && apart.some((x) => OPEN_BATCH.has(x.state))) out.push({ card: c, batches: apart, open: apart.filter((x) => OPEN_BATCH.has(x.state)), landed: apart.filter((x) => x.state === 'landed') });
+      }
+      return out;
+    });
   }
 
   heldByTarget(batch) {
@@ -905,10 +948,20 @@ export class Board {
   }
 }
 
-const byNo = (a, b) => a.no - b.no;
+const byNo = compareNos;
+
+export function twinText(twin) {
+  const head = `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
+  if (!twin.landed.length) return `${head}: neither lands until one is cancelled`;
+  return `${head}: ${twin.landed.map((x) => `B${x.no}`).join(' and ')} brought it to the target already, so ${twin.open.map((x) => `B${x.no}`).join(' and ')} cannot land: cancel ${twin.open.length > 1 ? 'them' : 'it'}`;
+}
+
+export function twinToCancel(twin) {
+  return twin.open[twin.open.length - 1];
+}
 
 export function byRank(a, b) {
-  return a.rank - b.rank || a.no - b.no;
+  return a.rank - b.rank || compareNos(a, b);
 }
 
 function redOnTarget(b, run) {
@@ -1021,7 +1074,7 @@ const HANDLERS = {
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? e.no, for: null, needs: [], result: null, on: null,
+      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null,
       doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {},
     };
@@ -1125,10 +1178,13 @@ const HANDLERS = {
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
     });
+    batch.prior = e.prior ?? null;
     for (const id of cards) {
       const c = b.cards.get(id);
       if (c) {
-        c.batch = batch.id;
+        const was = c.batch ? b.batches.get(c.batch) : null;
+        const apart = e.prior ? b.liveBatch(was) && (e.prior[id] ?? null) !== was.id : b.inOpenBatch(c);
+        if (!apart) c.batch = batch.id;
         c.stuck = null;
       }
     }
@@ -1197,7 +1253,9 @@ const HANDLERS = {
     }
     for (const id of batch.active) {
       const c = b.cards.get(id);
-      if (c) c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
+      if (!c) continue;
+      c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
+      if (c.batch !== batch.id && batch.prior) c.batch = batch.id;
     }
   },
   'batch.green'(b, e) {
@@ -1296,6 +1354,10 @@ const HANDLERS = {
     if (!batch) return;
     batch.cancelled = { why: e.why ?? null, n: e.n, at: e.at, by: e.by };
     batch.state = 'cancelled';
+    for (const c of b.cardsOf(batch.active)) {
+      const other = c.batch === batch.id ? [...b.batches.values()].filter((x) => x !== batch && b.liveBatch(x) && x.active.includes(c.id)).sort((x, y) => x.n - y.n)[0] : null;
+      if (other) c.batch = other.id;
+    }
   },
   run(b, e) {
     const r = b.create('run', e, {
@@ -1402,6 +1464,17 @@ const HANDLERS = {
         b.dups = b.dups.filter((x) => x !== ent);
       }
     }
+  },
+  number(b, e) {
+    const ent = b.entity(e.target);
+    if (!ent || typeof ent.no === 'number' || typeof e.no !== 'number') return;
+    const nos = b.nos[ent.kind_];
+    ent.no = e.no;
+    ent.numbered = { n: e.n, at: e.at };
+    if (nos.has(e.no)) {
+      ent.dup = true;
+      b.dups.push(ent);
+    } else nos.set(e.no, ent.id);
   },
   seen(b, e) {
     if (e.by === 'owner' && e.via === 'board') b.seen = { n: e.n, at: e.at };

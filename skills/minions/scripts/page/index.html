@@ -842,6 +842,9 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 const app = document.getElementById('app');
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const CARD_LABEL = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+$/i;
+const cno = (x) => { const t = String(x == null ? '' : x).trim().replace(/^#/, ''); return /^\d+$/.test(t) ? +t : CARD_LABEL.test(t) ? t.toLowerCase() : null; };
+const byCardNo = (a, b) => (typeof a === 'number' && typeof b === 'number' ? a - b : typeof a === 'number' ? -1 : typeof b === 'number' ? 1 : String(a).localeCompare(String(b)));
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const TOKEN = (document.querySelector('meta[name="minions-token"]') || {}).content || '';
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
@@ -1252,7 +1255,7 @@ function route() {
     S.phonePane.turn = p[1] ? 'stage' : (S.phonePane.turn || 'stage');
     const it = curItem(); if (it && it.card) loadCard(it.card);
   }
-  if (scr === 'board') { if (p[1] && /^\d+$/.test(p[1])) { S.sel = +p[1]; S.inspTab = ['overview', 'history', 'batch'].includes(p[2]) ? p[2] : 'overview'; loadCard(S.sel); } }
+  if (scr === 'board') { if (p[1] && cno(p[1]) != null) { S.sel = cno(p[1]); S.inspTab = ['overview', 'history', 'batch'].includes(p[2]) ? p[2] : 'overview'; loadCard(S.sel); } }
   if (scr === 'live') {
     const a = p[1] && agentByLabel(p[1]);
     if (a) S.liveSel = a.label; else if (!agentByLabel(S.liveSel)) S.liveSel = (S.MS.running[0] || S.MS.agents[0] || {}).label || null;
@@ -1265,7 +1268,7 @@ function route() {
     const tags = allSeriesTags();
     if (p[1] && tags.includes(p[1])) S.seriesSel = p[1];
     if (!tags.includes(S.seriesSel)) S.seriesSel = tags[0] || null;
-    if (p[2] && /^\d+$/.test(p[2])) { S.sel = +p[2]; loadCard(S.sel); }
+    if (p[2] && cno(p[2]) != null) { S.sel = cno(p[2]); loadCard(S.sel); }
     S.phonePane.series = p[1] ? 'detail' : 'list';
     if (S.seriesSel) loadSeries(S.seriesSel);
   }
@@ -1275,7 +1278,7 @@ function route() {
   render();
   if (S.sel) {
     const ae = document.activeElement;
-    if (ae && ae.dataset && ae.dataset.card && +ae.dataset.card !== S.sel) { const el = app.querySelector('[data-card="' + S.sel + '"]'); if (el) el.focus({ preventScroll: true }); else ae.blur(); }
+    if (ae && ae.dataset && ae.dataset.card && cno(ae.dataset.card) !== S.sel) { const el = app.querySelector('[data-card="' + S.sel + '"]'); if (el) el.focus({ preventScroll: true }); else ae.blur(); }
   }
   if (prev !== scr && S.booted) {
     const h = $('#h1');
@@ -2188,7 +2191,7 @@ function vSeries() {
     reg = '<section class="pane reg" aria-label="Register of ' + esc(tag) + '"><div class="pane-b loadline">' + (rec && rec.err ? '<p class="err-line">' + esc(rec.err) + '</p>' : '<span class="skel" style="width:60%"></span><span class="skel" style="width:80%"></span><span class="skel" style="width:45%"></span>') + '</div></section>';
   } else {
     const ser = d.series;
-    let rows = d.rows.slice().sort((a, b) => (a.column === 'done') - (b.column === 'done') || ms((b.landed || {}).at || 0) - ms((a.landed || {}).at || 0) || a.no - b.no);
+    let rows = d.rows.slice().sort((a, b) => (a.column === 'done') - (b.column === 'done') || ms((b.landed || {}).at || 0) - ms((a.landed || {}).at || 0) || byCardNo(a.no, b.no));
     if (S.regFilter === 'open') rows = rows.filter((c) => c.column !== 'done');
     if (S.regFilter === 'done') rows = rows.filter((c) => c.column === 'done');
     const crit = (ser.criteria || []).length ? '<ul class="scrit">' + ser.criteria.map((k) => { const p = splitCrit(k.text); return '<li><span>' + esc(p.rest) + ' <span class="mk">' + esc(MARK_WORD(p.mark || k.by)) + '</span></span>' + (k.by === 'owner' ? (k.ok ? ev('said', '', 'ticked by you') : ev('you', '', 'your tick')) : ev('pending', 'checked when you close it', ' ')) + '</li>'; }).join('') + '</ul>' : '<p class="muted">' + (ser.declared ? 'None declared. It closes when its cards are done.' : 'A plain tag has no criteria of its own.') + '</p>';
@@ -2473,7 +2476,7 @@ const ACT = {
     else holdAct({ do: 'tick', card: it.card }, 'Card ' + it.card + ': your tick is recorded in a moment.', { hide: id, restore: restoreTurn(id) });
     focusStage();
   },
-  tickcard: (a) => { const w = queue().find((x) => x.kind === 'tick' && x.card === +a); if (w) go('turn/' + encodeURIComponent(w.id)); },
+  tickcard: (a) => { const w = queue().find((x) => x.kind === 'tick' && x.card === cno(a)); if (w) go('turn/' + encodeURIComponent(w.id)); },
   nothis: () => { const it = curItem(); if (!it || it.kind !== 'tick' || it.series) return; S.nothis[it.id] = { text: '' }; render(); setTimeout(() => { const f = $('#nothis-text'); if (f) f.focus(); }, 0); },
   'nothis-x': () => { const it = curItem(); if (it) delete S.nothis[it.id]; render(); focusStage(); },
   sendback: () => {
@@ -2485,7 +2488,7 @@ const ACT = {
     holdAct({ do: 'return', card: it.card, text, words: text }, 'Card ' + it.card + ' goes back to the top of Ready with your words.', { hide: id, restore: restoreTurn(id), after: () => { delete S.nothis[id]; } });
     focusStage();
   },
-  ideasel: (a, el) => { const it = curItem(); const s = S.ideaSel[it.id]; const n = +a; const i = s.indexOf(n); if (el.checked && i < 0) s.push(n); if (!el.checked && i >= 0) s.splice(i, 1); render(); },
+  ideasel: (a, el) => { const it = curItem(); const s = S.ideaSel[it.id]; const n = cno(a); const i = s.indexOf(n); if (el.checked && i < 0) s.push(n); if (!el.checked && i >= 0) s.splice(i, 1); render(); },
   ideaall: (a, el) => { const it = curItem(); S.ideaSel[it.id] = el.checked ? (it.cards || []).slice() : []; render(); },
   ideasaccept: () => ideasDo('accept'),
   ideaspark: () => ideasDo('park'),
@@ -2493,14 +2496,14 @@ const ACT = {
   card: (a) => { if (suppressClick) return; go('board/' + a); },
   closeinsp: () => closeInspector(),
   itab: (a) => { S.inspTab = a; const base = S.screen === 'series' ? 'series/' + encodeURIComponent(S.seriesSel) + '/' + S.sel : 'board/' + S.sel; history.replaceState(null, '', '#/' + base + (S.screen === 'board' && a !== 'overview' ? '/' + a : '')); render(); },
-  accept: (a) => doAct({ do: 'accept', cards: [+a] }),
-  owndone: (a) => doAct({ do: 'tick', card: +a }),
-  park: (a) => doAct({ do: 'park', cards: [+a] }, { undo: { do: 'unpark', cards: [+a] } }),
-  unpark: (a) => doAct({ do: 'unpark', cards: [+a] }, { undo: { do: 'park', cards: [+a] } }),
-  dropcard: (a) => { const wasSel = S.sel === +a; doAct({ do: 'drop', cards: [+a] }, { undo: { do: 'unpark', cards: [+a] }, onOk: () => { if (wasSel) { S.sel = null; history.replaceState(null, '', '#/board'); } } }); },
-  totop: (a) => moveReady(+a, 0),
-  edit: (a) => openCardDialog(+a),
-  openagent: (a) => { const d = S.card[+a] && S.card[+a].data; const ag = d && d.batch && (d.batch.agents || []).slice(-1)[0]; if (ag) go('live/' + ag.label); else go('live'); },
+  accept: (a) => doAct({ do: 'accept', cards: [cno(a)] }),
+  owndone: (a) => doAct({ do: 'tick', card: cno(a) }),
+  park: (a) => doAct({ do: 'park', cards: [cno(a)] }, { undo: { do: 'unpark', cards: [cno(a)] } }),
+  unpark: (a) => doAct({ do: 'unpark', cards: [cno(a)] }, { undo: { do: 'park', cards: [cno(a)] } }),
+  dropcard: (a) => { const wasSel = S.sel === cno(a); doAct({ do: 'drop', cards: [cno(a)] }, { undo: { do: 'unpark', cards: [cno(a)] }, onOk: () => { if (wasSel) { S.sel = null; history.replaceState(null, '', '#/board'); } } }); },
+  totop: (a) => moveReady(cno(a), 0),
+  edit: (a) => openCardDialog(cno(a)),
+  openagent: (a) => { const d = S.card[cno(a)] && S.card[cno(a)].data; const ag = d && d.batch && (d.batch.agents || []).slice(-1)[0]; if (ag) go('live/' + ag.label); else go('live'); },
   fseries: (a) => { const s = S.f.series; const i = s.indexOf(a); if (i >= 0) s.splice(i, 1); else s.push(a); render(); },
   fparked: () => { S.f.parked = !S.f.parked; render(); },
   clearf: () => { S.f.series = []; S.f.area = ''; S.f.ref = ''; S.f.q = ''; render(); },
@@ -2695,7 +2698,7 @@ DLG.cardsave = () => {
   const body = { do: 'add', title, why, c, class: st.cls, area: area || undefined, tags, top };
   if (why.trim()) body.words = why;
   closeLayer(true);
-  const num = (r) => { const m = String(r.said).match(/^(\d+)\b/); return m ? +m[1] : null; };
+  const num = (r) => { const m = String(r.said).match(/^(\d+|[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)\b/i); return m ? cno(m[1]) : null; };
   doAct(body, { undo: (r) => (num(r) ? { do: 'drop', cards: [num(r)] } : null), onOk: (r) => { if (num(r)) S.freshCards.add(num(r)); } }).then((r) => { if (r.ok && num(r)) go('board/' + num(r)); });
 };
 
@@ -2788,8 +2791,8 @@ function palItems(q) {
   if (q) {
     const num = q.replace(/^#/, '');
     const cards = Object.values(L.cards).filter((c) => String(c.no).startsWith(num) || match(c.no + ' ' + c.title + ' ' + (c.area || '')));
-    cards.sort((a, b) => (String(b.no).startsWith(num) - String(a.no).startsWith(num)) || b.no - a.no).slice(0, 8).forEach((c) => out.push({ group: 'Cards', label: '<span class="no">' + c.no + '</span> ' + esc(c.title), sub: colWord(c), icon: 'card', run: () => go('board/' + c.no) }));
-    if (/^\d+$/.test(num) && !L.cards[+num]) out.push({ group: 'Cards', label: 'Open card <span class="no">' + num + '</span>', sub: 'not in the columns shown', icon: 'card', run: () => go('board/' + num) });
+    cards.sort((a, b) => (String(b.no).startsWith(num) - String(a.no).startsWith(num)) || byCardNo(b.no, a.no)).slice(0, 8).forEach((c) => out.push({ group: 'Cards', label: '<span class="no">' + c.no + '</span> ' + esc(c.title), sub: colWord(c), icon: 'card', run: () => go('board/' + c.no) }));
+    if (cno(num) != null && !L.cards[cno(num)]) out.push({ group: 'Cards', label: 'Open card <span class="no">' + num + '</span>', sub: 'not in the columns shown', icon: 'card', run: () => go('board/' + num) });
     L.series.concat(L.tags).filter((s) => match(s.tag + ' ' + (s.title || ''))).forEach((s) => out.push({ group: 'Series', label: esc(s.tag), sub: s.done + ' of ' + s.total, icon: 'series', run: () => go('series/' + encodeURIComponent(s.tag)) }));
     L.agents.filter((a) => match(a.role + ' ' + a.label + ' ' + (a.on || '') + ' ' + agentAbout(a))).forEach((a) => out.push({ group: 'Agents', label: esc(agentAbout(a)) + ' <span class="no">' + esc(agentTags(a)) + '</span>', sub: a.alive ? 'running' : a.state, icon: 'agent', run: () => go('live/' + a.label) }));
     L.rules.filter((r) => match(r.label + ' ' + r.text + ' ' + (r.words || ''))).forEach((r) => out.push({ group: 'Rules', label: '<span class="no">' + r.label + '</span> ' + esc(r.text), icon: 'rules', run: () => go('rules/' + r.label) }));
@@ -2916,7 +2919,7 @@ const SCREEN_KEYS = {
   },
   board: (e, k, a) => {
     const lk = k.toLowerCase();
-    const focusNo = a && a.dataset && a.dataset.card ? +a.dataset.card : null;
+    const focusNo = a && a.dataset && a.dataset.card ? cno(a.dataset.card) : null;
     const no = focusNo || S.sel;
     const c = no ? M().cards[no] || (S.card[no] && S.card[no].data ? Object.assign({ col: S.card[no].data.column }, S.card[no].data) : null) : null;
     if ((k === 'ArrowRight' || k === 'ArrowLeft') && !e.altKey) return boardColMove(k === 'ArrowRight' ? 1 : -1, a);
@@ -2973,9 +2976,9 @@ function listMove(d, e, a) {
   return false;
 }
 function visibleCols() { return $$('#cols .col').map((c) => c.getAttribute('data-colid')); }
-function cardsOfCol(id) { return $$('#cols .col[data-colid="' + id + '"] [data-card]').map((x) => +x.dataset.card); }
+function cardsOfCol(id) { return $$('#cols .col[data-colid="' + id + '"] [data-card]').map((x) => cno(x.dataset.card)); }
 function boardMove(d, a) {
-  const focusNo = a && a.dataset && a.dataset.card ? +a.dataset.card : null;
+  const focusNo = a && a.dataset && a.dataset.card ? cno(a.dataset.card) : null;
   const ref = S.sel || focusNo;
   if (!ref || !M().cards[ref]) { const first = cardsOfCol('ready')[0] || cardsOfCol(visibleCols()[0])[0]; if (first) { const el = app.querySelector('[data-card="' + first + '"]'); if (el) el.focus(); } return true; }
   const col = M().cards[ref].col;
@@ -2988,7 +2991,7 @@ function boardMove(d, a) {
   return true;
 }
 function boardColMove(d, a) {
-  const focusNo = a && a.dataset && a.dataset.card ? +a.dataset.card : null;
+  const focusNo = a && a.dataset && a.dataset.card ? cno(a.dataset.card) : null;
   if (!focusNo || !M().cards[focusNo]) return false;
   const cols = visibleCols();
   const col = M().cards[focusNo].col;
@@ -3063,7 +3066,7 @@ app.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   const c = e.target.closest('.card[data-drag]');
   if (!c || S.mode === 'phone') return;
-  drag = { no: +c.dataset.card, from: c.dataset.col, x: e.clientX, y: e.clientY, el: c, started: false, ghost: null, line: null, target: null };
+  drag = { no: cno(c.dataset.card), from: c.dataset.col, x: e.clientX, y: e.clientY, el: c, started: false, ghost: null, line: null, target: null };
 });
 window.addEventListener('pointermove', (e) => {
   if (!drag) return;
