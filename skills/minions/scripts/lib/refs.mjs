@@ -48,20 +48,20 @@ export function oneRef(ctx, raw, usage) {
   return refsArg(ctx, [raw])[0];
 }
 
-const COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
+const COLUMNS = ['ideas', 'ready', 'owner', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
 
 export function refStand(b, cards) {
   const live = cards.filter((c) => b.column(c) !== 'dropped');
   if (!cards.length) return 'no card carries it';
   if (!live.length) return 'all dropped';
   if (!live.some((c) => c.accepted)) return 'nothing accepted';
-  if (live.every((c) => b.column(c) === 'done')) return 'all done';
+  if (live.every((c) => b.isDone(c))) return 'all done';
   return 'in work';
 }
 
 export function refColumns(b, cards) {
-  const columns = Object.fromEntries(COLUMNS.map((k) => [k, 0]));
-  for (const c of cards) columns[b.column(c)]++;
+  const columns = Object.fromEntries(COLUMNS.filter((k) => !['agreed', 'delivered', 'owner'].includes(k)).map((k) => [k, 0]));
+  for (const c of cards) columns[b.column(c)] = (columns[b.column(c)] ?? 0) + 1;
   return columns;
 }
 

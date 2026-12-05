@@ -4,7 +4,7 @@ import { NEXT } from './store.mjs';
 import { git, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
-import { fileCards, plainRefusal } from './cmd-board.mjs';
+import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
@@ -185,6 +185,14 @@ export function verdict(ctx, review, data, code) {
     const problem = raw.plain != null && typeof raw.plain !== 'string' ? 'it is not one string' : plainProblem(raw.plain);
     if (problem) throw plainRefusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"), which becomes a card unless its probe confirms it,`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the verdict, then ${ctx.retry()}`);
     if (raw.difficulty && !DIFFICULTIES.includes(raw.difficulty)) throw new Refusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"): difficulty is mechanical, ordinary, hard or hardest, got ${raw.difficulty}`, ctx.retry());
+    const at = `finding ${i + 1} ("${cut(String(raw.title), 50)}")`;
+    const fix = `do: fix it in the verdict, then ${ctx.retry()}`;
+    if (raw.kind != null && !KINDS.includes(raw.kind)) throw new Refusal(`${at}: kind is ${KINDS_TEXT}, got ${raw.kind}; nothing is recorded`, fix);
+    if (raw.for != null && raw.for !== 'owner') throw new Refusal(`${at}: for is owner, for a task only the owner does; nothing is recorded`, fix);
+    const needs = [raw.needs ?? []].flat();
+    if (!needs.every((n) => typeof n === 'string' && NEED_RE.test(n))) throw new Refusal(`${at}: needs is a list of names, each one word of letters, digits, . - and _; nothing is recorded`, fix);
+    if (raw.result != null && !RESULTS.includes(raw.result)) throw new Refusal(`${at}: result is merge, show or record; nothing is recorded`, fix);
+    if (raw.on != null && (raw.result !== 'record' || typeof raw.on !== 'string' || !/^[A-Za-z0-9._/-]+$/.test(raw.on))) throw new Refusal(`${at}: on is a branch name, and goes with result record; nothing is recorded`, fix);
   });
   const drift = (Array.isArray(data.drift) ? data.drift : []).filter(Boolean);
   drift.forEach((line, i) => {
@@ -195,7 +203,7 @@ export function verdict(ctx, review, data, code) {
     if (!raw || !raw.title) continue;
     const about = aboutCard(b, raw, review);
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
-    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? 'defect', difficulty: raw.difficulty || null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false };
+    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false };
     const missing = raw.probe ? missingProbeFiles(ctx.root, raw.probe) : [];
     if (raw.probe && missing.length) {
       f.cmd = null;
@@ -225,7 +233,7 @@ export function verdict(ctx, review, data, code) {
     const guarded = f.failed && !!f.cmd;
     const res = fileCards(ctx, [{
       title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.done, fallback: !guarded, probe: null,
-      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : ['defect', 'idea', 'task'].includes(f.kind) ? f.kind : 'defect', area: f.about ? b.cards.get(f.about).area ?? null : null, tags: blocker ? ['blocker'] : [],
+      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result, on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: blocker ? ['blocker'] : [],
       after: [], caused_by: f.about ? [String(b.cards.get(f.about).no)] : [], from: `V${review.no}`, repo: review.repo ?? null, top: blocker, done: false, by,
     }], { silent: true });
     f.card = res[0].card.id;
@@ -274,6 +282,9 @@ export function verdict(ctx, review, data, code) {
   } else if (nb.state === 'reported' && b.heldByTarget(nb)) {
     const wait = b.targetWait(nb.repo ?? null);
     lines.push(`B${batch.no} waits: ${b.target} is red by itself; card ${wait.card.no} fixes it (${ctx.cmd(`show ${wait.card.no}`)})`);
-  } else if (nb.state === 'reported') lines.push(`B${batch.no} ready to land (${ctx.m} land B${batch.no})`);
+  } else if (nb.state === 'reported') {
+    const hold = b.batchHold(nb);
+    lines.push(hold ? `B${batch.no} waits: card ${hold.card.no} is held by Q${hold.question.no}` : `B${batch.no} ready to land (${ctx.m} land B${batch.no})`);
+  }
   return { lines, verdict: word };
 }
