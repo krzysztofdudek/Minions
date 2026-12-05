@@ -6,7 +6,7 @@ import { REC, isRecord } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
+import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -1057,6 +1057,7 @@ function probeAt(ctx, card, cmd, at) {
   }
   if (r.passes) throw new Refusal(`the probe passes at ${at} too (R${r.run.no}): it shows nothing there`, retry);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red at ${at} (R${r.run.no}, exit ${r.run.exit})`);
+  for (const line of runWaitingProbes(ctx, (c) => c.id === card.id)) ctx.out(line);
 }
 
 function probeRetire(ctx) {
