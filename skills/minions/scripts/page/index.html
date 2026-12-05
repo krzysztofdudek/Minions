@@ -1490,7 +1490,7 @@ function renderHeader() {
     hdr('Rules', 'What you decided', plural(live.filter((r) => !r.boundary).length, 'rule') + ' in force' + SEP + plural(live.filter((r) => r.boundary).length, 'boundary', 'boundaries'), primaryBtn('New rule', 'newrule', '↵', { icon: 'plus' }));
   } else if (s === 'health') {
     const n = healthLook(L);
-    hdr('Health', n ? plural(n, 'thing') + ' to look at' : 'No signs of drift', '8 indicators' + SEP + 'computed from the record and the target each time the board changes', '');
+    hdr('Health', n ? plural(n, 'thing') + ' to look at' : 'No signs of drift', healthTiles(L).length + ' indicators' + SEP + 'computed from the record and the target each time the board changes', '');
   }
 }
 
