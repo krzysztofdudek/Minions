@@ -6,7 +6,8 @@ import { NEXT, readEvents } from './store.mjs';
 import { git, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
-import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS } from './cmd-board.mjs';
+import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, linkRefs, linkTokens, listLinkFix, docProblem } from './cmd-board.mjs';
+import { parseLabel } from './ids.mjs';
 import { plainProblem } from './plain.mjs';
 import { refsOf } from './refs.mjs';
 import { fold, MARKERS_ITEM } from './state.mjs';
@@ -101,7 +102,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   const retryForce = () => ctx.retry('--force', { drop: ['force'] });
   for (const c of cards) {
     const col = b.column(c);
-    if (col === 'ideas') throw new Refusal(`card ${c.no} waits in ideas: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
+    if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     const bl = b.blockers(c);
     if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => (x.kind === 'after' ? `card ${x.card.no}` : `Q${x.question.no}`)).join(', ')}`, ctx.cmd(`show ${bl[0].kind === 'after' ? bl[0].card.no : 'Q' + bl[0].question.no}`));
@@ -305,8 +306,18 @@ function foundEntries(ctx, found) {
     if (!tags.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
     const criteria = [f.criteria ?? f.c ?? []].flat();
     if (!criteria.every((c) => c == null || typeof c === 'string' || typeof c.text === 'string')) refuse(`${at}: a criterion is a string`);
+    for (const key of ['from', 'related']) {
+      const v = f[key];
+      if (v != null && !(['string', 'number'].includes(typeof v) || (Array.isArray(v) && v.every((x) => ['string', 'number'].includes(typeof x))))) refuse(`${at}: ${key} is a list of cards`);
+    }
+    const notCards = linkTokens(f.from).filter((t) => parseLabel(t)?.kind !== 'card');
+    if (notCards.length) refuse(`${at}: from names cards, got ${notCards.join(' ')}; the entry comes from this batch already`);
+    const docBad = docProblem(f.doc);
+    if (docBad) refuse(`${at}: ${docBad}`);
+    const linkFix = listLinkFix(ctx, at);
+    linkRefs(ctx, f.from, f.related, { fix: linkFix });
     const refs = refsOf(f.refs ?? f.ref, (problem) => refuse(`${at}: ${problem}`));
-    return { ...f, tags, criteria, refs };
+    return { ...f, tags, criteria, linkFix, refs };
   });
 }
 
@@ -365,7 +376,8 @@ export function report(ctx, batch, data) {
     const shared = areas.size === 1 ? [...areas][0] : null;
     const inputs = found.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect', difficulty: f.difficulty ?? null,
-      area: f.area ?? shared, tags: f.tags, refs: f.refs, after: [], caused_by: [], from: `B${batch.no}`, repo: batch.repo ?? null, top: false, done: false,
+      area: f.area ?? shared, tags: f.tags, refs: f.refs, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from)], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
+      repo: batch.repo ?? null, top: false, done: false,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));
     const res = fileCards(ctx, inputs, { silent: true });
@@ -1030,7 +1042,7 @@ export function landHere(ctx, cards, { since } = {}) {
   const b = ctx.board();
   for (const c of cards) {
     const col = b.column(c);
-    if (col === 'ideas') throw new Refusal(`card ${c.no} waits in ideas: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
+    if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     const held = b.blockers(c).filter((x) => x.kind === 'question');
     if (held.length) throw new Refusal(`card ${c.no} is held by ${held.map((x) => `Q${x.question.no}`).join(', ')}: it waits for the answer`, ctx.cmd(`show Q${held[0].question.no}`));
