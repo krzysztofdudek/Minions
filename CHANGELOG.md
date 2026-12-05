@@ -2,6 +2,12 @@
 
 What changed between versions of Minions, for the person who runs one version and thinks about the next.
 
+## Unreleased
+
+### Fixed
+
+- With the engine on and no server or hub running, `minions next` said the engine makes the other moves itself. Nothing was driving it, so the moves waited. It now says that no server or hub drives the engine, and names `minions serve` or `minions hub` as the way to start one.
+
 ## 0.2.0 (2026-12-05)
 
 ### Before you upgrade

@@ -2,6 +2,7 @@ import { compareNos } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { computeMoves,proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { liveState, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
+import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { health, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
@@ -236,7 +237,10 @@ export function digest(ctx, { withRules = true } = {}) {
   lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`);
   lines.push('');
   const moves = computeMoves(ctx, { engineOn: b.engine.on });
-  if (b.engine.on) lines.push('the engine is on: it makes the other moves itself');
+  if (b.engine.on) {
+    const driven = serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env);
+    lines.push(driven ? 'the engine is on: it makes the other moves itself' : `the engine is on, but no server or hub drives it now: it makes the other moves only once one does (${ctx.m} serve, or ${ctx.m} hub)`);
+  }
   if (moves.length) {
     lines.push('moves:');
     const shown = moves.slice(0, 9);

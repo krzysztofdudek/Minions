@@ -909,6 +909,19 @@ test('engine: a takeover with the engine on and nothing driving it says so and n
   assert.doesNotMatch(out, /on its next round/);
 }));
 
+test('engine: next says the engine waits for a server or hub when nothing drives it, and names how to start one', withEnv({}, async (e) => {
+  setup(e);
+  const undriven = e.ok(['next']);
+  assert.match(undriven, /^the engine is on, but no server or hub drives it now: it makes the other moves only once one does \(.+ serve, or .+ hub\)$/m);
+  assert.doesNotMatch(undriven, /it makes the other moves itself/);
+  const server = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.mkdirSync(path.dirname(server), { recursive: true });
+  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const driven = e.ok(['next']);
+  fs.rmSync(server);
+  assert.match(driven, /^the engine is on: it makes the other moves itself$/m);
+}));
+
 test('engine: a stalled review the engine opened is taken over by hand: review gives it a new code, the verdict lands the batch, the engine starts no more reviewers on it', withEnv({}, async (e) => {
   setup(e);
   await stallReview(e);
