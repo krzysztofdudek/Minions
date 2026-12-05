@@ -346,7 +346,8 @@ export function plainRefusal(what, problem, tryLine) {
 function refuseWithoutPlain(ctx, inputs, single) {
   inputs.forEach((inp, i) => {
     const problem = plainProblem(inp.plain);
-    if (!problem || ctx.isOwner) return;
+    const notOne = inp.plain != null && typeof inp.plain !== 'string';
+    if (!problem || (ctx.isOwner && !notOne)) return;
     if (single) throw plainRefusal('a card filed without the owner\'s words', problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
     throw plainRefusal(`card ${i + 1} of the list ("${cut(String(inp.title ?? ''), 50)}")`, problem, `do: give that card "plain": "<what goes wrong for the owner, and what he loses>" in the list, then ${ctx.retry()}`);
   });

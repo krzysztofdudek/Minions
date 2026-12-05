@@ -16,3 +16,22 @@ test('the skill tells the console to take in what the owner says in four open st
   assert.match(part, /put away at once so that it is not worked/);
   assert.match(part, /"Always" alone does not widen it/);
 });
+
+test('the console asks the owner one thing at a time, with something to look at', () => {
+  const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
+  const part = skill.slice(skill.indexOf('## Asking the owner'), skill.indexOf('## Shaping the board with the owner'));
+  assert.ok(part.length > 0);
+  for (const sentence of [
+    'A message to him holds at most one open question.',
+    'Each comes with its options and the one you would take.',
+    'Show, when it is about how something looks or behaves:',
+    'a screenshot, a page or a running example comes with the question',
+    'Results of work in the background wait until the open question is closed.',
+    'Before you propose, say what exists already and from which branch you read it.',
+    'A proposal beyond what he asked is filed as an idea',
+    'and not argued in the conversation.',
+    'Small points that can be undone you decide.',
+    'Record each as your own ruling',
+    'and list them to him; do not ask.',
+  ]) assert.ok(part.includes(sentence), sentence);
+});

@@ -12,6 +12,8 @@ import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { stopAgentTree, reconcileAgents } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
+import { NEXT } from './store.mjs';
+import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
 
 function batchArg(ctx) {
   const t = ctx.args.pos[0];
@@ -50,6 +52,30 @@ export function cmdBrief(ctx) {
   const text = brief(ctx, ent, { code: ctx.args.get('code') ?? null, fromEnv: code != null && !ctx.args.has('code') });
   if (ctx.json) return { label: ctx.board().label(ent), brief: text, adopted };
   ctx.out(text);
+}
+
+const ROLE_OF = { batch: 'worker', review: 'reviewer', lead: 'lead' };
+
+export function cmdEnded(ctx) {
+  const t = ctx.args.pos[0];
+  if (!t) throw new UsageError('which batch, review or lead call?', ctx.retry('B<n> --said "<what its platform printed last>"'));
+  const ent = ctx.resolve(t, ['batch', 'review', 'lead']);
+  const said = ctx.args.get('said');
+  if (!said) throw new UsageError('ended needs --said', ctx.retry('--said "<what its platform printed last>"'));
+  const b = ctx.board();
+  const lbl = b.label(ent.id);
+  const hit = limitIn(said, knownLimits(b));
+  if (!hit) {
+    ctx.out(`that is not what a platform prints when credit or a usage limit ran out: nothing recorded on ${lbl}`);
+    ctx.next(ent.kind_ === 'batch' ? ctx.cmd(`takeover ${lbl} --why "…"`) : ctx.cmd(`show ${lbl}`));
+    return { limit: null };
+  }
+  ctx.append([{ do: 'agent.start', no: NEXT, role: ROLE_OF[ent.kind_], ref: ent.id, runner: 'session', pid: null, attempt: 1 }, (written) => ({ do: 'agent.end', agent: written[0].id, state: 'limit', exit: null, secs: 0, limit: hit })]);
+  const nb = ctx.board();
+  const line = creditLine(nb, creditOut(nb));
+  ctx.out(line);
+  ctx.out(`it counts as no attempt on ${lbl}: raise no new agent until the next try is due, then hand ${lbl} out again`);
+  return { limit: hit, credit: line };
 }
 
 export function cmdTakeover(ctx) {

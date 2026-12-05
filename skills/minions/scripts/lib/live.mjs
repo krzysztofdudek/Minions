@@ -1,7 +1,8 @@
-import { proposals, liveAgent, boardStill, checkoutWait, markersHeld } from './moves.mjs';
+import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, handHeld, handHeldText } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
+import { creditOut, creditLine } from './credit.mjs';
 import { budgetUse, budgetReached, serverRecord, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
-import { cardJson, evidence, feedLine, ownerItems } from './views.mjs';
+import { cardJson, evidence, feedLine, ownerItems, awayCards, refCards, cardNos } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { criterionText } from './input.mjs';
 import { runLine } from './runs.mjs';
@@ -45,27 +46,28 @@ export function enginePlan(ctx, { gated = true } = {}) {
       else add('review', `B${x.no}`, `a review of B${x.no}`, cards, reviewerWait);
       continue;
     }
-    if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the owner's word on its conflict markers (fine B${x.no})`);
+    if (handHeld(b, x)) add('worker', `B${x.no}`, `worker ${x.worker} on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, handHeldText(b, x));
+    else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the owner's word on its conflict markers (fine B${x.no})`);
     else if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
     else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);
     else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, workerSlots-- > 0 ? null : 'a free slot');
   }
   for (const q of b.questionsOpen()) {
-    if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, [], leadWait(q.id));
+    if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), leadWait(q.id));
   }
   for (const l of b.leads.values()) {
-    if (l.state === 'open' && !liveAgent(b, l.id)) add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, [], leadWait(l.id));
+    if (l.state === 'open' && !liveAgent(b, l.id)) add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, refCards(b, l.id), leadWait(l.id));
   }
   const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
   for (const repo of repos) {
     if (ctx.noCheckout(repo)) continue;
     const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
     if (open) {
-      if (reviewerDue(b, open)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`, [], reviewerWait);
-      else stall(open, []);
+      if (reviewerDue(b, open)) add('reviewer', `V${open.no}`, `reviewer ${open.reviewer} on the debt`, refCards(b, open.id), reviewerWait);
+      else stall(open, refCards(b, open.id));
     } else {
       const d = b.debt(repo);
-      if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, [], reviewerWait);
+      if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, d.batches.flatMap((x) => b.cardsOf(x.active)), reviewerWait);
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
@@ -79,13 +81,16 @@ export function enginePlan(ctx, { gated = true } = {}) {
   return out;
 }
 
-export function heldByOwner(b) {
+export function heldByOwner(ctx) {
+  const b = ctx.board();
   const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.cardsOf(q.blocks).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
   const parts = [
     [b.questionsOpen().filter((q) => q.to === 'owner' && holds(q)).length, 'question'],
     [b.ownerTicksWaiting().length, 'tick'],
     [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
     [markersHeld(b).length, 'batch with conflict markers', 'batches with conflict markers'],
+    [b.openReviews().filter((r) => reviewStalled(b, r)).length, 'stalled review'],
+    [awayCards(ctx).length, 'repository with no checkout', 'repositories with no checkout'],
   ].filter(([n]) => n);
   return { total: parts.reduce((s, [n]) => s + n, 0), text: parts.map(([n, one, many]) => plural(n, one, many)).join(', ') };
 }
@@ -100,11 +105,12 @@ export function engineStatus(ctx) {
   if (!on) why = 'the engine is off';
   else if (!runnerOf(b, 'worker')) why = 'no worker runner';
   else if (!serverRecord(ctx)) why = `no server runs the engine: ${ctx.m} serve`;
+  else if (creditOut(b)) why = creditLine(b, creditOut(b));
   else if (x) why = `the daily budget of ${x} is used`;
   else if (live.length) why = `${plural(live.length, 'agent')} at work`;
   else if (plan.some((p) => !p.waits)) why = 'starting work';
   const idle = on && !live.length && !plan.some((p) => !p.waits);
-  const held = heldByOwner(b);
+  const held = heldByOwner(ctx);
   if (idle && !why && held.total) why = `waits on the owner: ${held.text}`;
   if (idle && !why) {
     const waiting = ownerItems(ctx).length;
@@ -145,11 +151,11 @@ function landings(b) {
     const e = b.events[i];
     if (e.do === 'batch.land') {
       const r = e.run ? b.runs.get(e.run) : null;
-      out.push({ batch: b.label(e.batch), commit: short(e.commit), ok: true, kind: 'landed', check: r ? { run: `R${r.no}`, name: r.check, green: r.exit === 0, secs: r.secs } : null, at: e.at });
+      out.push({ batch: b.label(e.batch), cards: cardNos(b, e.batch), commit: short(e.commit), ok: true, kind: 'landed', check: r ? { run: `R${r.no}`, name: r.check, green: r.exit === 0, secs: r.secs } : null, at: e.at });
     } else if (e.do === 'batch.fail' && ['red', 'probe', 'guard', 'conflict'].includes(e.kind)) {
       const r = e.run ? b.runs.get(e.run) : null;
       if (e.kind === 'probe' && r?.where !== 'target' && r?.where !== 'landing') continue;
-      out.push({ batch: b.label(e.batch), commit: null, ok: false, kind: e.kind, detail: e.detail ?? null, check: r ? { run: `R${r.no}`, name: r.probe ? b.label(r.probe) : r.check, green: false, secs: r.secs } : null, at: e.at });
+      out.push({ batch: b.label(e.batch), cards: cardNos(b, e.batch), commit: null, ok: false, kind: e.kind, detail: e.detail ?? null, check: r ? { run: `R${r.no}`, name: r.probe ? b.label(r.probe) : r.check, green: false, secs: r.secs } : null, at: e.at });
     }
   }
   return out;

@@ -38,6 +38,7 @@ const FIXED = {
   'budget.agents.day': { type: 'num' },
   'budget.tokens.day': { type: 'num' },
   'budget.usd.day': { type: 'num' },
+  'credit.pause': { def: 30, type: 'int' },
 };
 
 const PATTERNS = [
@@ -52,6 +53,7 @@ const PATTERNS = [
   [/^runner\.(worker|reviewer|lead)\.output$/, { def: 'text', values: OUTPUTS }],
   [/^runner\.(worker|reviewer|lead)\.timeout$/, { def: 7200, type: 'int' }],
   [/^runner\.(worker|reviewer|lead)\.session$/, { def: 'local', values: ['local', 'remote'] }],
+  [/^runner\.(worker|reviewer|lead)\.limit$/, {}],
 ];
 
 export function keySpec(key) {
