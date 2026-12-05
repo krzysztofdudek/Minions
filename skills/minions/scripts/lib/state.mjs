@@ -1114,22 +1114,28 @@ function inWork(b) {
   return [...b.batches.values()].filter((x) => x.state === 'open' || x.state === 'back');
 }
 
-const CHANGES = /^[\s,;:.!\u2013\u2014-]*(but|except|however|only|instead|ale|tylko|lecz|jednak|zamiast|opr\u00f3cz)\b/i;
-const AS_IT_IS = /^(leave( it| them| this| that)?( as (it|they) (is|are))?|keep( it| them| this| that)?( as (it|they) (is|are))?|as (it )?is|zostaw(i\u0107)?( to| je| tak)?( jak jest)?|niech zostanie|bez zmian)$/i;
+const KEEP_WORDS = /(?<!\p{L})(?:(?:po)?zostaw\p{L}*|(?:po)?zosta[n\u0144j]\p{L}*|(?:tak )?jak jest|tak ma (?:by\u0107|zosta\u0107)|bez zmian\p{L}*|nie (?:zmieniaj|ruszaj)\p{L}*|niech b[e\u0119]dzie|(?:do not|don'?t|should not|must not|not|never|no) (?:change|touch)\p{L}*|(?:not|un)changed|without changes?|leave\p{L}*|keep\p{L}*|stay\p{L}*|let it be|as (?:it is|they are|is))(?!\p{L})/giu;
+const ASKS_OTHER = /(?<!\p{L})(?:but|except|instead|only|however|though|although|rather|not|no|don'?t|switch|swap|pick|choose|revert\p{L}*|restore\p{L}*|undo|back|again|was|were|before|earlier|old|original|former|previous\p{L}*|change\p{L}*|remove\p{L}*|delete\p{L}*|add|fix\p{L}*|rename\p{L}*|rewrite\p{L}*|move\p{L}*|drop\p{L}*|put|make|replace\p{L}*|update\p{L}*|edit\p{L}*|correct\p{L}*|redo|ale|tylko|lecz|jednak|zamiast|opr\u00f3cz|poza|inaczej|natomiast|zmie[n\u0144]\p{L}*|usu[n\u0144]\p{L}*|dodaj\p{L}*|popraw\p{L}*|napraw\p{L}*|wstaw\p{L}*|przenie\p{L}*|zamie[n\u0144]\p{L}*|napisz\p{L}*|przywr\p{L}*|cofn\p{L}*|zr[\u00f3o]b\p{L}*|przer\p{L}*|dopisz\p{L}*|by[\u0142l]\p{L}*|wcze[s\u015b]niej|dawn\p{L}*|poprzedn\p{L}*|pierwotn\p{L}*|star[yae\u0105o]\p{L}*)(?!\p{L})/iu;
+
+function saysKeep(s) {
+  const left = s.replace(KEEP_WORDS, ' ');
+  return left !== s && !ASKS_OTHER.test(left);
+}
 
 export function keepsDefault(fallback, answer) {
   const plain = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
   const text = plain(answer);
   const said = plain(fallback);
   const yes = /^(yes|ok|tak)\b(.*)$/.exec(text);
-  if (yes) return !CHANGES.test(yes[2]);
+  if (yes) return !ASKS_OTHER.test(yes[2]);
   if (said && text.startsWith(said)) {
     const rest = text.slice(said.length);
     if (!rest) return true;
-    if (/^\s*[,;:\u2013\u2014-]/.test(rest) || /^\.\s/.test(rest)) return !CHANGES.test(rest);
+    if (/^\s*[,;:\u2013\u2014-]/.test(rest) || /^\.\s/.test(rest)) return !ASKS_OTHER.test(rest);
   }
   const [head, ...more] = text.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
-  return AS_IT_IS.test(head) && AS_IT_IS.test(said.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/)[0]) && !CHANGES.test(more.join(' '));
+  const [saidHead] = said.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
+  return saysKeep(head) && saysKeep(saidHead) && !ASKS_OTHER.test(more.join(' '));
 }
 
 export function builtToEarlier(card, requirement) {
