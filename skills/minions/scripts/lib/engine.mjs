@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { CONSOLE_LEADS } from './flags.mjs';
 import path from 'node:path';
 import { Ctx } from './context.mjs';
 import { parseArgs } from './args.mjs';
@@ -260,7 +261,7 @@ export class Tick {
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1 });
       return;
     }
-    if (lead.situation === 'drift') return;
+    if (CONSOLE_LEADS.has(lead.situation)) return;
     const s = leadSituation(this.ctx, lead);
     const runner = !!runnerOf(b, 'lead');
     const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';

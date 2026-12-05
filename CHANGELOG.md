@@ -15,6 +15,8 @@ What changed between versions of Minions, for the person who runs one version an
 ### Added
 
 - A tag can have a family before a colon, such as `release:0.3.0`, `epic:plan` or `client:jb`, and a card can carry several tags of one family. The family is stored in lower case. A tag with an empty family or name is refused. In `--scope`, `--accepts` and `--blocks`, write it with `tag:` in front (`tag:release:0.3.0`).
+- You can let reviewers judge flagged protection changes, such as deleted test lines, an added skip, a large file or a retired probe: `minions set review.clears true --words "…"`. Each reviewer's brief then lists the changes it has to judge. Its verdict clears each one with a reason, or doubts it in one plain line. A cleared change leaves the count in `minions health` and stays listed there with the reviewer's name and reason. A doubt reaches you as one question: keep the change, or file a card that restores what it removed. The change stays flagged until you answer. Your `fine` still clears any flag, and a reviewer never judges a change from a batch it worked on.
+- `minions health protection` lists each protection change and who cleared it, or which question it waits on.
 - `minions list tags` shows your tags grouped by family, with the title, state and card count in each column. `--family release` shows one family. `minions board --json` now lists the families under `families`.
 
 ### Changed
