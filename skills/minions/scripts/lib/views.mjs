@@ -12,6 +12,8 @@ import { reviewStalled, stallText } from './engine.mjs';
 import { showRef, refRows } from './refs.mjs';
 import { owedLines, openDuties, dutyJson, momentText } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
+import { deliversPr, freshTarget } from './batches.mjs';
+import { isAncestor } from './git.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -700,6 +702,14 @@ export function gate(ctx, tag) {
   }
   const tip = targetTip(ctx);
   const cc = b.config.get('checkpoint.check');
+  const behind = deliversPr(b) ? behindRemote(ctx, tip) : null;
+  if (behind) {
+    if (behind.note) lines.push(behind.note);
+    if (behind.text) {
+      reasons.push(`${b.target} behind ${behind.name}`);
+      lines.push(behind.text);
+    }
+  }
   if (cc && b.config.check(cc)) {
     const r = b.lastRun((x) => x.check === cc && x.state === 'done' && x.commit === tip && !x.dirty);
     if (!r) {
@@ -735,6 +745,18 @@ export function gate(ctx, tag) {
     lines.push(`questions: ${qs.map((q) => `Q${q.no}`).join(' ')}`);
   }
   return { ready: !reasons.length, reasons, lines };
+}
+
+function behindRemote(ctx, tip) {
+  const b = ctx.board();
+  const dir = ctx.repoDir(null, { quiet: true });
+  if (!dir || !tip) return null;
+  const t = freshTarget(ctx, dir);
+  const note = t.unfetched ? `git could not fetch ${b.target} from ${t.remote} (${t.unfetched}): ${t.tip ? `judged against ${t.name} as fetched before, at ${short(t.tip)}` : `there is no ${t.name} fetched before`}` : null;
+  const cc = b.config.get('checkpoint.check');
+  const then = cc && b.config.check(cc) ? `, then ${ctx.m} run ${cc} there` : '';
+  const text = t.tip && !isAncestor(dir, t.tip, tip) ? `${b.target} at ${short(tip)} does not hold ${t.name} at ${short(t.tip)}, where the work lands: pull it in the checkout of ${b.target}${then}` : null;
+  return { name: t.name, note, text };
 }
 
 export function cmdGate(ctx) {
