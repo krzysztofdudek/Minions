@@ -20,6 +20,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Fixed
 
+- Questions that agents and reviews asked you could name files and card numbers. A question an agent asks you, its default, its options and the lines a review of finished work asks you about are now held to the same rule as the sentence for you. The questions the tool writes itself are unchanged.
 - A review the engine opened and no reviewer finished could not be finished by hand. `minions review` now takes it over.
 - `minions serve --drive` did nothing when the board page was already being served. It now turns the engine on and says so.
 - `minions review` opened a review of a batch whose repository is not checked out on this machine. It now refuses, and `minions next` shows how to say where the repository is.

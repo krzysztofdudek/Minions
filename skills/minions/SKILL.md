@@ -72,7 +72,7 @@ One question at a time, with your default. A question never stops the work. Neve
 6. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
 7. **Tags are series.** Use them the way the owner does: a release, a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`series <t> --park --words "<his words>"`).
 8. **Only accepted cards are worked.** His cards, defects that a failing command showed in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas for his yes: `minions accept <cards> --words "<his words>"`. A defect found in the fix of another defect waits in Ideas too, however well it is shown: work he did not ask for makes no more work by itself. A rule of his with `--accepts` (such as `kind:defect`) lets such defects in.
-9. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`.
+9. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`. He reads it, so write the question, the default and each option the way you write `--plain`; the tool refuses file names, card and batch numbers and the like.
 10. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request.
 
 ## Driving by hand

@@ -6,10 +6,10 @@ import { currentBranch, head, topLevel } from './git.mjs';
 import { parseValue, isOwnerOnlyKey } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
-import { worktreePattern } from './batches.mjs';
+import { worktreePattern, takeoverQuestion } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel } from './ids.mjs';
-import { PLAIN_HOW, plainProblem } from './plain.mjs';
+import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
@@ -635,6 +635,18 @@ export function askedTo(q) {
   return q.to === 'outside' ? `someone outside (${q.who})` : `the ${q.to}`;
 }
 
+function refuseAgentsQuestion(ctx, text, fallback, options) {
+  const b = ctx.board();
+  if (!fallback && !options.length && [...b.batches.values()].some((x) => takeoverQuestion(b, x) === text)) return;
+  const said = [['the question', text], ['the default', fallback], ...options.map((o, i) => [`option ${i + 1}`, o])];
+  for (const [what, value] of said) {
+    const problem = value ? plainProblem(value) : null;
+    if (!problem) continue;
+    const sample = ownerSample(b);
+    throw new Refusal(`the owner reads a question to him, and ${what} is not written for him: ${problem}. Write ${QUESTION_HOW}${sample ? `. His words: "${sample}"` : ''}; nothing is recorded`, `do: say ${what} in plain words, then ask again`);
+  }
+}
+
 export function cmdAsk(ctx) {
   const a = ctx.args;
   const text = a.pos.join(' ');
@@ -649,6 +661,7 @@ export function cmdAsk(ctx) {
   const blocks = a.has('blocks') ? parseCards(ctx, a.all('blocks')) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
   const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
+  if (to === 'owner' && !ctx.isOwner) refuseAgentsQuestion(ctx, text, a.get('default'), options);
   const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), to, who, card: card?.id }]);
   const hold = blocks.length ? `holds card${blocks.length > 1 ? 's' : ''} ${blocks.map((c) => c.no).join(' ')}` : a.has('default') ? `holds nothing; meanwhile: ${a.get('default')}` : 'holds nothing';
   ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}`);

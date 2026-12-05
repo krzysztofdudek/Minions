@@ -222,7 +222,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   let k = 6;
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one line each.`);
   const aboutNo = cards[0]?.no ?? 1;
-  how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.`);
+  how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.${debt ? ' Each drift line goes to the owner as a question: write it the same way.' : ''}`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:`,
     inboxFile(ctx, lbl),
@@ -279,7 +279,7 @@ export function leadSituation(ctx, lead) {
       text,
       moves: [
         `hand it to a fresh worker with a changed approach: ${ctx.cmd(`takeover B${batch?.no} --why "…"`)}`,
-        `propose smaller cards and ask the owner to swap them in: ${ctx.cmd(`add … --plain "…" --kind idea --from ${cards[0]?.no ?? '<card>'}`)}, then ${ctx.cmd(`ask "replace card ${cards[0]?.no ?? '<n>'} by <m>, <k>?" --default "keep card ${cards[0]?.no ?? '<n>'} as it is" --blocks ${cards[0]?.no ?? '<n>'}`)}`,
+        `propose smaller cards and ask the owner to swap them in: ${ctx.cmd(`add … --plain "…" --kind idea --from ${cards[0]?.no ?? '<card>'}`)}, then ${ctx.cmd(`ask "<the swap you propose, in plain words>?" --default "keep it as it is" --blocks ${cards[0]?.no ?? '<n>'}`)}`,
         `ask the owner: ${ctx.cmd('ask "…" --default "…"')}`,
       ],
     };
@@ -318,7 +318,7 @@ export function leadBrief(ctx, lead) {
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text]);
-  section(out, 'What you may do', [...s.moves.map((x) => `- ${x}`), `${plainHowLine(b)} (--plain). A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
+  section(out, 'What you may do', [...s.moves.map((x) => `- ${x}`), `${plainHowLine(b)} (--plain). A question to him, its default and its options are written without those names, numbers and terms too. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
   section(out, 'Rules in force for you', dec.rules);
   out.push('', '## Finish', ctx.cmd(`lead L${lead.no} --note "<what you decided and why, one line>"`), "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');
