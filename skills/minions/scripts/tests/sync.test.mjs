@@ -286,6 +286,15 @@ test('a worker on a clone that does not drive the board reports and shows its ca
   assert.equal(card.stuck ?? null, null);
 }));
 
+test('the owner\'s waiting list on a clone that does not drive shows a labelled card with its title beside its plain words', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  gaia.ok(['sync']);
+  assert.match(gaia.ok(['add', 'an idea filed on gaia', '--kind', 'idea', '--plain', 'The owner reads this.', '--area', 'a']), /\bgaia-1\b/);
+  const line = gaia.ok(['owner']).split('\n').find((l) => l.includes('The owner reads this.'));
+  assert.equal(line?.trim(), 'gaia-1 an idea filed on gaia: The owner reads this.');
+}));
+
 test('two batches on one card that never saw each other stay a conflict after one of them landed: the other is held, not landed again', withEnv({ git: false }, (e) => {
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
