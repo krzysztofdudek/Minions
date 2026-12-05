@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, tmpDir } from './helpers.mjs';
-import { dirLock } from '../lib/util.mjs';
+import { dirLock, OWNERLESS_MS } from '../lib/util.mjs';
 import { act } from '../lib/server.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -54,6 +54,27 @@ test('doctor names a damaged line of an event file, and the fold goes on without
   assert.match(e.ok(['doctor']), new RegExp(`a damaged line in events/${writer}\\.jsonl, line 2: the fold skips it`));
   assert.equal(e.json(['show', '1']).title, 'after it');
 }));
+
+test('a lock that names no owner, left by a process killed while taking it, is taken once it is older than a process takes to name itself', () => {
+  const base = tmpDir();
+  try {
+    for (const owner of [null, '']) {
+      const dir = path.join(base, `lock-${owner === null ? 'none' : 'empty'}`);
+      fs.mkdirSync(dir);
+      if (owner !== null) fs.writeFileSync(path.join(dir, 'owner'), owner);
+      assert.throws(() => dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true }), /is held/);
+      const old = new Date(Date.now() - OWNERLESS_MS - 1000);
+      fs.utimesSync(dir, old, old);
+      const release = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+      assert.match(fs.readFileSync(path.join(dir, 'owner'), 'utf8'), new RegExp(`^${process.pid}\\n`));
+      assert.deepEqual(fs.readdirSync(dir), ['owner']);
+      release();
+      assert.ok(!fs.existsSync(dir));
+    }
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
 
 test('a stale lock is taken over by renaming it away; a lock the taker did not take is never removed by it', () => {
   const base = tmpDir();

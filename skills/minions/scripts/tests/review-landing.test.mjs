@@ -39,7 +39,7 @@ test('a batch whose cards all came back stuck does not keep its area and its wip
   e.ok(['add', 'footer', '--c', '[run] green', '--area', 'ui', '--words', 'footer']);
   const wt = e.ok(['dispatch', '1', '2']).match(/· (\S+)$/m)[1];
   const inbox = path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json');
-  fs.writeFileSync(inbox, JSON.stringify({ cards: { 1: { state: 'stuck', note: 'which menu?' }, 2: { state: 'stuck', note: 'which footer?' } } }));
+  fs.writeFileSync(inbox, JSON.stringify({ cards: { 1: { state: 'stuck', note: 'which menu, the top or the side one?' }, 2: { state: 'stuck', note: 'which footer, the short or the long one?' } } }));
   e.ok(['report', 'B1'], { cwd: wt });
   e.ok(['answer', 'Q1', 'the top menu']);
   e.ok(['answer', 'Q2', 'the short footer']);
