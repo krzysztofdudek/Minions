@@ -36,7 +36,7 @@ export function cmdInit(ctx) {
     checks.push([c.slice(0, i).trim(), c.slice(i + 1).trim()]);
   }
   const top = topLevel(root);
-  const target = a.get('target') ?? (top ? currentBranch(top) : null);
+  const target = a.get('target') ?? (top ? currentBranch(top) : 'main');
   const commit = top ? head(top) : null;
   const rec = path.join(root, REC);
   ensureDir(path.join(rec, 'events'));
@@ -56,7 +56,7 @@ export function cmdInit(ctx) {
   const cfg = b.config;
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);
   ctx.out(`goal: ${cut(goal, 120)}`);
-  ctx.out(`target ${target ?? 'none (no git)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
+  ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
   const checkList = cfg.checks().map((c) => c.name + (c.name === cfg.landCheck() ? ' (landing)' : '')).join(', ') || 'none';
   ctx.out(`checks ${checkList} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>")`);

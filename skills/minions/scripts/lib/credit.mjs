@@ -1,8 +1,11 @@
 import fs from 'node:fs';
 import { PRESETS } from './presets.mjs';
+import { readMessages } from './agentlog.mjs';
 import { cut } from './util.mjs';
 
 const TAIL = 16 * 1024;
+// one JSON record can be long, and a record cut at the front cannot be read
+const RECORDS = 1024 * 1024;
 const RAN_MS = 60 * 1000;
 const WORK = new Set(['batch.report', 'review.verdict', 'lead.close', 'run']);
 
@@ -22,20 +25,64 @@ export function limitIn(text, patterns) {
   return cut(s.slice(Math.min(...at)).split(/"|\\n|\r?\n/)[0].trim(), 160);
 }
 
-export function limitInLog(file, pattern) {
-  if (!pattern) return null;
-  let fd;
+function platformOf({ output, usage }) {
+  if (output === 't3-json') return 't3';
+  if (output === 'claude-stream' || (output === 'text' && usage === 'claude-json')) return 'claude';
+  return null;
+}
+
+export function limitOf(config, role, runner) {
+  const key = `runner.${role}.limit`;
+  // a board that took its preset before this setting existed has no such key; a key set to nothing means no limit
+  if (key in config.raw) return config.get(key) || null;
+  return PRESETS[platformOf(runner)]?.limit ?? null;
+}
+
+function parsed(raw) {
   try {
-    fd = fs.openSync(file, 'r');
-    const size = fs.fstatSync(fd).size;
-    const len = Math.min(size, TAIL);
-    const buf = Buffer.alloc(len);
-    fs.readSync(fd, buf, 0, len, size - len);
-    return limitIn(buf.toString('utf8'), [pattern]);
+    const o = JSON.parse(raw);
+    return o && typeof o === 'object' ? o : null;
   } catch {
     return null;
+  }
+}
+
+const FINAL = {
+  claude: { is: (o) => o.type === 'result', said: (o) => (o.is_error === true ? String(o.result ?? '') : '') },
+  t3: { is: (o) => 'status' in o || 'error' in o, said: (o) => String(o.error?.message ?? o.error ?? '') },
+};
+
+// a log also holds what the agent read and ran, which can quote the limit sentence: only the platform's own words count
+function platformSaid(platform, text) {
+  const { is, said } = FINAL[platform];
+  const records = platform === 't3' ? readMessages('t3-json', text).items.map((m) => m.raw) : text.split(/\r?\n/);
+  const last = records.map(parsed).filter((o) => o && is(o)).pop();
+  if (last) return said(last);
+  return records.filter((r) => !r.trim().startsWith('{')).join('\n');
+}
+
+function tail(file, max) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const size = fs.fstatSync(fd).size;
+    const len = Math.min(size, max);
+    const buf = Buffer.alloc(len);
+    fs.readSync(fd, buf, 0, len, size - len);
+    return { text: buf.toString('utf8'), whole: len === size };
   } finally {
-    if (fd != null) fs.closeSync(fd);
+    fs.closeSync(fd);
+  }
+}
+
+export function limitInLog(file, runner) {
+  if (!runner?.limit) return null;
+  const platform = platformOf(runner);
+  try {
+    const { text, whole } = tail(file, platform ? RECORDS : TAIL);
+    if (!platform) return limitIn(text, [runner.limit]);
+    return limitIn(platformSaid(platform, whole ? text : text.slice(text.indexOf('\n') + 1)), [runner.limit]);
+  } catch {
+    return null;
   }
 }
 
@@ -72,11 +119,13 @@ export function creditOut(b, nowMs = Date.now()) {
 export function clock(iso) {
   const d = new Date(iso);
   const p = (x) => String(x).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  const off = -d.getTimezoneOffset();
+  const zone = off ? `UTC${off < 0 ? '-' : '+'}${p(Math.floor(Math.abs(off) / 60))}:${p(Math.abs(off) % 60)}` : 'UTC';
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())} ${zone}`;
 }
 
-export function creditLine(b, c, nowMs = Date.now()) {
+export function creditLine(b, c, nowMs = Date.now(), time = (iso) => clock(iso)) {
   const said = c.said ? `: "${c.said}"` : '';
-  const then = c.trying ? `A${c.trying.no} tries now` : c.next > nowMs ? `the next try is due at ${clock(new Date(c.next).toISOString())}` : 'a try is due now';
-  return `agents cannot run for lack of credit or a usage limit since ${clock(c.since)} (A${c.last.no} on ${b.label(c.last.ref)}${said}); ${then}`;
+  const then = c.trying ? `A${c.trying.no} tries now` : c.next > nowMs ? `the next try is due at ${time(new Date(c.next).toISOString(), 'next')}` : 'a try is due now';
+  return `agents cannot run for lack of credit or a usage limit since ${time(c.since, 'since')} (A${c.last.no} on ${b.label(c.last.ref)}${said}); ${then}`;
 }

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, SCRIPT } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
-import { limitIn } from '../lib/credit.mjs';
+import { limitIn, limitInLog, clock } from '../lib/credit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 
 const S = JSON.stringify(SCRIPT);
@@ -64,6 +64,42 @@ test('credit: the claude and t3 presets name what their platform printed when th
   assert.doesNotMatch(e.ok(['runner']), /limit/);
 }));
 
+test('credit: a runner set up without the limit setting takes the one of its platform, unless it is set to nothing', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'runner.worker.cmd', 'agent {prompt}', '--words', 'w']);
+  assert.doesNotMatch(e.ok(['runner']), /limit/);
+  const limit = () => e.json(['runner']).runners.worker.limit;
+  e.ok(['set', 'runner.worker.output', 't3-json', '--words', 'w']);
+  assert.equal(limit(), PRESETS.t3.limit);
+  e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'w']);
+  assert.equal(limit(), PRESETS.claude.limit);
+  e.ok(['set', 'runner.worker.output', 'text', '--words', 'w']);
+  e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'w']);
+  assert.equal(limit(), PRESETS.claude.limit);
+  e.ok(['set', 'runner.worker.limit', '', '--words', 'w']);
+  assert.equal(limit(), null);
+}));
+
+test('credit: only the platform\'s own final answer in a log counts, not what the agent read', withEnv({}, (e) => {
+  const file = path.join(e.base, 'agent.log');
+  const read = (output, ...lines) => {
+    fs.writeFileSync(file, lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n') + '\n');
+    return limitInLog(file, { output, usage: 'none', limit: PRESETS.t3.limit });
+  };
+  const quoted = { type: 'user', message: { content: [{ type: 'tool_result', content: CLAUDE_SAID }] } };
+  const result = (is_error, said) => ({ type: 'result', is_error, result: said });
+  assert.equal(read('claude-stream', quoted, result(true, CLAUDE_SAID)), CLAUDE_SAID);
+  assert.equal(read('claude-stream', quoted, result(true, '')), null);
+  assert.equal(read('claude-stream', quoted, result(false, CLAUDE_SAID)), null);
+  assert.equal(read('claude-stream', quoted), null);
+  assert.equal(read('claude-stream', CLAUDE_SAID), CLAUDE_SAID);
+  assert.equal(read('claude-stream', { type: 'x', pad: CLAUDE_SAID + 'x'.repeat(2 * 1024 * 1024) }, result(true, CLAUDE_SAID)), CLAUDE_SAID);
+  assert.equal(read('t3-json', JSON.stringify({ status: 'failed', reply: null, error: T3_SAID }, null, 2)), 'Claude API rate limit reached. Try again later.');
+  assert.equal(read('t3-json', { status: 'failed', reply: CLAUDE_SAID, error: 'the thread was interrupted' }), null);
+  assert.equal(read('t3-json', 'Claude API rate limit reached. Try again later.'), 'Claude API rate limit reached. Try again later.');
+  assert.equal(read('text', 'worked', CLAUDE_SAID), CLAUDE_SAID);
+}));
+
 test('credit: an agent that ends on the usage limit is no attempt; the engine holds new agents, says so in next, owner and the page, tries one again after the pause and goes on when it runs', withEnv({}, async (e) => {
   setup(e);
   const flag = path.join(e.dir, '..', 'out-of-credit');
@@ -79,12 +115,13 @@ test('credit: an agent that ends on the usage limit is no attempt; the engine ho
   assert.doesNotMatch(t2, /started|escalated|Q\d/);
   const end = of(e, 'agent.end')[0];
   assert.deepEqual([end.state, end.limit], ['limit', CLAUDE_SAID]);
-  const line = /^agents cannot run for lack of credit or a usage limit since \d{4}-\d\d-\d\d \d\d:\d\d \(A\d on B\d: "You've hit your weekly limit · resets 2am \(Europe\/Warsaw\)"\); the next try is due at \d{4}-\d\d-\d\d \d\d:\d\d$/m;
+  const line = /^agents cannot run for lack of credit or a usage limit since \d{4}-\d\d-\d\d \d\d:\d\d UTC([+-]\d\d:\d\d)? \(A\d on B\d: "You've hit your weekly limit · resets 2am \(Europe\/Warsaw\)"\); the next try is due at \d{4}-\d\d-\d\d \d\d:\d\d UTC([+-]\d\d:\d\d)?$/m;
   assert.match(e.ok(['next']), line);
   assert.match(e.ok(['owner']), line);
   const board = e.json(['board']).board;
   assert.match(board.credit.line, line);
   assert.match(board.credit.short, /^no credit or usage left since /);
+  assert.match(board.credit.unzoned, /since \{since\} \(A\d on B\d: .*the next try is due at \{next\}$/);
   assert.match(board.engine.why ?? '', /^$|agents cannot run|no server/);
   assert.equal(of(e, 'lead.open').length, 0);
   assert.equal(of(e, 'question').length, 0);
@@ -148,3 +185,16 @@ test('credit: a session that leads by hand tells the tool what its child printed
   e.ok(['report', 'B1', '--done', 'all', '--note', 'a later child did it'], { cwd: e.json(['show', 'B1']).worktree });
   assert.doesNotMatch(e.ok(['next']), /cannot run/);
 }));
+
+test('credit: a time on the command line names its zone', () => {
+  const zone = process.env.TZ;
+  try {
+    for (const [tz, want] of [['UTC', '2026-12-04 19:53 UTC'], ['Europe/Warsaw', '2026-12-04 20:53 UTC+01:00'], ['America/St_Johns', '2026-12-04 16:23 UTC-03:30']]) {
+      process.env.TZ = tz;
+      assert.equal(clock('2026-12-04T19:53:00.000Z'), want);
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});

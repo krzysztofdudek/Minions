@@ -34,6 +34,16 @@ Some things on a board are yours alone: its goal, its test command, how much is 
 - Three batches are open at once by default: `minions set wip 2`.
 - If two batches touch the same files after all, the second landing finds the conflict in its own copy. Your branch is not touched, and the batch goes back to its worker with the files named.
 
+## One board per topic
+
+A board does not have to sit at the top of a repository. Run `minions init` in any folder, for example one folder per piece of work in a notes repository, or a folder that git does not see at all. The record is `.minions/` in that folder, and you run the board's commands from there.
+
+- **Cards name their repository.** Tell the board where each one is checked out, `minions repo add api ~/code/api`, then file with `--repo api`. A card without `--repo` works the repository the board's folder is in. In a folder with no repository, such a card is worked in place: `minions dispatch <card> --here`.
+- **Each card is checked and merged in its own repository.** The board has one set of check commands and runs them in the batch's copy of that repository, so every repository has to answer to them.
+- **One target branch for all.** It is the branch checked out where you ran `init`, or `main` in a folder with no repository. `--target <branch>` picks another.
+- **Where the working copies go.** `minions set worktrees "{repo}.trees/{name}" --words "…"`. `{repo}` is the repository's folder name, and a relative path starts beside that repository.
+- **More than one machine.** Start the board with `--shared`, commit `.minions/` with the folder, and pull and push it like any other file. Every machine writes a file of its own, so a pull does not conflict. On a new machine run `minions repo add` again, because the paths stay local. Pull the code repositories too. Run logs, pictures and working copies stay on the machine that made them, so finish a batch where it was started. Pull before you hand out work: a machine that has not seen the other's latest record can start the same card. Two machines can give two cards one number, and `minions renumber` repairs that.
+
 ## Kinds of card and their risk
 
 - A card is a `task` unless you say otherwise. `--kind defect` marks something that is wrong now, and `--kind idea` a suggestion.
@@ -76,7 +86,7 @@ Some things on a board are yours alone: its goal, its test command, how much is 
 
 ## Your pull requests and your CI
 
-Minions lands on a local branch and never pushes. Push the branch and open a pull request when you are satisfied, and your CI runs as it always did. A board is one person's on one machine, unless you start it with `--shared`, which keeps its record in git. A shared board was not tried with a team yet.
+Minions lands on a local branch and never pushes. Push the branch and open a pull request when you are satisfied, and your CI runs as it always did. A board is one person's on one machine, unless you start it with `--shared`, which keeps its record in git (see [One board per topic](#one-board-per-topic)). A shared board was not tried with a team yet.
 
 ## Windows
 
