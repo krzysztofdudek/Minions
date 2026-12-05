@@ -8,6 +8,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 - A script or agent of yours that files cards, asks you questions or hands in findings without your words is now refused when the text for you is missing or holds names and numbers only an agent reads. The refusal says what to change.
 - The engine now leaves a batch you handed out with `minions dispatch` to your own worker. It starts no worker on it until that worker reports, you run `minions takeover`, or the batch goes stale (the `stale` setting, 30 minutes unless you changed it). If you want the engine to carry such a batch sooner, run `minions takeover`.
+- A question that holds cards (`minions ask … --blocks`) now stops their finished work from being merged, as well as their start. Answer the question and then run `minions land B<n>`.
 
 ### Added
 
@@ -24,6 +25,10 @@ What changed between versions of Minions, for the person who runs one version an
 - A rule of yours can let in the cards about one system: `minions decide … --accepts "ref:jira"`.
 - **Your other sessions have their own instructions.** A session that only feeds or reads a board, such as a daily pass over your tracker, has a part of its own in the skill and in the guide: how it files, what it never does without your words, and how you let its cards into work. Give it a name with `MINIONS_BY=<name>` and its session start says it is not the one that leads the board.
 - The board page filters by reference and lists a card's references in its details.
+- **A hold on a ticket.** `minions ask "…" --blocks jira:ABC-12` holds every card that names the ticket, including cards filed after the question.
+- **One ticket for each card to go out under.** A card with one reference goes out under it. For a card with two, `minions edit <card> --out jira:ABC-12` picks one. Once your cards use references, `minions owner` and the board page show one item that lists the ready cards and the cards in work with none or with two.
+- **What a tracker is owed when work moves.** `minions owed jira enter:doing "Move {key} to In Progress" --words "…"` writes a line of your own table: when a card enters or leaves a column, when all cards of a ticket are done, or when a card goes back. The tool never contacts the tracker. It keeps what each ticket is owed now, one open item at most, and pointing a card at another ticket owes nothing.
+- `minions duties` lists what is owed. An agent with access to the tracker does it and marks it with `minions duty done O<n> --note "…"` or `minions duty skip O<n> --why "…"`. `minions next`, `minions owner`, the session start and the board page list it apart from what waits on you.
 - **One page for every board on this machine.** `minions hub` serves it. It looks for boards in the folders you name with `minions hub find add "<folder pattern>"`, such as `"~/repos/*/*"`, and it finds a board made after it started. `minions hub find list` and `minions hub find remove` show and change the list.
 - The hub's first screen lists what waits on you on every board, in two lists: what only you settle, such as questions and ticks, and what you make ready, such as ideas and cards in consideration. You can filter both by board, series and reference. Below them, each board shows its goal, its columns in numbers and who leads it now.
 - Each board opens inside the hub with every button of its own page. `minions serve` on a board the hub holds prints its address in the hub and starts no second server, unless the board's engine is on.
