@@ -676,6 +676,7 @@ function toolSawIt(b, card) {
 
 function acceptAtAdd(b, card, e) {
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n };
+  if (e.imported) return null;
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
   if (card.kind === 'defect' && foundInAskedWork(b, card) && toolSawIt(b, card)) return { rule: 'defect', by: e.by, n: e.n };
@@ -750,6 +751,7 @@ const HANDLERS = {
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {},
     };
     setCard(card, e);
+    card.imported = e.imported ?? null;
     card.classGiven = e.class != null;
     b.create('card', e, card);
     accept(b, card, e);
@@ -1034,7 +1036,7 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, answers: e.answers ?? null, ended: null,
+      boundary: !!e.boundary, answers: e.answers ?? null, ended: null, imported: e.imported ?? null,
     });
     for (const id of d.replaces) {
       const old = b.decisions.get(id);
