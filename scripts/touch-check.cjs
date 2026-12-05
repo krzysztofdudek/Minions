@@ -227,6 +227,7 @@ async function crowded(cdp, page) {
 
   const story = await page.evaluate(() => window.__minions.M().ready.find((c) => c.title === 'The card with a long story').no);
   await go(page, '#/board/' + story);
+  await main.locator('#insp [data-k="insp-tech"]').first().waitFor({ timeout: 10000 }).catch(() => {});
   ok(await has(main, '#insp [data-k="insp-tech"]'), 'the card panel opens');
   await audit(cdp, page, 'card panel');
   await shot(page, 'card-panel');

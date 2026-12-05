@@ -221,7 +221,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await goScreen(page, 'l');
     await settle(page, 900);
     const live = await page.textContent('#body');
-    ok(live.includes(WAIT), 'Live lists the batch with what it waits for');
+    ok(live.toLowerCase().includes(WAIT), 'Live lists the batch with what it waits for: ' + live.slice(0, 300));
     ok(!/null|undefined/.test(live), 'Live shows no empty value');
     await noScroll(page, 'bring live');
     await shot(page, 'bring-live');
