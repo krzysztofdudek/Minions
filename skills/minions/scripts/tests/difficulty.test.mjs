@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, until, jsonWhenWhole } from './helpers.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, agentVars } from '../lib/runners.mjs';
 import { DIFFICULTIES, parseEntry } from '../lib/agents.mjs';
@@ -115,10 +115,9 @@ test('difficulty: the engine starts what the table names for the batch and says 
   e.ok(['engine', 'on', ...words]);
   const out = e.ok(['_engine', '--once']);
   assert.match(out, /A1 worker w1 started on B1 · model: big · provider=p1 · effort=high · from agents\.worker\.hard · the runner command takes no provider/);
-  for (let i = 0; i < 100 && !fs.existsSync(seen); i++) await new Promise((r) => setTimeout(r, 100));
-  assert.deepEqual(JSON.parse(fs.readFileSync(seen, 'utf8')).slice(1), ['--model', 'big', '--effort', 'high']);
+  assert.deepEqual((await jsonWhenWhole(seen)).slice(1), ['--model', 'big', '--effort', 'high']);
   const result = path.join(e.dir, '.minions', 'local', 'agents', 'A1.result.json');
-  for (let i = 0; i < 100 && !fs.existsSync(result); i++) await new Promise((r) => setTimeout(r, 100));
+  await until('A1 ended', () => fs.existsSync(result) || e.events().some((x) => x.do === 'agent.end'));
 }));
 
 test('difficulty: a finding of a review takes it; another value is refused before anything is recorded', withEnv({}, (e) => {

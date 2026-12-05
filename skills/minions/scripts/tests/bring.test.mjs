@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE } from './helpers.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
@@ -214,7 +214,7 @@ if (label.startsWith('B')) {
 }
 `;
 
-async function settle(e, ms = 30000) {
+async function settle(e, ms = PATIENCE) {
   const end = Date.now() + ms;
   for (;;) {
     const alive = of(e, 'agent.start').filter((a) => !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
@@ -233,7 +233,7 @@ test('bring: with dispatch.bring the engine starts the runner in {repo} with {re
   e.ok(['set', 'dispatch.bring', 'true', '--words', 'the platform makes the checkouts']);
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['add', 'make it', '--c', 'it works', '--class', 'critical', '--area', 'a', '--words', 'w']);
-  const deadline = Date.now() + 60000;
+  const deadline = Date.now() + PATIENCE;
   while (e.json(['show', '1']).column !== 'done') {
     if (Date.now() > deadline) throw new Error(`not landed: ${e.ok(['next'])}\n${fs.existsSync(record) ? fs.readFileSync(record, 'utf8') : ''}`);
     e.ok(['_engine', '--once']);

@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { git, head, dirtyFiles, topLevel } from './git.mjs';
-import { dirLock, ownerOnlyDir, pidAlive, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File } from './util.mjs';
+import { dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File } from './util.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 
@@ -31,7 +31,10 @@ export function killTree(pid) {
   if (!pid) return;
   try {
     if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)], { stdio: 'ignore' });
-    else process.kill(-pid, 'SIGKILL');
+    else {
+      process.kill(-pid, 'SIGKILL');
+      stopGroup(pid);
+    }
   } catch {
     try { process.kill(pid, 'SIGKILL'); } catch {}
   }

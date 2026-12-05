@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, script, git, commitFile, SCRIPT } from './helpers.mjs';
+import { withEnv, makeRepo, script, git, commitFile, SCRIPT, PATIENCE } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { engineDriver } from '../lib/engine.mjs';
 import { rootCtx } from '../lib/server.mjs';
@@ -22,7 +22,7 @@ m('report', label, '--done', 'all', '--note', 'see ' + f);
 `;
 const WORKER = HEAD + WORK;
 const WAITS = `${HEAD}const flag = path.join(process.env.MINIONS_ROOT, '..', 'release-' + path.basename(process.env.MINIONS_ROOT));
-for (let i = 0; i < 600 && !fs.existsSync(flag); i++) await new Promise((r) => setTimeout(r, 100));
+for (const end = Date.now() + ${PATIENCE}; !fs.existsSync(flag) && Date.now() < end;) await new Promise((r) => setTimeout(r, 100));
 ${WORK}`;
 const LIMITED = `${HEAD}const said = ${JSON.stringify("You've hit your weekly limit · resets 2am (Europe/Warsaw)")};
 console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: said }));
@@ -62,14 +62,14 @@ async function stopHub(e, home, child) {
   if (child.exitCode != null || child.signalCode != null) return '';
   const closed = new Promise((r) => child.once('close', r));
   const r = e.run(['hub', '--stop'], { cwd: e.base, env: { MINIONS_HOME: home } });
-  const late = setTimeout(() => child.kill('SIGKILL'), 15000);
+  const late = setTimeout(() => child.kill('SIGKILL'), PATIENCE);
   await closed;
   clearTimeout(late);
   assert.equal(r.code, 0, r.all);
   return r.out;
 }
 
-async function until(what, fn, ms = 40000) {
+async function until(what, fn, ms = PATIENCE) {
   const end = Date.now() + ms;
   for (;;) {
     const v = await fn();

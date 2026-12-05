@@ -2,11 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv, script, until } from './helpers.mjs';
+import { pidAlive } from '../lib/util.mjs';
 
 test('a check that runs past its timeout is recorded red, and the process it started is gone afterwards', withEnv({}, async (e) => {
   const beat = path.join(e.base, 'beat.txt');
-  const hang = script(e, 'hang.mjs', `import fs from 'node:fs';\nsetInterval(() => fs.appendFileSync(${JSON.stringify(beat)}, 'x'), 100);\n`);
+  const pid = path.join(e.base, 'pid.txt');
+  // a shell starts its writer at once, where a busy machine can take longer than the timeout to start node
+  const hang = process.platform === 'win32'
+    ? script(e, 'hang.mjs', `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(pid)}, String(process.pid));\nsetInterval(() => fs.appendFileSync(${JSON.stringify(beat)}, 'x'), 100);\n`)
+    : `(while :; do printf x >> "${beat}"; sleep 0.1; done) & echo $! > "${pid}"; wait`;
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'checks.hang.cmd', hang, '--words', 'w']);
   e.ok(['set', 'checks.hang.timeout', '2', '--words', 'w']);
@@ -16,10 +21,10 @@ test('a check that runs past its timeout is recorded red, and the process it sta
   assert.equal(ev.exit, 124);
   assert.ok(ev.secs >= 2);
   assert.match(ev.tail, /stopped after 2 s \(timeout\)/);
-  const seen = fs.statSync(beat).size;
-  assert.ok(seen > 0, 'the check had started before it was stopped');
-  await new Promise((resolve) => setTimeout(resolve, 1000));
-  assert.equal(fs.statSync(beat).size, seen, 'nothing was written after the stop');
+  assert.ok(fs.statSync(beat).size > 0, 'the check had started before it was stopped');
+  const started = Number(fs.readFileSync(pid, 'utf8'));
+  if (process.platform === 'linux') assert.ok(!pidAlive(started), 'the process the check started still runs');
+  else await until('the process the check started is gone', () => !pidAlive(started));
 }));
 
 test('a check run that is red exits 1', withEnv({}, (e) => {

@@ -42,6 +42,43 @@ export function sleepSync(ms) {
   Atomics.wait(sleepBuf, 0, 0, ms);
 }
 
+// on Linux only: elsewhere a killed process can stay listed as a zombie until its parent reaps it, which a wait here would stall
+export function groupAlive(pgid) {
+  if (process.platform !== 'linux') return false;
+  let names;
+  try {
+    names = fs.readdirSync('/proc');
+  } catch {
+    return false;
+  }
+  for (const n of names) {
+    if (!/^\d+$/.test(n)) continue;
+    let stat;
+    try {
+      stat = fs.readFileSync(`/proc/${n}/stat`, 'utf8');
+    } catch {
+      continue;
+    }
+    const [state, , pgrp] = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    if (state !== 'Z' && Number(pgrp) === pgid) return true;
+  }
+  return false;
+}
+
+// a process killed with its group still finishes the write it was in: the group is stopped only when none of it runs
+export function stopGroup(pgid, ms = 10000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    try {
+      process.kill(-pgid, 'SIGKILL');
+    } catch {
+      return;
+    }
+    if (!groupAlive(pgid) || Date.now() > end) return;
+    sleepSync(20);
+  }
+}
+
 export function pidAlive(pid) {
   if (!pid) return false;
   try {

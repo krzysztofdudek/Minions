@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, PATIENCE } from './helpers.mjs';
 import { actsText } from '../lib/views.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -162,8 +162,8 @@ test('stats prints money with four decimals at most and large counts with thousa
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['_engine', '--once']);
   const result = path.join(e.dir, '.minions', 'local', 'agents', 'A1.result.json');
-  const end = Date.now() + 20000;
-  while (!fs.existsSync(result)) {
+  const end = Date.now() + PATIENCE;
+  while (!fs.existsSync(result) && !e.events().some((x) => x.do === 'agent.end')) {
     assert.ok(Date.now() < end, 'the agent did not end');
     await new Promise((r) => setTimeout(r, 100));
   }
