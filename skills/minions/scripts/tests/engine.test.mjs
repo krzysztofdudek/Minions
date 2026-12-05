@@ -612,6 +612,21 @@ test('engine: an engine that finds the lock of the engine named by no one waits 
   assert.ok(!fs.existsSync(lock));
 }));
 
+test('engine: an engine that cannot take its lock for another reason says why, not that another engine runs', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'off']);
+  const local = path.join(e.dir, '.minions', 'local');
+  fs.chmodSync(local, 0o500);
+  const said = [];
+  try {
+    assert.equal(await engineLoop(e.dir, { log: (l) => said.push(l), via: 'test' }), null);
+  } finally {
+    fs.chmodSync(local, 0o700);
+  }
+  assert.deepEqual(said.filter((l) => /another engine/.test(l)), []);
+  assert.match(said.join('\n'), /^the engine cannot take its lock .*engine\.lock: EACCES/m);
+}));
+
 test('engine: an engine that finds a live engine holding the lock says so at once', withEnv({}, async (e) => {
   setup(e);
   e.ok(['engine', 'off', '--words', 'off']);
