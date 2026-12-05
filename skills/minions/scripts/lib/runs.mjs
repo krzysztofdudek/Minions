@@ -8,6 +8,7 @@ import { git, head, dirtyFiles, topLevel } from './git.mjs';
 import { dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File } from './util.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
+import { clockMs, realMs } from './clock.mjs';
 
 export function probesDir(root) {
   return path.join(root, '.minions', 'probes');
@@ -58,7 +59,7 @@ export async function execMain(arg) {
       onWait: (holder) => process.stderr.write(`waiting for the exclusive lock of check ${spec.check}${holder ? ` (held by pid ${holder})` : ''}\n`),
     });
   }
-  const started = Date.now();
+  const started = realMs();
   // the engine started this wrapper as the leader of its own group: an agent kept in that group can be stopped through the recorded pid even when the wrapper dies before it writes the agent's
   const inGroup = !!spec.group && process.platform !== 'win32';
   const fd = fs.openSync(spec.log, 'a');
@@ -94,7 +95,7 @@ export async function execMain(arg) {
       timedOut = true;
       if (inGroup) {
         fs.writeSync(fd, `\nminions: stopped after ${spec.timeout} s (timeout)\n`);
-        writeResult(spec.result, { exit: 124, signal: null, timedOut, secs: (Date.now() - started) / 1000 });
+        writeResult(spec.result, { exit: 124, signal: null, timedOut, secs: (realMs() - started) / 1000 });
         stopGroup(process.pid);
       }
       killTree(child.pid);
@@ -111,7 +112,7 @@ export async function execMain(arg) {
     });
   });
   fs.closeSync(fd);
-  result.secs = (Date.now() - started) / 1000;
+  result.secs = (realMs() - started) / 1000;
   if (spec.commitAtEnd) {
     const g = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: spec.cwd, encoding: 'utf8', windowsHide: true });
     result.commit = g.status === 0 ? g.stdout.trim() : null;
@@ -121,10 +122,13 @@ export async function execMain(arg) {
   return 0;
 }
 
+// a wrapper that outlives its record (the board was removed while its command ran) leaves nothing behind
 function writeResult(file, result) {
-  const tmp = `${file}.${process.pid}.tmp`;
-  writeJson(tmp, result);
-  fs.renameSync(tmp, file);
+  try {
+    writeJson(file, result, { make: false });
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e;
+  }
 }
 
 export const CODE_MARK = 'MINIONSREVIEWCODE';
@@ -222,7 +226,7 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = path.join(runsDir, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: Date.now() }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs() }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
@@ -241,13 +245,13 @@ export function runCommand(ctx, o) {
   let cut = 0;
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
-    const started = Date.now();
+    const started = clockMs();
     r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog });
     if (r.exit === 0) {
       if (sawRed) flaky = true;
       break;
     }
-    if (cut < GAP_RERUNS && gapDuring(ctx, started, Date.now())) {
+    if (cut < GAP_RERUNS && gapDuring(ctx, started, clockMs())) {
       cut++;
       i--;
       fs.appendFileSync(tmpLog, '\nminions: the engine made no round while this ran: run again, no attempt\n');
@@ -306,7 +310,7 @@ export function reconcileRuns(ctx) {
   removeOldStartFiles(ctx.local('agents'), /^A[a-z0-9-]+\.json$/, runningAgentFiles(b, writer));
   const ends = [];
   // the record keeps whole seconds: a run started in the second a gap ended would look cut by it
-  const cutByGap = (r, spec, green) => !green && !!spec?.cwd && gapDuring(ctx, spec.started ?? Date.parse(r.at), Date.now());
+  const cutByGap = (r, spec, green) => !green && !!spec?.cwd && gapDuring(ctx, spec.started ?? Date.parse(r.at), clockMs());
   for (const r of b.runs.values()) {
     if (r.state !== 'running' || splitId(r.id)[0] !== writer) continue;
     const resultFile = ctx.local('runs', `R${r.first}.result.json`);

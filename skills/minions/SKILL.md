@@ -196,7 +196,7 @@ D2 recorded: reaches the lead · replaces D1
 - **The author never judges his own work.**
 - **Pushing, releasing, spending money, anything that leaves the machine: the owner's word.**
 - **Stuck is an answer.** Report it with the question; do not work around it.
-- **To him: plain words, one thing at a time.** `minions owner` is what waits on him.
+- **To him: plain words, one thing at a time.** `minions owner` is what waits on him: questions in the five parts, his own tasks, pull requests he merges. A tick, an idea, a card in consideration, conflict markers, a missing reference or checkout and a stalled review are yours first (`minions next` lists them): settle what is technical and can be undone, and write the rest up for him as one question.
 
 ## The commands
 

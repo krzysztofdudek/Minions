@@ -27,7 +27,7 @@ test('demo board: stopping it also stops the stand-in agents it started', { skip
     });
     demo.kill('SIGTERM');
     await gone;
-    await until(() => `stand-in agents still run after the demo board stopped: ${pids.filter(pidAlive).join(' ')}`, () => !pids.some(pidAlive), 15000);
+    await until(() => `stand-in agents still run after the demo board stopped: ${pids.filter(pidAlive).join(' ')}`, () => !pids.some(pidAlive));
     assert.deepEqual(pids.filter(pidAlive), []);
   } finally {
     demo.kill('SIGTERM');

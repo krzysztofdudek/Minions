@@ -82,19 +82,19 @@ test('an agent sets --plain alone on a card that exists, accepted or in an open 
   assert.match(e.run(['edit', '1', '--plain', 'see B1']).err, /a label such as B12/);
 }));
 
-test('owner lists each waiting idea with its plain line; ideas without one stay as before', withEnv({ git: false }, (e) => {
+test('the lead brief on waiting ideas lists each with its plain line; ideas without one by their title; the owner\'s list holds none of them', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   e.ok(['add', 'old idea', '--kind', 'idea', '--why', 'older', '--plain', 'Older ideas wait for you too.']);
   append(e.dir, { by: 'w1' }, [{ do: 'card.add', no: '+', title: 'filed before plain lines', kind: 'idea', why: 'legacy', criteria: [], tags: [], after: [], caused_by: [] }]);
-  const out = e.ok(['owner']);
-  assert.match(out, /3 cards wait in ideas: 1 photos vanish · 2 old idea · 3 filed before plain lines/);
-  assert.doesNotMatch(out, /^   3 /m);
-  assert.match(out, new RegExp(`^   1 photos vanish: ${PLAIN}$`, 'm'));
-  assert.match(out, /^   2 old idea: Older ideas wait for you too\.$/m);
-  const ideas = e.json(['owner']).waiting.find((w) => w.kind === 'ideas');
-  assert.equal(ideas.plains['1'], PLAIN);
-  assert.equal(ideas.whys['1'], 'cache');
+  assert.match(e.ok(['owner']), /^waiting on you: nothing$/m);
+  assert.deepEqual(e.json(['owner']).waiting, []);
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  const ids = [...ctx.board().cardsIn('ideas')].map((c) => c.id);
+  const lead = openLead(ctx, 'ideas', null, { key: 'ideas', cards: ids });
+  const brief = e.ok(['brief', `L${lead.no}`]);
+  assert.match(brief, new RegExp(`^3 ideas wait for a word: 1 photos vanish: ${PLAIN.replace(/\.$/, '')}; 2 old idea: Older ideas wait for you too; 3 filed before plain lines\\.$`, 'm'));
 }));
 
 test('a found entry of a report needs a plain line, is refused before anything is recorded, and its card keeps it', withEnv({}, (e) => {

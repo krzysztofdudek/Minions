@@ -1,0 +1,135 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { withEnv, SCRIPT, stopServer, until, PATIENCE } from './helpers.mjs';
+import { readJson, OWNERLESS_MS } from '../lib/util.mjs';
+import { engineLoop } from '../lib/engine.mjs';
+import { S, setup, of, settle, started, serveUntilUrl } from './engine-kit.mjs';
+
+test('engine: serve --stop turns the engine off, a plain serve then starts no agent, and serve --drive turns it on again', withEnv({}, async (e) => {
+  setup(e);
+  let child = await serveUntilUrl(e);
+  const closed = new Promise((r) => child.once('close', r));
+  assert.match(e.ok(['serve', '--stop']), /^stopped the server at \S+; the engine is off$/m);
+  await closed;
+  assert.equal(e.json(['board']).board.engine.on, false);
+  assert.equal(of(e, 'engine').pop().on, false);
+  assert.equal(e.ok(['serve', '--stop']).trim(), 'not running');
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const since = Date.now();
+  child = await serveUntilUrl(e);
+  try {
+    const round = path.join(e.dir, '.minions', 'local', 'engine.round.json');
+    await until('the plain server\'s engine ended a round', () => {
+      const r = readJson(round, null);
+      return r && !r.busy && Date.parse(r.at) >= since;
+    });
+    assert.deepEqual(of(e, 'agent.start'), []);
+    assert.deepEqual(of(e, 'batch.open'), []);
+  } finally {
+    await stopServer(e, child);
+  }
+  child = await serveUntilUrl(e, ['--drive', '--words', 'drive it again']);
+  try {
+    const end = Date.now() + PATIENCE;
+    while (!of(e, 'agent.start').length) {
+      if (Date.now() > end) throw new Error(`no agent started: ${e.ok(['next'])}\nthe server said:\n${child.said}`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    assert.equal(of(e, 'agent.start')[0].role, 'worker');
+    await settle(e);
+  } finally {
+    await stopServer(e, child);
+  }
+  assert.equal(e.json(['board']).board.engine.on, false);
+}));
+
+test('engine: an engine that finds a lock named by no one, left longer ago than a lock is taken, takes it instead of leaving the board without one', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'off']);
+  const lock = path.join(e.dir, '.minions', 'local', 'engine.lock');
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'owner'), '');
+  const left = (Date.now() - OWNERLESS_MS - 60000) / 1000;
+  fs.utimesSync(lock, left, left);
+  const ac = new AbortController();
+  const said = [];
+  const loop = engineLoop(e.dir, { signal: ac.signal, log: (l) => said.push(l), via: 'test' });
+  try {
+    assert.equal(Number(fs.readFileSync(path.join(lock, 'owner'), 'utf8').split('\n')[0]), process.pid);
+    assert.deepEqual(said.filter((l) => /another engine/.test(l)), []);
+  } finally {
+    ac.abort();
+    await loop;
+  }
+  assert.ok(!fs.existsSync(lock));
+}));
+
+test('engine: an engine that finds the lock held by the engine of a stopped server waits for it to end, then takes the lock', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'off']);
+  const gone = spawnSync(process.execPath, ['-e', '']).pid;
+  const old = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const lock = path.join(e.dir, '.minions', 'local', 'engine.lock');
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'owner'), `${old.pid}\n`);
+  fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: old.pid, via: 'serve', url: null, parent: gone }));
+  const next = spawn(process.execPath, [SCRIPT, '_engine'], { cwd: e.dir, env: e.env() });
+  let out = '';
+  next.stdout.on('data', (d) => (out += d));
+  next.stderr.on('data', (d) => (out += d));
+  const ended = new Promise((r) => next.once('close', r));
+  try {
+    await until(() => `the engine waits for the old one: ${out}`, () => new RegExp(`waiting for the engine of a stopped server \\(pid ${old.pid}\\) to end`).test(out));
+    old.kill('SIGKILL');
+    const owner = () => {
+      try {
+        return fs.readFileSync(path.join(lock, 'owner'), 'utf8');
+      } catch {
+        return '';
+      }
+    };
+    await until(() => `the engine takes the lock: ${out}`, () => owner().startsWith(`${next.pid}\n`));
+    assert.doesNotMatch(out, /another engine runs/);
+  } finally {
+    old.kill('SIGKILL');
+    next.kill('SIGTERM');
+    await ended;
+  }
+}));
+
+test('engine: an engine that cannot take its lock for another reason says why, not that another engine runs', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'off']);
+  const local = path.join(e.dir, '.minions', 'local');
+  fs.chmodSync(local, 0o500);
+  const said = [];
+  try {
+    assert.equal(await engineLoop(e.dir, { log: (l) => said.push(l), via: 'test' }), null);
+  } finally {
+    fs.chmodSync(local, 0o700);
+  }
+  assert.deepEqual(said.filter((l) => /another engine/.test(l)), []);
+  assert.match(said.join('\n'), /^the engine cannot take its lock .*engine\.lock: EACCES/m);
+}));
+
+test('engine: an engine that finds a live engine holding the lock says so at once', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'off']);
+  const ac = new AbortController();
+  const first = engineLoop(e.dir, { signal: ac.signal, log: () => {}, via: 'test' });
+  try {
+    const r = e.run(['_engine']);
+    assert.match(r.out, /another engine runs for this record: an engine \(pid \d+\)/);
+    const said = [];
+    const started = Date.now();
+    assert.equal(await engineLoop(e.dir, { log: (l) => said.push(l), via: 'test' }), null);
+    assert.ok(Date.now() - started < OWNERLESS_MS, 'it waited as for a lock nobody holds');
+    assert.match(said.join('\n'), /another engine runs for this record/);
+  } finally {
+    ac.abort();
+    await first;
+  }
+}));
