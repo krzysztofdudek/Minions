@@ -125,7 +125,7 @@ test('a report with a found entry that is not well formed records nothing', with
     [[good, { plain: 'The owner would lose time.', title: 't', area: 3 }], /found entry 2: area is one string/],
     [[good, { plain: 'The owner would lose time.', title: 't', probe: ['x'] }], /found entry 2: probe is one string/],
     [[good, { plain: 'The owner would lose time.', title: 't', class: 'huge' }], /found entry 2: class is routine, standard or critical/],
-    [[good, { plain: 'The owner would lose time.', title: 't', kind: 'bug' }], /found entry 2: kind is task, defect or idea/],
+    [[good, { plain: 'The owner would lose time.', title: 't', kind: 'bug' }], /found entry 2: kind is task, defect, idea or requirement/],
     [[good, { plain: 'The owner would lose time.', title: 't', tags: { one: true } }], /found entry 2: tags are strings/],
     [[good, { plain: 'The owner would lose time.', title: 't', tags: [1] }], /found entry 2: tags are strings/],
     [[good, { plain: 'The owner would lose time.', title: 't', criteria: [{ by: 'see' }] }], /found entry 2: a criterion is a string/],
