@@ -1584,7 +1584,9 @@ export function cancel(ctx, batch, why) {
   if (!batch.here && batch.worktree) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
     const count = repoDir ? commitsBeyondBase(repoDir, batch) : 0;
-    if (count > 0) lines.push(`the worktree ${batch.worktree}${batch.branch ? ` and the branch ${batch.branch} stay: they hold` : ' stays: it holds'} ${plural(count, 'commit')}`);
+    const dirty = batch.result === 'record' ? uncommitted(ctx, batch) : [];
+    const holds = [count > 0 ? plural(count, 'commit') : null, dirty.length ? `uncommitted changes in ${filesShown(dirty)}` : null].filter(Boolean).join(' and ');
+    if (holds) lines.push(`the worktree ${batch.worktree}${batch.branch ? ` and the branch ${batch.branch} stay: they hold` : ' stays: it holds'} ${holds}`);
     else if (repoDir && (batch.branch || fs.existsSync(batch.worktree))) {
       const warn = removeWorktree(ctx, repoDir, batch.worktree, batch.branch);
       lines.push(warn ?? (batch.branch ? `removed the worktree and the branch ${batch.branch}` : `removed the worktree ${batch.worktree}`));
