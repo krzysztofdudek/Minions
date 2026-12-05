@@ -11,6 +11,16 @@ export function targetTip(ctx, repo = null) {
   return revParse(dir, `refs/heads/${b.target}`);
 }
 
+export function targetLag(ctx) {
+  const b = ctx.board();
+  const dir = ctx.repoDir(null, { quiet: true });
+  if (!dir || !b.target || !b.deliversPr()) return null;
+  const name = `${b.config.get('deliver.remote')}/${b.target}`;
+  const r = git(dir, ['rev-list', '--count', `refs/heads/${b.target}..refs/remotes/${name}`], { allowFail: true });
+  const n = r.ok ? Number(r.out) : 0;
+  return n ? `${b.target} is ${plural(n, 'commit')} behind ${name}` : null;
+}
+
 export function sideWork(ctx) {
   const b = ctx.board();
   const dir = ctx.repoDir(null, { quiet: true });
@@ -132,7 +142,8 @@ export function health(ctx) {
       text: `${rk.nothingCut.length} agreed with nothing cut from them · ${rk.inWork.length} in work · ${rk.delivered.length} delivered`, cmd: `${m} list cards --column agreed`,
     },
   } : {};
-  return {
+  const lag = targetLag(ctx);
+  const out = {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
     protection: { value: prot.length, level: prot.length ? 'bad' : 'ok', detail: prot.map((p) => p.text).join('; '), label: 'protection changes', text: `${prot.length}`, cmd: `${m} health` },
@@ -144,6 +155,13 @@ export function health(ctx) {
     words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the last seen`, cmd: `${m} owner` },
     ...requirements,
   };
+  if (lag) {
+    for (const x of [out.side_work, out.probes]) {
+      x.lag = lag;
+      if (x.level === 'ok') x.level = 'warn';
+    }
+  }
+  return out;
 }
 
 export function stats(ctx) {

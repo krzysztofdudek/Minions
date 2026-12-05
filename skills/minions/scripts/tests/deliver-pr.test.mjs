@@ -757,3 +757,22 @@ test('with deliver pr what the forge brought for a batch is no side work once th
     if (way === 'rebase') assert.equal(git(e.dir, 'log', '-1', '--format=%s', side.detail), 'someone else');
   }
 }));
+
+test('with deliver pr health says that the local target lags behind the remote one it shows', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  assert.doesNotMatch(e.ok(['health']), /behind/);
+  assert.doesNotMatch(e.ok(['next']), /behind/);
+  forgeMoves(forge, 'one.txt', 'one\n', 'one');
+  forgeMoves(forge, 'two.txt', 'two\n', 'two');
+  git(e.dir, 'fetch', '-q', 'origin');
+  const out = e.ok(['health']);
+  assert.match(out, /^side work: .*main is 2 commits behind origin\/main/m);
+  assert.match(out, /^probes: .*main is 2 commits behind origin\/main/m);
+  assert.match(e.ok(['next']), /^health: .* · main is 2 commits behind origin\/main: side work and probes are of main as it is here$/m);
+  const h = e.json(['health']);
+  assert.equal(h.probes.lag, 'main is 2 commits behind origin/main');
+  assert.equal(h.probes.level, 'warn');
+  assert.equal(h.side_work.level, 'warn');
+  git(e.dir, 'merge', '--ff-only', '-q', 'origin/main');
+  assert.doesNotMatch(e.ok(['health']), /behind/);
+}));

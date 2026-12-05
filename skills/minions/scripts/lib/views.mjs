@@ -233,7 +233,7 @@ export function digest(ctx, { withRules = true } = {}) {
   lines.push(...holdLines(b));
   const unsynced = b.mode === 'shared' ? unsyncedLine(ctx) : null;
   if (unsynced) lines.push(`${unsynced}     → ${ctx.cmd('sync')}`);
-  lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}`);
+  lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.target} as it is here` : ''}`);
   lines.push('');
   const moves = computeMoves(ctx, { engineOn: b.engine.on });
   if (b.engine.on) lines.push('the engine is on: it makes the other moves itself');
@@ -849,7 +849,7 @@ export function cmdHealth(ctx) {
   ctx.shortName();
   const h = health(ctx);
   if (ctx.json) return h;
-  for (const x of Object.values(h)) ctx.out(`${x.label}: ${x.text}${x.detail ? ` · ${x.detail}` : ''}   → ${x.cmd}`);
+  for (const x of Object.values(h)) ctx.out(`${x.label}: ${x.text}${x.lag ? ` · ${x.lag}` : ''}${x.detail ? ` · ${x.detail}` : ''}   → ${x.cmd}`);
 }
 
 export function cmdStats(ctx) {
