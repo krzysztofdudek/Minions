@@ -57,7 +57,7 @@ export const COMMANDS = {
   dispatch: { usage: 'dispatch <cards> [--worker <name>] [--model "<text>"] [--here | --bring] [--force]', booleans: ['here', 'bring', 'force'], run: lazy(W, 'cmdDispatch') },
   brief: { usage: 'brief <B|V|L> [--code <code>]', read: true, run: lazy(W, 'cmdBrief') },
   ended: { usage: 'ended <B|V|L> --said "<what its platform printed last>"', run: lazy(W, 'cmdEnded') },
-  takeover: { usage: 'takeover <B> [--worker <name>] [--model "<text>"] --why "…"', run: lazy(W, 'cmdTakeover') },
+  takeover: { usage: 'takeover <B> [--worker <name>] [--model "<text>"] [--hand] --why "…"', booleans: ['hand'], run: lazy(W, 'cmdTakeover') },
   cancel: { usage: 'cancel <B> --why "…"', run: lazy(W, 'cmdCancel') },
   run: { usage: 'run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]', booleans: ['detach'], run: lazy(W, 'cmdRun') },
   runs: { usage: 'runs', read: true, run: lazy(W, 'cmdRuns') },

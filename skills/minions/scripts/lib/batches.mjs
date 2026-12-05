@@ -1695,7 +1695,7 @@ function revertPr(ctx, batch, why, repoDir, named) {
   }
 }
 
-export function takeover(ctx, batch, { worker, model, why }) {
+export function takeover(ctx, batch, { worker, model, why, hand = false }) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to take over`, ctx.cmd(`show B${batch.no}`));
   const held = b.cardsOf(batch.active);
@@ -1708,7 +1708,7 @@ export function takeover(ctx, batch, { worker, model, why }) {
   const w = worker ?? `w${batch.no}-${batch.workers.length + 1}`;
   refuseOwnerName(ctx, w, 'worker', ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
   if (batch.workers.includes(w)) throw new Refusal(`${w} worked B${batch.no} already: name a fresh worker`, ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
-  ctx.append([{ do: 'batch.takeover', batch: batch.id, worker: w, model: model ?? undefined, why }]);
+  ctx.append([{ do: 'batch.takeover', batch: batch.id, worker: w, model: model ?? undefined, why, hand: hand || undefined }]);
   const nb = ctx.board().batches.get(batch.id);
   return spawnLines(ctx, {
     head: `B${nb.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(nb.active))} · ${waitsForCheckout(nb) ? "waits for its worker's checkout" : nb.worktree}`,

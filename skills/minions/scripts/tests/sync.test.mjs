@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, git, commitFile, SCRIPT, script } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile, SCRIPT, script, PATIENCE } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
 
@@ -583,7 +584,7 @@ test('the hub runs sync for the shared boards it holds, on the period it is give
     one.m.ok(['add', 'filed on one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
     one.m.ok(['sync']);
     const seen = () => two.m.json(['list', 'cards']).cards.map((c) => c.title);
-    const until = Date.now() + 20000;
+    const until = Date.now() + PATIENCE;
     while (!seen().includes('filed on one') && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
     assert.deepEqual(seen(), ['filed on one']);
     assert.equal(git(two.dir, 'status', '--porcelain'), '');
@@ -785,3 +786,54 @@ test('with deliver pr the driving clone lands a merged pull request of a batch a
   assert.match(gaia.ok(['_engine', '--once']), /B3 landed at /);
   assert.equal(gaia.json(['show', 'B3']).state, 'landed');
 }));
+
+test('the line drops the pictures, run logs and probe files of finished and retired things once they are older than sync.keep, and keeps what is still live', withEnv({ git: false }, async (e) => {
+  const { one, two, line } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['add', 'finished card', '--c', '[see] there', '--area', 'a', '--words', 'w']);
+  one.m.ok(['add', 'open card', '--c', '[see] there', '--area', 'b', '--words', 'w']);
+  write(e.base, 'old.txt', 'picture of the finished card');
+  write(e.base, 'new.txt', 'picture of the open card');
+  one.m.ok(['exhibit', '1', path.join(e.base, 'old.txt')]);
+  one.m.ok(['exhibit', '2', path.join(e.base, 'new.txt')]);
+  one.m.ok(['run', 'hello', '--cmd', 'node -e "console.log(1)"']);
+  write(one.m.dir, '.minions/probes/x/p.mjs', 'process.exit(1);\n');
+  one.m.ok(['probe', '2', 'node {probes}/x/p.mjs']);
+  one.m.ok(['sync']);
+  const files = () => lineFiles(one.dir, `refs/${line}`).filter((f) => f.startsWith('files/'));
+  const sha = (text) => `files/${crypto.createHash('sha256').update(text).digest('hex')}`;
+  const finished = sha('picture of the finished card');
+  const open = sha('picture of the open card');
+  const probe = sha('process.exit(1);\n');
+  const before = files();
+  assert.ok([finished, open, probe].every((f) => before.includes(f)));
+  assert.ok(before.length > 3, 'the run logs travel too');
+
+  one.m.ok(['done', '1', '--note', 'built', '--words', 'w']);
+  one.m.ok(['see', '1', '--note', 'looked', '--by', 'someone']);
+  one.m.ok(['sync']);
+  assert.deepEqual(files(), before, 'younger than sync.keep, everything stays');
+
+  one.m.ok(['set', 'sync.keep', '0', '--words', 'nothing old']);
+  one.m.ok(['sync']);
+  assert.deepEqual(files().sort(), [open, probe].sort());
+  const tip = git(one.dir, 'rev-parse', `refs/${line}`);
+  one.m.ok(['sync']);
+  assert.equal(git(one.dir, 'rev-parse', `refs/${line}`), tip, 'a dropped file is not carried again');
+
+  two.m.ok(['sync']);
+  two.m.ok(['sync']);
+  one.m.ok(['sync']);
+  assert.deepEqual(files().sort(), [open, probe].sort());
+  assert.deepEqual(lineFiles(two.dir, `refs/${line}`).filter((f) => f.startsWith('files/')).sort(), [open, probe].sort());
+
+  one.m.ok(['probe', 'retire', 'P1', '--why', 'gone', '--words', 'w']);
+  one.m.ok(['drop', '2', '--why', 'not needed', '--words', 'w']);
+  one.m.ok(['sync']);
+  assert.deepEqual(files(), []);
+  await served(one.m.dir, async (get) => {
+    const card = JSON.parse((await get('state?card=1')).text).card;
+    assert.equal((await get(card.exhibits[0].url)).text, 'picture of the finished card', 'the clone that made it keeps its own copy');
+  });
+}));
+

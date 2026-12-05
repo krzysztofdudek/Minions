@@ -3,7 +3,7 @@ import { quote } from '../lib/util.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, SCRIPT, BIN } from './helpers.mjs';
+import { withEnv, script, git, SCRIPT, BIN, PATIENCE } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const S = JSON.stringify(SCRIPT);
@@ -93,7 +93,7 @@ function board(e, dir) {
   const events = () => fs.readdirSync(path.join(dir, '.minions', 'events')).flatMap((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
   const of = (kind) => events().filter((x) => x.do === kind);
   const settle = async () => {
-    const end = Date.now() + 30000;
+    const end = Date.now() + PATIENCE;
     for (;;) {
       const alive = of('agent.start').filter((a) => !fs.existsSync(path.join(dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of('agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
       if (!alive.length) return;
