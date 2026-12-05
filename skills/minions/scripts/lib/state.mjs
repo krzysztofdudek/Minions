@@ -1,6 +1,7 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay } from './util.mjs';
+import { splitOption, partsComplete } from './asked.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
@@ -758,6 +759,22 @@ export class Board {
     return [...this.cards.values()].filter((c) => this.column(c) === column).sort(byRank);
   }
 
+  startedAs(card) {
+    if (this.inOpenBatch(card)) return 'is in work';
+    if (card.landed) return 'has landed';
+    if (card.done) return 'is done';
+    const col = this.column(card);
+    return ['dropped', 'delivered'].includes(col) ? `is ${col}` : null;
+  }
+
+  wholeOrder() {
+    return this.m('wholeOrder', () => [...this.cards.values()].filter((c) => !this.startedAs(c)).sort(byRank));
+  }
+
+  placeOf(card) {
+    return this.m('places', () => new Map(this.wholeOrder().map((c, i) => [c.id, i + 1]))).get(card.id) ?? null;
+  }
+
   endDate(d) {
     return String(d.until ?? '').startsWith('date:') ? d.until.slice(5) : null;
   }
@@ -929,6 +946,14 @@ export class Board {
 
   questionsOpen() {
     return [...this.questions.values()].filter((q) => !q.answer);
+  }
+
+  toRewrite(q) {
+    return !q.answer && q.to === 'owner' && q.by !== 'owner' && !partsComplete(q);
+  }
+
+  ownerQuestions() {
+    return this.questionsOpen().filter((q) => q.to === 'owner' && !this.toRewrite(q));
   }
 
   standingProbes(repo) {
@@ -1684,14 +1709,16 @@ const HANDLERS = {
     for (const x of inWork(b)) buildsUnder(b, x, e.at);
   },
   question(b, e) {
-    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
+    const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
+    const look = Array.isArray(e.look) ? e.look.map(String).map((l) => (/^https?:\/\//i.test(l) ? { url: l } : { exhibit: l })) : [];
+    b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
     if (e.default) for (const x of inWork(b)) buildsUnder(b, x, e.at);
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
     if (!q || q.answer) return;
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id };
-    const l = q.lead ? b.leads.get(q.lead) : null;
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, ...(e.rewritten ? { rewritten: e.rewritten } : {}) };
+    const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;
     if (l && l.state === 'open') {
       l.state = 'closed';
       l.note = `the owner answered Q${q.no}: ${e.text}`;

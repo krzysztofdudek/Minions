@@ -12,6 +12,7 @@ import { reviewerRuns, stallText } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { plainHowLine } from './plain.mjs';
+import { PARTS_TEXT, WHOSE_HOW } from './asked.mjs';
 import { isAttempt } from './state.mjs';
 import { lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 
@@ -180,13 +181,13 @@ export function workerBrief(ctx, batch) {
   const docPart = batch.result === 'record' ? ', "doc": "…"' : '';
   const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"${docPart}}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"${docPart}}}`;
   out.push('', '## How you work',
-    `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use \`git stash\`: every worktree shares one list, so you can apply another worker\'s entry. To set work aside, commit it.`,
+    `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use \`git stash\`: all worktrees share one list. To set work aside, commit it.`,
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.`,
-    '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.',
+    '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. For something a person sees, attach an exhibit: a screenshot or an HTML page.',
     '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
     ...findingLines(b, cards, known),
-    '5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.',
+    '5. Stuck, or a decision is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report it "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. The owner gets only what he can answer knowing just the product. Do not work around it.',
     '6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:',
     inboxFile(ctx, `B${batch.first}`),
     '',
@@ -199,7 +200,7 @@ export function workerBrief(ctx, batch) {
     '',
     `Then run: ${ctx.cmd(`report B${batch.no}`)}`,
     '',
-    '7. The tool answers what happened: landed, back to you with the reason, or waiting for a review. If it came back, fix and report again. Your last message is the tool\'s last answer line and nothing else.');
+    '7. The tool answers: landed, back to you with the reason, or waiting for a review; if back, fix and report again. Your last message is the tool\'s last answer line and nothing else.');
   return out.join('\n');
 }
 
@@ -363,16 +364,16 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   }
   if (known.length) how.push('   To add to one of those cards, give the finding "adds_to": <its number> and "blocks": false.');
   let k = 6;
-  if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one line each.`);
+  if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question to the owner each: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
   const aboutNo = cards[0]?.no ?? 1;
-  how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.${debt ? ' Each drift line goes to the owner as a question: write it the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
+  how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.${debt ? ' Each drift entry goes to the owner as a question: write each of its parts the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:`,
     inboxFile(ctx, lbl),
     '',
     '{"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,',
     `               "probe": "<command>", "about": ${aboutNo}, "kind": "defect", "difficulty": "…"}],`,
-    ` "covered": "what you read and probed", "not_covered": "what you did not look at"${debt ? ',\n "drift": ["…"]}' : '}'}`,
+    ` "covered": "what you read and probed", "not_covered": "what you did not look at"${debt ? ',\n "drift": [{"question": "…?", "context": "…", "options": ["<choice> => <what it leads to>", "…"], "recommend": 1, "because": "…", "meanwhile": 1}]}' : '}'}`,
     '',
     `Then run: ${ctx.cmd(`verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`)}`,
     '',
@@ -387,6 +388,10 @@ export function openLead(ctx, situation, ref) {
   return ctx.board().leads.get(ev.id);
 }
 
+function ownerAsk(ctx, waits = '--meanwhile <n>|--nothing-waits', question = '<one question>?') {
+  return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" ${waits}`);
+}
+
 export function leadSituation(ctx, lead) {
   const b = ctx.board();
   if (lead.situation === 'stuck') {
@@ -398,7 +403,7 @@ export function leadSituation(ctx, lead) {
       text: `Worker ${batch?.worker ?? '?'} of batch B${batch?.no ?? '?'} stopped on card ${card?.no ?? '?'}: "${q?.text ?? ''}".`,
       moves: [
         `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}`,
-        `pass it to the owner when it is his: ${ctx.cmd(`ask "…" --default "…" --blocks ${card?.no}`)}, then ${ctx.cmd(`answer Q${q?.no} "asked the owner: <Q2>"`)}`,
+        `pass it to the owner when it is his: ${ownerAsk(ctx, `--blocks ${card?.no}`)}, then ${ctx.cmd(`answer Q${q?.no} "asked the owner: <Q2>"`)}`,
       ],
     };
   }
@@ -422,8 +427,8 @@ export function leadSituation(ctx, lead) {
       text,
       moves: [
         `hand it to a fresh worker with a changed approach: ${ctx.cmd(`takeover B${batch?.no} --why "…"`)}`,
-        `propose smaller cards and ask the owner to swap them in: ${ctx.cmd(`add … --plain "…" --kind idea --from ${cards[0]?.no ?? '<card>'}`)}, then ${ctx.cmd(`ask "<the swap you propose, in plain words>?" --default "keep it as it is" --blocks ${cards[0]?.no ?? '<n>'}`)}`,
-        `ask the owner: ${ctx.cmd('ask "…" --default "…"')}`,
+        `propose smaller cards and ask the owner to swap them in: ${ctx.cmd(`add … --plain "…" --kind idea --from ${cards[0]?.no ?? '<card>'}`)}, then ${ownerAsk(ctx, `--blocks ${cards[0]?.no ?? '<n>'}`, '<the swap you propose, in plain words>?')}`,
+        `ask the owner: ${ownerAsk(ctx)}`,
       ],
     };
   }
@@ -439,7 +444,7 @@ export function leadSituation(ctx, lead) {
       moves: [
         ...(last ? [`read what the last reviewer printed: ${ctx.cmd(`log A${last.no}`)}`] : []),
         `have a fresh reviewer finish it by hand: ${ctx.cmd(r?.kind === 'debt' ? `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}` : `review B${batches[0]?.no ?? '?'}`)} gives V${r?.no ?? '?'} a new code and prints the reviewer's prompt; the engine then starts it no more`,
-        `ask the owner, with what you found: ${ctx.cmd('ask "…" --default "…"')}. His moves: raise attempts, so the engine starts the reviewer again; change the reviewer runner; or cancel the batch`,
+        `ask the owner, with what you found: ${ownerAsk(ctx)}. His moves: raise attempts, so the engine starts the reviewer again; change the reviewer runner; or cancel the batch`,
       ],
     };
   }
@@ -448,8 +453,8 @@ export function leadSituation(ctx, lead) {
     cards,
     text: `${cards.length} accepted cards have no criterion: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.`,
     moves: [
-      `give each card criteria, a class, a difficulty and an area: ${ctx.cmd(`edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --difficulty … --area …`)}. The difficulty is ${DIFFICULTY_HOW}.`,
-      `ask the owner where his intent is not clear from his words: ${ctx.cmd('ask "…" --default "…"')}`,
+      `give each card criteria, a class, a difficulty and an area: ${ctx.cmd(`edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --difficulty … --area …`)}. The difficulty is ${DIFFICULTY_HOW}. A criterion is \`[owner]\` only for what needs his eyes or his judgement; what a check, a command or someone's look can observe is \`[run]\` or \`[see]\`. An \`[owner]\` criterion also says what he looks at and where.`,
+      `ask the owner where his intent is not clear from his words: ${ownerAsk(ctx)}`,
     ],
   };
 }
@@ -461,7 +466,7 @@ export function leadBrief(ctx, lead) {
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text]);
-  section(out, 'What you may do', [...s.moves.map((x) => `- ${x}`), `${plainHowLine(b)} (--plain). A question to him, its default and its options are written without those names, numbers and terms too. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
+  section(out, 'What you may do', [...s.moves.map((x) => `- ${x}`), `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
   section(out, 'Rules in force for you', dec.rules);
   out.push('', '## Finish', ctx.cmd(`lead L${lead.no} --note "<what you decided and why, one line>"`), "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');

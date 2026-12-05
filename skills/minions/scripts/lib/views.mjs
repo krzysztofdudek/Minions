@@ -13,10 +13,12 @@ import { byRank, builtToEarlier, blockerText, agreedText } from './state.mjs';
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText } from './cmd-board.mjs';
+import { partsJson, partsLines } from './asked.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { keptBranch } from './batches.mjs';
 import { showRef, refRows } from './refs.mjs';
+import { tagArg, byFamily, familiesOf } from './tags.mjs';
 import { handoverLines, handoverJson, boardName } from './handover.mjs';
 import { owedLines, openDuties, dutyJson, momentText } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
@@ -127,11 +129,11 @@ export function ownTaskLine(ctx, t) {
 }
 
 export function ownJson(b) {
-  return ownTasks(b).map((t) => ({ no: t.card.no, title: t.card.title, plain: t.card.plain ?? null, why: t.card.why ?? null, proposed: t.proposed, by: t.card.by, since: t.card.at, holds: t.holds.map((x) => x.no), refs: t.card.refs, from: b.cameFrom(t.card).map((x) => x.no), related: b.relatedOf(t.card).map((x) => x.no) }));
+  return ownTasks(b).map((t) => ({ no: t.card.no, title: t.card.title, plain: t.card.plain ?? null, why: t.card.why ?? null, proposed: t.proposed, by: t.card.by, since: t.card.at, holds: t.holds.map((x) => x.no), refs: t.card.refs, from: b.cameFrom(t.card).map((x) => x.no), related: b.relatedOf(t.card).map((x) => x.no), place: b.placeOf(t.card) }));
 }
 
 export function ownerCounts(b) {
-  const qs = b.questionsOpen().filter((q) => q.to === 'owner');
+  const qs = b.ownerQuestions();
   const m = merges(b);
   return { own: b.cardsIn('owner').length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, considering: b.cardsIn('considering').length, markers: markersHeld(b).length, merges: m.count, mergeAreas: m.areas.length, unnamed: b.noOneRef().length };
 }
@@ -339,6 +341,7 @@ export function cardJson(ctx, card) {
     no: card.no, title: card.title, class: card.class, kind: card.kind, area: card.area, repo: card.repo ?? null, tags: card.tags, refs: card.refs, by: card.by,
     blocked: b.blocked(card), unshaped: b.unshaped(card), evidence: evidence(ctx, card),
     links: { from: b.cameFrom(card).map((c) => c.no), to: b.ledTo(card).map((c) => c.no), related: b.relatedOf(card).map((c) => c.no) },
+    ...(b.placeOf(card) ? { place: b.placeOf(card) } : {}),
     ...(b.inOpenBatch(card) && b.batchOf(card).pr ? { pr: b.batchOf(card).pr.url, checks: b.lastLook(b.batchOf(card))?.gates ?? null } : {}),
     ...(card.remark ? { remark: card.remark.url } : {}),
     ...((card.findings ?? []).length ? { findings: card.findings.map((f) => ({ title: f.title, plain: f.plain, why: f.why, from: f.from ? b.label(f.from) : null, by: f.by })) } : {}),
@@ -561,14 +564,21 @@ export function cmdShow(ctx) {
       break;
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
-      if (ent.default) out.push(`default: ${ent.default} (since ${ent.at})`);
-      ent.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}`));
+      if (b.toRewrite(ent)) out.push(`asked without its five parts: the owner does not see it until it is rewritten (${ctx.m} ask … --rewrites Q${ent.no})`);
+      if (ent.default && ent.waits !== 'option') out.push(`default: ${ent.default} (since ${ent.at})`);
+      if (ent.waits) partsLines(b, ent).forEach((l) => out.push(l));
+      else {
+        if (ent.context) out.push(`context: ${ent.context}`);
+        ent.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}${ent.leads[i] ? ` => ${ent.leads[i]}` : ''}`));
+        if (ent.look.length) out.push(`to look at: ${ent.look.map((l) => l.url ?? `exhibit ${l.exhibit}`).join(' · ')}`);
+      }
+      if (ent.waits === 'option') out.push(`in force since ${ent.at}`);
       if (ent.review) out.push(`drift seen by ${b.label(ent.review)}`);
       if (ent.detail) out.push(`for agents: ${ent.detail}`);
       if (ent.blocks.length || ent.refs.length) out.push(`holds: ${[...ent.refs, ...b.heldCards(ent).map((c) => c.no)].join(' ')}`);
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
-      json = { ...json, text: ent.text, default: ent.default, options: ent.options, answer: ent.answer, to: ent.to, who: ent.who };
+      json = { ...json, text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrite: b.toRewrite(ent), answer: ent.answer, to: ent.to, who: ent.who };
       break;
     case 'agent':
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
@@ -624,6 +634,21 @@ function seriesRows(b) {
   });
 }
 
+function tagRows(b, only) {
+  const cards = [...b.cards.values()];
+  const want = only?.replace(/:$/, '').toLowerCase();
+  return byFamily(b.seriesTags()).filter((g) => want === undefined || g.family === want).flatMap(({ family, tags }) => tags.map((tag, i) => {
+    const s = b.series.get(tag);
+    const state = s?.state ?? 'open';
+    const columns = perColumn(b, cards.filter((c) => c.tags.includes(tag)));
+    const line = `  ${tag}${s?.title ? ` (${s.title})` : ''} · ${state === 'parked' ? 'put away' : state} · ${columnsText(columns)}`;
+    return {
+      line: i ? line : `${family ? `${family}:` : 'no family:'}\n${line}`,
+      json: { tag, family, title: s?.title ?? null, state, columns },
+    };
+  }));
+}
+
 function areaRows(b) {
   const areas = new Map();
   for (const c of b.cards.values()) {
@@ -653,7 +678,10 @@ export function cmdList(ctx) {
     let cards = [...b.cards.values()].sort(byRank);
     if (a.has('column')) cards = cards.filter((c) => b.column(c) === a.get('column'));
     if (a.has('area')) cards = cards.filter((c) => c.area === a.get('area'));
-    if (a.has('tag')) cards = cards.filter((c) => c.tags.includes(a.get('tag')));
+    if (a.has('tag')) {
+      const tag = tagArg(ctx, a.get('tag'));
+      cards = cards.filter((c) => c.tags.includes(tag));
+    }
     if (a.has('from')) {
       const src = ctx.resolve(String(a.get('from')), ['card']);
       cards = cards.filter((c) => c.from_cards.includes(src.id));
@@ -670,18 +698,20 @@ export function cmdList(ctx) {
   } else if (what === 'decisions') {
     for (const d of b.decisions.values()) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}`, json: { label: `D${d.no}`, text: d.text, scope: d.scope, inForce: b.decisionInForce(d) } });
   } else if (what === 'questions') {
-    for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? ' · answered' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer } });
+    for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : b.toRewrite(q) ? ' · to rewrite: asked without its five parts' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, to: q.to, rewrite: b.toRewrite(q), parts: partsJson(b, q) } });
   } else if (what === 'agents') {
     for (const x of b.agents.values()) rows.push({ line: `A${x.no} ${x.role} ${b.label(x.ref)} · ${x.state}`, json: { label: `A${x.no}`, role: x.role, state: x.state } });
     for (const l of b.leads.values()) rows.push({ line: `L${l.no} lead ${l.situation} · ${l.state}`, json: { label: `L${l.no}`, situation: l.situation, state: l.state } });
   } else if (what === 'series') {
     rows.push(...seriesRows(b));
+  } else if (what === 'tags') {
+    rows.push(...tagRows(b, a.get('family')));
   } else if (what === 'areas') {
     rows.push(...areaRows(b));
   } else if (what === 'refs') {
     rows.push(...refRows(b));
   } else {
-    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, series, areas or refs, got ${what}`, `${ctx.m} list cards`);
+    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, series, tags, areas or refs, got ${what}`, `${ctx.m} list cards`);
   }
   if (ctx.json) return { [what]: rows.map((r) => r.json) };
   if (!rows.length) ctx.out(`no ${what}`);
@@ -712,9 +742,10 @@ function heldBlockers(b) {
 export function ownerItems(ctx) {
   const b = ctx.board();
   const items = [];
-  for (const q of b.questionsOpen().filter((x) => x.to === 'owner')) {
+  for (const q of b.ownerQuestions()) {
     const held = b.heldCards(q).map((c) => c.no);
-    items.push({ kind: 'question', label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `Q${q.no}: ${q.text}${q.options.length ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length || q.refs.length ? ` · holds ${[...q.refs, ...held].join(' ')}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…" --words "…"`, remark: q.remark?.url ?? null });
+    const parts = partsJson(b, q);
+    items.push({ kind: 'question', label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(b, q) : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `Q${q.no}: ${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length || q.refs.length ? ` · holds ${[...q.refs, ...held].join(' ')}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…" --words "…"`, remark: q.remark?.url ?? null });
   }
   for (const t of b.ownerTicksWaiting()) {
     if (t.card) {
@@ -809,6 +840,7 @@ export function cmdOwner(ctx) {
   ctx.out(`waiting on you${items.length || away.length || m.count ? '' : ': nothing'}`);
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`);
+    for (const l of it.partLines ?? []) ctx.out(`   ${l}`);
     for (const [no, plain] of Object.entries(it.plains ?? {})) {
       const title = cut(b.cardOf(no)?.title ?? '', 50);
       if (plain) ctx.out(`   ${no} ${title}: ${plain}`);
@@ -991,7 +1023,7 @@ function behindRemote(ctx, tip) {
 }
 
 export function cmdGate(ctx) {
-  const g = gate(ctx, ctx.args.get('tag'));
+  const g = gate(ctx, ctx.args.get('tag') ? tagArg(ctx, ctx.args.get('tag')) : undefined);
   ctx.exitCode = g.ready ? 0 : 1;
   if (ctx.json) return g;
   g.lines.forEach((l) => ctx.out(l));
@@ -1036,6 +1068,7 @@ export function boardJson(ctx) {
       return { tag: s.tag, title: s.title, declared: !!s.declared, done: p.done, total: p.total, state: s.state, notes: rules ? [`${rules} rule${rules > 1 ? 's' : ''} pinned`] : [] };
     }),
     tags: [...new Set([...b.cards.values()].flatMap((c) => c.tags))].filter((t) => !b.series.has(t)).sort().map((tag) => ({ tag, ...b.seriesProgress(tag) })),
+    families: familiesOf(b.seriesTags()),
     columns: {
       ideas: col('ideas'),
       considering: b.cardsIn('considering').map((c) => ({ ...cardJson(ctx, c), plain: c.plain ?? null, exhibits: exhibitsJson(c), considered: consideredText(b, c) })),
@@ -1048,12 +1081,13 @@ export function boardJson(ctx) {
       delivered_by: x.state.by, cut_finished: !!x.state.cutFinished, changed: x.state.changed, diff: x.state.changed ? lineDiff(x.card.agreed.text, agreedText(x.card)).slice(0, DIFF_LINES) : [],
       cut: x.cut.map((c) => ({ no: c.no, title: c.title, column: b.column(c), earlier: x.state.earlier.includes(c) })),
     })),
+    order: b.wholeOrder().map((c) => c.no),
     own: ownJson(b),
     outside: outsideItems(ctx),
     merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
-    waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys, plains, by, card, release, series, pending, where, leftovers, considered, exhibitsOf, url, base, look, lookParts: parts }) => ({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys: whys ?? null, plains: plains ?? null, by, card, release: !!release, series: series ?? null, pending: pending ?? null, where: where ?? null, leftovers: leftovers ?? null, ...(kind === 'considering' ? { considered, exhibitsOf } : {}), ...(kind === 'merge' ? { url, base, look, lookParts: parts } : {}) })),
+    waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, parts, since, holds, exhibits, ref, cards, whys, plains, by, card, release, series, pending, where, leftovers, considered, exhibitsOf, url, base, look, lookParts: seen }) => ({ kind, label, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, whys: whys ?? null, plains: plains ?? null, by, card, release: !!release, series: series ?? null, pending: pending ?? null, where: where ?? null, leftovers: leftovers ?? null, ...(kind === 'considering' ? { considered, exhibitsOf } : {}), ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}) })),
     agents: [...b.agents.values()].slice(-20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {

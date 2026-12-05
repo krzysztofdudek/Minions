@@ -90,7 +90,7 @@ function queueItems(ctx, b, key, name) {
     const plain = w.kind === 'question' || w.kind === 'markers' ? w.title : cards.length === 1 ? cards[0].plain ?? cards[0].title : w.title;
     return {
       board: key, boardName: name, queue: QUEUE_OF[w.kind] ?? 'himself', kind: w.kind, label: w.label, title: w.title, plain,
-      default: w.default ?? null, holds: w.holds ?? cards.length, since: w.since ?? null, release: !!w.release,
+      default: w.default ?? null, ...(w.kind === 'question' ? { parts: w.parts } : {}), holds: w.holds ?? cards.length, since: w.since ?? null, release: !!w.release,
       cards: cards.map((c) => ({ no: c.no, title: c.title, plain: c.plain ?? null })),
       pending: w.pending ?? null, series, refs, exhibits, open: `#/b/${key}/turn/${encodeURIComponent(itemId(w))}`,
     };

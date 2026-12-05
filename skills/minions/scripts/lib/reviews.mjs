@@ -6,7 +6,7 @@ import { runCommand } from './runs.mjs';
 import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
-import { ownerLang, driftDefault } from './asked.mjs';
+import { partsProblem, partsEvent, splitOption } from './asked.mjs';
 import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
@@ -29,6 +29,16 @@ function ownCheckoutAt(ctx, repoDir, commit) {
   if (!samePath(commonDir(top), commonDir(repoDir)) || samePath(gitDir(top), commonDir(top))) return null;
   if (ctx.board().openBatches().some((x) => x.worktree && samePath(x.worktree, top))) return null;
   return head(top) === commit ? top : null;
+}
+
+export const DRIFT_HOW = 'Each drift entry is a question to the owner with five parts, written for him: {"question": "<one question>?", "context": "<what he needs to know>", "options": ["<choice> => <what it leads to>", …two to four], "recommend": <n>, "because": "<why>", and "meanwhile": <n> (the option things stay with until he answers) or "nothing_waits": true}';
+
+function driftParts(d) {
+  const str = (v) => (v == null ? undefined : String(v).trim());
+  return {
+    text: str(d.question) ?? '', context: str(d.context), options: (Array.isArray(d.options) ? d.options : []).map(splitOption), recommend: d.recommend, because: str(d.because),
+    meanwhile: d.meanwhile ?? null, held: Array.isArray(d.blocks) ? d.blocks.length > 0 : !!d.blocks, nothing: d.nothing_waits === true, look: [],
+  };
 }
 
 export function reviewCheckout(ctx, review) {
@@ -226,10 +236,11 @@ export function verdict(ctx, review, data, code) {
       addsTo.set(raw, card);
     }
   });
-  const drift = (Array.isArray(data.drift) ? data.drift : []).filter(Boolean);
-  drift.forEach((line, i) => {
-    const problem = plainProblem(line);
-    if (problem) throw plainRefusal(`drift line ${i + 1} ("${cut(String(line), 50)}"), which becomes a question to the owner,`, problem, `do: write that line for him in the verdict, then ${ctx.retry()}`);
+  const drift = (Array.isArray(data.drift) ? data.drift : []).filter(Boolean).map((d) => (d && typeof d === 'object' ? driftParts(d) : { text: String(d) }));
+  drift.forEach((p, i) => {
+    if (p.held) throw new Refusal(`drift entry ${i + 1} ("${cut(String(p.text ?? ''), 50)}") holds cards: a drift question holds none, so give "meanwhile": <n> or "nothing_waits": true; nothing is recorded`, `do: change that entry in the verdict, then ${ctx.retry()}`);
+    const problem = partsProblem(p);
+    if (problem) throw new Refusal(`drift entry ${i + 1} ("${cut(String(p.text ?? ''), 50)}") becomes a question to the owner, and ${problem.part} does not stand: ${problem.problem}. ${DRIFT_HOW}; nothing is recorded`, `do: write that entry in the verdict, then ${ctx.retry()}`);
   });
   for (const raw of Array.isArray(data.findings) ? data.findings : []) {
     if (!raw || !raw.title) continue;
@@ -281,9 +292,9 @@ export function verdict(ctx, review, data, code) {
   }
   const confirmed = findings.filter((f) => f.confirmed);
   const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';
-  const qs = drift.map((d) => ({ do: 'question', no: NEXT, text: d.trim(), default: driftDefault(ownerLang(b)), blocks: [], to: 'owner', review: review.id }));
+  const qs = drift.map((d) => ({ do: 'question', no: NEXT, ...partsEvent(d), blocks: [], to: 'owner', review: review.id }));
   const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(added ? { adds_to: added } : {}) }));
-  ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift }, ...qs], who);
+  ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map((d) => d.text) }, ...qs], who);
   b = ctx.board();
   const filed = findings.filter((f) => f.card).map((f) => b.cards.get(f.card).no);
   const filedText = filed.length ? ` · ${filed.length} card${filed.length > 1 ? 's' : ''} filed (${filed.join(' ')})` : '';

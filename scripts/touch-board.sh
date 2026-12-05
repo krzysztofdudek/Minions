@@ -68,7 +68,7 @@ while [ $i -le 24 ]; do
 done
 i=1
 while [ $i -le 16 ]; do
-  m ask "Question $i: which of the two ways should number $i go, given that both have a price?" --default "the first way" --option "the first way" --option "the second way" --to owner
+  m ask "Question $i: which of the two ways should number $i go, given that both have a price?" --context "Both ways cost something, and number $i can take only one." --option "the first way => it is done sooner" --option "the second way => it costs less" --recommend 1 --because "time matters more here" --meanwhile 1 --to owner
   i=$((i + 1))
 done
 i=1

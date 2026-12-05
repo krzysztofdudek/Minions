@@ -125,7 +125,7 @@ export function heldByOwner(ctx) {
   const b = ctx.board();
   const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.heldCards(q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
   const parts = [
-    [b.questionsOpen().filter((q) => q.to === 'owner' && holds(q)).length, 'question'],
+    [b.ownerQuestions().filter(holds).length, 'question'],
     [b.ownerTicksWaiting().length, 'tick'],
     [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
     [boardStill(b) ? b.cardsIn('considering').length : 0, 'card in consideration', 'cards in consideration'],
