@@ -209,6 +209,31 @@ test('a sent card is not started on the sending board until it is taken back', t
   assert.match(a.ok(['next']), /dispatch [\d ]*\b1\b/);
 }));
 
+test('a card the other board hands back is free here again, every time, and an older file frees nothing', two((a, b, file) => {
+  a.ok(['add', 'fix the invoice', '--words', 'w', '--c', '[see] ok', '--area', 'x']);
+  const held = (e) => /^sent to another board/m.test(e.ok(['show', '1']));
+  a.ok(['send', '1', '--to', file('out1.json')]);
+  b.ok(['take', file('out1.json')]);
+  b.ok(['send', '1', '--to', file('back1.json')]);
+  assert.match(a.ok(['take', file('back1.json')]), /^1 is the card .*results can go back now · was handed back by .*no longer held here$/m);
+  assert.equal(held(a), false);
+  assert.equal(held(b), true);
+  assert.match(a.ok(['next']), /dispatch 1\b/);
+
+  a.ok(['send', '1', '--to', file('out2.json')]);
+  assert.match(a.ok(['take', file('back1.json')]), /nothing new in this file/);
+  assert.equal(held(a), true);
+  assert.match(b.ok(['take', file('out1.json')]), /nothing new in this file/);
+  assert.equal(held(b), true);
+  assert.match(b.ok(['take', file('out2.json')]), /^1 was handed back by .*no longer held here$/m);
+  assert.equal(held(b), false);
+
+  b.ok(['send', '1', '--to', file('back2.json')]);
+  assert.match(a.ok(['take', file('back2.json')]), /^1 was handed back by /m);
+  assert.equal(held(a), false);
+  assert.equal(held(b), true);
+}));
+
 test('a card goes out under the same reference on the other board', two((a, b, file) => {
   a.ok(['add', 'two tickets', '--words', 'w', '--ref', 'jira:ABC-1', '--ref', 'jira:ABC-2', '--out', 'jira:ABC-2']);
   a.ok(['send', '1', '--to', file('c.json')]);

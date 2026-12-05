@@ -1095,7 +1095,7 @@ function inWork(b) {
 }
 
 const CHANGES = /^[\s,;:.!\u2013\u2014-]*(but|except|however|only|instead|ale|tylko|lecz|jednak|zamiast|opr\u00f3cz)\b/i;
-const AS_IT_IS = /^(leave( it| them| this| that)?( as (it|they) (is|are))?|keep( it| them| this| that)?( as (it|they) (is|are))?|as (it )?is|zostaw( to| je| tak)?|niech zostanie|bez zmian)$/i;
+const AS_IT_IS = /^(leave( it| them| this| that)?( as (it|they) (is|are))?|keep( it| them| this| that)?( as (it|they) (is|are))?|as (it )?is|zostaw(i\u0107)?( to| je| tak)?( jak jest)?|niech zostanie|bez zmian)$/i;
 
 export function keepsDefault(fallback, answer) {
   const plain = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
@@ -1204,7 +1204,7 @@ const HANDLERS = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null,
       doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
-      exhibits: [], returns: [], findings: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null,
+      exhibits: [], returns: [], findings: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
     card.remark = remarkOf(e);
@@ -1263,10 +1263,18 @@ const HANDLERS = {
     if (c && e.origin) c.origin = e.origin;
   },
   'card.sent'(b, e) {
-    for (const id of e.cards ?? []) {
+    for (const [i, id] of (e.cards ?? []).entries()) {
       const c = b.cards.get(id);
-      if (c) c.sent = e.back ? null : { file: e.file ?? '', by: e.by, n: e.n, at: e.at };
+      if (!c) continue;
+      c.sent = e.back ? null : { file: e.file ?? '', hop: e.hops?.[i] ?? null, by: e.by, n: e.n, at: e.at };
+      c.hop = e.hops?.[i] ?? c.hop;
     }
+  },
+  'card.handed'(b, e) {
+    const c = b.cards.get(e.card);
+    if (!c) return;
+    c.hop = e.hop;
+    c.sent = null;
   },
   'card.said'(b, e) {
     const c = b.cards.get(e.card);
