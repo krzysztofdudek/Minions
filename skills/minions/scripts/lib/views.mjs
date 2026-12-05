@@ -22,7 +22,7 @@ export function consoleRules(b) {
 }
 
 export function columnCounts(b) {
-  const c = { ideas: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dropped: 0 };
+  const c = { ideas: 0, considering: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dropped: 0 };
   let blocked = 0;
   let unshaped = 0;
   for (const card of b.cards.values()) {
@@ -38,7 +38,7 @@ export function columnCounts(b) {
 
 export function ownerCounts(b) {
   const qs = b.questionsOpen().filter((q) => q.to === 'owner');
-  return { questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, markers: markersHeld(b).length };
+  return { questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, considering: b.cardsIn('considering').length, markers: markersHeld(b).length };
 }
 
 export function openReviewList(b) {
@@ -70,7 +70,7 @@ export function digest(ctx, { withRules = true } = {}) {
   lines.push(`${cfg.get('mode')} · intake ${cfg.get('intake')} · target ${b.target ?? 'none'} · landing check ${lc ?? 'none'} · engine ${b.engine.on ? 'on' : 'off'}`);
   const k = columnCounts(b);
   const ready = `${k.ready} ready${k.blocked || k.unshaped ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : ''].filter(Boolean).join(', ')})` : ''}`;
-  lines.push(`cards: ${k.ideas} ideas · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
+  lines.push(`cards: ${k.ideas} ideas${k.considering ? ` · ${k.considering} considering` : ''} · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
   const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
   if (series.length) lines.push(`series: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`; }).join(' · ')}`);
   const reviews = openReviewList(b);
@@ -80,6 +80,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.questions) op.push(`${o.questions} question${o.questions > 1 ? 's' : ''}${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`);
   if (o.ticks) op.push(`${o.ticks} tick${o.ticks > 1 ? 's' : ''}`);
   if (o.ideas) op.push(`${o.ideas} idea${o.ideas > 1 ? 's' : ''}`);
+  if (o.considering) op.push(`${o.considering} in consideration`);
   if (o.markers) op.push(plural(o.markers, 'batch with conflict markers', 'batches with conflict markers'));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
   const h = health(ctx);
@@ -182,6 +183,19 @@ export function linkLines(b, card, { tree = false } = {}) {
   return out;
 }
 
+export function consideredText(b, card) {
+  const x = b.considered(card);
+  if (!x) return null;
+  const parts = [];
+  if (x.explicit) parts.push(`by ${x.by}${x.words ? ` ("${cut(x.words, 80)}")` : ''} at ${x.at}${x.note ? `: ${x.note}` : ''}`);
+  if (x.inWork) parts.push(`while card ${x.inWork.no} (${cut(x.inWork.title, 60)}) is in work${x.explicit ? '' : ', with nobody moving it'}`);
+  return `considered ${parts.join(' · ')}`;
+}
+
+function exhibitsJson(card) {
+  return card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: `/exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}` }));
+}
+
 export function cardShort(b, c, { everyClass = false } = {}) {
   const bits = [everyClass ? classText(c) : c.class !== 'standard' ? c.class : null, c.kind !== 'task' ? c.kind : null, c.area ? `area ${c.area}` : null, c.tags.length ? c.tags.join(' ') : null].filter(Boolean);
   return `${c.no} · ${c.title}${bits.length ? `   [${bits.join(' · ')}]` : ''}`;
@@ -227,6 +241,8 @@ export function cmdShow(ctx) {
       out.push(`${b.column(c)} · ${c.class} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
       if (c.plain) out.push(`for the owner: ${c.plain}`);
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
+      const cons = consideredText(b, c);
+      if (cons) out.push(cons.replace(/^considered /, 'considered: '));
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
       const ev = evidence(ctx, c);
       if (ev.length) {
@@ -319,7 +335,7 @@ export function cmdShow(ctx) {
   out.forEach((l) => ctx.out(l));
 }
 
-const COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
+const COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
 
 function perColumn(b, cards) {
   const columns = Object.fromEntries(COLUMNS.map((k) => [k, 0]));
@@ -428,7 +444,7 @@ export function cmdProbes(ctx) {
 }
 
 function heldBlockers(b) {
-  return b.cardsIn('ideas').filter((c) => c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review');
+  return [...b.cardsIn('ideas'), ...b.cardsIn('considering')].filter((c) => c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review').sort(byRank);
 }
 
 export function ownerItems(ctx) {
@@ -455,12 +471,23 @@ export function ownerItems(ctx) {
   const ideas = b.cardsIn('ideas').filter((c) => !blockers.includes(c));
   const first = blockers.map((c) => ({ kind: 'ideas', label: String(c.no), title: c.title, default: null, options: [], since: c.at, holds: 1, exhibits: [], ref: c.id, release: true, cards: [c.no], whys: { [c.no]: c.why ?? null }, plains: { [c.no]: c.plain ?? null }, by: c.by, card: c.no, line: `card ${c.no} holds the release: a confirmed blocker of ${b.label(c.from)} waits in ideas: ${cut(c.title, 60)}`, cmd: `${ctx.m} accept ${c.no} --words "…"` }));
   if (ideas.length) items.push({ kind: 'ideas', label: 'ideas', title: `${ideas.length} idea${ideas.length > 1 ? 's' : ''}: ${ideas.slice(0, 8).map((c) => c.no).join(' ')}`, default: null, options: [], since: ideas[0].at, holds: ideas.length, exhibits: [], ref: null, cards: ideas.map((c) => c.no), whys: Object.fromEntries(ideas.map((c) => [c.no, c.why ?? null])), plains: Object.fromEntries(ideas.map((c) => [c.no, c.plain ?? null])), by: null, card: null, line: `${ideas.length} card${ideas.length > 1 ? 's wait' : ' waits'} in ideas: ${ideas.slice(0, 12).map((c) => `${c.no} ${cut(c.title, 30)}`).join(' · ')}`, cmd: `${ctx.m} accept <cards> --words "…"` });
+  const cons = b.cardsIn('considering').filter((c) => !blockers.includes(c));
+  if (cons.length) {
+    const nos = cons.map((c) => c.no);
+    items.push({
+      kind: 'considering', label: 'considering', title: `${plural(cons.length, 'card')} in consideration: ${nos.slice(0, 8).join(' ')}`, default: null, options: [],
+      since: cons.map((c) => c.considered?.at ?? b.batchOf(b.considered(c).inWork)?.at ?? c.at).sort()[0], holds: cons.length, exhibits: cons.flatMap((c) => c.exhibits.map((e) => e.file)), ref: null, cards: nos,
+      whys: Object.fromEntries(cons.map((c) => [c.no, c.why ?? null])), plains: Object.fromEntries(cons.map((c) => [c.no, c.plain ?? null])),
+      considered: Object.fromEntries(cons.map((c) => [c.no, consideredText(b, c)])), exhibitsOf: Object.fromEntries(cons.map((c) => [c.no, exhibitsJson(c)])),
+      by: null, card: null, line: `${plural(cons.length, 'card')} in consideration: ${cons.slice(0, 12).map((c) => `${c.no} ${cut(c.title, 30)}`).join(' · ')}`, cmd: `${ctx.m} accept <cards> --words "…"`,
+    });
+  }
   items.sort((x, y) => y.holds - x.holds);
   return [...first, ...items];
 }
 
 const COUNTED = {
-  config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
+  config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], tick: ['tick'],
   series: ['series change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'],
 };
@@ -495,7 +522,15 @@ export function cmdOwner(ctx) {
   ctx.out(`waiting on you${items.length || away.length ? '' : ': nothing'}`);
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`);
-    for (const [no, plain] of Object.entries(it.plains ?? {})) if (plain) ctx.out(`   ${no} ${cut(b.find('card', Number(no))?.title ?? '', 50)}: ${plain}`);
+    for (const [no, plain] of Object.entries(it.plains ?? {})) {
+      const title = cut(b.find('card', Number(no))?.title ?? '', 50);
+      if (plain) ctx.out(`   ${no} ${title}: ${plain}`);
+      else if (it.kind === 'considering') ctx.out(`   ${no} ${title}`);
+      if (it.kind !== 'considering') continue;
+      const ex = it.exhibitsOf?.[no] ?? [];
+      if (ex.length) ctx.out(`      exhibits: ${ex.map((e) => `${e.file}${e.caption ? ` (${e.caption})` : ''}`).join(', ')}`);
+      if (it.considered?.[no]) ctx.out(`      ${it.considered[no]}`);
+    }
   });
   for (const x of away) ctx.out(`card${x.cards.length > 1 ? 's' : ''} ${x.cards.map((c) => c.no).join(' ')} stay${x.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${x.repo} here   → ${ctx.m} repo add ${x.repo} <its folder>`);
   if (reviews.length) {
@@ -653,11 +688,13 @@ export function boardJson(ctx) {
     }),
     tags: [...new Set([...b.cards.values()].flatMap((c) => c.tags))].filter((t) => !b.series.has(t)).sort().map((tag) => ({ tag, ...b.seriesProgress(tag) })),
     columns: {
-      ideas: col('ideas'), ready: col('ready'), doing, checking: col('checking'),
+      ideas: col('ideas'),
+      considering: b.cardsIn('considering').map((c) => ({ ...cardJson(ctx, c), plain: c.plain ?? null, exhibits: exhibitsJson(c), considered: consideredText(b, c) })),
+      ready: col('ready'), doing, checking: col('checking'),
       done: { count: done.length, latest: done.slice(0, 30).map((c) => cardJson(ctx, c)) },
       parked: { count: parked.length, latest: parked.slice(-10).map((c) => cardJson(ctx, c)) },
     },
-    waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys, plains, by, card, release, series, pending, where, leftovers }) => ({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys: whys ?? null, plains: plains ?? null, by, card, release: !!release, series: series ?? null, pending: pending ?? null, where: where ?? null, leftovers: leftovers ?? null })),
+    waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys, plains, by, card, release, series, pending, where, leftovers, considered, exhibitsOf }) => ({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys: whys ?? null, plains: plains ?? null, by, card, release: !!release, series: series ?? null, pending: pending ?? null, where: where ?? null, leftovers: leftovers ?? null, ...(kind === 'considering' ? { considered, exhibitsOf } : {}) })),
     agents: [...b.agents.values()].slice(-20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
@@ -691,6 +728,7 @@ export function feedLine(b, e) {
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
     case 'answer': text = `${L(e.question)} answered by ${e.by}: ${cut(e.text, 60)}`; break;
     case 'card.accept': text = `${e.by} accepted ${(e.cards ?? []).map(L).join(' ')}`; break;
+    case 'card.consider': text = e.back ? `${e.by} took ${(e.cards ?? []).map(L).join(' ')} out of consideration` : `${e.by} took ${(e.cards ?? []).map(L).join(' ')} into consideration${e.note ? `: ${cut(e.note, 60)}` : ''}`; break;
     case 'card.done': text = `${(e.cards ?? []).map(L).join(' ')} declared done by ${e.by}`; break;
     case 'card.return': text = `${L(e.card)} returned by the owner`; level = 'warn'; break;
     case 'exhibit': text = `exhibit for ${L(e.card)}: ${e.file}`; break;
@@ -710,8 +748,9 @@ export function feedLine(b, e) {
 export function cmdBoard(ctx) {
   if (ctx.json) return boardJson(ctx);
   const b = ctx.board();
-  for (const name of ['ideas', 'ready', 'doing', 'checking', 'done', 'parked']) {
+  for (const name of ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked']) {
     const cards = b.cardsIn(name);
+    if (name === 'considering' && !cards.length) continue;
     ctx.out(`${name.toUpperCase()} (${cards.length})`);
     if (name === 'doing') {
       for (const x of b.openBatches()) {

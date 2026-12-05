@@ -110,7 +110,7 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   assert.deepEqual(list, [3, 2, 1]);
   const bj = e.json(['board']);
   for (const k of ['n', 'at', 'board', 'series', 'columns', 'waiting', 'agents', 'health', 'words', 'feed']) assert.ok(k in bj, k);
-  assert.deepEqual(Object.keys(bj.columns), ['ideas', 'ready', 'doing', 'checking', 'done', 'parked']);
+  assert.deepEqual(Object.keys(bj.columns), ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked']);
   assert.equal(bj.columns.ideas[0].no, 4);
   assert.deepEqual(Object.keys(bj.columns.ready[0]), ['no', 'title', 'class', 'kind', 'area', 'tags', 'by', 'blocked', 'unshaped', 'evidence', 'links']);
   assert.equal(bj.waiting[0].kind, 'ideas');

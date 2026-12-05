@@ -1,7 +1,7 @@
 import { proposals, liveAgent, boardStill, checkoutWait, markersHeld } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { budgetUse, budgetReached, serverRecord, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
-import { cardJson, evidence, feedLine, ownerItems } from './views.mjs';
+import { cardJson, evidence, feedLine, ownerItems, consideredText } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { criterionText } from './input.mjs';
 import { runLine } from './runs.mjs';
@@ -85,6 +85,7 @@ export function heldByOwner(b) {
     [b.questionsOpen().filter((q) => q.to === 'owner' && holds(q)).length, 'question'],
     [b.ownerTicksWaiting().length, 'tick'],
     [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
+    [boardStill(b) ? b.cardsIn('considering').length : 0, 'card in consideration', 'cards in consideration'],
     [markersHeld(b).length, 'batch with conflict markers', 'batches with conflict markers'],
   ].filter(([n]) => n);
   return { total: parts.reduce((s, [n]) => s + n, 0), text: parts.map(([n, one, many]) => plural(n, one, many)).join(', ') };
@@ -264,6 +265,7 @@ export function cardState(ctx, no) {
     card: {
       ...cardJson(ctx, card), column: b.column(card), plain: card.plain ?? null, why: card.why, words: card.words ?? null, via: card.via ?? null, at: card.at, accepted: acceptReason(ctx, card),
       rank: card.rank, after: b.cardsOf(card.after).map((c) => c.no), caused_by: b.cardsOf(card.caused_by).map((c) => c.no), from: card.from ? b.label(card.from) : null,
+      considered: consideredText(b, card),
       linked: Object.fromEntries([['from', b.cameFrom(card)], ['to', b.ledTo(card)], ['related', b.relatedOf(card)]].map(([k, list]) => [k, list.map((c) => ({ no: c.no, title: c.title, column: b.column(c) }))])),
       criteria: card.criteria.map((c, i) => ({ index: i, text: c.text, by: c.by, check: c.check ?? null, evidence: evidence(ctx, card)[i] ?? null })),
       probes,

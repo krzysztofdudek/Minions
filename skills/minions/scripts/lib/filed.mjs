@@ -43,7 +43,7 @@ function editText(b, set) {
   const show = {
     title: (v) => `title "${v}"`, why: (v) => `why "${v ?? ''}"`, plain: (v) => `plain line "${v ?? ''}"`, criteria: (v) => `done when ${v.map(criterionText).join('; ') || 'nothing'}`,
     class: (v) => `class ${v}`, kind: (v) => `kind ${v}`, area: (v) => `area ${v ?? 'none'}`, tags: (v) => `series ${v.join(' ') || 'none'}`,
-    after: (v) => `after ${nos(v)}`, caused_by: (v) => `caused by ${nos(v)}`, from: (v) => `from ${v ? b.label(v) : 'none'}`, repo: (v) => `repo ${v ?? 'none'}`,
+    after: (v) => `after ${nos(v)}`, caused_by: (v) => `caused by ${nos(v)}`, from_cards: (v) => `from cards ${nos(v)}`, related: (v) => `related ${nos(v)}`, from: (v) => `from ${v ? b.label(v) : 'none'}`, repo: (v) => `repo ${v ?? 'none'}`,
   };
   return `edited: ${Object.entries(set ?? {}).map(([k, v]) => (show[k] ? show[k](v) : k)).join(' · ')}`;
 }
@@ -56,6 +56,7 @@ function cardChanges(b, e) {
   switch (e.do) {
     case 'card.edit': return one(e.card, editText(b, e.set));
     case 'card.accept': return each('accepted');
+    case 'card.consider': return each(e.back ? 'taken out of consideration' : `taken into consideration${note}`);
     case 'card.mark': return each(`${{ dropped: 'dropped', deferred: 'put away', open: 'reopened' }[e.state] ?? e.state}${why}`);
     case 'card.rank': return one(e.card, 'moved in its column');
     case 'card.done': return each(`declared done${note}`);

@@ -382,9 +382,16 @@ export class Board {
         return 'checking';
       }
       if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
-      if (!card.accepted) return 'ideas';
+      if (!card.accepted) return this.considered(card) ? 'considering' : 'ideas';
       return 'ready';
     });
+  }
+
+  considered(card) {
+    if (card.accepted) return null;
+    const inWork = this.ledTo(card).find((c) => this.inOpenBatch(c)) ?? null;
+    if (!card.considered && !inWork) return null;
+    return { ...(card.considered ?? {}), explicit: !!card.considered, inWork };
   }
 
   isDone(card) {
@@ -723,7 +730,7 @@ const HANDLERS = {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no,
-      accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
+      considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0,
     };
     setCard(card, e);
@@ -741,6 +748,12 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n };
+    }
+  },
+  'card.consider'(b, e) {
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (c) c.considered = e.back ? null : { by: e.by, note: e.note ?? null, words: e.words ?? null, n: e.n, at: e.at };
     }
   },
   'card.mark'(b, e) {

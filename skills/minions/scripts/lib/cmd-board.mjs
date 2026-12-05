@@ -254,8 +254,8 @@ export function classesText(cards) {
 export function cardLine(ctx, card) {
   const b = ctx.board();
   const col = b.column(card);
-  if (col === 'ideas') {
-    return `${card.no} ideas (waits for the owner: ${ctx.m} accept ${card.no} --words "…")`;
+  if (col === 'ideas' || col === 'considering') {
+    return `${card.no} ${col} (waits for the owner: ${ctx.m} accept ${card.no} --words "…")`;
   }
   if (col === 'ready') {
     const why = acceptReason(ctx, card);
@@ -512,7 +512,7 @@ export function cmdEdit(ctx) {
 
 export function cmdAccept(ctx) {
   const b = ctx.board();
-  const cards = parseCards(ctx, ctx.args.pos, { all: () => b.cardsIn('ideas') });
+  const cards = parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
   ctx.requireOwner('accepting cards');
   const todo = cards.filter((c) => !c.accepted);
   if (!todo.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
@@ -520,6 +520,36 @@ export function cmdAccept(ctx) {
   const nb = ctx.board();
   const now = todo.map((c) => nb.cards.get(c.id));
   ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classesText(now)}`);
+}
+
+export function cmdConsider(ctx) {
+  const a = ctx.args;
+  const b = ctx.board();
+  const back = a.bool('back');
+  const cards = parseCards(ctx, a.pos, { all: () => (back ? b.cardsIn('considering').filter((c) => c.considered) : b.cardsIn('ideas')) });
+  for (const c of cards) {
+    const col = b.column(c);
+    if (back) {
+      if (c.considered) continue;
+      const w = b.considered(c)?.inWork;
+      if (w) throw new Refusal(`card ${c.no} is in consideration while card ${w.no} is in work, and nobody moved it there: it goes back to ideas when card ${w.no} leaves Doing`, ctx.cmd(`show ${c.no}`));
+      throw new Refusal(`card ${c.no} is not in consideration: it is ${col}`, ctx.cmd(`show ${c.no}`));
+    }
+    if (c.accepted) throw new Refusal(`card ${c.no} is accepted already (${col}): only an idea is taken into consideration`, ctx.cmd(`show ${c.no}`));
+    if (col === 'parked' || col === 'dropped') throw new Refusal(`card ${c.no} is ${col === 'parked' ? 'put away' : 'dropped'}: bring it back first`, ctx.cmd(`reopen ${c.no} --why "…"`));
+    if (c.considered) throw new Refusal(`card ${c.no} is in consideration already`, ctx.cmd(`show ${c.no}`));
+  }
+  ctx.append([{ do: 'card.consider', cards: cards.map((c) => c.id), note: a.get('note') ?? undefined, ...(back ? { back: true } : {}) }]);
+  const nb = ctx.board();
+  const now = cards.map((c) => nb.cards.get(c.id));
+  const cols = [...new Set(now.map((c) => nb.column(c)))];
+  const nos = now.map((c) => c.no).join(' ');
+  if (back) {
+    ctx.out(`${nos} back: ${cols.join(', ')}`);
+    return;
+  }
+  ctx.out(`${nos} in consideration: nobody works ${now.length > 1 ? 'them' : 'it'} until the owner accepts; accept, defer or drop ${now.length > 1 ? 'them' : 'it'} as an idea`);
+  ctx.next(ctx.cmd(`accept ${nos} --words "<the owner's exact words>"`));
 }
 
 export function cmdMark(ctx, forced) {
@@ -710,7 +740,7 @@ export function cmdDone(ctx) {
   const cards = parseCards(ctx, a.pos);
   for (const c of cards) {
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
-    if (!c.accepted && b.column(c) === 'ideas') throw new Refusal(`card ${c.no} waits in ideas: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
+    if (!c.accepted && ['ideas', 'considering'].includes(b.column(c))) throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
     if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped`, ctx.cmd(`reopen ${c.no}`));
   }
   ctx.append([{ do: 'card.done', cards: cards.map((c) => c.id), note: a.get('note') }]);
