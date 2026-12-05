@@ -224,23 +224,34 @@ export class Board {
   stackFor(cards) {
     const repo = cards[0]?.repo ?? null;
     const ons = new Map();
+    const vias = new Map();
     for (const c of cards) {
       for (const x of this.blockers(c)) {
         const pr = x.kind === 'after' ? this.prOf(x.card) : null;
-        if (pr) ons.set(pr.id, pr);
+        if (!pr) continue;
+        ons.set(pr.id, pr);
+        vias.set(pr.id, { card: c, after: x.card });
       }
     }
+    const tallest = () => [...ons.values()].filter((x) => ![...ons.values()].some((y) => y.id !== x.id && this.below(x, y)));
+    const areas = new Map();
+    let held = null;
     for (const area of new Set(cards.map((c) => c.area).filter(Boolean))) {
       const open = this.openBatches().filter((x) => (x.repo ?? null) === repo && x.area === area);
       if (!open.length) continue;
       const tops = open.filter((x) => !open.some((y) => this.standsOn(y)?.id === x.id));
-      if (!this.deliversPr() || tops.length !== 1 || !this.inPr(tops[0])) return { held: tops.find((x) => !this.inPr(x)) ?? tops[0] ?? open[0], area };
+      if (!this.deliversPr() || tops.length !== 1 || !this.inPr(tops[0])) {
+        held ??= { held: tops.find((x) => !this.inPr(x)) ?? tops[0] ?? open[0], area };
+        continue;
+      }
       ons.set(tops[0].id, tops[0]);
+      areas.set(tops[0].id, area);
     }
-    const list = [...ons.values()].filter((x) => ![...ons.values()].some((y) => y.id !== x.id && this.below(x, y)));
+    const list = tallest();
     if (list.length > 1) return { two: list };
     const on = list[0] ?? null;
-    if (on && this.stackDepth(on) + 1 > this.config.get('pr.depth')) return { deep: on };
+    if (held) return { ...held, on };
+    if (on && this.stackDepth(on) + 1 > this.config.get('pr.depth')) return { deep: on, on, via: vias.get(on.id), area: areas.get(on.id) };
     return { on };
   }
 
@@ -519,7 +530,7 @@ export class Board {
   }
 
   blocked(card) {
-    return this.blockers(card).length > 0;
+    return this.dispatchBlockers(card).length > 0;
   }
 
   unshaped(card) {
