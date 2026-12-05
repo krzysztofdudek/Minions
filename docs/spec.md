@@ -494,7 +494,7 @@ Some platforms give every agent a checkout of its own: a new worktree on a new b
 
 ### 7.6 Reviews
 
-`review <B> [--reviewer <name>] [--model "<text>"]` reviews one batch before it lands. `review --debt [--area <a>] [--repo <name>] …` reviews the debt: the batches that landed since the last debt review of that repository (and area) and still need a review (6.6).
+`review <B> [--reviewer <name>] [--model "<text>"]` reviews one batch before it lands. A batch of a repository with no checkout here (7.4) is refused, also when its review is open already (`no checkout of <name> here: B2 cannot be reviewed on this machine`, with the move `repo add <name> <its folder>`), and `next` offers that move instead of the review. `review --debt [--area <a>] [--repo <name>] …` reviews the debt: the batches that landed since the last debt review of that repository (and area) and still need a review (6.6).
 
 - The reviewer's name must differ from the worker of every batch in scope. Default `r<no>`. `review` is refused when the call comes from the worktree of a batch in scope, or from a caller that is the worker of one: a worker does not open the review of its own work, by batch or by debt.
 - Batch scope: `from` the batch base, `to` the reported tip, in the batch worktree. A second or later review of the same batch starts where the previous one ended: `from` is the tip the previous review judged, or the tip that passed on probes alone (below). After `changes` it is a **delta round**; after an `approve` or a pass on probes it is a full review of the new commits (below).
