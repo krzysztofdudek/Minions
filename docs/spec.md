@@ -153,7 +153,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `init` | `goal`, `target`, `mode` (`local`/`shared`), `loop` (6 lowercase base36 chars, random: the loop's id in branch and worktree names), `commit` (HEAD of the repository at that moment) |
 | `goal` | `goal` (owner only) |
 | `series` | `tag`, `title`, `criteria[]`, `state` (`open`, `closed`, `parked`) (declaring, closing, parking a series) |
-| `card.add` | `no`, `title`, `why`, `plain`, `criteria[]` (`{text, by, check?}`), `class`, `difficulty`, `kind`, `area`, `tags[]`, `after[]`, `caused_by[]`, `from`, `from_cards[]` (the cards it came from), `related[]` (cards linked with no direction), `repo`, `rank`, `doc` (the card's document, markdown), `refs[]` (`"<system>:<key>"`, 6.7; absent on older records, read as none), `origin{}` (a card taken from another board, 7.10: `board`, `name`, `card` (its id there), `no`, `linked[]`, `without[]`) |
+| `card.add` | `no`, `title`, `why`, `plain`, `criteria[]` (`{text, by, check?}`), `class`, `difficulty`, `kind`, `area`, `tags[]`, `after[]`, `caused_by[]`, `from`, `from_cards[]` (the cards it came from), `related[]` (cards linked with no direction), `repo`, `rank`, `doc` (the card's document, markdown), `refs[]` (`"<system>:<key>"`, 6.7; absent on older records, read as none), `origin{}` (a card taken from another board, 7.10: `board`, `name`, `card` (its id there), `no`, `linked[]`, `without[]`), `imported` (where a card brought over from a Jarl loop came from, 7.11) |
 | `card.edit` | `card`, `set{}` (any `card.add` field) |
 | `card.accept` | `cards[]` |
 | `card.consider` | `cards[]`, `note`, `back` (`true` takes the cards out of consideration) |
@@ -184,7 +184,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `review.open` | `no`, `kind` (`batch`, `debt`), `batch`, `repo`, `from`, `to`, `area`, `reviewer`, `model`, `worktree`, `round`, `code` (sha256 of the one-time code), `borrowed` (a debt review in the caller's own checkout, which the tool does not remove) |
 | `review.code` | `review`, `code` (a new hash, when the engine starts a reviewer again) |
 | `review.verdict` | `review`, `verdict` (`approve`, `changes`, `findings`), `findings[]` (`{title, why, plain, where, blocks, confirmed, probe, about, kind, difficulty, card}`), `covered`, `not_covered`, `drift[]` |
-| `decision` | `no`, `text`, `scope[]`, `replaces[]`, `accepts`, `until`, `boundary`, `answers` |
+| `decision` | `no`, `text`, `scope[]`, `replaces[]`, `accepts`, `until`, `boundary`, `answers`, `imported` (where a decision brought over from a Jarl loop came from, 7.11) |
 | `question` | `no`, `text`, `default`, `options[]`, `blocks[]`, `to` (`owner`, `lead`, `outside`), `who` (`outside`: who is asked), `card`, `review` (the review whose drift line it is) |
 | `answer` | `question`, `text`, `scope[]`, `who` (an answer to a question to someone outside: who gave it) |
 | `config` | `key`, `value` |
@@ -669,6 +669,22 @@ Two boards that cannot reach each other hand work over in one file that a person
 - **The label that matches cards** is the board's id (`init.loop`) with the id of the event that created the card (3.3), never the card's number, so `renumber` on either side changes nothing.
 - A card that comes back to the board it started on is recognised and not filed twice. When the other board gets back a card it had found and sent, it records `card.origin`, and that card's results can go to the sender.
 - `take` refuses a file the board wrote itself, a results file that answers another board, and a file that is not in the format (version 1); a refused file records nothing. Taking the same file twice records nothing the second time.
+
+### 7.11 Bringing a Jarl loop over
+
+`import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"`
+
+It reads a Jarl loop of record format 4 (the line `Format: 4` in `.jarl/goal.md`, written by Jarl 6.3 and 6.4) from the folder that holds `.jarl/`, or from `.jarl/` itself. It never writes into the loop. A loop of another format is refused, and so is a folder with no loop. The import is the owner's act and needs his words; `--dry` needs none, records nothing and prints in numbers what a run would file.
+
+- **Issues become cards.** An issue's status is read from the loop's log, which Jarl keeps as the record, and from its header when the log has no move of it. A status that closes the record (`done`) makes the card done, with the reason of its last move as the note. A finished status that settles the issues after it (`dropped`) drops the card; a finished one that does not (`deferred`) puts it away. Every other status, `in-progress` too, leaves the card open.
+- **Agreed or an idea.** An open card is accepted under the import's words only when the loop holds the owner's agreement to the issue: he filed it, he ticked one of its lines and did not take the tick back, or a ruling of his settles it or waives its review. Every other card comes in as an idea, whatever the intake and the decisions that accept cards say.
+- **Kind.** `--kind` maps a kind of the loop to a kind of card, one pair per flag or several separated by commas: `--kind gap=requirement,research=idea`. Without a pair, `bug` becomes `defect` and every other kind `task`. The output names the mapping used.
+- **The rest of the card.** The title is the issue's title, the why its Why section, and the document the whole issue file after its title, cut at 20 000 characters with a line that says where the whole text is. The tier sets the difficulty (light mechanical, standard ordinary, strong hard). Priority orders the new cards. `After` becomes the card's wait and `Parent` the card it came from, when those issues are in the loop.
+- **Tags and references.** `--ref <system>=<pattern>` turns each tag that matches the pattern (a regular expression) into a reference `<system>:<key>`, the key being the first group of the match, or the whole match without one. A tag that becomes a reference is not kept as a tag. The other tags stay tags, and a new one starts a series under the import's words.
+- **Rulings become decisions,** in the order of the loop's `decisions.md`. A decision keeps who ruled. A ruling of the owner carries his words when the loop kept them, and the import's words otherwise. A ruling the loop marks as superseded is replaced by the decision of the ruling that superseded it, unless the loop took that supersession back.
+- **Scope.** `loop` becomes `all`. A role becomes a role: `worker` and `reviewer` as they are, every other role `lead`; roles joined by `or` reach each of them. `tag <t>` becomes `tag:<t>`, and `issue <n>` the card of that issue, also several joined by `or`; `until issue <n> closes` ends the decision with that card. Everything else has no scope on the board: `history`, a ruling with no scope, `slice`, `moment`, `kind`, `tier`, `files`, `repo`, and `or` between other selectors. Such a ruling is filed with the scope `once`, its text ending with the scope it had in the loop, and the output lists it at the end as reaching nobody, with why. A ruling that ends on a date is filed in force, and the output says so.
+- **A second run** files only what is new. Each card and decision keeps where it came from (`imported`: the issue's key, the ruling's date and slug), and what the board holds already is left as it is, whatever changed in the loop since.
+- **The table.** Every run writes `.minions/Jarl import.md`: each issue of the loop with its key, title, card, column and references, and each ruling with its decision and scope.
 
 ## 8. Briefs
 
