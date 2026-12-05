@@ -9,6 +9,8 @@ import { PRESETS } from './presets.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { limitInLog, limitOf } from './credit.mjs';
+import { gapEndedAcross } from './rounds.mjs';
+import { freshTarget } from './batches.mjs';
 import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
@@ -215,6 +217,38 @@ export function readUsage(kind, { log, usage }) {
   return null;
 }
 
+function leftWork(b, a) {
+  if (a.role === 'worker') return !!b.batches.get(a.ref)?.reports.some((r) => r.n > a.n);
+  if (a.role === 'reviewer') return b.reviews.get(a.ref)?.verdict?.n > a.n;
+  return b.leads.get(a.ref)?.state === 'closed';
+}
+
+function remoteGone(ctx, a) {
+  const b = ctx.board();
+  const ent = b.batches.get(a.ref) ?? b.reviews.get(a.ref);
+  if (!ent || !b.target || b.config.get('deliver') !== 'pr') return false;
+  const repo = ent.repo ?? null;
+  const dir = ctx.repoDir(repo, { quiet: true });
+  if (!dir) return false;
+  freshTarget(ctx, dir, { repo });
+  return ctx.board().remotes.has(repo ?? '');
+}
+
+function excuse(ctx, a, endMs) {
+  if (leftWork(ctx.board(), a)) return null;
+  const gap = gapEndedAcross(ctx, endMs);
+  if (gap) return { state: 'gap', gap };
+  return remoteGone(ctx, a) ? { state: 'remote' } : null;
+}
+
+function mtime(file) {
+  try {
+    return fs.statSync(file).mtimeMs;
+  } catch {
+    return Date.now();
+  }
+}
+
 export function reconcileAgents(ctx) {
   const b = ctx.board();
   const writer = writerId(ctx.root);
@@ -228,13 +262,14 @@ export function reconcileAgents(ctx) {
       const spec = readJson(specFile, null) ?? { usageKind: runnerOf(b, a.role)?.usage, log: ctx.local('agents', `A${a.no}.log`), usage: ctx.local('agents', `A${a.no}.usage.json`) };
       const usage = readUsage(spec.usageKind, spec);
       const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.no}.log`), runnerOf(b, a.role)) : null;
-      ends.push({ do: 'agent.end', agent: a.id, state: res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : 'failed', exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined });
+      const state = res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : 'failed';
+      ends.push({ do: 'agent.end', agent: a.id, state, exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined, ...(limit ? {} : excuse(ctx, a, mtime(resultFile))) });
       fs.rmSync(resultFile, { force: true });
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     } else if (!pidAlive(a.pid)) {
       stopAgentTree(ctx, a);
-      ends.push({ do: 'agent.end', agent: a.id, state: 'lost', exit: null, secs: Math.round((Date.now() - Date.parse(a.at)) / 1000) });
+      ends.push({ do: 'agent.end', agent: a.id, state: 'lost', exit: null, secs: Math.round((Date.now() - Date.parse(a.at)) / 1000), ...excuse(ctx, a, Date.now()) });
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     }

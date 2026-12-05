@@ -13,6 +13,7 @@ import { showRef, refRows } from './refs.mjs';
 import { handoverLines, handoverJson, boardName } from './handover.mjs';
 import { owedLines, openDuties, dutyJson, momentText } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
+import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 
@@ -139,8 +140,7 @@ export function digest(ctx, { withRules = true } = {}) {
   const owed = owedLines(ctx);
   lines.push(...owed);
   const h = health(ctx);
-  const credit = creditOut(b);
-  if (credit) lines.push(creditLine(b, credit));
+  lines.push(...holdLines(b));
   lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}`);
   lines.push('');
   const moves = computeMoves(ctx, { engineOn: b.engine.on });
@@ -605,9 +605,10 @@ export function cmdOwner(ctx) {
   const outside = outsideItems(ctx);
   const c = creditOut(b);
   const credit = c ? creditLine(b, c) : null;
+  const held = holdLines(b);
   const owed = owedLines(ctx, { max: 20 });
-  if (ctx.json) return { credit, waiting: items, outside, owed: openDuties(b).map((d) => dutyJson(b, d)), away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
-  if (credit) ctx.out(credit);
+  if (ctx.json) return { credit, holds: held, waiting: items, outside, owed: openDuties(b).map((d) => dutyJson(b, d)), away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  held.forEach((l) => ctx.out(l));
   ctx.out(`waiting on you${items.length || away.length ? '' : ': nothing'}`);
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`);
@@ -799,6 +800,7 @@ export function boardJson(ctx) {
       engine: engineStatus(ctx), lead: boardLead(ctx), engineAt: b.engine.at ?? null, wip: cfg.get('wip'), attempts: cfg.get('attempts'), seen: b.seen ? b.seen.at : null,
       budget: budgetUse(b),
       credit: creditJson(b),
+      holds: holds(b).map(holdJson),
     },
     series: [...b.series.values()].map((s) => {
       const p = b.seriesProgress(s.tag);
@@ -874,6 +876,9 @@ export function feedLine(b, e) {
     case 'agent.end': text = `${b.agents.get(e.agent)?.role ?? 'agent'} ${L(e.agent)} ended: ${e.state}`; level = e.state === 'done' ? 'plain' : 'warn'; break;
     case 'lead.open': text = `L${e.no} ${e.situation}${e.ref ? ` on ${L(e.ref)}` : ''}`; level = 'warn'; break;
     case 'lead.close': text = `${L(e.lead)} closed: ${cut(e.note ?? '', 60)}`; break;
+    case 'remote.down': text = `${e.remote} cannot be reached${e.repo ? ` in ${e.repo}` : ''}: ${cut(e.said ?? '', 60)}`; level = 'warn'; break;
+    case 'remote.up': text = `the remote answers again${e.repo ? ` in ${e.repo}` : ''}`; level = 'ok'; break;
+    case 'batch.retry': text = `${L(e.batch)}: the engine tries its landing again`; break;
     case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;
     case 'batch.revert': text = `${L(e.batch)} reverted`; level = 'bad'; break;
     case 'owed.line': text = e.text ? `the owner: ${e.system} owes "${cut(e.text, 50)}" ${momentText(e.moment)}` : `the owner took off the line for ${e.system} ${momentText(e.moment)}`; break;
