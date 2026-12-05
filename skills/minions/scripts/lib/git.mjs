@@ -1,7 +1,22 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { realpath, short, stopGroup } from './util.mjs';
+
+const BOUNDED = fileURLToPath(new URL('./bounded.mjs', import.meta.url));
+// bounded.mjs is run, not imported: this is the exit code it gives a call it stopped
+const BOUNDED_TIMED_OUT = 124;
+
+// opening /dev/tty works only for a process with a controlling terminal
+function hasTerminal() {
+  try {
+    fs.closeSync(fs.openSync('/dev/tty', 'r'));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function git(cwd, args, { allowFail = false, input, raw = false, env, timeout } = {}) {
   let full;
@@ -9,9 +24,15 @@ export function git(cwd, args, { allowFail = false, input, raw = false, env, tim
     full = { ...process.env, ...env };
     for (const [k, v] of Object.entries(env)) if (v === undefined) delete full[k];
   }
-  const group = !!timeout && process.platform !== 'win32';
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', input, env: full, maxBuffer: 64 * 1024 * 1024, timeout, detached: group });
-  const timedOut = r.error?.code === 'ETIMEDOUT';
+  const bounded = !!timeout && process.platform !== 'win32';
+  // a new session has no terminal, where ssh and git ask for a password, a passphrase or a host key
+  const onTerminal = bounded && hasTerminal();
+  const group = bounded && !onTerminal;
+  const opts = { cwd, encoding: 'utf8', input, env: full, maxBuffer: 64 * 1024 * 1024 };
+  const r = onTerminal
+    ? spawnSync(process.execPath, [BOUNDED, String(timeout), ...args], opts)
+    : spawnSync('git', args, { ...opts, timeout, detached: group });
+  const timedOut = onTerminal ? r.status === BOUNDED_TIMED_OUT : r.error?.code === 'ETIMEDOUT';
   // git leaves its transport (ssh, a remote helper, a credential helper) running when it is killed
   if (timedOut && group && r.pid) stopGroup(r.pid);
   const res = { ok: r.status === 0, code: r.status, out: raw ? r.stdout ?? '' : (r.stdout ?? '').replace(/\n$/, ''), err: timedOut ? `no answer within ${Math.round(timeout / 1000)} s` : (r.stderr ?? '').trim(), timedOut };
