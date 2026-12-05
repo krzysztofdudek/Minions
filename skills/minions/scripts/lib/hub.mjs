@@ -282,7 +282,8 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
     return Promise.all(kids.map((c) => (c.exitCode != null || c.signalCode != null ? null : new Promise((r) => c.once('exit', r)))));
   };
 
-  return { pass, close, begin: (u) => { url = u; }, processes: () => new Map([...engines].filter(([, e]) => e.child).map(([root, e]) => [root, e.child.pid])) };
+  const processes = () => new Map([...engines].filter(([, e]) => e.child).map(([root, e]) => [root, e.child.pid]));
+  return { pass, close, begin: (u) => { url = u; }, processes, driving: () => [...processes().keys()] };
 }
 
 export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000, syncLimit = SYNC_LIMIT * 1000 } = {}) {
