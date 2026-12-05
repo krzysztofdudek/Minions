@@ -398,7 +398,7 @@ A criterion is one line with a marker that says who or what proves it:
 
 A line with no marker reads as `[run]` when a landing check is configured and as `[see]` otherwise, and the tool says so (`read as:`).
 
-`[owner]` is only for what needs the owner's eyes or his judgement. What a check, a command or someone's look can observe is a `[run]` or a `[see]` criterion.
+`[owner]` is only for what needs the owner's eyes or his judgement. What a check, a command or someone's look can observe is a `[run]` or a `[see]` criterion. An `[owner]` criterion also says what he looks at and where.
 
 `[run:<check>]` names a configured check. On a card declared done with `done`, which has no landing commit, `[run]` is satisfied by a green run of that check on a clean tree at the tip of the target of the card's repository, made after the declaration.
 
