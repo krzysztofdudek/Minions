@@ -602,7 +602,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await until(() => page.$('#insp .facts'));
   await page.click('#insp [data-k="ia-park"]');
   ok(!!(await until(async () => (await ask('show', parkNo)).column === 'parked')), 'Put away puts card ' + parkNo + ' away');
-  ok(/^Put away card \d+ “/.test(await toast(page)), 'the note names the card: ' + await toast(page));
+  ok(!!(await until(async () => /^Put away card \d+ “/.test(await toast(page)), 5000)), 'the note names the card: ' + await toast(page));
   await key(page, 'Escape');
 
   if (desktop) {
