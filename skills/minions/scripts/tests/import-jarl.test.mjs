@@ -374,3 +374,63 @@ test('an issue the owner filed or ticked and later settled by a ruling comes in 
   bring(e, loop);
   assert.equal(card(e, 3).column, 'ready');
 }));
+
+test('a second import files again a ruling whose scope the loop changed, and leaves a ruling the owner ended on the board as it is', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const loop = path.join(e.base, 'loop');
+  const l = shopLoop(loop);
+  const rule = (slug, applies) => [`## 2026-10-01 · ${slug}`, `Rule ${slug}.`, '', `**Applies to:** ${applies}`, '**By:** owner', ''];
+  l.rulings(rule('freeze', 'role worker'), rule('long', 'loop · until 2999-01-01'), rule('by-hand', 'loop'));
+  bring(e, loop);
+  assert.equal(e.json(['show', 'D3']).inForce, true);
+  e.ok(['overturn', 'D3', '--words', 'no longer']);
+  assert.equal(e.json(['show', 'D3']).inForce, false);
+
+  l.rulings(rule('freeze', 'role reviewer'), rule('long', 'loop · until 2020-01-01'), rule('by-hand', 'role lead'));
+  const before = e.events().length;
+  const dry = e.ok(['import', 'jarl', loop, '--dry']);
+  assert.match(dry, /^would bring up to date: 2 decisions$/m);
+  assert.match(dry, /^ {2}D1 freeze: the loop changed who it applies to; would be filed again$/m);
+  assert.equal(e.events().length, before);
+
+  const out = bring(e, loop);
+  assert.match(out, /^brought up to date: 2 decisions$/m);
+  assert.match(out, /^ {2}D1 freeze: the loop changed who it applies to; filed again as D5$/m);
+  assert.match(out, /^ {2}D2 long: the loop changed who it applies to; filed again as D6$/m);
+  assert.match(out, /^reaching nobody, 1 decision:\n {2}D6 long: it ended on 2020-01-01 in the loop$/m);
+  assert.equal(e.json(['show', 'D1']).inForce, false);
+  assert.equal(e.json(['show', 'D5']).inForce, true);
+  assert.equal(e.json(['show', 'D3']).inForce, false);
+  assert.doesNotMatch(out, /D3 by-hand/);
+
+  const count = e.events().length;
+  const again = bring(e, loop);
+  assert.doesNotMatch(again, /brought up to date/);
+  assert.equal(e.events().length, count);
+}));
+
+test('a second import brings back a ruling the loop no longer has superseded, and the ruling that replaced it stays in force', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const loop = path.join(e.base, 'loop');
+  const l = shopLoop(loop);
+  const first = ['## 2026-10-01 · first-rule', 'Freeze on.', '', '**Applies to:** loop', '**By:** owner', ''];
+  const second = (...meta) => ['## 2026-10-02 · second-rule', 'Freeze off.', '', '**Applies to:** loop', '**By:** jarl', ...meta, ''];
+  l.rulings(first, second('**Supersedes:** first-rule'));
+  bring(e, loop);
+  assert.equal(e.json(['show', 'D1']).inForce, false);
+  assert.equal(e.json(['show', 'D2']).inForce, true);
+
+  l.rulings(
+    ['## 2026-10-01 · first-rule', 'Freeze on.', '', '**Applies to:** loop', '**By:** owner', '**Superseded by:** (withdrawn) second-rule', ''],
+    second('**Supersedes:** first-rule'),
+  );
+  const out = bring(e, loop);
+  assert.match(out, /^brought up to date: 1 decision$/m);
+  assert.match(out, /^ {2}D1 first-rule: the loop no longer has it superseded; filed again as D3$/m);
+  assert.equal(e.json(['show', 'D3']).inForce, true);
+  assert.equal(e.json(['show', 'D2']).inForce, true);
+
+  const count = e.events().length;
+  assert.doesNotMatch(bring(e, loop), /brought up to date/);
+  assert.equal(e.events().length, count);
+}));
