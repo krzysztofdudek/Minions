@@ -177,7 +177,19 @@ The register. It answers "where does this line of work stand?" and "did this hap
 | 760 to 1099 px | the rail narrows to icons (64 px) with the lamp and counts kept; two panes at most; board columns keep a minimum of 232 px and the board pane scrolls sideways, snapping to columns |
 | below 760 px | the rail becomes a bar at the bottom with five icons (Rules and Health share "More"); one pane at a time with a back arrow; the inspector is a full sheet |
 
-At every size the window itself does not scroll.
+At every size the board's window itself does not scroll; each lane, pane, panel and dialog scrolls on its own.
+
+Below 760 px the lanes stand side by side, one to a screen. A swipe sideways goes to the next lane and the tabs above follow it. The inspector scrolls as one sheet, head included.
+
+**On a touch screen** (a coarse pointer, at any width):
+
+- A swipe that starts on a card scrolls. A finger does not drag cards; the inspector of a Ready card has `Move up` and `Move down` beside `Move to top`, and an idea is accepted with its button.
+- Every control is at least 44 by 44 px, except a link inside a sentence.
+- What a mouse sees on hover (a card's `accept`, `put away`, `drop`, a rule's `Replace` and `End`) is always shown.
+- Keyboard hints are not shown.
+- Text fields are 16 px, so that Safari on a phone does not zoom in on them.
+
+A new part of the page keeps these. It never takes touch scrolling away: no `touch-action: none` and no handler that stops a touch move.
 
 ## 7. Look
 
