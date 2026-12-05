@@ -39,6 +39,11 @@ function refNow(b, ref) {
   };
 }
 
+function carriers(b, cards) {
+  const live = cards.filter((c) => b.column(c) !== 'dropped');
+  return (live.length ? live : cards).map((c) => c.id);
+}
+
 const sameState = (a, b) => a.done === b.done && a.columns.join(' ') === b.columns.join(' ');
 
 function reached(line, prev, now) {
@@ -69,7 +74,7 @@ export function owedItems(b) {
     const due = lines.filter((l) => l.system === refSystem(ref) && reached(l, prev, now));
     if (sameState(prev, now) && !due.length) continue;
     items.push({ do: 'ref.state', ref, columns: now.columns, done: now.done, ...BY });
-    for (const l of due) items.push({ do: 'duty', no: '+', system: l.system, moment: l.moment, ref, text: fillText(l.text, ref), line: l.id, cards: now.cards.map((c) => c.id), ...BY });
+    for (const l of due) items.push({ do: 'duty', no: '+', system: l.system, moment: l.moment, ref, text: fillText(l.text, ref), line: l.id, cards: carriers(b, now.cards), ...BY });
   }
   return items;
 }
