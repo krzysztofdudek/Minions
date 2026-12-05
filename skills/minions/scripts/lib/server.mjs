@@ -596,16 +596,24 @@ export function stopPid(pid, { grace = 0 } = {}) {
   for (let i = 0; i < 50 && pidAlive(pid); i++) sleepSync(100);
 }
 
+// the printed address is the one the server listens on and the one it accepts as Host; a wildcard is printed as the loopback
+function addressOf(rec) {
+  const header = /^http:\/\/([^/]+)/.exec(rec.url ?? '')?.[1] ?? `127.0.0.1:${rec.port}`;
+  return { host: header.replace(/:\d+$/, '').replace(/^\[|\]$/g, ''), header };
+}
+
 function answer(rec, ms) {
   return new Promise((resolve) => {
     if (!rec?.port || !rec.id) return resolve('no');
     let late = false;
-    const req = http.get({ host: '127.0.0.1', port: rec.port, path: '/ping', headers: { host: `127.0.0.1:${rec.port}` }, timeout: ms }, (res) => {
+    const { host, header } = addressOf(rec);
+    const req = http.get({ host, port: rec.port, path: '/ping', headers: { host: header }, timeout: ms }, (res) => {
       let data = '';
       res.on('data', (d) => (data += d));
       res.on('end', () => {
         try {
-          resolve(JSON.parse(data).id === rec.id ? 'yes' : 'no');
+          const { id } = JSON.parse(data);
+          resolve(id === rec.id ? 'yes' : id ? 'other' : 'no');
         } catch {
           resolve('no');
         }
@@ -626,19 +634,36 @@ export async function ping(rec, ms = 1500) {
 // a server that takes the connection and answers late is busy building its state, not gone
 const BUSY_PING_MS = 60000;
 
-export async function runningServer(file) {
+// silent: the recorded process lives and nothing says its server is gone, so the record stays
+export async function lookForServer(file) {
   const rec = readJson(file, null);
-  if (!rec || !pidAlive(rec.pid)) return null;
+  if (!rec || !pidAlive(rec.pid)) return {};
   let said = await answer(rec, 1500);
   if (said === 'late' && pidAlive(rec.pid)) said = await answer(rec, BUSY_PING_MS);
-  return said === 'yes' ? rec : null;
+  if (said === 'yes') return { running: rec };
+  if (said === 'other' || !rec.id || !rec.port || !pidAlive(rec.pid)) return {};
+  return { silent: rec };
+}
+
+export async function runningServer(file) {
+  return (await lookForServer(file)).running ?? null;
+}
+
+export function silentStatus(ctx, rec) {
+  ctx.out(`no answer from ${rec.url}; its process ${rec.pid} still runs`);
+  return { running: null, url: rec.url, pid: rec.pid, port: rec.port, started: rec.started };
+}
+
+export function silentRefusal(ctx, what, rec, file, again, also = '') {
+  return new Refusal(`the ${what} at ${rec.url} was not stopped: it does not answer and its process ${rec.pid} still runs, so its record is kept${also}`, `do: end process ${rec.pid} if it is that ${what}, or delete ${file} if it is not; then ${ctx.cmd(again)}`);
 }
 
 export async function cmdServe(ctx) {
   const a = ctx.args;
   const file = ctx.local('server.json');
-  const running = await runningServer(file);
+  const { running, silent } = await lookForServer(file);
   if (a.bool('status')) {
+    if (silent) return silentStatus(ctx, silent);
     ctx.out(running ? running.url : 'not running');
     return running ? { url: running.url, pid: running.pid, port: running.port, started: running.started } : { running: false };
   }
@@ -648,6 +673,7 @@ export async function cmdServe(ctx) {
       ctx.append([{ do: 'engine', on: false }]);
       return '; the engine is off';
     };
+    if (silent) throw silentRefusal(ctx, 'server', silent, file, 'serve --stop', off());
     if (!running) {
       fs.rmSync(file, { force: true });
       ctx.out(`not running${off()}`);
