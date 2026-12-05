@@ -55,7 +55,7 @@ What changed between versions of Minions, for the person who runs one version an
 - A batch can start on top of one whose pull request is still open. Its pull request goes into that branch, and you merge the lower one first. `pr.depth` caps a stack (2 by default) and `pr.open` the pull requests waiting at once (3).
 - With the engine on, a short agent visits an open pull request, fixes a red check and files each remark as a card or a question for you. It never writes on the pull request, and one that waits only for your merge gets no visit. Each visit is an agent run on your account.
 - You say who merges: you, by default, or the agent (`minions set merge.by worker --words "…"`). A command of your own (`pr.status`) can tell the tool the state of a pull request.
-- `minions revert` of work delivered this way is a pull request too, and the cards go back to Ready once the target holds the undo.
+- `minions revert` of work delivered this way is a pull request too: the tool makes a branch with the undo, and you push it and open the pull request. After it is merged, run `minions revert B<n>` again, with `--commit <commit>` after a squash or a rebase. Only then do the cards go back to Ready, also with the engine on.
 - One batch holds cards of one series and one outside reference, so a pull request carries one request. See the [guide](docs/guide.md#your-pull-requests-and-your-ci).
 
 #### Several boards and several machines
