@@ -526,7 +526,7 @@ export function cmdShow(ctx) {
     }
     case 'review': {
       out.push(`V${ent.no} ${ent.kind === 'batch' ? `of ${b.label(ent.batch)}` : 'of the debt'} · round ${ent.round} · reviewer ${ent.reviewer} · ${short(ent.from)}..${short(ent.to)} · ${ent.verdict ? ent.verdict.verdict : 'open'}`);
-      for (const f of ent.verdict?.findings ?? []) out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}`);
+      for (const f of ent.verdict?.findings ?? []) out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`);
       json = { ...json, kind: ent.kind, verdict: ent.verdict };
       break;
     }

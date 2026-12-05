@@ -364,6 +364,16 @@ function cardOf(ctx, v) {
   return p?.kind === 'card' ? ctx.board().find('card', p.no) : null;
 }
 
+export function addsToTarget(ctx, value, { refuse, probe, own, noun, instead, finished, ownText }) {
+  const card = cardOf(ctx, value);
+  if (!card) refuse(`adds_to names a card that exists, got ${JSON.stringify(value)}`);
+  if (card.mark === 'dropped') refuse(`card ${card.no} is dropped: ${instead()}`);
+  if (card.landed || card.done || ctx.board().isDone(card)) refuse(`card ${card.no} is ${ctx.board().column(card)}: its work is finished and nobody works it again, so ${finished(card)}`);
+  if (own.includes(card.id)) refuse(ownText(card));
+  if (probe) refuse(`${noun} that adds to card ${card.no} carries no probe: a defect one command shows is a card of its own; leave adds_to out`);
+  return card;
+}
+
 function foundEntries(ctx, found, batch) {
   const refuse = (what) => {
     throw reportRefusal(ctx, what);
@@ -408,12 +418,12 @@ function foundEntries(ctx, found, batch) {
     }
     let addsTo = null;
     if (f.adds_to != null) {
-      addsTo = cardOf(ctx, f.adds_to);
-      if (!addsTo) refuse(`${at}: adds_to names a card that exists, got ${JSON.stringify(f.adds_to)}`);
-      if (addsTo.mark === 'dropped') refuse(`${at}: card ${addsTo.no} is dropped: file the entry as a card of its own`);
-      if (addsTo.landed || addsTo.done || ctx.board().isDone(addsTo)) refuse(`${at}: card ${addsTo.no} is ${ctx.board().column(addsTo)}: its work is finished and nobody works it again, so file the entry as a card of its own (give it "from": ${addsTo.no})`);
-      if (batch.cards.includes(addsTo.id)) refuse(`${at}: card ${addsTo.no} is a card of this batch: say it in its proof or as stuck`);
-      if (f.probe) refuse(`${at}: an entry that adds to card ${addsTo.no} carries no probe: a defect one command shows is a card of its own; leave adds_to out`);
+      addsTo = addsToTarget(ctx, f.adds_to, {
+        refuse: (what) => refuse(`${at}: ${what}`), probe: f.probe, own: batch.cards, noun: 'an entry',
+        instead: () => 'file the entry as a card of its own',
+        finished: (c) => `file the entry as a card of its own (give it "from": ${c.no})`,
+        ownText: (c) => `card ${c.no} is a card of this batch: say it in its proof or as stuck`,
+      });
     }
     return { ...f, tags, criteria, linkFix, refs, requirement, addsTo };
   });
