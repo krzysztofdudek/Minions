@@ -1047,7 +1047,7 @@ export function freshTarget(ctx, repoDir, { repo = null, batch } = {}) {
   const b = ctx.board();
   const t = targetOf(b);
   if (!t.remote) return { ...t, tip: revParse(repoDir, t.ref), unfetched: null };
-  const f = git(repoDir, ['fetch', '-q', t.remote, `+refs/heads/${b.target}:${t.ref}`], { allowFail: true });
+  const f = git(repoDir, ['fetch', '-q', '--no-write-fetch-head', t.remote, `+refs/heads/${b.target}:${t.ref}`], { allowFail: true });
   noteRemote(ctx, repoDir, { remote: t.remote, repo, batch, failed: f.ok ? null : cut((f.err || f.out).split('\n')[0], 200) });
   return { ...t, tip: revParse(repoDir, t.ref), unfetched: f.ok ? null : cut((f.err || f.out).split('\n')[0], 200) };
 }
@@ -1128,7 +1128,7 @@ function prHeads(ctx, batch, repoDir, t) {
   const heads = [revParse(repoDir, `refs/heads/${batch.branch}`)];
   if (batch.branch) {
     const ref = `refs/minions/${b.loop}/B${batch.no}-pushed`;
-    const f = git(repoDir, ['fetch', '-q', t.remote, `+refs/heads/${batch.branch}:${ref}`], { allowFail: true });
+    const f = git(repoDir, ['fetch', '-q', '--no-write-fetch-head', t.remote, `+refs/heads/${batch.branch}:${ref}`], { allowFail: true });
     if (f.ok) heads.push(revParse(repoDir, ref));
     git(repoDir, ['update-ref', '-d', ref], { allowFail: true });
   }
