@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Refusal, UsageError } from './util.mjs';
 import { parseLabel } from './ids.mjs';
+import { tagArg } from './tags.mjs';
 
 export function splitTokens(tokens) {
   return tokens.flatMap((t) => String(t).split(/[\s,]+/)).map((t) => t.trim()).filter(Boolean);
@@ -30,8 +31,9 @@ export function parseCards(ctx, tokens, { all, what = 'cards', allowEmpty = fals
       (all ? all() : [...b.cards.values()]).forEach(push);
     } else if ((m = t.match(/^tag:(.+)$/i))) {
       interpreted = true;
-      const list = [...b.cards.values()].filter((c) => c.tags.includes(m[1]) && (!all || all().includes(c)));
-      if (!list.length) throw new Refusal(`no card carries the tag ${m[1]}`, ctx.cmd('list cards'));
+      const tag = tagArg(ctx, m[1]);
+      const list = [...b.cards.values()].filter((c) => c.tags.includes(tag) && (!all || all().includes(c)));
+      if (!list.length) throw new Refusal(`no card carries the tag ${tag}`, ctx.cmd('list cards'));
       list.forEach(push);
     } else if ((m = t.match(/^(\d+)-(\d+)$/))) {
       interpreted = true;

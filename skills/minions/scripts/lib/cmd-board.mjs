@@ -13,6 +13,7 @@ import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } f
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
+import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
 import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText, byRank } from './state.mjs';
@@ -113,15 +114,15 @@ export function cmdGoal(ctx) {
 
 export function cmdSeries(ctx) {
   const a = ctx.args;
-  const tag = a.pos[0];
   const b = ctx.board();
-  if (!tag) {
+  if (!a.pos[0]) {
     for (const s of b.series.values()) {
       const p = b.seriesProgress(s.tag);
       ctx.out(`${s.tag}${s.title ? ` (${s.title})` : ''} ${p.done}/${p.total} · ${s.state}`);
     }
     return { series: [...b.series.values()].map((s) => ({ tag: s.tag, title: s.title, state: s.state, ...b.seriesProgress(s.tag) })) };
   }
+  const tag = tagArg(ctx, a.pos[0]);
   const s = b.series.get(tag);
   const change = ['close', 'reopen', 'park', 'unpark'].find((f) => a.bool(f));
   if (change) {
@@ -570,7 +571,11 @@ export function refuseNewSeries(ctx, tags, how = 'run the command again') {
   const have = ctx.board().seriesTags();
   const fresh = [...new Set(tags.filter(Boolean).map(String))].filter((t) => !have.includes(t));
   if (!fresh.length) return;
-  const exist = have.length ? `the series that exist: ${have.join(', ')}` : 'no series exists yet';
+  const groups = byFamily(have);
+  const listed = groups.some((g) => g.family)
+    ? `, by family: ${groups.map((g) => `${g.family ?? 'no family'} (${g.tags.join(', ')})`).join(' · ')}`
+    : `: ${have.join(', ')}`;
+  const exist = have.length ? `the series that exist${listed}` : 'no series exists yet';
   throw new Refusal(`there is no series ${fresh.join(', ')}, and a new series is the owner's; ${exist}`,
     `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a series that exists, or none`);
 }
@@ -644,10 +649,11 @@ export function cmdAdd(ctx) {
       note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
     }, {}), linkFix: linkFix(ctx) }];
   }
-  for (const inp of inputs) {
+  inputs.forEach((inp, i) => {
     inp.refs = refsArg(ctx, inp.refs);
     inp.out = outArg(ctx, inp.out, inp.refs);
-  }
+    inp.tags = tagsArg(ctx, inp.tags, inputs.length > 1 ? `card ${i + 1} of the list: ` : '');
+  });
   inputs.forEach((inp, i) => {
     const problem = docProblem(inp.doc);
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
@@ -805,7 +811,7 @@ export function cmdEdit(ctx) {
     set.kind = a.get('kind');
   }
   if (a.has('area')) set.area = a.get('area') || null;
-  if (a.has('tag')) set.tags = a.all('tag').filter(Boolean);
+  if (a.has('tag')) set.tags = tagsArg(ctx, a.all('tag'));
   if (a.has('after')) set.after = waitList(ctx, a.all('after'));
   if (a.has('caused-by')) set.caused_by = refList(ctx, a.all('caused-by'));
   if (a.has('from') || a.has('related')) {
@@ -1093,7 +1099,8 @@ function parseScopes(ctx, list) {
   for (const s of list) {
     for (const part of String(s).split(/\s+/).filter(Boolean)) {
       if (SCOPE_WORDS.includes(part)) out.push(part);
-      else if (/^(area|tag):.+/.test(part)) out.push(part);
+      else if (/^area:.+/.test(part)) out.push(part);
+      else if (/^tag:.+/.test(part)) out.push('tag:' + tagArg(ctx, part.slice(4)));
       else if (/^card:.+/.test(part)) out.push('card:' + parseCards(ctx, [part.slice(5)]).map((c) => c.id).join(','));
       else {
         const fix = part.startsWith('role:') && SCOPE_WORDS.includes(part.slice(5)) ? part.slice(5) : null;
@@ -1168,12 +1175,13 @@ export function cmdDecide(ctx) {
   const b = ctx.board();
   const replaces = a.all('replaces').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']));
   if (replaces.some((d) => d.by === 'owner')) ctx.requireOwner(`replacing ${replaces.filter((d) => d.by === 'owner').map((d) => 'D' + d.no).join(' ')}`);
-  const accepts = a.get('accepts');
+  let accepts = a.get('accepts');
   if (accepts) {
     for (const p of accepts.split(/\s+/)) {
       if (!/^(kind|area|tag|by|class|ref):.+/.test(p) && p !== 'from:remark') throw new Refusal(`selector ${p} means nothing: use kind:, area:, tag:, by:, class:, ref: or from:remark`, ctx.retry());
     }
     ctx.requireOwner('a rule that lets cards into Ready');
+    accepts = accepts.split(/\s+/).map((p) => (p.startsWith('tag:') ? 'tag:' + tagArg(ctx, p.slice(4)) : p)).join(' ');
   }
   if (a.bool('boundary')) ctx.requireOwner('a boundary');
   if (!a.has('scope') && !ctx.isOwner) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes: ${scopeChoices(b)}; nothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
@@ -1183,7 +1191,7 @@ export function cmdDecide(ctx) {
     const u = a.get('until');
     const p = parseLabel(u);
     if (/^\d{4}-\d{2}-\d{2}$/.test(u)) until = untilDate(ctx, u);
-    else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + u.replace(/^tag:/, '');
+    else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + tagArg(ctx, u);
   }
   const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }]);
   const nb = ctx.board();
@@ -1351,7 +1359,7 @@ export function cmdTick(ctx) {
     ctx.out(`ticked: ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
     return;
   }
-  const tag = target.replace(/^tag:/, '');
+  const tag = tagArg(ctx, target);
   const s = b.series.get(tag);
   if (!s) throw new Refusal(`there is no card or series ${target}`, ctx.cmd('series'));
   ctx.append([{ do: 'tick', series: tag, index: idx }]);
