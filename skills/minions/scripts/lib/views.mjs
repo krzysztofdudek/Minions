@@ -67,7 +67,7 @@ export function consoleRules(b) {
 }
 
 export function columnCounts(b) {
-  const c = { ideas: 0, considering: 0, ready: 0, doing: 0, checking: 0, done: 0, agreed: 0, delivered: 0, parked: 0, dropped: 0 };
+  const c = { ideas: 0, considering: 0, ready: 0, owner: 0, doing: 0, checking: 0, done: 0, agreed: 0, delivered: 0, parked: 0, dropped: 0 };
   let blocked = 0;
   let unshaped = 0;
   for (const card of b.cards.values()) {
@@ -81,9 +81,26 @@ export function columnCounts(b) {
   return { ...c, blocked, unshaped, batches: b.openBatches().length };
 }
 
+export function ownTasks(b) {
+  return b.cardsIn('owner').map((c) => ({
+    card: c, proposed: !c.accepted, holds: [...b.cards.values()].filter((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped').sort((x, y) => x.no - y.no),
+  }));
+}
+
+export function ownTaskLine(ctx, t) {
+  const c = t.card;
+  const holds = t.holds.length ? ` · holds ${t.holds.map((x) => x.no).join(' ')}` : '';
+  if (t.proposed) return `${c.no} ${c.title} (proposed by ${c.by})${holds}   → take it: ${ctx.m} accept ${c.no} --words "…" · not yours: ${ctx.m} drop ${c.no} --why "…" --words "…"`;
+  return `${c.no} ${c.title}${holds}   → when it is done: ${ctx.m} tick ${c.no} --words "…"`;
+}
+
+export function ownJson(b) {
+  return ownTasks(b).map((t) => ({ no: t.card.no, title: t.card.title, plain: t.card.plain ?? null, why: t.card.why ?? null, proposed: t.proposed, by: t.card.by, since: t.card.at, holds: t.holds.map((x) => x.no), refs: t.card.refs, from: b.cameFrom(t.card).map((x) => x.no), related: b.relatedOf(t.card).map((x) => x.no) }));
+}
+
 export function ownerCounts(b) {
   const qs = b.questionsOpen().filter((q) => q.to === 'owner');
-  return { questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, considering: b.cardsIn('considering').length, markers: markersHeld(b).length };
+  return { own: b.cardsIn('owner').length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, considering: b.cardsIn('considering').length, markers: markersHeld(b).length };
 }
 
 export function outsideItems(ctx) {
@@ -143,6 +160,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.ticks) op.push(`${o.ticks} tick${o.ticks > 1 ? 's' : ''}`);
   if (o.ideas) op.push(`${o.ideas} idea${o.ideas > 1 ? 's' : ''}`);
   if (o.considering) op.push(`${o.considering} in consideration`);
+  if (o.own) op.push(plural(o.own, 'task of your own', 'tasks of your own'));
   if (o.markers) op.push(plural(o.markers, 'batch with conflict markers', 'batches with conflict markers'));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
   const outside = outsideItems(ctx);
@@ -332,6 +350,8 @@ export function cmdShow(ctx) {
       const bl = b.blockers(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => (x.kind === 'after' ? `card ${x.card.no}` : `Q${x.question.no}`)).join(', ')}`);
       if (b.column(c) === 'ready' && ctx.noCheckout(c.repo)) out.push(`no checkout of ${c.repo} here: it stays in Ready (${ctx.m} repo add ${c.repo} <its folder>)`);
+      if (c.needs.length) out.push(`needs: ${c.needs.map((n) => `${n}${ctx.lacks(c).includes(n) ? ' (this machine cannot reach it)' : ''}`).join(', ')}`);
+      if (c.for === 'owner') out.push(`the owner's own task${c.accepted ? '' : `, proposed by ${c.by}`}: nobody is sent to it; ${c.done ? 'closed' : 'his tick or his words close it'}`);
       if (c.batch) out.push(`batch: ${batchLine(ctx, b.batches.get(c.batch))}`);
       if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from B${b.batches.get(c.stuck.batch)?.no}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
       if (c.proof) out.push(`proof: ${c.proof}`);
@@ -418,9 +438,9 @@ export function cmdShow(ctx) {
   out.forEach((l) => ctx.out(l));
 }
 
-const COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
+const COLUMNS = ['ideas', 'considering', 'ready', 'owner', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
 
-const LATER_COLUMNS = ['agreed', 'delivered'];
+const LATER_COLUMNS = ['agreed', 'delivered', 'owner'];
 
 function perColumn(b, cards) {
   const columns = Object.fromEntries(COLUMNS.filter((k) => !LATER_COLUMNS.includes(k)).map((k) => [k, 0]));
@@ -608,7 +628,8 @@ export function cmdOwner(ctx) {
   const outside = outsideItems(ctx);
   const c = creditOut(b);
   const credit = c ? creditLine(b, c) : null;
-  if (ctx.json) return { credit, waiting: items, outside, away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  const own = ownTasks(b);
+  if (ctx.json) return { credit, waiting: items, own: ownJson(b), outside, away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
   if (credit) ctx.out(credit);
   ctx.out(`waiting on you${items.length || away.length ? '' : ': nothing'}`);
   items.forEach((it, i) => {
@@ -624,6 +645,13 @@ export function cmdOwner(ctx) {
     }
   });
   for (const x of away) ctx.out(`card${x.cards.length > 1 ? 's' : ''} ${x.cards.map((c) => c.no).join(' ')} stay${x.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${x.repo} here   → ${ctx.m} repo add ${x.repo} <its folder>`);
+  if (own.length) {
+    ctx.out('what you do yourself:');
+    for (const t of own) {
+      ctx.out(`- ${ownTaskLine(ctx, t)}`);
+      if (t.card.plain) ctx.out(`  ${t.card.plain}`);
+    }
+  }
   if (outside.length) {
     ctx.out(outsideText(outside.length));
     for (const x of outside) ctx.out(`- ${x.line}   → ${x.cmd}`);
@@ -801,6 +829,7 @@ export function boardJson(ctx) {
       ...cardJson(ctx, x.card), plain: x.card.plain ?? null, column: b.column(x.card), line: requirementText(b, x.card), done: x.done, seen: x.seen, delivered: x.delivered,
       cut: x.cut.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })),
     })),
+    own: ownJson(b),
     outside: outsideItems(ctx),
     waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys, plains, by, card, release, series, pending, where, leftovers, considered, exhibitsOf }) => ({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys: whys ?? null, plains: plains ?? null, by, card, release: !!release, series: series ?? null, pending: pending ?? null, where: where ?? null, leftovers: leftovers ?? null, ...(kind === 'considering' ? { considered, exhibitsOf } : {}) })),
     agents: [...b.agents.values()].slice(-20).map((a) => {
@@ -869,7 +898,7 @@ export function feedLine(b, e) {
 export function cmdBoard(ctx) {
   if (ctx.json) return boardJson(ctx);
   const b = ctx.board();
-  for (const name of ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked', 'requirements']) {
+  for (const name of ['ideas', 'considering', 'ready', 'owner', 'doing', 'checking', 'done', 'parked', 'requirements']) {
     if (name === 'requirements') {
       const rows = requirementRows(b);
       if (!rows.length) continue;
@@ -881,7 +910,12 @@ export function cmdBoard(ctx) {
       continue;
     }
     const cards = b.cardsIn(name);
-    if (name === 'considering' && !cards.length) continue;
+    if (['considering', 'owner'].includes(name) && !cards.length) continue;
+    if (name === 'owner') {
+      ctx.out(`THE OWNER'S OWN (${cards.length})`);
+      for (const c of cards) ctx.out(`  ${cardShort(b, c)}${c.accepted ? '' : ' (proposed)'}`);
+      continue;
+    }
     ctx.out(`${name.toUpperCase()} (${cards.length})`);
     if (name === 'doing') {
       for (const x of b.openBatches()) {
@@ -891,7 +925,7 @@ export function cmdBoard(ctx) {
       continue;
     }
     const shown = name === 'done' ? cards.slice(-10) : cards;
-    for (const c of shown) ctx.out(`  ${cardShort(b, c)}${b.blocked(c) ? ' (blocked)' : ''}${name === 'ready' && b.unshaped(c) ? ' (unshaped)' : ''}${name === 'ready' && ctx.noCheckout(c.repo) ? ` (no checkout of ${c.repo} here)` : ''}`);
+    for (const c of shown) ctx.out(`  ${cardShort(b, c)}${b.blocked(c) ? ' (blocked)' : ''}${name === 'ready' && b.unshaped(c) ? ' (unshaped)' : ''}${name === 'ready' && ctx.noCheckout(c.repo) ? ` (no checkout of ${c.repo} here)` : ''}${name === 'ready' && ctx.lacks(c).length ? ` (needs ${ctx.lacks(c).join(', ')}: not reached here)` : ''}`);
     if (shown.length < cards.length) ctx.out(`  … ${cards.length - shown.length} more`);
   }
 }

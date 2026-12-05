@@ -102,7 +102,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   const retryForce = () => ctx.retry('--force', { drop: ['force'] });
   for (const c of cards) {
     const col = b.column(c);
-    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
+    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
     if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     const bl = b.blockers(c);
@@ -113,6 +113,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   if (repos.size > 1) throw new Refusal('the cards belong to different repositories: one batch works one repository', ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.repo ?? null) === (cards[0].repo ?? null)))}`));
   const repo = cards[0].repo ?? null;
   if (ctx.noCheckout(repo)) throw new Refusal(`no checkout of ${repo} here: card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} stay${cards.length > 1 ? '' : 's'} in Ready`, `do: tell the record where ${repo} is checked out: ${ctx.cmd(`repo add ${repo} <its folder>`)}`);
+  const lack = ctx.lacks(cards);
+  if (lack.length) throw new Refusal(`this machine cannot reach ${lack.join(', ')}: card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} stay${cards.length > 1 ? '' : 's'} in Ready`, `do: dispatch ${cards.length > 1 ? 'them' : 'it'} on a machine that reaches ${lack.join(' and ')}; when this one does, say so: ${ctx.cmd(`reach ${lack.join(' ')}`)}`);
   const open = b.openBatches();
   if (!force) {
     for (const c of cards) {
@@ -1043,7 +1045,7 @@ export function landHere(ctx, cards, { since } = {}) {
   const b = ctx.board();
   for (const c of cards) {
     const col = b.column(c);
-    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
+    if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
     if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     const held = b.blockers(c).filter((x) => x.kind === 'question');

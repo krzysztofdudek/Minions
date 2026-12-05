@@ -74,7 +74,8 @@ export function enginePlan(ctx, { gated = true } = {}) {
   for (const p of proposals(b, { every: true })) {
     const where = p.area ? ` in ${p.area}` : ', no area';
     const away = ctx.noCheckout(p.repo);
-    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : slots-- > 0 ? null : 'a free slot');
+    const lack = ctx.lacks(p.cards);
+    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : lack.length ? `a machine that reaches ${lack.join(' and ')}` : slots-- > 0 ? null : 'a free slot');
   }
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
   if (gated && gate) for (const x of out) x.waits = gate;
@@ -89,6 +90,7 @@ export function heldByOwner(ctx) {
     [b.ownerTicksWaiting().length, 'tick'],
     [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
     [boardStill(b) ? b.cardsIn('considering').length : 0, 'card in consideration', 'cards in consideration'],
+    [b.cardsIn('owner').filter((c) => [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],
     [markersHeld(b).length, 'batch with conflict markers', 'batches with conflict markers'],
     [b.openReviews().filter((r) => reviewStalled(b, r)).length, 'stalled review'],
     [awayCards(ctx).length, 'repository with no checkout', 'repositories with no checkout'],

@@ -387,6 +387,7 @@ export class Board {
         return 'checking';
       }
       if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
+      if (card.for === 'owner') return 'owner';
       if (!card.accepted) return this.considered(card) ? 'considering' : 'ideas';
       return 'ready';
     });
@@ -696,6 +697,7 @@ function toolSawIt(b, card) {
 
 function acceptAtAdd(b, card, e) {
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n };
+  if (card.for === 'owner') return null;
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
   if (card.kind === 'defect' && foundInAskedWork(b, card) && toolSawIt(b, card)) return { rule: 'defect', by: e.by, n: e.n };
@@ -713,8 +715,8 @@ function accept(b, card, e) {
   }
 }
 
-const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'repo', 'rank', 'doc'];
-const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related'];
+const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on'];
+const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'needs'];
 const CARD_LISTS = ['refs'];
 
 function setCard(card, set) {
@@ -765,7 +767,7 @@ const HANDLERS = {
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no,
+      caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no, for: null, needs: [], result: null, on: null,
       doc: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0,
     };

@@ -154,6 +154,22 @@ export function cmdRepo(ctx) {
   ctx.out(`repository ${name} at ${abs}`);
 }
 
+export function cmdReach(ctx) {
+  const a = ctx.args;
+  const file = ctx.local('reach.json');
+  const have = ctx.reach();
+  const drop = a.has('drop') ? needsList(ctx, a.all('drop')) : [];
+  const add = needsList(ctx, a.pos);
+  if (add.length || drop.length) {
+    const now = [...new Set([...have, ...add])].filter((x) => !drop.includes(x)).sort();
+    writeJson(file, { reach: now });
+    ctx.out(`this machine reaches: ${now.join(', ') || 'nothing named'}`);
+    return { reach: now };
+  }
+  ctx.out(`this machine reaches: ${have.join(', ') || 'nothing named'}`);
+  return { reach: have };
+}
+
 export function cmdEngine(ctx) {
   const v = ctx.args.pos[0];
   if (!['on', 'off'].includes(v)) throw new UsageError('engine takes on or off', `${ctx.m} engine on --words "<the owner's exact words>"`);
@@ -173,7 +189,7 @@ function normalizeInputCard(raw, defaults) {
   return {
     title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, difficulty: c.difficulty ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
-    from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], once: !!c.once,
+    from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, for: c.for ?? null, needs: c.needs ?? c.need ?? [], result: c.result ?? null, on: c.on ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], once: !!c.once,
   };
 }
 
@@ -297,9 +313,15 @@ export function cardLine(ctx, card) {
     if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'after' ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
+    for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);
     return `${card.no} ready (${why})${extra.length ? ' · ' + extra.join(' · ') : ''}`;
   }
+  if (col === 'owner') {
+    if (!card.accepted) return `${card.no} the owner's own task, proposed by ${card.by}: it waits for him to take it (${ctx.m} accept ${card.no} --words "…") or drop it`;
+    return `${card.no} the owner's own task: he does it himself; his tick closes it (${ctx.m} tick ${card.no} --words "…")`;
+  }
   if (col === 'agreed' || col === 'delivered') return `${card.no} ${col} (${acceptReason(ctx, card)}) · ${requirementText(b, card)}`;
+  if (col === 'done' && card.for === 'owner') return `${card.no} done: the owner closed his own task`;
   if (col === 'done' && card.done && !card.landed) return `${card.no} done (register entry)`;
   if (col === 'checking') return `${card.no} checking (${missingText(ctx, card)})`;
   return `${card.no} ${col}`;
@@ -315,6 +337,7 @@ export function requirementText(b, card) {
 export function notWorked(b, c) {
   const col = b.column(c);
   if (col === 'agreed' || col === 'delivered') return `card ${c.no} is a requirement: it is agreed, never worked; the cards cut from it are worked`;
+  if (col === 'owner') return `card ${c.no} is the owner's own task: he does it himself, and nobody is sent to it`;
   return null;
 }
 
@@ -337,6 +360,30 @@ export function resolvedCriterion(title) {
   return { text: `resolved: ${String(title).trim()}`, by: 'see' };
 }
 
+export const NEED_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+
+export function needsList(ctx, v, where = '') {
+  const list = [v ?? []].flat().flatMap((x) => String(x).split(/[\s,]+/)).filter(Boolean);
+  const bad = list.find((x) => !NEED_RE.test(x));
+  if (bad) throw new Refusal(`${where}a need is one word of letters, digits, . - and _, naming what a machine must reach: got ${bad}`, ctx.retry());
+  return [...new Set(list)];
+}
+
+export function forValue(ctx, v, where = '') {
+  if (v == null || v === '') return null;
+  if (v !== 'owner') throw new Refusal(`${where}--for takes owner: the card is the owner's own task; got ${v}`, ctx.retry());
+  return 'owner';
+}
+
+function refuseOwnTaskWithoutWhat(ctx, inputs) {
+  if (ctx.isOwner) return;
+  inputs.forEach((inp, i) => {
+    if (inp.for !== 'owner') return;
+    const about = (inp.why && String(inp.why).trim()) || linkTokens(inp.from).length || linkTokens(inp.related).length || (inp.refs ?? []).length;
+    if (!about) throw new Refusal(`${inputs.length > 1 ? `card ${i + 1} of the list: ` : ''}a task for the owner that an agent proposes says what it is about: its why, the card it is about, or a reference; nothing is recorded`, inputs.length > 1 ? `do: give that card "why", "from" or "related", then ${ctx.retry()}` : ctx.retry('--why "<what it is about>"', { drop: ['why'] }));
+  });
+}
+
 export function fileCards(ctx, inputs, { silent = false } = {}) {
   const results = [];
   for (const inp of inputs) {
@@ -347,6 +394,8 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     if (inp.kind && !KINDS.includes(inp.kind)) throw new Refusal(`kind is ${KINDS_TEXT}, got ${inp.kind}`, ctx.retry());
     if (inp.repo) ctx.repoDir(inp.repo);
     const criteria = parseCriteria(ctx, inp.criteria, b.config.landCheck());
+    const forWho = forValue(ctx, inp.for);
+    const needs = needsList(ctx, inp.needs);
     const links = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
     const doc = inp.doc == null ? '' : normDoc(inp.doc);
     const ev = {
@@ -354,6 +403,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
       repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1, doc: doc || undefined,
+      for: forWho ?? undefined, needs: needs.length ? needs : undefined,
       ...(inp.refs?.length ? { refs: inp.refs } : {}),
       ...(inp.by ? { by: inp.by } : {}),
     };
@@ -466,7 +516,7 @@ export function cmdAdd(ctx) {
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
-      note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), once: a.bool('once'),
+      note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'),
     }, {}), linkFix: linkFix(ctx) }];
   }
   for (const inp of inputs) inp.refs = refsArg(ctx, inp.refs);
@@ -476,6 +526,12 @@ export function cmdAdd(ctx) {
     linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
   });
   refuseNewSeries(ctx, inputs.flatMap((i) => i.tags));
+  inputs.forEach((inp, i) => {
+    const where = inputs.length > 1 ? `card ${i + 1} of the list: ` : '';
+    forValue(ctx, inp.for, where);
+    needsList(ctx, inp.needs, where);
+  });
+  refuseOwnTaskWithoutWhat(ctx, inputs);
   refuseRepeats(ctx, inputs, titleKey);
   if (!a.bool('again')) refuseDuplicates(ctx, inputs);
   refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
@@ -506,6 +562,7 @@ function editNeedsOwner(b, card, set) {
   }
   if (set.class && CLASS_RANK[set.class] < CLASS_RANK[card.class]) return `lowering the class of card ${card.no} from ${card.class} to ${set.class}`;
   if (set.kind && set.kind !== card.kind) return `changing the kind of card ${card.no}`;
+  if ('for' in set && (set.for ?? null) !== (card.for ?? null)) return set.for ? `making card ${card.no} the owner's own task` : `making card ${card.no} work for an agent`;
   if (set.criteria) {
     if (set.criteria.length < card.criteria.length) return `removing a criterion of card ${card.no}`;
     for (let i = 0; i < card.criteria.length; i++) {
@@ -556,6 +613,8 @@ export function cmdEdit(ctx) {
   if (a.has('repo')) set.repo = a.get('repo') || null;
   if (a.has('doc')) set.doc = docFromFlag(ctx) || null;
   if (a.has('ref')) set.refs = refsArg(ctx, a.all('ref'));
+  if (a.has('for')) set.for = forValue(ctx, a.get('for'));
+  if (a.has('needs')) set.needs = needsList(ctx, a.all('needs'));
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
   if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
@@ -632,7 +691,7 @@ export function cmdMark(ctx, forced) {
   if (!state) throw new UsageError('mark needs dropped, deferred or open', ctx.retry('dropped --why "…"'));
   const b = ctx.board();
   const cards = parseCards(ctx, pos);
-  const accepted = cards.filter((c) => c.accepted);
+  const accepted = cards.filter((c) => c.accepted || c.for === 'owner');
   if (accepted.length) ctx.requireOwner(`${{ dropped: 'dropping', deferred: 'putting away', open: 'reopening' }[state]} the accepted card${accepted.length > 1 ? 's' : ''} ${accepted.map((c) => c.no).join(' ')}`);
   for (const c of cards) {
     if (b.inOpenBatch(c)) {
@@ -819,10 +878,12 @@ export function cmdDone(ctx) {
   for (const c of cards) {
     if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: it is delivered by itself when every card cut from it is done`, ctx.cmd(`show ${c.no}`));
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
+    if (c.for === 'owner') ctx.requireOwner(`closing card ${c.no}, the owner's own task`);
     if (!c.accepted && ['ideas', 'considering'].includes(b.column(c))) throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
     if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped`, ctx.cmd(`reopen ${c.no}`));
   }
-  ctx.append([{ do: 'card.done', cards: cards.map((c) => c.id), note: a.get('note') }]);
+  const take = cards.filter((c) => c.for === 'owner' && !c.accepted).map((c) => c.id);
+  ctx.append([...(take.length ? [{ do: 'card.accept', cards: take }] : []), { do: 'card.done', cards: cards.map((c) => c.id), note: a.get('note') ?? ctx.who.words ?? undefined }]);
   for (const c of cards) ctx.out(cardLine(ctx, ctx.board().cards.get(c.id)));
 }
 
@@ -850,6 +911,12 @@ export function cmdTick(ctx) {
   if (p && p.kind === 'card') {
     const card = ctx.resolve(target, ['card']);
     const owners = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner');
+    if (card.for === 'owner' && !card.done && !card.landed && idx == null) {
+      if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped`, ctx.cmd(`reopen ${card.no} --why "…" --words "…"`));
+      ctx.append([...(card.accepted ? [] : [{ do: 'card.accept', cards: [card.id] }]), ...(owners.length ? [{ do: 'tick', card: card.id, index: null }] : []), { do: 'card.done', cards: [card.id], note: ctx.who.words }]);
+      ctx.out(`ticked: ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+      return;
+    }
     if (idx != null && card.criteria[idx]?.by !== 'owner') throw new Refusal(`criterion ${n} of card ${card.no} is not an [owner] criterion`, ctx.cmd(`show ${card.no}`));
     if (idx == null && !owners.length) throw new Refusal(`card ${card.no} has no [owner] criterion`, ctx.cmd(`show ${card.no}`));
     ctx.append([{ do: 'tick', card: card.id, index: idx }]);

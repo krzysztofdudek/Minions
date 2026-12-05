@@ -14,14 +14,14 @@ export function proposals(b, { every = false } = {}) {
   const groups = new Map();
   for (const c of cards.sort(byRank)) {
     const area = c.area ?? null;
-    const key = `${c.repo ?? ''}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}`;
+    const key = `${c.repo ?? ''}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}\0${[...(c.needs ?? [])].sort().join(',')}\0${c.result ?? 'merge'}\0${c.on ?? ''}`;
     if (area && heldAreas.has(`${c.repo ?? ''}\0${area}`)) continue;
     if (area && b.debtOver(b.debt(c.repo ?? null, area), 2)) continue;
     let list = groups.get(key);
     if (!list) groups.set(key, (list = []));
     list.push(c);
   }
-  const all = [...groups.values()].map((list) => ({ cards: list.slice(0, max), area: list[0].area ?? null, repo: list[0].repo ?? null, critical: list[0].class === 'critical' }));
+  const all = [...groups.values()].map((list) => ({ cards: list.slice(0, max), area: list[0].area ?? null, repo: list[0].repo ?? null, critical: list[0].class === 'critical', needs: list[0].needs ?? [] }));
   all.sort((x, y) => byRank(x.cards[0], y.cards[0]));
   const out = [];
   const taken = new Set();
@@ -190,8 +190,13 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const nos = p.cards.map((c) => c.no).join(' ');
     add(`card${p.cards.length > 1 ? 's' : ''} ${nos} stay${p.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${p.repo} here`, `${m} repo add ${p.repo} <its folder>`, { owner: true, engine: false });
   }
+  for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && ctx.lacks(x.cards).length)) {
+    const nos = p.cards.map((c) => c.no).join(' ');
+    const lack = ctx.lacks(p.cards);
+    add(`card${p.cards.length > 1 ? 's' : ''} ${nos} stay${p.cards.length > 1 ? '' : 's'} in Ready: ${p.cards.length > 1 ? 'they need' : 'it needs'} ${lack.join(' and ')}, which this machine cannot reach`, `${m} reach ${lack.join(' ')}   (only where this machine reaches ${lack.length > 1 ? 'them' : 'it'})`, { engine: false });
+  }
   const slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
-  for (const p of offered.filter((x) => !ctx.noCheckout(x.repo)).slice(0, slots)) {
+  for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && !ctx.lacks(x.cards).length).slice(0, slots)) {
     const nos = p.cards.map((c) => c.no).join(' ');
     const what = `${p.cards.length} ready card${p.cards.length > 1 ? 's' : ''}${p.critical ? ' (critical)' : ''}`;
     add(p.area ? `${what} in area ${p.area}${p.repo ? ` of ${p.repo}` : ''}` : `${what}, no area: collisions are not checked`, `${m} dispatch ${nos}`, { engine: true });

@@ -190,6 +190,16 @@ export class Ctx {
     return !!repo && !this.repoDir(repo, { quiet: true });
   }
 
+  reach() {
+    const r = readJson(this.local('reach.json'), {});
+    return Array.isArray(r.reach) ? r.reach.filter((x) => typeof x === 'string') : [];
+  }
+
+  lacks(cards) {
+    const have = new Set(this.reach());
+    return [...new Set([cards].flat().flatMap((c) => c?.needs ?? []))].filter((n) => !have.has(n));
+  }
+
   targetCheckout(repo) {
     const dir = this.repoDir(repo);
     const target = this.board().target;
