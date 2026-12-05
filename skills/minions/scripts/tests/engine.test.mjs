@@ -555,7 +555,7 @@ test('engine: what is coming next names the engine\'s own review again only whil
   assert.deepEqual(coming(e), [['reviewer', 'V1', null]]);
   tick(e);
   await settle(e);
-  assert.deepEqual(coming(e), [['lead', 'V1', 'an answer from the owner']]);
+  assert.deepEqual(coming(e), [['lead', 'V1', 'whoever leads the board']]);
   tick(e);
   assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
 }));
@@ -743,33 +743,29 @@ async function stallReview(e) {
   await settle(e);
 }
 
-test('engine: a review whose reviewer ends as often as attempts allows with no verdict goes to the owner when there is no lead runner; next, owner and health show it stalled', withEnv({}, async (e) => {
+test('engine: a review whose reviewer ends as often as attempts allows with no verdict stays with the console when there is no lead runner: the owner is asked nothing; next, owner and health show it stalled', withEnv({}, async (e) => {
   setup(e);
   await stallReview(e);
   const t = tick(e);
-  assert.match(t, /L1 stalled on V1/);
-  assert.match(t, /Q1 to the owner: L1 needs a decision and no lead runner is set: Review V1 of batch B1 \(cards 1\)/);
-  const q = of(e, 'question')[0];
-  assert.equal(q.text, 'The check of finished work ended several times without a result: check it again, or drop that work?');
-  assert.match(q.context, /^Meanwhile that work goes no further, and nobody is set up to decide it in your place\. /);
-  assert.equal(partsProblem(q), null);
-  assert.deepEqual([q.waits, q.meanwhile, q.default], ['option', 3, undefined]);
-  assert.match(q.detail, /is stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)\. The engine starts it no more; nothing lands meanwhile\.$/);
+  assert.doesNotMatch(t, /L1|Q1/);
   tick(e);
-  assert.equal(of(e, 'question').length, 1);
-  assert.equal(of(e, 'lead.open').length, 1);
+  assert.equal(of(e, 'question').length, 0);
+  assert.equal(of(e, 'lead.open').length, 0);
   assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
+  assert.deepEqual(coming(e), [['lead', 'V1', 'whoever leads the board']]);
   const next = e.ok(['next']);
   assert.match(next, /^review open: V1 of B1 · cards 1 · reviewer r1 · stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)$/m);
-  assert.match(next, /V1 of B1 is stalled: its reviewer ended 2 times/);
+  assert.match(next, /^1\. V1 of B1 is stalled: its reviewer ended 2 times .*→ minions review B1$/m);
   assert.match(next, /· stale 1 ·/);
   const owner = e.ok(['owner']);
-  assert.match(owner, /^1\. Q1: The check of finished work ended several times without a result/m);
+  assert.match(owner, /^waiting on you: nothing$/m);
   assert.match(owner, /^- V1 of B1 · cards 1 · reviewer r1 · stalled: /m);
   const h = e.json(['health']).stalled;
   assert.deepEqual([h.value, h.level, h.detail], [1, 'warn', 'V1']);
   const view = e.json(['board']);
-  assert.equal(view.board.engine.waitsOnOwner, 2);
+  assert.equal(view.board.engine.waitsOnOwner, 0);
+  assert.deepEqual(view.waiting, []);
+  assert.deepEqual(view.settle.map((x) => [x.kind, x.cards, x.lead, x.console]), [['stalled', [1], null, true]]);
   assert.equal(view.titles['1'], view.columns.doing[0].cards[0].title);
   assert.deepEqual(view.agents.map((a) => a.cards), view.agents.map(() => [1]));
   assert.deepEqual(view.agents.map((a) => [a.role, a.name]).slice(0, 2), [['worker', 'w1'], ['reviewer', 'r1']]);
@@ -794,8 +790,12 @@ test('engine: a review whose reviewer never hands in a verdict opens a lead call
   assert.match(brief, /read what the last reviewer printed: minions log A3/);
   assert.equal(of(e, 'question').length, 0);
   assert.equal(of(e, 'lead.open').length, 1);
-  assert.match(e.ok(['next']), /V1 of B1 is stalled/);
+  const next = e.ok(['next']);
+  assert.match(next, /^review open: V1 of B1 · .* · stalled: /m);
+  assert.doesNotMatch(next, /V1 of B1 is stalled/, 'the lead settled it: it is no move of the console again');
   assert.equal(e.json(['health']).stalled.value, 1);
+  tick(e);
+  assert.equal(of(e, 'lead.open').length, 1);
 }));
 
 test('engine: a batch sent back for conflict markers gets no new worker until the owner has cleared them; then it lands', withEnv({}, async (e) => {
@@ -804,16 +804,15 @@ test('engine: a batch sent back for conflict markers gets no new worker until th
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await settle(e);
   assert.equal(e.json(['show', 'B1']).state, 'back');
-  assert.deepEqual(coming(e), [['worker', 'B1', "the owner's word on its conflict markers (fine B1)"]]);
+  assert.deepEqual(coming(e), [['worker', 'B1', 'a word on its conflict markers, from whoever leads the board']]);
   const t = tick(e);
   assert.doesNotMatch(t, /started|escalated/);
   tick(e);
   assert.deepEqual(started(e), ['worker']);
   assert.equal(of(e, 'lead.open').length, 0);
   const next = e.ok(['next']);
-  assert.match(next, /^1\. B1 came back: conflict markers in fixture\.txt:1, fixture\.txt:3, fixture\.txt:5; the owner says whether they are meant to be there +→ minions fine B1 --words "…"$/m);
-  assert.match(next, /^2\. B1: when they are leftovers, a fresh worker takes it over +→ minions takeover B1 --worker <name> --why "…"$/m);
-  assert.equal(e.json(['board']).board.engine.waitsOnOwner, 1);
+  assert.match(next, /^1\. B1 came back for conflict markers in fixture\.txt:1, fixture\.txt:3, fixture\.txt:5: settle it, or write it up for the owner → minions ask .* --blocks 1$/m);
+  assert.equal(e.json(['board']).board.engine.waitsOnOwner, 0);
   e.ok(['fine', 'B1', '--words', 'the fixture keeps them']);
   assert.match(tick(e), /A2 worker w1 started on B1/);
   await settle(e);
@@ -942,8 +941,7 @@ test('engine: a stalled review the engine opened is taken over by hand: review g
   setup(e);
   await stallReview(e);
   tick(e);
-  assert.match(e.ok(['next']), /V1 of B1 is stalled: .*→ minions show L1/);
-  assert.match(e.ok(['brief', 'L1']), /have a fresh reviewer finish it by hand: minions review B1 gives V1 a new code/);
+  assert.match(e.ok(['next']), /V1 of B1 is stalled: .*→ minions review B1$/m);
   const noCode = e.run(['verdict', 'V1', '--code', 'nope']);
   assert.notEqual(noCode.code, 0);
   assert.match(noCode.all, /minions review B1 takes V1 over with a new code/);

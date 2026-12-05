@@ -152,7 +152,7 @@ export function settleSituation(ctx, lead) {
   if (t.kind === 'tick') {
     const c = t.cards[0];
     const what = t.pending.map((x) => `"${x.c.text}"`).join('; ');
-    const shows = c?.exhibits.length ? ` Its exhibits: ${c.exhibits.map((e) => `${e.file}${e.caption ? ` (${e.caption})` : ''}`).join(', ')}.` : '';
+    const shows = c ? exhibitsText(c) : '';
     return {
       cards: c ? [c] : t.about,
       text: `${c ? `Card ${c.no} (${c.title}) is done` : `The series ${t.series} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
@@ -177,7 +177,7 @@ export function settleSituation(ctx, lead) {
     const c = t.cards[0];
     return {
       cards: [c],
-      text: `Card ${plainOf(c)} is in consideration: ${(b.considered(c) ? `${considerWhy(b, c)}` : 'taken in')}.${heard}`,
+      text: `Card ${plainOf(c)} is in consideration: ${(b.considered(c) ? `${considerWhy(b, c)}` : 'taken in')}.${exhibitsText(c)}${heard}`,
       moves: [
         `send it back to ideas: ${ctx.cmd(`consider ${c.no} --back`)}`,
         `put it away or drop it when the analysis rules it out: ${ctx.cmd(`defer ${c.no} --why "…"`)}, ${ctx.cmd(`drop ${c.no} --why "…"`)}`,
@@ -218,6 +218,10 @@ export function settleSituation(ctx, lead) {
     };
   }
   return null;
+}
+
+function exhibitsText(c) {
+  return c.exhibits.length ? ` Its exhibits: ${c.exhibits.map((e) => `${e.file}${e.caption ? ` (${e.caption})` : ''}`).join(', ')}.` : '';
 }
 
 function considerWhy(b, c) {
