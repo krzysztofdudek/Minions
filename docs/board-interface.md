@@ -113,7 +113,8 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 ### 4.2 Board
 
 - **Header**: `BOARD` · the loop's name · "12 ready · 4 doing · 3 checking". Primary `New card` (`N`).
-- **Toolbar**: series as toggle chips, an area menu, a search field (`/` focuses it), a control for the label shown on cards (`Series`, `Area`, `None`), and a toggle `Put away (6)` that opens the sixth lane.
+- **Toolbar**: one bar that wraps onto a second line when the screen is narrow. It holds the filters `Series`, `Area` and `Reference` (the last one only when a card carries a reference), a search field (`/` focuses it), `Clear filters` while one is set, a selector for the label shown on cards (`Series`, `Area`, `Reference`, `None`), and a toggle `Put away (6)` that opens the sixth lane. Below 760 px the filters fold behind a `Filters` button that counts the active ones.
+- **Filters and selectors**: every one of them, here, on the hub and in the rule sheet (`Whom it reaches`), is the same picker. A tap or click opens it once. It holds a search field, the values to tick, the chosen ones as chips that a tap removes, `Clear all` and `Done`. It stays open until a tap outside, `Esc` or `Done`; a change on the board that redraws the page leaves it open with its choice. A filter takes several values at once: a card shows when it matches any of them. A selector of one value closes when the value is picked. Below 760 px the picker opens as a sheet from the bottom. The page keeps the filters and the label after a reload, per board, in that browser.
 - **Five columns** share the width and fill the height. Each has a fixed head with its name and count, and its own scroll.
 
 | Column | What a card shows | What a tap or click does |

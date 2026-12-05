@@ -8,8 +8,14 @@ What changed between versions of Minions, for the person who runs one version an
 
 - Replacing a rule (`minions decide --replaces`, or `Replace…` and `End…` on the board page) no longer sends back the work built under it. If the old rule was wrong and the work has to change, run `minions overturn D<n> --words "…"` instead. Answering a question against its default still sends work back.
 
+### Changed
+
+- The filters on the board page (series, area, reference) and on the hub (board, series, reference) now take several values at once, with a search field and the chosen values shown as chips. The board page and the hub keep them after a reload, in the same browser. On a phone the board's filters sit behind a `Filters` button that counts the active ones.
+
 ### Fixed
 
+- On a tablet, a tap on the area or reference filter of the board page opened its list and closed it again, over and over, while agents were at work. The list now stays open until you tap outside it, press `Esc` or tap `Done`.
+- The series filter of the board page was a row of chips that scrolled sideways on a tablet. The filters now wrap onto a second line instead.
 - With the engine on and no server or hub running, `minions next` said the engine makes the other moves itself. Nothing was driving it, so the moves waited. It now says that no server or hub drives the engine, and names `minions serve` or `minions hub` as the way to start one.
 
 ## 0.2.0 (2026-12-05)
