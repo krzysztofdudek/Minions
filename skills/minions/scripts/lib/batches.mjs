@@ -9,7 +9,8 @@ import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel } from './ids.mjs';
-import { farParts } from './boards.mjs';
+import { farParts, boardKey } from './boards.mjs';
+import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
 import { refsOf } from './refs.mjs';
 import { fold, MARKERS_ITEM, blockerText, twinText, twinToCancel } from './state.mjs';
@@ -39,7 +40,9 @@ export function rootArg(ctx, repoDir, { runner = false, always = false } = {}) {
   const root = runnerRoot(ctx);
   if (PATH_SAFE.test(root)) return main && !always ? '' : ` --root ${root}`;
   if (main) return '';
-  throw new Refusal(`the record's path ${root} holds a character that a runner prompt cannot carry (it takes letters, digits and . , : - _ /), and a checkout of ${repoDir ?? 'the repository'} does not lead to the record`, 'do: ask the owner to move the record to a path of those characters, or to the top of the main checkout of its repository');
+  const id = boardKey(ctx.root);
+  if (nameRecord(repoDir, id, ctx.root)) return ` --record ${id}`;
+  throw new Refusal(`the record's path ${root} holds a character that a runner prompt cannot carry (it takes letters, digits and . , : - _ /), and there is no checkout of the batch's repository here to name the record in`, `do: tell the record where the repository is checked out: ${ctx.m} repo add <name> <its folder>`);
 }
 
 export function bringPrompt(ctx, batch, { runner = false } = {}) {
