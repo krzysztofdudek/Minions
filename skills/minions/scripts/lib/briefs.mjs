@@ -453,7 +453,7 @@ export function leadSituation(ctx, lead) {
     cards,
     text: `${cards.length} accepted cards have no criterion: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.`,
     moves: [
-      `give each card criteria, a class, a difficulty and an area: ${ctx.cmd(`edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --difficulty … --area …`)}. The difficulty is ${DIFFICULTY_HOW}.`,
+      `give each card criteria, a class, a difficulty and an area: ${ctx.cmd(`edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --difficulty … --area …`)}. The difficulty is ${DIFFICULTY_HOW}. A criterion is \`[owner]\` only for what needs his eyes or his judgement; what a check, a command or someone's look can observe is \`[run]\` or \`[see]\`.`,
       `ask the owner where his intent is not clear from his words: ${ownerAsk(ctx)}`,
     ],
   };

@@ -759,6 +759,22 @@ export class Board {
     return [...this.cards.values()].filter((c) => this.column(c) === column).sort(byRank);
   }
 
+  startedAs(card) {
+    if (this.inOpenBatch(card)) return 'is in work';
+    if (card.landed) return 'has landed';
+    if (card.done) return 'is done';
+    const col = this.column(card);
+    return ['dropped', 'delivered'].includes(col) ? `is ${col}` : null;
+  }
+
+  wholeOrder() {
+    return this.m('wholeOrder', () => [...this.cards.values()].filter((c) => !this.startedAs(c)).sort(byRank));
+  }
+
+  placeOf(card) {
+    return this.m('places', () => new Map(this.wholeOrder().map((c, i) => [c.id, i + 1]))).get(card.id) ?? null;
+  }
+
   endDate(d) {
     return String(d.until ?? '').startsWith('date:') ? d.until.slice(5) : null;
   }

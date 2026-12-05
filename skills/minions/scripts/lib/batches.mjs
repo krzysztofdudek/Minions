@@ -14,6 +14,7 @@ import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
 import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
+import { tagsOf } from './tags.mjs';
 import { fold, MARKERS_ITEM, blockerText, twinText, twinToCancel } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
@@ -395,8 +396,9 @@ function foundEntries(ctx, found, batch) {
     if (f.class && !CLASSES.includes(f.class)) refuse(`${at}: class is routine, standard or critical`);
     if (f.kind && !KINDS.includes(f.kind)) refuse(`${at}: kind is ${KINDS_TEXT}`);
     if (f.difficulty && !DIFFICULTIES.includes(f.difficulty)) refuse(`${at}: difficulty is mechanical, ordinary, hard or hardest`);
-    const tags = [f.tags ?? []].flat();
-    if (!tags.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
+    const given = [f.tags ?? []].flat();
+    if (!given.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
+    const tags = tagsOf(ctx.board().seriesTags(), given, (problem) => refuse(`${at}: ${problem}`));
     const criteria = [f.criteria ?? f.c ?? []].flat();
     if (!criteria.every((c) => c == null || typeof c === 'string' || typeof c.text === 'string')) refuse(`${at}: a criterion is a string`);
     for (const key of ['from', 'related']) {
@@ -637,7 +639,7 @@ function greenAtCommit(ctx, batch, commit) {
   return { check, probes: { total: probes.length, green: probes.filter((r) => r.exit === 0 && !r.tampered).length } };
 }
 
-const PROTECT_PATH = /(test|spec|__tests__|\.github\/workflows|e2e)/i;
+const PROTECT_PATH = /(^|\/)(tests?|specs?|__tests__|e2e|[^/]+\.tests?)\/|(^|\/)\.github\/workflows\/|(^|\/)([^/]*(\.(test|spec)|_(test|spec))\.[^/.]+|test_[^/]*\.py)$/i;
 const SKIP_RE = /(\.skip\(|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip\(|#\[ignore\])/;
 
 export function protection(dir, from, to, maxSize = null) {
@@ -651,7 +653,7 @@ export function protection(dir, from, to, maxSize = null) {
   let file = null;
   for (const line of diff.split('\n')) {
     if (line.startsWith('+++ ')) file = line.slice(4).replace(/^b\//, '');
-    else if (line.startsWith('+') && SKIP_RE.test(line)) items.push(`added skip: ${file}: ${cut(line.slice(1).trim(), 60)}`);
+    else if (line.startsWith('+') && PROTECT_PATH.test(file ?? '') && SKIP_RE.test(line)) items.push(`added skip: ${file}: ${cut(line.slice(1).trim(), 60)}`);
   }
   items.push(...fileFlags(dir, from, to, maxSize));
   return { items, lines };
