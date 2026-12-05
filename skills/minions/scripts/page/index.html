@@ -683,6 +683,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .toast { position: absolute; z-index: 60; left: 50%; bottom: 20px; transform: translate(-50%, 10px); opacity: 0; pointer-events: none; display: flex; align-items: center; gap: 14px; max-width: min(620px, calc(100% - 32px)); padding: 10px 10px 10px 16px; border-radius: 12px; background: var(--panel2); border: 1px solid var(--lit); box-shadow: 0 18px 50px rgba(0,0,0,.6); overflow: hidden; transition: opacity .18s var(--ease), transform .18s var(--ease); font-size: 13.5px; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
 .toast .tt { min-width: 0; }
+.toast { width: max-content; }
 .toast.undo { border-color: var(--gold-dim); }
 .toast #toast-x { margin-left: -8px; }
 #app[data-mode="phone"] .toast { bottom: 78px; }
