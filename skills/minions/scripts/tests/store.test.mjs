@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, git, script, commitFile, codeOf, SCRIPT } from './helpers.mjs';
+import { withEnv, git, script, commitFile, codeOf, trackEvents, SCRIPT } from './helpers.mjs';
 import { tamperedFile } from '../lib/probes.mjs';
 import { maxNumbers, parseLabel, label } from '../lib/ids.mjs';
 import { fold } from '../lib/state.mjs';
@@ -60,6 +60,7 @@ test('a stale lock is taken over; a held lock is waited for', withEnv({}, async 
 test('two writers: event files merge, a number given twice while the board changed the clone that drives it, as a tool from before the hand-over of numbering wrote it, is reported and renumbered, references resolve', withEnv({}, (e) => {
   e.ok(['init', 'shared goal', '--shared', '--words', 'go']);
   e.ok(['add', 'base card', '--words', 'w']);
+  trackEvents(e.dir, e.dir);
   git(e.dir, 'add', '-A');
   git(e.dir, 'commit', '-q', '-m', 'record');
   const b = path.join(e.base, 'clone');
@@ -100,6 +101,7 @@ test("two writers each open a review: the one that does not number takes a label
   e.ok(['add', 'export', '--c', 'works', '--words', 'w']);
   commitFile(e.dir, 'csv.txt', 'csv\n', '1: csv');
   e.ok(['land', '--here', '1', '--since', start, '--by', 'w1']);
+  trackEvents(e.dir, e.dir);
   git(e.dir, 'add', '-A');
   git(e.dir, 'commit', '-q', '-m', 'record');
   const b = path.join(e.base, 'clone');

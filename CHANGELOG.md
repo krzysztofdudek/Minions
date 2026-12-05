@@ -11,6 +11,7 @@ What changed between versions of Minions, for the person who runs one version an
 - The engine now leaves a batch you handed out with `minions dispatch` to your own worker. It starts no worker on it until that worker reports, you run `minions takeover`, or the batch goes stale (the `stale` setting, 30 minutes unless you changed it). If you want the engine to carry such a batch sooner, run `minions takeover`.
 - A question that holds cards (`minions ask … --blocks`) now stops their finished work from being merged, as well as their start. With delivery through pull requests, such a pull request is not offered to you to merge, and an agent that merges pull requests is told not to merge it. Answer the question and then run `minions land B<n>`.
 - A report that marks a card `stuck` is refused unless its note holds at least three words: the question that stops the card. Nothing is recorded, and the refusal says what the note must hold. A script or agent of yours that reports stuck cards must give that question.
+- A board you start with `--shared` now keeps its `events/` out of git, and `minions sync` carries them to your other clones. Commit the board's folder once, allow the push with `minions set sync.push true --words "…"` and run `minions sync`. On another clone, run `minions sync` before any other command. A shared board from 0.1.0 keeps its events in git; `minions sync` prints the steps that take them out.
 
 ### Added
 

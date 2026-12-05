@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { carriedFiles, spentFiles, sharedFile, holdsFile } from './carried.mjs';
 import { git as plainGit, remoteGit as plainRemoteGit, topLevel, currentBranch, revParse, isAncestor } from './git.mjs';
-import { writerId, sharedEventsDir, localDir } from './store.mjs';
+import { writerId, sharedEventsDir, sharedLoop, localDir } from './store.mjs';
 import { REC } from './root.mjs';
 import { SCRIPT } from './context.mjs';
 import { splitId } from './ids.mjs';
@@ -37,7 +37,7 @@ const stoppedWhy = (secs) => `the sync gave no answer within ${secs} s and was s
 
 export function isSharedRecord(root) {
   try {
-    return fs.readFileSync(path.join(root, REC, '.gitignore'), 'utf8').trim() === 'local/';
+    return fs.readFileSync(path.join(root, REC, '.gitignore'), 'utf8').split(/\r?\n/).includes('local/');
   } catch {
     return false;
   }
@@ -103,17 +103,18 @@ export function unsyncedLine(ctx) {
 
 export function cmdSync(ctx) {
   const b = ctx.board();
-  if (b.mode !== 'shared') throw new Refusal('the record is local: only a shared record travels through git', `do: start a shared board with ${ctx.m} init "<goal>" --shared --words "…"`);
+  const loop = b.loop ?? sharedLoop(ctx.root);
+  if (b.init ? b.mode !== 'shared' : !loop) throw new Refusal('the record is local: only a shared record travels through git', `do: start a shared board with ${ctx.m} init "<goal>" --shared --words "…"`);
   const top = topLevel(ctx.root);
   if (!top) throw new Refusal(`the record at ${ctx.rec} is in no git repository`, `do: put its folder in a repository, then ${ctx.cmd('sync')}`);
-  if (!b.loop) throw new Refusal(`the record at ${ctx.rec} holds no start of a board`, `do: pull the commit that holds its folder, then ${ctx.cmd('sync')}`);
+  if (!loop) throw new Refusal(`the record at ${ctx.rec} holds no start of a board`, `do: pull the commit that holds its folder, then ${ctx.cmd('sync')}`);
   const remote = pickRemote(top);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd('sync')}`);
 
   const deadline = deadlineOf(ctx.env);
   const release = dirLock(localDir(ctx.root, 'sync.lock'), { waitMs: deadline ? Math.max(0, Math.min(LOCK_WAIT_MS, deadline.at - Date.now())) : LOCK_WAIT_MS, staleMs: null, pidCheck: true });
   try {
-    return syncLocked(ctx, top, remote, b.loop, deadline);
+    return syncLocked(ctx, top, remote, loop, deadline);
   } finally {
     release();
   }
@@ -143,6 +144,7 @@ function syncLocked(ctx, top, remote, loop, deadline) {
       }
       const R = revParse(top, theirs);
       const L = revParse(top, mine);
+      if (!R && !L && !ctx.board().init) throw new Stop(`${remote} holds no ${line} yet: the clone that started the board has to push it`);
       if (R && R !== L && !(L && isAncestor(top, R, L))) took += count(top, L ? `${L}..${R}` : R);
       if (advance(ctx, top, mine, [L, R], writer)) committed++;
       materialize(ctx, top, mine, writer);
@@ -194,17 +196,25 @@ function syncLocked(ctx, top, remote, loop, deadline) {
   if (handed) ctx.out(handedText(handed));
   if (numbered.length) ctx.out(`numbered: ${numbered.join(', ')}`);
   if (waiting) ctx.out(waiting);
+  else if (git(ctx.rec, ['ls-files', '--', 'events'], { allowFail: true }).out) ctx.out(trackedEventsText(ctx, loop));
   if (ctx.json) return { line, committed, took, pushed, waiting, renumbered, numbered, handed, tip };
+}
+
+function trackedEventsText(ctx, loop) {
+  return `the repository still tracks this record's events, so they show as modified after a sync · do, once: write ${loop} to ${path.join(ctx.rec, 'loop')}, put the lines local/ and /events/ into ${path.join(ctx.rec, '.gitignore')}, run git -C ${quoted(ctx.rec)} rm -r -q --cached events and commit the folder`;
 }
 
 function advance(ctx, top, ref, tips, writer, { prune = false } = {}) {
   const heads = [...new Set(tips.filter(Boolean))];
   const parents = heads.length === 2 ? (isAncestor(top, heads[0], heads[1]) ? [heads[1]] : isAncestor(top, heads[1], heads[0]) ? [heads[0]] : heads) : heads;
   const files = joined(top, parents);
-  const own = `events/${writer}.jsonl`;
-  const there = files.has(own) ? blob(top, files.get(own)) : '';
-  const text = withOwn(there, readText(path.join(ctx.rec, 'events', `${writer}.jsonl`)), own);
-  if (text !== there) files.set(own, git(top, ['hash-object', '-w', '--stdin'], { input: text }).out);
+  // Not only this clone's file: a folder git once tracked holds other writers' files too, and untracking them must lose none.
+  for (const name of eventFiles(ctx.rec)) {
+    const p = `events/${name}`;
+    const there = files.has(p) ? blob(top, files.get(p)) : '';
+    const text = withEvents(there, readText(path.join(ctx.rec, 'events', name)), p);
+    if (text !== there) files.set(p, git(top, ['hash-object', '-w', '--stdin'], { input: text }).out);
+  }
   const spent = spentFiles(ctx.board());
   // Only a board folded after the other tips' events were taken in knows enough to take a file off the line.
   if (prune) for (const sha of spent) files.delete(`files/${sha}`);
@@ -223,7 +233,15 @@ function advance(ctx, top, ref, tips, writer, { prune = false } = {}) {
   return made;
 }
 
-function withOwn(there, local, own) {
+function eventFiles(rec) {
+  try {
+    return fs.readdirSync(path.join(rec, 'events')).filter((f) => f.endsWith('.jsonl')).sort();
+  } catch {
+    return [];
+  }
+}
+
+function withEvents(there, local, file) {
   const known = new Map();
   for (const line of there.split('\n')) {
     const e = parsed(line);
@@ -237,7 +255,7 @@ function withOwn(there, local, own) {
     if (had == null) {
       known.set(e.id, JSON.stringify(e));
       added.push(e);
-    } else if (had !== JSON.stringify(e)) throw new Stop(`two clones wrote ${own} differently`, own);
+    } else if (had !== JSON.stringify(e)) throw new Stop(`two clones wrote ${file} differently`, file);
   }
   if (!added.length) return there;
   added.sort((a, b) => splitId(a.id)[1] - splitId(b.id)[1]);

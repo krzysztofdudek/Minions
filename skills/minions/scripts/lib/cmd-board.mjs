@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { NEXT, writerId } from './store.mjs';
+import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { REC, isRecord } from './root.mjs';
 import { currentBranch, head, topLevel, revParse } from './git.mjs';
@@ -48,7 +48,7 @@ export function cmdInit(ctx) {
   ensureDir(path.join(rec, 'events'));
   ensureDir(path.join(rec, 'probes'));
   ensureDir(path.join(rec, 'local', 'inbox'));
-  fs.writeFileSync(path.join(rec, '.gitignore'), shared ? 'local/\n' : '*\n');
+  fs.writeFileSync(path.join(rec, '.gitignore'), shared ? 'local/\n/events/\n' : '*\n');
   fs.writeFileSync(path.join(rec, '.gitattributes'), '* -text\n');
   ctx.root = root;
   writerId(root);
@@ -58,6 +58,7 @@ export function cmdInit(ctx) {
   if (mode) evs.push({ do: 'config', key: 'mode', value: mode });
   for (const [name, cmd] of checks) evs.push({ do: 'config', key: `checks.${name}.cmd`, value: cmd });
   ctx.append(evs);
+  if (shared) fs.writeFileSync(loopFile(root), loop + '\n');
   const b = ctx.board();
   const cfg = b.config;
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);
@@ -65,6 +66,7 @@ export function cmdInit(ctx) {
   ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
   const checkList = cfg.checks().map((c) => c.name + (c.name === cfg.landCheck() ? ' (landing)' : '')).join(', ') || 'none';
   ctx.out(`checks ${checkList} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
+  if (shared) ctx.out(`other clones read this board from its record line after their first sync: commit ${rec} once, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`);
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>")`);
   ctx.next(ctx.cmd('add "<title>" --c "<criterion>"'));
 }
