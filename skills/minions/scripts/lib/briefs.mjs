@@ -125,7 +125,7 @@ function reviewCardLines(ctx, c, review, batch) {
     const t = critText(b, cr);
     if (cr.by === 'run') {
       const check = cr.check || b.config.landCheck();
-      const commit = batch ? review.to : c.landed?.commit;
+      const commit = batch ? review.to : c.landed?.checked ?? c.landed?.commit;
       const r = b.lastRun((x) => x.check === check && x.commit === commit && x.state === 'done' && !x.probe);
       items.push(`${pad(t)}${r ? `seen: R${r.no} ${check} ${r.exit === 0 ? 'green' : 'RED'} at ${short(r.commit)}` : `not run at ${short(commit)}`}`);
     } else if (cr.by === 'see') items.push(`${pad(t)}${c.proof ? `said: "${cut(c.proof, 160)}"` : 'said: nothing'}`);
@@ -136,7 +136,7 @@ function reviewCardLines(ctx, c, review, batch) {
     if (!p || p.retired) continue;
     const runs = [...b.runs.values()].filter((r) => r.probe === p.id || r.id === p.run);
     const red = runs.find((r) => r.exit !== 0);
-    const commit = batch ? review.to : c.landed?.commit;
+    const commit = batch ? review.to : c.landed?.checked ?? c.landed?.commit;
     const green = runs.find((r) => r.exit === 0 && !r.tampered && r.commit === commit);
     items.push(`${pad(`probe P${p.no}`)}seen: ${red ? 'red before' : 'not seen red'}, ${green ? `green at ${short(green.commit)}` : 'not green yet'}`);
   }

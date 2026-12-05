@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -388,4 +388,27 @@ test('with deliver pr the review of a batch that merged the remote target leaves
   assert.equal(v.merged, moved);
   assert.ok(!git(e.dir, 'diff', '--name-only', v.from, v.to).split('\n').includes('other.txt'));
   assert.match(e.ok(['brief', 'V1']), /The batch merged origin\/main at /);
+}));
+
+function landedThroughPr(e) {
+  const { origin, forge } = prBoard(e);
+  const { wt, branch } = oneBatch(e);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/20']);
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #20', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
+  return { origin, forge };
+}
+
+test('with deliver pr the review of landed work opens on the fetched target, and its brief shows the runs of the landing check', withEnv({}, (e) => {
+  landedThroughPr(e);
+  const opened = e.ok(['review', '--debt']);
+  const v = e.events().filter((x) => x.do === 'review.open').pop();
+  assert.equal(v.to, git(e.dir, 'rev-parse', 'origin/main'));
+  assert.ok(fs.existsSync(path.join(v.worktree, 'page.txt')));
+  const brief = e.ok(['brief', 'V1', '--code', codeOf(opened)]);
+  assert.match(brief, /the landing check is green\s+seen: R\d+ fast green at [0-9a-f]{7}/);
+  assert.doesNotMatch(brief, /not run at/);
 }));
