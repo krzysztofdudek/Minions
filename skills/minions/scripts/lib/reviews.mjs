@@ -248,7 +248,7 @@ export function verdict(ctx, review, data, code) {
     }
     const blockerCards = confirmed.map((f) => b.cards.get(f.card)).filter(Boolean);
     const blockers = blockerCards.map((c) => c.no);
-    const where = blockerCards.some((c) => b.column(c) === 'ideas') ? 'wait for the owner in ideas' : 'first in Ready';
+    const where = blockerCards.some((c) => ['ideas', 'considering'].includes(b.column(c))) ? 'wait for the owner in ideas' : 'first in Ready';
     lines.unshift(`V${review.no} findings: ${plural(rr.covered.length, 'batch', 'batches')} ${rr.covered.length === 1 ? 'leaves' : 'leave'} the debt${filedText}${blockers.length ? ` · blocker${blockers.length > 1 ? 's' : ''} ${blockers.join(' ')} ${where}` : ''}${qs.length ? ` · ${qs.length} drift question${qs.length > 1 ? 's' : ''} to the owner` : ''}`);
     return { lines, verdict: word };
   }

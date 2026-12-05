@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
 
-const NONE = { ideas: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dropped: 0 };
+const NONE = { ideas: 0, considering: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dropped: 0 };
 
 test('list series and list areas say so when there is nothing to list', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
