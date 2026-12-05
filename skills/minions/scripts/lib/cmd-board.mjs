@@ -703,6 +703,46 @@ function editNeedsOwner(b, card, set) {
 
 const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'out', 'for', 'needs', 'result', 'on', 'probe'];
 
+function linkTargets(ctx, card, tokens, flag) {
+  const b = ctx.board();
+  return linkTokens(tokens).map((t) => {
+    if (farParts(t)) throw new Refusal(`a link to a card of another board is not taken back by edit: ${t}`, ctx.cmd(`show ${card.no}`));
+    const p = parseLabel(t);
+    if (!p || p.kind !== 'card') throw new Refusal(`--${flag} takes cards, got ${t}`, ctx.cmd(`edit ${card.no} --${flag} "<a card on the board>"`));
+    const target = b.find('card', p.no);
+    if (!target) throw new Refusal(`there is no card ${t.replace(/^#/, '')}: a card links only to cards on the board`, ctx.cmd(`show ${card.no}`));
+    return target;
+  });
+}
+
+function takeBackLinks(ctx, card, set) {
+  const notes = [];
+  const fromTargets = linkTargets(ctx, card, ctx.args.all('unfrom'), 'unfrom');
+  const relatedTargets = linkTargets(ctx, card, ctx.args.all('unrelated'), 'unrelated');
+  if (fromTargets.length) {
+    const from = set.from_cards ?? card.from_cards;
+    for (const t of fromTargets) {
+      if (from.includes(t.id)) continue;
+      if (t.from_cards.includes(card.id)) throw new Refusal(`card ${t.no} came from card ${card.no}: take the link back on card ${t.no}`, ctx.cmd(`edit ${t.no} --unfrom ${card.no}`));
+      throw new Refusal(`card ${card.no} did not come from card ${t.no}`, ctx.cmd(`show ${card.no}`));
+    }
+    set.from_cards = from.filter((id) => !fromTargets.some((t) => t.id === id));
+  }
+  if (relatedTargets.length) {
+    const related = set.related ?? card.related;
+    for (const t of relatedTargets) {
+      if (related.includes(t.id)) continue;
+      if (t.related.includes(card.id)) throw new Refusal(`card ${t.no} names card ${card.no} as related: take the link back on card ${t.no}`, ctx.cmd(`edit ${t.no} --unrelated ${card.no}`));
+      throw new Refusal(`card ${card.no} is not related to card ${t.no}`, ctx.cmd(`show ${card.no}`));
+    }
+    set.related = related.filter((id) => !relatedTargets.some((t) => t.id === id));
+    for (const t of relatedTargets) {
+      if (t.related.includes(card.id)) notes.push(`card ${t.no} still names card ${card.no} as related: take it back there too: ${ctx.cmd(`edit ${t.no} --unrelated ${card.no}`)}`);
+    }
+  }
+  return notes;
+}
+
 export function cmdEdit(ctx) {
   const a = ctx.args;
   const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
@@ -754,6 +794,7 @@ export function cmdEdit(ctx) {
     set.result = r.result;
     set.on = r.on;
   }
+  const notes = takeBackLinks(ctx, card, set);
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
   if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
@@ -782,6 +823,7 @@ export function cmdEdit(ctx) {
   if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set }]);
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+  notes.forEach((n) => ctx.out(n));
 }
 
 export function cmdAccept(ctx) {
