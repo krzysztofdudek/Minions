@@ -1087,6 +1087,7 @@ function healthTiles(M) {
     if (d.id === 'red') { const conf = x.conflicts || 0, rev = x.reverts || 0; t.value = String((x.value || 0) + conf + rev); t.line = 'red ' + (x.value || 0) + ' · conflicts ' + conf + ' · reverts ' + rev; t.word = (x.value || conf || rev) ? 'see the detail' : 'fine'; if (t.level === 'warn') t.level = 'plain'; }
     if (d.id === 'stalled') { t.line = x.value ? 'open batches with no agent, commit or event: ' + (x.detail || '') : 'no open batch has gone quiet'; t.word = x.value ? 'needs a look' : 'fine'; }
     if (d.id === 'damaged') { t.line = plural(x.value, 'line') + ' of the record cannot be read, so what ' + (x.value === 1 ? 'it' : 'they') + ' held is missing'; t.word = 'needs a look'; }
+    if (x.lag) { t.line += ' · ' + x.lag; if (t.word === 'fine' || t.word === 'none yet') t.word = 'behind'; }
     return t;
   });
 }

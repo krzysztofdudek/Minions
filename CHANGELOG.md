@@ -49,6 +49,8 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Fixed
 
+- A card that the other board handed back with `minions send` stayed held on the board that took it, so neither board worked it. It is now free to start there. A hand-over file written before this change frees nothing; use `minions send --back <cards>`.
+- A question about changes you did not ask for, put to you in Polish, read answers such as "zostaw" or "bez zmian" as going against its default and listed them for you. They now count as keeping it.
 - A board whose record held a line that cannot be read looked healthy everywhere but in `minions doctor`. `minions health`, `minions next`, `minions owner` and the board page now say how many lines are skipped, and they count the shared copy of the record too.
 - On a phone, a finger could not scroll the board: a swipe that started on a card did nothing, so cards below the first screen were out of reach. Lanes now scroll, a swipe sideways goes to the next lane, and on a tablet a finger no longer drags cards. `Move up` and `Move down` in a card's panel change the order in Ready by touch.
 - On a phone and a tablet, the board page and the hub page had buttons too small to tap and actions that appeared only under a mouse pointer. Both are now sized and shown for a finger, and tapping a text field no longer makes Safari zoom in.

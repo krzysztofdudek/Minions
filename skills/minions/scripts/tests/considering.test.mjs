@@ -40,7 +40,7 @@ test('consider moves an idea into Considering without the owner; --back returns 
   const c = b.columns.considering[0];
   assert.equal(c.no, 1);
   assert.equal(c.plain, PLAIN);
-  assert.deepEqual(c.exhibits, [{ file: '1/analysis.html', caption: 'the analysis', url: 'exhibit/1/analysis.html' }]);
+  assert.deepEqual(c.exhibits.map((x) => ({ ...x, url: x.url.replace(/\?v=[0-9a-f]{64}$/, '') })), [{ file: '1/analysis.html', caption: 'the analysis', url: 'exhibit/1/analysis.html' }]);
   assert.match(c.considered, /^considered by lead/);
   const w = b.waiting.find((x) => x.kind === 'considering');
   assert.deepEqual(w.cards, [1]);

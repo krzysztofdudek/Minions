@@ -5,6 +5,7 @@ import { splitId } from './ids.mjs';
 import { runCommand, probesDir } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, sha256File, samePath } from './util.mjs';
+import { probeRoot } from './carried.mjs';
 
 export const PROBE_TIMEOUT = 300;
 
@@ -45,8 +46,9 @@ export function probeMissingText(missing) {
 }
 
 export function tamperedFile(root, probe) {
+  const dir = probeRoot(root, probe);
   for (const f of probe.files ?? []) {
-    const file = path.join(probesDir(root), ...f.path.split('/'));
+    const file = path.join(dir, ...f.path.split('/'));
     if (!fs.existsSync(file)) return f.path;
     if (sha256File(file) !== f.sha256) return f.path;
   }
@@ -61,7 +63,7 @@ export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, revie
     const [ev] = ctx.append([{ do: 'run', no: NEXT, ...common, commit: null, dirty: false, state: 'done', exit: null, secs: 0, tail: `${t} changed since the probe was registered`, tampered: t }]);
     return ev;
   }
-  return runCommand(ctx, { ...common, cwd, timeout: PROBE_TIMEOUT });
+  return runCommand(ctx, { ...common, cwd, timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, probe) });
 }
 
 export function probeCheckout(ctx, card) {

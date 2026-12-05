@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 import { withEnv, makeRepo, commitFile, git, codeOf } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 
@@ -160,6 +161,62 @@ test('a record in a folder under a repository\'s top works whole: add, dispatch,
     assert.equal((await act({ do: 'add', card: { title: 'from the page', repo: 'web', c: ['[see] there'] } })).ok, true);
     assert.match(m.ok(['show', '5']), /· repo web · /);
   });
+}));
+
+test('a board in a topic folder counts as side work only commits that touch its folder, and its debt review covers that folder and what its batches changed', withEnv({ git: false }, (e) => {
+  const workspace = makeRepo(path.join(e.base, 'Workspace'));
+  const topic = topicIn(workspace);
+  const m = at(e, topic);
+  m.ok(['init', 'one board per topic', '--words', 'go', '--check', 'fast=node -e 0']);
+  m.ok(['set', 'worktrees', PATTERN, '--words', 'there']);
+  commitFile(workspace, 'Sources/other topic.md', 'another topic\n', 'another topic');
+  assert.match(m.ok(['health']), /side work: 0 commits/);
+  const rel = path.posix.join(...TOPIC);
+  commitFile(workspace, path.posix.join(rel, 'plan.md'), 'plan\n', 'the plan of this topic');
+  assert.match(m.ok(['health']), /side work: 1 commit\b/);
+
+  m.ok(['add', 'the summary', '--c', '[run] there', '--area', 'g', '--words', 'w']);
+  const wt = wtOf(m.ok(['dispatch', '1']));
+  commitFile(wt, 'Generated/summary.md', 'summary\n', '1: summary');
+  assert.match(m.ok(['report', 'B1', '--done', 'all'], wt), /^B1 landed at [0-9a-f]{7}/m);
+  commitFile(workspace, 'Sources/later.md', 'later, elsewhere\n', 'elsewhere');
+
+  const debt = m.ok(['review', '--debt']);
+  const debtWt = debt.match(/Go to (.*) and run: /)[1];
+  const brief = m.ok(['brief', 'V1'], debtWt);
+  const diff = brief.match(/\(`(git diff [^`]+)`\)/)[1];
+  assert.ok(diff.endsWith(` -- "${rel}" ":(exclude)${rel}/.minions" Generated/summary.md`), diff);
+  assert.match(brief, /a folder of a repository that holds other work too/);
+  const shown = execSync(diff.replace('git diff ', 'git diff --name-only '), { cwd: debtWt, encoding: 'utf8' }).split('\n').filter(Boolean).sort();
+  assert.deepEqual(shown, ['Generated/summary.md', `${rel}/plan.md`]);
+}));
+
+test('each named repository lands on its own target branch: one whose main line is not the board\'s target names it once and its cards are dispatched and landed there', withEnv({ git: false }, (e) => {
+  const workspace = checked(e, path.join(e.base, 'Workspace'), 'workspace');
+  const api = checked(e, path.join(e.base, 'code', 'api'), 'api');
+  git(api, 'branch', '-m', 'main', 'master');
+  const topic = topicIn(workspace);
+  const m = at(e, topic);
+  m.ok(['init', 'two main lines', '--words', 'go', '--check', 'fast=node verify.mjs']);
+  m.ok(['set', 'worktrees', PATTERN, '--words', 'there']);
+  assert.match(m.ok(['repo', 'add', 'api', api]), /^api has no branch main, where its work would land: name the one it lands on: .*set target\.api <branch> --words/m);
+  m.ok(['add', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
+  m.ok(['add', 'topic note', '--c', '[run] the note is there', '--area', 'n', '--words', 'w']);
+  assert.match(m.run(['dispatch', '1']).all, /main does not exist in .*\n.*set target\.api <branch>/);
+  assert.match(m.run(['set', 'target.api', 'master']).all, /owner's: it needs his exact words/);
+  m.ok(['set', 'target.api', 'master', '--words', 'api lands on master']);
+  const wt1 = wtOf(m.ok(['dispatch', '1']));
+  const wt2 = wtOf(m.ok(['dispatch', '2']));
+  commitFile(wt1, 'page.txt', 'page\n', '1: page');
+  assert.match(m.ok(['report', 'B1', '--done', 'all'], wt1), /^B1 landed at [0-9a-f]{7}/m);
+  assert.ok(git(api, 'ls-tree', '-r', '--name-only', 'master').split('\n').includes('page.txt'));
+  commitFile(wt2, 'Topics/note.txt', 'note\n', '2: note');
+  assert.match(m.ok(['report', 'B2', '--done', 'all'], wt2), /^B2 landed at [0-9a-f]{7}/m);
+  assert.ok(git(workspace, 'ls-tree', '-r', '--name-only', 'main').split('\n').includes('Topics/note.txt'));
+  assert.deepEqual([1, 2].map((n) => m.json(['show', String(n)]).column), ['done', 'done']);
+  m.ok(['add', 'api list', '--c', '[run] the list is there', '--area', 'l', '--repo', 'api', '--words', 'w']);
+  const here = m.ok(['dispatch', '3', '--here']);
+  assert.ok(here.includes(api), here);
 }));
 
 test('a record in a folder outside any repository: cards of named repositories are dispatched, checked and landed there', withEnv({ git: false, name: 'A topic' }, (e) => {
