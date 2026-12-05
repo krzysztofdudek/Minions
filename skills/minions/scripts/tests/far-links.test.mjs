@@ -78,3 +78,32 @@ test('--related and --from link a card of another board the hub knows; both page
     else process.env.MINIONS_HOME = saved;
   }
 }));
+
+test('edit --unrelated and --unfrom take a link to a card of another board back, with the hub or without it', withEnv({ git: false }, (e) => {
+  const work = board(e, 'work');
+  const meetings = board(e, '2026.12.01 - Meetings app');
+  e.ok(['hub', 'find', 'add', path.join(e.base, 'boards', '*')], { cwd: e.base });
+  e.ok(['add', 'the task', '--words', 'w'], { cwd: work });
+  e.ok(['add', 'an issue', '--words', 'w'], { cwd: meetings });
+  e.ok(['add', 'another issue', '--words', 'w'], { cwd: meetings });
+  const links = () => e.ok(['show', '1'], { cwd: work });
+
+  e.ok(['edit', '1', '--related', '2026.12.01 - Meetings app#1', '--from', `${boardKey(meetings)}#2`], { cwd: work });
+  const wrong = e.run(['edit', '1', '--unfrom', '2026.12.01 - Meetings app#1'], { cwd: work });
+  assert.equal(wrong.code, 1);
+  assert.match(wrong.err, /card 1 holds no such link to 2026\.12\.01 - Meetings app#1/);
+
+  e.ok(['edit', '1', '--unfrom', `${boardKey(meetings)}#2`], { cwd: work });
+  assert.doesNotMatch(links(), /came from another board/);
+  assert.match(links(), /^related on another board: 2026\.12\.01 - Meetings app#1$/m);
+
+  e.ok(['hub', 'find', 'remove', path.join(e.base, 'boards', '*')], { cwd: e.base });
+  e.ok(['edit', '1', '--unrelated', '2026.12.01 - Meetings app#1'], { cwd: work });
+  assert.doesNotMatch(links(), /related on another board/);
+
+  e.ok(['hub', 'find', 'add', path.join(e.base, 'boards', '*')], { cwd: e.base });
+  e.ok(['add', 'a second task', '--words', 'w'], { cwd: work });
+  e.ok(['edit', '1', '--related', 'work#2'], { cwd: work });
+  e.ok(['edit', '1', '--unrelated', 'work#2'], { cwd: work });
+  assert.doesNotMatch(links(), /^related/m);
+}));

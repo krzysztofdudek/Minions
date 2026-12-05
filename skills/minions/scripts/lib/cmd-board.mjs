@@ -710,9 +710,9 @@ const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'class', 'difficulty', 'kind'
 
 function linkTargets(ctx, card, tokens, flag) {
   const b = ctx.board();
-  return linkTokens(tokens).map((t) => {
-    if (farParts(t)) throw new Refusal(`a link to a card of another board is not taken back by edit: ${t}`, ctx.cmd(`show ${card.no}`));
-    const p = parseLabel(t);
+  return linkTokens(tokens).filter((t) => !farLink(ctx, t)).map((t) => {
+    const near = farParts(t);
+    const p = parseLabel(near ? String(near.no) : t);
     if (!p || p.kind !== 'card') throw new Refusal(`--${flag} takes cards, got ${t}`, ctx.cmd(`edit ${card.no} --${flag} "<a card on the board>"`));
     const target = b.find('card', p.no);
     if (!target) throw new Refusal(`there is no card ${t.replace(/^#/, '')}: a card links only to cards on the board`, ctx.cmd(`show ${card.no}`));
@@ -720,7 +720,38 @@ function linkTargets(ctx, card, tokens, flag) {
   });
 }
 
+function farLink(ctx, token) {
+  const far = farParts(token);
+  if (!far) return null;
+  const hit = boardsNamed(knownBoards(ctx.env), far.name);
+  if (hit.length === 1 && hit[0].root === realpath(ctx.root)) return null;
+  return { far, hit };
+}
+
+function takeBackFarLinks(ctx, card, set, field, flag) {
+  const tokens = linkTokens(ctx.args.all(flag));
+  for (const t of tokens) {
+    const link = farLink(ctx, t);
+    if (!link) continue;
+    const { far, hit } = link;
+    const boards = hit.map((x) => readBoard(x.root)).filter(Boolean);
+    const named = far.name.toLowerCase();
+    const holds = set[field] ?? card[field];
+    const matched = holds.filter((y) => {
+      const other = boards.find((o) => o.loop === y.board);
+      if (!other && y.name.toLowerCase() !== named) return false;
+      const c = other?.find('card', far.no);
+      return y.no === far.no || (c != null && (y.no === c.no || y.no === c.alias));
+    });
+    if (!matched.length) throw new Refusal(`card ${card.no} holds no such link to ${t}: a link another board holds to this card is taken back on that board`, ctx.cmd(`show ${card.no}`));
+    if (new Set(matched.map((y) => y.board)).size > 1) throw new Refusal(`${far.name} names ${matched.length} boards card ${card.no} links to: write the board's key, as in <key>#${far.no}`, ctx.cmd(`show ${card.no}`));
+    set[field] = holds.filter((y) => !matched.includes(y));
+  }
+}
+
 function takeBackLinks(ctx, card, set) {
+  takeBackFarLinks(ctx, card, set, 'far_from', 'unfrom');
+  takeBackFarLinks(ctx, card, set, 'far_related', 'unrelated');
   const notes = [];
   const fromTargets = linkTargets(ctx, card, ctx.args.all('unfrom'), 'unfrom');
   const relatedTargets = linkTargets(ctx, card, ctx.args.all('unrelated'), 'unrelated');
