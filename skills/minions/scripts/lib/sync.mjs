@@ -1,11 +1,42 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, topLevel, currentBranch, revParse, isAncestor } from './git.mjs';
+import { spawn } from 'node:child_process';
+import { git as plainGit, topLevel, currentBranch, revParse, isAncestor } from './git.mjs';
 import { writerId, sharedEventsDir } from './store.mjs';
+import { REC } from './root.mjs';
+import { SCRIPT } from './context.mjs';
+import { splitId } from './ids.mjs';
 import { renumber } from './cmd-board.mjs';
 import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir } from './util.mjs';
 
 const TRIES = 5;
+const PLAIN_C = { LC_ALL: 'C', LANG: 'C', LANGUAGE: undefined };
+const git = (cwd, args, opts = {}) => plainGit(cwd, args, { ...opts, env: PLAIN_C });
+
+export function isSharedRecord(root) {
+  try {
+    return fs.readFileSync(path.join(root, REC, '.gitignore'), 'utf8').trim() === 'local/';
+  } catch {
+    return false;
+  }
+}
+
+export function syncInBackground(root, env = process.env) {
+  return new Promise((resolve) => {
+    let out = '';
+    let child;
+    try {
+      child = spawn(process.execPath, [SCRIPT, 'sync', '--root', root], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    } catch (e) {
+      resolve({ code: null, out: e.message });
+      return;
+    }
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (out += d));
+    child.on('error', (e) => resolve({ code: null, out: e.message }));
+    child.on('close', (code) => resolve({ code, out }));
+  });
+}
 
 class Stop extends Error {
   constructor(why, file = null) {
@@ -47,9 +78,13 @@ export function cmdSync(ctx) {
   let pushed = false;
   try {
     for (let tries = 1; ; tries++) {
-      const f = git(top, ['fetch', '-q', remote, `+refs/heads/${line}:${theirs}`], { allowFail: true });
-      if (!f.ok && !/couldn't find remote ref/i.test(f.err)) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(f.err)}`);
-      if (!f.ok) git(top, ['update-ref', '-d', theirs], { allowFail: true });
+      const has = git(top, ['ls-remote', '--exit-code', remote, `refs/heads/${line}`], { allowFail: true });
+      if (has.code === 2) git(top, ['update-ref', '-d', theirs], { allowFail: true });
+      else if (!has.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(has.err)}`);
+      else {
+        const f = git(top, ['fetch', '-q', remote, `+refs/heads/${line}:${theirs}`], { allowFail: true });
+        if (!f.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(f.err)}`);
+      }
       const R = revParse(top, theirs);
       const L = revParse(top, mine);
       if (R && R !== L && !(L && isAncestor(top, R, L))) took += count(top, L ? `${L}..${R}` : R);
@@ -69,13 +104,15 @@ export function cmdSync(ctx) {
         waiting = `${plural(ahead, 'record commit')} on ${line} wait${ahead === 1 ? 's' : ''} to be pushed to ${remote}: pushing the record is the owner's (${ctx.cmd('set sync.push true --words "…"')})`;
         break;
       }
-      const p = git(top, ['push', '-q', remote, `${mine}:refs/heads/${line}`], { allowFail: true });
+      const p = git(top, ['push', '--porcelain', remote, `${mine}:refs/heads/${line}`], { allowFail: true });
       if (p.ok) {
         git(top, ['update-ref', theirs, revParse(top, mine)]);
         pushed = true;
         break;
       }
-      if (!/rejected|non-fast-forward|fetch first/.test(p.err)) throw new Stop(`pushing ${line} to ${remote} failed: ${gist(p.err)}`);
+      const now = git(top, ['ls-remote', remote, `refs/heads/${line}`], { allowFail: true });
+      const lost = now.ok && (now.out.split(/\s/)[0] || null) !== R;
+      if (!lost) throw new Stop(`pushing ${line} to ${remote} failed: ${gist(p.err || p.out)}`);
       if (tries >= TRIES) throw new Stop(`another clone pushed ${line} first ${TRIES} times in a row`);
     }
   } catch (e) {
@@ -102,10 +139,9 @@ function advance(ctx, top, ref, tips, writer) {
   const parents = heads.length === 2 ? (isAncestor(top, heads[0], heads[1]) ? [heads[1]] : isAncestor(top, heads[1], heads[0]) ? [heads[0]] : heads) : heads;
   const files = joined(top, parents);
   const own = `events/${writer}.jsonl`;
-  const text = readText(path.join(ctx.rec, 'events', `${writer}.jsonl`));
   const there = files.has(own) ? blob(top, files.get(own)) : '';
-  if (!text.startsWith(there)) throw new Stop(`two clones wrote ${own} differently`, own);
-  if (text && text !== there) files.set(own, git(top, ['hash-object', '-w', '--stdin'], { input: text }).out);
+  const text = withOwn(there, readText(path.join(ctx.rec, 'events', `${writer}.jsonl`)), own);
+  if (text !== there) files.set(own, git(top, ['hash-object', '-w', '--stdin'], { input: text }).out);
   const tree = mkTree(top, files);
   const old = revParse(top, ref);
   let tip = parents.length === 1 && git(top, ['rev-parse', `${parents[0]}^{tree}`]).out === tree ? parents[0] : null;
@@ -114,6 +150,37 @@ function advance(ctx, top, ref, tips, writer) {
   if (made) tip = git(top, ['commit-tree', tree, ...parents.flatMap((p) => ['-p', p]), '-F', '-'], { input: `${parents.length > 1 ? 'Join the record' : 'Record'} of ${writer}\n` }).out;
   if (tip !== old) git(top, ['update-ref', ref, tip, ...(old ? [old] : [])]);
   return made;
+}
+
+function withOwn(there, local, own) {
+  const known = new Map();
+  for (const line of there.split('\n')) {
+    const e = parsed(line);
+    if (e) known.set(e.id, JSON.stringify(e));
+  }
+  const added = [];
+  for (const line of local.split('\n')) {
+    const e = parsed(line);
+    if (!e) continue;
+    const had = known.get(e.id);
+    if (had == null) {
+      known.set(e.id, JSON.stringify(e));
+      added.push(e);
+    } else if (had !== JSON.stringify(e)) throw new Stop(`two clones wrote ${own} differently`, own);
+  }
+  if (!added.length) return there;
+  added.sort((a, b) => splitId(a.id)[1] - splitId(b.id)[1]);
+  return there + (there && !there.endsWith('\n') ? '\n' : '') + added.map((e) => JSON.stringify(e)).join('\n') + '\n';
+}
+
+function parsed(line) {
+  if (!line.trim()) return null;
+  try {
+    const e = JSON.parse(line);
+    return e && typeof e === 'object' && e.id && typeof e.n === 'number' && e.do ? e : null;
+  } catch {
+    return null;
+  }
 }
 
 function joined(top, tips) {
@@ -157,7 +224,7 @@ function materialize(ctx, top, ref, writer) {
   ensureDir(dir);
   for (const [p, oid] of joined(top, [tip])) {
     const m = p.match(/^events\/([^/]+\.jsonl)$/);
-    if (!m || m[1] === `${writer}.jsonl`) continue;
+    if (!m) continue;
     const file = path.join(dir, m[1]);
     const text = blob(top, oid);
     const was = readText(file);

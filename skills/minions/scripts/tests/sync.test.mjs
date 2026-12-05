@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, makeRepo, git, SCRIPT } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
+import { makeHub } from '../lib/hub.mjs';
 
 const TOPIC = ['Topics', '2026.12.05 - Shared topic'];
 const ENV = { MINIONS_WORKTREES: undefined };
@@ -231,6 +232,50 @@ test('a sync that cannot reach the remote stands unsynced until one goes through
   assert.match(one.m.ok(['sync']), /pushed to origin$/m);
   assert.doesNotMatch(one.m.ok(['next']), /unsynced/);
   assert.equal(one.m.json(['owner']).unsynced, null);
+}));
+
+test('another session that stashes its own work rolls the clone\'s event file back: the board keeps every event, new events take fresh ids, and sync goes on', withEnv({ git: false }, (e) => {
+  const { one, two, line } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['add', 'filed before the stash', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  one.m.ok(['sync']);
+  write(one.dir, 'notes.md', 'another session\'s half-done note\n');
+  git(one.dir, 'add', 'notes.md');
+  git(one.dir, 'stash', 'push', '-q', '-m', 'another session puts its work aside');
+  const writer = fs.readFileSync(path.join(one.m.dir, '.minions', 'local', 'writer'), 'utf8').trim();
+  const folder = path.join(one.m.dir, '.minions', 'events', `${writer}.jsonl`);
+  assert.doesNotMatch(fs.readFileSync(folder, 'utf8'), /filed before the stash/);
+  const titles = () => one.m.json(['list', 'cards']).cards.map((c) => c.title).sort();
+  assert.deepEqual(titles(), ['filed before the stash']);
+  one.m.ok(['add', 'filed after the stash', '--c', '[run] there', '--area', 'b', '--words', 'w']);
+  assert.match(one.m.ok(['sync']), /pushed to origin$/m);
+  const onLine = git(one.dir, 'show', `refs/${line}:events/${writer}.jsonl`).split('\n').map((l) => JSON.parse(l).id);
+  assert.equal(new Set(onLine).size, onLine.length, 'no id is used twice');
+  assert.deepEqual(titles(), ['filed after the stash', 'filed before the stash']);
+  two.m.ok(['sync']);
+  assert.deepEqual(two.m.json(['list', 'cards']).cards.map((c) => c.title).sort(), ['filed after the stash', 'filed before the stash']);
+  git(one.dir, 'checkout', '-q', '--', '.');
+  git(one.dir, 'stash', 'pop', '-q');
+  assert.equal(fs.readFileSync(path.join(one.dir, 'notes.md'), 'utf8'), 'another session\'s half-done note\n');
+}));
+
+test('the hub runs sync for the shared boards it holds, on the period it is given, so a clone sees what another one filed', withEnv({ git: false }, async (e) => {
+  const { one, two } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['sync']);
+  e.ok(['hub', 'find', 'add', path.join(e.base, 'two', 'Workspace', 'Topics', '*')], { cwd: e.base, env: ENV });
+  const { server } = makeHub({ env: e.env(ENV), syncEvery: 300 });
+  try {
+    one.m.ok(['add', 'filed on one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+    one.m.ok(['sync']);
+    const seen = () => two.m.json(['list', 'cards']).cards.map((c) => c.title);
+    const until = Date.now() + 20000;
+    while (!seen().includes('filed on one') && Date.now() < until) await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(seen(), ['filed on one']);
+    assert.equal(git(two.dir, 'status', '--porcelain'), '');
+  } finally {
+    server.close();
+  }
 }));
 
 test('sync refuses a local record and a repository with no remote', withEnv({ git: true }, (e) => {

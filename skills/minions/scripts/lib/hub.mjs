@@ -7,6 +7,7 @@ import { isRecord, locateRoot } from './root.mjs';
 import { ownerItems } from './views.mjs';
 import { engineStatus } from './live.mjs';
 import { serverRecord } from './engine.mjs';
+import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
   PAGE_DIR, FONTS_DIR, TYPES, NO_FRAMES, FIRST_PORT, send, sendJson, sendFileUnder, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer,
 } from './server.mjs';
@@ -16,6 +17,7 @@ export const HUB_PAGE = path.join(PAGE_DIR, 'hub.html');
 export const COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked'];
 
 const SCAN_EVERY = 5000;
+export const SYNC_EVERY = 60;
 const DEEP = 8;
 const SKIP = new Set(['.git', 'node_modules', '.minions']);
 
@@ -266,7 +268,7 @@ export function hubPage() {
   return fs.readFileSync(HUB_PAGE, 'utf8');
 }
 
-export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY } = {}) {
+export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, syncEvery = SYNC_EVERY * 1000 } = {}) {
   let roots = [];
   let byKey = new Map();
   let lastScan = 0;
@@ -303,6 +305,16 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   };
   const poll = setInterval(tick, 2000);
   const keep = setInterval(() => broadcast(': ping\n\n'), 20000);
+  const syncing = new Set();
+  const syncAll = () => {
+    fresh();
+    for (const root of roots) {
+      if (syncing.has(root) || !isSharedRecord(root)) continue;
+      syncing.add(root);
+      syncInBackground(root, env).then(() => syncing.delete(root));
+    }
+  };
+  const syncs = syncEvery > 0 ? setInterval(syncAll, syncEvery) : null;
 
   const boardServer = (key) => {
     const root = byKey.get(key);
@@ -368,6 +380,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   server.on('close', () => {
     clearInterval(poll);
     clearInterval(keep);
+    if (syncs) clearInterval(syncs);
     for (const res of clients) res.end();
     for (const s of served.values()) s.changes.close();
     served.clear();
@@ -464,7 +477,12 @@ export async function cmdHub(ctx) {
   }
   const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
   const allowHosts = [...a.all('allow-host').map(String).filter(Boolean), shown];
-  const { server, id } = makeHub({ env, allowHosts });
+  let syncEvery = SYNC_EVERY;
+  if (a.has('sync-every')) {
+    syncEvery = Number(a.get('sync-every'));
+    if (!Number.isFinite(syncEvery) || syncEvery < 0) throw new UsageError(`--sync-every is a number of seconds, got ${a.get('sync-every')}`, ctx.retry(`--sync-every ${SYNC_EVERY}`, { drop: ['sync-every'] }));
+  }
+  const { server, id } = makeHub({ env, allowHosts, syncEvery: syncEvery * 1000 });
   try {
     port = await listenFree(server, host, port);
   } catch (e) {
