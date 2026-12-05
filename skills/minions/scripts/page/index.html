@@ -2336,7 +2336,7 @@ function vLive() {
   const agTile = (a) => {
     const fin = (L.finished || []).find((x) => x.label === a.label);
     const href = compact() ? '#/live/' + a.label : cardHref(a.cards) || '#/live/' + a.label;
-    const on = lineOf(a.cards, RUN_WORD[a.role] || 'At work');
+    const on = a.role === 'reviewer' || a.role === 'lead' ? { level: 'pending', text: RUN_WORD[a.role] } : lineOf(a.cards, RUN_WORD[a.role] || 'At work');
     if (a.alive) return tile({ k: 'ag-' + a.label, label: a.label, href, cards: a.cards, none: NOCARD[a.role] || 'Work on the board', state: on.text, level: on.level, last: a.line && a.line !== a.state ? a.line : '', since: 'since ' + when(a.start) });
     const out = fin ? fin.outcome : a.state;
     return tile({ k: 'ag-' + a.label, label: a.label, fin: true, href, cards: a.cards, none: NOCARD[a.role] || 'Work on the board', state: FIN_WORD[out] || cap(out || 'ended'), level: OUTCOME[out] || 'plain', since: fin && fin.at ? 'at ' + when(ms(fin.at)) : '' });

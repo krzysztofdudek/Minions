@@ -812,6 +812,11 @@ test('page: one function words where a card stands, and a card in a pull request
   assert.doesNotMatch(html, /Nothing cut from it yet/);
 });
 
+test('page: a Live tile of a running reviewer or lead says what the agent does, not where its cards stand', () => {
+  const live = pageCode(fs.readFileSync(PAGE_FILE, 'utf8'), 'vLive');
+  assert.match(live, /const on = a\.role === 'reviewer' \|\| a\.role === 'lead' \? \{ level: 'pending', text: RUN_WORD\[a\.role\] \} : lineOf\(a\.cards, RUN_WORD\[a\.role\] \|\| 'At work'\);/);
+});
+
 test('page: the state sent to the page carries what a pull request to merge needs to be named and opened', () => {
   const views = fs.readFileSync(new URL('../lib/views.mjs', import.meta.url), 'utf8');
   assert.match(views, /kind === 'merge' \? \{ url, base, look, lookParts: seen \} : \{\}/);
