@@ -2,7 +2,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
-import { targetOf } from './batches.mjs';
+import { targetOf, startOf, mergeInLine, orphanText } from './batches.mjs';
 import { probesDir, runLine } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { backReason } from './moves.mjs';
@@ -57,6 +57,22 @@ export function inboxFile(ctx, lbl) {
   return inboxPath(ctx, lbl);
 }
 
+function standsOnLines(ctx, batch) {
+  const b = ctx.board();
+  const x = batch.on ? b.batches.get(batch.on) : null;
+  if (!x) return [];
+  const cards = b.cardsOf(x.active).map((c) => c.no).join(' ');
+  if (x.landed) return [mergeInLine(ctx, batch, x)];
+  const orphan = orphanText(ctx, batch);
+  if (orphan) return [`B${x.no} (cards ${cards}), which this batch started on, was ${x.state}: ${orphan.text}. The tool takes no report of this batch now: stop, and end with this line; the console cancels it and its cards start again from ${targetOf(b).name}.`];
+  if (!b.isOpenBatch(x)) return [];
+  const pr = x.pr ? `its pull request ${x.pr.url}` : 'its pull request';
+  const lines = [`B${x.no} (cards ${cards}) waits in ${pr}, not merged yet. This batch starts from its branch ${x.branch} at ${short(x.tip)}: branch from there and leave B${x.no}'s work as it is; what it needs goes into found.`];
+  lines.push(`This batch's pull request goes into ${x.branch}, not into ${b.target}, so it shows only this batch's change; it is recorded with ${ctx.cmd(`pr B${batch.no} <address> --base ${x.branch}`)}. ${x.pr ? `${x.pr.url} is merged first.` : ''}`.trim());
+  if (x.state === 'back') lines.push(`B${x.no} came back to its worker: its branch will change, and when it is reported again, merge ${x.branch} into yours.`);
+  return lines;
+}
+
 export function workerBrief(ctx, batch) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
@@ -64,7 +80,7 @@ export function workerBrief(ctx, batch) {
   const out = [`# Worker brief · batch B${batch.no}`];
   let where = `Work only in ${batch.worktree}, on branch ${batch.branch}.`;
   if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
-  else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${targetOf(b).name}.`;
+  else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${startOf(b, batch)}.`;
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`);
   const dec = decisions(b, 'worker', cards);
   section(out, 'Boundaries', dec.boundaries);
@@ -108,6 +124,7 @@ export function workerBrief(ctx, batch) {
     }
     section(out, 'What came back', back);
   }
+  section(out, 'What it stands on', standsOnLines(ctx, batch));
   section(out, 'Rules in force for you', dec.rules);
   const areas = [...new Set(cards.map((c) => c.area).filter(Boolean))];
   section(out, 'What earlier workers left about this area', areas.filter((a) => b.notes.get(a)).map((a) => `${a}: ${b.notes.get(a).text}`));
