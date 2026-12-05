@@ -1229,6 +1229,8 @@ export function landHere(ctx, cards, { since } = {}) {
     if (held.length) throw new Refusal(`card ${c.no} is held by ${held.map((x) => `Q${x.question.no}`).join(', ')}: it waits for the answer`, ctx.cmd(`show Q${held[0].question.no}`));
   }
   const repo = cards[0].repo ?? null;
+  const lack = ctx.lacks(cards);
+  if (lack.length) throw new Refusal(`this machine cannot reach ${lack.join(', ')}: card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} ${cards.length > 1 ? 'are' : 'is'} not landed here`, `do: land ${cards.length > 1 ? 'them' : 'it'} on a machine that reaches ${lack.join(' and ')}; when this one does, say so: ${ctx.cmd(`reach ${lack.join(' ')}`)}`);
   const repoDir = ctx.repoDir(repo, { quiet: true });
   let base = null;
   let tc = ctx.root;

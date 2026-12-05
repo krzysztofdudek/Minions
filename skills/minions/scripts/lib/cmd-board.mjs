@@ -402,6 +402,7 @@ function refuseOwnTaskWithoutWhat(ctx, inputs) {
   if (ctx.isOwner) return;
   inputs.forEach((inp, i) => {
     if (inp.for !== 'owner') return;
+    if (inp.done) throw new Refusal(`${inputs.length > 1 ? `card ${i + 1} of the list: ` : ''}a task for the owner is closed only by his words, so an agent does not file it done; nothing is recorded`, inputs.length > 1 ? `do: leave "done" out of that card, then ${ctx.retry()}` : ctx.retry('', { drop: ['done', 'note'] }));
     const about = (inp.why && String(inp.why).trim()) || linkTokens(inp.from).length || linkTokens(inp.related).length || (inp.refs ?? []).length;
     if (!about) throw new Refusal(`${inputs.length > 1 ? `card ${i + 1} of the list: ` : ''}a task for the owner that an agent proposes says what it is about: its why, the card it is about, or a reference; nothing is recorded`, inputs.length > 1 ? `do: give that card "why", "from" or "related", then ${ctx.retry()}` : ctx.retry('--why "<what it is about>"', { drop: ['why'] }));
   });
@@ -651,6 +652,12 @@ export function cmdEdit(ctx) {
   if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
     const ob = b.batchOf(card);
     if (ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
+  }
+  if (b.inOpenBatch(card)) {
+    const ob = b.batchOf(card);
+    const same = (x, y) => JSON.stringify([...(x ?? [])].sort()) === JSON.stringify([...(y ?? [])].sort());
+    if ('needs' in set && !same(set.needs, card.needs)) throw new Refusal(`card ${card.no} is in work in B${ob.no}: what it needs changes only out of a batch, since its worker was sent where the old needs were met`, ctx.cmd(`cancel B${ob.no} --why "…"`));
+    if ('result' in set && ((set.result ?? null) !== (card.result ?? null) || (set.on ?? null) !== (card.on ?? null))) throw new Refusal(`card ${card.no} is in work in B${ob.no}: where its result goes changes only out of a batch, since B${ob.no} lands as it was opened`, ctx.cmd(`cancel B${ob.no} --why "…"`));
   }
   if (b.inOpenBatch(card) && notToWorker({ kind: set.kind ?? card.kind, for: 'for' in set ? set.for : card.for })) {
     const ob = b.batchOf(card);

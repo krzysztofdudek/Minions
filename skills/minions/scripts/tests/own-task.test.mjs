@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git } from './helpers.mjs';
+import { withEnv, git, Env } from './helpers.mjs';
 import { PAGE_FILE } from '../lib/server.mjs';
 
 const PLAIN = 'Only you reach production, so the release waits for you.';
@@ -114,4 +114,35 @@ test('a found entry carries for, needs, result and on; a takeover refuses what n
   assert.match(e.run(['takeover', 'B2', '--why', 'ended']).err, /this machine cannot reach test-vm, which B2 needs: no worker takes it over here/);
   e.ok(['dispatch', '4']);
   assert.match(e.run(['edit', '4', '--kind', 'requirement', '--words', 'agree on it']).err, /card 4 is in work in B3: it becomes a requirement only out of a batch/);
+}));
+
+test('cards handed to another board keep for, needs, result and on, both ways; work in place, edits of cards in work and an agent filing an owner\'s task done are refused', withEnv({ git: false }, (a) => {
+  const b = new Env({ git: false });
+  try {
+    const file = path.join(a.base, 'handed.json');
+    a.ok(['init', 'the product', '--words', 'go']);
+    b.ok(['init', 'the test machine', '--words', 'go']);
+    a.ok(['add', 'sign the release', '--for', 'owner', '--c', '[see] signed', '--words', 'I do it']);
+    a.ok(['add', 'import on the test machine', '--needs', 'test-vm', '--c', '[see] ok', '--words', 'w']);
+    a.ok(['add', 'analyse the import', '--result', 'record', '--on', 'main', '--c', '[see] ok', '--words', 'w']);
+    a.ok(['send', '1', '2', '3', '--to', file]);
+    const sent = JSON.parse(fs.readFileSync(file, 'utf8')).cards;
+    assert.deepEqual(sent.map((c) => [c.for, c.needs, c.result, c.on]), [['owner', [], 'merge', null], [null, ['test-vm'], 'merge', null], [null, [], 'record', 'main']]);
+    b.ok(['take', file, '--words', 'work these']);
+    assert.equal(b.json(['show', '1']).column, 'owner');
+    assert.match(b.run(['dispatch', '2', '--here']).err, /this machine cannot reach test-vm/);
+    assert.match(b.ok(['show', '3']), /^result: record from main$/m);
+    const bad = JSON.parse(fs.readFileSync(file, 'utf8'));
+    bad.cards[1].needs = ['a b'];
+    fs.writeFileSync(file, JSON.stringify(bad));
+    assert.match(b.run(['take', file, '--words', 'again']).err, /card 2 of the file: a need is one word/);
+    assert.match(a.run(['land', '--here', '2']).err, /this machine cannot reach test-vm: card 2 is not landed here/);
+    a.ok(['add', 'a page', '--c', '[see] ok', '--words', 'w']);
+    a.ok(['dispatch', '4', '--here']);
+    assert.match(a.run(['edit', '4', '--needs', 'test-vm', '--words', 'w']).err, /card 4 is in work in B1: what it needs changes only out of a batch/);
+    assert.match(a.run(['edit', '4', '--result', 'record', '--words', 'w']).err, /card 4 is in work in B1: where its result goes changes only out of a batch/);
+    assert.match(a.run(['add', 'call the bank', '--for', 'owner', '--plain', PLAIN, '--why', 'the account', '--done']).err, /a task for the owner is closed only by his words/);
+  } finally {
+    fs.rmSync(b.base, { recursive: true, force: true });
+  }
 }));
