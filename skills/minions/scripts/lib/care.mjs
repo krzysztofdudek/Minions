@@ -138,6 +138,28 @@ export function lookDue(b, batch, nowMs = Date.now()) {
   return older(tried.at, b.config.get('pr.visit'), nowMs);
 }
 
+function sameLook(x, y) {
+  return x.gates === y.gates && x.mergeable === y.mergeable && [...x.remarks].sort().join(' ') === [...y.remarks].sort().join(' ');
+}
+
+export function waitsOnPerson(b, batch) {
+  if (!batch.pr || (b.config.get('pr.status') && !blindSince(b, batch)) || b.joinedUnreported(batch).length) return null;
+  const report = batch.reports[batch.reports.length - 1]?.n ?? 0;
+  const looks = batch.looks.filter((l) => l.n > report);
+  const look = looks[looks.length - 1];
+  if (!look || look.gates === 'red' || look.mergeable || look.remarks.some((u) => !b.remarkFiled(u))) return null;
+  let same = 0;
+  for (let i = looks.length - 2; i >= 0 && sameLook(looks[i], look); i--) same++;
+  return { look, same };
+}
+
+export function visitPeriod(b, batch) {
+  const base = b.config.get('pr.visit');
+  const w = waitsOnPerson(b, batch);
+  if (!w || !w.same) return base;
+  return Math.max(base, Math.min(base * 2 ** w.same, b.config.get('pr.visit.max')));
+}
+
 export function visitWhy(b, batch, nowMs = Date.now()) {
   if (!b.prWaits(batch)) return null;
   const last = lastVisit(b, batch);
@@ -145,7 +167,7 @@ export function visitWhy(b, batch, nowMs = Date.now()) {
   const joined = b.joinedUnreported(batch);
   if (joined.length && batch.joined.some((j) => j.n > sinceN)) return `card${joined.length > 1 ? 's' : ''} ${b.cardsOf(joined).map((c) => c.no).join(' ')} joined it`;
   if (batch.wakes.some((w) => w.n > sinceN)) return 'a platform woke it';
-  if (last && !older(last.at, b.config.get('pr.visit'), nowMs)) return null;
+  if (last && !older(last.at, visitPeriod(b, batch), nowMs)) return null;
   if (!batch.pr) return 'its pull request is not open yet';
   if (joined.length) return `card${joined.length > 1 ? 's' : ''} ${b.cardsOf(joined).map((c) => c.no).join(' ')} joined it`;
   const look = b.lastLook(batch);

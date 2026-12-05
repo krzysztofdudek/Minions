@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, SCRIPT } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
+import { fold } from '../lib/state.mjs';
+import { visitPeriod, visitWhy } from '../lib/care.mjs';
 
 const S = JSON.stringify(SCRIPT);
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -349,4 +351,45 @@ test('a pull request that goes into the branch of a batch below is never merged 
   e.ok(['pr', 'B2', 'https://forge.example/pull/2']);
   assert.match(e.ok(['visit', 'B2']), /^6\. Never merge it while B1, whose branch it goes into, has not landed: that pull request is merged first\./m);
   assert.match(e.ok(['visit', 'B1']), /^6\. Merge it only when the forge reports that it can be merged/m);
+}));
+
+test('without pr.status a pull request that waits on someone is visited less often: the period doubles with each unchanged look up to pr.visit.max, a change or a wake brings it back', withEnv({}, (e) => {
+  prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const w1 = { env: { MINIONS_BY: 'w1' } };
+  const seen = (...a) => e.ok(['pr', 'B1', '--seen', ...a], w1);
+  const period = () => {
+    const b = fold(e.events());
+    return visitPeriod(b, [...b.batches.values()][0]);
+  };
+  seen('--gates', 'pending', '--mergeable', 'no');
+  assert.equal(period(), 30, 'one look: pr.visit');
+  const periods = [];
+  for (let i = 0; i < 4; i++) {
+    seen('--gates', 'pending', '--mergeable', 'no');
+    periods.push(period());
+  }
+  assert.deepEqual(periods, [60, 120, 240, 240]);
+  assert.match(e.ok(['show', 'B1']), /^visits every 240 minutes: it waits on someone and 5 looks in a row found it unchanged; the period doubles from pr\.visit with each such look up to pr\.visit\.max, and a wake brings a visit at once$/m);
+  e.ok(['set', 'pr.visit.max', '90']);
+  assert.equal(period(), 90, 'pr.visit.max is a setting');
+  assert.equal(of(e, 'config').find((x) => x.key === 'pr.visit.max').by, 'lead', 'it needs no words');
+
+  const b = fold(e.events());
+  const batch = [...b.batches.values()][0];
+  const at = Date.parse('2026-12-05T10:00:00Z');
+  b.agents.set('visit', { id: 'visit', ref: batch.id, role: 'visit', n: batch.looks[batch.looks.length - 1].n, at: new Date(at).toISOString(), state: 'done' });
+  assert.equal(visitWhy(b, batch, at + 80 * 60000), null, 'within the longer period no visit');
+  assert.match(visitWhy(b, batch, at + 91 * 60000), /^the last look was /);
+  batch.wakes.push({ why: 'a review came', n: batch.looks[batch.looks.length - 1].n + 1, at: new Date(at).toISOString() });
+  assert.equal(visitWhy(b, batch, at + 60000), 'a platform woke it', 'a wake brings a visit at once');
+
+  seen('--gates', 'green', '--mergeable', 'no');
+  assert.equal(period(), 30, 'a look that changed brings pr.visit back');
+  seen('--gates', 'red', '--mergeable', 'no');
+  seen('--gates', 'red', '--mergeable', 'no');
+  assert.equal(period(), 30, 'a red gate is no wait on someone');
 }));
