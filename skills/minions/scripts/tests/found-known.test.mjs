@@ -25,7 +25,7 @@ test('a worker\'s brief lists the open defects as known; a finding adds to a car
   const bad = [
     [{ plain: PLAIN, title: 't', adds_to: 99 }, /found entry 1: adds_to names a card that exists, got 99/],
     [{ plain: PLAIN, title: 't', adds_to: 4 }, /found entry 1: card 4 is a card of this batch/],
-    [{ plain: PLAIN, title: 't', adds_to: 3 }, /found entry 1: card 3 is done: nobody works it again, so file the entry as a card of its own \(give it "from": 3\)/],
+    [{ plain: PLAIN, title: 't', adds_to: 3 }, /found entry 1: card 3 is done: its work is finished and nobody works it again, so file the entry as a card of its own \(give it "from": 3\)/],
     [{ plain: PLAIN, title: 't', adds_to: 2, probe: 'node -e "process.exit(1)"' }, /found entry 1: an entry that adds to card 2 carries no probe/],
     [{ plain: PLAIN, title: 't', requirement: 2 }, /found entry 1: card 2 is no requirement/],
   ];
@@ -53,6 +53,18 @@ test('a worker\'s brief lists the open defects as known; a finding adds to a car
   assert.equal(five.area, null);
   assert.match(e.ok(['show', '1']), /came from it: 4 try the invoice screens as a user \(\w+\) · 5 no tax line in euro \(ideas\)/);
   assert.match(e.ok(['show', '5']), /^came from: 1 invoices show the tax/m);
+}));
+
+test('a finding does not add to a card whose work is finished and waits only for its look', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'invoices show totals', '--kind', 'defect', '--plain', PLAIN, '--c', '[see] ok', '--words', 'w']);
+  e.ok(['done', '1', '--note', 'built']);
+  e.ok(['add', 'try the invoice screens as a user', '--c', '[see] tried', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'tried.txt', 'tried\n', '2: tried');
+  const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ plain: PLAIN, title: 't', adds_to: 1 }] }) });
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.err, /found entry 1: card 1 is checking: its work is finished and nobody works it again, so file the entry as a card of its own \(give it "from": 1\)/);
 }));
 
 test('a reviewer\'s brief lists the open defects as known too', withEnv({}, (e) => {
