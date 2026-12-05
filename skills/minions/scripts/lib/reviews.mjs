@@ -184,6 +184,11 @@ export function verdict(ctx, review, data, code) {
     const problem = raw.plain != null && typeof raw.plain !== 'string' ? 'it is not one string' : plainProblem(raw.plain);
     if (problem) throw plainRefusal(`finding ${i + 1} ("${cut(String(raw.title), 50)}"), which becomes a card unless its probe confirms it,`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the verdict, then ${ctx.retry()}`);
   });
+  const drift = (Array.isArray(data.drift) ? data.drift : []).filter(Boolean);
+  drift.forEach((line, i) => {
+    const problem = plainProblem(line);
+    if (problem) throw plainRefusal(`drift line ${i + 1} ("${cut(String(line), 50)}"), which becomes a question to the owner,`, problem, `do: write that line for him in the verdict, then ${ctx.retry()}`);
+  });
   for (const raw of Array.isArray(data.findings) ? data.findings : []) {
     if (!raw || !raw.title) continue;
     const about = aboutCard(b, raw, review);
@@ -229,8 +234,7 @@ export function verdict(ctx, review, data, code) {
   }
   const confirmed = findings.filter((f) => f.confirmed);
   const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';
-  const drift = (Array.isArray(data.drift) ? data.drift : []).filter(Boolean).map(String);
-  const qs = drift.map((d) => ({ do: 'question', no: NEXT, text: `Drift seen by V${review.no}: ${d}`, default: 'leave it', blocks: [], to: 'owner' }));
+  const qs = drift.map((d) => ({ do: 'question', no: NEXT, text: d.trim(), default: 'leave it', blocks: [], to: 'owner', review: review.id }));
   const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, card }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, card }));
   ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift }, ...qs], who);
   b = ctx.board();
