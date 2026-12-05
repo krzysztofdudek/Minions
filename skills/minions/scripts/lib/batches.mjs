@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { NEXT, readEvents } from './store.mjs';
+import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
@@ -174,7 +175,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     }
     const rules = b.decisionsFor('worker', cards);
     const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
-    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here, bring: bring || undefined, on: on?.id, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined };
+    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' && worktree ? machineName(ctx.env) : undefined, here: !!here, bring: bring || undefined, on: on?.id, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined };
   }]);
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
@@ -972,6 +973,8 @@ export function land(ctx, batch, { auto = false, named = null, lockWait } = {}) 
   const twin = b.twinBatches().find((t) => t.open.some((x) => x.id === batch.id));
   if (twin) throw new Refusal(twinText(twin), ctx.cmd(`cancel B${twinToCancel(twin).no} --why "…"`));
   refuseOrphan(ctx, batch, 'not landed');
+  const away = ctx.awayBatch(batch);
+  if (away) throw new Refusal(`B${batch.no} not landed here: its checkout ${batch.worktree} is on ${away}, the clone that opened it, and it lands there`, `do: land it on ${away}: ${ctx.cmd(`land B${batch.no}`)}`);
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   if ((batch.result ?? 'merge') !== 'merge') return keepResult(ctx, batch, { repoDir, auto });
   const hold = b.batchHold(batch);
@@ -1077,7 +1080,7 @@ export function freshTarget(ctx, repoDir, { repo = null, batch } = {}) {
   const b = ctx.board();
   const t = targetOf(b);
   if (!t.remote) return { ...t, tip: revParse(repoDir, t.ref), unfetched: null };
-  const f = remoteGit(b, repoDir, ['fetch', '-q', t.remote, `+refs/heads/${b.target}:${t.ref}`]);
+  const f = remoteGit(b, repoDir, ['fetch', '-q', '--no-write-fetch-head', t.remote, `+refs/heads/${b.target}:${t.ref}`]);
   const failed = f.ok ? null : cut((f.err || f.out).split('\n')[0], 200);
   noteRemote(ctx, repoDir, { remote: t.remote, repo, batch, failed, hung: f.timedOut });
   return { ...t, tip: revParse(repoDir, t.ref), unfetched: failed };
@@ -1159,7 +1162,7 @@ function prHeads(ctx, batch, repoDir, t) {
   const heads = [revParse(repoDir, `refs/heads/${batch.branch}`)];
   if (batch.branch) {
     const ref = `refs/minions/${b.loop}/B${batch.no}-pushed`;
-    const f = remoteGit(b, repoDir, ['fetch', '-q', t.remote, `+refs/heads/${batch.branch}:${ref}`]);
+    const f = remoteGit(b, repoDir, ['fetch', '-q', '--no-write-fetch-head', t.remote, `+refs/heads/${batch.branch}:${ref}`]);
     if (f.ok) heads.push(revParse(repoDir, ref));
     git(repoDir, ['update-ref', '-d', ref], { allowFail: true });
   }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, git, SCRIPT } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile, SCRIPT } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
 
@@ -219,16 +219,21 @@ test('only the clone that drives a shared board gives card numbers: another file
 
   two.ok(['runner', 'preset', 'claude', '--words', 'w']);
   two.ok(['engine', 'on', '--words', 'drive it from gaia']);
+  assert.match(two.ok(['add', 'late card of two', '--c', '[run] there', '--area', 'b', '--words', 'w']), /gaia-box-3/);
+  assert.match(two.ok(['renumber']), /gaia-box-3 get their numbers on Gaia Box once the clone that drove the board has seen the board move and hands the numbering over at its next sync/);
+  assert.match(one.ok(['add', 'late card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']), /\b4\b/);
   two.ok(['sync']);
+  assert.match(one.ok(['sync']), /^numbering handed to Gaia Box/m);
+  assert.match(one.ok(['add', 'after the hand', '--c', '[run] there', '--area', 'a', '--words', 'w']), /mac-1/);
+  assert.match(two.ok(['sync']), /^numbered: gaia-box-3 → 5$/m);
+  assert.match(two.ok(['add', 'numbered at once', '--c', '[run] there', '--area', 'b', '--words', 'w']), /\b6\b/);
   one.ok(['sync']);
-  assert.match(one.ok(['add', 'late card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']), /mac-1/);
-  assert.match(two.ok(['add', 'late card of two', '--c', '[run] there', '--area', 'b', '--words', 'w']), /\b4\b/);
-  one.ok(['sync']);
-  assert.match(two.ok(['sync']), /^numbered: mac-1 → 5$/m);
+  assert.match(two.ok(['sync']), /^numbered: mac-1 → 7$/m);
   one.ok(['sync']);
   for (const m of [one, two]) {
-    assert.deepEqual(numbered(m), ['1 card of one', '2 card of two', '3 second of two', '4 late card of two', '5 late card of one']);
-    assert.equal(m.json(['show', 'mac-1']).title, 'late card of one');
+    assert.deepEqual(numbered(m), ['1 card of one', '2 card of two', '3 second of two', '4 late card of one', '5 late card of two', '6 numbered at once', '7 after the hand']);
+    assert.equal(m.json(['show', 'mac-1']).title, 'after the hand');
+    assert.equal(m.json(['show', 'gaia-box-3']).title, 'late card of two');
     assert.equal(m.json(['show', 'gaia-box-1']).title, 'card of two');
   }
   assert.match(one.ok(['sync']), /^sync: nothing new in the record · nothing new from origin · in step with origin$/m);
@@ -284,6 +289,82 @@ test('a worker on a clone that does not drive the board reports and shows its ca
   const card = gaia.json(['show', 'gaia-1']);
   assert.equal(card.column, 'checking');
   assert.equal(card.stuck ?? null, null);
+}));
+
+test('the owner\'s waiting list on a clone that does not drive shows a labelled card with its title beside its plain words', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  gaia.ok(['sync']);
+  assert.match(gaia.ok(['add', 'an idea filed on gaia', '--kind', 'idea', '--plain', 'The owner reads this.', '--area', 'a']), /\bgaia-1\b/);
+  const line = gaia.ok(['owner']).split('\n').find((l) => l.includes('The owner reads this.'));
+  assert.equal(line?.trim(), 'gaia-1 an idea filed on gaia: The owner reads this.');
+}));
+
+test('a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  const code = makeRepo(path.join(e.base, 'code'));
+  const apiMac = clone(code, path.join(e.base, 'one', 'api'));
+  const apiGaia = clone(code, path.join(e.base, 'two', 'api'));
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  mac.ok(['set', 'worktrees', '{repo}.trees/{name}', '--words', 'there']);
+  mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  mac.ok(['repo', 'add', 'api', apiMac]);
+  gaia.ok(['repo', 'add', 'api', apiGaia]);
+  mac.ok(['add', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
+  const wt = mac.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
+  commitFile(wt, 'page.txt', 'page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt, env: { ...ENV, MINIONS_HOME: path.join(e.base, 'home of Mac') } });
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  const trees = path.join(e.base, 'one', 'api.trees');
+  fs.renameSync(trees, `${trees}.on the mac`);
+  try {
+    assert.doesNotMatch(gaia.ok(['next']), /land B1|cancel B1/);
+    const land = gaia.run(['land', 'B1']);
+    assert.notEqual(land.code, 0);
+    assert.match(land.all, /B1 not landed here: its checkout .* is on Mac, the clone that opened it, and it lands there/);
+    assert.doesNotMatch(land.all, /cancel|gone/);
+    assert.equal(gaia.json(['show', 'B1']).state, 'reported');
+  } finally {
+    fs.renameSync(`${trees}.on the mac`, trees);
+  }
+  assert.match(mac.ok(['next']), /land B1/);
+  assert.match(mac.ok(['land', 'B1']), /^B1 landed/m);
+}));
+
+test('a batch worked in place on another machine stays that machine\'s to land, though this machine keeps its own checkout at the same path', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  const codeOrigin = path.join(e.base, 'code.git');
+  git(e.base, 'clone', '-q', '--bare', makeRepo(path.join(e.base, 'code')), codeOrigin);
+  const same = clone(codeOrigin, path.join(e.base, 'repos', 'api'));
+  const apiMac = clone(codeOrigin, path.join(e.base, 'mac api'));
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  mac.ok(['repo', 'add', 'api', apiMac]);
+  mac.ok(['add', 'api page', '--c', '[see] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  gaia.ok(['repo', 'add', 'api', same]);
+  gaia.ok(['dispatch', '1', '--here', '--worker', 'w-gaia']);
+  commitFile(same, 'page.txt', 'page\n', '1: page');
+  const file = path.join(e.base, 'report.json');
+  fs.writeFileSync(file, JSON.stringify({ cards: { 1: { state: 'done', proof: 'look at page.txt' } }, not_covered: 'nothing' }));
+  e.ok(['report', 'B1', '--file', file, '--root', gaia.dir], { cwd: same, env: { ...ENV, MINIONS_HOME: path.join(e.base, 'home of Gaia') } });
+  gaia.ok(['sync']);
+  mac.ok(['sync']);
+  fs.renameSync(same, `${same} on gaia`);
+  fs.renameSync(apiMac, same);
+  mac.ok(['repo', 'add', 'api', same]);
+  assert.doesNotMatch(mac.ok(['next']), /land B1|cancel B1/);
+  const land = mac.run(['land', 'B1']);
+  assert.notEqual(land.code, 0);
+  assert.match(land.all, /B1 not landed here: its checkout .* is on Gaia, the clone that opened it, and it lands there/);
+  assert.equal(mac.json(['show', 'B1']).state, 'reported');
+  assert.ok(!fs.existsSync(path.join(same, 'page.txt')));
 }));
 
 test('two batches on one card that never saw each other stay a conflict after one of them landed: the other is held, not landed again', withEnv({ git: false }, (e) => {
@@ -505,3 +586,28 @@ async function served(root, fn) {
     await new Promise((r) => server.close(r));
   }
 }
+
+test('the page on a clone that does not drive adds a card that answers with its label, jumps to it, opens it by the label and sorts it after the numbers', withEnv({ git: false }, async (e) => {
+  const { two } = world(e);
+  two.m.ok(['sync']);
+  const html = fs.readFileSync(path.join(path.dirname(SCRIPT), 'page', 'index.html'), 'utf8');
+  const lineOf = (start) => html.split('\n').find((l) => l.trim().startsWith(start));
+  const page = new Function(`${lineOf('const CARD_LABEL = ')}\n${lineOf('const cno = ')}\n${lineOf('const byCardNo = ')}\n${lineOf('const num = (r) => ')}\nreturn { cno, byCardNo, num };`)();
+  const { server, token } = makeServer(two.m.dir);
+  const port = await listenFree(server, '127.0.0.1', 0);
+  const base = `http://127.0.0.1:${port}/`;
+  try {
+    const r = await (await fetch(new URL('act', base), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify({ do: 'add', title: 'added on the page', c: [{ text: 'it shows', by: 'see' }], area: 'a', words: 'w' }) })).json();
+    assert.ok(r.ok, JSON.stringify(r));
+    const label = page.num(r);
+    assert.match(String(label), /^[a-z][a-z0-9-]*-1$/, r.said);
+    const route = `#/board/${encodeURIComponent(label)}`.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+    assert.equal(page.cno(route[1]), label);
+    const card = JSON.parse(await (await fetch(new URL(`state?card=${encodeURIComponent(label)}`, base))).text()).card;
+    assert.equal(card.title, 'added on the page');
+    assert.deepEqual([label, 12, 3].sort(page.byCardNo), [3, 12, label]);
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise((res) => server.close(res));
+  }
+}));

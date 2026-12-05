@@ -50,14 +50,27 @@ export function compareNos(a, b) {
 
 export function numberingWriter(events) {
   let init = null;
-  let named = null;
+  let numberer = null;
+  let pending = null;
   for (const e of events) {
-    if (e.do === 'init') init = e;
-    else if (e.do === 'engine' && e.machine) named = e;
+    if (e.do === 'init') {
+      init = e;
+      numberer = { writer: splitId(e.id)[0], machine: e.machine ?? null };
+      pending = null;
+    } else if (!numberer) continue;
+    else if (e.do === 'engine' && e.machine) {
+      const writer = splitId(e.id)[0];
+      if (writer === numberer.writer) {
+        numberer = { writer, machine: e.machine };
+        pending = null;
+      } else pending = { writer, machine: e.machine, engine: e.id };
+    } else if (e.do === 'numbers.hand' && pending && e.engine === pending.engine && splitId(e.id)[0] === numberer.writer) {
+      numberer = { writer: pending.writer, machine: pending.machine };
+      pending = null;
+    }
   }
   if (!init || init.mode !== 'shared') return null;
-  const by = named ?? init;
-  return { writer: splitId(by.id)[0], machine: by.machine ?? null };
+  return { ...numberer, pending };
 }
 
 export function compareEvents(a, b) {
@@ -75,19 +88,16 @@ export function splitId(id) {
 
 export function maxNumbers(events) {
   const kindOf = new Map();
-  const noOf = new Map();
+  const max = {};
+  const seen = (k, no) => {
+    if (k && typeof no === 'number') max[k] = Math.max(max[k] ?? 0, no);
+  };
   for (const e of events) {
     const k = KIND_BY_DO[e.do];
-    if (k && typeof e.no === 'number') {
+    if (k) {
       kindOf.set(e.id, k);
-      noOf.set(e.id, e.no);
-    } else if (k === 'card' && e.no != null) kindOf.set(e.id, k);
-    else if ((e.do === 'renumber' || e.do === 'number') && kindOf.has(e.target) && typeof e.no === 'number') noOf.set(e.target, e.no);
-  }
-  const max = {};
-  for (const [id, no] of noOf) {
-    const k = kindOf.get(id);
-    max[k] = Math.max(max[k] ?? 0, no);
+      seen(k, e.no);
+    } else if (e.do === 'renumber' || e.do === 'number') seen(kindOf.get(e.target), e.no);
   }
   return max;
 }
