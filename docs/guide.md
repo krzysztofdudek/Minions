@@ -95,3 +95,5 @@ The tool itself runs under `cmd`, PowerShell and Git Bash, and `bin\minions.cmd`
 ## The plugin and a clone
 
 The plugin puts the `minions` command on the path of the agent's own shell. A clone gives you the same command in a terminal of your own. Keep the two at the same version: `minions --version` prints it.
+
+In a clone, `scripts/test.sh` runs the tests, and `scripts/page-check.sh` checks the board page in a browser. Both run in the project's dev container, so Docker and the `devcontainer` command must be installed. The first run, of the tests or of the page check, builds the dev container's image with the browser in it. The page check starts five kinds of board, from an empty one to one with a stalled review, and checks the board page of each. Its screenshots go to `${TMPDIR:-/tmp}/minions-page-shots`, or to the folder `SHOTS` names, and `SIZES` sets the window sizes. The script exits 1 when a check fails.
