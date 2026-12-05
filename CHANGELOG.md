@@ -7,66 +7,104 @@ What changed between versions of Minions, for the person who runs one version an
 ### Before you upgrade
 
 - A script or agent of yours that files cards, asks you questions or hands in findings without your words is now refused when the text for you is missing or holds names and numbers only an agent reads. The refusal says what to change.
-- A script or agent of yours that runs `minions decide` without your words must now give `--scope`. Without it the ruling is refused and the refusal lists the scopes to choose from. `--scope once` records a note that reaches nobody.
-- The engine now leaves a batch you handed out with `minions dispatch` to your own worker. It starts no worker on it until that worker reports, you run `minions takeover`, or the batch goes stale (the `stale` setting, 30 minutes unless you changed it). If you want the engine to carry such a batch sooner, run `minions takeover`.
-- A question that holds cards (`minions ask … --blocks`) now stops their finished work from being merged, as well as their start. With delivery through pull requests, such a pull request is not offered to you to merge, and an agent that merges pull requests is told not to merge it. Answer the question and then run `minions land B<n>`. While a question holds finished work, the other cards of its area are not held back: the board offers them and they can be started.
-- A report that marks a card `stuck` is refused unless its note holds at least three words: the question that stops the card. Nothing is recorded, and the refusal says what the note must hold. A script or agent of yours that reports stuck cards must give that question.
+- A script or agent of yours that runs `minions decide` without your words must now give `--scope`. Without it the ruling is refused and the refusal lists the scopes. `--scope once` records a note that reaches nobody.
+- A report that marks a card `stuck` is refused unless its note holds at least three words: the question that stops the card. A script or agent of yours that reports stuck cards must give it.
+- A question that holds cards (`minions ask … --blocks`) now stops their finished work from being merged, as well as their start. Answer the question, then run `minions land B<n>`. While it holds finished work, the other cards of its area are not held back: the board offers them and they can be started.
+- The engine now leaves a batch you handed out with `minions dispatch` to your own worker. It starts no worker on it until that worker reports, you run `minions takeover`, or the batch goes stale (the `stale` setting, 30 minutes by default). To let the engine carry it sooner, run `minions takeover`.
+- `minions repo add` now takes only letters, digits, dots, dashes and underscores in a name.
+- On a shared board (`--shared`), only the machine that drives it now gives numbers. What you file on another machine carries a label such as `gaia-3` until the driving machine syncs or its engine runs. An engine drives such a board on one machine only. `minions engine on --words "…"` on another machine moves it there, and `minions renumber --take --words "…"` moves the numbering when the old machine will not sync again. Upgrade every machine of the board before you file more on it.
 
 ### Added
 
-- A shared board's branch drops the pictures, run logs and probe files of finished or retired work after 30 days (`minions set sync.keep <days> --words "…"`). The clone that made them keeps its copies. The branch's history keeps them too, so the repository does not get smaller.
-- **See what a rule of yours let in.** `minions show D<n>` lists the cards the decision let into work, each with its column, also after you took it back.
-- **A sentence for you on what waits for your decision.** An agent that files a card without your words, or reports something it found, now writes one to three sentences for you: what goes wrong or what you gain. `minions owner`, `minions show` and the board page show it. A line with file names, card numbers and the like is refused.
-- **Overturn an agent's ruling in one move.** `minions owner`, `minions next` and the board page list the rulings agents made without asking since your last visit. `minions overturn D<n> --words "…" ["<what holds instead>"]` ends one and records yours in its place, and the page has an Overturn button for each. Briefs stop carrying the old ruling.
-- **Work remembers what it was built under.** Each batch records the rulings and the defaults of open questions about its cards that it was worked under: those in force when it starts and those that come while it is in work. When you overturn a ruling or answer a question against its default, the tool lists the batches built under it: the ones that landed, so you can file what to undo, and the ones not landed yet, which go back to their worker. Their worker cannot report the same work again: it changes what it built or says why nothing it built depends on the old ruling. An answer that keeps the default holds nothing, also when you say it in your own words, such as "zostaw" for "leave it". An answer such as "yes, but in blue" counts as against it.
-- **A ruling about a card follows the cards that came from it.** `minions decide … --scope card:<cards>` reaches the briefs of those cards and of every card filed from them. `minions show <card>` lists the rulings about it with who made each one and your words when it is yours.
-- **A new ruling names the ones it overlaps.** `minions decide` prints the rulings in force that reach the same people and cards.
-- **No more waiting on a card.** `minions edit <card> --after none` takes every wait off a card.
-- **Take an idea into consideration from the board page.** An idea in the Ideas column shows a Take into consideration button when you point at it, and its panel has the same button. The key C does the same. The card then waits in In consideration until you accept, put away or drop it.
-- **A link between two cards can be taken back.** `minions edit <card> --unrelated <cards>` takes a related card off this card, and `minions edit <card> --unfrom <cards>` takes off a card that this card came from. When the other card holds the link too, the command names that card and the command to run there.
-- **Findings that add to a card.** A reviewer or a worker that finds something a card on the board already describes adds it to that card (`"adds_to": <number>` in the verdict or the report) instead of filing a second one. `minions show <card>` and the board page list what was added.
-- **Cards to a board on another machine, and results back.** `minions send <cards> --to <file>` writes the cards with their documents, links and exhibits into one file, and `minions take <file>` on the other board files them as ideas that name where they came from. `minions send --results all --to <file>` there and `minions take <file>` here bring back each card's state, its exhibits and the cards found on the way, marked as what the other board says. Nothing but the file passes between the two.
-- **A hold when credit or a usage limit runs out.** The engine recognises what Claude Code and T3 Code print then. It does not count that agent as a failed try, and it starts no new agents for a while (`credit.pause`, 30 minutes). Then it tries one. `minions next`, `minions owner` and the board page say since when and when the next try is due. The command line names the time zone and the page uses your browser's.
-- **A hold when the machine sleeps or the remote cannot be reached.** When the engine could make no round for more than 5 minutes (the `engine.gap` setting), an agent that ended without finishing is not counted as a failed try, and the engine starts it again. A check that went red across that time runs again. With delivery through pull requests, an unreachable remote counts no failed try either. A remote that gives no answer within a minute (`remote.timeout`) counts as unreachable. The engine starts no agent for that repository, tries the remote every 5 minutes (`remote.pause`) and then checks the batches reported meanwhile. `minions next`, `minions owner` and the board page name both.
-- **`minions ended`.** When you lead the board by hand and a helper stops without finishing, `minions ended <batch, review or lead call> --said "<what it printed>"` records that it ran into the limit.
-- **Delivery through pull requests.** With `minions set deliver pr`, a finished batch is checked against the target branch on the remote, and the tool then waits for its pull request instead of moving the branch itself. Your agent pushes and opens the pull request with its own means and records the address with `minions pr B<n> <address>`. The cards are done only when the tool fetches the target and finds the work there: after a merge commit by itself, after a squash or a rebase with `minions land B<n> --commit <commit>`. `minions pr B<n> --closed --why "…"` sends the batch back. Without the setting, work lands locally as before.
-- **Questions to someone outside.** `minions ask "…" --to outside --who "…" --default "…"` asks a question that someone other than you answers, such as a bank or your finance office. The work goes on with the default until the answer comes in. `minions answer Q<n> "…" --who "…"` records the answer, and anyone may record it. The questions are listed on their own in `minions next`, `minions owner`, `minions board --json` and on the board page. They never appear in what waits on you. `minions gate` lists them, and a release does not wait for them; a question to you or to the lead still holds the release.
-- **References to things outside.** A card can name the tickets, meetings or mails it is about: `minions add … --ref jira:ABC-12`, as many as it needs, and one ticket can stand behind many cards. The tool only records the name and the key; it never contacts the tracker.
-- `minions show ref jira:ABC-12` lists the cards for one ticket by column, with one line that says whether nothing is accepted, the work is going on, or all of it is done. `minions list refs` gives that line for every reference.
-- A daily pass that files cards from a tracker asks `minions filed --ref jira:ABC-12` first, and `minions add … --once` refuses a card with the same title and reference as one already on the board, done or dropped included.
-- A rule of yours can let in the cards about one system: `minions decide … --accepts "ref:jira"`.
-- **Your other sessions have their own instructions.** A session that only feeds or reads a board, such as a daily pass over your tracker, has a part of its own in the skill and in the guide: how it files, what it never does without your words, and how you let its cards into work. Give it a name with `MINIONS_BY=<name>` and its session start says it is not the one that leads the board.
-- The board page filters by reference and lists a card's references in its details.
-- **A hold on a ticket.** `minions ask "…" --blocks jira:ABC-12` holds every card that names the ticket, including cards filed after the question.
-- **One ticket for each card to go out under.** A card with one reference goes out under it. For a card with two, `minions edit <card> --out jira:ABC-12` picks one. Once your cards use references, `minions owner` and the board page show one item that lists the ready cards and the cards in work with none or with two.
-- **What a tracker is owed when work moves.** `minions owed jira enter:doing "Move {key} to In Progress" --words "…"` writes a line of your own table: when a card enters or leaves a column, when all cards of a ticket are done, or when a card goes back. The tool never contacts the tracker. It keeps what each ticket is owed now, one open item at most, and pointing a card at another ticket owes nothing.
-- `minions duties` lists what is owed. An agent with access to the tracker does it and marks it with `minions duty done O<n> --note "…"` or `minions duty skip O<n> --why "…"`. `minions next`, `minions owner`, the session start and the board page list it apart from what waits on you.
-- **One page for every board on this machine.** `minions hub` serves it. It looks for boards in the folders you name with `minions hub find add "<folder pattern>"`, such as `"~/repos/*/*"`, and it finds a board made after it started. `minions hub find list` and `minions hub find remove` show and change the list.
-- The hub's first screen lists what waits on you on every board, in two lists: what only you settle, such as questions and ticks, and what you make ready, such as ideas and cards in consideration. You can filter both by board, series and reference. Below them, each board shows its goal, its columns in numbers and who leads it now.
-- Each board opens inside the hub with every button of its own page. `minions serve` on a board the hub holds prints its address in the hub and starts no second server, unless the board's engine is on.
-- `minions hub --status` and `minions hub --stop` work like those of `minions serve`.
-- **Bring a Jarl loop over.** `minions import jarl <loop folder> --words "…"` files its issues as cards and its rulings as decisions. `--dry` shows first what it would file.
-- Run the import again and the cards it filed take what changed in the loop since, such as an issue done, dropped or retagged. A title or a state you changed on the board too stays as you have it, and the output names it.
+#### Cards and what you agree to
+
+- A sentence for you on every card or finding an agent files without your words: what goes wrong or what you gain. `minions owner`, `minions show` and the board page show it.
+- Take an idea into consideration while someone looks into it: `minions consider <cards>`, or the button in the idea's panel on the board page. It waits in the Considering column and nobody works it until you accept it.
+- A card can carry a document in markdown (`--doc <file>`) for what its title cannot say, such as the examples that make a requirement checkable. Workers and reviewers get it in their instructions, and the card's panel shows it.
+- Cards can name the cards they came from (`--from`) and cards related to them (`--related`), also on another board the hub finds. `minions show <card> --tree` follows the chain. `minions edit <card> --unfrom` and `--unrelated` take a link back.
+- A requirement (`--kind requirement`) is something you agree on and nobody works. You cut tasks from it, and it counts as delivered when you tick it, or when cutting it is marked finished, those tasks are done and its own criteria are proven on the target branch. When an agent changes its text, the cards not started wait until you agree again.
+- A task only you can do (`--for owner`), such as one that needs your access to production. No agent is sent to it, and the cards after it wait until you tick it. An agent can propose one.
+- A card can say what a machine must reach to work it (`--needs <name>`). `minions reach <name>` says what this machine reaches, and the card waits in Ready on the others.
+- A card can ask for work you only look at (`--result show`, kept on a branch) or only a record such as a document (`--result record`). Neither is merged.
+- A card says how hard it is (`--difficulty mechanical|ordinary|hard|hardest`). A table (`agents.<role>.<difficulty>`) says which model and options each agent gets, and `minions runner preset` writes a starting one.
+- An agent that finds something a card already describes can add the finding to that card instead of filing a second one. A worker's instructions now list the known defects and the files attached to its cards.
+
+#### Your rules and questions
+
+- `minions owner`, `minions next` and the board page list the rulings agents made without asking since your last visit. `minions overturn D<n> --words "…"` ends one and records yours, and the page has a button for it.
+- When you overturn a ruling or answer a question against its default, the tool lists the batches built under the old one. Those not landed yet go back to their worker.
+- A ruling scoped to a card (`--scope card:<cards>`) also reaches every card that came from it. `minions show <card>` lists the rulings about it, `minions show D<n>` lists the cards a ruling let into work, and `minions decide` names the rulings it overlaps.
+- A question to someone outside, such as your bank: `minions ask "…" --to outside --who "…" --default "…"`. The work goes on with the default, nothing waits on you, and a release does not wait for it.
+- `minions edit <card> --after none` takes every wait off a card.
+
+#### Things outside the board
+
+- Cards can name the tickets, meetings or mails they are about (`--ref jira:ABC-12`). `minions show ref`, `minions list refs` and `minions filed --ref` say what the board holds for one, the board page filters by it, `--once` refuses a card whose title and reference the board holds already, and a rule can let such cards in (`--accepts "ref:jira"`).
+- `minions ask "…" --blocks jira:ABC-12` holds every card of a ticket.
+- Your own table of what a tracker is owed as cards move (`minions owed`). The tool never contacts the tracker. It lists what is owed (`minions duties`), and an agent with access does it and marks it.
+- A session that only feeds or reads a board, such as a daily pass over your tracker, has instructions of its own in the skill and the [guide](docs/guide.md#a-session-that-is-not-the-console). Give it a name with `MINIONS_BY=<name>`.
+
+#### Delivery through pull requests
+
+- `minions set deliver pr --words "…"` sends work to the target branch on the remote through pull requests. A finished batch is checked against that branch, your agent opens the pull request, and the cards are done only when the tool finds the work there. Without the setting, work lands on your local branch as before.
+- With the engine on, the tool lands a merged pull request by itself, a squash or a rebase included. With the engine off, run `minions land B<n>`, with `--commit <commit>` after a squash or a rebase.
+- A batch can start on top of one whose pull request is still open. Its pull request goes into that branch, and you merge the lower one first. `pr.depth` caps a stack (2 by default) and `pr.open` the pull requests waiting at once (3).
+- With the engine on, a short agent visits an open pull request, fixes a red check and files each remark as a card or a question for you. It never writes on the pull request, and one that waits only for your merge gets no visit. Each visit is an agent run on your account.
+- You say who merges: you, by default, or the agent (`minions set merge.by worker --words "…"`). A command of your own (`pr.status`) can tell the tool the state of a pull request.
+- `minions revert` of work delivered this way is a pull request too, and the cards go back to Ready once the target holds the undo.
+- One batch holds cards of one series and one outside reference, so a pull request carries one request. See the [guide](docs/guide.md#your-pull-requests-and-your-ci).
+
+#### Several boards and several machines
+
+- `minions hub` serves every board on your machine on one page and drives those whose engine is on. Its first screen lists what waits on you across boards. Name the folders with `minions hub find add "~/repos/*/*"`.
+- A board kept in a notes folder, also outside git, can work cards in the repositories you name. Each repository can land on its own branch (`target.<name>`).
+- `minions sync` carries a shared board between your machines on a git branch of its own, without touching your working copy. It pushes only after `minions set sync.push true --words "…"`, and the hub runs it every minute for the shared boards it serves. See the [guide](docs/guide.md#one-board-per-topic).
+- The synced branch drops pictures, run logs and probe files of finished or retired work after 30 days (`sync.keep`). Its git history keeps them.
+- `minions send <cards> --to <file>` and `minions take <file>` carry cards to a board that yours cannot reach, and `send --results` brings back what happened there, marked as what the other board says.
+- `minions import jarl <loop folder>` brings a Jarl 6.3 or 6.4 loop onto a board, with its rulings. `--dry` shows what it would file, and a later run brings over what changed.
+
+#### While you are away
+
+- The engine recognises that credit or a usage limit ran out. It counts no failed try, waits 30 minutes (`credit.pause`) and tries again. When you lead by hand, `minions ended` records that a helper ran into the limit.
+- A machine that slept or a remote that cannot be reached holds the work in the same way, with no failed try. `minions next`, `minions owner` and the board page say what holds it.
+- `minions next` and the board page say who leads the board and which batches your session handed out. `minions takeover <B> --hand` gives a batch to a fresh helper of your session instead of the engine.
+- The board page and `minions show --json` name the repository of a card.
+
+### Changed
+
+- On the board page, a tap or a click on a card, a row or a tile opens it. The buttons that change something are in what opens.
+- Putting away, closing or reopening a series, ticking a series, accepting or dropping several ideas, ending a rule, pausing or resuming the engine and a few other acts ask first and say what they touch.
+- Ideas on Your turn start with none selected.
+- Undo stays until your next act or until you close its note. An answer, a tick, a returned card or the acceptance of one card is sent then. If you leave the page or lock the screen first, it is not recorded, and the page says so when you return.
+- A finding a worker reports without an area is filed with none, instead of the area of its batch.
+- A board in a folder below the top of its repository counts side work and reviews only its folder and its own batches.
+- Your agent asks you one decision at a time, and starts the engine so that it keeps running after your session ends where your system allows it.
 
 ### Fixed
 
-- The board page and the hub page took seconds to load and to refresh over a slow link, such as a phone reaching your machine through a VPN. The server now sends them compressed, the browser keeps the page and the fonts and asks only whether they changed, and the board's state is built again only when something changes or after 30 seconds.
-- A card that the other board handed back with `minions send` stayed held on the board that took it, so neither board worked it. It is now free to start there. A hand-over file written before this change frees nothing; use `minions send --back <cards>`.
-- A question about changes you did not ask for, put to you in Polish, read answers such as "zostaw" or "bez zmian" as going against its default and listed them for you. They now count as keeping it.
-- A board whose record held a line that cannot be read looked healthy everywhere but in `minions doctor`. `minions health`, `minions next`, `minions owner` and the board page now say how many lines are skipped, and they count the shared copy of the record too.
-- On a phone, a finger could not scroll the board: a swipe that started on a card did nothing, so cards below the first screen were out of reach. Lanes now scroll, a swipe sideways goes to the next lane, and on a tablet a finger no longer drags cards. `Move up` and `Move down` in a card's panel change the order in Ready by touch.
-- On a phone and a tablet, the board page and the hub page had buttons too small to tap and actions that appeared only under a mouse pointer. Both are now sized and shown for a finger, and tapping a text field no longer makes Safari zoom in.
-- A board kept in a folder with a space or an apostrophe in its path, below the top of its repository, could not start agents in another program's session, such as T3 threads. They now start, and their commands carry `--record <id>` in place of the folder's path.
-- A check or a probe that built a board of its own, in its own folder, wrote the cards into your board. They now go into the board it built.
-- Questions that agents and reviews asked you could name files and card numbers. A question an agent asks you, its default, its options and the lines a review of finished work asks you about are now held to the same rule as the sentence for you.
-- The questions the tool asks you by itself (a used up daily budget, a helper that cannot be started, a decision nobody can make, work that came back too often) named batches, cards and the runner's error. They now say what you have to decide in plain words, in Polish when your latest words are Polish and in English otherwise. `minions show Q<n>` keeps the technical cause.
+- The board page took seconds to load and refresh over a slow link, such as a phone on a VPN.
+- On a phone, a swipe that started on a card did not scroll, so cards below the first screen were out of reach.
+- On a phone and a tablet, buttons were too small to tap, some appeared only under a mouse, and Safari zoomed into text fields.
+- A landing could delete uncommitted changes in a batch's working copy. It is now refused while there are any.
+- A batch sent back for a conflict with work merged in the meantime used up one of its tries, so it could reach you or the lead too soon.
+- A worker that took over a batch was not told why the batch had come back.
+- The engine's line about what waits on you left out stalled reviews and repositories that are not checked out.
 - A review the engine opened and no reviewer finished could not be finished by hand. `minions review` now takes it over.
-- `minions serve --drive` did nothing when the board page was already being served. It now turns the engine on and says so.
-- An engine stopped while it was still starting could leave a lock that named nobody. The next engine then said another engine runs and stopped, so `minions serve` showed the board with no engine behind it, and a landing could wait for hours. A lock that names nobody for 10 seconds is now taken over, and a starting engine waits for it.
-- `minions review` opened a review of a batch whose repository is not checked out on this machine. It now refuses, and `minions next` shows how to say where the repository is.
-- A card in a bulk `minions add` that named its series with `tag` got the series of `defaults` instead. It now keeps its own.
-- A report with an exhibit or a note in the wrong form stopped with an internal error after the report had already been recorded. `minions report` now names the part that is wrong and records nothing, so the report can be sent again.
-- **A card that a reviewer or a worker files takes the difficulty they give it.** Until now a reviewer's card always came out `ordinary`, and a worker's brief never asked for a difficulty, so a hard task could reach a weak worker. The reviewer's and the worker's briefs now ask for one. Cards already on the board keep theirs: `minions edit <card> --difficulty <value>` changes one.
+- `minions serve --drive` did nothing when the board page was already served.
+- An engine stopped while starting could block every later one, and the next said another engine runs. An engine that cannot start for another reason now names it.
+- `minions review` opened a review for a repository that is not checked out on this machine. It now refuses.
+- `minions answer` said you had answered against the default unless your answer started with yes, ok or tak, also when you repeated the default.
+- Questions to you, from agents and from the tool itself, named files, batches and error messages. They now say what you decide, and the tool's own are in Polish when your latest words are.
+- A board with lines in its record that cannot be read looked healthy everywhere but in `minions doctor`.
+- A board in a folder below the top of its repository, with a space or an apostrophe in its path, could not start agents as T3 threads.
+- A check or probe that built a board of its own wrote its cards into yours.
+- A card in a bulk `minions add` that named its series with `tag` got the series of `defaults` instead.
+- A report with a malformed exhibit or note failed with an internal error after it was recorded. Now nothing is recorded, and you can send it again.
+
+### Removed
+
+- The board page no longer accepts an idea when you drag it onto Ready, and single keys and Enter only move and open. Use the buttons.
+- The Live screen has no Pause button. Pause and resume the engine from the side rail, or from More on a phone.
 
 ## 0.1.0 (2026-12-04)
 
