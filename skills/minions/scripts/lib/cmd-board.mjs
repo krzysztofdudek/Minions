@@ -965,7 +965,14 @@ export function cmdReturn(ctx) {
 
 export function cmdRenumber(ctx) {
   const lines = renumber(ctx);
-  ctx.out(lines.length ? `renumbered: ${lines.join(', ')}` : 'no duplicate numbers');
+  const given = giveNumbers(ctx);
+  if (lines.length) ctx.out(`renumbered: ${lines.join(', ')}`);
+  if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
+  if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; cards ${unnumbered(ctx.board()).map((c) => c.no).join(' ')} get their numbers from the clone that drives the board`);
+}
+
+export function unnumbered(b) {
+  return [...b.cards.values()].filter((c) => typeof c.no === 'string');
 }
 
 export function renumber(ctx, { cards = true } = {}) {
@@ -994,7 +1001,7 @@ export function numbersHere(ctx) {
 export function giveNumbers(ctx) {
   if (!numbersHere(ctx)) return [];
   const b = ctx.board();
-  const waiting = [...b.cards.values()].filter((c) => typeof c.no === 'string');
+  const waiting = unnumbered(b);
   if (!waiting.length) return [];
   const evs = ctx.append(waiting.map((c) => ({ do: 'number', target: c.id, no: NEXT })));
   return evs.map((e, i) => `${waiting[i].alias} → ${e.no}`);
