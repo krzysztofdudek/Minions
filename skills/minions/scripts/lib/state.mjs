@@ -149,7 +149,45 @@ export class Board {
   }
 
   slotBatches() {
-    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.inPr(x));
+    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.prWaits(x));
+  }
+
+  dispatchSlots() {
+    const free = this.config.get('wip') - this.slotBatches().length;
+    if (!this.deliversPr()) return Math.max(0, free);
+    return Math.max(0, Math.min(free, this.config.get('pr.open') - this.openBatches().filter((x) => this.prWaits(x)).length));
+  }
+
+  prWaits(batch) {
+    return this.deliversPr() && !batch.here && batch.state === 'reported' && !!batch.green && batch.green.tip === batch.tip;
+  }
+
+  lastLook(batch) {
+    return batch.looks[batch.looks.length - 1] ?? null;
+  }
+
+  joinedUnreported(batch) {
+    const last = batch.reports[batch.reports.length - 1]?.n ?? 0;
+    return batch.joined.filter((j) => j.n > last && batch.active.includes(j.card)).map((j) => j.card);
+  }
+
+  remarkFiled(url) {
+    return [...this.cards.values()].some((c) => c.remark?.url === url) || [...this.questions.values()].some((q) => q.remark?.url === url);
+  }
+
+  unfiledRemarks(batch) {
+    const look = this.lastLook(batch);
+    return (look?.remarks ?? []).filter((u) => !this.remarkFiled(u));
+  }
+
+  ownerMerges(batch) {
+    return this.config.mergeBy(batch.repo ?? null) === 'owner';
+  }
+
+  mergeWaitsOnOwner(batch) {
+    const look = this.lastLook(batch);
+    const report = batch.reports[batch.reports.length - 1]?.n ?? 0;
+    return this.inPr(batch) && this.ownerMerges(batch) && !!look && look.n > report && look.mergeable && look.gates === 'green' && !this.unfiledRemarks(batch).length && !this.joinedUnreported(batch).length;
   }
 
   deliversPr() {
@@ -726,6 +764,7 @@ export class Board {
       if (k === 'tag') return card.tags.includes(v);
       if (k === 'ref') return card.refs.some((r) => r === v || r.startsWith(v.toLowerCase() + ':'));
       if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
+      if (k === 'from') return v === 'remark' && !!card.remark;
       return false;
     });
   }
@@ -976,6 +1015,7 @@ const HANDLERS = {
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {},
     };
     setCard(card, e);
+    card.remark = remarkOf(e);
     card.imported = e.imported ?? null;
     card.classGiven = e.class != null;
     b.create('card', e, card);
@@ -1071,7 +1111,7 @@ const HANDLERS = {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null,
       state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
-      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null,
+      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [],
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
     });
     for (const id of cards) {
@@ -1136,6 +1176,12 @@ const HANDLERS = {
     batch.state = 'landed';
     batch.remote = false;
     touch(batch, e);
+    const late = new Set(b.joinedUnreported(batch));
+    batch.active = batch.active.filter((id) => !late.has(id));
+    for (const id of late) {
+      const c = b.cards.get(id);
+      if (c) c.stuck = { note: 'it joined the pull request after the last report, and the pull request was merged without it', state: 'missing', batch: batch.id, n: e.n };
+    }
     for (const id of batch.active) {
       const c = b.cards.get(id);
       if (c) c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
@@ -1152,6 +1198,30 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.pr = { url: e.url, base: e.base ?? null, by: e.by, n: e.n, at: e.at };
+    touch(batch, e);
+  },
+  'pr.seen'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    const gates = ['green', 'red', 'pending'].includes(e.gates) ? e.gates : 'pending';
+    batch.looks.push({ gates, remarks: Array.isArray(e.remarks) ? e.remarks.filter((x) => typeof x === 'string') : [], mergeable: !!e.mergeable, note: e.note ?? null, tool: !!e.tool, by: e.by, n: e.n, at: e.at });
+  },
+  'pr.wake'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (batch) batch.wakes.push({ why: e.why ?? null, by: e.by, n: e.n, at: e.at });
+  },
+  'batch.join'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (!c || batch.active.includes(id)) continue;
+      if (!batch.cards.includes(id)) batch.cards.push(id);
+      batch.active.push(id);
+      batch.joined.push({ card: id, n: e.n, at: e.at, by: e.by });
+      c.batch = batch.id;
+      c.stuck = null;
+    }
     touch(batch, e);
   },
   'batch.reverting'(b, e) {
@@ -1281,7 +1351,7 @@ const HANDLERS = {
     }
   },
   question(b, e) {
-    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, answer: null });
+    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, remark: remarkOf(e), answer: null });
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
@@ -1405,6 +1475,10 @@ function closeDuty(b, e, state, note) {
   if (!d || d.state !== 'open') return;
   d.state = state;
   d.closed = { by: e.by, note: note ?? null, words: e.words ?? null, n: e.n, at: e.at };
+}
+
+function remarkOf(e) {
+  return e.remark && typeof e.remark.url === 'string' ? { batch: e.remark.batch ?? null, url: e.remark.url } : null;
 }
 
 function touch(batch, e) {

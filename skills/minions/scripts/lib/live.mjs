@@ -127,7 +127,7 @@ export function heldByOwner(ctx) {
     [boardStill(b) ? b.cardsIn('considering').length : 0, 'card in consideration', 'cards in consideration'],
     [b.cardsIn('owner').filter((c) => [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],
     [markersHeld(b).length, 'batch with conflict markers', 'batches with conflict markers'],
-    [b.prBatches().length, 'pull request to merge', 'pull requests to merge'],
+    [b.prBatches().filter((x) => b.ownerMerges(x)).length, 'pull request to merge', 'pull requests to merge'],
     [b.openReviews().filter((r) => reviewStalled(b, r)).length, 'stalled review'],
     [awayCards(ctx).length, 'repository with no checkout', 'repositories with no checkout'],
   ].filter(([n]) => n);

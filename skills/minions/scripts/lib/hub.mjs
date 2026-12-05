@@ -29,7 +29,7 @@ const SCAN_EVERY = 5000;
 export const SYNC_EVERY = 60;
 
 export const QUEUE_OF = {
-  question: 'himself', tick: 'himself', markers: 'himself', task: 'himself', refs: 'himself',
+  question: 'himself', tick: 'himself', markers: 'himself', task: 'himself', refs: 'himself', merge: 'himself',
   ideas: 'ready', considering: 'ready', agreed: 'ready', requirement: 'ready',
 };
 

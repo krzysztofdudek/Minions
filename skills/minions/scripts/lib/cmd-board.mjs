@@ -154,7 +154,8 @@ export function cmdRepo(ctx) {
   const repos = readJson(file, {});
   repos[name] = abs;
   writeJson(file, repos);
-  ctx.out(`repository ${name} at ${abs}`);
+  const by = ctx.board().config.mergeBy(name);
+  ctx.out(`repository ${name} at ${abs} · its pull requests are merged by ${by === 'worker' ? 'the worker that stays with them' : 'the owner'} (merge.by.${name}; the owner's words change it)`);
 }
 
 export function cmdReach(ctx) {
@@ -207,6 +208,7 @@ function normalizeInputCard(raw, defaults) {
     title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, difficulty: c.difficulty ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
     from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, for: c.for ?? null, needs: c.needs ?? c.need ?? [], result: c.result ?? null, on: c.on ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], out: c.out ?? null, once: !!c.once,
+    remark: raw.remark ?? null,
   };
 }
 
@@ -468,6 +470,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     const needs = needsList(ctx, inp.needs);
     const res = resultValue(ctx, inp.result, inp.on);
     const links = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+    const remark = inp.remark ? remarkOn(ctx, inp.remark, links.from) : null;
     const doc = inp.doc == null ? '' : normDoc(inp.doc);
     const ev = {
       do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : undefined, criteria, class: inp.class ?? undefined, difficulty: inp.difficulty ?? undefined, kind: inp.kind ?? 'task',
@@ -478,6 +481,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
       for: forWho ?? undefined, needs: needs.length ? needs : undefined, result: res.result ?? undefined, on: res.on ?? undefined,
       ...(inp.refs?.length ? { refs: inp.refs } : {}),
       ...(inp.out ? { out: inp.out } : {}),
+      ...(remark ? { remark } : {}),
       ...(inp.by ? { by: inp.by } : {}),
     };
     let probe = inp.probe;
@@ -504,13 +508,38 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
       } else probeNote = `P${r.probe.no} registered: red now (R${r.run.no})`;
       card = ctx.board().cards.get(added.id);
     }
-    results.push({ card, probeNote });
+    const joined = joinRemarks(ctx, [card]);
+    results.push({ card, probeNote, joined });
     if (!silent) {
       ctx.out(cardLine(ctx, card));
       if (probeNote) ctx.out(probeNote);
+      joined.forEach((l) => ctx.out(l));
     }
   }
   return results;
+}
+
+export function remarkOn(ctx, url, batchId) {
+  const b = ctx.board();
+  const batch = batchId ? b.batches.get(batchId) : null;
+  if (!url || /\s/.test(url)) throw new Refusal('a remark is named by its address: one word, no spaces', ctx.retry());
+  if (!batch) throw new Refusal('a remark is on the pull request of a batch: name it with --from <B>', ctx.retry('--from <B>'));
+  if (!b.deliversPr() || batch.here || !b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}${b.isOpenBatch(batch) ? ' and lands by itself' : ''}: it has no pull request to take a remark from`, ctx.cmd(`show B${batch.no}`));
+  return { batch: batch.id, url };
+}
+
+export function joinRemarks(ctx, cards) {
+  const lines = [];
+  for (const c0 of cards) {
+    const b = ctx.board();
+    const c = b.cards.get(c0.id);
+    const batch = c?.remark ? b.batches.get(c.remark.batch) : null;
+    if (!batch || !c.accepted || b.column(c) !== 'ready' || !b.isOpenBatch(batch) || batch.here || b.orphanOf(batch) || !b.deliversPr()) continue;
+    if ((c.repo ?? null) !== (batch.repo ?? null)) continue;
+    ctx.append([{ do: 'batch.join', batch: batch.id, cards: [c.id] }]);
+    lines.push(`card ${c.no} joins B${batch.no}${batch.pr ? `, in its pull request ${batch.pr.url}` : ''}: it came from the remark ${c.remark.url}; its worker commits the fix and reports again`);
+  }
+  return lines;
 }
 
 export function refuseNewSeries(ctx, tags, how = 'run the command again') {
@@ -589,7 +618,7 @@ export function cmdAdd(ctx) {
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
-      note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'),
+      note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
     }, {}), linkFix: linkFix(ctx) }];
   }
   for (const inp of inputs) {
@@ -741,9 +770,11 @@ export function cmdAccept(ctx) {
   const todo = cards.filter((c) => !c.accepted);
   if (!todo.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
   ctx.append([{ do: 'card.accept', cards: todo.map((c) => c.id) }]);
+  const joined = joinRemarks(ctx, todo);
   const nb = ctx.board();
   const now = todo.map((c) => nb.cards.get(c.id));
   ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classesText(now)}`);
+  joined.forEach((l) => ctx.out(l));
 }
 
 export function cmdConsider(ctx) {
@@ -942,7 +973,7 @@ export function cmdDecide(ctx) {
   const accepts = a.get('accepts');
   if (accepts) {
     for (const p of accepts.split(/\s+/)) {
-      if (!/^(kind|area|tag|by|class|ref):.+/.test(p)) throw new Refusal(`selector ${p} means nothing: use kind:, area:, tag:, by:, class: or ref:`, ctx.retry());
+      if (!/^(kind|area|tag|by|class|ref):.+/.test(p) && p !== 'from:remark') throw new Refusal(`selector ${p} means nothing: use kind:, area:, tag:, by:, class:, ref: or from:remark`, ctx.retry());
     }
     ctx.requireOwner('a rule that lets cards into Ready');
   }
@@ -1017,7 +1048,12 @@ export function cmdAsk(ctx) {
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
   const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
   if (to === 'owner' && !ctx.isOwner) refuseAgentsQuestion(ctx, text, a.get('default'), options);
-  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id }]);
+  let remark = null;
+  if (a.has('remark')) {
+    if (to !== 'owner') throw new Refusal(`a remark on a pull request is the owner's to answer: it goes --to owner, not to the ${to}`, ctx.retry('', { drop: ['to'] }));
+    remark = remarkOn(ctx, a.get('remark'), a.has('from') ? ctx.resolve(a.get('from'), ['batch']).id : null);
+  } else if (a.has('from')) throw new Refusal('--from goes with --remark: it names the batch whose pull request holds the remark', ctx.retry('', { drop: ['from'] }));
+  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id, ...(remark ? { remark } : {}) }]);
   const nb = ctx.board();
   const held = nb.heldCards(nb.questions.get(q.id));
   const heldText = held.length ? `card${held.length > 1 ? 's' : ''} ${held.map((c) => c.no).join(' ')}` : '';

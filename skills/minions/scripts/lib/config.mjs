@@ -28,6 +28,10 @@ const FIXED = {
   'deliver.remote': { def: 'origin' },
   'sync.push': { def: false, type: 'bool' },
   'pr.depth': { def: 2, type: 'int' },
+  'pr.open': { def: 3, type: 'int' },
+  'pr.visit': { def: 30, type: 'int' },
+  'pr.status': { def: null },
+  'merge.by': { def: 'owner', values: ['owner', 'worker'] },
   'checkpoint.cards': { def: 15, type: 'int' },
   'checkpoint.lines': { def: 2000, type: 'int' },
   'checkpoint.check': {},
@@ -49,6 +53,7 @@ const FIXED = {
 };
 
 const PATTERNS = [
+  [/^merge\.by\.[A-Za-z0-9_.-]+$/, { def: 'owner', values: ['owner', 'worker'] }],
   [/^checks\.[A-Za-z0-9_-]+\.cmd$/, {}],
   [/^checks\.[A-Za-z0-9_-]+\.heavy$/, { def: false, type: 'bool' }],
   [/^checks\.[A-Za-z0-9_-]+\.exclusive$/, { def: false, type: 'bool' }],
@@ -90,7 +95,7 @@ export function parseValue(key, raw) {
   return { value: v };
 }
 
-const FREE_KEYS = new Set(['wip', 'batch.max', 'stale']);
+const FREE_KEYS = new Set(['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit']);
 
 export function isOwnerOnlyKey(key) {
   return !FREE_KEYS.has(key);
@@ -133,6 +138,9 @@ export class Config {
   landCheck() {
     const name = this.get('land.check');
     return name && this.check(name) ? name : null;
+  }
+  mergeBy(repo) {
+    return this.get(repo ? `merge.by.${repo}` : 'merge.by');
   }
   review(cls) {
     return this.get(`review.${cls}`);

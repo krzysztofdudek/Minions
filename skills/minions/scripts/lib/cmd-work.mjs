@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dispatch, dispatchLines, report, land, landHere, revert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr } from './batches.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
-import { brief } from './briefs.mjs';
+import { brief, visitBrief } from './briefs.mjs';
+import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
 import { topLevel, commonDir, worktreeList, gitVersion, readRootPointer } from './git.mjs';
@@ -209,6 +210,19 @@ export function cmdLand(ctx) {
 export function cmdPr(ctx) {
   const a = ctx.args;
   const batch = batchArg(ctx);
+  if (a.bool('seen')) {
+    const yes = a.get('mergeable');
+    recordSeen(ctx, batch, { gates: a.get('gates'), remarks: a.all('remark'), mergeable: yes == null ? null : String(yes).toLowerCase(), note: a.get('note') }).forEach((l) => ctx.out(l));
+    return;
+  }
+  if (a.bool('look')) {
+    lookPr(ctx, batch).forEach((l) => ctx.out(l));
+    return;
+  }
+  if (a.bool('wake')) {
+    wakePr(ctx, batch, a.get('why')).forEach((l) => ctx.out(l));
+    return;
+  }
   if (a.bool('closed')) {
     const why = a.get('why');
     if (!why) throw new UsageError('why was it closed?', `${ctx.m} pr B${batch.no} --closed --why "…"`);
@@ -216,6 +230,16 @@ export function cmdPr(ctx) {
     return;
   }
   recordPr(ctx, batch, a.pos[1], a.get('base') ?? null).forEach((l) => ctx.out(l));
+}
+
+export function cmdVisit(ctx) {
+  ctx.shortName();
+  const batch = batchArg(ctx);
+  const b = ctx.board();
+  if (!b.prWaits(batch)) throw new Refusal(`B${batch.no} is ${batch.state}${batch.state === 'reported' ? ' and not green at its reported tip' : ''}: only a batch that waits for its pull request is visited`, ctx.cmd(`show B${batch.no}`));
+  const text = visitBrief(ctx, batch);
+  if (ctx.json) return { label: `B${batch.no}`, brief: text };
+  ctx.out(text);
 }
 
 export function cmdRevert(ctx) {

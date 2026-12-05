@@ -1026,12 +1026,13 @@ function queueItem(w) {
   let id;
   if (w.kind === 'question' || w.kind === 'stalled') id = w.label;
   else if (w.kind === 'markers') id = 'markers-' + w.label;
+  else if (w.kind === 'merge') id = 'merge-' + w.label;
   else if (w.kind === 'away') id = 'away-' + w.repo;
   else if (w.kind === 'tick') id = w.series ? 'S-' + w.series : 'T' + w.label;
   else if (w.kind === 'considering') id = 'considering';
   else if (w.kind === 'refs') id = 'refs';
   else id = w.release ? 'B' + w.label : 'ideas';
-  const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
+  const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || w.kind === 'merge' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   return Object.assign({}, w, { id, held, since: ms(w.since) });
 }
 function healthTiles(M) {
@@ -1326,14 +1327,15 @@ function ownerWait(st) {
 }
 function mergesOf(st) {
   const m = (st && st.merges) || {};
-  return { count: m.count || 0, batches: m.batches || [] };
+  const batches = (m.batches || []).filter((x) => !x.can);
+  return { count: m.batches ? batches.length : m.count || 0, batches };
 }
 function thingsOnYou(L) { return L.queue.length + mergesOf(L.st).count; }
 function mergesBlock(L) {
   const mg = mergesOf(L.st);
   if (!mg.count) return '';
   const row = (x) => {
-    const notes = [x.area ? 'area ' + esc(x.area) : '', x.on ? 'stands on ' + esc(x.on) : ''];
+    const notes = [x.area ? 'area ' + esc(x.area) : '', x.on ? 'stands on ' + esc(x.on) : '', x.look ? 'in care: ' + esc(x.look.line) : ''];
     if (/^https?:\/\//.test(x.url || '')) notes.push('<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">open the pull request</a>');
     return '<li data-k="merge-' + esc(x.batch) + '"><b>' + esc(x.batch) + '</b> ' + esc(cardsTag(x.cards)) + '<span class="oc">' + notes.filter(Boolean).join(' · ') + '</span></li>';
   };
@@ -1487,7 +1489,7 @@ function renderHeader() {
   }
 }
 
-const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'], refs: ['References', 'box'] };
+const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'], refs: ['References', 'box'], merge: ['To merge', 'check'] };
 function itemTitle(w) {
   if (w.kind === 'ideas' && !w.release) { const n = (w.cards || []).length; return plural(n, 'idea') + ' wait' + (n === 1 ? 's' : '') + ' for your word'; }
   if (w.kind === 'ideas' && w.release) return w.title;
@@ -1501,6 +1503,7 @@ function consequence(w) {
   if (w.kind === 'stalled') s += ' · no verdict';
   if (w.kind === 'away') s += ' · stays in Ready';
   if (w.kind === 'markers') s += ' · no worker until you say';
+  if (w.kind === 'merge') s += ' · you merge it';
   if (w.kind === 'question') s += w.default ? ' · on its default for ' + sinceText(w.since) : ' · no default';
   if (w.kind === 'tick') s += w.series ? ' · ' + plural((w.pending || []).length, 'criterion', 'criteria') + ' of yours' : (w.exhibits || []).length ? ' · ' + plural(w.exhibits.length, 'exhibit') + (w.by ? ' from ' + esc(whoText(w.by)) : '') : ' · no exhibit';
   if (w.kind === 'ideas') s += w.release ? ' · holds the release' : ' · ' + plural((w.cards || []).length, 'proposed card');
@@ -1624,6 +1627,7 @@ function stageHtml(it) {
   if (it.kind === 'stalled') return stStalled(it);
   if (it.kind === 'away') return stAway(it);
   if (it.kind === 'markers') return stMarkers(it);
+  if (it.kind === 'merge') return stMerge(it);
   if (it.kind === 'refs') return stRefs(it);
   return stIdeas(it);
 }
@@ -1650,6 +1654,15 @@ function stAway(it) {
     'Tell the board where ' + esc(it.repo) + ' is checked out.',
     ['minions repo add ' + it.repo + ' <its folder>'],
     'Open the card');
+}
+function stMerge(it) {
+  const link = /^https?:\/\//.test(it.url) ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">' + esc(it.url) + '</a>' : '<span class="mono">' + esc(it.url) + '</span>';
+  return stTerminal(it,
+    '<span class="ref">' + esc(it.label) + '</span><span>' + (it.cards.length === 1 ? 'card ' : 'cards ') + it.cards.join(' ') + '</span><span>· looked at ' + tm(new Date(it.since).toISOString()) + '</span>',
+    'The pull request ' + link + ' can be merged: ' + esc(it.look) + '. Nobody merges it but you.',
+    'Merge it on the forge. The board lands it when it finds the work in the target.',
+    ['minions land ' + it.label],
+    'Open the batch');
 }
 function stRefs(it) {
   return stTerminal(it,
@@ -2449,7 +2462,7 @@ const ACT = {
     holdAct({ do: 'keep', q: id }, 'The default of ' + id + ' stays: ' + it.default, { hide: id, restore: restoreTurn(id) });
     focusStage();
   },
-  opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
+  opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || it.kind === 'merge' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
   extab: (a) => { const it = curItem(); S.exIdx[it.id] = +a; render(); },
   tickyes: () => {
     const it = curItem(); if (!it || it.kind !== 'tick') return;

@@ -81,6 +81,16 @@ test('page: pull requests to merge count among the things that wait on the owner
   assert.match(h.mergesRail(L, null), /2 pull requests to merge/);
   assert.equal(h.mergesRail(L, { text: '2 pull requests to merge, holding 1 area' }), '');
   assert.match(h.mergesRail(L, { text: '1 question holds the work' }), /2 pull requests to merge/);
+  const can = { count: 2, areas: ['ui'], batches: [
+    { ...merges.batches[0], can: true, look: { line: 'said by w12 just now: gates green · no remark · can be merged' } },
+    { ...merges.batches[1], can: false, look: { line: 'said by w13 just now: gates red · no remark · cannot be merged yet' } },
+  ] };
+  const one = { queue: [{ kind: 'merge', label: 'B12' }], st: { merges: can } };
+  assert.equal(h.thingsOnYou(one), 2, 'a pull request that can be merged is counted once, as its item in the queue');
+  const left = h.mergesBlock(one);
+  assert.match(left, /Pull requests to merge · 1/);
+  assert.doesNotMatch(left, /<b>B12<\/b>/);
+  assert.match(left, /<b>B13<\/b> card 179<span class="oc">area ui · stands on B12 · in care: said by w13 just now: gates red/);
 });
 
 test('page data: since the last seen, today, the debt limits, the health details, a brief without its code; board --json stays equal to /state', withEnv({}, async (e) => {
