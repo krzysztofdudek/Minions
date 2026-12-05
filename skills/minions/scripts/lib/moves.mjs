@@ -191,7 +191,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}`, { engine: false });
   }
   for (const r of b.runs.values()) {
-    if (!r.detached || r.state === 'running') continue;
+    if (!r.detached || r.state === 'running' || r.state === 'gap') continue;
     const later = [...b.runs.values()].some((o) => o.n > r.n && o.check === r.check && o.commit === r.commit);
     if (later) continue;
     if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });

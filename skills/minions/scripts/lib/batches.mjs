@@ -137,7 +137,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     }
   }
   const lines = [];
-  const t = here ? null : freshTarget(ctx, repoDir);
+  const t = here ? null : freshTarget(ctx, repoDir, { repo });
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const [ev] = ctx.append([(prev, nextNo) => {
     const no = nextNo('batch');
@@ -876,11 +876,23 @@ export function targetOf(b) {
   return deliversPr(b) ? remoteTarget(b) : { remote: null, ref: `refs/heads/${b.target}`, name: b.target };
 }
 
-export function freshTarget(ctx, repoDir) {
+function noteRemote(ctx, repoDir, { remote, repo, batch, failed }) {
+  const where = repo ?? undefined;
+  if (!failed) {
+    if (ctx.board().remotes.has(repo ?? '')) ctx.append([{ do: 'remote.up', repo: where }]);
+    return;
+  }
+  // a remote that answers and refuses the fetch, such as for a branch it lacks, is no hold
+  if (git(repoDir, ['ls-remote', '-q', remote], { allowFail: true }).ok) return;
+  ctx.append([{ do: 'remote.down', repo: where, remote, said: failed, batch }]);
+}
+
+export function freshTarget(ctx, repoDir, { repo = null, batch } = {}) {
   const b = ctx.board();
   const t = targetOf(b);
   if (!t.remote) return { ...t, tip: revParse(repoDir, t.ref), unfetched: null };
   const f = git(repoDir, ['fetch', '-q', t.remote, `+refs/heads/${b.target}:${t.ref}`], { allowFail: true });
+  noteRemote(ctx, repoDir, { remote: t.remote, repo, batch, failed: f.ok ? null : cut((f.err || f.out).split('\n')[0], 200) });
   return { ...t, tip: revParse(repoDir, t.ref), unfetched: f.ok ? null : cut((f.err || f.out).split('\n')[0], 200) };
 }
 
@@ -892,9 +904,11 @@ export function noTarget(ctx, t, repoDir) {
 }
 
 function fetchTarget(ctx, batch, repoDir) {
-  const t = freshTarget(ctx, repoDir);
-  if (t.unfetched) throw new Refusal(`B${batch.no} not landed: git could not fetch ${ctx.board().target} from ${t.remote}: ${t.unfetched}`, `do: make ${t.remote} reachable from ${repoDir}, then ${ctx.cmd(`land B${batch.no}`)}`);
-  return t;
+  const t = freshTarget(ctx, repoDir, { repo: batch.repo ?? null, batch: batch.id });
+  if (!t.unfetched) return t;
+  const b = ctx.board();
+  const retried = b.engine.on && b.config.get('land.auto') && b.batches.get(batch.id).remote;
+  throw new Refusal(`B${batch.no} not landed: git could not fetch ${b.target} from ${t.remote}: ${t.unfetched}`, retried ? `do: nothing more: the engine tries ${t.remote} again and lands B${batch.no} when it answers` : `do: make ${t.remote} reachable from ${repoDir}, then ${ctx.cmd(`land B${batch.no}`)}`);
 }
 
 function prNext(ctx, batch) {
@@ -1227,7 +1241,7 @@ function findRevert(ctx, batch, repoDir, t, named) {
 
 function revertPr(ctx, batch, why, repoDir, named) {
   const b = ctx.board();
-  const t = freshTarget(ctx, repoDir);
+  const t = freshTarget(ctx, repoDir, { repo: batch.repo ?? null });
   const again = ctx.cmd(`revert B${batch.no} --why "…"`);
   if (t.unfetched) throw new Refusal(`B${batch.no} not reverted: git could not fetch ${b.target} from ${t.remote}: ${t.unfetched}`, `do: make ${t.remote} reachable from ${repoDir}, then ${batch.reverting ? ctx.cmd(`revert B${batch.no}`) : again}`);
   if (!t.tip) throw noTarget(ctx, t, repoDir);

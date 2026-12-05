@@ -1,88 +1,200 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, git, commitFile } from './helpers.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, git, SCRIPT } from './helpers.mjs';
+import { pidAlive } from '../lib/util.mjs';
 
-function board(e) {
-  const check = script(e, 'check.mjs', 'process.exit(0)\n');
-  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${check}`]);
+const S = JSON.stringify(SCRIPT);
+
+const WORKER = `import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+const label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];
+const base = path.join(process.env.MINIONS_ROOT, '..');
+const flag = (name) => fs.existsSync(path.join(base, name));
+const cut = () => {
+  if (flag('cut-the-remote') && fs.existsSync(path.join(base, 'origin.git'))) fs.renameSync(path.join(base, 'origin.git'), path.join(base, 'origin.away'));
+};
+if (flag('die')) {
+  cut();
+  process.exit(1);
+}
+const git = (...a) => spawnSync('git', a, { stdio: 'ignore' });
+fs.writeFileSync('work-' + label + '.txt', 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work ' + label);
+cut();
+const r = spawnSync(process.execPath, [${S}, 'report', label, '--done', 'all', '--note', 'done'], { encoding: 'utf8' });
+fs.writeFileSync(path.join(base, 'report-' + label + '.txt'), r.stdout + r.stderr);
+`;
+
+const tick = (e) => e.ok(['_engine', '--once']);
+const of = (e, kind) => e.events().filter((x) => x.do === kind);
+const roundFile = (e) => path.join(e.dir, '.minions', 'local', 'engine.round.json');
+const hourAgo = () => new Date(Date.now() - 3600 * 1000).toISOString();
+
+function sleptForAnHour(e) {
+  fs.writeFileSync(roundFile(e), JSON.stringify({ at: hourAgo(), busy: null, gap: null }));
 }
 
-function worked(e, id, file) {
-  e.ok(['dispatch', id]);
-  const batch = e.json(['show', `B${e.events().filter((x) => x.do === 'batch.open').length}`]);
-  commitFile(batch.worktree, file, '1\n', `${id}: ${file}`);
-  return batch;
+async function settle(e, ms = 30000) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const alive = of(e, 'agent.start').filter((a) => a.pid && !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
+    if (!alive.length) return;
+    if (Date.now() > end) throw new Error('agents still running');
+    await new Promise((r) => setTimeout(r, 100));
+  }
 }
 
-test('a question on a reference holds every card that carries it, those filed later too, until it is answered', withEnv({}, (e) => {
-  board(e);
-  assert.match(e.ok(['ask', 'Should this wait for the bank?', '--blocks', 'jira:A-1']), /^Q1 asked to the owner: holds jira:A-1 \(no card yet\)$/m);
-  e.ok(['add', 'one', '--c', '[run] green', '--ref', 'jira:A-1', '--words', 'w']);
-  e.ok(['add', 'two', '--c', '[run] green', '--ref', 'jira:B-2', '--words', 'w']);
-  const refused = e.run(['dispatch', '1']);
-  assert.equal(refused.code, 1);
-  assert.match(refused.err, /card 1 is blocked by Q1/);
-  e.ok(['dispatch', '2']);
-  assert.match(e.ok(['show', 'Q1']), /^holds: jira:A-1 1$/m);
-  assert.match(e.ok(['owner']), /holds jira:A-1 1 {3}→/);
-  assert.match(e.ok(['answer', 'Q1', 'no', '--words', 'no']), /cards 1 free/);
-  e.ok(['dispatch', '1', '--force']);
+function setup(e, check = 'process.exit(0)\n') {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', check)}`]);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'use the script']);
+  e.ok(['set', 'attempts', '1', '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+}
+
+const add = (e, title, area) => e.ok(['add', title, '--c', 'it works', '--area', area, '--words', 'w']);
+const flag = (e, name, on = true) => (on ? fs.writeFileSync(path.join(e.base, name), '') : fs.rmSync(path.join(e.base, name), { force: true }));
+
+test('gap: an agent that ended across a gap in the rounds is no attempt, the engine starts it again and says so', withEnv({}, async (e) => {
+  setup(e);
+  add(e, 'make it', 'a');
+  flag(e, 'die');
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  sleptForAnHour(e);
+  const t = tick(e);
+  assert.match(t, /A1 ended: gap/);
+  assert.match(t, /A2 worker w1 started on B1/);
+  assert.equal(of(e, 'agent.start')[1].attempt, 1);
+  assert.equal(of(e, 'lead.open').length, 0);
+  assert.equal(of(e, 'question').length, 0);
+  const line = /^the engine made no round from .* to .*: A1 on B1 ended across that gap and counts as no attempt; (the engine starts it again|A2 runs now)$/m;
+  assert.match(e.ok(['next']), line);
+  assert.match(e.ok(['owner']), line);
+  const [hold] = e.json(['board']).board.holds;
+  assert.deepEqual([hold.kind, hold.stops], ['gap', false]);
+  assert.match(hold.unzonedShort, /^no round from \{since\} to \{to\}$/);
+  await settle(e);
 }));
 
-test('a question asked while a batch is in work stops it from being merged, on its reference or on its card, and the answer lets it land', withEnv({}, (e) => {
-  board(e);
-  e.ok(['add', 'one', '--c', '[run] green', '--ref', 'jira:A-1', '--words', 'w']);
-  const batch = worked(e, '1', 'a.txt');
-  e.ok(['ask', 'Should this wait for the bank?', '--blocks', 'jira:A-1']);
-  const before = git(e.dir, 'rev-parse', 'main');
-  const reported = e.ok(['report', 'B1', '--done', 'all'], { cwd: batch.worktree });
-  assert.match(reported, /B1 reported, not landed: card 1 is held by Q1/);
-  assert.equal(git(e.dir, 'rev-parse', 'main'), before);
-  const land = e.run(['land', 'B1']);
-  assert.equal(land.code, 1);
-  assert.match(land.err, /B1 not landed: card 1 is held by Q1/);
-  assert.match(e.ok(['next']), /B1 waits: card 1 is held by Q1, so it is not merged/);
-  e.ok(['ask', 'Is the wording right?', '--blocks', '1']);
-  e.ok(['answer', 'Q1', 'go', '--words', 'go']);
-  assert.match(e.run(['land', 'B1']).err, /card 1 is held by Q2/);
-  e.ok(['answer', 'Q2', 'yes', '--words', 'yes']);
-  assert.match(e.ok(['land', 'B1']), /B1 landed/);
-  assert.notEqual(git(e.dir, 'rev-parse', 'main'), before);
+test('gap: without a gap the same end is an attempt, and work reported across a gap stays one', withEnv({}, async (e) => {
+  setup(e);
+  add(e, 'make it', 'a');
+  flag(e, 'die');
+  tick(e);
+  await settle(e);
+  const t = tick(e);
+  assert.match(t, /A1 ended: failed/);
+  assert.doesNotMatch(t, /A2 worker/);
+  flag(e, 'die', false);
+  add(e, 'other', 'b');
+  tick(e);
+  await settle(e);
+  sleptForAnHour(e);
+  assert.match(tick(e), /A\d ended: done/);
+  assert.deepEqual(e.json(['board']).board.holds, []);
 }));
 
-test('a card goes out under one reference, and the cards that would go out under none or two are one item for the owner', withEnv({}, (e) => {
-  board(e);
-  e.ok(['add', 'no board of references yet', '--c', '[see] ok', '--words', 'w']);
-  assert.match(e.ok(['owner']), /^waiting on you: nothing$/m);
-  e.ok(['add', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--words', 'w']);
-  e.ok(['add', 'two', '--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'jira:A-2', '--words', 'w']);
-  e.ok(['add', 'chosen', '--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'meet:x', '--out', 'jira:A-1', '--words', 'w']);
+function prSetup(e) {
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'clone', '-q', '--bare', e.dir, origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  git(e.dir, 'fetch', '-q', 'origin');
+  setup(e);
+  e.ok(['set', 'deliver', 'pr', '--words', 'pull requests']);
+  const away = path.join(e.base, 'origin.away');
+  return { back: () => fs.renameSync(away, origin), cut: () => fs.renameSync(origin, away) };
+}
 
-  const items = () => e.json(['owner']).waiting.filter((w) => w.kind === 'refs');
-  assert.deepEqual(items().map((w) => w.cards), [[1, 3]]);
-  assert.match(e.ok(['owner']), /2 cards would go out under no reference or under two: 1 \(none\) · 3 \(jira:A-1 jira:A-2\)/);
-  assert.match(e.ok(['next']), /2 cards would go out under no reference or under two: 1 3/);
-  assert.match(e.ok(['show', '2']), /^goes out under: jira:A-1$/m);
-  assert.match(e.ok(['show', '4']), /^goes out under: jira:A-1$/m);
-  assert.match(e.ok(['show', '3']), /^goes out under: not chosen/m);
-
-  const wrong = e.run(['edit', '3', '--out', 'jira:Z-9']);
-  assert.equal(wrong.code, 1);
-  assert.match(wrong.err, /is not one of them/);
-  e.ok(['edit', '3', '--out', 'jira:A-2']);
-  e.ok(['edit', '1', '--ref', 'jira:A-3']);
-  assert.deepEqual(items(), []);
-  e.ok(['edit', '3', '--ref', 'jira:A-1', '--ref', 'meet:x']);
-  assert.deepEqual(items().map((w) => w.cards), [[3]], 'a choice that is no longer one of the references counts for nothing');
+test('remote: a report while the remote is unreachable holds that repository, and the engine checks the batch when it answers', withEnv({}, async (e) => {
+  const remote = prSetup(e);
+  add(e, 'make it', 'a');
+  flag(e, 'cut-the-remote');
+  tick(e);
+  await settle(e);
+  assert.match(fs.readFileSync(path.join(e.base, 'report-B1.txt'), 'utf8'), /^B1 reported, not landed: git could not fetch main from origin: .*\ndo: nothing more: the engine tries origin again and lands B1 when it answers$/m);
+  add(e, 'other', 'b');
+  const held = tick(e);
+  assert.doesNotMatch(held, /started|dispatched/);
+  const line = /^origin cannot be reached since .* \(".*"\); B1 waits to be checked; the next try is due at /m;
+  assert.match(e.ok(['next']), line);
+  assert.match(e.ok(['owner']), line);
+  const board = e.json(['board']).board;
+  assert.deepEqual([board.holds[0].kind, board.holds[0].stops], ['remote', true]);
+  assert.match(board.engine.why, /^origin cannot be reached|no server/);
+  e.ok(['set', 'remote.pause', '0', '--words', 'try at once']);
+  tick(e);
+  assert.equal(of(e, 'agent.start').length, 1);
+  assert.match(e.ok(['next']), /; a try is due now$/m);
+  flag(e, 'cut-the-remote', false);
+  remote.back();
+  const t = tick(e);
+  assert.match(t, /origin answers again/);
+  assert.match(t, /B1 green on origin\/main/);
+  assert.match(t, /B2 dispatched/);
+  assert.doesNotMatch(e.ok(['next']), /cannot be reached/);
+  await settle(e);
 }));
 
-test('a record written before questions held references and cards named one reads as before', withEnv({}, (e) => {
-  board(e);
-  e.ok(['add', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--words', 'w']);
-  e.ok(['ask', 'Should this wait for the bank?', '--blocks', '1']);
-  const asked = e.events().find((x) => x.do === 'question');
-  assert.equal(asked.refs, undefined);
-  assert.equal(e.events().find((x) => x.do === 'card.add').out, undefined);
-  assert.match(e.ok(['show', 'Q1']), /^holds: 1$/m);
-  assert.match(e.ok(['show', '1']), /^goes out under: jira:A-1$/m);
+test('remote: an agent that ends while the remote is unreachable is no attempt and starts again when it answers', withEnv({}, async (e) => {
+  const remote = prSetup(e);
+  add(e, 'make it', 'a');
+  flag(e, 'die');
+  flag(e, 'cut-the-remote');
+  tick(e);
+  await settle(e);
+  const t = tick(e);
+  assert.match(t, /A1 ended: remote/);
+  assert.doesNotMatch(t, /started|L\d|Q\d/);
+  flag(e, 'die', false);
+  flag(e, 'cut-the-remote', false);
+  remote.back();
+  e.ok(['set', 'remote.pause', '0', '--words', 'try at once']);
+  assert.match(tick(e), /A2 worker w1 started on B1/);
+  assert.equal(of(e, 'agent.start')[1].attempt, 1);
+  await settle(e);
+}));
+
+test('remote: a remote that answers but lacks the branch is no hold', withEnv({}, (e) => {
+  prSetup(e);
+  e.ok(['set', 'target', 'nosuch', '--words', 'w']);
+  add(e, 'make it', 'a');
+  assert.notEqual(e.run(['dispatch', '1']).code, 0);
+  assert.equal(of(e, 'remote.down').length, 0);
+}));
+
+const sleepingCheck = (e) => `import fs from 'node:fs';
+import { spawnSync } from 'node:child_process';
+const flag = ${JSON.stringify(path.join(e.base, 'sleep-once'))};
+if (!fs.existsSync(flag)) process.exit(0);
+fs.rmSync(flag);
+fs.writeFileSync(${JSON.stringify(roundFile(e))}, JSON.stringify({ at: new Date(Date.now() - 3600000).toISOString() }));
+spawnSync(process.execPath, [${S}, '_engine', '--once']);
+process.exit(1);
+`;
+
+test('gap: a check that ended red across a gap runs again and is neither red nor flaky', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', sleepingCheck(e))}`]);
+  flag(e, 'sleep-once');
+  const out = e.ok(['run', 'fast']);
+  assert.match(out, /R1 fast green/);
+  assert.doesNotMatch(out, /flaky/);
+  assert.equal(of(e, 'run').length, 1);
+}));
+
+test('gap: a detached check cut off by a gap is started again by the engine', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(1)\n')}`]);
+  e.ok(['run', 'fast', '--detach']);
+  const result = path.join(e.dir, '.minions', 'local', 'runs', 'R1.result.json');
+  for (let i = 0; i < 300 && !fs.existsSync(result); i++) await new Promise((r) => setTimeout(r, 100));
+  fs.writeFileSync(roundFile(e), JSON.stringify({ at: new Date().toISOString(), busy: null, gap: { from: hourAgo(), to: new Date().toISOString() } }));
+  tick(e);
+  assert.equal(of(e, 'run.end')[0].state, 'gap');
+  assert.equal(of(e, 'run').length, 2);
+  assert.doesNotMatch(e.ok(['next']), /R1 fast ended RED/);
+  const second = path.join(e.dir, '.minions', 'local', 'runs', 'R2.result.json');
+  for (let i = 0; i < 300 && !fs.existsSync(second); i++) await new Promise((r) => setTimeout(r, 100));
 }));
