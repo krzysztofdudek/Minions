@@ -148,9 +148,8 @@ test('acts written in one go are one line with a count', withEnv({}, (e) => {
   e.ok(['runner', 'preset', 'claude', '--words', 'use claude']);
   const written = e.events().filter((x) => x.do === 'config' && x.words === 'use claude').length;
   assert.ok(written > 1);
-  const out = e.ok(['owner']);
-  assert.match(out, new RegExp(`- \\S+ ${written} settings via \\S+: "use claude"`));
-  assert.doesNotMatch(out, /config, config/);
+  const words = e.json(['owner']).words.filter((w) => w.words === 'use claude');
+  assert.deepEqual(words.map((w) => w.what), [`${written} settings`]);
   assert.ok(e.json(['board']).words.some((w) => w.what === `${written} settings`));
   assert.equal(actsText(['card.add', 'card.add', 'card.add', 'card.add', 'card.add']), '5 cards');
   assert.equal(actsText(['init', 'config', 'config', 'engine']), 'init, 2 settings, engine');

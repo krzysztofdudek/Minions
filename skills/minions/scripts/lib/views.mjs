@@ -1,7 +1,7 @@
 import { compareNos } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { consoleThings } from './settle.mjs';
-import { computeMoves,proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
+import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { liveState, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { health, healthDetail, stats, targetTip, probesAtTip } from './health.mjs';
@@ -217,11 +217,10 @@ export function digest(ctx, { withRules = true } = {}) {
   for (const x of handed) lines.push(`running: ${x.batch} · cards ${first(x.cards, 12)} · worker ${x.worker}${x.waits ? ` · ${x.waits}` : ''} · led by the session ${x.session}, which handed it out`);
   const o = ownerCounts(b);
   const op = [];
-  if (o.questions) op.push(`${o.questions} question${o.questions > 1 ? 's' : ''}${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`);
+  const unwritten = writeUpItems(ctx).length;
+  if (o.questions || unwritten) op.push(`${plural(o.questions, 'question')} written${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`, `${plural(unwritten, 'thing')} to write up`);
   if (o.own) op.push(plural(o.own, 'task of your own', 'tasks of your own'));
   if (o.merges) op.push(mergesText(merges(b)));
-  const decided = b.agentDecisionsSince(b.seen?.n ?? 0);
-  if (decided.length) op.push(`${decided.length} decided without asking`);
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
   const outside = outsideItems(ctx);
   if (outside.length) {
@@ -755,7 +754,7 @@ export function ownerItems(ctx) {
     const look = b.lastLook(x);
     items.push({ kind: 'merge', label: `B${x.no}`, title: `B${x.no} can be merged: ${x.pr.url}`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
-  items.sort((x, y) => y.holds - x.holds);
+  items.sort((x, y) => y.holds - x.holds || Date.parse(x.since) - Date.parse(y.since));
   return items;
 }
 
@@ -781,32 +780,44 @@ export function awayCards(ctx) {
   return [...by].map(([repo, cards]) => ({ repo, cards }));
 }
 
+function ownWaiting(ctx, t) {
+  const c = t.card;
+  const cmd = t.proposed ? `${ctx.m} accept ${c.no} --words "…"` : `${ctx.m} tick ${c.no} --words "…"`;
+  return { kind: 'task', label: String(c.no), title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), cmd };
+}
+
+export function writeUpItems(ctx) {
+  return [
+    ...rewriteMoves(ctx).map((x) => ({ kind: 'rewrite', line: x.text, cards: x.cards, lead: null, moves: [{ text: x.text, cmd: x.cmd }] })),
+    ...consoleThings(ctx).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, moves: consoleMoves(ctx, t) })),
+  ];
+}
+
 export function cmdOwner(ctx) {
   ctx.shortName();
   const b = ctx.board();
   const items = ownerItems(ctx);
+  const own = ownTasks(b);
+  const m = merges(b);
+  const writeUp = writeUpItems(ctx);
   const since = b.seen?.n ?? 0;
   const words = b.ownerWords(since);
   const landed = [...b.batches.values()].filter((x) => x.landed && x.landed.n > since);
-  const h = health(ctx);
   const reviews = openReviewList(b);
   const outside = outsideItems(ctx);
   const c = creditOut(b);
   const credit = c ? creditLine(b, c) : null;
   const held = holdLines(b);
   const owed = owedLines(ctx, { max: 20 });
-  const own = ownTasks(b);
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
-  const m = merges(b);
-  const decided = decidedJson(b);
-  if (ctx.json) return { credit, unsynced, holds: held, decided, waiting: items, own: ownJson(b), merges: m, outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  if (ctx.json) return { credit, unsynced, holds: held, waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: [], outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
-  ctx.out(`waiting on you${items.length || m.count ? '' : ': nothing'}`);
+  if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
+  ctx.out(`waiting on you${items.length || own.length || m.count ? '' : ': nothing'}`);
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`);
     for (const l of it.partLines ?? []) ctx.out(`   ${l}`);
   });
-  if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
   if (m.count) {
     ctx.out(`${mergesText(m)}:`);
     for (const x of m.batches) {
@@ -822,6 +833,10 @@ export function cmdOwner(ctx) {
       if (t.card.plain) ctx.out(`  ${t.card.plain}`);
     }
   }
+  if (writeUp.length) {
+    ctx.out('to be written up for you, by whoever leads the board:');
+    for (const x of writeUp) for (const move of x.moves) ctx.out(`- ${move.text}   → ${move.cmd}`);
+  }
   if (outside.length) {
     ctx.out(outsideText(outside.length));
     for (const x of outside) ctx.out(`- ${x.line}   → ${x.cmd}`);
@@ -831,20 +846,6 @@ export function cmdOwner(ctx) {
     ctx.out('reviews open:');
     for (const r of reviews) ctx.out(`- ${openReviewText(r)}`);
   }
-  if (decided.length) {
-    ctx.out(`decided without asking since ${b.seen ? b.seen.at : 'the start'}:`);
-    for (const d of decided) ctx.out(`- ${d.label} (${d.by}): ${cut(d.text.replace(/\s+/g, ' '), 160)} · ${d.reach}   → ${ctx.m} overturn ${d.label} --words "…" ["<what holds instead>"]`);
-  }
-  if (words.length) {
-    ctx.out(`recorded in your name since ${b.seen ? b.seen.at : 'the start'}:`);
-    for (const g of words.slice(-15)) ctx.out(`- ${g.at} ${actsText(g.what)} via ${g.via}: "${cut(g.words ?? '', 100)}"`);
-  }
-  if (landed.length) {
-    ctx.out('landed since then:');
-    for (const x of landed) ctx.out(`- B${x.no}: ${b.cardsOf(x.active).map((c) => `${c.no} ${cut(c.title, 40)}`).join(', ')}`);
-  }
-  ctx.out(`health: ${Object.values(h).map((x) => `${x.label} ${x.text}`).join(' · ')}`);
-  if (words.length || decided.length) ctx.out('when you have read these, press "I have seen these" on the board page');
 }
 
 export function cmdHealth(ctx) {

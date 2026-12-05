@@ -196,6 +196,31 @@ export function handHeldText(b, x) {
   return `the worker ${handHolder(b, x)?.by ?? x.by} handed it to by hand, until it reports or goes stale (${b.config.get('stale')} min with no commit or event)`;
 }
 
+export function rewriteMoves(ctx) {
+  const b = ctx.board();
+  return b.questionsOpen().filter((x) => b.toRewrite(x)).map((q) => {
+    const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
+    return { cards: b.heldCards(q).map((c) => c.no), text: `Q${q.no} was asked without its five parts: the owner does not see it until it is rewritten`, cmd: askCommand(ctx, { text: q.text, options: [...(q.default && !q.options.includes(q.default) ? [{ choice: q.default, leads: null }] : []), ...q.options.map((choice, i) => ({ choice, leads: q.leads[i] }))], held }, [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`]) };
+  });
+}
+
+export function consoleMoves(ctx, t) {
+  const b = ctx.board();
+  const { m } = ctx;
+  if (t.kind === 'stalled') {
+    const r = t.review;
+    const l = t.open[t.open.length - 1];
+    const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
+    return [{ text: `${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, cmd: l ? `${m} show L${l.no}` : `${m} ${again}` }];
+  }
+  const moves = [thingMove(ctx, t)];
+  if (t.kind === 'markers') {
+    const out = leftoverMove(b, t.batch);
+    moves.push({ text: `B${t.batch.no}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}`, cmd: `${m} ${out.args}` });
+  }
+  return moves;
+}
+
 export function computeMoves(ctx, { engineOn } = {}) {
   const b = ctx.board();
   const m = ctx.m;
@@ -221,10 +246,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (q.acts.some((x) => x && actInPlace(b, x))) continue;
     add(`Q${q.no} was answered in his own words, and its options carry acts: an answer to act on ("${cut(ans.text, 60)}"; ${q.acts.map((x, i) => (x ? `option ${i + 1} ${actText(b, x)}` : null)).filter(Boolean).join(', ')})`, `${m} answer Q${q.no} --pick <n>|none ${words}`, { owner: true, engine: false });
   }
-  for (const q of b.questionsOpen().filter((x) => b.toRewrite(x))) {
-    const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
-    add(`Q${q.no} was asked without its five parts: the owner does not see it until it is rewritten`, askCommand(ctx, { text: q.text, options: [...(q.default && !q.options.includes(q.default) ? [{ choice: q.default, leads: null }] : []), ...q.options.map((choice, i) => ({ choice, leads: q.leads[i] }))], held }, [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`]), { engine: false, rewrite: true });
-  }
+  for (const x of rewriteMoves(ctx)) add(x.text, x.cmd, { engine: false, rewrite: true });
   for (const r of [...b.cardsIn('agreed'), ...b.cardsIn('delivered')]) {
     const st = b.requirementState(r);
     if (st.changed) add(`requirement ${r.no} changed since agreed: its cards not started wait until the owner agrees it again`, `${m} show ${r.no}`, { owner: true, engine: false });
@@ -270,18 +292,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });
   }
   for (const t of consoleThings(ctx)) {
-    if (t.kind !== 'stalled') {
-      add(thingMove(ctx, t).text, thingMove(ctx, t).cmd, { engine: !t.console, settle: t.kind });
-      if (t.kind === 'markers') {
-        const out = leftoverMove(b, t.batch);
-        add(`B${t.batch.no}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}`, `${m} ${out.args}`, { engine: !t.console, settle: t.kind });
-      }
-      continue;
-    }
-    const r = t.review;
-    const l = t.open[t.open.length - 1];
-    const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
-    add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l ? `${m} show L${l.no}` : `${m} ${again}`, { engine: !t.console, settle: t.kind });
+    for (const x of consoleMoves(ctx, t)) add(x.text, x.cmd, { engine: !t.console, settle: t.kind });
   }
   for (const l of b.leads.values()) {
     if (l.situation !== 'drift' || l.state !== 'open') continue;

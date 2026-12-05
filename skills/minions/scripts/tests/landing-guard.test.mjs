@@ -352,7 +352,7 @@ test('a batch held for its conflict markers is a move for whoever leads the boar
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.match(e.ok(['owner']), /^waiting on you: nothing$/m);
   const next = e.ok(['next']);
-  assert.doesNotMatch(next, /^on the owner:/m);
+  assert.match(next, /^on the owner: 0 questions written · 1 thing to write up {5}→ minions owner$/m);
   assert.match(next, /^1\. B1 came back for conflict markers in notes\.txt:2, notes\.txt:4, notes\.txt:6: settle it, or write it up for the owner → minions ask "<one question>\?" .* --blocks 1$/m);
   assert.match(next, /^2\. B1: when they are leftovers, a fresh worker takes it over +→ minions takeover B1 --worker <name> --hand --why "…"$/m);
   const board = () => e.json(['board']);
