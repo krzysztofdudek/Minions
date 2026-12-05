@@ -8,6 +8,7 @@ import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
+import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { enginePlan } from './live.mjs';
@@ -383,6 +384,7 @@ export class Tick {
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
       if (batch.state === 'reported' || this.away(batch.repo) || b.orphanOf(batch)) continue;
+      if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
       if (liveAgent(b, batch.id) || handHeld(b, batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
@@ -439,7 +441,7 @@ export class Tick {
     for (;;) {
       const b = this.b;
       if (b.slotBatches().length >= b.config.get('wip')) return;
-      const p = proposals(b, { every: true }).find((x) => !this.away(x.repo));
+      const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) }).find((x) => !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
       if (!p) return;
       if (!this.canStart()) return;
       const here = !this.ctx.repoDir(p.repo, { quiet: true });

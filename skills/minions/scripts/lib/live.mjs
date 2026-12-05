@@ -57,6 +57,11 @@ export function enginePlan(ctx, { gated = true } = {}) {
       else if (b.needsReview(x)) add('review', `B${x.no}`, `a review of B${x.no}`, cards, `a checkout of ${x.repo} here`);
       continue;
     }
+    const lack = ctx.lacks(cards);
+    if (lack.length && x.state !== 'reported') {
+      add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}`, cards, `a machine that reaches ${lack.join(' and ')}`);
+      continue;
+    }
     const down = unreachable(b, x.repo);
     if (x.state === 'reported') {
       if (!b.needsReview(x)) continue;
@@ -93,10 +98,11 @@ export function enginePlan(ctx, { gated = true } = {}) {
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
-  for (const p of proposals(b, { every: true })) {
+  for (const p of proposals(b, { every: true, lacks: (cs) => ctx.lacks(cs) })) {
     const where = p.area ? ` in ${p.area}` : ', no area';
     const away = ctx.noCheckout(p.repo);
-    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : unreachable(b, p.repo) ?? (slots-- > 0 ? null : 'a free slot'));
+    const lack = ctx.lacks(p.cards);
+    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : unreachable(b, p.repo) ?? (lack.length ? `a machine that reaches ${lack.join(' and ')}` : slots-- > 0 ? null : 'a free slot'));
   }
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
   if (gated && gate) {
@@ -118,6 +124,7 @@ export function heldByOwner(ctx) {
     [b.ownerTicksWaiting().length, 'tick'],
     [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
     [boardStill(b) ? b.cardsIn('considering').length : 0, 'card in consideration', 'cards in consideration'],
+    [b.cardsIn('owner').filter((c) => [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],
     [markersHeld(b).length, 'batch with conflict markers', 'batches with conflict markers'],
     [b.prBatches().length, 'pull request to merge', 'pull requests to merge'],
     [b.openReviews().filter((r) => reviewStalled(b, r)).length, 'stalled review'],

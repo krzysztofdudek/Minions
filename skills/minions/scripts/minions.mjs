@@ -41,6 +41,7 @@ async function main(argv) {
     }
     const result = await spec.run(ctx);
     if (ctx.wrote && spec.root !== false) (await import('./lib/owed.mjs')).sweepOwed(ctx);
+    if (ctx.wrote && spec.root !== false) for (const l of (await import('./lib/batches.mjs')).sweepShown(ctx)) if (!ctx.json) ctx.out(l);
     if (!ctx.quiet) {
       if (warning && !ctx.json) process.stdout.write(warning + '\n');
       if (ctx.json) process.stdout.write(JSON.stringify(result ?? { ok: true, said: ctx.said ?? null }) + '\n');
