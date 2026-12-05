@@ -12,6 +12,8 @@ import { cut, short, plural, Refusal } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { plainHowLine } from './plain.mjs';
 
+const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find)';
+
 function section(out, title, lines) {
   if (!lines.length) return;
   out.push('', `## ${title}`, ...lines);
@@ -146,14 +148,14 @@ export function workerBrief(ctx, batch) {
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.`,
     '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.',
     '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
-    `   ${plainHowLine(b, 'Each found entry')}`,
+    `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
     '5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.',
     '6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:',
     inboxFile(ctx, `B${batch.no}`),
     '',
     `{"cards": ${example},`,
     ' "not_covered": "what your proof does not show",',
-    ' "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect"}],',
+    ' "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],',
     ` "exhibits": [{"card": ${n1}, "path": "…", "caption": "…"}],`,
     ...(batch.result === 'show' ? [' "links": ["<an address to look at>"],'] : []),
     ' "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}',
@@ -272,13 +274,13 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   let k = 6;
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one line each.`);
   const aboutNo = cards[0]?.no ?? 1;
-  how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.${debt ? ' Each drift line goes to the owner as a question: write it the same way.' : ''}`);
+  how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.${debt ? ' Each drift line goes to the owner as a question: write it the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:`,
     inboxFile(ctx, lbl),
     '',
     '{"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,',
-    `               "probe": "<command>", "about": ${aboutNo}, "kind": "defect"}],`,
+    `               "probe": "<command>", "about": ${aboutNo}, "kind": "defect", "difficulty": "…"}],`,
     ` "covered": "what you read and probed", "not_covered": "what you did not look at"${debt ? ',\n "drift": ["…"]}' : '}'}`,
     '',
     `Then run: ${ctx.cmd(`verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`)}`,
@@ -355,7 +357,7 @@ export function leadSituation(ctx, lead) {
     cards,
     text: `${cards.length} accepted cards have no criterion: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.`,
     moves: [
-      `give each card criteria, a class and an area: ${ctx.cmd(`edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --area …`)}`,
+      `give each card criteria, a class, a difficulty and an area: ${ctx.cmd(`edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --difficulty … --area …`)}. The difficulty is ${DIFFICULTY_HOW}.`,
       `ask the owner where his intent is not clear from his words: ${ctx.cmd('ask "…" --default "…"')}`,
     ],
   };
