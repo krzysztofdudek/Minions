@@ -145,7 +145,19 @@ D2 recorded: reaches the lead · replaces D1
 
 ## Your pull requests and your CI
 
-Minions lands on a local branch and never pushes. Push the branch and open a pull request when you are satisfied, and your CI runs as it always did. A board is one person's on one machine, unless you start it with `--shared`, which keeps its record in git (see [One board per topic](#one-board-per-topic)). A shared board was not tried with a team yet.
+Minions never pushes. By default it merges each finished batch into your branch once the check is green. Push that branch and open a pull request when you are satisfied, and your CI runs as it always did.
+
+To send the work through pull requests, run `minions set deliver pr --words "…"`. A finished batch then waits for its pull request instead of moving your branch.
+
+- **The check comes first.** When a worker reports, the tool fetches the target from `origin`, or from the remote that `deliver.remote` names, and runs your test command on the batch merged into it. Green moves nothing. Red sends the batch back to its worker. If the target itself is red, the batch waits instead, and the tool files a defect card for it.
+- **The agent opens the pull request.** The worker's agent pushes the batch's branch and opens a pull request into the target with the tools it has. It then records the address: `minions pr B1 <address>`. Your CI runs on the pull request as it always did.
+- **Land it once it is merged.** The tool does not keep watching the pull request. After the merge, run `minions land B1`, and the tool fetches the target and looks for the work in it. After a merge commit or a fast-forward, it finds the work without help. After a squash or a rebase the target holds new commits, so name the one that brought the work: `minions land B1 --commit <commit>`.
+- **A closed pull request sends the batch back.** `minions pr B1 --closed --why "…"` sends the batch back to its worker and forgets the pull request.
+- **An unreachable remote holds the batch.** While the remote cannot be reached, the batch waits. With the engine on, the tool tries the remote again every `remote.pause` minutes, five by default. Once the remote answers, it tries the held landing again.
+
+Undoing a batch takes a pull request too. `minions revert B1 --why "…"` makes the undo on a branch of its own, and your agent opens a pull request from it. When that is merged, run `minions revert B1` again, with `--commit <commit>` after a squash or a rebase. The cards go back to Ready once the target holds the undo.
+
+A board is one person's on one machine, unless you start it with `--shared`, which keeps its record in git (see [One board per topic](#one-board-per-topic)). A shared board was not tried with a team yet.
 
 ## Windows
 
