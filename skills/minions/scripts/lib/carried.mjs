@@ -4,6 +4,7 @@ import { localDir, writerId } from './store.mjs';
 import { probesDir } from './runs.mjs';
 import { splitId } from './ids.mjs';
 import { sha256File, ensureDir } from './util.mjs';
+import { clockMs } from './clock.mjs';
 
 export const CARRY_MAX = 4 * 1024 * 1024;
 
@@ -80,7 +81,7 @@ export function carriedFiles(root, b) {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export function spentFiles(b, now = Date.now()) {
+export function spentFiles(b, now = clockMs()) {
   const keep = b.config.get('sync.keep') * DAY_MS;
   const old = (at) => !!at && now - Date.parse(at) >= keep;
   const live = new Set();

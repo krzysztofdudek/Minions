@@ -806,7 +806,7 @@ export class Board {
     const c = this.cleared.get(ref);
     if (!c) return null;
     const x = this.batches.get(ref);
-    if (x && x.state === 'landed' && c.tip && c.tip !== x.tip) return null;
+    if (x && c.tip && c.tip !== x.tip) return null;
     return c;
   }
 

@@ -28,6 +28,7 @@ import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookText, lookParts, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
+import { clockMs } from './clock.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -1006,7 +1007,7 @@ export function boardJson(ctx) {
     const session = handHeld(b, x) ? holderName(b, x) : null;
     const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : heldText(b, x) ?? prText(b, x) ?? 'ready to land') : checkoutWait(x) ?? 'working';
     return {
-      batch: `B${x.no}`, session, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((Date.now() - Date.parse(x.at)) / 1000),
+      batch: `B${x.no}`, session, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((clockMs() - Date.parse(x.at)) / 1000),
       line: (alive && x.state === 'open' && !checkoutWait(x) && lastLine(ctx.local('agents', `A${agent.first}.log`), cfg.get(`runner.${agent.role}.output`))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
       alive, worktree: x.worktree, bring: x.bring, pr: x.pr?.url ?? null, cards: b.cardsOf(x.active).map((c) => cardJson(ctx, c)),
     };
@@ -1054,7 +1055,7 @@ export function boardJson(ctx) {
     agents: [...b.agents.values()].slice(-20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
-        label: `A${a.no}`, by: a.by === 'engine' ? 'engine' : 'session', role: a.role, on: b.label(a.ref), name: b.batches.get(a.ref)?.worker && a.role === 'worker' ? b.batches.get(a.ref).worker : a.role === 'reviewer' ? b.reviews.get(a.ref)?.reviewer ?? null : null, cards: cardNos(b, a.ref), model: a.model, secs: a.secs ?? Math.round((Date.now() - Date.parse(a.at)) / 1000),
+        label: `A${a.no}`, by: a.by === 'engine' ? 'engine' : 'session', role: a.role, on: b.label(a.ref), name: b.batches.get(a.ref)?.worker && a.role === 'worker' ? b.batches.get(a.ref).worker : a.role === 'reviewer' ? b.reviews.get(a.ref)?.reviewer ?? null : null, cards: cardNos(b, a.ref), model: a.model, secs: a.secs ?? Math.round((clockMs() - Date.parse(a.at)) / 1000),
         tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: (alive && lastLine(ctx.local('agents', `A${a.first}.log`), cfg.get(`runner.${a.role}.output`))) || a.state, alive, state: a.state, at: a.at,
       };
     }),
@@ -1073,7 +1074,7 @@ export function boardJson(ctx) {
 
 function creditJson(b) {
   const c = creditOut(b);
-  return c ? { since: c.since, next: new Date(c.next).toISOString(), said: c.said, agent: `A${c.last.no}`, short: `no credit or usage left since ${clock(c.since)}`, line: creditLine(b, c), unzoned: creditLine(b, c, Date.now(), (iso, key) => `{${key}}`) } : null;
+  return c ? { since: c.since, next: new Date(c.next).toISOString(), said: c.said, agent: `A${c.last.no}`, short: `no credit or usage left since ${clock(c.since)}`, line: creditLine(b, c), unzoned: creditLine(b, c, clockMs(), (iso, key) => `{${key}}`) } : null;
 }
 
 export function feedLine(b, e) {

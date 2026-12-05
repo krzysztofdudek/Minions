@@ -19,6 +19,7 @@ import {
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
 import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural } from './util.mjs';
+import { clockNow, realMs } from './clock.mjs';
 
 export { userDir, patternsOf, expandPattern, matchDirs, findBoards, boardKey };
 
@@ -130,13 +131,13 @@ function hubSignature(roots) {
   }).join('\n');
 }
 
-export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid) {
+export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map()) {
   const boards = roots.map((root) => {
     const sig = hubSignature([root]);
     const hit = cache.get(root);
-    if (hit && hit.sig === sig && Date.now() - hit.at < 15000) return hit.summary;
+    if (hit && hit.sig === sig && realMs() - hit.at < 15000) return hit.summary;
     const summary = boardSummary(root, hubPid);
-    cache.set(root, { sig, at: Date.now(), summary });
+    cache.set(root, { sig, at: realMs(), summary });
     return summary;
   });
   for (const k of cache.keys()) if (!roots.includes(k)) cache.delete(k);
@@ -144,7 +145,7 @@ export function hubState(roots, cache = new Map(), patterns = [], hubPid = proce
   const order = (x, y) => y.holds - x.holds || String(x.since ?? '').localeCompare(String(y.since ?? ''));
   return {
     at: nowIso(), patterns, machine: machineStands(boards),
-    boards: boards.map(({ items: _i, ...b }) => b),
+    boards: boards.map(({ items: _i, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
     queues: {
       himself: items.filter((i) => i.queue === 'himself').sort(order),
       ready: items.filter((i) => i.queue !== 'himself').sort(order),
@@ -247,13 +248,13 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
       cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env,
     });
     const e = engines.get(root) ?? { fails: 0, next: 0 };
-    Object.assign(e, { child, started: Date.now() });
+    Object.assign(e, { child, started: realMs() });
     engines.set(root, e);
     for (const stream of [child.stdout, child.stderr]) readline.createInterface({ input: stream }).on('line', (l) => say(root, l));
     child.once('exit', () => {
-      const lived = Date.now() - e.started;
+      const lived = realMs() - e.started;
       e.fails = lived < 30000 ? e.fails + 1 : 0;
-      e.next = Date.now() + (e.fails ? Math.min(60000, 1000 * 2 ** e.fails) : 0);
+      e.next = realMs() + (e.fails ? Math.min(60000, 1000 * 2 ** e.fails) : 0);
       e.child = null;
     });
   };
@@ -269,7 +270,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
         if (live) stop(root);
         continue;
       }
-      if (live || Date.now() < (mine?.next ?? 0)) continue;
+      if (live || realMs() < (mine?.next ?? 0)) continue;
       if (engineDriver(root)) continue;
       start(root);
     }
@@ -282,7 +283,8 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
     return Promise.all(kids.map((c) => (c.exitCode != null || c.signalCode != null ? null : new Promise((r) => c.once('exit', r)))));
   };
 
-  return { pass, close, begin: (u) => { url = u; }, driving: () => [...engines].filter(([, e]) => e.child).map(([root]) => root) };
+  const processes = () => new Map([...engines].filter(([, e]) => e.child).map(([root, e]) => [root, e.child.pid]));
+  return { pass, close, begin: (u) => { url = u; }, processes, driving: () => [...processes().keys()] };
 }
 
 export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000, syncLimit = SYNC_LIMIT * 1000 } = {}) {
@@ -295,7 +297,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   const clients = new Set();
 
   const scan = () => {
-    lastScan = Date.now();
+    lastScan = realMs();
     roots = findBoards(patternsOf(env), env);
     byKey = new Map(roots.map((r) => [boardKey(r), r]));
     for (const [key, s] of served) {
@@ -306,7 +308,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     driver?.pass(roots);
   };
   const fresh = () => {
-    if (Date.now() - lastScan >= scanEvery) scan();
+    if (realMs() - lastScan >= scanEvery) scan();
   };
   scan();
   sig = hubSignature(roots);
@@ -381,7 +383,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       if (p === '/state') {
         if (url.searchParams.has('scan')) scan();
         else fresh();
-        return sendPacked(res, JSON.stringify(hubState(roots, cache, patternsOf(env))));
+        return sendPacked(res, JSON.stringify(hubState(roots, cache, patternsOf(env), process.pid, driver?.processes())));
       }
       if (p === '/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', ...NO_FRAMES });
@@ -532,7 +534,7 @@ export async function cmdHub(ctx) {
     syncEvery = Number(a.get('sync-every'));
     if (!Number.isFinite(syncEvery) || syncEvery < 0) throw new UsageError(`--sync-every is a number of seconds, got ${a.get('sync-every')}`, ctx.retry(`--sync-every ${SYNC_EVERY}`, { drop: ['sync-every'] }));
   }
-  const driver = makeDriver({ env, log: (l) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${l}\n`) });
+  const driver = makeDriver({ env, log: (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`) });
   const hub = makeHub({ env, allowHosts, driver, syncEvery: syncEvery * 1000 });
   const { server, id } = hub;
   try {

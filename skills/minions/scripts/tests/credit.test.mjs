@@ -21,6 +21,9 @@ if (fs.existsSync(flag)) {
   console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: ${JSON.stringify(CLAUDE_SAID)} }));
   process.exit(1);
 }
+const gate = path.join(process.env.MINIONS_ROOT, '..', 'gate');
+const go = path.join(process.env.MINIONS_ROOT, '..', 'go');
+for (const end = Date.now() + ${PATIENCE}; fs.existsSync(gate) && !fs.existsSync(go) && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
 const git = (...a) => spawnSync('git', a, { stdio: 'ignore' });
 fs.writeFileSync('work-' + label + '.txt', 'x\\n');
 git('add', '-A');
@@ -136,11 +139,13 @@ test('credit: an agent that ends on the usage limit is no attempt; the engine ho
   assert.match(t4, /A3 ended: limit/);
   assert.doesNotMatch(t4, /started/);
   fs.rmSync(flag);
+  fs.writeFileSync(path.join(e.dir, '..', 'gate'), '');
   e.ok(['set', 'credit.pause', '0', '--words', 'try at once']);
   const t5 = tick(e);
   assert.match(t5, /A4 worker w\d started/);
   assert.doesNotMatch(t5, /A5/);
   assert.match(e.ok(['next']), /; A4 tries now$/m);
+  fs.writeFileSync(path.join(e.dir, '..', 'go'), '');
   await settle(e);
   tick(e);
   await settle(e);
