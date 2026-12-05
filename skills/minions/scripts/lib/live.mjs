@@ -1,5 +1,6 @@
 import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, handHeld, handHeldText } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
+import { creditOut, creditLine } from './credit.mjs';
 import { budgetUse, budgetReached, serverRecord, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
 import { cardJson, evidence, feedLine, ownerItems } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
@@ -101,6 +102,7 @@ export function engineStatus(ctx) {
   if (!on) why = 'the engine is off';
   else if (!runnerOf(b, 'worker')) why = 'no worker runner';
   else if (!serverRecord(ctx)) why = `no server runs the engine: ${ctx.m} serve`;
+  else if (creditOut(b)) why = creditLine(b, creditOut(b));
   else if (x) why = `the daily budget of ${x} is used`;
   else if (live.length) why = `${plural(live.length, 'agent')} at work`;
   else if (plan.some((p) => !p.waits)) why = 'starting work';

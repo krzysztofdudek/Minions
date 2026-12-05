@@ -266,7 +266,7 @@ export function leadSituation(ctx, lead) {
     const usedRounds = !!batch && b.roundsSpent(batch) >= rounds && batch.lastBack?.kind === 'changes';
     let text;
     const since = batch?.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    const died = batch ? [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since && a.state !== 'running') : [];
+    const died = batch ? [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since && a.state !== 'running' && a.state !== 'limit') : [];
     if (usedRounds) text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}) has used its ${rounds} review rounds.`;
     else if (batch && batch.state === 'open' && died.length) {
       text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}): ${plural(died.length, 'worker')} ended without a report (last: ${died[died.length - 1].state}).`;

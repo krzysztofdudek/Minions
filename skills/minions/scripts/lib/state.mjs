@@ -139,7 +139,7 @@ export class Board {
 
   workerAttempts(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    const workers = [...this.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since).sort((x, y) => x.n - y.n);
+    const workers = [...this.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.state !== 'limit' && a.n > since).sort((x, y) => x.n - y.n);
     const free = new Set();
     const tips = new Set();
     for (const f of batch.fails) {
@@ -155,7 +155,7 @@ export class Board {
 
   attemptsUsed(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-    if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && a.n > since)) return this.workerAttempts(batch);
+    if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && a.state !== 'limit' && a.n > since)) return this.workerAttempts(batch);
     const backs = batch.backList.filter((f) => f.n > since);
     const tips = new Set();
     let free = 0;
@@ -1012,6 +1012,7 @@ const HANDLERS = {
     a.exit = e.exit ?? null;
     a.secs = e.secs ?? null;
     a.usage = e.usage ?? null;
+    a.limit = e.limit ?? null;
     a.endAt = e.at;
     a.endN = e.n;
   },

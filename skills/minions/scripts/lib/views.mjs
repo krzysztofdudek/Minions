@@ -9,6 +9,7 @@ import { byRank } from './state.mjs';
 import { reachText, classText } from './cmd-board.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
+import { creditOut, creditLine, clock } from './credit.mjs';
 
 export function decisionLine(b, d) {
   const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
@@ -83,6 +84,8 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.markers) op.push(plural(o.markers, 'batch with conflict markers', 'batches with conflict markers'));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
   const h = health(ctx);
+  const credit = creditOut(b);
+  if (credit) lines.push(creditLine(b, credit));
   lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}`);
   lines.push('');
   const moves = computeMoves(ctx, { engineOn: b.engine.on });
@@ -451,7 +454,10 @@ export function cmdOwner(ctx) {
   const h = health(ctx);
   const reviews = openReviewList(b);
   const away = awayCards(ctx);
-  if (ctx.json) return { waiting: items, away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  const c = creditOut(b);
+  const credit = c ? creditLine(b, c) : null;
+  if (ctx.json) return { credit, waiting: items, away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  if (credit) ctx.out(credit);
   ctx.out(`waiting on you${items.length || away.length ? '' : ': nothing'}`);
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`);
@@ -605,6 +611,7 @@ export function boardJson(ctx) {
       goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), target: b.target, landCheck: cfg.landCheck(),
       engine: engineStatus(ctx), engineAt: b.engine.at ?? null, wip: cfg.get('wip'), attempts: cfg.get('attempts'), seen: b.seen ? b.seen.at : null,
       budget: budgetUse(b),
+      credit: creditJson(b),
     },
     series: [...b.series.values()].map((s) => {
       const p = b.seriesProgress(s.tag);
@@ -632,6 +639,11 @@ export function boardJson(ctx) {
     feed: b.events.slice(-50).reverse().map((e) => feedLine(b, e)),
     ...liveState(ctx),
   };
+}
+
+function creditJson(b) {
+  const c = creditOut(b);
+  return c ? { since: c.since, next: new Date(c.next).toISOString(), said: c.said, agent: `A${c.last.no}`, short: `no credit or usage left since ${clock(c.since)}`, line: creditLine(b, c) } : null;
 }
 
 export function feedLine(b, e) {

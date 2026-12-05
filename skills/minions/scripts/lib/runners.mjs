@@ -8,6 +8,7 @@ import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
 import { PRESETS } from './presets.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
+import { limitInLog } from './credit.mjs';
 import { splitId } from './ids.mjs';
 import { ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
 
@@ -100,7 +101,7 @@ export function promptInput(tmpl, prompt) {
 export function runnerOf(b, role) {
   const cmd = b.config.get(`runner.${role}.cmd`);
   if (!cmd) return null;
-  return { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200, session: b.config.get(`runner.${role}.session`) ?? 'local' };
+  return { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200, session: b.config.get(`runner.${role}.session`) ?? 'local', limit: b.config.get(`runner.${role}.limit`) || null };
 }
 
 export function agentPidFile(ctx, a) {
@@ -212,7 +213,8 @@ export function reconcileAgents(ctx) {
     if (res) {
       const spec = readJson(specFile, null) ?? { usageKind: runnerOf(b, a.role)?.usage, log: ctx.local('agents', `A${a.no}.log`), usage: ctx.local('agents', `A${a.no}.usage.json`) };
       const usage = readUsage(spec.usageKind, spec);
-      ends.push({ do: 'agent.end', agent: a.id, state: res.timedOut ? 'timeout' : res.exit === 0 ? 'done' : 'failed', exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined });
+      const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.no}.log`), runnerOf(b, a.role)?.limit) : null;
+      ends.push({ do: 'agent.end', agent: a.id, state: res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : 'failed', exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined });
       fs.rmSync(resultFile, { force: true });
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
@@ -235,7 +237,7 @@ export function cmdRunner(ctx) {
   if (!sub) {
     for (const role of ROLES) {
       const r = runnerOf(b, role);
-      ctx.out(`${role}: ${r ? `${r.cmd} · usage ${r.usage} · output ${r.output} · timeout ${r.timeout} s${r.session === 'remote' ? ' · session remote' : ''}` : 'none'}`);
+      ctx.out(`${role}: ${r ? `${r.cmd} · usage ${r.usage} · output ${r.output} · timeout ${r.timeout} s${r.session === 'remote' ? ' · session remote' : ''}${r.limit ? ` · limit /${r.limit}/` : ''}` : 'none'}`);
     }
     return { runners: Object.fromEntries(ROLES.map((r) => [r, runnerOf(b, r)])) };
   }
@@ -256,6 +258,7 @@ function preset(ctx, name) {
     setConfig(ctx, `runner.${r}.usage`, p.usage);
     setConfig(ctx, `runner.${r}.output`, p.output);
     setConfig(ctx, `runner.${r}.session`, p.session ?? 'local');
+    if (p.limit || ctx.board().config.get(`runner.${r}.limit`)) setConfig(ctx, `runner.${r}.limit`, p.limit ?? '');
     quiet.push(...ctx.lines.splice(save));
   }
   const bring = p.bring && roles.includes('worker');
