@@ -860,11 +860,13 @@ export function cmdReturn(ctx) {
 }
 
 export function cmdRenumber(ctx) {
+  const lines = renumber(ctx);
+  ctx.out(lines.length ? `renumbered: ${lines.join(', ')}` : 'no duplicate numbers');
+}
+
+export function renumber(ctx) {
   const b = ctx.board();
-  if (!b.dups.length) {
-    ctx.out('no duplicate numbers');
-    return;
-  }
+  if (!b.dups.length) return [];
   const max = {};
   for (const k of Object.keys(b.nos)) max[k] = Math.max(0, ...b.nos[k].keys());
   const evs = [];
@@ -876,7 +878,7 @@ export function cmdRenumber(ctx) {
     lines.push(`${b.label(ent)} → ${b.label({ kind_: k, no: max[k] })}`);
   }
   ctx.append(evs);
-  ctx.out(`renumbered: ${lines.join(', ')}`);
+  return lines;
 }
 
 export function cmdSeen(ctx) {

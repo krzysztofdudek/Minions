@@ -1,3 +1,4 @@
+import { syncState, unsyncedLine } from './sync.mjs';
 import { computeMoves,proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove } from './moves.mjs';
 import { liveState, engineStatus, budgetUse } from './live.mjs';
 import { health, stats, targetTip, probesAtTip } from './health.mjs';
@@ -133,6 +134,8 @@ export function digest(ctx, { withRules = true } = {}) {
   const h = health(ctx);
   const credit = creditOut(b);
   if (credit) lines.push(creditLine(b, credit));
+  const unsynced = b.mode === 'shared' ? unsyncedLine(ctx) : null;
+  if (unsynced) lines.push(`${unsynced}     → ${ctx.cmd('sync')}`);
   lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}`);
   lines.push('');
   const moves = computeMoves(ctx, { engineOn: b.engine.on });
@@ -584,7 +587,8 @@ export function cmdOwner(ctx) {
   const outside = outsideItems(ctx);
   const c = creditOut(b);
   const credit = c ? creditLine(b, c) : null;
-  if (ctx.json) return { credit, waiting: items, outside, away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
+  if (ctx.json) return { credit, unsynced, waiting: items, outside, away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
   if (credit) ctx.out(credit);
   ctx.out(`waiting on you${items.length || away.length ? '' : ': nothing'}`);
   items.forEach((it, i) => {
@@ -599,6 +603,7 @@ export function cmdOwner(ctx) {
       if (it.considered?.[no]) ctx.out(`      ${it.considered[no]}`);
     }
   });
+  if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
   for (const x of away) ctx.out(`card${x.cards.length > 1 ? 's' : ''} ${x.cards.map((c) => c.no).join(' ')} stay${x.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${x.repo} here   → ${ctx.m} repo add ${x.repo} <its folder>`);
   if (outside.length) {
     ctx.out(outsideText(outside.length));
@@ -752,6 +757,7 @@ export function boardJson(ctx) {
       engine: engineStatus(ctx), engineAt: b.engine.at ?? null, wip: cfg.get('wip'), attempts: cfg.get('attempts'), seen: b.seen ? b.seen.at : null,
       budget: budgetUse(b),
       credit: creditJson(b),
+      unsynced: b.mode === 'shared' ? syncState(ctx) : null,
     },
     series: [...b.series.values()].map((s) => {
       const p = b.seriesProgress(s.tag);

@@ -113,6 +113,7 @@ Suggested modules: `store` (events, lock, fold order), `state` (the fold into a 
     inbox/<label>.json  where an agent writes its report or verdict before it hands it in
     repos.json          { "<name>": "<absolute path>" } for repositories other than the record's own
     server.json         { "pid", "port", "url", "started" } while a server runs
+    sync.json           { "at", "since", "why", "file" }: the last sync of a shared record; "since" while it stands unsynced (7.10)
 ```
 
 `init` creates the directory in **local** mode (out of git) unless `--shared` is given. The mode is read back from `.gitignore`. A repository may hold several records in different directories; each is its own loop.
@@ -216,6 +217,7 @@ Configuration is the fold of `config` events over these defaults. `minions confi
 | `land.size` | `1048576` | bytes; a landing that adds or changes a file larger than this is flagged as a protection change (9) |
 | `deliver` | `local` | how work reaches the target: `local` (the tool moves the target after the landing check, 7.7) or `pr` (through pull requests into the target on the remote, 7.7.1) |
 | `deliver.remote` | `origin` | the remote whose target branch a board with `deliver pr` fetches and looks in |
+| `sync.push` | `false` | the owner's: `sync` pushes a shared record's own commits (7.10); off, it commits and pulls only |
 | `checkpoint.cards` | `15` | review debt threshold in cards |
 | `checkpoint.lines` | `2000` | review debt threshold in changed lines |
 | `checkpoint.check` | `full` when `checks.full` exists | check expected green at the tip for the release gate |
@@ -585,7 +587,7 @@ When the folder of a batch's worktree is gone and its branch is intact, `land` m
 
 ### 7.7.1 Delivery through pull requests
 
-With `deliver pr` (the owner's words, 4.1) the work reaches the target through pull requests on the remote, and the tool does not move the target. The tool never pushes and never calls a forge: the worker's agent pushes its branch and opens the pull request with its own means, and tells the tool the address. What the tool keeps is the proof: a batch lands only when the tool, after fetching the target, finds the batch's work in it. Batches opened with `--here` and boards without a repository land as above.
+With `deliver pr` (the owner's words, 4.1) the work reaches the target through pull requests on the remote, and the tool does not move the target. The tool never pushes work and never calls a forge (the one push it makes is a shared record's own, 7.10): the worker's agent pushes its branch and opens the pull request with its own means, and tells the tool the address. What the tool keeps is the proof: a batch lands only when the tool, after fetching the target, finds the batch's work in it. Batches opened with `--here` and boards without a repository land as above.
 
 1. On a report (or `land`, when `land.auto` is off) the tool fetches the target from `deliver.remote` (`git fetch <remote> +refs/heads/<target>:refs/remotes/<remote>/<target>`) and does steps 1 to 4 above in the batch's worktree against that fetched tip: the merge `M`, the markers, the landing check and the probes, the target red by itself. A conflict and a red result send the batch back as above, with the remote target named (`B3 back to you: conflict with origin/main in …: merge origin/main into your branch, resolve, commit, report again`).
 2. Green moves nothing. The tool records `batch.green` with `M`, keeps `M` under `refs/minions/<loop>/<B>`, puts the worktree back on the batch's branch and answers `B3 green on origin/main at abc1234 · fast green in 41 s (R14) · probes 63/63 · nothing moved: it lands when the tool finds its work in origin/main`, then `it waits for its pull request: open one into main and record it: minions pr B3 <address>`. The batch stays reported and keeps its slot; `next` shows it with the move `minions pr B3 <address>`.
@@ -612,6 +614,18 @@ With `deliver pr` (the owner's words, 4.1) the work reaches the target through p
 ### 7.9 Housekeeping
 
 `renumber`, `stop <A>` (stops one agent's process tree; its commits stay and the batch goes to its next attempt), `fine <label>` (the owner looked at a protection change of that batch or key and it is fine; the flag clears; on a batch that came back for conflict markers, those markers may land), `close [--summary "…"]` (refused while a batch is open; in local mode it prints the final `stats` and removes `.minions/`; in shared mode it appends `close` and every later write is refused), `doctor` (node and git versions, the record's mode, the writer id, the target checkout, stale locks, worktrees and branches of batches that no longer exist, a server or agents recorded as running whose process is gone), `help [<command>]`, `--version`.
+
+### 7.10 Carrying a shared record
+
+`sync` carries a shared record (3.1) between clones through the git repository its folder is in. It is refused for a local record, a repository on no branch, a branch that follows no remote branch, and a repository in the middle of a merge, a rebase or a cherry-pick.
+
+1. It commits the record's own files (`.minions/` with what its `.gitignore` leaves in) and no other path, with a commit of its own built in a separate index. Staged, unstaged and untracked work anywhere else in the repository stays exactly as it was, staged or not.
+2. It fetches the branch's remote and puts the local commits on top of the remote branch, as `git pull --rebase` does, without touching the working tree. Then it moves the checkout to the result the way `git checkout` carries local changes: files the pull does not change keep their uncommitted work.
+3. When two clones gave one number to two things, it renumbers as `renumber` does and commits that too, so both clones read the same numbers once they meet.
+4. It pushes only when the owner allowed it for this record with `set sync.push true --words "…"`, and only when every commit it would push changes the record alone. Without that it says what waits: `1 record commit waits to be pushed to origin: pushing the record is the owner's (minions set sync.push true --words "…")`, or that the branch holds commits of the user's own, which he pushes himself. When another clone pushed first, it fetches, rebases and pushes again, up to five times.
+5. When the pull meets a conflict outside the record, or would change a file that holds uncommitted work, sync stops before anything moves: `sync stopped: the pull meets a conflict in notes.md; the repository is as sync found it`, and the move is to settle that file. The record stays uncommitted. `local/sync.json` keeps since when it stands unsynced, and while it does, `next` shows `record unsynced since <time>: <why>     → minions sync`, `owner` shows `the record stands unsynced since <time>: <why>`, and the board page shows `Record unsynced since <time>` under the engine. The next sync that goes through clears it.
+
+It prints one line: `sync: record committed at abc1234 · pulled 2 commits from origin · pushed to origin`. The hub calls `sync` for each shared record it serves, on a period it is given. Without the hub, the owner's own timer calls it, for example a cron line `*/5 * * * * cd "<the board's folder>" && minions sync`.
 
 ## 8. Briefs
 
@@ -962,3 +976,4 @@ Scenarios the suite must hold, each as its own test:
 30. A board per topic: from a folder under a repository's top, with a space in its name, cards of named repositories and of that repository are added, dispatched (a worktree of the tool's and a worker's own checkout), reported, checked and landed each in its own repository, with worktrees at the configured pattern, then reviewed and read on the page; a record in a folder in no repository lands cards of a named repository; a shared record in such a folder is committed and pulled between two clones while one has a batch open, with no conflict and one board after the pull.
 31. Known already: a reviewer brief lists an open card that an earlier review filed, with its column, and rule 5 says not to report it again; a brief with no such card has no such section and no such sentence; a done or dropped card is not listed; the list stops at 30.
 32. References (6.7): `add`, `edit`, a list and a `found` entry record several per card; one with no system or no key is refused and records nothing; `show ref` and `list refs` give the cards by column and where the whole stands, as text and as JSON; `filed --ref` names the cards filed for it or none; `add --once` refuses a second card with the same reference and title, in any column; `ref:<system>` in `accepts` lets such cards in; a record written before references reads with none.
+33. A shared record carried by `sync` (7.10), between clones of a bare repository: only the record's files are committed, and a staged, an unstaged and an untracked file beside the record stay as they were; without `sync.push` nothing is pushed and the waiting commit is named; with it the record is pushed, and pushed again after another clone pushed first; two clones that filed a card under one number read as one board after a sync, with the same numbers; a conflict outside the record and a pull over a file with uncommitted work stop with the file named and the repository as it was, and `next`, `owner` and the page's state say since when the record stands unsynced.

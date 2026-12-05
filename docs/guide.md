@@ -42,7 +42,7 @@ A board does not have to sit at the top of a repository. Run `minions init` in a
 - **Each card is checked and merged in its own repository.** The board has one set of check commands and runs them in the batch's copy of that repository, so every repository has to answer to them.
 - **One target branch for all.** It is the branch checked out where you ran `init`, or `main` in a folder with no repository. `--target <branch>` picks another.
 - **Where the working copies go.** `minions set worktrees "{repo}.trees/{name}" --words "…"`. `{repo}` is the repository's folder name, and a relative path starts beside that repository.
-- **More than one machine.** Start the board with `--shared`, commit `.minions/` with the folder, and pull and push it like any other file. Every machine writes a file of its own, so a pull does not conflict. On a new machine run `minions repo add` again, because the paths stay local. Pull the code repositories too. Run logs, pictures and working copies stay on the machine that made them, so finish a batch where it was started. Pull before you hand out work: a machine that has not seen the other's latest record can start the same card. Two machines can give two cards one number, and `minions renumber` repairs that.
+- **More than one machine.** Start the board with `--shared`. `minions sync` commits the record's own files and nothing else, pulls, and renumbers what two machines numbered the same. It pushes only after you allow it once for this board: `minions set sync.push true --words "…"`. Every machine writes a file of its own, so the record itself never conflicts. When a pull meets a conflict in another file, sync stops, touches nothing, and names the file; the board then says since when it stands unsynced. To keep a machine in step, call it from a timer of your own, for example the cron line `*/5 * * * * cd "<the board's folder>" && minions sync`. On a new machine run `minions repo add` again, because the paths stay local. Pull the code repositories too. Run logs, pictures and working copies stay on the machine that made them, so finish a batch where it was started. Pull before you hand out work: a machine that has not seen the other's latest record can start the same card. Two machines can give two cards one number, and `minions renumber` repairs that.
 
 ## Kinds of card and their risk
 
@@ -86,7 +86,7 @@ A board does not have to sit at the top of a repository. Run `minions init` in a
 
 ## Your pull requests and your CI
 
-Minions lands on a local branch and never pushes. Push the branch and open a pull request when you are satisfied, and your CI runs as it always did. A board is one person's on one machine, unless you start it with `--shared`, which keeps its record in git (see [One board per topic](#one-board-per-topic)). A shared board was not tried with a team yet.
+Minions lands on a local branch and never pushes your work. The one push it makes is a shared board's own record, and only after you allow it. Push the branch and open a pull request when you are satisfied, and your CI runs as it always did. A board is one person's on one machine, unless you start it with `--shared`, which keeps its record in git (see [One board per topic](#one-board-per-topic)). A shared board was not tried with a team yet.
 
 ## Windows
 
