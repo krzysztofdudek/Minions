@@ -30,7 +30,7 @@ const DEEP = 8;
 const SKIP = new Set(['.git', 'node_modules', '.minions']);
 
 export const QUEUE_OF = {
-  question: 'himself', tick: 'himself', markers: 'himself', task: 'himself',
+  question: 'himself', tick: 'himself', markers: 'himself', task: 'himself', refs: 'himself',
   ideas: 'ready', considering: 'ready', agreed: 'ready', requirement: 'ready',
 };
 
@@ -186,6 +186,7 @@ function itemId(w) {
   if (w.kind === 'markers') return `markers-${w.label}`;
   if (w.kind === 'tick') return w.series ? `S-${w.series}` : `T${w.label}`;
   if (w.kind === 'considering') return 'considering';
+  if (w.kind === 'refs') return 'refs';
   if (w.kind === 'ideas') return w.release ? `B${w.label}` : 'ideas';
   return `${w.kind}-${w.label}`;
 }

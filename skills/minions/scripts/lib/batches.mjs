@@ -525,7 +525,8 @@ export function report(ctx, batch, data) {
       return { lines, batch: ctx.board().batches.get(batch.id) };
     }
   }
-  lines.push(`B${batch.no} reported: ready to land (${ctx.m} land B${batch.no})`);
+  const hold = b.batchHold(batch);
+  lines.push(hold ? `B${batch.no} reported: card ${hold.card.no} is held by Q${hold.question.no}, so it does not land before the answer` : `B${batch.no} reported: ready to land (${ctx.m} land B${batch.no})`);
   return { lines, batch };
 }
 
@@ -923,6 +924,10 @@ function landInWorktree(ctx, batch, { repoDir, auto }) {
   throw new Refusal(`B${batch.no} not landed: ${b.target} keeps moving`, `do: wait until nothing else commits on ${b.target}, then ${ctx.cmd(`land B${batch.no}`)}`);
 }
 
+function holdRefusal(ctx, batch, hold) {
+  return new Refusal(`B${batch.no} not landed: card ${hold.card.no} is held by Q${hold.question.no}: it waits for the answer`, ctx.cmd(`show Q${hold.question.no}`));
+}
+
 export function land(ctx, batch, { auto = false, named = null, lockWait } = {}) {
   let b = ctx.board();
   if (batch.state === 'landed') throw new Refusal(`B${batch.no} landed already at ${short(batch.landed.commit)}`, ctx.cmd(`show B${batch.no}`));
@@ -931,6 +936,8 @@ export function land(ctx, batch, { auto = false, named = null, lockWait } = {}) 
   refuseOrphan(ctx, batch, 'not landed');
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   if ((batch.result ?? 'merge') !== 'merge') return keepResult(ctx, batch, { repoDir, auto });
+  const hold = b.batchHold(batch);
+  if (hold && !(deliversPr(b) && !batch.here && repoDir)) throw holdRefusal(ctx, batch, hold);
   if (!repoDir) return landPlain(ctx, batch, { auto });
   const release = landLock(ctx, repoDir, lockWait == null ? {} : { waitMs: lockWait });
   try {
@@ -1188,6 +1195,8 @@ function landPr(ctx, batch, { repoDir, auto, named }) {
   const t = fetchTarget(ctx, batch, repoDir);
   if (!t.tip) throw new Refusal(`B${batch.no} not landed: ${t.remote} has no branch ${b.target}`, ctx.cmd('set target <branch> --words "<the owner\'s exact words>"'));
   const green = batch.green && batch.green.tip === batch.tip ? batch.green : null;
+  const hold = b.batchHold(batch);
+  if (hold && !named && !isAncestor(repoDir, batch.tip, t.tip)) throw holdRefusal(ctx, batch, hold);
   if (!green && !named && !isAncestor(repoDir, batch.tip, t.tip)) {
     const reported = batch.tip ?? batch.branch;
     const m = mergeChecked(ctx, batch, { repoDir, tip: t.tip, reported, target: t.name });
@@ -1273,7 +1282,8 @@ export function recordPr(ctx, batch, url, base = null) {
   }
   ctx.append([{ do: 'batch.pr', batch: batch.id, url, base: into }]);
   const nb = ctx.board().batches.get(batch.id);
-  return [`B${batch.no} in a pull request: ${url}${into === b.target ? '' : ` into ${into}`} · cards ${cardsNos(b.cardsOf(nb.active))}`, prNext(ctx, nb)];
+  const hold = b.batchHold(nb);
+  return [`B${batch.no} in a pull request: ${url}${into === b.target ? '' : ` into ${into}`} · cards ${cardsNos(b.cardsOf(nb.active))}`, hold ? `do not merge it yet: card ${hold.card.no} is held by Q${hold.question.no}` : prNext(ctx, nb)];
 }
 
 export function closedPr(ctx, batch, why) {

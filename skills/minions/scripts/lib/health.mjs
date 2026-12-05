@@ -274,7 +274,7 @@ export function healthDetail(ctx, key) {
   } else if (key === 'protection') {
     items = protectionItems(ctx);
   } else if (key === 'defaults') {
-    items = defaultsInForce(b).map((q) => ({ label: `Q${q.no}`, text: q.text, default: q.default, since: q.at, to: q.to, holds: b.cardsOf(q.blocks).map((c) => c.no) }));
+    items = defaultsInForce(b).map((q) => ({ label: `Q${q.no}`, text: q.text, default: q.default, since: q.at, to: q.to, holds: b.heldCards(q).map((c) => c.no) }));
   } else if (key === 'debt') {
     const d = b.debt(null);
     items = d.batches.map((x) => ({ label: `B${x.no}`, lines: x.landed.lines ?? 0, at: x.landed.at, commit: short(x.landed.commit), cards: b.cardsOf(x.active).map(cardRef) }));

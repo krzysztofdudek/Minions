@@ -118,7 +118,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
 
 export function heldByOwner(ctx) {
   const b = ctx.board();
-  const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.cardsOf(q.blocks).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
+  const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.heldCards(q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
   const parts = [
     [b.questionsOpen().filter((q) => q.to === 'owner' && holds(q)).length, 'question'],
     [b.ownerTicksWaiting().length, 'tick'],

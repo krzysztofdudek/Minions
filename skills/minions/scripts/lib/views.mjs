@@ -1,5 +1,5 @@
 import { syncState, unsyncedLine } from './sync.mjs';
-import { computeMoves,proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, sessionName } from './moves.mjs';
+import { computeMoves,proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, sessionName, noOneRefText } from './moves.mjs';
 import { liveState, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
 import { health, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
@@ -27,7 +27,7 @@ export function refCards(b, ref) {
   const lead = b.leads.get(ref);
   if (lead) return lead.ref ? refCards(b, lead.ref) : [];
   const q = b.questions.get(ref);
-  if (q) return b.cardsOf(q.blocks.length ? q.blocks : q.card ? [q.card] : []);
+  if (q) return q.blocks.length || q.refs.length ? b.heldCards(q) : b.cardsOf(q.card ? [q.card] : []);
   return b.cards.has(ref) ? [b.cards.get(ref)] : [];
 }
 
@@ -127,7 +127,7 @@ export function ownJson(b) {
 export function ownerCounts(b) {
   const qs = b.questionsOpen().filter((q) => q.to === 'owner');
   const m = merges(b);
-  return { own: b.cardsIn('owner').length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, considering: b.cardsIn('considering').length, markers: markersHeld(b).length, merges: m.count, mergeAreas: m.areas.length };
+  return { own: b.cardsIn('owner').length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, considering: b.cardsIn('considering').length, markers: markersHeld(b).length, merges: m.count, mergeAreas: m.areas.length, unnamed: b.noOneRef().length };
 }
 
 export function merges(b) {
@@ -146,9 +146,9 @@ export function mergesText(m) {
 export function outsideItems(ctx) {
   const b = ctx.board();
   return b.questionsOpen().filter((q) => q.to === 'outside').map((q) => {
-    const cards = b.cardsOf(q.blocks).map((c) => c.no);
+    const cards = b.heldCards(q).map((c) => c.no);
     return {
-      kind: 'outside', label: `Q${q.no}`, title: q.text, who: q.who, default: q.default, options: q.options, since: q.at, holds: q.blocks.length, ref: q.id, cards, by: q.by,
+      kind: 'outside', label: `Q${q.no}`, title: q.text, who: q.who, default: q.default, options: q.options, since: q.at, holds: cards.length, ref: q.id, cards, by: q.by,
       card: q.card ? b.cards.get(q.card)?.no ?? null : null,
       line: `Q${q.no} to ${q.who}: ${q.text} (default since ${q.at}: ${q.default})${cards.length ? ` · holds ${cards.join(' ')}` : ''}`,
       cmd: `${ctx.m} answer Q${q.no} "…" --who "…"`,
@@ -204,6 +204,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.considering) op.push(`${o.considering} in consideration`);
   if (o.own) op.push(plural(o.own, 'task of your own', 'tasks of your own'));
   if (o.markers) op.push(plural(o.markers, 'batch with conflict markers', 'batches with conflict markers'));
+  if (o.unnamed) op.push(`${plural(o.unnamed, 'card')} with no one reference`);
   if (o.merges) op.push(mergesText(merges(b)));
   const decided = b.agentDecisionsSince(b.seen?.n ?? 0);
   if (decided.length) op.push(`${decided.length} decided without asking`);
@@ -389,6 +390,8 @@ export function cmdShow(ctx) {
       out.push(`${c.no} · ${c.title}`);
       out.push(`${b.column(c)} · ${c.class}${c.difficulty !== 'ordinary' ? ` · difficulty ${c.difficulty}` : ''} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
       if (c.refs.length) out.push(`refs: ${c.refs.join(' ')}`);
+      if (b.outRef(c)) out.push(`goes out under: ${b.outRef(c)}`);
+      else if (c.refs.length) out.push(`goes out under: not chosen (${ctx.m} edit ${c.no} --out <one of its references>)`);
       if (c.plain) out.push(`for the owner: ${c.plain}`);
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
       const cons = consideredText(b, c);
@@ -483,7 +486,7 @@ export function cmdShow(ctx) {
       if (ent.default) out.push(`default: ${ent.default} (since ${ent.at})`);
       ent.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}`));
       if (ent.review) out.push(`drift seen by ${b.label(ent.review)}`);
-      if (ent.blocks.length) out.push(`holds: ${b.cardsOf(ent.blocks).map((c) => c.no).join(' ')}`);
+      if (ent.blocks.length || ent.refs.length) out.push(`holds: ${[...ent.refs, ...b.heldCards(ent).map((c) => c.no)].join(' ')}`);
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
       json = { ...json, text: ent.text, default: ent.default, options: ent.options, answer: ent.answer, to: ent.to, who: ent.who };
@@ -631,7 +634,8 @@ export function ownerItems(ctx) {
   const b = ctx.board();
   const items = [];
   for (const q of b.questionsOpen().filter((x) => x.to === 'owner')) {
-    items.push({ kind: 'question', label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, since: q.at, holds: q.blocks.length, exhibits: [], ref: q.id, cards: b.cardsOf(q.blocks).map((c) => c.no), by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `Q${q.no}: ${q.text}${q.options.length ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length ? ` · holds ${b.cardsOf(q.blocks).map((c) => c.no).join(' ')}` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…" --words "…"` });
+    const held = b.heldCards(q).map((c) => c.no);
+    items.push({ kind: 'question', label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `Q${q.no}: ${q.text}${q.options.length ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length || q.refs.length ? ` · holds ${[...q.refs, ...held].join(' ')}` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…" --words "…"` });
   }
   for (const t of b.ownerTicksWaiting()) {
     if (t.card) {
@@ -646,6 +650,15 @@ export function ownerItems(ctx) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
     const out = leftoverMove(b, x);
     items.push({ kind: 'markers', label: `B${x.no}`, title: `B${x.no} came back for conflict markers`, default: null, options: [], since: x.lastBack.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: x.worker, card: null, where: x.lastBack.detail, leftovers: out.kind, line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) came back for conflict markers in ${x.lastBack.detail}: are they meant to be there?`, cmd: `${ctx.m} fine B${x.no} --words "…" (they are) · ${ctx.m} ${out.args} (they are leftovers)` });
+  }
+  const unnamed = b.noOneRef();
+  if (unnamed.length) {
+    const nos = unnamed.map((c) => c.no);
+    items.push({
+      kind: 'refs', label: 'refs', title: noOneRefText(unnamed), default: null, options: [], since: unnamed.map((c) => c.at).sort()[0], holds: unnamed.length, exhibits: [], ref: null, cards: nos, by: null, card: null,
+      line: `${noOneRefText(unnamed)}: ${unnamed.slice(0, 12).map((c) => `${c.no} (${c.refs.length ? c.refs.join(' ') : 'none'})`).join(' · ')}${unnamed.length > 12 ? ' …' : ''}`,
+      cmd: `${ctx.m} edit <card> --ref <system>:<key>, or --out <one of its references>`,
+    });
   }
   const blockers = heldBlockers(b);
   const ideas = b.cardsIn('ideas').filter((c) => !blockers.includes(c));
@@ -866,7 +879,7 @@ export function gate(ctx, tag) {
     reasons.push(`${ticks.length} tick${ticks.length > 1 ? 's' : ''} waiting`);
     lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
   }
-  const qs = b.questionsOpen().filter((q) => !tag || !q.blocks.length || b.cardsOf(q.blocks).some(inScope));
+  const qs = b.questionsOpen().filter((q) => !tag || (!q.blocks.length && !q.refs.length) || b.heldCards(q).some(inScope));
   const asked = qs.filter((q) => q.to !== 'outside');
   if (asked.length) {
     reasons.push(`${asked.length} open question${asked.length > 1 ? 's' : ''}`);

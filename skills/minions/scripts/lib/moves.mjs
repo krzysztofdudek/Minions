@@ -73,6 +73,10 @@ export function leftoverMove(b, batch) {
     : { kind: 'cancel', args: `cancel B${batch.no} --why "…"` };
 }
 
+export function noOneRefText(cards) {
+  return `${plural(cards.length, 'card')} would go out under no reference or under two`;
+}
+
 export function prText(b, batch) {
   if (batch.state !== 'reported' || b.config.get('deliver') !== 'pr') return null;
   if (batch.pr) return `in a pull request: ${batch.pr.url}${batch.pr.base && batch.pr.base !== b.target ? ` into ${batch.pr.base}` : ''}`;
@@ -81,7 +85,10 @@ export function prText(b, batch) {
 }
 
 export function heldText(b, batch) {
-  if (!b.heldByTarget(batch)) return null;
+  if (!b.heldByTarget(batch)) {
+    const hold = batch.state === 'reported' ? b.batchHold(batch) : null;
+    return hold ? `waits: card ${hold.card.no} is held by Q${hold.question.no}, so it is not merged` : null;
+  }
   return `waits: ${b.target} is red by itself; card ${b.targetWait(batch.repo ?? null).card.no} fixes it`;
 }
 
@@ -171,6 +178,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
     } else if (b.heldByTarget(x)) {
       add(`B${x.no} ${heldText(b, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
+    } else if (b.batchHold(x)) {
+      add(`B${x.no} ${heldText(b, x)}`, `${m} show Q${b.batchHold(x).question.no}`, { engine: true });
     } else if (prText(b, x)) {
       add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: false });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
@@ -203,6 +212,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (b.debtOver(d)) add(`review debt is over the threshold${repo ? ` in ${repo}` : ''}: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, cmd, { engine: reviewer });
     else if (d.cards && boardStill(b)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${repo ? ` in ${repo}` : ''}: review it so the board can finish`, cmd, { engine: reviewer });
   }
+  const unnamed = b.noOneRef();
+  if (unnamed.length) add(`${noOneRefText(unnamed)}: ${unnamed.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} owner`, { owner: true, engine: false });
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });
   const offered = proposals(b, { every: true, lacks: (cs) => ctx.lacks(cs) });
