@@ -3,11 +3,11 @@ import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { REC, isRecord } from './root.mjs';
-import { currentBranch, head, topLevel, revParse } from './git.mjs';
+import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
-import { worktreePattern } from './batches.mjs';
+import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
@@ -970,9 +970,32 @@ export function cmdProbe(ctx) {
   const cmd = cmdParts.join(' ');
   if (!cardText || !cmd) throw new UsageError('probe needs a card and a command', `${ctx.m} probe <card> "<command that fails now>"`);
   const card = parseCards(ctx, [cardText], { what: 'card' })[0];
+  if (a.has('at')) return probeAt(ctx, card, cmd, a.get('at'));
   const r = registerProbe(ctx, card, cmd);
-  if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no})`, `${ctx.m} probe ${card.no} "<a command that fails while card ${card.no} is not done>"`);
+  if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); when the fix of card ${card.no} is in already, show it red on a commit before the fix`, `${ctx.m} probe ${card.no} ${quote(cmd)} --at <a commit without the fix>`);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red now (R${r.run.no}, exit ${r.run.exit})`);
+}
+
+function probeAt(ctx, card, cmd, at) {
+  const b = ctx.board();
+  const retry = `${ctx.m} probe ${card.no} ${quote(cmd)} --at <a commit without the fix>`;
+  if (!at) throw new UsageError('--at needs a commit', retry);
+  const repoDir = ctx.repoDir(card.repo ?? null, { quiet: true });
+  if (!repoDir) throw new Refusal(`no checkout of ${card.repo ?? 'the repository'} of card ${card.no} here: the probe cannot be run at ${at}`, card.repo ? ctx.cmd(`repo add ${card.repo} <its folder>`) : retry);
+  const commit = revParse(repoDir, at);
+  if (!commit) throw new Refusal(`${at} is no commit in ${repoDir}`, retry);
+  const wt = worktreePath(ctx, repoDir, `${b.loop}-probe-${card.no}`);
+  if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt}, then ${retry}`);
+  fs.mkdirSync(path.dirname(wt), { recursive: true });
+  git(repoDir, ['worktree', 'add', '-q', '--detach', wt, commit]);
+  let r;
+  try {
+    r = registerProbe(ctx, card, cmd, { cwd: wt, at: commit });
+  } finally {
+    removeWorktree(ctx, repoDir, wt, null);
+  }
+  if (r.passes) throw new Refusal(`the probe passes at ${at} too (R${r.run.no}): it shows nothing there`, retry);
+  ctx.out(`P${r.probe.no} guards card ${card.no}: red at ${at} (R${r.run.no}, exit ${r.run.exit})`);
 }
 
 function probeRetire(ctx) {

@@ -274,7 +274,7 @@ test('page: weighty acts ask first and name what they touch in numbers on their 
   assert.match(body('endrule'), /confirmAct\([^]*yes: 'End ' \+ a \+ \(nb \? ' · out of ' \+ plural\(nb, 'open brief'\)/);
   assert.match(body('seenwords'), /confirmAct\([^]*yes: 'Mark ' \+ \[nw \? plural\(nw, 'act'\)/);
   assert.match(body('protok'), /confirmAct\([^]*yes: 'It is fine · ' \+ stays/);
-  assert.match(pageCode(html, 'openOverturnDialog'), /Overturn ' \+ esc\(label\) \+ ' · ' \+ \(nb \? 'up to ' \+ plural\(nb, 'open batch', 'open batches'\)/);
+  assert.match(pageCode(html, 'openOverturnDialog'), /const nb = d\.holds \|\| 0;[^]*Overturn ' \+ esc\(label\) \+ ' · ' \+ \(nb \? plural\(nb, 'batch', 'batches'\) \+ ' held' : 'no batch built under it is held'\)/);
   assert.match(pageCode(html, 'openStop'), /const yes = 'Stop the ' \+ a\.role \+ \(n \? ' on ' \+ plural\(n, 'card'\) : ''\);/);
   const ideas = pageCode(html, 'ideasDo');
   assert.match(ideas, /if \(kind === 'accept' && sel\.length === 1\)/, 'one idea is light');

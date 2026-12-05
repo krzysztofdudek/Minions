@@ -59,6 +59,8 @@ export async function execMain(arg) {
     });
   }
   const started = Date.now();
+  // the engine started this wrapper as the leader of its own group: an agent kept in that group can be stopped through the recorded pid even when the wrapper dies before it writes the agent's
+  const inGroup = !!spec.group && process.platform !== 'win32';
   const fd = fs.openSync(spec.log, 'a');
   const result = await new Promise((done) => {
     let timedOut = false;
@@ -76,7 +78,7 @@ export async function execMain(arg) {
       const own = withAgentEnv(withoutCode(process.env), spec.set, spec.bin);
       const env = code ? { ...own, MINIONS_REVIEW_CODE: code } : own;
       const input = spec.input != null ? fill(spec.input) : null;
-      const opts = { cwd: spec.cwd, env, stdio: [input != null ? 'pipe' : 'ignore', fd, fd], detached: process.platform !== 'win32', windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
+      const opts = { cwd: spec.cwd, env, stdio: [input != null ? 'pipe' : 'ignore', fd, fd], detached: process.platform !== 'win32' && !inGroup, windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
       child = Array.isArray(spec.argv) ? spawn(fill(spec.argv[0]), spec.argv.slice(1).map(fill), opts) : spawn(spec.cmd, { ...opts, shell: spec.shell || true });
       if (spec.pidFile) fs.writeFileSync(spec.pidFile, String(child.pid));
       if (input != null) {
@@ -90,6 +92,11 @@ export async function execMain(arg) {
     }
     const timer = spec.timeout ? setTimeout(() => {
       timedOut = true;
+      if (inGroup) {
+        fs.writeSync(fd, `\nminions: stopped after ${spec.timeout} s (timeout)\n`);
+        writeResult(spec.result, { exit: 124, signal: null, timedOut, secs: (Date.now() - started) / 1000 });
+        stopGroup(process.pid);
+      }
       killTree(child.pid);
     }, spec.timeout * 1000) : null;
     child.on('error', (e) => {
@@ -110,8 +117,14 @@ export async function execMain(arg) {
     result.commit = g.status === 0 ? g.stdout.trim() : null;
   }
   if (release) release();
-  writeJson(spec.result, result);
+  writeResult(spec.result, result);
   return 0;
+}
+
+function writeResult(file, result) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  writeJson(tmp, result);
+  fs.renameSync(tmp, file);
 }
 
 export const CODE_MARK = 'MINIONSREVIEWCODE';

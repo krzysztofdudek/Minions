@@ -315,7 +315,7 @@ function rules(b) {
     return {
       label: `D${d.no}`, text: d.text, scope: d.scope.map((s) => (s.startsWith('card:') ? `card:${b.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s)),
       boundary: d.boundary, by: d.by, words: d.words ?? null, via: d.via ?? null, at: d.at, accepts: d.accepts, until: d.until ? (b.endDate(d) ?? b.label(d.until)) : null,
-      answers: d.answers ? b.label(d.answers) : null, reach: reachText(b, d), now: { batches: inBatches, reviews: inReviews, lead: b.reaches(d, 'lead', []) },
+      answers: d.answers ? b.label(d.answers) : null, reach: reachText(b, d), now: { batches: inBatches, reviews: inReviews, lead: b.reaches(d, 'lead', []) }, holds: b.heldIfEnded(d.id).length,
     };
   });
 }

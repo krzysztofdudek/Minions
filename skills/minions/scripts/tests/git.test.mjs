@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, git, commitFile, SCRIPT, until } from './helpers.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, until, waitForGo } from './helpers.mjs';
 
 function setup(e, { check = true } = {}) {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nconsole.log('checking ' + process.cwd());\nif (fs.existsSync('BROKEN')) { console.log('BROKEN found'); process.exit(1); }\nconsole.log('all good');\n");
@@ -57,6 +57,14 @@ test('dispatch creates the branch, the worktree and the root pointer; the worktr
   });
 }));
 
+function spawnLive(e, cwd, args) {
+  const c = spawn(process.execPath, [SCRIPT, ...args], { cwd, env: e.env() });
+  let out = '';
+  c.stdout.on('data', (d) => (out += d));
+  c.stderr.on('data', (d) => (out += d));
+  return { out: () => out, done: new Promise((resolve) => c.on('close', () => resolve(out))) };
+}
+
 function spawnReport(e, cwd, args) {
   return new Promise((resolve) => {
     const c = spawn(process.execPath, [SCRIPT, ...args], { cwd, env: e.env() });
@@ -99,12 +107,17 @@ test('run records commit, exit, tail and log; dirty is flagged; detached runs fi
   assert.equal(end.exit, 3);
   assert.match(end.tail, /slow done/);
   const stamp = path.join(e.base, 'stamps.txt');
-  const excl = script(e, 'excl.mjs', `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(stamp)}, 'start ' + Date.now() + '\\n');\nsetTimeout(() => { fs.appendFileSync(${JSON.stringify(stamp)}, 'end ' + Date.now() + '\\n'); }, 400);\n`);
+  const go = path.join(e.base, 'go-exclusive');
+  const excl = script(e, 'excl.mjs', `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(stamp)}, 'start ' + Date.now() + '\\n');\n${waitForGo(go)}fs.appendFileSync(${JSON.stringify(stamp)}, 'end ' + Date.now() + '\\n');\n`);
   const name = `ex${process.pid}`;
   e.ok(['set', `checks.${name}.cmd`, excl, '--words', 'w']);
   e.ok(['set', `checks.${name}.exclusive`, 'true', '--words', 'w']);
-  const [a, b] = await Promise.all([spawnReport(e, e.dir, ['run', name]), spawnReport(e, e.dir, ['run', name])]);
-  assert.match(a + b, /waiting for the exclusive lock of check/);
+  const first = spawnLive(e, e.dir, ['run', name]);
+  await until('the first run holds the lock', () => fs.existsSync(stamp));
+  const second = spawnLive(e, e.dir, ['run', name]);
+  await until('the second run waits for the lock', () => /waiting for the exclusive lock of check/.test(second.out()));
+  fs.writeFileSync(go, '');
+  await Promise.all([first.done, second.done]);
   const lines = fs.readFileSync(stamp, 'utf8').trim().split('\n');
   assert.deepEqual(lines.map((l) => l.split(' ')[0]), ['start', 'end', 'start', 'end']);
   const counter = path.join(e.base, 'count.txt');
@@ -267,6 +280,32 @@ test('probes: refused when passing, done only when green on the target, not by t
   assert.match(t, /B3 back to you: P1 \(card 1: make a\) fails after this change/);
   const tam = e.events().filter((x) => x.do === 'run' && x.tampered).pop();
   assert.equal(tam.tampered, 'x/has-a.mjs');
+}));
+
+test('a card reopened after its fix landed gets a new probe shown red on a commit before the fix', withEnv({}, (e) => {
+  setup(e);
+  const probes = path.join(e.dir, '.minions', 'probes');
+  fs.mkdirSync(path.join(probes, 'x'), { recursive: true });
+  fs.writeFileSync(path.join(probes, 'x', 'has-a.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
+  e.ok(['add', 'make a', '--c', 'works', '--area', 'a', '--words', 'w']);
+  const before = git(e.dir, 'rev-parse', 'main');
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at /);
+  e.ok(['reopen', '1', '--why', 'the fix needs a check', '--words', 'reopen it']);
+  const now = e.run(['probe', '1', 'node {probes}/x/has-a.mjs']);
+  assert.equal(now.code, 1);
+  assert.match(now.err, /the probe passes already: it shows nothing \(R\d+\); when the fix of card 1 is in already, show it red on a commit before the fix/);
+  assert.match(now.all, /minions probe 1 "node \{probes\}\/x\/has-a\.mjs" --at <a commit without the fix>/);
+  const at = e.run(['probe', '1', 'node {probes}/x/has-a.mjs', '--at', 'main']);
+  assert.equal(at.code, 1);
+  assert.match(at.err, /the probe passes at main too/);
+  assert.match(e.ok(['probe', '1', 'node {probes}/x/has-a.mjs', '--at', before.slice(0, 10)]), new RegExp(`^P1 guards card 1: red at ${before.slice(0, 10)} \\(R\\d+, exit 1\\)$`, 'm'));
+  const p = e.events().find((x) => x.do === 'probe.add');
+  assert.equal(p.at, before);
+  assert.equal(e.events().find((x) => x.id === p.run).commit, before);
+  assert.equal(e.run(['probe', '1', 'true', '--at', 'no-such-commit']).code, 1);
+  assert.deepEqual(git(e.dir, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).length, 1);
 }));
 
 test('--here batches and land --here attach existing commits; side work is counted before and zero after', withEnv({}, (e) => {

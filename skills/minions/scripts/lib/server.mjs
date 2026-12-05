@@ -575,29 +575,42 @@ export function stopPid(pid, { grace = 0 } = {}) {
   for (let i = 0; i < 50 && pidAlive(pid); i++) sleepSync(100);
 }
 
-export function ping(rec, ms = 1500) {
+function answer(rec, ms) {
   return new Promise((resolve) => {
-    if (!rec?.port || !rec.id) return resolve(false);
+    if (!rec?.port || !rec.id) return resolve('no');
+    let late = false;
     const req = http.get({ host: '127.0.0.1', port: rec.port, path: '/ping', headers: { host: `127.0.0.1:${rec.port}` }, timeout: ms }, (res) => {
       let data = '';
       res.on('data', (d) => (data += d));
       res.on('end', () => {
         try {
-          resolve(JSON.parse(data).id === rec.id);
+          resolve(JSON.parse(data).id === rec.id ? 'yes' : 'no');
         } catch {
-          resolve(false);
+          resolve('no');
         }
       });
     });
-    req.on('timeout', () => req.destroy());
-    req.on('error', () => resolve(false));
+    req.on('timeout', () => {
+      late = true;
+      req.destroy();
+    });
+    req.on('error', () => resolve(late ? 'late' : 'no'));
   });
 }
+
+export async function ping(rec, ms = 1500) {
+  return (await answer(rec, ms)) === 'yes';
+}
+
+// a server that takes the connection and answers late is busy building its state, not gone
+const BUSY_PING_MS = 60000;
 
 export async function runningServer(file) {
   const rec = readJson(file, null);
   if (!rec || !pidAlive(rec.pid)) return null;
-  return (await ping(rec)) ? rec : null;
+  let said = await answer(rec, 1500);
+  if (said === 'late' && pidAlive(rec.pid)) said = await answer(rec, BUSY_PING_MS);
+  return said === 'yes' ? rec : null;
 }
 
 export async function cmdServe(ctx) {

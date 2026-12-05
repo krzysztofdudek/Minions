@@ -328,7 +328,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     for (const root of roots) {
       if (syncing.has(root) || !isSharedRecord(root)) continue;
       syncing.add(root);
-      syncInBackground(root, env, { limit: syncLimit }).then(() => syncing.delete(root));
+      syncInBackground(root, env, { limit: typeof syncLimit === 'function' ? syncLimit() : syncLimit }).then(() => syncing.delete(root));
     }
   };
   const syncs = syncEvery > 0 ? setInterval(syncAll, syncEvery) : null;

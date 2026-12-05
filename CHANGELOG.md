@@ -10,7 +10,7 @@ What changed between versions of Minions, for the person who runs one version an
 - A script or agent of yours that runs `minions decide` without your words must now give `--scope`. Without it the ruling is refused and the refusal lists the scopes. `--scope once` records a note that reaches nobody.
 - A report that marks a card `stuck` is refused unless its note holds at least three words: the question that stops the card. A script or agent of yours that reports stuck cards must give it.
 - A question that holds cards (`minions ask … --blocks`) now stops their finished work from being merged, as well as their start. Answer the question, then run `minions land B<n>`. While it holds finished work, the other cards of its area are not held back: the board offers them and they can be started.
-- The engine now leaves a batch you handed out with `minions dispatch` to your own worker. It starts no worker on it until that worker reports, you run `minions takeover`, or the batch goes stale (the `stale` setting, 30 minutes by default). To let the engine carry it sooner, run `minions takeover`.
+- The engine now leaves a batch you handed out with `minions dispatch` to your own worker. It starts no worker on it until that worker reports, you run `minions takeover`, or the batch goes stale (the `stale` setting, 30 minutes by default). To let the engine carry it sooner, run `minions takeover` without `--hand`. The engine then starts a fresh worker on it, so you raise no agent for it.
 - `minions repo add` now takes only letters, digits, dots, dashes and underscores in a name.
 - On a shared board (`--shared`), only the machine that drives it now gives numbers. What you file on another machine carries a label such as `gaia-3` until the driving machine syncs or its engine runs. An engine drives such a board on one machine only. `minions engine on --words "…"` on another machine moves it there, and `minions renumber --take --words "…"` moves the numbering when the old machine will not sync again. Upgrade every machine of the board before you file more on it.
 - A board you start with `--shared` now keeps its `events/` out of git; `minions sync` carries them to your other clones. Commit the board's folder once, allow the push with `minions set sync.push true --words "…"` and run `minions sync`. On another clone, run `minions sync` before any other command. A shared board from 0.1.0 keeps its events in git; `minions sync` prints the steps that take them out.
@@ -30,12 +30,13 @@ What changed between versions of Minions, for the person who runs one version an
 - A card can ask for work you only look at (`--result show`, kept on a branch) or only a record such as a document (`--result record`). Neither is merged.
 - The branch of work you only look at is deleted once all its cards are done or dropped. To keep it, run `minions keep B<n> --words "…"` before that.
 - A card says how hard it is (`--difficulty mechanical|ordinary|hard|hardest`). A table (`agents.<role>.<difficulty>`) says which model and options each agent gets, and `minions runner preset` writes a starting one.
+- A card you reopen after its fix landed can get a new probe: `minions probe <card> "<command>" --at <commit>` shows it failing on a commit before the fix, since it passes on the code as it is now.
 - An agent that finds something a card already describes can add the finding to that card instead of filing a second one. A worker's instructions now list the known defects and the files attached to its cards.
 
 #### Your rules and questions
 
 - `minions owner` and the board page list the rulings agents made without asking. The list holds those still in force since you last pressed "I have seen these…" on the page, and reading it does not clear it. `minions overturn D<n> --words "…"` ends a ruling and records yours, and the page has a button for it.
-- When you overturn a ruling or answer a question against its default, the tool lists the batches built under the old one. Those not landed yet go back to their worker.
+- When you overturn a ruling or answer a question against its default, the tool lists the batches built under the old one. Those not landed yet go back to their worker. The page's Overturn button says how many batches that holds.
 - A ruling can end on a date: `minions decide … --until 2027-03-01` stops it at the start of that day. A rule with an end date brought over from a Jarl loop ends after the same day it ends there.
 - A ruling scoped to a card (`--scope card:<cards>`) also reaches every card that came from it. `minions show <card>` lists the rulings about it, `minions show D<n>` lists the cards a ruling let into work, and `minions decide` names the rulings it overlaps.
 - A question to someone outside, such as your bank: `minions ask "…" --to outside --who "…" --default "…"`. The work goes on with the default, nothing waits on you, and a release does not wait for it.
@@ -98,7 +99,12 @@ What changed between versions of Minions, for the person who runs one version an
 - The engine's line about what waits on you left out stalled reviews and repositories that are not checked out.
 - A review the engine opened and no reviewer finished could not be finished by hand. `minions review` now takes it over.
 - `minions serve --drive` did nothing when the board page was already served.
+- With the engine on, `minions takeover` without `--hand` printed a prompt to raise an agent, though the engine starts its own worker on the batch. It now says the engine does it.
+- The board page took seconds to build its state on a busy machine when several batches had no agent at work.
 - An engine stopped while starting could block every later one, and the next said another engine runs. An engine that cannot start for another reason now names it.
+- An agent whose helper process was killed right after starting it kept running unseen while the engine started another one on the same batch.
+- `minions serve --stop` said `not running` when the server was too busy to answer within a second and a half, and left it and its engine running. It now waits for a busy server to answer.
+- A server started right after another one stopped could run with no engine, because the old engine was still finishing its round. The new engine now waits for it to end.
 - `minions review` opened a review for a repository that is not checked out on this machine. It now refuses.
 - `minions answer` said you had answered against the default unless your answer started with yes, ok or tak, also when you repeated the default. When the default is to leave things as they are, saying so in other words, such as `leave it as is` or `zostawmy to`, no longer counts as an answer against it.
 - Questions to you, from agents and from the tool itself, named files, batches and error messages. They now say what you decide.
