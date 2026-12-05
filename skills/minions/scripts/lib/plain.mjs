@@ -14,6 +14,7 @@ const JARGON = [
 
 export function plainProblem(text) {
   if (text == null || !String(text).trim()) return 'it is missing';
+  if (typeof text !== 'string') return 'it is not one string';
   const t = String(text);
   if (!hasWords(t)) return 'it holds no letter or digit';
   if (t.length > 500) return `it is ${t.length} characters: keep it to three sentences`;
