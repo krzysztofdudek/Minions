@@ -42,6 +42,8 @@ const FIXED = {
   'budget.tokens.day': { type: 'num' },
   'budget.usd.day': { type: 'num' },
   'credit.pause': { def: 30, type: 'int' },
+  'remote.pause': { def: 5, type: 'int' },
+  'engine.gap': { def: 5, type: 'int' },
 };
 
 const PATTERNS = [

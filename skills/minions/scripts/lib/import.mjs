@@ -88,8 +88,8 @@ function scopeOf(r, cardOrigin) {
 
 function plan(ctx, loop, kinds, patterns) {
   const b = ctx.board();
-  const onBoard = new Map([...b.cards.values()].filter((c) => c.origin).map((c) => [c.origin, c]));
-  const decided = new Map([...b.decisions.values()].filter((d) => d.origin).map((d) => [d.origin, d]));
+  const onBoard = new Map([...b.cards.values()].filter((c) => c.imported).map((c) => [c.imported, c]));
+  const decided = new Map([...b.decisions.values()].filter((d) => d.imported).map((d) => [d.imported, d]));
   const inLoop = new Map(loop.issues.map((i) => [i.no, issueOrigin(i)]));
   const fresh = loop.issues.filter((i) => !onBoard.has(issueOrigin(i))).sort((x, y) => (x.priority ?? 9) - (y.priority ?? 9) || x.no - y.no);
   const cards = fresh.map((i) => {
@@ -114,13 +114,13 @@ export function cmdImport(ctx) {
   ctx.out(`Jarl loop ${loop.dir} · format ${JARL_FORMAT} · ${plural(loop.issues.length, 'issue')} · ${plural(loop.rulings.length, 'ruling')}`);
   if (dry) return report(ctx, loop, p, kindsText, null);
 
-  const idOf = (origin, written) => written.find((e) => e.origin === origin)?.id ?? p.onBoard.get(origin)?.id ?? p.decided.get(origin)?.id ?? null;
+  const idOf = (origin, written) => written.find((e) => e.imported === origin)?.id ?? p.onBoard.get(origin)?.id ?? p.decided.get(origin)?.id ?? null;
   const base = p.b.maxRank();
   const items = [];
   p.cards.forEach((c, n) => {
     const by = c.agreed ? 'owner' : IMPORTER;
     items.push({
-      do: 'card.add', no: NEXT, by, origin: c.origin, title: c.i.title, why: c.i.why ?? undefined, kind: c.kind,
+      do: 'card.add', no: NEXT, by, imported: c.origin, title: c.i.title, why: c.i.why ?? undefined, kind: c.kind,
       difficulty: DIFFICULTY_OF_TIER[c.i.tier] ?? undefined, tags: c.tags, refs: c.refs.length ? c.refs : undefined, doc: cardDoc(c.i), rank: base + n + 1,
     });
   });
@@ -157,7 +157,7 @@ export function cmdImport(ctx) {
       const owner = r.by === 'owner';
       return {
         do: 'decision', no: NEXT, by: owner ? 'owner' : r.by || IMPORTER, ...(owner && r.quote ? { words: r.quote, via: 'jarl' } : {}),
-        origin: d.origin, text: text || r.slug, scope, replaces, until: d.until ? idOf(d.until, written) : undefined,
+        imported: d.origin, text: text || r.slug, scope, replaces, until: d.until ? idOf(d.until, written) : undefined,
       };
     });
   }
@@ -187,7 +187,7 @@ function report(ctx, loop, p, kindsText, table) {
   if (kindsText) ctx.out(`kinds: ${kindsText}`);
   const label = (d) => {
     if (dry) return d.r.slug;
-    const ev = p.written.find((e) => e.origin === d.origin);
+    const ev = p.written.find((e) => e.imported === d.origin);
     return ev ? `D${ev.no} ${d.r.slug}` : d.r.slug;
   };
   if (nobody.length) {
@@ -205,8 +205,8 @@ function report(ctx, loop, p, kindsText, table) {
 }
 
 function writeTable(ctx, loop, b) {
-  const cards = new Map([...b.cards.values()].filter((c) => c.origin).map((c) => [c.origin, c]));
-  const decisions = new Map([...b.decisions.values()].filter((d) => d.origin).map((d) => [d.origin, d]));
+  const cards = new Map([...b.cards.values()].filter((c) => c.imported).map((c) => [c.imported, c]));
+  const decisions = new Map([...b.decisions.values()].filter((d) => d.imported).map((d) => [d.imported, d]));
   const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\n/g, ' ');
   const lines = [
     '# Jarl import', '', `Loop: ${loop.dir}`, '',

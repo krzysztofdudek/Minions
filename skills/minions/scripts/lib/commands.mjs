@@ -38,6 +38,8 @@ export const COMMANDS = {
   duty: { usage: 'duty done <n> --note "<what was done outside>"   or   duty skip <n> --why "…"', run: lazy('./owed.mjs', 'cmdDuty') },
   fine: { usage: 'fine <B|P> --words "…"', run: lazy(B, 'cmdFine') },
   stop: { usage: 'stop <A> --words "…"', run: lazy(W, 'cmdStop') },
+  send: { usage: 'send <cards> --to <file>   or   send --results <cards|all> --to <file>', booleans: ['results'], read: true, run: lazy('./handover.mjs', 'cmdSend') },
+  take: { usage: 'take <file>', run: lazy('./handover.mjs', 'cmdTake') },
   next: { usage: 'next [--check]', booleans: ['check'], read: true, run: lazy(V, 'cmdNext') },
   show: { usage: 'show <label> [--tree] [--doc]   or   show ref <system>:<key>', booleans: ['tree', 'doc'], read: true, run: lazy(V, 'cmdShow') },
   list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents|series|areas|refs] [--column <c>] [--area <a>] [--tag <t>] [--from <card>]', read: true, run: lazy(V, 'cmdList') },

@@ -129,6 +129,7 @@ test('each issue becomes a card with its state, its kind by the mapping, its tex
   assert.equal(exp.why, 'The shop cannot close the week.');
   assert.match(exp.doc, /## What\nA file with the totals of each day\./);
   assert.match(exp.doc, /\*\*Kind:\*\* gap/);
+  assert.doesNotMatch(e.ok(['show', String(exp.no)]), /came from outside/);
 
   const fix = byTitle(e, 'Totals round the wrong way');
   assert.equal(fix.no, 1, 'priority 1 comes first');
