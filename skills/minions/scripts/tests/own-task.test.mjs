@@ -85,7 +85,7 @@ test('the page shows the owner\'s own tasks under what he does himself, apart fr
   assert.match(page, /What you do yourself · /);
   assert.match(page, /data-act="accept" data-arg="' \+ t\.no \+ '" data-k="own-take-/);
   assert.match(page, /data-act="dropcard" data-arg="' \+ t\.no/);
-  assert.match(page, /owndone: \(a\) => doAct\(\{ do: 'tick', card: \+a \}\)/);
+  assert.match(page, /owndone: \(a\) => doAct\(\{ do: 'tick', card: cno\(a\) \}\)/);
   assert.match(page, /'<\/ol>' \+ ownBlock\(L\) \+ outsideBlock\(L\)/);
 });
 
