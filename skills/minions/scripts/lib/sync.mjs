@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { carriedFiles, sharedFile, holdsFile } from './carried.mjs';
+import { carriedFiles, spentFiles, sharedFile, holdsFile } from './carried.mjs';
 import { git as plainGit, remoteGit as plainRemoteGit, topLevel, currentBranch, revParse, isAncestor } from './git.mjs';
 import { writerId, sharedEventsDir, localDir } from './store.mjs';
 import { REC } from './root.mjs';
@@ -154,9 +154,9 @@ function syncLocked(ctx, top, remote, loop, deadline) {
       if (re.length || given.length || hand) {
         renumbered = renumbered.concat(re);
         numbered = numbered.concat(given);
-        const now = revParse(top, mine);
-        if (advance(ctx, top, mine, [now], writer)) committed++;
       }
+      ctx.invalidate();
+      if (advance(ctx, top, mine, [revParse(top, mine)], writer, { prune: true })) committed++;
       const ahead = R ? count(top, `${R}..${mine}`) : revParse(top, mine) ? count(top, mine) : 0;
       if (!ahead) break;
       ctx.invalidate();
@@ -197,7 +197,7 @@ function syncLocked(ctx, top, remote, loop, deadline) {
   if (ctx.json) return { line, committed, took, pushed, waiting, renumbered, numbered, handed, tip };
 }
 
-function advance(ctx, top, ref, tips, writer) {
+function advance(ctx, top, ref, tips, writer, { prune = false } = {}) {
   const heads = [...new Set(tips.filter(Boolean))];
   const parents = heads.length === 2 ? (isAncestor(top, heads[0], heads[1]) ? [heads[1]] : isAncestor(top, heads[1], heads[0]) ? [heads[0]] : heads) : heads;
   const files = joined(top, parents);
@@ -205,9 +205,12 @@ function advance(ctx, top, ref, tips, writer) {
   const there = files.has(own) ? blob(top, files.get(own)) : '';
   const text = withOwn(there, readText(path.join(ctx.rec, 'events', `${writer}.jsonl`)), own);
   if (text !== there) files.set(own, git(top, ['hash-object', '-w', '--stdin'], { input: text }).out);
+  const spent = spentFiles(ctx.board());
+  // Only a board folded after the other tips' events were taken in knows enough to take a file off the line.
+  if (prune) for (const sha of spent) files.delete(`files/${sha}`);
   for (const { sha, file } of carriedFiles(ctx.root, ctx.board())) {
     const p = `files/${sha}`;
-    if (files.has(p) || !holdsFile(file, sha)) continue;
+    if (spent.has(sha) || files.has(p) || !holdsFile(file, sha)) continue;
     files.set(p, git(top, ['hash-object', '-w', '--no-filters', '--', file]).out);
   }
   const tree = mkTree(top, files);
