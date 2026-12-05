@@ -43,11 +43,13 @@ function events(e) {
 }
 
 const VARYING = /\b[0-9a-f]{7,64}\b|\d{4}-\d\d-\d\dT[\d:.]+Z|\b\d+(\.\d+)? ?(ms|s)\b|(?<=--code )[a-z0-9]+/g;
+// how long a check took is measured, so two runs of one script differ in it
+const MEASURED = /"secs":\d+(\.\d+)?/g;
 
 function same(e, value) {
   const writer = events(e)[0].id.split('.')[0];
   const text = JSON.stringify(value).split(JSON.stringify(e.base).slice(1, -1)).join('<base>').split(e.loop).join('<loop>').split(writer).join('<writer>');
-  return JSON.parse(text.replace(VARYING, '<v>'));
+  return JSON.parse(text.replace(MEASURED, '"secs":"<v>"').replace(VARYING, '<v>'));
 }
 
 test('a script gives the same output, exit codes and events whether its commands run in the test process or as processes', async () => {
