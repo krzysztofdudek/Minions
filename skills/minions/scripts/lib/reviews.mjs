@@ -63,6 +63,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   if (!engine) refuseWorker(ctx, [batch]);
   if (reviewer != null) refuseOwnerName(ctx, reviewer, 'reviewer', ctx.retry('--reviewer r<n>', { drop: ['reviewer'] }));
   if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is ${batch.state}: a review before landing needs a reported batch`, ctx.cmd(`show B${batch.no}`));
+  if (ctx.noCheckout(batch.repo)) throw new Refusal(`no checkout of ${batch.repo} here: B${batch.no} cannot be reviewed on this machine`, `do: tell the record where ${batch.repo} is checked out: ${ctx.cmd(`repo add ${batch.repo} <its folder>`)}`);
   const rounds = b.config.get('rounds');
   const open = b.openReview(batch);
   if (open && !engine && handTakes(b, open)) {
