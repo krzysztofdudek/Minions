@@ -2699,12 +2699,14 @@ function doneMark(id, state) { const e = (S.done || []).find((x) => x.id === id)
 function loadDone() { getJson('done').then((d) => { if (same(S.done, d.list)) return; S.done = d.list; if (S.ready && S.screen === 'turn') renderBodyKeep(); }).catch(() => { /* an older server keeps no list */ }); }
 function seriesNow(tag) { const L = S.M; const x = L.series.find((y) => y.tag === tag) || L.tags.find((y) => y.tag === tag) || {}; return x; }
 function askedAgain(u) {
+  if (u.undoAs) u = u.undoAs;
   if (u.do === 'engine') return true;
   if (u.tag && (u.do === 'park' || u.do === 'unpark')) return true;
   if ((u.do === 'park' || u.do === 'drop') && (u.cards || []).length > 1) return true;
   return u.do === 'series' && !!u.tag;
 }
 function undoAsk(u) {
+  if (u.undoAs) u = u.undoAs;
   if (u.do === 'engine') {
     const on = !!((S.M.st.board || {}).engine || {}).on;
     return on !== !!u.on ? { stale: 'the engine is ' + (on ? 'on' : 'paused') + ' again already' } : { open: toggleEngine };
@@ -2718,6 +2720,7 @@ function undoAsk(u) {
   return closed !== (u.state === 'closed') ? { stale: 'the series ' + u.tag + ' is ' + (closed ? 'closed' : 'open') + ' again already' } : { open: () => (closed ? askReopenSeries(u.tag) : askCloseSeries(u.tag)) };
 }
 function askedUndoable(u) {
+  if (u.undoAs) u = u.undoAs;
   if (!((u.do === 'park' || u.do === 'drop') && u.cards)) return true;
   const want = u.do === 'park' ? 'parked' : 'dropped';
   const cards = (S.MS && S.MS.cards) || {};
@@ -2761,8 +2764,7 @@ async function doAct(body, opts) {
   const ub = typeof opts.undo === 'function' ? opts.undo(r) : opts.undo;
   const said = typeof opts.text === 'function' ? opts.text(r) : opts.text || 'Done: ' + actWhat(body).replace(/^(\w+)/, (w) => ({ send: 'sent', keep: 'kept', record: 'recorded', accept: 'accepted', take: 'took', drop: 'dropped', put: 'put', bring: 'brought', move: 'moved', file: 'filed', save: 'saved', end: 'ended', overturn: 'overturned', close: 'closed', reopen: 'reopened', resume: 'resumed', pause: 'paused', stop: 'stopped', mark: 'marked', tick: 'ticked' }[w] || w)) + '.';
   const expect = typeof opts.expect === 'function' ? opts.expect(r) : opts.expect || null;
-  const askBody = opts.askBody || body;
-  const asked = opts.ask && askedAgain(askBody) ? askBody : null;
+  const asked = opts.ask && askedAgain(body) ? body : null;
   const id = opts.quiet ? null : doneAdd(said, ub, opts.undone, expect, asked);
   const undo = opts.ask ? opts.ask : ub ? () => runUndo({ id, undo: ub, undone: opts.undone, expect }) : null;
   // Only cards are checked from the note: the engine and series checks read the board's state, which is not loaded again yet.
@@ -2808,7 +2810,7 @@ async function sendPending(p) {
   const r = await post(p.body);
   const i = PENDING.indexOf(p); if (i >= 0) PENDING.splice(i, 1);
   if (!r.ok) { if (p.hide) S.hide.delete(p.hide); cardsOfHeld(p).forEach((n) => S.hideCards.delete(n)); rebuild(); render(); refused(r, actWhat(p.body)); }
-  else if ((p.body.do === 'answer' || p.body.do === 'keep') && / · not done: /.test(r.said || '')) { const t = answeredText(p.body.q, r); doneAdd(t); toast(t, null, { warn: true, long: true }); announce(t); }
+  else if (notDoneText(p.body, r)) { const t = notDoneText(p.body, r); doneAdd(t); toast(t, null, { warn: true, long: true }); announce(t); }
   else { doneAdd('Recorded ' + p.what + '.'); announce('Recorded ' + p.what + '.'); }
   loadState('act');
 }
@@ -2931,7 +2933,7 @@ const ACT = {
       confirmAct({ title: 'Answer ' + id + ' with “' + picked + '”?', sub: 'Picking it ' + oa.text,
         body: '<p style="font-size:14px">Your answer is recorded, and the board ' + esc(oa.text) + ' in your name. It touches ' + esc(oa.weighty) + '.</p>' + (own.note ? '<p class="muted" style="font-size:12.5px;margin-top:8px">' + esc(own.note) + '</p>' : ''),
         yes: 'Answer · ' + cap(oa.text), icon: 'check',
-        run: () => { leaveItem(it); delete S.ans[id]; doAct(body, { ask: own.ask, askBody: own.body, what: 'send your answer to ' + id, text: (r) => answeredText(id, r) }); focusStage(); } });
+        run: () => { leaveItem(it); delete S.ans[id]; if (own.body) body.undoAs = own.body; doAct(body, { ask: own.ask, what: 'send your answer to ' + id, text: (r) => answeredText(body, oa, r) }); focusStage(); } });
       return;
     }
     leaveItem(it);
@@ -2948,7 +2950,7 @@ const ACT = {
       confirmAct({ title: 'Keep the default of ' + id + '?', sub: 'Keeping it ' + oa.text,
         body: '<p style="font-size:14px">Your answer is recorded, and the board ' + esc(oa.text) + ' in your name. It touches ' + esc(oa.weighty) + '.</p>' + (own.note ? '<p class="muted" style="font-size:12.5px;margin-top:8px">' + esc(own.note) + '</p>' : ''),
         yes: 'Keep it · ' + cap(oa.text), icon: 'check',
-        run: () => { leaveItem(it); doAct({ do: 'keep', q: id }, { ask: own.ask, askBody: own.body, text: (r) => answeredText(id, r) }); focusStage(); } });
+        run: () => { leaveItem(it); const kb = { do: 'keep', q: id }; if (own.body) kb.undoAs = own.body; doAct(kb, { ask: own.ask, text: (r) => answeredText(kb, oa, r) }); focusStage(); } });
       return;
     }
     leaveItem(it);
@@ -3059,11 +3061,14 @@ function actUndo(a) {
   if ((a.do === 'park' || a.do === 'drop') && (a.cards || []).length > 1) return { ask: () => askBringBack(a.cards, 'card'), body: { do: a.do, cards: a.cards.slice() }, note: 'Undo offers to bring the cards back.' };
   return { ask: null, body: null, note: '' };
 }
-function answeredText(id, r) {
-  const said = plain((r && r.said) || '');
+function notDoneText(body, r) {
+  if (!body || (body.do !== 'answer' && body.do !== 'keep')) return null;
+  const said = String((r && r.said) || '');
   const i = said.indexOf(' · not done: ');
-  if (i >= 0) return 'Answered ' + id + '; not done: ' + said.slice(i + 13).replace(/[\s.]+$/, '') + '. It is left for your console.';
-  return 'Answered ' + id + ': ' + said.replace(/^Q\d+ answered[^:]*: recorded as D\d+( · )?/, '').replace(/^option \d+ /, 'the board ') || 'Answered ' + id + '.';
+  return i < 0 ? null : 'Answered ' + body.q + ', and the board did not do what the option asks: ' + whyNot(said.slice(i + 13)) + '. It is left for your console.';
+}
+function answeredText(body, oa, r) {
+  return notDoneText(body, r) || 'Answered ' + body.q + ', and the board ' + (oa.past || oa.text) + ' in your name.';
 }
 function askBringBack(sel, word) {
   const name = cardsName(sel);

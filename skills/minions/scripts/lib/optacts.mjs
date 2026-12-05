@@ -117,30 +117,34 @@ export function actSpec(b, act) {
   return [SPOKEN[act.do], what, act.index != null ? String(act.index + 1) : ''].filter(Boolean).join(' ');
 }
 
-function phrase(b, act, ing) {
+function phrase(b, act, form) {
   const c = act.cards ? cardsWord(nos(b, act.cards)) : null;
-  const v = (now, going) => (ing ? going : now);
+  const v = (now, going, past) => ({ now, going, past })[form];
   switch (act.do) {
-    case 'accept': return `${v('accepts', 'accepting')} ${c}`;
-    case 'tick': return `${v('ticks', 'ticking')} ${act.tag ? `the series ${act.tag}` : act.index != null ? `criterion ${act.index + 1} of ${c}` : c}`;
-    case 'return': return `${v('sends', 'sending')} ${c} back to Ready`;
-    case 'park': return `${v('puts', 'putting')} away ${act.tag ? `the series ${act.tag}` : c}`;
-    case 'unpark': return `${v('brings', 'bringing')} back ${act.tag ? `the series ${act.tag}` : c}`;
-    case 'drop': return `${v('drops', 'dropping')} ${c}`;
-    case 'fine': return `${v('marks', 'marking')} the change in ${b.label(act.ref)} as fine`;
-    case 'overturn': return `${v('overturns', 'overturning')} ${b.label(act.rule)}`;
-    case 'engine': return `${v('turns', 'turning')} the engine on`;
-    case 'done': return `${v('marks', 'marking')} ${c}, your own task, done`;
+    case 'accept': return `${v('accepts', 'accepting', 'accepted')} ${c}`;
+    case 'tick': return `${v('ticks', 'ticking', 'ticked')} ${act.tag ? `the series ${act.tag}` : act.index != null ? `criterion ${act.index + 1} of ${c}` : c}`;
+    case 'return': return `${v('sends', 'sending', 'sent')} ${c} back to Ready`;
+    case 'park': return `${v('puts', 'putting', 'put')} away ${act.tag ? `the series ${act.tag}` : c}`;
+    case 'unpark': return `${v('brings', 'bringing', 'brought')} back ${act.tag ? `the series ${act.tag}` : c}`;
+    case 'drop': return `${v('drops', 'dropping', 'dropped')} ${c}`;
+    case 'fine': return `${v('marks', 'marking', 'marked')} the change in ${b.label(act.ref)} as fine`;
+    case 'overturn': return `${v('overturns', 'overturning', 'overturned')} ${b.label(act.rule)}`;
+    case 'engine': return `${v('turns', 'turning', 'turned')} the engine on`;
+    case 'done': return `${v('marks', 'marking', 'marked')} ${c}, your own task, done`;
     default: return act.do;
   }
 }
 
 export function actText(b, act) {
-  return phrase(b, act, false);
+  return phrase(b, act, 'now');
 }
 
 export function actDoing(b, act) {
-  return phrase(b, act, true);
+  return phrase(b, act, 'going');
+}
+
+export function actDone(b, act) {
+  return phrase(b, act, 'past');
 }
 
 export function actWeight(b, act) {
@@ -158,7 +162,7 @@ export function actWeight(b, act) {
 export function actJson(b, act) {
   if (!act) return null;
   return {
-    do: act.do, act: SPOKEN[act.do], spec: actSpec(b, act), text: actText(b, act), weighty: actWeight(b, act),
+    do: act.do, act: SPOKEN[act.do], spec: actSpec(b, act), text: actText(b, act), past: actDone(b, act), weighty: actWeight(b, act),
     cards: act.cards ? nos(b, act.cards) : null, tag: act.tag ?? null, index: act.index ?? null,
     ref: act.ref ? b.label(act.ref) : null, rule: act.rule ? b.label(act.rule) : null,
     holds: act.do === 'overturn' ? b.heldIfEnded(act.rule).length : null,
