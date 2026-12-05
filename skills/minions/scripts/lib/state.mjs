@@ -683,6 +683,7 @@ export class Board {
     }
     if (!(card.landed || card.done || this.inOpenBatch(card))) {
       for (const r of this.requirementsOf(card)) if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });
+      if (card.sent) out.push({ kind: 'sent', of: card });
     }
     for (const q of this.holdsOn(card)) out.push({ kind: 'question', question: q });
     return out;
@@ -1058,6 +1059,7 @@ function acceptAtAdd(b, card, e) {
 export function blockerText(x) {
   if (x.kind === 'after') return `card ${x.card.no}`;
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
+  if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
   return `Q${x.question.no}`;
 }
 
@@ -1166,7 +1168,7 @@ const HANDLERS = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null,
       doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
-      exhibits: [], returns: [], findings: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {},
+      exhibits: [], returns: [], findings: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null,
     };
     setCard(card, e);
     card.remark = remarkOf(e);
@@ -1217,6 +1219,12 @@ const HANDLERS = {
   'card.origin'(b, e) {
     const c = b.cards.get(e.card);
     if (c && e.origin) c.origin = e.origin;
+  },
+  'card.sent'(b, e) {
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (c) c.sent = e.back ? null : { file: e.file ?? '', by: e.by, n: e.n, at: e.at };
+    }
   },
   'card.said'(b, e) {
     const c = b.cards.get(e.card);
@@ -1269,6 +1277,7 @@ const HANDLERS = {
     c.tickN = {};
     c.resetN = e.n;
     c.backN = e.n;
+    c.sent = null;
     c.rank = b.minRank() - 1;
     c.mark = null;
     c.builtTo = null;
@@ -1569,7 +1578,7 @@ const HANDLERS = {
     }
   },
   question(b, e) {
-    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, remark: remarkOf(e), answer: null });
+    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
   },
   answer(b, e) {
     const q = b.questions.get(e.question);

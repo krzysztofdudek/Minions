@@ -6,7 +6,8 @@ import { runCommand } from './runs.mjs';
 import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
-import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget } from './batches.mjs';
+import { ownerLang, driftDefault } from './asked.mjs';
+import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
 import { DIFFICULTIES } from './agents.mjs';
@@ -180,6 +181,7 @@ export function verdict(ctx, review, data, code) {
   const dir = reviewCheckout(ctx, review);
   const lines = [];
   const findings = [];
+  const addsTo = new Map();
   (Array.isArray(data.findings) ? data.findings : []).forEach((raw, i) => {
     if (!raw || !raw.title) return;
     const problem = raw.plain != null && typeof raw.plain !== 'string' ? 'it is not one string' : plainProblem(raw.plain);
@@ -193,6 +195,19 @@ export function verdict(ctx, review, data, code) {
     if (!needs.every((n) => typeof n === 'string' && NEED_RE.test(n))) throw new Refusal(`${at}: needs is a list of names, each one word of letters, digits, . - and _; nothing is recorded`, fix);
     if (raw.result != null && !RESULTS.includes(raw.result)) throw new Refusal(`${at}: result is merge, show or record; nothing is recorded`, fix);
     if (raw.on != null && (raw.result !== 'record' || typeof raw.on !== 'string' || !/^[A-Za-z0-9._/-]+$/.test(raw.on))) throw new Refusal(`${at}: on is a branch name, and goes with result record; nothing is recorded`, fix);
+    if (raw.adds_to != null) {
+      const refuse = (what) => {
+        throw new Refusal(`${at}: ${what}; nothing is recorded`, fix);
+      };
+      const card = addsToTarget(ctx, raw.adds_to, {
+        refuse, probe: raw.probe, own: b.reviewScope(review), noun: 'a finding',
+        instead: () => 'leave adds_to out',
+        finished: () => 'leave adds_to out',
+        ownText: (c) => `card ${c.no} is in the scope of this review: leave adds_to out`,
+      });
+      if (raw.blocks) refuse(`a finding that adds to card ${card.no} does not block this batch: give it "blocks": false, or leave adds_to out`);
+      addsTo.set(raw, card);
+    }
   });
   const drift = (Array.isArray(data.drift) ? data.drift : []).filter(Boolean);
   drift.forEach((line, i) => {
@@ -203,7 +218,7 @@ export function verdict(ctx, review, data, code) {
     if (!raw || !raw.title) continue;
     const about = aboutCard(b, raw, review);
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
-    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false };
+    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null };
     const missing = raw.probe ? missingProbeFiles(ctx.root, raw.probe) : [];
     if (raw.probe && missing.length) {
       f.cmd = null;
@@ -229,6 +244,11 @@ export function verdict(ctx, review, data, code) {
       }
       continue;
     }
+    if (f.addsTo) {
+      ctx.append([{ do: 'card.finding', card: f.addsTo, title: f.title, plain: f.plain, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, kind: f.kind, from: review.id }], who);
+      lines.push(`added to ${ctx.board().cards.get(f.addsTo).no}: ${cut(f.title, 60)}`);
+      continue;
+    }
     const blocker = f.confirmed && review.kind === 'debt';
     const guarded = f.failed && !!f.cmd;
     const res = fileCards(ctx, [{
@@ -244,8 +264,8 @@ export function verdict(ctx, review, data, code) {
   }
   const confirmed = findings.filter((f) => f.confirmed);
   const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';
-  const qs = drift.map((d) => ({ do: 'question', no: NEXT, text: d.trim(), default: 'leave it', blocks: [], to: 'owner', review: review.id }));
-  const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card }));
+  const qs = drift.map((d) => ({ do: 'question', no: NEXT, text: d.trim(), default: driftDefault(ownerLang(b)), blocks: [], to: 'owner', review: review.id }));
+  const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(added ? { adds_to: added } : {}) }));
   ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift }, ...qs], who);
   b = ctx.board();
   const filed = findings.filter((f) => f.card).map((f) => b.cards.get(f.card).no);
