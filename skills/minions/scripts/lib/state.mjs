@@ -1105,7 +1105,7 @@ const HANDLERS = {
     if (was != null && c.kind === 'requirement' && agreedText(c) !== was) {
       markBuiltToEarlier(b, c, was, e);
       c.cutDone = null;
-      if (e.by === 'owner') pinAgreed(c, e, true);
+      if (e.by === 'owner' || e.filing) pinAgreed(c, e, true);
     }
   },
   'card.agree'(b, e) {
@@ -1189,6 +1189,7 @@ const HANDLERS = {
     c.rank = b.minRank() - 1;
     c.mark = null;
     c.builtTo = null;
+    c.tickedDelivered = null;
   },
   tick(b, e) {
     const idx = e.index == null ? 'all' : e.index;

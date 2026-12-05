@@ -513,7 +513,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
       const r = registerProbe(ctx, card, probe, { ...(inp.probeOpts ?? {}), filed: true });
       if (r.passes) {
         probeNote = `the probe passes already: it shows nothing (R${r.run.no}); card ${card.no} filed without it`;
-        if (shapeless) ctx.append([{ do: 'card.edit', card: card.id, set: { criteria: [resolvedCriterion(ev.title)] }, ...(inp.by ? { by: inp.by } : {}) }]);
+        if (shapeless) ctx.append([{ do: 'card.edit', card: card.id, set: { criteria: [resolvedCriterion(ev.title)] }, filing: true, ...(inp.by ? { by: inp.by } : {}) }]);
       } else probeNote = `P${r.probe.no} registered: red now (R${r.run.no})`;
       card = ctx.board().cards.get(added.id);
     }
