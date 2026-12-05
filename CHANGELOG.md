@@ -41,6 +41,8 @@ What changed between versions of Minions, for the person who runs one version an
 - The hub's first screen lists what waits on you on every board, in two lists: what only you settle, such as questions and ticks, and what you make ready, such as ideas and cards in consideration. You can filter both by board, series and reference. Below them, each board shows its goal, its columns in numbers and who leads it now.
 - Each board opens inside the hub with every button of its own page. `minions serve` on a board the hub holds prints its address in the hub and starts no second server, unless the board's engine is on.
 - `minions hub --status` and `minions hub --stop` work like those of `minions serve`.
+- **Bring a Jarl loop over.** `minions import jarl <loop folder> --words "…"` files its issues as cards and its rulings as decisions. `--dry` shows first what it would file.
+- Run the import again and the cards it filed take what changed in the loop since, such as an issue done, dropped or retagged. A title or a state you changed on the board too stays as you have it, and the output names it.
 
 ### Fixed
 

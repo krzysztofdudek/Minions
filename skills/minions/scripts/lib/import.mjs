@@ -4,13 +4,14 @@ import { NEXT, recDir } from './store.mjs';
 import { KINDS, DOC_MAX, normDoc } from './cmd-board.mjs';
 import { parseRef } from './refs.mjs';
 import { readJarlLoop, readScope, JARL_FORMAT } from './jarl.mjs';
+import { snapshot, bringUpToDate } from './reimport.mjs';
 import { Refusal, UsageError, plural, cut, nowIso } from './util.mjs';
 
 export const TABLE_FILE = 'Jarl import.md';
 const DEFAULT_KINDS = { bug: 'defect' };
-const DIFFICULTY_OF_TIER = { light: 'mechanical', standard: 'ordinary', strong: 'hard' };
+export const DIFFICULTY_OF_TIER = { light: 'mechanical', standard: 'ordinary', strong: 'hard' };
 const ROLE_OF = { worker: 'worker', reviewer: 'reviewer', jarl: 'lead', coordinator: 'lead', merger: 'lead', takeover: 'lead' };
-const IMPORTER = 'jarl';
+export const IMPORTER = 'jarl';
 
 const issueOrigin = (i) => `jarl:issue:${i.key ?? `#${i.no}`}`;
 const rulingOrigin = (r) => `jarl:ruling:${r.date}:${r.slug}`;
@@ -43,7 +44,7 @@ function refPatterns(ctx, raw) {
   });
 }
 
-function tagsAndRefs(tags, patterns) {
+export function tagsAndRefs(tags, patterns) {
   const keep = [];
   const refs = [];
   for (const t of tags) {
@@ -54,7 +55,7 @@ function tagsAndRefs(tags, patterns) {
   return { tags: [...new Set(keep)], refs: [...new Set(refs)] };
 }
 
-function cardDoc(i) {
+export function cardDoc(i) {
   const doc = normDoc(i.doc);
   if (doc.length <= DOC_MAX) return doc || undefined;
   const tail = `\n\n… cut at ${DOC_MAX} characters of ${doc.length}; the whole text is in the Jarl loop, issues/${i.file}`;
@@ -67,13 +68,15 @@ function signOffs(i) {
   return i.ownerLines.map((text) => ({ text, by: 'owner' }));
 }
 
-function scopeOf(r, cardOrigin) {
+function scopeOf(r, cardOrigin, issueAt) {
   if (!r.appliesTo) return { scope: ['once'], nobody: 'it has no scope' };
   const s = readScope(r.appliesTo);
   // Jarl holds a rule through the day it names and counts that day in UTC.
   if (s.until?.date && nowIso().slice(0, 10) > s.until.date) return { scope: ['once'], nobody: `it ended on ${s.until.date} in the loop` };
   const flat = s.groups.flat();
   const until = s.until?.issue != null ? cardOrigin(s.until.issue) : null;
+  const waited = until ? issueAt(s.until.issue) : null;
+  if (waited && waited.state !== 'open') return { scope: ['once'], nobody: `it ended when issue ${waited.no} closed in the loop (${waited.status})` };
   const end = s.until?.date ? `it ends on ${s.until.date} in the loop, and the board ends a decision only by a card or a series` : s.until && !until ? `it ends when issue ${s.until.issue} closes, which is not in the loop` : null;
   const lost = (why) => ({ scope: ['once'], nobody: why });
   if (flat.length === 1 && flat[0].word === 'loop') return { scope: ['all'], until, end };
@@ -104,8 +107,12 @@ function plan(ctx, loop, kinds, patterns) {
     const { tags, refs } = tagsAndRefs(i.tags, patterns);
     return { i, origin: issueOrigin(i), kind: kinds[String(i.kind ?? '').toLowerCase()] ?? 'task', tags, refs, agreed: !!i.agreed };
   });
-  const rulings = loop.rulings.filter((r) => !decided.has(rulingOrigin(r))).map((r) => ({ r, origin: rulingOrigin(r), ...scopeOf(r, (no) => inLoop.get(no) ?? null) }));
-  return { b, onBoard, decided, inLoop, cards, rulings, kept: { cards: loop.issues.length - fresh.length, rulings: loop.rulings.length - rulings.length } };
+  const issueAt = (no) => loop.issues.find((i) => i.no === no);
+  const rulings = loop.rulings.filter((r) => !decided.has(rulingOrigin(r))).map((r) => ({ r, origin: rulingOrigin(r), ...scopeOf(r, (no) => inLoop.get(no) ?? null, issueAt) }));
+  const known = loop.issues.filter((i) => onBoard.has(issueOrigin(i))).map((i) => ({ i, card: onBoard.get(issueOrigin(i)) }));
+  const updates = bringUpToDate(b, known, { kinds, patterns, inLoop });
+  const kept = { cards: known.length - updates.filter((u) => u.changed.length).length, rulings: loop.rulings.length - rulings.length };
+  return { b, onBoard, decided, inLoop, cards, rulings, updates, kept };
 }
 
 export function cmdImport(ctx) {
@@ -128,7 +135,7 @@ export function cmdImport(ctx) {
   p.cards.forEach((c, n) => {
     const by = c.agreed ? 'owner' : IMPORTER;
     items.push({
-      do: 'card.add', no: NEXT, by, imported: c.origin, title: c.i.title, why: c.i.why ?? undefined, kind: c.kind,
+      do: 'card.add', no: NEXT, by, imported: c.origin, source: snapshot(c.i, p.inLoop), title: c.i.title, why: c.i.why ?? undefined, kind: c.kind,
       difficulty: DIFFICULTY_OF_TIER[c.i.tier] ?? undefined, tags: c.tags, refs: c.refs.length ? c.refs : undefined, criteria: signOffs(c.i), doc: cardDoc(c.i), rank: base + n + 1,
     });
   });
@@ -154,6 +161,7 @@ export function cmdImport(ctx) {
       return { do: 'card.mark', by, cards: [card], state: c.i.state === 'parked' ? 'deferred' : 'dropped', why: c.i.reason ?? `${c.i.status} in the Jarl loop` };
     });
   }
+  for (const u of p.updates) items.push(...u.items((origin, written) => idOf(origin, written)));
   for (const d of p.rulings) {
     const { r } = d;
     items.push((written) => {
@@ -191,6 +199,18 @@ function report(ctx, loop, p, kindsText, table) {
   const nobody = p.rulings.filter((d) => d.nobody);
   const ends = p.rulings.filter((d) => d.end);
   ctx.out(`${dry ? 'would file' : 'filed'}: ${plural(p.cards.length, 'card')}${parts.length ? ` (${parts.join(', ')})` : ''} · ${plural(p.rulings.length, 'decision')}${refs ? ` · ${plural(refs, 'reference')} from tags` : ''}`);
+  const number = (u) => p.b.cards.get(u.card.id).no;
+  const changed = p.updates.filter((u) => u.changed.length);
+  if (changed.length) {
+    ctx.out(`${dry ? 'would bring' : 'brought'} up to date: ${plural(changed.length, 'card')}`);
+    for (const u of changed) ctx.out(`  ${number(u)}: ${u.changed.join(', ')}`);
+  }
+  for (const u of p.updates) {
+    if (u.waits) ctx.out(`note: ${number(u)}: ${u.waits}`);
+    if (u.left.length) ctx.out(`note: ${number(u)}: left as the board has it: ${u.left.join(', ')}`);
+  }
+  const turned = p.cards.filter((c) => c.i.turnedDown && c.i.state === 'open');
+  for (const c of turned) ctx.out(`as an idea: issue ${c.i.no}, because the owner's ruling ${c.i.turnedDown} settles it`);
   if (p.kept.cards || p.kept.rulings) ctx.out(`already on the board, left as they are: ${plural(p.kept.cards, 'card')} · ${plural(p.kept.rulings, 'decision')}`);
   if (kindsText) ctx.out(`kinds: ${kindsText}`);
   const label = (d) => {
@@ -204,11 +224,12 @@ function report(ctx, loop, p, kindsText, table) {
   }
   for (const d of ends) ctx.out(`note: ${label(d)}: ${d.end}`);
   if (table) ctx.out(`table: ${table}`);
-  if (dry && (p.cards.length || p.rulings.length)) ctx.next(ctx.retry('--words "<the owner\'s exact words>"', { drop: ['dry', 'words'] }));
+  if (dry && (p.cards.length || p.rulings.length || changed.length)) ctx.next(ctx.retry('--words "<the owner\'s exact words>"', { drop: ['dry', 'words'] }));
   return {
     dry, loop: loop.dir, format: JARL_FORMAT, issues: loop.issues.length, rulings: loop.rulings.length,
     cards: { filed: p.cards.length, agreed, ideas: states.open - agreed, done: states.done, dropped: states.dropped, parked: states.parked },
     decisions: { filed: p.rulings.length, nobody: nobody.map((d) => d.r.slug) }, kept: p.kept, references: refs, table,
+    updated: changed.map((u) => ({ card: number(u), changed: u.changed })),
   };
 }
 
