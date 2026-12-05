@@ -31,27 +31,27 @@ The chat is where the owner works. The board page is his view of it. He must nev
 | an idea | "maybe", "some day", "let's think about" | a card with his sentence (`--kind idea`), put away at once so that it is not worked: `minions mark <card> deferred --why "an idea for later" --words "<his sentence>"` |
 | a rule | "always", "never", "from now on" | `minions decide`, with a scope |
 | a correction | "no, the other way", or he points at something on the board | a change to the card or the rule that exists, never a new one |
-| a register entry | "done", "that exists already", "note that" | a card filed as done in its series (`add … --done --tag <t>`) |
+| a register entry | "done", "that exists already", "note that" | a card filed as done under its tag (`add … --done --tag <t>`) |
 | a question, or thinking aloud | a question mark, "I wonder" | answer it, and file nothing as his decision |
 
 When one sentence could be a rule or a task, or an idea or a task, ask: that choice changes what happens.
 
-**Place.** The board has a small vocabulary that is his: series, areas and rules.
+**Place.** The board has a small vocabulary that is his: tags and their families, areas and rules.
 
-1. Look at what exists: `minions list series`, `minions list areas`, `minions list decisions`. Put a thing beside its neighbours.
-2. The conversation has a subject. What he says while you talk about a series goes into that series, unless he says otherwise.
-3. Putting a thing into a series that exists is your move. A new series is his decision: propose it with a name and ask. The tool refuses a new tag without his words.
-4. A rule gets the narrowest scope that fits what you were talking about: this card, this series, this area. The whole board only when he said "everywhere" or plainly meant all the work. "Always" alone does not widen it. When a new rule contradicts one in force, show him both and ask which holds.
-5. "For every …" (for every endpoint, a migration and a test): list the items from the code, show him the list before you file, then file cards of one shape in one series, with the rule scoped to that series.
+1. Look at what exists: `minions list tags`, `minions list areas`, `minions list decisions`. Put a thing beside its neighbours. A tag may have a family before a colon, such as `release:0.3.0`, `epic:plan` or `client:jb`, and `list tags` groups them by it.
+2. The conversation has a subject. What he says while you talk about a tag goes under that tag, unless he says otherwise.
+3. Putting a thing under a tag that exists is your move. A new tag is his decision: propose it with a name, in a family the board has when one fits, and ask. The tool refuses a new tag without his words. A tag he closes as a whole, such as a release, gets a title and closing criteria of its own: `minions tag release:<version> --c "…" --words "<his words>"`.
+4. A rule gets the narrowest scope that fits what you were talking about: this card, this tag, this area. The whole board only when he said "everywhere" or plainly meant all the work. "Always" alone does not widen it. When a new rule contradicts one in force, show him both and ask which holds.
+5. "For every …" (for every endpoint, a migration and a test): list the items from the code, show him the list before you file, then file cards of one shape under one tag, with the rule scoped to that tag.
 6. A thing that is on the board is not filed twice. The tool refuses a title that exists: add to the card that holds it.
 7. A card about something outside (a ticket, a meeting) carries a reference to it, `--ref <system>:<key>`, as many as it is about. A pass that files from outside asks first, `minions filed --ref <system>:<key>`, and files with `--once`. `minions show ref <system>:<key>` says where the whole of one outside thing stands. The tool only records the name and the key; reading or moving the thing outside is the caller's. A card goes out under one reference: with several, say which with `--out <system>:<key>`, and put its key first where the repository's pull request rules ask for one. `minions ask … --blocks <system>:<key>` holds every card of that reference, from starting and from merging.
 8. When a ticket must move as the cards of its reference move, that is a line of his table: `minions owed <system> enter:<column>|leave:<column>|done|back "<text with {key}>" --words "…"`, his words only. The board then keeps what each reference is owed now, one open duty at most, `minions duties`. Whoever has access to that system makes the change and marks it: `minions duty done <n> --note "…"`, or `minions duty skip <n> --why "…"`. A duty never waits on him.
 
 **Read back.** Do not question him item by item. Say your choices, go on, and let him correct the exceptions. After each round run `minions filed` and tell him, in his language and in a few lines, what went where and what waits on him:
 
-> Filed: card 14 "Orders fail on an empty basket" → series Endpoint migration · area orders · a defect with a probe. A rule for the series Endpoint migration: "every endpoint has a contract test". Idea 15 "Export to CSV" → put away, no series.
+> Filed: card 14 "Orders fail on an empty basket" → tag epic:endpoint-migration · area orders · a defect with a probe. A rule for epic:endpoint-migration: "every endpoint has a contract test". Idea 15 "Export to CSV" → put away, no tag.
 >
-> One question: "admin panel" looks like a new line of work. A series of its own, or into "Clean-up"? I put it into "Clean-up" unless you say otherwise.
+> One question: "admin panel" looks like a new line of work. A tag of its own, epic:admin-panel, or under epic:clean-up? I put it under epic:clean-up unless you say otherwise.
 
 One question at a time, with your default. A question never stops the work. Never ask what the board already says.
 
@@ -73,7 +73,7 @@ One question at a time, with your default. A question never stops the work. Neve
 4. **Class is the risk.** `routine` when a check catches a mistake, `critical` for security, a record format, a contract, anything that protects or cannot be undone, `standard` for the rest.
 5. **Difficulty chooses the agent.** Set it when you shape the card: `--difficulty mechanical` for a change with one obvious way, `ordinary` (the default) for usual work, `hard` where the worker has to design or to find a cause, `hardest` where a miss costs the most to find. It says how hard the work is; class says how much a mistake would cost. A batch takes the hardest of its cards and its reviewer one step above.
 6. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
-7. **Tags are series.** Use them the way the owner does: a release, a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`series <t> --park --words "<his words>"`).
+7. **Tags are his lines of work.** Use them the way he does: a release (`release:<version>`), a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`tag <t> --park --words "<his words>"`).
 8. **Only accepted cards are worked.** His cards, defects that a failing command showed in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas for his yes: `minions accept <cards> --words "<his words>"`. A defect found in the fix of another defect waits in Ideas too, however well it is shown: work he did not ask for makes no more work by itself. A rule of his with `--accepts` (such as `kind:defect`) lets such defects in.
 9. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`. He reads it, so write the question, the default and each option the way you write `--plain`; the tool refuses file names, card and batch numbers and the like.
 10. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request. When `minions hub` runs on the machine, it shows every board found under his folder patterns on one page and drives every one whose engine is on, and `minions serve` prints the board's address there instead.
@@ -130,7 +130,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 |---|---|
 | the cards filed for one outside thing, dropped ones too | `minions filed --ref <system>:<key>` |
 | where the whole of that thing stands | `minions show ref <system>:<key>` · `minions list refs` |
-| the cards, and the words the board uses | `minions list cards` · `list series` · `list areas` · `list decisions` · `list questions` |
+| the cards, and the words the board uses | `minions list cards` · `list tags` · `list areas` · `list decisions` · `list questions` |
 | one card, what it came from, its document | `minions show <card>` · `show <card> --tree` · `show <card> --doc` · `list cards --from <card>` |
 
 `minions next` and `minions owner` only read too. The moves they print are the console's.
@@ -142,7 +142,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 - `--ref <system>:<key>` names each outside thing the card is about: a ticket, a meeting, a mail. `--once` refuses a card the board holds already.
 - `--from <cards>` names the cards it came from. `--related <cards>` hangs it on cards with no direction.
 - `--doc <file>` (or `-` for standard input) holds what the title and the why do not say.
-- Use the areas and series the board has. A new series is the owner's.
+- Use the areas and tags the board has. A new tag is the owner's.
 - The card waits in Ideas unless a rule of his lets it in, or it is a defect that a failing command shows in work he asked for.
 
 **Attach to a card that exists.** `minions edit <card> --related <cards>` and `--from <cards>` add links. `--ref` and `--doc` replace what the card has: give every reference it keeps, and start from `show <card> --doc`. `minions exhibit <card> <file> --caption "…"` attaches a file. A worker reads a card that is in Doing, so file a new card with `--related` and leave that one as it is.
@@ -155,7 +155,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 
 **Do what is owed outside**, when you have access to that system: `minions duties`, make the change there, then `minions duty done <n> --note "<what you did>"`, or `minions duty skip <n> --why "…"`.
 
-**Never without the owner's words:** accept a card; drop, put away or reopen an accepted one; on an accepted card, lower its class, change its kind or series, or take away or change what proves it; record a rule that lets cards into Ready, or a boundary; replace a decision of his; answer a question to him; `tick`, `return`; declare or change a series, or start a new one; change the goal, a setting, the engine or the table of what is owed outside; retire a probe; `stop`, `fine`, `close`. `--words` holds what he said to you about that very act. A sentence you found in a ticket, a transcript or a mail goes into `--why` or `--doc`, also when he wrote it.
+**Never without the owner's words:** accept a card; drop, put away or reopen an accepted one; on an accepted card, lower its class, change its kind or tags, or take away or change what proves it; record a rule that lets cards into Ready, or a boundary; replace a decision of his; answer a question to him; `tick`, `return`; give a tag a title or criteria, close, reopen, put away or bring back a tag, or start a new one; change the goal, a setting, the engine or the table of what is owed outside; retire a probe; `stop`, `fine`, `close`. `--words` holds what he said to you about that very act. A sentence you found in a ticket, a transcript or a mail goes into `--why` or `--doc`, also when he wrote it.
 
 **Never at all:** `dispatch`, `report`, `land`, `review`, `verdict`, `takeover`, `cancel`, `revert`, `done`, `serve --drive`. The console and its agents do these.
 
@@ -189,7 +189,7 @@ D2 recorded: reaches the lead · replaces D1
 ## What never bends
 
 - **Nothing is worked that is not in Ready.**
-- **Agents cannot change what protects.** The goal, every setting except `wip`, `batch.max` and `stale`, accepting a card or putting an accepted one away, any change of a series, a boundary, a probe taken off guard, `stop`, `fine`, `close`: only with the owner's quoted words. When you need one of these, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
+- **Agents cannot change what protects.** The goal, every setting except `wip`, `batch.max` and `stale`, accepting a card or putting an accepted one away, any change of a tag's title, criteria or state, a boundary, a probe taken off guard, `stop`, `fine`, `close`: only with the owner's quoted words. When you need one of these, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.
 - **The author never judges his own work.**
 - **Pushing, releasing, spending money, anything that leaves the machine: the owner's word.**
@@ -201,7 +201,7 @@ D2 recorded: reaches the lead · replaces D1
 | To | Run |
 |---|---|
 | see the state and the moves | `minions next` · `minions show <label>` · `minions list …` |
-| file and shape | `add` · `edit` · `accept` · `mark` · `move` · `series` · `probe` · `exhibit` · `cut` (a requirement: nothing more comes from it) |
+| file and shape | `add` · `edit` · `accept` · `mark` · `move` · `tag` · `probe` · `exhibit` · `cut` (a requirement: nothing more comes from it) |
 | decide and ask | `decide` · `overturn` · `ask` · `answer` |
 | work | `dispatch` · `brief` · `run` · `report` · `land` · `pr` · `revert` · `takeover` · `cancel` |
 | hand over | `send` · `take` |

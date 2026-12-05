@@ -6,13 +6,18 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Before you upgrade
 
+- A series is now called a tag. `minions series` is now `minions tag`, and `minions list series` is now `minions list tags`. A script or agent of yours that runs the old command is refused, nothing is recorded, and the refusal prints what to run instead. Your series stay as they are, as tags with their titles, criteria, ticks, state and your words.
+- If several machines share one board, update Minions on all of them together. An older version does not see a title, criteria, close or put-away recorded by this one, and does not see your tick on a tag.
+- A script of yours that reads the output of the tool has to read the new words. `next` and the session start print `tags:` and `Tags:` where they printed `series:` and `Series:`, and `minions filed --json` lists a card's tags under `tags`. `minions list tags --json` takes the place of `minions list series --json`.
 - A colon in a new tag now ends its family. A script or agent of yours that files a tag with a colon is refused when the part before it is not one word that starts with a letter, or when either side is empty. The family is stored in lower case, and a leading `tag:` is taken off.
 - Replacing a rule (`minions decide --replaces`, or `Replace…` and `End…` on the board page) no longer sends back the work built under it. If the old rule was wrong and the work has to change, run `minions overturn D<n> --words "…"` instead. Answering a question against its default still sends work back.
 
 ### Added
 
 - A tag can have a family before a colon, such as `release:0.3.0`, `epic:plan` or `client:jb`, and a card can carry several tags of one family. The family is stored in lower case. A tag with an empty family or name is refused. In `--scope`, `--accepts` and `--blocks`, write it with `tag:` in front (`tag:release:0.3.0`).
-- `minions list tags` shows your tags grouped by family, with the title, state and card count in each column. `--family release` shows one family. `minions board --json` now lists the families under `families`.
+- Any tag can have a title and closing criteria of its own, and you close it with `minions tag <tag> --close --words "…"`. A release is a tag such as `release:0.3.0` with criteria.
+- `minions show <tag>` shows a tag's progress, its criteria with your ticks, your words, its cards, its rules and its history.
+- `minions list tags` shows your tags grouped by family, with the title, state, card count in each column and the rules that reach the tag. `--family release` shows one family. `minions board --json` now lists the families under `families`.
 
 ### Changed
 
