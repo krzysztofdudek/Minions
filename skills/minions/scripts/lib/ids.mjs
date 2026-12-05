@@ -25,18 +25,33 @@ export function parseLabel(text) {
   if (ALIAS_RE.test(t)) return { kind: 'card', no: t.toLowerCase(), alias: true };
   m = t.match(/^([A-Za-z])(\d+)$/);
   if (m && KIND_BY_PREFIX[m[1].toUpperCase()]) return { kind: KIND_BY_PREFIX[m[1].toUpperCase()], no: Number(m[2]) };
+  const bare = kindAlias(t);
+  const shown = /^[A-Za-z]/.test(t) ? kindAlias(t.slice(1)) : null;
+  if (shown && shown.letter === t[0].toUpperCase()) return { kind: shown.kind, no: shown.no, alias: true, ...(bare && bare.kind === shown.kind ? { alt: bare.no } : {}) };
+  if (bare) return { kind: bare.kind, no: bare.no, alias: true };
   return null;
 }
 
 const ALIAS_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+$/i;
+const KIND_ALIAS_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-([a-z])\d+$/i;
+
+function kindAlias(t) {
+  const m = t.match(KIND_ALIAS_RE);
+  const kind = m ? KIND_BY_PREFIX[m[1].toUpperCase()] : null;
+  return kind ? { kind, no: t.toLowerCase(), letter: m[1].toUpperCase() } : null;
+}
+
+export function aliasStem(prefix, kind) {
+  return `${prefix}-${KINDS[kind].prefix.toLowerCase()}`;
+}
 
 export function aliasPrefix(machine) {
   const slug = String(machine ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   return /^[a-z]/.test(slug) ? slug : `m${slug ? '-' + slug : ''}`;
 }
 
-export function aliasSeq(alias, prefix) {
-  return typeof alias === 'string' && alias.startsWith(prefix + '-') && /^\d+$/.test(alias.slice(prefix.length + 1)) ? Number(alias.slice(prefix.length + 1)) : 0;
+export function aliasSeq(alias, stem) {
+  return typeof alias === 'string' && alias.startsWith(stem) && /^\d+$/.test(alias.slice(stem.length)) ? Number(alias.slice(stem.length)) : 0;
 }
 
 export function compareNos(a, b) {

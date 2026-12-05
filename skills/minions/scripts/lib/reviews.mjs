@@ -314,7 +314,7 @@ export function verdict(ctx, review, data, code) {
       lines.push(...land(ctx, nb, { auto: true }).lines);
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
-      lines.push(`B${batch.no} approved, not landed: ${e.message.replace(/^B\d+ not landed: /, '')}`, /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
+      lines.push(`B${batch.no} approved, not landed: ${e.message.replace(/^B\S+ not landed: /, '')}`, /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
     }
   } else if (nb.state === 'reported' && b.heldByTarget(nb)) {
     const wait = b.targetWait(nb.repo ?? null);
