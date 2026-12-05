@@ -324,7 +324,7 @@ export class Board {
     const areas = new Map();
     let held = null;
     for (const area of new Set(cards.map((c) => c.area).filter(Boolean))) {
-      const open = this.openBatches().filter((x) => (x.repo ?? null) === repo && x.area === area);
+      const open = this.openBatches().filter((x) => (x.repo ?? null) === repo && x.area === area && this.holdsArea(x));
       if (!open.length) continue;
       const tops = open.filter((x) => !open.some((y) => this.standsOn(y)?.id === x.id));
       if (!this.deliversPr() || tops.length !== 1 || !this.inPr(tops[0])) {
@@ -724,6 +724,10 @@ export class Board {
       }
     }
     return null;
+  }
+
+  holdsArea(batch) {
+    return batch.state !== 'reported' || !this.batchHold(batch);
   }
 
   usesRefs() {

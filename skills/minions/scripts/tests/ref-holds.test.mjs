@@ -134,3 +134,26 @@ test('a question with --blocks tag:<t> holds the cards of that series, beside th
   for (const id of ['1', '2', '3']) assert.match(e.run(['dispatch', id]).err, new RegExp(`card ${id} is blocked by Q1`));
   e.ok(['dispatch', '4']);
 }));
+
+test('a reported batch that a question holds does not keep its area closed: another card of the area is offered and dispatched, and the held batch lands once answered', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'one', '--c', '[run] green', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', '[run] green', '--area', 'a', '--words', 'w']);
+  const batch = worked(e, '1', 'a.txt');
+  e.ok(['ask', 'Should this wait for the bank?', '--blocks', '1']);
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: batch.worktree }), /B1 reported, not landed: card 1 is held by Q1/);
+  assert.ok(e.json(['next']).moves.some((m) => /dispatch 2( |$)/.test(m.cmd)), 'the area is offered again while B1 waits for the answer');
+  assert.match(e.ok(['dispatch', '2']), /^B2 open/m);
+  e.ok(['answer', 'Q1', 'go', '--words', 'go']);
+  assert.match(e.ok(['land', 'B1']), /B1 landed/);
+}));
+
+test('a batch still at work keeps its area closed while a question holds it', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'one', '--c', '[run] green', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', '[run] green', '--area', 'a', '--words', 'w']);
+  worked(e, '1', 'a.txt');
+  e.ok(['ask', 'Should this wait for the bank?', '--blocks', '1']);
+  assert.match(e.run(['dispatch', '2']).err, /area a is held by B1/);
+  assert.ok(!e.json(['next']).moves.some((m) => /dispatch 2( |$)/.test(m.cmd)));
+}));
