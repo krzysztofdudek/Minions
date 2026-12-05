@@ -100,7 +100,8 @@ What changed between versions of Minions, for the person who runs one version an
 - An engine stopped while starting could block every later one, and the next said another engine runs. An engine that cannot start for another reason now names it.
 - `minions review` opened a review for a repository that is not checked out on this machine. It now refuses.
 - `minions answer` said you had answered against the default unless your answer started with yes, ok or tak, also when you repeated the default.
-- Questions to you, from agents and from the tool itself, named files, batches and error messages. They now say what you decide, and the tool's own are in Polish when your latest words are.
+- Questions to you, from agents and from the tool itself, named files, batches and error messages. They now say what you decide.
+- The questions the tool files by itself, such as on a used daily budget or a helper that cannot start, were in English only. They are now in Polish when your latest sentence of four words or more reads as Polish, and in English otherwise. What you gave on the board page counts only when you gave no such sentence elsewhere, and shorter words only when you never gave one. The same goes for the default of a question a reviewer raises ("leave it").
 - A board with lines in its record that cannot be read looked healthy everywhere but in `minions doctor`.
 - A board in a folder below the top of its repository, with a space or an apostrophe in its path, could not start agents as T3 threads.
 - A check or probe that built a board of its own wrote its cards into yours.
