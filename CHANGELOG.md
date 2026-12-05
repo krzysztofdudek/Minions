@@ -69,7 +69,9 @@ What changed between versions of Minions, for the person who runs one version an
 
 #### While you are away
 
-- The engine recognises that credit or a usage limit ran out. It counts no failed try, waits 30 minutes (`credit.pause`) and tries again. When you lead by hand, `minions ended` records that a helper ran into the limit.
+- For agents on Claude, started with the Claude Code or the T3 runner preset, the engine recognises that credit or a usage limit ran out. It counts no failed try, waits 30 minutes (`credit.pause`) and tries again.
+- The Codex, Copilot and Cursor presets carry no sign of a limit, so there it counts as a failed try. You can give one with `minions set runner.<role>.limit "<pattern>" --words "…"`.
+- When you lead by hand, `minions ended B<n> --said "…"` records that a helper ran into a limit. It knows Claude's limit messages and the patterns you set.
 - A machine that slept or a remote that cannot be reached holds the work in the same way, with no failed try. `minions next`, `minions owner` and the board page say what holds it.
 - `minions next` and the board page say who leads the board and which batches your session handed out. `minions takeover <B> --hand` gives a batch to a fresh helper of your session instead of the engine.
 - The board page and `minions show --json` name the repository of a card.
