@@ -15,7 +15,7 @@ import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs'
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
-import { changedSinceAgreed, builtToEarlier, blockerText } from './state.mjs';
+import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -369,7 +369,7 @@ export function cardLine(ctx, card) {
     const why = acceptReason(ctx, card);
     const extra = [];
     const bl = b.holdingBack(card);
-    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
+    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);
@@ -703,6 +703,46 @@ function editNeedsOwner(b, card, set) {
 
 const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'out', 'for', 'needs', 'result', 'on', 'probe'];
 
+function linkTargets(ctx, card, tokens, flag) {
+  const b = ctx.board();
+  return linkTokens(tokens).map((t) => {
+    if (farParts(t)) throw new Refusal(`a link to a card of another board is not taken back by edit: ${t}`, ctx.cmd(`show ${card.no}`));
+    const p = parseLabel(t);
+    if (!p || p.kind !== 'card') throw new Refusal(`--${flag} takes cards, got ${t}`, ctx.cmd(`edit ${card.no} --${flag} "<a card on the board>"`));
+    const target = b.find('card', p.no);
+    if (!target) throw new Refusal(`there is no card ${t.replace(/^#/, '')}: a card links only to cards on the board`, ctx.cmd(`show ${card.no}`));
+    return target;
+  });
+}
+
+function takeBackLinks(ctx, card, set) {
+  const notes = [];
+  const fromTargets = linkTargets(ctx, card, ctx.args.all('unfrom'), 'unfrom');
+  const relatedTargets = linkTargets(ctx, card, ctx.args.all('unrelated'), 'unrelated');
+  if (fromTargets.length) {
+    const from = set.from_cards ?? card.from_cards;
+    for (const t of fromTargets) {
+      if (from.includes(t.id)) continue;
+      if (t.from_cards.includes(card.id)) throw new Refusal(`card ${t.no} came from card ${card.no}: take the link back on card ${t.no}`, ctx.cmd(`edit ${t.no} --unfrom ${card.no}`));
+      throw new Refusal(`card ${card.no} did not come from card ${t.no}`, ctx.cmd(`show ${card.no}`));
+    }
+    set.from_cards = from.filter((id) => !fromTargets.some((t) => t.id === id));
+  }
+  if (relatedTargets.length) {
+    const related = set.related ?? card.related;
+    for (const t of relatedTargets) {
+      if (related.includes(t.id)) continue;
+      if (t.related.includes(card.id)) throw new Refusal(`card ${t.no} names card ${card.no} as related: take the link back on card ${t.no}`, ctx.cmd(`edit ${t.no} --unrelated ${card.no}`));
+      throw new Refusal(`card ${card.no} is not related to card ${t.no}`, ctx.cmd(`show ${card.no}`));
+    }
+    set.related = related.filter((id) => !relatedTargets.some((t) => t.id === id));
+    for (const t of relatedTargets) {
+      if (t.related.includes(card.id)) notes.push(`card ${t.no} still names card ${card.no} as related: take it back there too: ${ctx.cmd(`edit ${t.no} --unrelated ${card.no}`)}`);
+    }
+  }
+  return notes;
+}
+
 export function cmdEdit(ctx) {
   const a = ctx.args;
   const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
@@ -754,6 +794,7 @@ export function cmdEdit(ctx) {
     set.result = r.result;
     set.on = r.on;
   }
+  const notes = takeBackLinks(ctx, card, set);
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
   if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
@@ -782,6 +823,7 @@ export function cmdEdit(ctx) {
   if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set }]);
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+  notes.forEach((n) => ctx.out(n));
 }
 
 export function cmdAccept(ctx) {
@@ -814,6 +856,7 @@ export function cmdConfirm(ctx) {
     const reqs = b.requirementsOf(c).filter((r) => builtToEarlier(c, r));
     if (!reqs.length) throw new Refusal(`card ${c.no} is built to no earlier text of a requirement: nothing to confirm`, ctx.cmd(`show ${c.no}`));
     if (b.workersOf(c).includes(ctx.who.by)) throw new Refusal(`${ctx.who.by} worked card ${c.no}: someone else confirms it`, 'do: leave it to someone who did not work it');
+    if (c.done?.by === ctx.who.by) throw new Refusal(`${ctx.who.by} declared card ${c.no} done: someone else confirms it`, 'do: leave it to someone who did not declare it');
   }
   ctx.append([{ do: 'card.confirm', cards: cards.map((c) => c.id), note: a.get('note') }]);
   for (const c of cards) ctx.out(`${c.no} confirmed: it holds to ${b.requirementsOf(c).map((r) => `requirement ${r.no}`).join(', ')} as ${b.requirementsOf(c).length > 1 ? 'they read' : 'it reads'} now`);
@@ -1015,7 +1058,8 @@ export function heldUnder(ctx, ids, why) {
   for (const x of batches) {
     if (x.state === 'landed') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and has landed: file what must be undone (${ctx.m} add … --kind defect --from B${x.no})`);
     else if (x.state === 'open' || x.state === 'reported') {
-      events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why });
+      const at = (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
+      events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why, commit: at ?? undefined });
       lines.push(`B${x.no} (cards ${cards(x)}) was built under it: held, back to its worker`);
     } else if (x.state === 'back') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and is back already: its brief carries what holds now`);
   }
@@ -1100,8 +1144,9 @@ export function cmdAsk(ctx) {
     if (!a.get('default')?.trim()) throw new Refusal('a question to someone outside needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
   } else if (a.has('who')) throw new Refusal(`--who goes with --to outside: this question is to the ${to}`, ctx.retry('', { drop: ['who'] }));
   const tokens = a.has('blocks') ? splitTokens(a.all('blocks')) : [];
-  const refs = refsArg(ctx, tokens.filter((t) => t.includes(':')));
-  const cardTokens = tokens.filter((t) => !t.includes(':'));
+  const isRef = (t) => t.includes(':') && !/^#?tag:/i.test(t);
+  const refs = refsArg(ctx, tokens.filter(isRef));
+  const cardTokens = tokens.filter((t) => !isRef(t));
   const blocks = cardTokens.length || (a.has('blocks') && !refs.length) ? parseCards(ctx, cardTokens) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
   const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
@@ -1133,7 +1178,7 @@ export function cmdAnswer(ctx) {
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : ['once'];
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
-  const against = !!q.default && !/^\s*(yes|ok|tak)\b/i.test(text);
+  const against = !!q.default && !keepsDefault(q.default, text);
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const [, d] = ctx.append([
     { do: 'answer', question: q.id, text, scope, who },

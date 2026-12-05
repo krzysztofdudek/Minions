@@ -324,7 +324,7 @@ export function cmdDoctor(ctx) {
   } else lines.push('no git repository: plain folder');
   const lock = localDir(ctx.root, 'lock');
   if (fs.existsSync(lock)) lines.push(`stale record lock ${lock}`);
-  for (const d of damagedLines(ctx.root)) lines.push(`a damaged line in events/${d.file}, line ${d.line}: the fold skips it`);
+  for (const d of damagedLines(ctx.root)) lines.push(`a damaged line in ${d.file}, line ${d.line}: the fold skips it`);
   if (repoDir) {
     const prefix = `minions/${b.loop}/`;
     for (const w of worktreeList(repoDir)) {

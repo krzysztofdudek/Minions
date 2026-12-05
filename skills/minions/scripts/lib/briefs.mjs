@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
@@ -47,6 +48,16 @@ function docLines(ctx, c, budget) {
   part = part.trimEnd();
   budget.left = Math.max(0, budget.left - part.length);
   return ['   document, its first part:', ...ind(part), `   … ${plural(c.doc.length - part.length, 'more character')}: ${ctx.cmd(`show ${c.no} --doc`)}`];
+}
+
+function exhibitLines(ctx, c) {
+  const last = new Map(c.exhibits.map((x) => [x.file, x]));
+  if (!last.size) return [];
+  const oneLine = (s) => String(s).replace(/\s+/g, ' ').trim();
+  return ['   exhibits, look at each:', ...[...last.values()].map((x) => {
+    const file = ctx.local('exhibits', ...x.file.split('/'));
+    return `   - ${file}${x.caption ? ` (${oneLine(x.caption)})` : ''}${x.board ? ' · from another board' : ''}${fs.existsSync(file) ? '' : ' · not on this machine'}`;
+  })];
 }
 
 function requirementLines(ctx, c, budget, shown) {
@@ -117,6 +128,7 @@ export function workerBrief(ctx, batch) {
     cl.push(cardHead(b, c));
     if (c.why) cl.push(`   why: ${c.why}`);
     cl.push(...docLines(ctx, c, budget));
+    cl.push(...exhibitLines(ctx, c));
     cl.push(...requirementLines(ctx, c, budget, reqShown));
     cl.push(...addedLines(b, c));
     const items = c.criteria.map((x) => critText(b, x));
@@ -146,7 +158,7 @@ export function workerBrief(ctx, batch) {
       if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
       else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} fails after this change${tail}`);
       else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no})${tail}`);
-      else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again`);
+      else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again. If nothing you built depends on it, report without a new commit and say why under "ruling"`);
       else if (f.kind === 'conflict') back.push(`- conflict with ${targetOf(b).name} in ${f.detail}: merge ${targetOf(b).name} into your branch, resolve, commit, report again`);
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
@@ -213,13 +225,16 @@ export function visitBrief(ctx, batch) {
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
   const worker = b.config.mergeBy(batch.repo ?? null) === 'worker';
+  const hold = b.batchHold(batch);
   out.push('', '## How you visit',
     '1. Look once, with your own means on the forge: the required gates, the remarks not resolved, and whether the forge lets it be merged now.',
     `2. Not open yet: push ${batch.branch}, open the pull request into ${base}, its title and description written by the repository's own rules (its guide, its templates, the rules of this machine), and record it: ${ctx.cmd(`pr B${n} <address>`)}`,
     `3. A gate red, or a card joined since the last report: fix it here, commit (the message starts with the card number), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
     `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is his to answer: ${ctx.cmd(`ask "<what the person asks, and the answer you propose>" --from B${n} --remark <address>`)}`,
     '5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.',
-    worker && b.standsOn(batch)
+    worker && hold
+      ? `6. Never merge it: card ${hold.card.no} is held by Q${hold.question.no} ("${cut(hold.question.text, 100)}"), and nothing it holds is merged before the answer. When the forge reports that it can be merged, record that (step 7) and stop.`
+      : worker && b.standsOn(batch)
       ? `6. Never merge it while B${b.standsOn(batch).no}, whose branch it goes into, has not landed: that pull request is merged first. Once it has, merge it only when the forge reports that it can be merged, as the rules of the forge say, and never bypass one; then: ${ctx.cmd(`land B${n}`)}.`
       : worker
       ? `6. Merge it only when the forge reports that it can be merged: every required check green, every required approval given, no conflict. Use the forge's own merge with the method the repository requires; never bypass a rule of the forge. Then: ${ctx.cmd(`land B${n}`)} (after a squash or a rebase: ${ctx.cmd(`land B${n} --commit <commit>`)}); the tool lands it only when it finds the work in ${targetOf(b).name}.`

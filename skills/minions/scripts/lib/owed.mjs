@@ -87,8 +87,10 @@ export function owedItems(b) {
     const now = refNow(b, ref);
     const prev = b.refStates.get(ref) ?? { columns: [], done: false, n: 0 };
     const state = { do: 'ref.state', ref, columns: now.columns, done: now.done, ...BY };
+    const open = openDuties(b).filter((d) => d.ref === ref);
+    const undone = () => (now.done ? [] : open.filter((x) => x.moment === 'done').map((d) => ({ do: 'duty.skip', duty: d.id, why: `the cards of ${ref} are not all done any more`, ...BY })));
     if (repointed(b, ref, prev)) {
-      items.push(state);
+      items.push(state, ...undone());
       continue;
     }
     if (!now.cards.length) {
@@ -99,10 +101,9 @@ export function owedItems(b) {
     const due = mine.filter((l) => reached(l, prev, now));
     if (sameState(prev, now) && !due.length) continue;
     items.push(state);
-    const open = openDuties(b).filter((d) => d.ref === ref);
     const line = stateLine(mine, due, now);
     if (!line) {
-      if (!now.done) for (const d of open.filter((x) => x.moment === 'done')) items.push({ do: 'duty.skip', duty: d.id, why: `the cards of ${ref} are not all done any more`, ...BY });
+      items.push(...undone());
       continue;
     }
     const text = fillText(line.text, ref);
