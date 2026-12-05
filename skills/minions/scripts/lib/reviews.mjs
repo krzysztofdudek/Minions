@@ -6,7 +6,7 @@ import { runCommand } from './runs.mjs';
 import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards, plainRefusal } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
-import { spawnLines, modelFor, worktreePath, land, newCode, hashCode, refuseOwnerName } from './batches.mjs';
+import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName } from './batches.mjs';
 import { Refusal, realpath, cut, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
 
@@ -50,11 +50,11 @@ function againCmd(ctx, review) {
   return review.kind === 'debt' ? `review --debt${review.area ? ` --area ${review.area}` : ''}${review.repo ? ` --repo ${review.repo}` : ''}` : `review ${ctx.board().label(review.batch)}`;
 }
 
-function reissue(ctx, r, head, model) {
+function reissue(ctx, r, head, model, cards) {
   const code = newCode();
   ctx.append([{ do: 'review.code', review: r.id, code: hashCode(code, r.id) }]);
   ensureDir(ctx.local('inbox'));
-  const lines = spawnLines(ctx, { head, model, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code });
+  const lines = spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code });
   return Object.assign(lines, { review: ctx.board().reviews.get(r.id), code });
 }
 
@@ -66,7 +66,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   const rounds = b.config.get('rounds');
   const open = b.openReview(batch);
   if (open && !engine && handTakes(b, open)) {
-    return reissue(ctx, open, `V${open.no} open: batch B${batch.no} · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model ?? modelFor(b, 'reviewer', b.cardsOf(batch.active)));
+    return reissue(ctx, open, `V${open.no} open: batch B${batch.no} · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model, b.cardsOf(batch.active));
   }
   const live = open ? liveAgent(b, open.id) : null;
   if (live) throw new Refusal(`V${open.no} is open on B${batch.no} and its reviewer A${live.no} is at work`, ctx.cmd(`log A${live.no}`));
@@ -93,7 +93,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   const r = ctx.board().reviews.get(ev.id);
   const lines = spawnLines(ctx, {
     head: `V${r.no} open: batch B${batch.no}${r.round > 1 && r.round <= rounds ? ` (round ${r.round} of ${rounds})` : ''} · reviewer ${r.reviewer} · ${r.worktree}`,
-    model: model ?? modelFor(b, 'reviewer', b.cardsOf(batch.active)), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
+    model, cards: b.cardsOf(batch.active), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
   });
   return Object.assign(lines, { review: r, code });
 }
@@ -104,7 +104,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   if (!engine) refuseWorker(ctx, d.batches);
   if (reviewer != null) refuseOwnerName(ctx, reviewer, 'reviewer', ctx.retry('--reviewer r<n>', { drop: ['reviewer'] }));
   const stale = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (engine ? !r.code : handTakes(b, r)) && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null));
-  if (stale && !engine) return reissue(ctx, stale, `V${stale.no} open: the debt · reviewer ${stale.reviewer} · ${stale.worktree} · a new code${takenText(stale)}`, model ?? null);
+  if (stale && !engine) return reissue(ctx, stale, `V${stale.no} open: the debt · reviewer ${stale.reviewer} · ${stale.worktree} · a new code${takenText(stale)}`, model, stale.covered.flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? [])));
   if (!d.batches.length) throw new Refusal(`nothing landed${area ? ` in area ${area}` : ''} is waiting for a debt review`, ctx.cmd('next'));
   const repoDir = ctx.repoDir(repo ?? null, { quiet: true });
   const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null)).pop();
@@ -135,7 +135,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   const cards = d.batches.flatMap((x) => b.cardsOf(x.active));
   const lines = spawnLines(ctx, {
     head: `V${r.no} open: the debt of ${plural(d.batches.length, 'batch', 'batches')} (${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}) · reviewer ${r.reviewer} · ${r.worktree}`,
-    model: model ?? modelFor(b, 'reviewer', cards), role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
+    model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code,
   });
   return Object.assign(lines, { review: r, code });
 }

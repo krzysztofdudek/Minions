@@ -196,7 +196,7 @@ export function cardJson(ctx, card) {
 }
 
 export function cardShort(b, c, { everyClass = false } = {}) {
-  const bits = [everyClass ? classText(c) : c.class !== 'standard' ? c.class : null, c.kind !== 'task' ? c.kind : null, c.area ? `area ${c.area}` : null, c.tags.length ? c.tags.join(' ') : null].filter(Boolean);
+  const bits = [everyClass ? classText(c) : c.class !== 'standard' ? c.class : null, c.difficulty !== 'ordinary' ? c.difficulty : null, c.kind !== 'task' ? c.kind : null, c.area ? `area ${c.area}` : null, c.tags.length ? c.tags.join(' ') : null].filter(Boolean);
   return `${c.no} · ${c.title}${bits.length ? `   [${bits.join(' · ')}]` : ''}`;
 }
 
@@ -237,7 +237,7 @@ export function cmdShow(ctx) {
     case 'card': {
       const c = ent;
       out.push(`${c.no} · ${c.title}`);
-      out.push(`${b.column(c)} · ${c.class} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
+      out.push(`${b.column(c)} · ${c.class}${c.difficulty !== 'ordinary' ? ` · difficulty ${c.difficulty}` : ''} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
       if (c.plain) out.push(`for the owner: ${c.plain}`);
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
@@ -258,7 +258,7 @@ export function cmdShow(ctx) {
       for (const e of c.exhibits) out.push(`exhibit: ${e.file}${e.caption ? ` (${e.caption})` : ''}`);
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
-      json = { ...json, ...cardJson(ctx, c), column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null };
+      json = { ...json, ...cardJson(ctx, c), difficulty: c.difficulty, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null };
       break;
     }
     case 'batch': {

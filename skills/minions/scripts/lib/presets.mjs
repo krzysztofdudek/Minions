@@ -1,37 +1,56 @@
+const LOOKED = '2026-12-05';
+
+const byEffort = (...levels) => ({ mechanical: `effort=${levels[0]}`, ordinary: `effort=${levels[1]}`, hard: `effort=${levels[2]}`, hardest: `effort=${levels[3]}` });
+
 export const PRESETS = {
   claude: {
-    cmd: 'claude -p {prompt} --model {model} --permission-mode acceptEdits --allowedTools Bash,Read,Edit,Write,Glob,Grep --output-format stream-json --verbose',
+    cmd: 'claude -p {prompt} --model {model} --effort {effort} --permission-mode acceptEdits --allowedTools Bash,Read,Edit,Write,Glob,Grep --output-format stream-json --verbose',
     usage: 'claude-json',
     output: 'claude-stream',
     limit: "You've hit your \\w+ limit",
     verified: true,
+    looked: LOOKED,
+    table: { mechanical: 'haiku effort=low', ordinary: 'sonnet effort=medium', hard: 'opus effort=high', hardest: 'opus effort=max' },
   },
   codex: {
-    cmd: 'codex exec --sandbox workspace-write --json --skip-git-repo-check --model {model} {prompt}',
+    cmd: 'codex exec --sandbox workspace-write --json --skip-git-repo-check --model {model} -c model_reasoning_effort={effort} {prompt}',
     usage: 'codex-jsonl',
     output: 'codex-jsonl',
     verified: false,
+    looked: LOOKED,
+    table: byEffort('low', 'medium', 'high', 'high'),
   },
   copilot: {
-    cmd: 'copilot -p {prompt} --model {model} --allow-all-tools --add-dir {root} -s --no-color --output-format json --usage-output-file {usage}',
+    cmd: 'copilot -p {prompt} --model {model} --reasoning-effort {effort} --allow-all-tools --add-dir {root} -s --no-color --output-format json --usage-output-file {usage}',
     usage: 'copilot-file',
     output: 'copilot-jsonl',
-    note: 'leave models.* empty for copilot: an account may refuse an explicit --model, and an empty {model} drops the option',
+    note: 'the copilot table names no model: an account may refuse an explicit --model, and an empty {model} drops the option',
     verified: false,
+    looked: LOOKED,
+    table: byEffort('low', 'medium', 'high', 'high'),
   },
   cursor: {
-    cmd: 'grok -p {prompt} -m {model} --always-approve --output-format json --cwd {dir}',
+    cmd: 'grok -p {prompt} -m {model} --effort {effort} --always-approve --output-format json --cwd {dir}',
     usage: 'none',
     output: 'text',
     verified: false,
+    looked: LOOKED,
+    table: byEffort('low', 'medium', 'high', 'high'),
   },
   t3: {
-    cmd: 't3 thread start {repo} - --provider claudeAgent --model {model} --worktree {ref} --title {title} --wait --json',
+    cmd: 't3 thread start {repo} - --provider {provider:claudeAgent} --model {model} --option {options} --worktree {ref} --title {title} --wait --json',
     usage: 'none',
     output: 't3-json',
     session: 'remote',
     limit: "Claude API rate limit reached|You've hit your \\w+ limit",
     bring: true,
     verified: true,
+    looked: LOOKED,
+    table: {
+      mechanical: 'claude-haiku-5-5 provider=claudeAgent effort=low',
+      ordinary: 'claude-sonnet-5-5 provider=claudeAgent effort=medium',
+      hard: 'claude-opus-5-5 provider=claudeAgent effort=high',
+      hardest: 'claude-opus-5-5 provider=claudeAgent effort=max',
+    },
   },
 };
