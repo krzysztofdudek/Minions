@@ -1726,7 +1726,12 @@ function colWord(c) {
   if (c.col === 'ready') return c.blocked ? 'ready · blocked' : c.unshaped ? 'ready · unshaped' : 'ready · place ' + c.place;
   if (c.col === 'doing') return 'doing · ' + c.batch;
   if (c.col === 'checking') return 'checking · ' + ({ tick: 'your tick', review: 'review', probe: 'probe', red: 'red', run: 'a run' }[c.waits] || 'waits');
-  return { done: 'done', ideas: 'idea', considering: 'in consideration', parked: 'put away', dropped: 'dropped' }[c.col] || c.col;
+  return { done: 'done', ideas: 'idea', considering: 'in consideration', owner: 'your task', parked: 'put away', dropped: 'dropped' }[c.col] || c.col;
+}
+function backWhere(c) {
+  if (!c) return 'in its place';
+  if (c.col === 'ready') return 'in Ready, ' + (c.blocked ? 'waiting for other cards' : c.unshaped ? 'with no criterion yet' : 'place ' + c.place);
+  return { ideas: 'in Ideas', considering: 'in consideration', owner: 'among your tasks' }[c.col] || 'in its place';
 }
 function cardLink(n) { const c = M().cards[n]; return '<a class="hold" href="#/board/' + n + '" data-k="hold-' + n + '"><span class="no">' + n + '</span><span>' + (c ? esc(c.title) + '<small>' + esc(colWord(c)) + '</small>' : 'card ' + n) + '</span></a>'; }
 function ctxHtml(it) {
@@ -1915,7 +1920,7 @@ function stIdeas(it) {
   return '<article class="stage" aria-labelledby="stage-title">' + head +
     '<p class="muted" style="margin-top:8px;font-size:13px">' + (cons ? 'These are taken in to be analysed. Nobody works them until you accept them; put away or drop what the analysis rules out.' : 'Nobody works an idea until you accept it or a rule of yours lets it in.') + ' Accepted cards join Ready in the order of the board.</p>' +
     '<section class="sec"><table class="itab"><thead><tr><th><label class="box"><input type="checkbox" data-act="ideaall" data-k="isel-all" aria-label="Select all ideas"' + (all ? ' checked' : '') + '></label></th><th>Card and what it means for you</th><th class="ideas-by">Proposed by</th><th class="ideas-se">Series</th></tr></thead><tbody>' + rows + '</tbody></table></section>' +
-    '<footer class="st-acts"><button type="button" class="btn primary" data-act="ideasaccept" data-k="act-accept"' + (chosen.length ? '' : ' aria-disabled="true"') + '>' + ic('check') + 'Accept selected (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><button type="button" class="btn" data-act="ideaspark" data-k="act-park"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Put away (' + chosen.length + ')</button><button type="button" class="btn quiet" data-act="ideasdrop" data-k="act-drop"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Drop (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><span class="hint">' + (chosen.length ? chosen.length + ' of ' + cards.length + ' selected' : 'Select the ideas to act on') + '<span class="keyhint"> · Space toggles</span></span></footer></article>';
+    '<footer class="st-acts"><button type="button" class="btn primary" data-act="ideasaccept" data-k="act-accept"' + (chosen.length ? '' : ' aria-disabled="true"') + '>' + ic('check') + 'Accept selected (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><button type="button" class="btn" data-act="ideaspark" data-k="act-park"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Put away (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><button type="button" class="btn quiet" data-act="ideasdrop" data-k="act-drop"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Drop (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><span class="hint">' + (chosen.length ? chosen.length + ' of ' + cards.length + ' selected' : 'Select the ideas to act on') + '<span class="keyhint"> · Space toggles</span></span></footer></article>';
 }
 
 function filtered(list) {
@@ -2025,7 +2030,7 @@ function vBoard() {
   return tb + '<div class="boardmain" id="boardmain" data-hold="board">' + pill + colsHtml + insp + '</div>';
 }
 
-const COLNAME = { agreed: 'Agreed', delivered: 'Delivered', ideas: 'Idea', considering: 'In consideration', ready: 'Ready', doing: 'Doing', checking: 'Checking', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
+const COLNAME = { agreed: 'Agreed', delivered: 'Delivered', ideas: 'Idea', considering: 'In consideration', owner: 'Your task', ready: 'Ready', doing: 'Doing', checking: 'Checking', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
 function inspector(no, how, readonly) {
   const rec = S.card[no];
   const c = rec && rec.data;
@@ -2136,6 +2141,10 @@ function inspBatch(c) {
       '<section><span class="lbl">Runs and reviews</span>' + (runs ? '<ul class="runs">' + runs + '</ul>' : '<p class="muted">No run yet. The tool records each check when the worker runs it.</p>') + '</section>';
   }
 }
+function noCriterion(c, readonly) {
+  if (c.column === 'owner') return '<p class="muted">No criterion. This task is yours, and it is done when you say so.</p>';
+  return '<p class="muted">No criterion yet, so the card is unshaped. A card needs one before an agent takes it.' + (c.column === 'ready' && !readonly ? ' <button type="button" class="lnk" data-act="edit" data-arg="' + c.no + '">Add one</button>' : '') + '</p>';
+}
 function inspBody(c, readonly, facts) {
   const words = [];
   if (c.words) words.push('<div class="words"><q>' + esc(c.words) + '</q><small>your words when you filed it, ' + esc(viaWord(c.via)) + '</small></div>');
@@ -2150,7 +2159,7 @@ function inspBody(c, readonly, facts) {
   if (lkRows.length) t += '<section data-k="card-links"><span class="lbl">Links</span><dl class="kv">' + lkRows.map((x) => '<dt>' + x[1] + '</dt><dd>' + (lk[x[0]] || []).map((l) => '<a class="no" href="#/board/' + l.no + '">' + l.no + '</a> ' + esc(l.title) + ' <span class="muted">' + esc(COLNAME[l.column] || l.column) + '</span>').concat(far.filter((l) => l.rel === x[0]).map(farLink)).join('<br>') + '</dd>').join('') + '</dl></section>';
   const said = c.said || [];
   if (c.origin || said.length) t += '<section data-k="card-handover"><span class="lbl">Another board</span>' + (c.origin ? '<p>Came from ' + esc(c.origin) + '.</p>' : '') + said.map((s) => '<p>' + esc(s.board) + ' says: <b>' + esc(COLNAME[s.state] || s.state) + '</b>. <span class="muted">This board did not see it. Taken ' + tc(s.at) + '.</span></p>' + [s.proof, s.note].filter(Boolean).concat(s.done_when || []).map((x) => '<p class="muted">' + esc(x) + '</p>').join('')).join('') + '</section>';
-  h += '<section><span class="lbl">Done when</span>' + ((c.criteria || []).length ? critList(c.criteria) : '<p class="muted">No criterion yet, so the card is unshaped. A card needs one before an agent takes it.' + (c.column === 'ready' && !readonly ? ' <button type="button" class="lnk" data-act="edit" data-arg="' + c.no + '">Add one</button>' : '') + '</p>') + '</section>';
+  h += '<section><span class="lbl">Done when</span>' + ((c.criteria || []).length ? critList(c.criteria) : noCriterion(c, readonly)) + '</section>';
   const extra = (c.evidence || []).filter((e) => !/^\[/.test(e.text) && !/^probe /.test(e.text));
   if (extra.length) t += '<section><span class="lbl">Also needed</span><ul class="crits">' + extra.map((e) => '<li><span class="ct">' + esc(e.text) + '</span><span></span><span class="cm">' + ev(e.level, '') + '</span></li>').join('') + '</ul></section>';
   if ((c.probes || []).length) t += '<section><span class="lbl">Probes</span>' + c.probes.map((p) => {
@@ -2609,6 +2618,7 @@ function seriesNow(tag) { const L = S.M; const x = L.series.find((y) => y.tag ==
 function askedAgain(u) {
   if (u.do === 'engine') return true;
   if (u.tag && (u.do === 'park' || u.do === 'unpark')) return true;
+  if (u.do === 'park' && (u.cards || []).length > 1) return true;
   return u.do === 'series' && !!u.tag;
 }
 function undoAsk(u) {
@@ -2616,6 +2626,7 @@ function undoAsk(u) {
     const on = !!((S.M.st.board || {}).engine || {}).on;
     return on !== !!u.on ? { stale: 'the engine is ' + (on ? 'on' : 'paused') + ' again already' } : { open: toggleEngine };
   }
+  if (u.do === 'park' && u.cards) return { open: () => askBringBack(u.cards, 'card') };
   if (u.do === 'park' || u.do === 'unpark') {
     const parked = seriesNow(u.tag).state === 'parked';
     return parked !== (u.do === 'park') ? { stale: 'the series ' + u.tag + ' is ' + (parked ? 'put away' : 'on the board') + ' again already' } : { open: () => askParkSeries(u.tag) };
@@ -2671,11 +2682,18 @@ function unhold(p) {
   if (p.hide) S.hide.delete(p.hide);
   if (p.hideCard != null) S.hideCards.delete(p.hideCard);
 }
+const QUIET_MS = 20000;
+let quietTimer = null;
+function armQuiet() { clearTimeout(quietTimer); quietTimer = setTimeout(() => { if (document.visibilityState !== 'visible') return; if (handBusy()) armQuiet(); else flushPending(); }, QUIET_MS); }
+function stirred() { if (PENDING.length) armQuiet(); }
+['pointerdown', 'pointermove', 'pointerup', 'keydown', 'input', 'wheel', 'touchstart', 'touchmove', 'touchend'].forEach((e) => window.addEventListener(e, stirred, { capture: true, passive: true }));
+const SENT_WHEN = 'at your next act, when you close this note, or once you leave the page untouched for ' + QUIET_MS / 1000 + ' seconds.';
 function holdAct(body, text, opts) {
   opts = opts || {};
   endUndo();
   const p = { body, hide: opts.hide || null, hideCard: opts.hideCard == null ? null : opts.hideCard, what: opts.what || text, restore: opts.restore || null, sending: false };
   PENDING.push(p);
+  armQuiet();
   if (p.hide) S.hide.add(p.hide);
   if (p.hideCard != null) S.hideCards.add(p.hideCard);
   rebuild();
@@ -2780,7 +2798,7 @@ function toggleEngine() {
   const ready = L.ready.filter((c) => !c.blocked && !c.unshaped).length;
   const wip = b.wip || 0;
   if (on) confirmAct({ title: 'Pause the engine?', body: '<p>' + (run ? plural(run, 'agent') + ' at work ' + (run === 1 ? 'finishes its' : 'finish their') + ' work; the engine starts nothing new until you resume it.' : 'No agent is at work; the engine starts nothing new until you resume it.') + '</p><p class="muted" style="font-size:12.5px;margin-top:8px">Ready keeps its order. Nothing is lost.</p>',
-    yes: 'Pause · ' + (run ? plural(run, 'agent') + ' finish, ' : '') + 'nothing new starts', icon: 'pause',
+    yes: 'Pause · ' + (run ? plural(run, 'agent') + (run === 1 ? ' finishes, ' : ' finish, ') : '') + 'nothing new starts', icon: 'pause',
     run: () => doAct({ do: 'engine', on: false }, { ask: toggleEngine, text: 'Paused the engine: nothing new starts.' }) });
   else confirmAct({ title: 'Resume the engine?', body: '<p>The engine starts agents by itself again: up to ' + plural(wip, 'worker') + ' at once, top of Ready first. ' + (ready ? plural(ready, 'card') + ' in Ready can be taken now.' : 'Nothing in Ready can be taken now.') + '</p>',
     yes: 'Resume · ' + plural(ready, 'ready card') + ', up to ' + wip + ' at once', icon: 'play',
@@ -2810,7 +2828,7 @@ const ACT = {
     const body = { do: 'answer', q: it.id, text: typed ? st.text : picked, words: typed ? st.text : picked };
     const id = it.id;
     leaveItem(it);
-    holdAct(body, 'Answered ' + id + ': it goes to ' + (whoText(it.by) || 'the asker') + ' in your words at your next act or when you close this note.', { hide: id, restore: restoreTurn(id), after: () => { delete S.ans[id]; }, what: 'your answer to ' + id, undone: 'your answer to ' + id + ' was not sent; the question waits again' });
+    holdAct(body, 'Answered ' + id + ': it goes to ' + (whoText(it.by) || 'the asker') + ' in your words ' + SENT_WHEN, { hide: id, restore: restoreTurn(id), after: () => { delete S.ans[id]; }, what: 'your answer to ' + id, undone: 'your answer to ' + id + ' was not sent; the question waits again' });
     focusStage();
   },
   keep: () => {
@@ -2833,7 +2851,7 @@ const ACT = {
       return;
     }
     leaveItem(it);
-    holdAct({ do: 'tick', card: it.card }, 'Ticked ' + cardName(it.card) + ': it is recorded at your next act or when you close this note.', { hide: id, restore: restoreTurn(id), what: 'your tick on ' + cardName(it.card), undone: 'your tick on ' + cardName(it.card) + ' was not recorded' });
+    holdAct({ do: 'tick', card: it.card }, 'Ticked ' + cardName(it.card) + ': it is recorded ' + SENT_WHEN, { hide: id, restore: restoreTurn(id), what: 'your tick on ' + cardName(it.card), undone: 'your tick on ' + cardName(it.card) + ' was not recorded' });
     focusStage();
   },
   tickcard: (a) => { const w = queue().find((x) => x.kind === 'tick' && x.card === cno(a)); if (w) go('turn/' + encodeURIComponent(w.id)); },
@@ -2855,10 +2873,10 @@ const ACT = {
   ideasdrop: () => ideasDo('drop'),
   card: (a) => { if (suppressClick) return; go('board/' + a); },
   closeinsp: () => closeInspector(),
-  accept: (a) => { const n = cno(a); const name = cardName(n); const own = isOwnTask(n); holdAct({ do: 'accept', cards: [n] }, (own ? 'Took ' + name + ' as yours.' : 'Accepted ' + name + ': it joins Ready.') + ' Recorded at your next act or when you close this note.', { hideCard: n, after: () => leaveCard(n), what: (own ? 'taking ' : 'accepting ') + name, undone: name + (own ? ' is not taken' : ' stays in Ideas') }); },
-  consider: (a) => { const n = cno(a); const name = cardName(n); holdAct({ do: 'consider', cards: [n] }, 'Took ' + name + ' into consideration. Recorded at your next act or when you close this note.', { hideCard: n, after: () => leaveCard(n), what: 'taking ' + name + ' into consideration', undone: name + ' stays in Ideas' }); },
-  owndone: (a) => { const n = cno(a); const name = cardName(n); holdAct({ do: 'tick', card: n }, 'Marked ' + name + ' done. Recorded at your next act or when you close this note.', { hideCard: n, after: () => leaveCard(n), what: 'marking ' + name + ' done', undone: name + ' stays yours to do' }); },
-  park: (a) => { const n = cno(a); const name = cardName(n); const col = colWord(M().cards[n]) || 'its place'; doAct({ do: 'park', cards: [n] }, { expect: { card: n, cols: ['parked'] }, undo: { do: 'unpark', cards: [n] }, text: 'Put away ' + name + '.', undone: 'Undone: ' + name + ' is back in ' + col + '.' }); },
+  accept: (a) => { const n = cno(a); const name = cardName(n); const own = isOwnTask(n); holdAct({ do: 'accept', cards: [n] }, (own ? 'Took ' + name + ' as yours.' : 'Accepted ' + name + ': it joins Ready.') + ' Recorded ' + SENT_WHEN, { hideCard: n, after: () => leaveCard(n), what: (own ? 'taking ' : 'accepting ') + name, undone: name + (own ? ' is not taken' : ' stays in Ideas') }); },
+  consider: (a) => { const n = cno(a); const name = cardName(n); holdAct({ do: 'consider', cards: [n] }, 'Took ' + name + ' into consideration. Recorded ' + SENT_WHEN, { hideCard: n, after: () => leaveCard(n), what: 'taking ' + name + ' into consideration', undone: name + ' stays in Ideas' }); },
+  owndone: (a) => { const n = cno(a); const name = cardName(n); holdAct({ do: 'tick', card: n }, 'Marked ' + name + ' done. Recorded ' + SENT_WHEN, { hideCard: n, after: () => leaveCard(n), what: 'marking ' + name + ' done', undone: name + ' stays yours to do' }); },
+  park: (a) => { const n = cno(a); const name = cardName(n); const back = backWhere(M().cards[n]); doAct({ do: 'park', cards: [n] }, { expect: { card: n, cols: ['parked'] }, undo: { do: 'unpark', cards: [n] }, text: 'Put away ' + name + '.', undone: 'Undone: ' + name + ' is back ' + back + '.' }); },
   unpark: (a) => { const n = cno(a); const name = cardName(n); doAct({ do: 'unpark', cards: [n] }, { undo: { do: 'park', cards: [n] }, expect: { card: n, cols: ['ideas', 'considering', 'ready', 'owner'] }, text: 'Brought back ' + name + '.', undone: 'Undone: ' + name + ' is put away again.' }); },
   dropcard: (a) => { const n = cno(a); const name = cardName(n); const wasSel = S.sel === n; doAct({ do: 'drop', cards: [n] }, { undo: { do: 'unpark', cards: [n] }, expect: { card: n, cols: ['dropped'] }, text: 'Dropped ' + name + '.', undone: 'Undone: ' + name + ' is back.', onOk: () => { if (wasSel) leaveCard(n); } }); },
   totop: (a) => moveReady(cno(a), 0),
@@ -2918,6 +2936,10 @@ const ACT = {
       run: () => doAct({ do: 'fine', label: a }, { text: 'Recorded your word: the change in ' + a + ' is fine; ' + stays + '.' }) });
   }
 };
+function askBringBack(sel, word) {
+  const name = cardsName(sel);
+  confirmAct({ title: 'Bring back ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">' + esc(cap(name)) + ' come back to the board.</p>', yes: 'Bring back ' + plural(sel.length, word), icon: 'bringback', run: () => doAct({ do: 'unpark', cards: sel }, { text: 'Brought back ' + name + '.' }) });
+}
 function ideasDo(kind) {
   const it = curItem(); if (!it || (it.kind !== 'ideas' && it.kind !== 'considering')) return;
   const sel = (S.ideaSel[it.id] || []).filter((n) => (it.cards || []).includes(n) && !S.hideCards.has(n));
@@ -2927,14 +2949,20 @@ function ideasDo(kind) {
   const name = cardsName(sel);
   const after = () => { S.ideaSel[id] = []; if (!left.length) leaveItem(it); };
   const word = it.kind === 'considering' ? 'card' : 'idea';
-  if (kind === 'accept' && sel.length === 1) { const n = sel[0]; holdAct({ do: 'accept', cards: [n] }, 'Accepted ' + name + ': it joins Ready. Recorded at your next act or when you close this note.', { hideCard: n, after, what: 'accepting ' + name, undone: name + ' stays where it was' }); focusStage(); return; }
-  if (kind === 'park') { doAct({ do: 'park', cards: sel }, { undo: { do: 'unpark', cards: sel }, expect: { cards: sel.slice(), cols: ['parked'] }, text: 'Put away ' + name + '.', undone: 'Undone: ' + name + (sel.length === 1 ? ' is' : ' are') + ' back.', onOk: after }); focusStage(); return; }
+  if (kind === 'accept' && sel.length === 1) { const n = sel[0]; holdAct({ do: 'accept', cards: [n] }, 'Accepted ' + name + ': it joins Ready. Recorded ' + SENT_WHEN, { hideCard: n, after, what: 'accepting ' + name, undone: name + ' stays where it was' }); focusStage(); return; }
+  if (kind === 'park' && sel.length === 1) { doAct({ do: 'park', cards: sel }, { undo: { do: 'unpark', cards: sel }, expect: { cards: sel.slice(), cols: ['parked'] }, text: 'Put away ' + name + '.', undone: 'Undone: ' + name + ' is back.', onOk: after }); focusStage(); return; }
   if (kind === 'drop' && sel.length === 1) { doAct({ do: 'drop', cards: sel }, { undo: { do: 'unpark', cards: sel }, expect: { cards: sel.slice(), cols: ['dropped'] }, text: 'Dropped ' + name + '.', undone: 'Undone: ' + name + ' is back.', onOk: after }); focusStage(); return; }
+  const listed = '<ul class="crits" style="margin-top:8px">' + sel.map((n) => '<li><span class="ct"><span class="mono">' + esc(String(n)) + '</span> ' + esc(titleOf(n)) + '</span></li>').join('') + '</ul>';
+  if (kind === 'park') {
+    confirmAct({ title: 'Put away ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">They leave the board until you bring them back:</p>' + listed, yes: 'Put away ' + plural(sel.length, word), icon: 'box',
+      run: () => { doAct({ do: 'park', cards: sel }, { ask: () => askBringBack(sel, 'card'), text: 'Put away ' + name + '.', onOk: after }); focusStage(); } });
+    return;
+  }
   const accept = kind === 'accept';
   confirmAct({ title: (accept ? 'Accept ' : 'Drop ') + plural(sel.length, word) + '?',
-    body: '<p style="font-size:14px">' + (accept ? 'They join Ready in the order of the board, and agents take them from there:' : 'They leave the board:') + '</p><ul class="crits" style="margin-top:8px">' + sel.map((n) => '<li><span class="ct"><span class="mono">' + esc(String(n)) + '</span> ' + esc(titleOf(n)) + '</span></li>').join('') + '</ul>',
+    body: '<p style="font-size:14px">' + (accept ? 'They join Ready in the order of the board, and agents take them from there:' : 'They leave the board:') + '</p>' + listed,
     yes: accept ? 'Accept ' + plural(sel.length, word) + ' into Ready' : 'Drop ' + plural(sel.length, word), icon: accept ? 'check' : 'drop',
-    run: () => { doAct(accept ? { do: 'accept', cards: sel } : { do: 'drop', cards: sel }, accept ? { text: 'Accepted ' + name + ' into Ready.', onOk: after } : { ask: () => confirmAct({ title: 'Bring back ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">' + esc(cap(name)) + ' come back to the board.</p>', yes: 'Bring back ' + plural(sel.length, word), icon: 'bringback', run: () => doAct({ do: 'unpark', cards: sel }, { text: 'Brought back ' + name + '.' }) }), text: 'Dropped ' + name + '.', onOk: after }); focusStage(); } });
+    run: () => { doAct(accept ? { do: 'accept', cards: sel } : { do: 'drop', cards: sel }, accept ? { text: 'Accepted ' + name + ' into Ready.', onOk: after } : { ask: () => askBringBack(sel, word), text: 'Dropped ' + name + '.', onOk: after }); focusStage(); } });
 }
 function isOwnTask(no) { const c = S.card[no] && S.card[no].data; return (c && c.column === 'owner') || ((S.MS && S.MS.st.own) || []).some((t) => t.no === no); }
 function openBriefs(r) { const n = r.now || {}; return (n.batches || 0) + (n.reviews || 0); }

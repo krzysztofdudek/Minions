@@ -71,11 +71,11 @@ The rail answers "is it working and on track?" on every screen. It is the only p
 
 **Addresses**: every screen and every selection has a hash address (`#/turn/2`, `#/board/176`, `#/live/A12`, `#/series/ux-fixes`, `#/health/protection`), so a link opens the same view and Back works.
 
-**Toasts** appear at the bottom centre: what happened, and `Undo` where it applies. A note with `Undo` stays until the owner's next act or until he closes it, and never covers a button.
+**Toasts** appear at the bottom centre: what happened, and `Undo` where it applies. A note with `Undo` stays until the owner's next act or until he closes it, and never covers a button. The note of a held act also goes when its act is sent by itself.
 
-- **Held, then sent.** An answer, a kept default, a tick, a returned card, the acceptance of one card, taking one into consideration and `Done` on his own task are not sent at once: the page sends the act at his next act or when he closes the note, and `Undo` before that records nothing. If the page is hidden or left first (another tab, a locked screen), the act is not sent, and the page says so when he returns.
-- **Sent at once, with Undo.** Putting away (one card or several), dropping one card, bringing a card back, a move in Ready and a new card are recorded at once; `Undo` posts the act that takes it back.
-- **Sent after a question.** Where `Undo` follows a weighty act (pausing or resuming the engine; putting away, bringing back, closing or reopening a series; dropping several cards), it asks the counted question of the opposite act instead of reversing it on one tap.
+- **Held, then sent.** An answer, a kept default, a tick, a returned card, the acceptance of one card, taking one into consideration and `Done` on his own task are not sent at once: the page sends the act at his next act, when he closes the note, or once the page has been shown and untouched for 20 seconds, and `Undo` before that records nothing. Any tap, key, scroll or pointer move starts the 20 seconds again. If the page is hidden or left first (another tab, a locked screen), the act is not sent, and the page says so when he returns.
+- **Sent at once, with Undo.** Putting away one card, dropping one card, bringing a card back, a move in Ready and a new card are recorded at once; `Undo` posts the act that takes it back.
+- **Sent after a question.** Where `Undo` follows a weighty act (pausing or resuming the engine; putting away, bringing back, closing or reopening a series; putting away or dropping several cards), it asks the counted question of the opposite act instead of reversing it on one tap.
 
 ## 4. Screens
 
@@ -93,7 +93,7 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 
   *Tick*: the exhibit first and large, with tabs when there are several and `Open in a new tab`. Then "Done when": the card's criteria, each with its evidence. Primary `This is it`. Secondary `Not this` (`X`), which opens a field "What is wrong, in your words" and sends the card back to Ready with them.
 
-  *Ideas*: a table of the proposed cards, each with a checkbox, its title, who proposed it, its series, its plain line for the owner under the title, and under that its why in small grey, marked `for agents`. A card without a plain line shows its title and its why as before. None is selected at the start. Primary `Accept selected`, with the number. Secondary `Put away` and `Drop`. Accepting or dropping more than one asks first and lists them.
+  *Ideas*: a table of the proposed cards, each with a checkbox, its title, who proposed it, its series, its plain line for the owner under the title, and under that its why in small grey, marked `for agents`. A card without a plain line shows its title and its why as before. None is selected at the start. Primary `Accept selected`, with the number. Secondary `Put away` and `Drop`. Accepting, putting away or dropping more than one asks first and lists them.
 
   *Stalled review* (the engine's reviewer ended as often as `attempts` allows without a verdict): who reviews and since when. What happened, and which batch cannot land without a verdict. The commands to type in a terminal; the page cannot restart a reviewer. Primary `Open the batch` (`Enter` or `O`), `Open the card` for a debt review.
 
