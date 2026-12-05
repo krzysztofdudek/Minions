@@ -172,7 +172,7 @@ function normalizeInputCard(raw, defaults) {
   return {
     title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, difficulty: c.difficulty ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
-    from: c.from ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], once: !!c.once,
+    from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], once: !!c.once,
   };
 }
 
@@ -182,11 +182,83 @@ function refList(ctx, v) {
   return parseCards(ctx, tokens).map((c) => c.id);
 }
 
-function resolveFrom(ctx, v) {
-  if (v == null || v === '') return null;
-  const p = parseLabel(String(v));
-  if (!p) throw new Refusal(`--from takes a label such as V2, B3, R7, Q1 or D4, got ${v}`, ctx.retry());
-  return ctx.resolve(String(v)).id;
+export const DOC_MAX = 20000;
+
+export function normDoc(text) {
+  return String(text).replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+}
+
+export function docProblem(doc) {
+  if (doc == null) return null;
+  if (typeof doc !== 'string') return 'the document is one string of markdown';
+  const n = normDoc(doc).length;
+  return n > DOC_MAX ? `the document is ${n} characters, and a card's document holds at most ${DOC_MAX}` : null;
+}
+
+function docFromFlag(ctx) {
+  const v = ctx.args.get('doc');
+  let text;
+  if (v === '-') text = ctx.stdin();
+  else {
+    const f = path.resolve(ctx.cwd, String(v ?? ''));
+    try {
+      text = fs.readFileSync(f, 'utf8');
+    } catch {
+      throw new Refusal(`cannot read the document ${f}`, ctx.retry('--doc <file>', { drop: ['doc'] }));
+    }
+  }
+  const problem = docProblem(text);
+  if (problem) throw new Refusal(`${problem}; nothing is recorded`, `do: shorten it to at most ${DOC_MAX} characters (keep a longer text in the repository and name it in the document), then ${ctx.retry()}`);
+  return normDoc(text);
+}
+
+export function linkTokens(v) {
+  if (v == null || v === '') return [];
+  return splitTokens([v].flat().map(String));
+}
+
+export function linkRefs(ctx, from, related, { fix, self } = {}) {
+  const b = ctx.board();
+  const out = { from: null, cards: [], related: [] };
+  const missing = [];
+  const others = [];
+  const redo = fix ?? (() => ctx.retry());
+  const take = (t, list) => {
+    const c = b.find('card', parseLabel(t).no);
+    if (!c) return missing.push(t);
+    if (self && c.id === self.id) throw new Refusal(`card ${c.no} cannot link to itself`, redo([t]));
+    if (!list.includes(c.id)) list.push(c.id);
+  };
+  for (const t of linkTokens(from)) {
+    const p = parseLabel(t);
+    if (!p) throw new Refusal(`--from takes cards and labels such as V2, B3, R7, Q1 or D4, got ${t}`, redo([t]));
+    if (p.kind === 'card') take(t, out.cards);
+    else others.push(t);
+  }
+  for (const t of linkTokens(related)) {
+    const p = parseLabel(t);
+    if (!p || p.kind !== 'card') throw new Refusal(`--related takes cards, got ${t}`, redo([t]));
+    take(t, out.related);
+  }
+  if (missing.length) throw new Refusal(`there ${missing.length > 1 ? 'are no cards' : 'is no card'} ${missing.map((t) => t.replace(/^#/, '')).join(' ')}: a card links only to cards on the board`, redo(missing));
+  if (others.length > 1) throw new Refusal(`--from takes one label that is not a card (a review, batch, run, question or decision), got ${others.join(' and ')}`, redo(others.slice(1)));
+  if (others.length) out.from = ctx.resolve(others[0]).id;
+  return out;
+}
+
+export function linkFix(ctx) {
+  return (bad) => {
+    const keep = (name) => ctx.args.all(name).flatMap((v) => linkTokens(v)).filter((t) => !bad.includes(t));
+    const extra = ['from', 'related'].flatMap((n) => {
+      const k = keep(n);
+      return k.length ? [`--${n} ${quote(k.join(','))}`] : [];
+    });
+    return ctx.retry(extra.join(' '), { drop: ['from', 'related'] });
+  };
+}
+
+export function listLinkFix(ctx, where) {
+  return (bad) => `do: take ${bad.join(' ')} out of "from" or "related" of ${where}, then ${ctx.retry()}`;
 }
 
 export function acceptReason(ctx, card) {
@@ -214,8 +286,8 @@ export function classesText(cards) {
 export function cardLine(ctx, card) {
   const b = ctx.board();
   const col = b.column(card);
-  if (col === 'ideas') {
-    return `${card.no} ideas (waits for the owner: ${ctx.m} accept ${card.no} --words "…")`;
+  if (col === 'ideas' || col === 'considering') {
+    return `${card.no} ${col} (waits for the owner: ${ctx.m} accept ${card.no} --words "…")`;
   }
   if (col === 'ready') {
     const why = acceptReason(ctx, card);
@@ -260,10 +332,13 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     if (inp.kind && !KINDS.includes(inp.kind)) throw new Refusal(`kind is task, defect or idea, got ${inp.kind}`, ctx.retry());
     if (inp.repo) ctx.repoDir(inp.repo);
     const criteria = parseCriteria(ctx, inp.criteria, b.config.landCheck());
+    const links = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+    const doc = inp.doc == null ? '' : normDoc(inp.doc);
     const ev = {
       do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : undefined, criteria, class: inp.class ?? undefined, difficulty: inp.difficulty ?? undefined, kind: inp.kind ?? 'task',
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
-      from: resolveFrom(ctx, inp.from) ?? undefined, repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1,
+      from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
+      repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1, doc: doc || undefined,
       ...(inp.refs?.length ? { refs: inp.refs } : {}),
       ...(inp.by ? { by: inp.by } : {}),
     };
@@ -367,16 +442,24 @@ export function cmdAdd(ctx) {
     const { data } = readJsonInput(ctx, null);
     const list = Array.isArray(data) ? data : data.cards;
     if (!Array.isArray(list)) throw new Refusal('the input is a JSON array of cards or {"defaults": {…}, "cards": […]}', ctx.retry());
-    inputs = list.map((c) => normalizeInputCard(typeof c === 'string' ? { title: c } : c, Array.isArray(data) ? {} : data.defaults ?? {}));
+    inputs = list.map((c, i) => ({
+      ...normalizeInputCard(typeof c === 'string' ? { title: c } : c, Array.isArray(data) ? {} : data.defaults ?? {}),
+      linkFix: listLinkFix(ctx, `card ${i + 1} of the list`),
+    }));
   } else {
     if (!a.pos[0]) throw new UsageError('add needs a title', `${ctx.m} add "<title>" --c "<criterion>"`);
-    inputs = [normalizeInputCard({
+    inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
-      tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.get('from'), repo: a.get('repo'), done: a.bool('done'),
+      tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
       note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), once: a.bool('once'),
-    }, {})];
+    }, {}), linkFix: linkFix(ctx) }];
   }
   for (const inp of inputs) inp.refs = refsArg(ctx, inp.refs);
+  inputs.forEach((inp, i) => {
+    const problem = docProblem(inp.doc);
+    if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
+    linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+  });
   refuseNewSeries(ctx, inputs.flatMap((i) => i.tags));
   refuseRepeats(ctx, inputs, titleKey);
   if (!a.bool('again')) refuseDuplicates(ctx, inputs);
@@ -449,8 +532,14 @@ export function cmdEdit(ctx) {
   if (a.has('tag')) set.tags = a.all('tag').filter(Boolean);
   if (a.has('after')) set.after = refList(ctx, a.all('after'));
   if (a.has('caused-by')) set.caused_by = refList(ctx, a.all('caused-by'));
-  if (a.has('from')) set.from = resolveFrom(ctx, a.get('from'));
+  if (a.has('from') || a.has('related')) {
+    const l = linkRefs(ctx, a.all('from'), a.all('related'), { fix: linkFix(ctx), self: card });
+    if (a.has('from') && (l.from || !l.cards.length)) set.from = l.from;
+    if (l.cards.some((id) => !card.from_cards.includes(id))) set.from_cards = [...new Set([...card.from_cards, ...l.cards])];
+    if (l.related.some((id) => !card.related.includes(id))) set.related = [...new Set([...card.related, ...l.related])];
+  }
   if (a.has('repo')) set.repo = a.get('repo') || null;
+  if (a.has('doc')) set.doc = docFromFlag(ctx) || null;
   if (a.has('ref')) set.refs = refsArg(ctx, a.all('ref'));
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
@@ -474,7 +563,7 @@ export function cmdEdit(ctx) {
 
 export function cmdAccept(ctx) {
   const b = ctx.board();
-  const cards = parseCards(ctx, ctx.args.pos, { all: () => b.cardsIn('ideas') });
+  const cards = parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
   ctx.requireOwner('accepting cards');
   const todo = cards.filter((c) => !c.accepted);
   if (!todo.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
@@ -482,6 +571,36 @@ export function cmdAccept(ctx) {
   const nb = ctx.board();
   const now = todo.map((c) => nb.cards.get(c.id));
   ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classesText(now)}`);
+}
+
+export function cmdConsider(ctx) {
+  const a = ctx.args;
+  const b = ctx.board();
+  const back = a.bool('back');
+  const cards = parseCards(ctx, a.pos, { all: () => (back ? b.cardsIn('considering').filter((c) => c.considered) : b.cardsIn('ideas')) });
+  for (const c of cards) {
+    const col = b.column(c);
+    if (back) {
+      if (c.considered) continue;
+      const w = b.considered(c)?.inWork;
+      if (w) throw new Refusal(`card ${c.no} is in consideration while card ${w.no} is in work, and nobody moved it there: it goes back to ideas when card ${w.no} leaves Doing`, ctx.cmd(`show ${c.no}`));
+      throw new Refusal(`card ${c.no} is not in consideration: it is ${col}`, ctx.cmd(`show ${c.no}`));
+    }
+    if (c.accepted) throw new Refusal(`card ${c.no} is accepted already (${col}): only an idea is taken into consideration`, ctx.cmd(`show ${c.no}`));
+    if (col === 'parked' || col === 'dropped') throw new Refusal(`card ${c.no} is ${col === 'parked' ? 'put away' : 'dropped'}: bring it back first`, ctx.cmd(`reopen ${c.no} --why "…"`));
+    if (c.considered) throw new Refusal(`card ${c.no} is in consideration already`, ctx.cmd(`show ${c.no}`));
+  }
+  ctx.append([{ do: 'card.consider', cards: cards.map((c) => c.id), note: a.get('note') ?? undefined, ...(back ? { back: true } : {}) }]);
+  const nb = ctx.board();
+  const now = cards.map((c) => nb.cards.get(c.id));
+  const cols = [...new Set(now.map((c) => nb.column(c)))];
+  const nos = now.map((c) => c.no).join(' ');
+  if (back) {
+    ctx.out(`${nos} back: ${cols.join(', ')}`);
+    return;
+  }
+  ctx.out(`${nos} in consideration: nobody works ${now.length > 1 ? 'them' : 'it'} until the owner accepts; accept, defer or drop ${now.length > 1 ? 'them' : 'it'} as an idea`);
+  ctx.next(ctx.cmd(`accept ${nos} --words "<the owner's exact words>"`));
 }
 
 export function cmdMark(ctx, forced) {
@@ -684,7 +803,7 @@ export function cmdDone(ctx) {
   const cards = parseCards(ctx, a.pos);
   for (const c of cards) {
     if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}: it is done by its report`, ctx.cmd(`report B${b.batchOf(c).no}`));
-    if (!c.accepted && b.column(c) === 'ideas') throw new Refusal(`card ${c.no} waits in ideas: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
+    if (!c.accepted && ['ideas', 'considering'].includes(b.column(c))) throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
     if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped`, ctx.cmd(`reopen ${c.no}`));
   }
   ctx.append([{ do: 'card.done', cards: cards.map((c) => c.id), note: a.get('note') }]);

@@ -1,0 +1,114 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withEnv, git } from './helpers.mjs';
+
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+const PLAIN = 'The owner would lose time.';
+
+function threeCards(e) {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a meeting item', '--words', 'from the meeting']);
+  e.ok(['decide', 'take the meeting items one by one']);
+  e.ok(['add', 'analyse the meeting item', '--from', '1', '--from', 'D1', '--plain', PLAIN, '--c', '[see] analysed']);
+}
+
+test('--from takes cards and a label on add; show prints both ends; list --from lists what came from a card', withEnv({ git: false }, (e) => {
+  threeCards(e);
+  const ev = e.events().find((x) => x.do === 'card.add' && x.no === 2);
+  assert.equal(ev.from_cards.length, 1);
+  assert.equal(ev.from, e.events().find((x) => x.do === 'decision').id);
+  const two = e.ok(['show', '2']);
+  assert.match(two, /^from: D1$/m);
+  assert.match(two, /^came from: 1 a meeting item \(ready\)$/m);
+  assert.match(e.ok(['show', '1']), /^came from it: 2 analyse the meeting item \(ideas\)$/m);
+  e.ok(['add', 'unrelated', '--words', 'w']);
+  assert.deepEqual(e.json(['list', 'cards', '--from', '1']).cards.map((c) => c.no), [2]);
+  assert.match(e.ok(['list', 'cards', '--from', '1']), /^2 · analyse the meeting item/);
+}));
+
+test('--related links two cards with no direction; edit adds links and keeps the old ones', withEnv({ git: false }, (e) => {
+  threeCards(e);
+  e.ok(['add', 'an issue from the meeting', '--related', '1', '--words', 'hang it on the task']);
+  assert.match(e.ok(['show', '1']), /^related: 3 an issue from the meeting \(ready\)$/m);
+  assert.match(e.ok(['show', '3']), /^related: 1 a meeting item \(ready\)$/m);
+  e.ok(['add', 'a second analysis', '--plain', PLAIN]);
+  const out = e.ok(['edit', '4', '--from', '1', '--related', '3']);
+  assert.match(out, /4 edited: from_cards, related/);
+  e.ok(['edit', '4', '--from', '2']);
+  assert.match(e.ok(['show', '4']), /^came from: 1 a meeting item \(ready\) · 2 analyse the meeting item \(ideas\)$/m);
+  assert.match(e.ok(['show', '3']), /^related: 1 a meeting item \(ready\) · 4 a second analysis \(ideas\)$/m);
+  const self = e.run(['edit', '4', '--related', '4']);
+  assert.equal(self.code, 1);
+  assert.match(self.err, /card 4 cannot link to itself/);
+}));
+
+test('show --tree follows the links to any depth, both ways, and stops at a loop', withEnv({ git: false }, (e) => {
+  threeCards(e);
+  e.ok(['add', 'a task from the analysis', '--from', '2', '--plain', PLAIN]);
+  e.ok(['add', 'a fix of that task', '--from', '3', '--plain', PLAIN]);
+  assert.equal(e.ok(['show', '1', '--tree']).split('\n').filter((l) => /came from it|^ {2,}\d/.test(l)).join('\n'),
+    'came from it:\n  2 analyse the meeting item (ideas)\n    3 a task from the analysis (ideas)\n      4 a fix of that task (ideas)');
+  assert.match(e.ok(['show', '4', '--tree']), /came from:\n {2}3 a task from the analysis \(ideas\)\n {4}2 analyse the meeting item \(ideas\)\n {6}1 a meeting item \(ready\)/);
+  e.ok(['edit', '1', '--from', '4', '--words', 'a loop on purpose']);
+  const loop = e.ok(['show', '1', '--tree']);
+  assert.match(loop, /^ {8}1 a meeting item \(ready\) \(shown above\)$/m);
+  assert.match(e.ok(['show', '1']), /^came from it: 2 analyse the meeting item \(ideas\)$/m);
+}));
+
+test('a link to a card that does not exist is refused with the corrected command; a dropped card keeps its links', withEnv({ git: false }, (e) => {
+  threeCards(e);
+  const before = e.events().length;
+  const r = e.run(['add', 'more', '--from', '1,99', '--related', '98', '--plain', PLAIN]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /^minions: there are no cards 99 98: a card links only to cards on the board$/m);
+  assert.match(r.err, /^try: minions add more --plain ".*" --from 1$/m);
+  const bad = e.run(['add', 'more', '--from', 'B9', '--plain', PLAIN]);
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /there is no batch B9/);
+  const two = e.run(['add', 'more', '--from', 'D1 Q1', '--plain', PLAIN]);
+  assert.match(two.err, /--from takes one label that is not a card/);
+  const list = e.run(['add', '-'], { input: JSON.stringify([{ title: 'fine', plain: PLAIN }, { title: 'broken', plain: PLAIN, from: ['1', '77'] }]) });
+  assert.equal(list.code, 1);
+  assert.match(list.err, /there is no card 77/);
+  assert.match(list.err, /do: take 77 out of "from" or "related" of card 2 of the list/);
+  assert.equal(e.events().length, before);
+  e.ok(['add', '-'], { input: JSON.stringify([{ title: 'listed', plain: PLAIN, from: [1, 'D1'], related: '2' }]) });
+  assert.match(e.ok(['show', '3']), /^came from: 1 a meeting item \(ready\)$/m);
+  e.ok(['drop', '1', '--why', 'gone', '--words', 'drop it']);
+  assert.match(e.ok(['show', '1']), /^came from it: 2 analyse the meeting item \(ideas\) · 3 listed \(ideas\)$/m);
+  assert.match(e.ok(['show', '2']), /^came from: 1 a meeting item \(dropped\)$/m);
+}));
+
+test('board --json and the card panel carry both directions', withEnv({ git: false }, (e) => {
+  threeCards(e);
+  e.ok(['add', 'related one', '--related', '2', '--words', 'w']);
+  const b = e.json(['board']);
+  const card = (no) => [...b.columns.ideas, ...b.columns.ready].find((c) => c.no === no);
+  assert.deepEqual(card(1).links, { from: [], to: [2], related: [] });
+  assert.deepEqual(card(2).links, { from: [1], to: [], related: [3] });
+  assert.deepEqual(card(3).links, { from: [], to: [], related: [2] });
+}));
+
+test('a report\'s found entries take cards in from and related; anything else is refused and records nothing', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'page', '--c', '[see] looks right', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', 'a meeting note', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  git(wt, 'commit', '-q', '--allow-empty', '-m', '1: page');
+  for (const [entry, re] of [
+    [{ from: 'D1' }, /found entry 1: from names cards, got D1; the entry comes from this batch already/],
+    [{ from: { no: 2 } }, /found entry 1: from is a list of cards/],
+    [{ related: ['2', '55'] }, /there is no card 55/],
+  ]) {
+    const before = e.events().length;
+    const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'seen', plain: PLAIN, ...entry }] }) });
+    assert.equal(r.code, 1, JSON.stringify(entry));
+    assert.match(r.err, re);
+    assert.equal(e.events().length, before);
+  }
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'seen on the way', plain: PLAIN, from: ['2'], related: 1 }] }) });
+  const three = e.ok(['show', '3']);
+  assert.match(three, /^from: B1$/m);
+  assert.match(three, /^came from: 2 a meeting note \(ready\)$/m);
+  assert.match(three, /^related: 1 page/m);
+}));
