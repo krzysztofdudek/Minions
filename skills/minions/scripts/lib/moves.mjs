@@ -104,10 +104,21 @@ export function staleBatches(b, repoDirOf, nowMs = Date.now()) {
   return b.openBatches().filter((x) => isStale(b, x, nowMs));
 }
 
+export function byHand(b, x) {
+  return x.by !== 'engine' && ![...b.agents.values()].some((a) => a.ref === x.id && a.by === 'engine');
+}
+
 export function handHeld(b, x, nowMs = Date.now()) {
-  if (x.state !== 'open' || x.by === 'engine' || x.takeovers.length || x.reports.length) return false;
-  if ([...b.agents.values()].some((a) => a.ref === x.id && a.by === 'engine')) return false;
+  if (x.state !== 'open' || x.takeovers.length || x.reports.length || !byHand(b, x)) return false;
   return !isStale(b, x, nowMs);
+}
+
+export function sessionName(by, via) {
+  return by === 'owner' ? via ?? 'lead' : by;
+}
+
+export function handedOut(b) {
+  return b.openBatches().filter((x) => handHeld(b, x));
 }
 
 export function handHeldText(b, x) {

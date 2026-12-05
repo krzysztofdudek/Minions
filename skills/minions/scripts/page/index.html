@@ -87,6 +87,9 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .eng { padding: 11px 12px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
 .eng-row { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 13px; }
 .eng-sub { color: var(--gray); font-size: 12px; margin: 2px 0 10px 17px; }
+.eng-lead { font-size: 12px; color: var(--gray); padding-bottom: 8px; margin-bottom: 9px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+.eng-lead b { color: var(--bone); font-weight: 600; }
+.eng-lead .who { font: 11px var(--mono); }
 .eng .btn { width: 100%; justify-content: center; }
 .eng.you { border-color: var(--gold-dim); background: rgba(248,215,148,.07); }
 .eng-wait { display: block; color: var(--gold); border-radius: 7px; margin-bottom: 10px; }
@@ -121,6 +124,9 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 #app[data-mode="narrow"] .eng { padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 48px; }
 #app[data-mode="narrow"] .eng-row { justify-content: center; }
 #app[data-mode="narrow"] .eng .btn { width: 34px; padding: 0; }
+#app[data-mode="narrow"] .eng-lead { text-align: center; font-size: 10px; padding-bottom: 5px; margin: 0; }
+#app[data-mode="narrow"] .eng-lead > span { display: none; }
+#app[data-mode="narrow"] .eng-lead b { display: block; overflow-wrap: normal; }
 #app[data-mode="narrow"] .eng-wait { display: grid; place-items: center; width: 34px; height: 28px; margin: 0; border: 1px solid var(--gold-dim); }
 #app[data-mode="narrow"] .eng-go { display: none; }
 #app[data-mode="narrow"] .conn { padding: 4px 0 0; justify-content: center; }
@@ -465,6 +471,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .ag .ao { grid-column: 2 / -1; font-size: 12px; color: var(--gray); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ag .am { grid-column: 2 / -1; font: 11px var(--mono); color: var(--gray); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ag.fin .an { font-weight: 500; }
+.ag .al.by { font-family: inherit; }
 .upn { margin: 0 8px; padding: 9px 10px; border: 1px dashed var(--lit); border-radius: 10px; font-size: 12.5px; }
 .upn + .upn { margin-top: 6px; }
 .upn b { display: block; font-weight: 550; font-size: 13px; }
@@ -973,6 +980,8 @@ function buildModel(st) {
   M.running = M.agents.filter((a) => a.alive);
   M.doing.forEach((b) => { b.start = fetched - (b.secs || 0) * 1000; });
   M.finished = (st.finished || []).map((a) => Object.assign({}, a, { end: ms(a.at) }));
+  M.handed = (st.handed || []).map((h) => Object.assign({}, h, { start: ms(h.at) }));
+  M.lead = (st.board || {}).lead || { who: 'nobody', sessions: [] };
   M.series = (st.series || []).filter((s) => s.declared || s.title);
   M.tags = (st.tags || []).concat((st.series || []).filter((s) => !(s.declared || s.title)).map((s) => ({ tag: s.tag, done: s.done, total: s.total, state: s.state })));
   M.queue = waitingOf(st).map(queueItem).filter((w) => !S.hide.has(w.id));
@@ -981,6 +990,11 @@ function buildModel(st) {
   M.words = S.hideWords ? [] : (st.words || []);
   return M;
 }
+function atWork(L) { return L.running.length + L.handed.length; }
+function sessionLeads(L) { return L.lead.who === 'session'; }
+function leadWord(L) { return L.lead.who === 'engine' ? 'The engine' : L.lead.who === 'session' ? 'A session' : 'Nobody'; }
+function leadHtml(L) { return '<div class="eng-lead" data-k="lead"><span>Leads now:</span> <b>' + leadWord(L) + '</b>' + (L.lead.sessions.length ? ' <span class="who">' + esc(L.lead.sessions.join(', ')) + '</span>' : '') + '</div>'; }
+function startedWord(x) { return x.by === 'session' ? 'started by a session' + (x.session ? ' (' + x.session + ')' : '') : 'started by the engine'; }
 function waitingOf(st) {
   const stalled = (st.reviews || []).filter((r) => r.stalled).map((r) => ({ kind: 'stalled', label: r.label, since: r.since, cards: r.cards, review: r, title: r.label + (r.kind === 'batch' ? ', the review of ' + r.batches[0] + ',' : ', a review of the debt,') + ' is stalled' }));
   const away = (st.away || []).map((a) => ({ kind: 'away', label: null, repo: a.repo, since: a.since, cards: a.cards, title: 'No checkout of ' + a.repo + ' here: ' + (a.cards.length > 4 ? a.cards.length + ' cards stay' : (a.cards.length === 1 ? 'card ' + a.cards[0] + ' stays' : 'cards ' + a.cards.join(' ') + ' stay')) + ' in Ready' }));
@@ -1097,9 +1111,11 @@ function applyUpdate(reason) {
 function sig(st, which) {
   const cards = (list) => (list || []).map((c) => c.no + ':' + (c.evidence || []).map((e) => e.level).join('') + (c.blocked ? 'b' : ''));
   const cols = st.columns || {};
-  if (which === 'board') return JSON.stringify([(st.reviews || []).map((r) => r.label), cards(cols.ideas), cards(cols.ready), (cols.doing || []).map((b) => [b.batch, b.state, b.alive, cards(b.cards)]), cards(cols.checking), cards((cols.done || {}).latest), (cols.parked || {}).count]);
+  const handed = (st.handed || []).map((h) => [h.batch, h.session, h.line]);
+  const lead = (st.board || {}).lead;
+  if (which === 'board') return JSON.stringify([handed, lead, (st.reviews || []).map((r) => r.label), cards(cols.ideas), cards(cols.ready), (cols.doing || []).map((b) => [b.batch, b.state, b.alive, cards(b.cards)]), cards(cols.checking), cards((cols.done || {}).latest), (cols.parked || {}).count]);
   if (which === 'queue') return JSON.stringify(waitingOf(st).map((w) => [w.kind, w.label, w.holds, (w.cards || []).join(','), w.title]));
-  return JSON.stringify([(st.reviews || []).map((r) => [r.label, r.stalled]), (st.agents || []).map((a) => [a.label, a.alive, a.state]), (st.next || []).map((x) => [x.kind, x.label, x.waits, (x.cards || []).join(',')])]);
+  return JSON.stringify([handed, lead, (st.finished || []).map((a) => a.label), (st.reviews || []).map((r) => [r.label, r.stalled]), (st.agents || []).map((a) => [a.label, a.alive, a.state]), (st.next || []).map((x) => [x.kind, x.label, x.waits, (x.cards || []).join(',')])]);
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function refreshDetails() {
@@ -1275,7 +1291,7 @@ function renderBodyKeep() { if (!S.ready || layerOpen()) return; const v = snaps
 function navInd(id) {
   const L = S.M;
   if (id === 'turn') { const n = L.queue.length; return n ? '<span class="ind"><span class="badge">' + n + '</span><span class="sr"> waiting</span></span>' : ''; }
-  if (id === 'live') { const n = L.running.length; return n ? '<span class="ind"><span class="cnt"><i class="pulse" aria-hidden="true"></i>' + n + '</span><span class="sr"> running</span></span>' : ''; }
+  if (id === 'live') { const n = atWork(L); return n ? '<span class="ind"><span class="cnt"><i class="pulse" aria-hidden="true"></i>' + n + '</span><span class="sr"> running</span></span>' : ''; }
   if (id === 'health') { const l = healthLevel(L); return l ? '<span class="ind"><i class="hdot ' + l + '" aria-hidden="true"></i><span class="sr">' + (l === 'bad' ? 'red right now' : 'needs a look') + '</span></span>' : ''; }
   return '';
 }
@@ -1290,7 +1306,7 @@ function engineText(L) {
   const workers = L.running.filter((a) => a.role === 'worker').length;
   const slots = workers + ' of ' + (b.wip || 0) + ' slot' + (b.wip === 1 ? '' : 's');
   if (b.credit) return ['paused', 'Agents cannot run', b.credit.short, b.credit.line];
-  if (!e.on) return ['off', 'Engine off', (run ? plural(run, 'agent') + ' finishing · ' : '') + 'nothing new starts', e.why || 'the engine is off'];
+  if (!e.on) return ['off', 'Engine off', (run ? plural(run, 'agent') + ' finishing · ' : '') + (sessionLeads(L) ? 'it starts nothing' : 'nothing new starts'), e.why || 'the engine is off'];
   const wait = ownerWait(L.st);
   if (wait) return ['you', 'Waits on you', wait.text, 'waits on you: ' + wait.text];
   if (/no server/.test(e.why || '')) return ['paused', 'Engine waiting', 'no server process drives it', e.why];
@@ -1328,7 +1344,7 @@ function renderRail() {
     '<div class="loop" title="' + esc(loopName(st) + ' · ' + (b.root || '')) + '"><b>' + esc(loopName(st)) + '</b><small>' + esc(shortPath(b.root)) + '</small></div>' +
     '<nav class="nav" aria-label="Screens">' + SCREENS.map((s) => '<a href="#/' + s.id + '" data-k="nav-' + s.id + '"' + (S.screen === s.id ? ' aria-current="page"' : '') + ' title="' + s.label + ' · G then ' + s.key.toUpperCase() + '">' + ic(s.id) + '<span class="nl">' + s.label + '</span>' + navInd(s.id) + '<kbd class="hk" aria-hidden="true">G ' + s.key.toUpperCase() + '</kbd></a>').join('') + '</nav>' +
     '<div class="railfoot">' +
-      '<section class="eng' + (wait ? ' you' : '') + '" aria-label="Engine">' + engState +
+      '<section class="eng' + (wait ? ' you' : '') + '" aria-label="Engine">' + leadHtml(L) + engState +
       '<button type="button" class="btn sm" data-act="engine" data-k="rail-engine" title="' + (on ? 'Pause the engine' : 'Resume the engine') + ' (Shift P)" aria-label="' + (on ? 'Pause the engine' : 'Resume the engine') + '">' + ic(on ? 'pause' : 'play') + '<span>' + (on ? 'Pause' : 'Resume') + '</span><kbd>⇧P</kbd></button></section>' +
       budgetLine(L) + connHtml() +
     '</div>';
@@ -1337,7 +1353,7 @@ function renderTabbar() {
   if (S.mode !== 'phone') { $('#tabbar').innerHTML = ''; return; }
   const L = S.M;
   const item = (id, label, extra) => '<a href="#/' + id + '"' + (S.screen === id ? ' aria-current="page"' : '') + ' data-k="tb-' + id + '">' + ic(id) + label + (extra || '') + '</a>';
-  const n = L.queue.length, r = L.running.length, hl = healthLevel(L);
+  const n = L.queue.length, r = atWork(L), hl = healthLevel(L);
   $('#tabbar').innerHTML = item('turn', 'Your turn', n ? '<span class="badge">' + n + '</span>' : '') + item('board', 'Board') + item('live', 'Live', r ? '<span class="cnt"><i class="pulse"></i>' + r + '</span>' : '') + item('series', 'Series') +
     '<button type="button" data-act="more" data-k="tb-more"' + (S.screen === 'rules' || S.screen === 'health' ? ' aria-current="page"' : '') + ' aria-haspopup="dialog">' + ic('more') + 'More' + (hl ? '<i class="hdot ' + hl + '"></i>' : '') + '</button>';
 }
@@ -1382,9 +1398,10 @@ function renderHeader() {
   } else if (s === 'live') {
     const r = L.running;
     const rv = r.filter((a) => a.role === 'reviewer').length;
-    const workers = r.filter((a) => a.role === 'worker').length;
+    const workers = r.filter((a) => a.role === 'worker').length + L.handed.length;
     const on = !!(b.engine || {}).on;
-    hdr('Live', r.length ? plural(r.length, 'agent') + ' at work' : 'Nobody is at work', workers + ' of ' + (b.wip || 0) + ' slot' + (b.wip === 1 ? '' : 's') + (rv ? SEP + plural(rv, 'review') : '') + (/agents? at work/.test((b.engine || {}).why || '') ? '' : SEP + esc(ownerWait(st) ? 'waits on you: ' + ownerWait(st).text : (b.engine || {}).why || '')), primaryBtn(on ? 'Pause engine' : 'Resume engine', 'engine', '↵', { icon: on ? 'pause' : 'play' }));
+    const n = atWork(L);
+    hdr('Live', n ? plural(n, 'agent') + ' at work' : 'Nobody is at work', workers + ' of ' + (b.wip || 0) + ' slot' + (b.wip === 1 ? '' : 's') + (rv ? SEP + plural(rv, 'review') : '') + (/agents? at work/.test((b.engine || {}).why || '') ? '' : SEP + esc(ownerWait(st) ? 'waits on you: ' + ownerWait(st).text : (b.engine || {}).why || '')), primaryBtn(on ? 'Pause engine' : 'Resume engine', 'engine', '↵', { icon: on ? 'pause' : 'play' }));
   } else if (s === 'series') {
     const tag = S.seriesSel;
     if (!tag) { hdr('Series', 'No series yet', 'Cards carry tags; a series is a tag you declared with a title and criteria.', ''); return; }
@@ -1427,8 +1444,8 @@ function consequence(w) {
   return s;
 }
 function anyWorking(L) {
-  const r = L.running;
-  const doing = r.length ? plural(r.length, 'agent') + (r.length === 1 ? ' is' : ' are') + ' working.' : 'No agent is working right now.';
+  const n = atWork(L);
+  const doing = n ? plural(n, 'agent') + (n === 1 ? ' is' : ' are') + ' working.' : 'No agent is working right now.';
   const b = L.doing[0];
   const what = b ? ' ' + b.batch + ' ' + (b.state === 'reported' ? 'is reported and ' + (b.line || 'waits') : 'is in work') + '.' : L.ready.length ? ' ' + plural(L.ready.length, 'card') + ' ' + (L.ready.length === 1 ? 'is' : 'are') + ' ready.' : '';
   return doing + what;
@@ -1664,6 +1681,7 @@ function cardFact(c) {
     if (c.blocked) bits.push(ev('you', '', 'blocked'));
     else if (c.unshaped) bits.push(ev('pending', '', 'unshaped'));
     else if (probe) bits.push(ev('failed', '', 'red probe ' + probe.text.match(/P\d+/)[0]));
+    if (!c.blocked && !c.unshaped && sessionLeads(M())) bits.push(ev('pending', '', 'to be handed out'));
   }
   if (c.col === 'doing') { const seen = evs.filter((e) => e.level === 'seen').length; bits.push(seen && seen === evs.length ? ev('seen', '', 'proved') : ev('pending', '', 'in work')); }
   if (c.col === 'checking') bits.push(c.waits === 'tick' ? ev('you', '', 'your tick') : c.waits === 'review' ? ev('pending', '', 'review') : c.waits === 'probe' ? ev('pending', '', 'probe') : c.waits === 'red' ? ev('failed', '', 'red') : c.waits === 'run' ? ev('pending', '', 'a run') : ev('pending', '', 'waits'));
@@ -1696,7 +1714,7 @@ function colHtml(col) {
       const cs = filtered(b.cards);
       if (!cs.length && anyFilter()) return '';
       const stateWord = b.state === 'back' ? 'came back' : b.state === 'reported' ? 'reported' : '';
-      const head = '<span class="r1"><span class="lamp ' + (b.alive ? 'run' : 'idle') + '" aria-hidden="true"></span>' + esc(b.batch) + (b.worker ? ' · worker ' + esc(b.worker) : '') + (stateWord ? ' <span class="muted" style="font-weight:500">· ' + stateWord + '</span>' : '') + '<span class="tmr" data-since="' + b.start + '" title="since the batch opened">' + dur((now() - b.start) / 1000) + '</span></span><span class="r2" style="display:block">' + esc([b.model, Array.from(new Set(b.cards.map((c) => c.area).filter(Boolean))).join(', ')].filter(Boolean).join(' · ') || plural(b.cards.length, 'card')) + (b.alive ? '' : ' · no agent process') + '</span><span class="r3" style="display:block" title="' + esc(b.line || '') + '">' + esc(b.line || '') + '</span>';
+      const head = '<span class="r1"><span class="lamp ' + (b.alive || b.session ? 'run' : 'idle') + '" aria-hidden="true"></span>' + esc(b.batch) + (b.worker ? ' · worker ' + esc(b.worker) : '') + (stateWord ? ' <span class="muted" style="font-weight:500">· ' + stateWord + '</span>' : '') + '<span class="tmr" data-since="' + b.start + '" title="since the batch opened">' + dur((now() - b.start) / 1000) + '</span></span><span class="r2" style="display:block">' + esc([b.model, Array.from(new Set(b.cards.map((c) => c.area).filter(Boolean))).join(', ')].filter(Boolean).join(' · ') || plural(b.cards.length, 'card')) + (b.session ? ' · led by the session ' + esc(b.session) : b.alive ? '' : ' · no agent process') + '</span><span class="r3" style="display:block" title="' + esc(b.line || '') + '">' + esc(b.line || '') + '</span>';
       const bh = b.agent ? '<a class="bh" href="#/live/' + esc(b.agent) + '" data-k="bh-' + esc(b.batch) + '" title="Open this work in Live">' + head + '</a>' : '<div class="bh">' + head + '</div>';
       return '<li><div class="batch">' + bh + '<ul style="display:flex;flex-direction:column;gap:6px">' + cs.map((c) => '<li class="ci">' + cardBtn(c) + '</li>').join('') + '</ul></div></li>';
     }).join('') + '</ul>';
@@ -1706,16 +1724,16 @@ function colHtml(col) {
     inner = '<ul data-list="' + col.id + '">' + shown.map((c) => '<li class="ci">' + cardBtn(c, col.id === 'ideas') + hovActs(c) + '</li>').join('') + '</ul>';
   }
   if (!shown.length && col.id !== 'doing') inner = '<div class="empty">' + (anyFilter() && list.length ? '<span><b>No card here matches.</b><button type="button" class="lnk" data-act="clearf">Clear the filters</button></span>' : emptyCol(col.id, engineOn)) + '</div>';
-  if (col.id === 'doing' && !L.doing.length) inner = '<div class="empty">' + emptyCol('doing', engineOn) + '</div>';
+  if (col.id === 'doing' && !L.doing.length) inner = '<div class="empty">' + emptyCol('doing', engineOn, sessionLeads(L)) + '</div>';
   if (col.id === 'doing' && L.doing.length && anyFilter() && !shown.length) inner = '<div class="empty"><span><b>No card here matches.</b><button type="button" class="lnk" data-act="clearf">Clear the filters</button></span></div>';
   if (col.id === 'done' && total > list.length) inner += '<a class="more lnk" style="border:0" href="#/series" data-k="reglink">The newest ' + list.length + ' of ' + total + ' · open the register</a>';
   if (col.id === 'parked' && total > list.length) inner += '<span class="more">The latest ' + list.length + ' of ' + total + '</span>';
-  const sub = col.id === 'doing' ? plural(L.doing.length, 'batch', 'batches') + ' in work' : col.sub;
+  const sub = col.id === 'doing' ? plural(L.doing.length, 'batch', 'batches') + ' in work' : col.id === 'ready' && sessionLeads(L) ? 'waiting to be handed out, top first' : col.sub;
   const cnt = anyFilter() && !['done', 'parked'].includes(col.id) ? shown.length + ' of ' + total : String(total);
   return '<section class="col ' + col.id + '" data-colid="' + col.id + '" aria-labelledby="col-' + col.id + '"><div class="col-h"><h2 id="col-' + col.id + '">' + col.name + ' <span class="n">' + cnt + '</span></h2><div class="col-s">' + sub + '</div></div><div class="col-b" data-scroll="col-' + col.id + '">' + inner + '</div></section>';
 }
-function emptyCol(id, on) {
-  return { ideas: '<span><b>No ideas wait.</b>Agents and testers file them here.</span>', ready: '<span><b>Ready is empty.</b>Add a card or accept an idea.</span>', doing: '<span><b>Nothing in work.</b>' + (on ? 'The engine starts the next batch when a card is ready.' : 'The engine is off; nothing starts by itself.') + '</span>', checking: '<span><b>Nothing waits for a check.</b></span>', done: '<span><b>Nothing is done yet.</b></span>', parked: '<span><b>Nothing is put away.</b></span>' }[id];
+function emptyCol(id, on, session) {
+  return { ideas: '<span><b>No ideas wait.</b>Agents and testers file them here.</span>', ready: '<span><b>Ready is empty.</b>Add a card or accept an idea.</span>', doing: '<span><b>Nothing in work.</b>' + (on ? 'The engine starts the next batch when a card is ready.' : session ? 'A session leads and hands out the next batch.' : 'The engine is off; nothing starts by itself.') + '</span>', checking: '<span><b>Nothing waits for a check.</b></span>', done: '<span><b>Nothing is done yet.</b></span>', parked: '<span><b>Nothing is put away.</b></span>' }[id];
 }
 function vBoard() {
   const L = M();
@@ -1774,11 +1792,11 @@ function inspBody(c) {
   if (S.inspTab === 'history') return '<section>' + ((c.history || []).length ? '<ol class="hist">' + c.history.map((h) => '<li>' + tc(h.at) + '<span>' + esc(h.text) + '</span></li>').join('') + '</ol>' : '<p class="muted">No events yet.</p>') + '</section>';
   if (S.inspTab === 'batch') {
     const b = c.batch;
-    if (!b) return '<section><p class="muted">No batch has held this card yet. ' + (c.column === 'ready' ? 'The engine takes it when it reaches the top of Ready and nothing blocks it.' : '') + '</p></section>';
+    if (!b) return '<section><p class="muted">No batch has held this card yet. ' + (c.column !== 'ready' ? '' : sessionLeads(M()) ? 'It waits to be handed out: a session leads the board.' : (M().st.board.engine || {}).on ? 'The engine takes it when it reaches the top of Ready and nothing blocks it.' : 'It waits for the engine to be on, or for a session to hand it out.') + '</p></section>';
     const ag = (b.agents || []);
     const runs = (b.runs || []).map((r) => '<li>' + ev(/green/.test(r.text) ? 'seen' : /RED|red|lost/.test(r.text) ? 'failed' : 'plain', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(r.label) + '</span><span>' + esc(r.text.replace(/^R\d+\s*/, '')) + '</span></li>').join('') +
       (b.reviews || []).map((v) => '<li>' + ev(v.verdict === 'changes' ? 'failed' : v.verdict ? 'said' : 'pending', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(v.label) + '</span><span>review round ' + v.round + ' by ' + esc(v.reviewer || '') + (v.verdict ? ' · ' + esc(v.verdict) : ' · in progress') + '</span></li>').join('');
-    return '<section><span class="lbl">Batch ' + esc(b.label) + '</span><dl class="kv"><dt>Worker</dt><dd>' + esc(b.worker || '—') + (b.model ? ' <span class="muted mono">· ' + esc(b.model) + '</span>' : '') + '</dd><dt>State</dt><dd>' + esc(b.state) + '</dd>' + (b.branch ? '<dt>Branch</dt><dd class="mono" style="font-size:11.5px;word-break:break-all">' + esc(b.branch) + '</dd>' : '') + (b.bring ? '<dt>Checkout</dt>' + (b.checkout ? '<dd class="muted" data-k="batch-checkout">' + esc(b.checkout) + '</dd>' : '<dd class="mono" style="font-size:11.5px;word-break:break-all" data-k="batch-checkout">' + esc(b.worktree || '') + '</dd>') : '') + '<dt>Agents</dt><dd>' + (ag.length ? ag.map((a) => '<a href="#/live/' + a.label + '">' + esc(cap(a.role)) + ', ' + (a.alive ? 'running' : esc(a.state)) + '</a> <span class="muted mono">' + a.label + '</span>').join('<br>') : '<span class="muted">none started by the engine</span>') + '</dd></dl></section>' +
+    return '<section><span class="lbl">Batch ' + esc(b.label) + '</span><dl class="kv"><dt>Worker</dt><dd>' + esc(b.worker || '—') + (b.model ? ' <span class="muted mono">· ' + esc(b.model) + '</span>' : '') + '</dd><dt>Started by</dt><dd data-k="batch-by">' + (b.session ? 'a session (' + esc(b.session) + ')' + (b.atWork ? ', at work there' : '') : 'the engine') + '</dd><dt>State</dt><dd>' + esc(b.state) + '</dd>' + (b.branch ? '<dt>Branch</dt><dd class="mono" style="font-size:11.5px;word-break:break-all">' + esc(b.branch) + '</dd>' : '') + (b.bring ? '<dt>Checkout</dt>' + (b.checkout ? '<dd class="muted" data-k="batch-checkout">' + esc(b.checkout) + '</dd>' : '<dd class="mono" style="font-size:11.5px;word-break:break-all" data-k="batch-checkout">' + esc(b.worktree || '') + '</dd>') : '') + '<dt>Agents</dt><dd>' + (ag.length ? ag.map((a) => '<a href="#/live/' + a.label + '">' + esc(cap(a.role)) + ', ' + (a.alive ? 'running' : esc(a.state)) + '</a> <span class="muted mono">' + a.label + '</span>').join('<br>') : '<span class="muted">none started by the engine</span>') + '</dd></dl></section>' +
       '<section><span class="lbl">Runs and reviews</span>' + (runs ? '<ul class="runs">' + runs + '</ul>' : '<p class="muted">No run yet. The tool records each check when the worker runs it.</p>') + '</section>';
   }
   const words = [];
@@ -1812,21 +1830,24 @@ function vLive() {
     const outc = a.alive ? '' : fin ? ev(OUTCOME[fin.outcome] || 'plain', '', fin.outcome) : ev('plain', '', a.state);
     return '<li><a class="ag' + (a.alive ? '' : ' fin') + '" href="#/live/' + a.label + '" data-k="ag-' + a.label + '"' + (sel && a.label === sel.label ? ' aria-current="true"' : '') + '><span class="lamp ' + (a.alive ? 'run' : 'idle') + '" aria-hidden="true"></span><span class="an" title="' + esc(agentAbout(a)) + '">' + aboutHtml(a.cards, NOCARD[a.role] || 'Work on the board') + '</span>' +
       (a.alive ? '<span class="at" data-since="' + a.start + '">' + dur((now() - a.start) / 1000) + '</span>' : '<span class="at muted">' + (fin && fin.at ? clock(ms(fin.at)) : a.secs != null ? dur(a.secs) : '') + '</span>') +
-      '<span class="al">' + esc(agentTags(a)) + '</span>' +
+      '<span class="al">' + esc(agentTags(a)) + '</span>' + (a.alive ? '' : '<span class="al by">' + esc(startedWord(fin || a)) + '</span>') +
       '<span class="ao" title="' + esc(a.line || '') + '">' + esc(a.alive ? (a.line || 'started') : (a.model || (a.secs != null ? 'ran ' + dur(a.secs) : ''))) + '</span>' + (a.alive ? '<span class="am">' + esc([a.model, a.tokens != null ? tok(a.tokens) + ' tokens' : ''].filter(Boolean).join(' · ')) + '</span>' : '<span class="am" style="display:flex;gap:8px;align-items:center">' + outc + (a.tokens != null ? '<span>' + tok(a.tokens) + ' tokens</span>' : '') + '</span>') + '</a></li>';
   };
+  const handRow = (h) => '<li><a class="ag" href="#/board/' + h.cards[0] + '" data-k="hand-' + esc(h.batch) + '"><span class="lamp run" aria-hidden="true"></span><span class="an">' + aboutHtml(h.cards, 'Work on a batch') + '</span><span class="at" data-since="' + h.start + '">' + dur((now() - h.start) / 1000) + '</span><span class="al">' + esc([cap(h.text), cardsTag(h.cards)].filter(Boolean).join(' · ')) + '</span><span class="ao">' + esc(h.line) + '</span></a></li>';
+  const doneByHand = (f) => '<li><a class="ag fin" href="#/board/' + f.cards[0] + '" data-k="fin-' + esc(f.label) + '"><span class="lamp idle" aria-hidden="true"></span><span class="an">' + aboutHtml(f.cards, NOCARD[f.role] || 'Work on the board') + '</span><span class="at muted">' + clock(f.end) + '</span><span class="al">' + esc([cap(f.role), f.label, cardsTag(f.cards)].filter(Boolean).join(' · ')) + '</span><span class="al by">' + esc(startedWord(f)) + '</span><span class="am" style="display:flex;gap:8px;align-items:center">' + ev(OUTCOME[f.outcome] || 'plain', '', f.outcome) + '</span></a></li>';
   const wait = ownerWait(L.st);
   const nobody = wait
     ? '<div class="engwait"><b>The engine waits on you.</b><p>' + esc(cap(wait.text)) + (wait.n === 1 ? ' holds' : ' hold') + ' the work.</p><a class="btn" href="#/turn" data-k="live-turn">Open Your turn</a></div>'
-    : '<p class="muted" style="padding:0 18px 8px;font-size:13px">' + (engineOn ? 'No agent process runs right now.' : 'No process is being watched: the engine is off.') + '</p>';
+    : '<p class="muted" style="padding:0 18px 8px;font-size:13px">' + (engineOn ? 'No agent process runs right now.' : sessionLeads(L) ? 'No worker is at work: a session leads.' : 'No process is being watched: the engine is off.') + '</p>';
   const pillA = S.held.agents ? '<button type="button" class="pill in-h" data-act="applyb" data-k="pill-a">' + plural(S.held.agents, 'update') + ' · show</button>' : '';
-  const next = L.st.next || [];
-  const fin = L.agents.filter((a) => !a.alive);
+  const next = (L.st.next || []).filter((u) => !u.hand);
+  const fin = L.agents.filter((a) => !a.alive).map((a) => ({ end: ms(((L.finished || []).find((x) => x.label === a.label) || a).at), html: () => agRow(a) }));
+  L.finished.filter((f) => f.session && !L.agents.some((a) => a.label === f.label)).forEach((f) => { const i = fin.findIndex((x) => x.end <= f.end); fin.splice(i < 0 ? fin.length : i, 0, { end: f.end, html: () => doneByHand(f) }); });
   const agents = '<section class="pane" aria-label="Agents" data-hold="agents"><div class="pane-b" data-scroll="agents" data-list="agents">' +
-    '<div class="pane-h"><h2 class="lbl">Running</h2><span class="n">' + L.running.length + '</span><span class="grow"></span>' + pillA + '</div>' + (L.running.length ? '<ul class="agl">' + L.running.map(agRow).join('') + '</ul>' : nobody) +
+    '<div class="pane-h"><h2 class="lbl">Running</h2><span class="n">' + atWork(L) + '</span><span class="grow"></span>' + pillA + '</div>' + (atWork(L) ? '<ul class="agl">' + L.running.map(agRow).join('') + L.handed.map(handRow).join('') + '</ul>' : nobody) +
     ((st) => st.length ? '<div class="pane-h"><h2 class="lbl">Open reviews</h2><span class="n">' + st.length + '</span></div>' + st.map((r) => '<div class="upn"><b>' + aboutHtml(r.cards, NOCARD.review) + '</b><span>' + esc([r.label + (r.kind === 'batch' ? ' of ' + r.batches.join(' ') : ' of the debt, covers ' + r.batches.join(' ')), cardsTag(r.cards), 'reviewer ' + r.reviewer].filter(Boolean).join(' · ')) + (r.stalled ? '<i class="stall">' + esc('stalled: ' + r.stalled) + '</i>' : '') + '</span></div>').join('') : '')(L.st.reviews || []) +
-    '<div class="pane-h"><h2 class="lbl">Up next</h2><span class="n">' + next.length + '</span></div>' + (next.length ? next.slice(0, 8).map((u) => '<div class="upn"><b>' + aboutHtml(u.cards, NOCARD[u.kind] || 'Work on the board') + '</b><span class="nm">' + esc([u.text, cardsTag(u.cards)].filter(Boolean).join(' · ')) + '</span><span class="wt">' + esc(u.waits ? 'waits for ' + u.waits : 'the engine starts it next') + '</span></div>').join('') + (next.length > 8 ? '<p class="muted" style="padding:6px 18px;font-size:12px">and ' + (next.length - 8) + ' more</p>' : '') : '<p class="muted" style="padding:0 18px;font-size:13px">Nothing for the engine to start.</p>') +
-    '<div class="pane-h" style="margin-top:6px"><h2 class="lbl">Finished</h2><span class="n">' + fin.length + '</span></div>' + (fin.length ? '<ul class="agl">' + fin.map(agRow).join('') + '</ul>' : '<p class="muted" style="padding:0 18px 12px;font-size:13px">No agent has finished yet.</p>') + '</div></section>';
+    '<div class="pane-h"><h2 class="lbl">Up next</h2><span class="n">' + next.length + '</span></div>' + (next.length ? next.slice(0, 8).map((u) => '<div class="upn"><b>' + aboutHtml(u.cards, NOCARD[u.kind] || 'Work on the board') + '</b><span class="nm">' + esc([u.text, cardsTag(u.cards)].filter(Boolean).join(' · ')) + '</span><span class="wt">' + esc(u.waits ? 'waits for ' + u.waits : 'the engine starts it next') + '</span></div>').join('') + (next.length > 8 ? '<p class="muted" style="padding:6px 18px;font-size:12px">and ' + (next.length - 8) + ' more</p>' : '') : '<p class="muted" style="padding:0 18px;font-size:13px">' + (sessionLeads(L) ? 'Nothing waits to be handed out.' : 'Nothing for the engine to start.') + '</p>') +
+    '<div class="pane-h" style="margin-top:6px"><h2 class="lbl">Finished</h2><span class="n">' + fin.length + '</span></div>' + (fin.length ? '<ul class="agl">' + fin.map((x) => x.html()).join('') + '</ul>' : '<p class="muted" style="padding:0 18px 12px;font-size:13px">No agent has finished yet.</p>') + '</div></section>';
   const tabs = [['output', 'Output'], ['brief', 'Brief'], ['events', 'Events']];
   if (S.mode !== 'wide') tabs.push(['engine', 'Engine']);
   let tab = tabs.some((t) => t[0] === S.liveTab) ? S.liveTab : 'output';
@@ -1838,7 +1859,7 @@ function vLive() {
   else content = '<div class="pane-b engp" data-scroll="engfold" style="padding:0 16px 16px">' + engineHtml(L) + '</div>';
   const stop = sel && sel.alive ? '<button type="button" class="btn sm quiet" data-act="stopagent" data-k="stop" title="Stop the ' + esc(sel.role) + ' ' + sel.label + ' (S)">' + ic('stop') + 'Stop ' + esc(sel.role) + '… <kbd>S</kbd></button>' : '';
   const title = sel ? '<b class="outt" title="' + esc(agentAbout(sel)) + '">' + aboutHtml(sel.cards, NOCARD[sel.role] || 'Work on the board') + '</b><div class="muted mono outl">' + esc(agentTags(sel) + (sel.model ? ' · ' + sel.model : '')) + '</div><div class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + (sel.alive ? 'running since ' + clock(sel.start) : 'ended · ' + esc(sel.state)) + '</div>'
-    : '<b style="font-size:13.5px">No agent to watch</b><div class="muted" style="font-size:12px">' + (engineOn ? 'The engine has started no agent yet.' : 'The engine is off: no process is being watched. Batches, runs and landings still show.') + '</div>';
+    : '<b style="font-size:13.5px">No agent to watch</b><div class="muted" style="font-size:12px">' + (engineOn ? 'The engine has started no agent yet.' : sessionLeads(L) ? 'A session leads: its workers run in its own threads, so the board has no output to show. Batches, runs and landings still show.' : 'The engine is off: no process is being watched. Batches, runs and landings still show.') + '</div>';
   const outPane = '<section class="pane" aria-label="' + esc(sel ? agentAbout(sel) : 'Events') + '">' +
     '<div class="pane-h">' + (S.mode === 'phone' ? '<button type="button" class="btn sm icon quiet" data-act="liveback" data-k="live-back" aria-label="Back to the agents">' + ic('back') + '</button>' : '') + '<div style="min-width:0">' + title + '</div><span class="grow"></span>' + stop + '</div>' +
     '<div class="tabrow"><div class="tabs" role="tablist" aria-label="What to show">' + tabs.filter((t) => sel || (t[0] !== 'output' && t[0] !== 'brief')).map((t) => '<button type="button" role="tab" data-act="ltab" data-arg="' + t[0] + '" data-k="lt-' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' + t[1] + '</button>').join('') + '</div>' + (tab === 'output' ? svcBtn(sel.label) : '') + '</div>' + (sel ? '' : batchesNote(L)) + content + '</section>';
@@ -1931,10 +1952,10 @@ function engineHtml(L) {
   const on = !!(b.engine || {}).on;
   const lands = L.st.landings || [];
   return '<section><div class="engst"><span class="lamp ' + e[0] + '" aria-hidden="true"></span><div>' + e[1] + '<small>' + esc(e[3] || '') + (b.engineAt ? ' · ' + (on ? 'on since ' : 'off since ') + (sameDay(ms(b.engineAt), now()) ? clock(ms(b.engineAt)) : dayLabel(ms(b.engineAt))) : '') + '</small></div></div>' +
-    '<dl class="kvl"><dt>Worker slots</dt><dd>' + L.running.filter((a) => a.role === 'worker').length + ' of ' + (b.wip || 0) + '</dd><dt>Reviews running</dt><dd>' + L.running.filter((a) => a.role === 'reviewer').length + '</dd><dt>Attempts per batch</dt><dd>' + (b.attempts || 0) + '</dd><dt>Review mode</dt><dd>' + esc(b.mode || '') + '</dd><dt>Landing check</dt><dd>' + esc(b.landCheck || 'none') + '</dd></dl></section>' +
+    '<dl class="kvl"><dt>Worker slots</dt><dd>' + (L.running.filter((a) => a.role === 'worker').length + L.handed.length) + ' of ' + (b.wip || 0) + '</dd><dt>Reviews running</dt><dd>' + L.running.filter((a) => a.role === 'reviewer').length + '</dd><dt>Attempts per batch</dt><dd>' + (b.attempts || 0) + '</dd><dt>Review mode</dt><dd>' + esc(b.mode || '') + '</dd><dt>Landing check</dt><dd>' + esc(b.landCheck || 'none') + '</dd></dl></section>' +
     '<section><h3 class="lbl">Budget today</h3>' + meter('Agents started', bd.agents, (x) => String(x)) + meter('Tokens', bd.tokens, tok) + meter('Cost', bd.usd, (x) => '$' + Number(x).toFixed(2)) + '</section>' +
     '<section><h3 class="lbl">Today</h3><div class="nums"><div><b>' + t.landed + '</b><span>batch' + (t.landed === 1 ? '' : 'es') + ' landed</span></div><div><b>' + t.cards + '</b><span>card' + (t.cards === 1 ? '' : 's') + ' done</span></div><div><b>' + t.red + '</b><span>red landing' + (t.red === 1 ? '' : 's') + '</span></div></div></section>' +
-    '<section><h3 class="lbl">Landings</h3>' + (lands.length ? '<ul class="lands titled">' + lands.map((l) => '<li>' + ev(l.ok ? 'seen' : 'failed', '', ' ') + '<span class="bt" title="' + esc(l.detail || '') + '"><b>' + aboutHtml(l.cards, 'A landing') + '</b><small class="nm">' + esc([l.batch, cardsTag(l.cards), l.commit, l.ok ? 'landed' : l.kind === 'conflict' ? 'conflict' : 'came back ' + l.kind, l.check ? (l.check.name || '') + ' ' + (l.check.green ? 'green' : 'red') : ''].filter(Boolean).join(' · ')) + '</small></span>' + tc(l.at) + '</li>').join('') + '</ul>' : '<p class="muted" style="font-size:13px">Nothing has landed yet.</p>') + '</section>';
+    '<section><h3 class="lbl">Landings</h3>' + (lands.length ? '<ul class="lands titled">' + lands.map((l) => '<li>' + ev(l.ok ? 'seen' : 'failed', '', ' ') + '<span class="bt" title="' + esc(l.detail || '') + '"><b>' + aboutHtml(l.cards, 'A landing') + '</b><small class="nm">' + esc([l.batch, cardsTag(l.cards), l.commit, l.ok ? 'landed' : l.kind === 'conflict' ? 'conflict' : 'came back ' + l.kind, l.check ? (l.check.name || '') + ' ' + (l.check.green ? 'green' : 'red') : '', l.by ? startedWord(l) : ''].filter(Boolean).join(' · ')) + '</small></span>' + tc(l.at) + '</li>').join('') + '</ul>' : '<p class="muted" style="font-size:13px">Nothing has landed yet.</p>') + '</section>';
 }
 function briefHtml(text) {
   return String(text).split('\n').map((l) => {
@@ -2529,7 +2550,7 @@ function openMore() {
   const on = !!((L.st.board || {}).engine || {}).on;
   const hl = healthLevel(L);
   const html = '<div class="sheet-menu" role="dialog" aria-modal="true" aria-label="More"><a href="#/rules" data-dlg="close">' + ic('rules') + 'Rules</a><a href="#/health" data-dlg="close">' + ic('health') + 'Health' + (hl ? '<i class="hdot ' + hl + '" style="margin-left:auto"></i>' : '') + '</a>' +
-    '<div class="st2"><div style="display:flex;align-items:center;gap:10px"><span class="lamp ' + e[0] + '"></span><b>' + e[1] + '</b><span class="grow"></span><button type="button" class="btn sm" data-dlg="eng">' + (on ? 'Pause' : 'Resume') + '</button></div>' + (ownerWait(L.st) ? '<a class="eng-go" href="#/turn" data-dlg="close">' + esc(e[2]) + ' · Open Your turn</a>' : '<div class="muted">' + esc(e[2]) + '</div>') + budgetLine(L).replace('class="budget"', 'class="budget" style="padding:0"') + '<div class="muted">' + (S.connected ? 'Live · updated ' + updText() : 'Reconnecting…' + (S.asOf ? ' · as of ' + clock(S.asOf) : '')) + '</div></div></div>';
+    '<div class="st2">' + leadHtml(L) + '<div style="display:flex;align-items:center;gap:10px"><span class="lamp ' + e[0] + '"></span><b>' + e[1] + '</b><span class="grow"></span><button type="button" class="btn sm" data-dlg="eng">' + (on ? 'Pause' : 'Resume') + '</button></div>' + (ownerWait(L.st) ? '<a class="eng-go" href="#/turn" data-dlg="close">' + esc(e[2]) + ' · Open Your turn</a>' : '<div class="muted">' + esc(e[2]) + '</div>') + budgetLine(L).replace('class="budget"', 'class="budget" style="padding:0"') + '<div class="muted">' + (S.connected ? 'Live · updated ' + updText() : 'Reconnecting…' + (S.asOf ? ' · as of ' + clock(S.asOf) : '')) + '</div></div></div>';
   openLayer(html, { bottom: true, focus: '.sheet-menu a' });
 }
 DLG.eng = () => { closeLayer(true); toggleEngine(); };
