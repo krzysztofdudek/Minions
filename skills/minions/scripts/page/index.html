@@ -1097,8 +1097,8 @@ function leadName(L) { return L.lead.sessions.length ? 'named “' + L.lead.sess
 function leadHtml(L) { return '<div class="eng-lead" data-k="lead"><span>Leads now:</span> <b>' + leadWord(L) + '</b>' + (L.lead.sessions.length ? ' <span class="who">' + esc(leadName(L)) + '</span>' : '') + '</div>'; }
 function startedWord(x) { return x.by === 'session' ? 'started by a session' + (x.session ? ' (' + x.session + ')' : '') : 'started by the engine'; }
 function waitingOf(st) {
-  const stalled = (st.reviews || []).filter((r) => r.stalled).map((r) => ({ kind: 'stalled', label: r.label, since: r.since, cards: r.cards, review: r, title: r.label + (r.kind === 'batch' ? ', the review of ' + r.batches[0] + ',' : ', a review of the debt,') + ' is stalled' }));
-  const away = (st.away || []).map((a) => ({ kind: 'away', label: null, repo: a.repo, since: a.since, cards: a.cards, title: 'No checkout of ' + a.repo + ' here: ' + (a.cards.length > 4 ? a.cards.length + ' cards stay' : (a.cards.length === 1 ? 'card ' + a.cards[0] + ' stays' : 'cards ' + a.cards.join(' ') + ' stay')) + ' in Ready' }));
+  const stalled = (st.reviews || []).filter((r) => r.stalled && !r.later).map((r) => ({ kind: 'stalled', item: r.label, label: r.label, since: r.since, cards: r.cards, review: r, title: r.label + (r.kind === 'batch' ? ', the review of ' + r.batches[0] + ',' : ', a review of the debt,') + ' is stalled' }));
+  const away = (st.away || []).filter((a) => !a.later).map((a) => ({ kind: 'away', item: 'away:' + a.repo, label: null, repo: a.repo, since: a.since, cards: a.cards, title: 'No checkout of ' + a.repo + ' here: ' + (a.cards.length > 4 ? a.cards.length + ' cards stay' : (a.cards.length === 1 ? 'card ' + a.cards[0] + ' stays' : 'cards ' + a.cards.join(' ') + ' stay')) + ' in Ready' }));
   return (st.waiting || []).concat(stalled, away);
 }
 function queueItem(w) {
@@ -1607,8 +1607,7 @@ function sinceLine(L) {
   if (s.red) parts.push('<a href="#/health/red">' + (s.red === 1 ? '1 landing came back red' : s.red + ' landings came back red') + (s.fixed === s.red ? (s.red === 1 ? ' and was fixed' : ' and were fixed') : s.fixed ? ', ' + s.fixed + ' fixed' : '') + '</a>');
   if (s.reverts) parts.push('<a href="#/health/red">' + plural(s.reverts, 'revert') + '</a>');
   if (s.words) parts.push('<a href="#/rules">' + plural(s.words, 'act') + (wide ? ' recorded in your name</a> (review)' : ' in your name</a>'));
-  if (s.decided) parts.push('<a href="#/rules">' + plural(s.decided, 'ruling') + ' decided without asking</a>');
-  if (!parts.length) return head + 'nothing landed, nothing was recorded in your name and nothing was decided without asking.';
+  if (!parts.length) return head + 'nothing landed and nothing was recorded in your name.';
   return head + parts.join(SEP);
 }
 function renderHeader() {
@@ -1810,7 +1809,7 @@ function ctxHtml(it) {
     '<section><h3 class="lbl">Trace</h3>' + (trace.length ? '<ol class="trace">' + trace.map((t) => '<li><span title="' + exact(ms(t.at)) + '">' + clock(ms(t.at)) + '</span><span>' + esc(t.text) + '</span></li>').join('') + '</ol>' : '<p class="muted" style="font-size:12.5px">No related events in the last fifty.</p>') + '</section>';
 }
 function stageHead(it, meta) {
-  return '<div class="st-meta"><span class="kind">' + KIND[it.kind][0] + '</span>' + meta + '</div><h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>';
+  return '<div class="st-meta"><span class="kind">' + KIND[it.kind][0] + '</span>' + meta + '<span class="grow"></span><button type="button" class="btn sm quiet" data-act="notyet" data-k="act-notyet" aria-haspopup="dialog">Not yet…</button></div><h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>';
 }
 function stageHtml(it) {
   if (it.kind === 'question') return stQuestion(it);
@@ -2528,7 +2527,8 @@ function openRuleSheet(label) {
   const words = x.by === 'owner' && x.words ? '<div class="words"><q>' + esc(x.words) + '</q><small>your words, ' + esc(viaWord(x.via) || 'from the command line') + '</small></div>' : '<p class="muted" style="font-size:12.5px;margin-top:6px">Recorded by ' + esc(whoText(x.by)) + ', not in your words.</p>';
   const body = '<p style="font-size:14.5px;line-height:1.5">' + esc(x.text) + '</p>' + words + '<dl class="kv" style="margin-top:12px"><dt>Since</dt><dd>' + tm(x.at) + '</dd><dt>Reaches</dt><dd>' + esc(r ? reachNow(r) : x.reach || '') + '</dd>' + (r && r.boundary ? '<dt>Kind</dt><dd>a boundary, printed first in every brief</dd>' : '') + '</dl>';
   const btn = (k, label2, cls) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-dlg="' + k + '" data-rule="' + esc(label) + '" data-k="rs-' + k + '" aria-haspopup="dialog">' + label2 + '</button>';
-  const foot = '<button type="button" class="btn quiet" data-dlg="close" data-k="rs-close">Close <kbd>Esc</kbd></button>' + (d ? btn('rsoverturn', 'Overturn…', 'primary') : '') + (r && !isOnce(r) && !d ? btn('rsend', 'End…', '') + btn('rsreplace', 'Replace…', 'primary') : '');
+  const theirs = !d && x.by !== 'owner';
+  const foot = '<button type="button" class="btn quiet" data-dlg="close" data-k="rs-close">Close <kbd>Esc</kbd></button>' + (d ? btn('rsoverturn', 'Overturn…', 'primary') : '') + (theirs ? btn('rsoverturn', 'Overturn…', '') : '') + (r && !isOnce(r) && !d ? btn('rsend', 'End…', '') + btn('rsreplace', 'Replace…', 'primary') : '');
   openLayer(dlgShell('rs', 'Rule ' + esc(label), esc(ruleGroup(x)), body, foot), { focus: '[data-k="rs-close"]' });
 }
 const GROUP_ORDER = ['Boundaries', 'Everyone', 'Lead', 'Workers', 'Reviewers'];
@@ -2668,6 +2668,7 @@ function actWhat(b) {
   switch (b.do) {
     case 'answer': return 'send your answer to ' + b.q;
     case 'keep': return 'keep the default of ' + b.q;
+    case 'later': return 'put it off';
     case 'tick': return list.length ? 'record your tick on ' + nm : 'tick the series ' + b.card;
     case 'return': return 'send ' + nm + ' back to Ready';
     case 'accept': return 'accept ' + nm;
@@ -2976,6 +2977,7 @@ const ACT = {
   tickcard: (a) => { const w = queue().find((x) => x.kind === 'tick' && x.card === cno(a)); if (w) go('turn/' + encodeURIComponent(w.id)); },
   nothis: () => { const it = curItem(); if (!it || it.kind !== 'tick' || it.series) return; S.nothis[it.id] = { text: '' }; render(); setTimeout(() => { const f = $('#nothis-text'); if (f) f.focus(); }, 0); },
   'nothis-x': () => { const it = curItem(); if (it) delete S.nothis[it.id]; render(); focusStage(); },
+  notyet: () => openNotYet(curItem()),
   sendback: () => {
     const it = curItem(); if (!it) return;
     const nt = S.nothis[it.id]; const text = nt && nt.text || '';
@@ -3173,6 +3175,32 @@ DLG.confirmyes = () => { const f = DLG._confirm; DLG._confirm = null; closeLayer
 DLG.rsreplace = (b) => { const r = M().rules.find((x) => x.label === b.dataset.rule); closeLayer(true); if (r) openRuleDialog(r); };
 DLG.rsend = (b) => ACT.endrule(b.dataset.rule);
 DLG.rsoverturn = (b) => { const l = b.dataset.rule; closeLayer(true); openOverturnDialog(l); };
+
+function openNotYet(it) {
+  if (!it) return;
+  DLG._later = it;
+  const body = '<label class="flabel" for="ny-day">Show it again on <small>a day</small></label><input class="field" type="date" id="ny-day">' +
+    '<label class="flabel" for="ny-on">Or once this is done <small>a card number or a tag</small></label><input class="field" type="text" id="ny-on" autocomplete="off">' +
+    '<label class="flabel" for="ny-words">Your words <small>kept as you type them; empty uses the button’s label</small></label><textarea class="field" id="ny-words" rows="2"></textarea><div class="err" id="ny-err" hidden>Give a day, or a card or a tag, not both.</div>';
+  const foot = '<span class="note">Name nothing and it comes back tomorrow.</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="notyetsave" data-k="confirm-yes">Not yet <kbd>' + MOD + ' ↵</kbd></button>';
+  openLayer(dlgShell('ny', 'Not yet', esc(itemTitle(it)), body, foot), { focus: '#ny-day', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.notyetsave(); return true; } return false; } });
+}
+DLG.notyetsave = () => {
+  const it = DLG._later; if (!it) return;
+  const day = $('#ny-day').value;
+  const on = $('#ny-on').value.trim();
+  if (day && on) { $('#ny-err').hidden = false; return; }
+  const words = $('#ny-words').value;
+  const body = { do: 'later', item: it.item };
+  if (day || on) body.until = day || on;
+  if (words.trim()) body.words = words;
+  const id = it.id;
+  DLG._later = null;
+  closeLayer(true);
+  leaveItem(it);
+  holdAct(body, 'Put off until ' + (day || (on ? on + ' is done' : 'tomorrow')) + ': it is recorded ' + SENT_WHEN, { hide: id, restore: restoreTurn(id), what: 'putting it off', undone: 'it was not put off; it waits for you again' });
+  focusStage();
+};
 
 function openKeys() {
   const row = (label, keys) => '<div><span>' + label + '</span><span>' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</span></div>';

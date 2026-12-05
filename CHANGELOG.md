@@ -11,11 +11,15 @@ What changed between versions of Minions, for the person who runs one version an
 - A question to you that a script or agent asks without your words now needs five parts, or it is refused: the question, `--context`, two to four `--option "<choice> => <what it leads to>"`, `--recommend <n>` with `--because`, and one of `--meanwhile <n>`, `--blocks <cards>` or `--nothing-waits`. `--default` no longer goes with a question to you; use `--meanwhile <n>`. The refusal prints the command to complete.
 - A reviewer's `drift` entries in a verdict are now objects with the same five parts, not lines of text. A verdict with a plain line under `drift` is refused.
 - An open question to you asked before this version, without the five parts, no longer shows on Your turn or in `minions owner`. `minions next` lists it with the `minions ask … --rewrites Q<n>` command that replaces it.
+- `minions owner --json` no longer has `decided`. A script that reads the rulings agents made on their own takes `decided` from `minions board --json`.
 
 ### Added
 
 - A tag can have a family before a colon, such as `release:0.3.0`, `epic:plan` or `client:jb`, and a card can carry several tags of one family. The family is stored in lower case. A tag with an empty family or name is refused. In `--scope`, `--accepts` and `--blocks`, write it with `tag:` in front (`tag:release:0.3.0`).
 - `minions list tags` shows your tags grouped by family, with the title, state and card count in each column. `--family release` shows one family. `minions board --json` now lists the families under `families`.
+- You can put off anything that waits on you. `Not yet…` on the board page and on the hub takes a day, or the card or tag it waits for, and your words. The item leaves your list until then. With nothing named it comes back the next day. From the command line it is `minions later <item> --until <date, card or tag> --words "…"`.
+- `minions ask … --not-before <date, card or tag>` records a question now and shows it to you later. It holds what it holds in the meantime. `minions owner --json` lists it under `later`, and `minions gate` says until when it is put off.
+- Worker and reviewer briefs now list the questions about their cards that run on a default while you have not answered.
 
 ### Changed
 
@@ -25,6 +29,9 @@ What changed between versions of Minions, for the person who runs one version an
 - On a tablet held upright and on a phone, Your turn now says under `Where the work stands` who leads the board, what the engine does, how much of the day's budget is used and when the page was last updated. The narrow side rail no longer shows cut-off words and bare dots. On a wide screen the bottom of the rail says the same in fuller words, such as `Agents started today` and `Page updated 15 s ago`.
 - When a session drives the board by hand, the Minions skill now has it raise each agent by a means that outlives the session's turn and gives the agent its own checkout, such as a thread in T3 Code. A subagent is left for platforms with nothing else. Your own rules on raising agents come first. What a helper hands in is read from the board, not from the message the platform shows when it ends.
 - The filters on the board page (series, area, reference) and on the hub (board, series, reference) now take several values at once, with a search field and the chosen values shown as chips. The board page and the hub keep them after a reload, in the same browser. On a phone the board's filters sit behind a `Filters` button that counts the active ones.
+- What you tick for a whole tag now waits until every card of the tag is done or dropped. Until then neither you nor the lead sees it, and `minions gate --tag <tag>` names the cards it waits for.
+- A decision of the lead that changes what you see or get now reaches you as a question that already runs on the lead's choice. Answer against it and the work built under it goes back.
+- The list of rulings made `decided without asking` is gone from `minions owner`, `minions next`, the session start and the header of the board page. The rulings stay on Rules and in `minions list decisions`, which now prints the command that overturns each.
 
 ### Fixed
 

@@ -1,0 +1,45 @@
+import { parseLabel } from './ids.mjs';
+import { tagArg } from './tags.mjs';
+import { Refusal, localDay } from './util.mjs';
+
+export function untilText(b, u) {
+  if (u.day) return `until ${u.day}`;
+  if (u.card) return `until card ${b.cards.get(u.card)?.no ?? '?'} is done`;
+  return `until the cards of ${u.tag} are done`;
+}
+
+export function tomorrow(now = new Date()) {
+  const d = new Date(now);
+  d.setDate(d.getDate() + 1);
+  return localDay(d);
+}
+
+export function parseUntil(ctx, raw, flag) {
+  const b = ctx.board();
+  const text = String(raw ?? '').trim();
+  const refuse = (why) => new Refusal(`--${flag} ${text || '""'}: ${why}; nothing is recorded`, ctx.retry(`--${flag} <YYYY-MM-DD, a card or a tag>`, { drop: [flag] }));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    const at = new Date(`${text}T00:00:00Z`);
+    if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== text) throw refuse('it is no date of the calendar');
+    if (text <= localDay()) throw refuse(`give a later date than ${localDay()}`);
+    return { day: text };
+  }
+  if (!text) throw refuse('it names no date, card or tag');
+  const p = parseLabel(text);
+  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+    const card = ctx.resolve(text, ['card']);
+    if (card.mark === 'dropped' || b.isDone(card)) throw refuse(`card ${card.no} is ${card.mark === 'dropped' ? 'dropped' : 'done'} already`);
+    return { card: card.id };
+  }
+  const tag = tagArg(ctx, text);
+  if (!b.seriesTags().includes(tag)) throw refuse('there is no such card or tag');
+  if (b.series.get(tag)?.state === 'closed' || !b.cardsLeft(tag).length) throw refuse(`no card of ${tag} is left to do`);
+  return { tag };
+}
+
+export function refuseSelfWait(ctx, until, held, what) {
+  const b = ctx.board();
+  const waits = until.card ? [b.cards.get(until.card)] : until.tag ? b.cardsLeft(until.tag) : [];
+  const stuck = waits.find((c) => held.includes(c.id));
+  if (stuck) throw new Refusal(`${what} holds card ${stuck.no}, which cannot be done until it is answered, so ${untilText(b, until)} never comes; nothing is recorded`, ctx.cmd(`show ${stuck.no}`));
+}

@@ -16,7 +16,8 @@ import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { DIFFICULTIES } from './agents.mjs';
-import { decisionLine } from './views.mjs';
+import { decisionLine, laterTarget } from './views.mjs';
+import { untilText, tomorrow, parseUntil, refuseSelfWait } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing } from './optacts.mjs';
 import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText, byRank } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
@@ -1281,7 +1282,11 @@ export function cmdAsk(ctx) {
     if (old.answer) throw new Refusal(`Q${old.no} is answered already: there is nothing to rewrite`, ctx.cmd(`show Q${old.no}`));
     if (!b.toRewrite(old)) throw new Refusal(`Q${old.no} is not a question to rewrite: ${old.to !== 'owner' ? `it is to the ${old.to}` : old.by === 'owner' ? 'the owner asked it himself' : 'it has its five parts'}`, ctx.cmd(`show Q${old.no}`));
   }
+  const notBeforeRaw = a.has('not-before') ? String(a.get('not-before')).trim() : null;
+  if (notBeforeRaw != null && to !== 'owner') throw new Refusal(`--not-before keeps a question from the owner until later: this question is to the ${to}`, ctx.retry('', { drop: ['not-before'] }));
+  const notBefore = notBeforeRaw != null ? parseUntil(ctx, notBeforeRaw, 'not-before') : undefined;
   const extra = [
+    ...(notBeforeRaw != null ? ['--not-before', quote(notBeforeRaw)] : []),
     ...(card ? ['--card', String(card.no)] : []), ...(a.has('remark') ? ['--remark', quote(a.get('remark'))] : []), ...(a.has('from') ? ['--from', quote(a.get('from'))] : []),
     ...(old ? ['--rewrites', `Q${old.no}`] : []),
   ];
@@ -1303,14 +1308,29 @@ export function cmdAsk(ctx) {
   const ev = partsEvent(parts);
   const carried = old ? { lead: old.lead ?? undefined, about: old.about ?? undefined, detail: old.detail ?? undefined, review: old.review ?? undefined, ...(old.remark && !remark ? { remark: old.remark } : {}) } : {};
   const fallback = ev.default ?? a.get('default');
-  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id ?? (old?.card || undefined), ...carried, ...(remark ? { remark } : {}) }]);
+  if (notBefore) refuseSelfWait(ctx, notBefore, b.heldCards({ blocks: blocks.map((c) => c.id), refs }).map((c) => c.id), 'the question');
+  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id ?? (old?.card || undefined), ...carried, ...(remark ? { remark } : {}), not_before: notBefore }]);
   if (old) ctx.append([{ do: 'answer', question: old.id, text: `rewritten as Q${q.no}`, rewritten: q.id }]);
   const nb = ctx.board();
   const held = nb.heldCards(nb.questions.get(q.id));
   const heldText = held.length ? `card${held.length > 1 ? 's' : ''} ${held.map((c) => c.no).join(' ')}` : '';
   const hold = refs.length ? `holds ${refs.join(' ')} (${heldText || 'no card yet'})` : blocks.length ? `holds ${heldText}` : fallback ? `holds nothing; meanwhile: ${fallback}` : 'holds nothing';
-  ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}${old ? ` · rewrites Q${old.no}, which is closed` : ''}`);
+  ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}${old ? ` · rewrites Q${old.no}, which is closed` : ''}${notBefore ? ` · not shown to him ${untilText(nb, notBefore)}` : ''}`);
   return q;
+}
+
+export function cmdLater(ctx) {
+  const a = ctx.args;
+  const [target, ...more] = a.pos;
+  if (!target || more.length) throw new UsageError('later needs one item that waits on the owner', `${ctx.m} later <Q|card|tag|B|ideas|considering|refs> --words "…"`);
+  ctx.requireOwner('putting an item off');
+  const until = a.has('until') ? parseUntil(ctx, a.get('until'), 'until') : { day: tomorrow() };
+  const item = laterTarget(ctx, target);
+  const b = ctx.board();
+  if (item.question) refuseSelfWait(ctx, until, b.heldCards(item.question).map((c) => c.id), `Q${item.question.no}`);
+  if (until.card && item.cards.includes(until.card)) throw new Refusal(`${item.name} waits on you about card ${b.cards.get(until.card).no} itself, so it would never come back; nothing is recorded`, ctx.retry('--until <YYYY-MM-DD, another card or a tag>', { drop: ['until'] }));
+  ctx.append([{ do: 'later', items: item.keys, until }]);
+  ctx.out(`${item.name} put off ${untilText(ctx.board(), until)}: it leaves your list until then`);
 }
 
 function pickArg(ctx, q, raw, { none = false } = {}) {

@@ -4,7 +4,7 @@ import { runnerOf } from './runners.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
 import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
-import { cardJson, exhibitUrl, evidence, feedLine, ownerItems, outsideItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
+import { cardJson, exhibitUrl, evidence, feedLine, ownerItems, outsideItems, awayCards, awayShown, markersShown, ideaShown, refCards, cardNos, consideredText } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { criterionText } from './input.mjs';
 import { farCards } from './boards.mjs';
@@ -129,13 +129,13 @@ export function heldByOwner(ctx) {
   const parts = [
     [b.ownerQuestions().filter(holds).length, 'question'],
     [b.ownerTicksWaiting().length, 'tick'],
-    [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
-    [boardStill(b) ? b.cardsIn('considering').length : 0, 'card in consideration', 'cards in consideration'],
+    [boardStill(b) ? b.cardsIn('ideas').filter(ideaShown(b)).length : 0, 'idea'],
+    [boardStill(b) ? b.cardsIn('considering').filter(ideaShown(b)).length : 0, 'card in consideration', 'cards in consideration'],
     [b.cardsIn('owner').filter((c) => [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],
-    [markersHeld(b).length, 'batch with conflict markers', 'batches with conflict markers'],
-    [b.prBatches().filter((x) => b.ownerMerges(x)).length, 'pull request to merge', 'pull requests to merge'],
-    [b.openReviews().filter((r) => reviewStalled(b, r)).length, 'stalled review'],
-    [awayCards(ctx).length, 'repository with no checkout', 'repositories with no checkout'],
+    [markersShown(b).length, 'batch with conflict markers', 'batches with conflict markers'],
+    [b.prBatches().filter((x) => b.ownerMerges(x) && !b.laterOf(`merge:${x.id}`)).length, 'pull request to merge', 'pull requests to merge'],
+    [b.openReviews().filter((r) => reviewStalled(b, r) && !b.laterOf(`stalled:${r.id}`)).length, 'stalled review'],
+    [awayShown(ctx).length, 'repository with no checkout', 'repositories with no checkout'],
   ].filter(([n]) => n);
   return { total: parts.reduce((s, [n]) => s + n, 0), text: parts.map(([n, one, many]) => plural(n, one, many)).join(', ') };
 }
@@ -344,7 +344,7 @@ function sinceSeen(b) {
     else if (e.do === 'batch.revert') reverts++;
   }
   const fixed = [...red].filter((id) => b.batches.get(id)?.state === 'landed').length;
-  return { at: b.seen?.at ?? null, cards: landedCards.size, batches: batches.size, red: red.size, fixed, reverts, words: b.ownerWords(from).length, decided: b.agentDecisionsSince(from).length };
+  return { at: b.seen?.at ?? null, cards: landedCards.size, batches: batches.size, red: red.size, fixed, reverts, words: b.ownerWords(from).length };
 }
 
 function today(b) {

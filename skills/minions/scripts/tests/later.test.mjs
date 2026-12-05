@@ -1,0 +1,156 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, commitFile, parts } from './helpers.mjs';
+import { act, listenFree, PAGE_FILE } from '../lib/server.mjs';
+import { makeHub, HUB_PAGE } from '../lib/hub.mjs';
+import { localDay } from '../lib/util.mjs';
+import { tomorrow } from '../lib/later.mjs';
+
+const FUTURE = '2999-01-01';
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+
+function board(e) {
+  const chk = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${chk}`, '--mode', 'fast']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+}
+
+const waiting = (e) => e.json(['owner']).waiting.map((w) => `${w.kind}:${w.item}`);
+const later = (e) => e.json(['owner']).later.map((x) => [x.kind, x.label, x.until, x.text]);
+
+test("a series' own criterion of the owner waits until every card of it is done or dropped, for him and for the lead, and gate still holds", withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['series', 'rel', '--title', 'The release', '--c', '[owner] it can go out', '--words', 'w']);
+  e.ok(['add', 'first', '--c', '[see] ok', '--tag', 'rel', '--words', 'w']);
+  e.ok(['add', 'second', '--c', '[see] ok', '--tag', 'rel', '--words', 'w']);
+  assert.deepEqual(waiting(e), []);
+  assert.doesNotMatch(e.ok(['next']), /on the owner/);
+  assert.doesNotMatch(e.run(['gate', '--tag', 'rel']).out, /^ticks:/m);
+  e.ok(['defer', '2', '--why', 'later', '--words', 'w']);
+  e.ok(['done', '1', '--note', 'n']);
+  e.ok(['see', '1', '--note', 'looked'], { env: { MINIONS_BY: 'other' } });
+  const held = e.run(['gate', '--tag', 'rel']);
+  assert.equal(held.code, 1);
+  assert.match(held.out, /^rel: what its owner ticks is asked once these are done or dropped: 2 parked$/m);
+  assert.deepEqual(waiting(e), []);
+  e.ok(['drop', '2', '--why', 'not needed', '--words', 'w']);
+  assert.deepEqual(waiting(e), ['tick:tag:rel']);
+  assert.match(e.ok(['next']), /on the owner: 1 tick/);
+  assert.match(e.run(['gate', '--tag', 'rel']).out, /^ticks: rel$/m);
+}));
+
+test('a question asked --not-before a day, a card or a series is recorded and holds, and the owner is not shown it until then', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['series', 'rel', '--title', 'The release', '--words', 'w']);
+  e.ok(['add', 'first', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'second', '--c', '[see] ok', '--tag', 'rel', '--words', 'w']);
+  e.ok(['add', 'third', '--c', '[see] ok', '--words', 'w']);
+  const before = e.events().length;
+  for (const [value, why] of [['2001-01-01', /give a later date/], ['2999-02-30', /no date of the calendar/], ['99', /no card 99|no such/], ['nothing', /no such card or tag/]]) {
+    const r = e.run(['ask', 'now?', ...parts(), '--not-before', value]);
+    assert.equal(r.code, 1, value);
+    assert.match(r.all, why);
+  }
+  const self = e.run(['ask', 'now?', ...parts({ blocks: 3 }), '--not-before', '3']);
+  assert.equal(self.code, 1);
+  assert.match(self.all, /the question holds card 3, which cannot be done until it is answered/);
+  assert.equal(e.events().length, before);
+
+  assert.match(e.ok(['ask', 'by day?', ...parts({ blocks: 3 }), '--not-before', FUTURE]), /holds card 3 · not shown to him until 2999-01-01$/m);
+  e.ok(['ask', 'by card?', ...parts(), '--not-before', '1']);
+  e.ok(['ask', 'by series?', ...parts(), '--not-before', 'rel']);
+  assert.deepEqual(waiting(e), []);
+  assert.doesNotMatch(e.ok(['owner']), /by day\?|by card\?/);
+  assert.doesNotMatch(e.ok(['next']), /on the owner/);
+  assert.deepEqual(later(e), [
+    ['question', 'Q1', { day: FUTURE }, 'until 2999-01-01'],
+    ['question', 'Q2', { card: 1 }, 'until card 1 is done'],
+    ['question', 'Q3', { tag: 'rel' }, 'until the cards of rel are done'],
+  ]);
+  assert.match(e.ok(['show', '3']), /Q1/);
+  const gate = e.run(['gate']);
+  assert.equal(gate.code, 1);
+  assert.match(gate.out, /^questions: Q1 \(put off until 2999-01-01\) Q2 \(put off until card 1 is done\) Q3 \(put off until the cards of rel are done\)$/m);
+
+  e.ok(['done', '1', '--note', 'n']);
+  e.ok(['see', '1', '--note', 'looked'], { env: { MINIONS_BY: 'other' } });
+  assert.deepEqual(waiting(e), ['question:Q2']);
+  e.ok(['drop', '2', '--why', 'no', '--words', 'w']);
+  assert.deepEqual(waiting(e), ['question:Q2', 'question:Q3']);
+  assert.deepEqual(later(e).map((x) => x[1]), ['Q1']);
+}));
+
+test('Not yet hides any item until what he names, or until the next day, with his words recorded', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a thing to tick', '--c', '[owner] I look at it', '--words', 'w']);
+  e.ok(['add', 'other work', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['done', '1', '--note', 'n']);
+  e.ok(['add', 'an idea', '--plain', 'The list would be easier to read.', '--kind', 'idea']);
+  e.ok(['ask', 'which way?', ...parts()]);
+  assert.deepEqual(waiting(e).sort(), ['ideas:ideas', 'question:Q1', 'tick:1']);
+
+  const agent = e.run(['later', 'Q1']);
+  assert.equal(agent.code, 1);
+  assert.match(agent.all, /needs his exact words/);
+  assert.match(e.run(['later', '1', '--until', '1', '--words', 'w']).all, /would never come back/);
+  assert.match(e.run(['later', '2', '--words', 'w']).all, /card 2 waits on you with nothing to put off/);
+
+  assert.match(e.ok(['later', '1', '--until', '2', '--words', 'after the other work']), /^the tick of card 1 put off until card 2 is done: it leaves your list until then$/m);
+  assert.equal((await act(e.dir, { do: 'later', item: 'Q1' })).ok, true);
+  assert.equal((await act(e.dir, { do: 'later', item: 'ideas', until: FUTURE, words: 'nie teraz' })).ok, true);
+  assert.deepEqual(waiting(e), []);
+  assert.deepEqual(later(e), [
+    ['question', 'Q1', { day: tomorrow() }, `until ${tomorrow()}`],
+    ['tick', '1', { card: 2 }, 'until card 2 is done'],
+    ['ideas', '3', { day: FUTURE }, `until ${FUTURE}`],
+  ]);
+  const said = e.events().filter((x) => x.do === 'later');
+  assert.deepEqual(said.map((x) => [x.by, x.words]), [['owner', 'after the other work'], ['owner', 'Not yet'], ['owner', 'nie teraz']]);
+  assert.ok(tomorrow() > localDay());
+  const st = e.json(['board']);
+  assert.deepEqual(st.waiting, []);
+  assert.doesNotMatch(e.ok(['next']), /on the owner/);
+
+  e.ok(['add', 'a newer idea', '--plain', 'Search would find more.', '--kind', 'idea']);
+  assert.deepEqual(e.json(['owner']).waiting.map((w) => w.cards), [[4]]);
+  e.ok(['done', '2', '--note', 'n']);
+  e.ok(['see', '2', '--note', 'looked'], { env: { MINIONS_BY: 'other' } });
+  assert.ok(waiting(e).includes('tick:1'));
+  const gate = e.run(['gate']);
+  assert.match(gate.out, /^questions: Q1 \(put off until /m);
+}));
+
+test('the page and the hub offer Not yet on every item, and the hub posts it to the board with its own token', withEnv({ git: false }, async (e) => {
+  const page = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(page, /function stageHead\(it, meta\) \{\n.*data-act="notyet"/);
+  for (const stage of ['stTerminal', 'stQuestion', 'stTick', 'stSeriesTick', 'stIdeas']) assert.match(page, new RegExp(`function ${stage}\\([^]*?stageHead\\(`), stage);
+  assert.match(fs.readFileSync(HUB_PAGE, 'utf8'), /data-act="notyet" data-board="/);
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['ask', 'which way?', ...parts()]);
+  const hub = makeHub({ env: { ...e.env, MINIONS_HOME: path.join(e.base, 'home') }, syncEvery: 0 });
+  const port = await listenFree(hub.server, '127.0.0.1', 0);
+  try {
+    const home = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+    assert.equal(home.match(/<meta name="minions-token" content="([a-z0-9]+)">/)?.[1], hub.token);
+  } finally {
+    hub.server.closeAllConnections?.();
+    await new Promise((r) => hub.server.close(r));
+  }
+}));
+
+test("a lead's choice asked as a question is in force at once, and an answer against it holds and sends back the work built under it", withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const asked = e.ok(['ask', 'which end date?', ...parts({ meanwhile: 'end of June' }), '--card', '1'], { env: { MINIONS_BY: 'lead' } });
+  assert.match(asked, /holds nothing; meanwhile: end of June/);
+  assert.match(e.ok(['show', 'B1']), /^built under: Q1$/m);
+  assert.match(e.ok(['brief', 'B1']), /## Choices that run until the owner answers\n- Q1: .* → end of June/);
+  const out = e.ok(['answer', 'Q1', '--pick', '2', '--words', 'the other one']);
+  assert.match(out, /^B1 \(cards 1\) was built under it: held, back to its worker$/m);
+  assert.match(e.ok(['show', 'B1']), /^B1 back: Q1 was answered against the default it was built under/m);
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  assert.equal(e.run(['land', 'B1']).code, 1);
+}));
