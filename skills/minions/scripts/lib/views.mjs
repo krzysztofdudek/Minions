@@ -7,7 +7,7 @@ import { health, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
 import { runLine } from './runs.mjs';
-import { runProbe } from './probes.mjs';
+import { runProbe, runWaitingProbes } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff } from './util.mjs';
 import { byRank, builtToEarlier, blockerText, agreedText } from './state.mjs';
 
@@ -922,10 +922,11 @@ export function printStats(ctx, s) {
 }
 
 export function gate(ctx, tag) {
+  const inScope = (c) => !tag || c.tags.includes(tag);
+  runWaitingProbes(ctx, inScope);
   const b = ctx.board();
   const reasons = [];
   const lines = [];
-  const inScope = (c) => !tag || c.tags.includes(tag);
   const open = [...b.cards.values()].filter((c) => inScope(c) && ['ready', 'doing', 'checking'].includes(b.column(c)));
   open.sort((x, y) => (y.tags.includes('blocker') - x.tags.includes('blocker')) || byRank(x, y));
   const blockers = open.filter((c) => c.tags.includes('blocker'));

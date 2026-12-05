@@ -118,6 +118,31 @@ export function probeCheckout(ctx, card) {
   return ctx.root;
 }
 
+export function runWaitingProbes(ctx, wanted = () => true) {
+  const b = ctx.board();
+  const waiting = [];
+  for (const card of b.cards.values()) {
+    if (!wanted(card) || card.landed?.result || b.column(card) !== 'checking') continue;
+    for (const x of b.cardStatus(card).items) if (x.type === 'probe' && !x.ok) waiting.push({ card, probe: x.probe });
+  }
+  const ran = [];
+  for (const { card, probe } of waiting) {
+    let dir;
+    try {
+      dir = ctx.targetCheckout(card.repo ?? null);
+    } catch {
+      continue;
+    }
+    const run = runProbe(ctx, probe, dir, { expect: 'pass', where: 'target' });
+    ran.push({ card, probe, run });
+  }
+  return ran.map(({ card, probe, run }) => {
+    const nb = ctx.board();
+    const green = run.exit === 0 && !run.tampered;
+    return `P${probe.no} of card ${card.no} on ${nb.branchOf(card.repo ?? null)}: ${green ? 'green' : 'RED'} (R${run.no}) · card ${card.no} is in ${nb.column(nb.cards.get(card.id))}`;
+  });
+}
+
 export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, filed, at } = {}) {
   const b = ctx.board();
   const who = by ?? ctx.who.by;
