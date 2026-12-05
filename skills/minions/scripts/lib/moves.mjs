@@ -239,9 +239,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const slots = b.dispatchSlots();
   const startable = offered.filter((x) => !ctx.noCheckout(x.repo) && !ctx.lacks(x.cards).length);
   const held = startable.slice(slots).flatMap((p) => p.cards.map((c) => c.no));
-  const waiting = b.openBatches().filter((x) => b.prWaits(x));
-  if (held.length && b.deliversPr() && waiting.length >= b.config.get('pr.open')) {
-    add(`card${held.length > 1 ? 's' : ''} ${held.slice(0, 6).join(' ')}${held.length > 6 ? ' …' : ''} stay${held.length > 1 ? '' : 's'} in Ready: ${plural(waiting.length, 'pull request')} ${waiting.length > 1 ? 'wait' : 'waits'} to be merged (${waiting.map((x) => `B${x.no}`).join(' ')}) and pr.open is ${b.config.get('pr.open')}: nothing new starts until one lands`, `${m} owner`, { owner: true, engine: false });
+  const inPrs = b.openBatches().filter((x) => b.prWaits(x));
+  if (held.length && b.deliversPr() && inPrs.length >= b.config.get('pr.open')) {
+    add(`card${held.length > 1 ? 's' : ''} ${held.slice(0, 6).join(' ')}${held.length > 6 ? ' …' : ''} stay${held.length > 1 ? '' : 's'} in Ready: ${plural(inPrs.length, 'pull request')} ${inPrs.length > 1 ? 'wait' : 'waits'} to be merged (${inPrs.map((x) => `B${x.no}`).join(' ')}) and pr.open is ${b.config.get('pr.open')}: nothing new starts until one lands`, `${m} owner`, { owner: true, engine: false });
   }
   for (const p of startable.slice(0, slots)) {
     const nos = p.cards.map((c) => c.no).join(' ');
