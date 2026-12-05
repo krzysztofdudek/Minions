@@ -320,13 +320,14 @@ export function linkRefs(ctx, from, related, { fix, self } = {}) {
   return out;
 }
 
-export function linkFix(ctx) {
+export function linkFix(ctx, { alone = false } = {}) {
   return (bad) => {
-    const keep = (name) => ctx.args.all(name).flatMap((v) => linkTokens(v)).filter((t) => !bad.includes(t));
+    const given = (name) => ctx.args.all(name).flatMap((v) => linkTokens(v));
     const extra = ['from', 'related'].flatMap((n) => {
-      const k = keep(n);
+      const k = given(n).filter((t) => !bad.includes(t));
       return k.length ? [`--${n} ${quote(k.join(','))}`] : [];
     });
+    if (alone && !extra.length) extra.push(`--${given('from').some((t) => bad.includes(t)) ? 'from' : 'related'} "<a card on the board>"`);
     return ctx.retry(extra.join(' '), { drop: ['from', 'related'] });
   };
 }
@@ -693,6 +694,8 @@ function editNeedsOwner(b, card, set) {
   return null;
 }
 
+const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'out', 'for', 'needs', 'result', 'on', 'probe'];
+
 export function cmdEdit(ctx) {
   const a = ctx.args;
   const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
@@ -723,7 +726,8 @@ export function cmdEdit(ctx) {
   if (a.has('after')) set.after = waitList(ctx, a.all('after'));
   if (a.has('caused-by')) set.caused_by = refList(ctx, a.all('caused-by'));
   if (a.has('from') || a.has('related')) {
-    const l = linkRefs(ctx, a.all('from'), a.all('related'), { fix: linkFix(ctx), self: card });
+    const alone = !EDIT_FIELDS.some((f) => a.has(f));
+    const l = linkRefs(ctx, a.all('from'), a.all('related'), { fix: linkFix(ctx, { alone }), self: card });
     if (a.has('from') && (l.from || (!l.cards.length && !l.far.from.length))) set.from = l.from;
     for (const [field, add] of [['far_from', l.far.from], ['far_related', l.far.related]]) {
       const fresh = add.filter((x) => !card[field].some((y) => y.board === x.board && y.no === x.no));
