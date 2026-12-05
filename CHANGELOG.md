@@ -21,6 +21,8 @@ What changed between versions of Minions, for the person who runs one version an
 - Any tag can have a title and closing criteria of its own, and you close it with `minions tag <tag> --close --words "…"`. A release is a tag such as `release:0.3.0` with criteria.
 - `minions show <tag>` shows a tag's progress, its criteria with your ticks, your words, its cards, its rules and its history.
 - `minions list tags` shows your tags grouped by family, with the title, state, card count in each column and the rules that reach the tag. `--family release` shows one family. `minions board --json` now lists the families under `families`.
+- You can let reviewers judge flagged protection changes, such as deleted test lines, an added skip, a large file or a retired probe: `minions set review.clears true --words "…"`. Each reviewer's brief then lists the changes it has to judge. Its verdict clears each one with a reason, or doubts it in one plain line. A cleared change leaves the count in `minions health` and stays listed there with the reviewer's name and reason. A doubt reaches you as one question: keep the change, or file a card that restores what it removed. The change stays flagged until you answer. Your `fine` still clears any flag, and a reviewer never judges a change from a batch it worked on.
+- `minions health protection` lists each protection change and who cleared it, or which question it waits on.
 
 ### Changed
 

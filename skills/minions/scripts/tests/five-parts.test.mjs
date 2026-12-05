@@ -110,6 +110,7 @@ test('the tool\'s own questions to the owner have the five parts in English and 
     for (const situation of ['stuck', 'escalated', 'stalled', 'shape']) {
       for (const runner of [true, false]) own.push([`lead call ${situation} ${runner} ${lang}`, decisionQuestion(lang, situation, { runner, tries: 2 }, cards), situation === 'stuck' ? 'held' : 'option']);
     }
+    for (const asked of ['which database, postgres or sqlite?', 'keep the cache in `views.mjs` or drop it', 'x'.repeat(600)]) own.push([`lead call stuck asked ${asked.length} ${lang}`, decisionQuestion(lang, 'stuck', { runner: false, tries: 0, asked }, cards), 'held']);
     for (const takeovers of [[], ['x', 'y']]) own.push([`takeover ${takeovers.length} ${lang}`, takeoverQuestion(b, { takeovers, active: [] }, lang), 'held']);
   }
   for (const [what, q, waits] of own) {
@@ -122,6 +123,10 @@ test('the tool\'s own questions to the owner have the five parts in English and 
   assert.ok(pl.every((t) => /[ąćęłńśźż]|czy/.test(t)), 'the Polish ones are in Polish');
   assert.ok(en.every((t) => !/[ąćęłńśźż]/.test(t)), 'the English ones are in English');
   assert.match(takeoverQuestion(b, { takeovers: ['x'], active: [] }, 'en').context, /This is about: “The invoice page will work\.”$/);
+  assert.match(decisionQuestion('en', 'stuck', { runner: false, tries: 0, asked: 'which database, postgres or sqlite?' }, cards).context, /The worker asks: “which database, postgres or sqlite\?” This is about/);
+  const technical = decisionQuestion('en', 'stuck', { runner: false, tries: 0, asked: 'keep the cache in `views.mjs` or drop it' }, cards).context;
+  assert.doesNotMatch(technical, /views/);
+  assert.match(technical, /in technical words, so it is not repeated here: it is kept with this question/);
 });
 
 test('show, list questions, owner, board json carry the five parts; an older question without them is for the console to rewrite, not for the owner', withEnv({ git: false }, (e) => {

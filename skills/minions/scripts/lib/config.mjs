@@ -19,6 +19,7 @@ const FIXED = {
   'review.routine': { values: ORDERS.review },
   'review.standard': { values: ORDERS.review },
   'review.critical': { values: ORDERS.review },
+  'review.clears': { def: false, type: 'bool' },
   target: { def: null },
   'land.check': {},
   'land.probes': { def: 'all', values: ['all', 'batch'] },

@@ -1,0 +1,240 @@
+import { Ctx } from './context.mjs';
+import { parseArgs } from './args.mjs';
+import { parseCards, splitTokens } from './input.mjs';
+import { tagArg } from './tags.mjs';
+import { parseLabel } from './ids.mjs';
+import { Refusal } from './util.mjs';
+import * as B from './cmd-board.mjs';
+
+const NAMES = [
+  ['put away', 'park'], ['bring back', 'unpark'], ['engine on', 'engine'],
+  ['accept', 'accept'], ['tick', 'tick'], ['return', 'return'], ['drop', 'drop'],
+  ['fine', 'fine'], ['overturn', 'overturn'], ['done', 'done'],
+];
+const SPOKEN = Object.fromEntries(NAMES.map(([n, d]) => [d, n]));
+
+export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, overturn <decision>, engine on, or done <card of the owner\'s own task>';
+
+const nos = (b, ids) => ids.map((id) => b.cards.get(id)?.no).filter((n) => n != null);
+const cardsWord = (list) => `${list.length === 1 ? 'card' : 'cards'} ${list.join(' ')}`;
+
+function refuse(ctx, n, problem) {
+  return new Refusal(`the act of option ${n} does not stand: ${problem}; an option may name one act: ${ACTS_HOW}; nothing is recorded`, ctx.retry());
+}
+
+const hasSeries = (b, tag) => b.series.has(tag) || [...b.cards.values()].some((c) => c.tags.includes(tag));
+
+function seriesOf(ctx, token) {
+  const m = String(token).match(/^#?tag:(.+)$/i);
+  if (!m) return null;
+  const tag = tagArg(ctx, m[1]);
+  return hasSeries(ctx.board(), tag) ? tag : null;
+}
+
+function parseOne(ctx, n, name, rest) {
+  const b = ctx.board();
+  const tokens = splitTokens(rest ? [rest] : []);
+  const cards = (what = 'cards') => parseCards(ctx, tokens, { what }).map((c) => c.id);
+  const one = () => {
+    const ids = cards('card');
+    if (ids.length !== 1) throw new Refusal(`it names ${ids.length} cards: give one`);
+    return ids[0];
+  };
+  switch (name) {
+    case 'accept':
+    case 'drop':
+      return { do: name, cards: cards() };
+    case 'return':
+      return { do: name, cards: [one()] };
+    case 'done': {
+      const id = one();
+      if (b.cards.get(id).for !== 'owner') throw new Refusal(`card ${b.cards.get(id).no} is not the owner's own task: done names his own task`);
+      return { do: name, cards: [id] };
+    }
+    case 'park':
+    case 'unpark': {
+      const tag = tokens.length === 1 ? seriesOf(ctx, tokens[0]) : null;
+      return tag ? { do: name, tag } : { do: name, cards: cards() };
+    }
+    case 'tick': {
+      if (!tokens.length || tokens.length > 2) throw new Refusal('it names a card, with the number of a criterion or without, or a tag');
+      const p = parseLabel(tokens[0].replace(/^#/, ''));
+      if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+        const card = parseCards(ctx, [tokens[0]], { what: 'card' })[0];
+        if (tokens[1] == null) return { do: name, cards: [card.id] };
+        const i = Number(tokens[1]) - 1;
+        if (!Number.isInteger(i) || !card.criteria[i]) throw new Refusal(`card ${card.no} has no criterion ${tokens[1]}`);
+        if (card.criteria[i].by !== 'owner') throw new Refusal(`criterion ${tokens[1]} of card ${card.no} is not an [owner] criterion`);
+        return { do: name, cards: [card.id], index: i };
+      }
+      if (tokens.length > 1) throw new Refusal('a tag is ticked whole: give no criterion');
+      const tag = tagArg(ctx, tokens[0].replace(/^#?tag:/i, ''));
+      if (!b.series.has(tag)) throw new Refusal(`there is no card or tag ${tokens[0]}`);
+      return { do: name, tag };
+    }
+    case 'fine': {
+      if (tokens.length !== 1) throw new Refusal('it names one batch or probe');
+      const ent = ctx.resolve(tokens[0], ['batch', 'probe']);
+      return { do: name, ref: ent.id };
+    }
+    case 'overturn': {
+      if (tokens.length !== 1) throw new Refusal('it names one decision');
+      const d = ctx.resolve(tokens[0], ['decision']);
+      return { do: name, rule: d.id };
+    }
+    case 'engine':
+      if (tokens.length) throw new Refusal('engine on names nothing more');
+      return { do: name };
+    default:
+      throw new Refusal(`${name} is not an act`);
+  }
+}
+
+export function parseActs(ctx, specs, count) {
+  const acts = Array.from({ length: count }, () => null);
+  for (const raw of specs) {
+    const s = String(raw ?? '').trim();
+    const m = s.match(/^(\d+)\s*[:.)]?\s+(.+)$/);
+    if (!m) throw new Refusal(`--act "${s}" does not name its option: write --act "<option number> <act> <what it acts on>", such as --act "1 accept 12 13"; nothing is recorded`, ctx.retry());
+    const n = Number(m[1]);
+    if (n < 1 || n > count) throw new Refusal(`--act "${s}" names option ${n}, and there ${count === 1 ? 'is one option' : `are ${count} options`}; nothing is recorded`, ctx.retry());
+    if (acts[n - 1]) throw refuse(ctx, n, 'it is given twice: an option carries one act');
+    const body = m[2].trim();
+    const hit = NAMES.find(([name]) => body.toLowerCase() === name || body.toLowerCase().startsWith(`${name} `));
+    if (!hit) throw refuse(ctx, n, `"${body.split(/\s+/)[0]}" is not one of the acts`);
+    try {
+      acts[n - 1] = parseOne(ctx, n, hit[1], body.slice(hit[0].length).trim());
+    } catch (e) {
+      if (!(e instanceof Refusal)) throw e;
+      throw refuse(ctx, n, e.message);
+    }
+  }
+  return acts;
+}
+
+export function actSpec(b, act) {
+  const what = act.cards ? nos(b, act.cards).join(' ') : act.tag ? `tag:${act.tag}` : act.ref ? b.label(act.ref) : act.rule ? b.label(act.rule) : '';
+  return [SPOKEN[act.do], what, act.index != null ? String(act.index + 1) : ''].filter(Boolean).join(' ');
+}
+
+function phrase(b, act, form) {
+  const c = act.cards ? cardsWord(nos(b, act.cards)) : null;
+  const v = (now, going, past) => ({ now, going, past })[form];
+  switch (act.do) {
+    case 'accept': return `${v('accepts', 'accepting', 'accepted')} ${c}`;
+    case 'tick': return `${v('ticks', 'ticking', 'ticked')} ${act.tag ? `the tag ${act.tag}` : act.index != null ? `criterion ${act.index + 1} of ${c}` : c}`;
+    case 'return': return `${v('sends', 'sending', 'sent')} ${c} back to Ready`;
+    case 'park': return `${v('puts', 'putting', 'put')} away ${act.tag ? `the tag ${act.tag}` : c}`;
+    case 'unpark': return `${v('brings', 'bringing', 'brought')} back ${act.tag ? `the tag ${act.tag}` : c}`;
+    case 'drop': return `${v('drops', 'dropping', 'dropped')} ${c}`;
+    case 'fine': return `${v('marks', 'marking', 'marked')} the change in ${b.label(act.ref)} as fine`;
+    case 'overturn': return `${v('overturns', 'overturning', 'overturned')} ${b.label(act.rule)}`;
+    case 'engine': return `${v('turns', 'turning', 'turned')} the engine on`;
+    case 'done': return `${v('marks', 'marking', 'marked')} ${c}, your own task, done`;
+    default: return act.do;
+  }
+}
+
+export function actText(b, act) {
+  return phrase(b, act, 'now');
+}
+
+export function actDoing(b, act) {
+  return phrase(b, act, 'going');
+}
+
+export function actDone(b, act) {
+  return phrase(b, act, 'past');
+}
+
+export function actWeight(b, act) {
+  if (!act) return null;
+  if (act.do === 'engine') return 'the engine';
+  if (act.tag) return `the whole tag ${act.tag}`;
+  if ((act.cards?.length ?? 0) > 1) return cardsWord(nos(b, act.cards));
+  if (act.do === 'overturn') {
+    const holds = b.heldIfEnded(act.rule).length;
+    if (holds) return `${holds === 1 ? 'one batch' : `${holds} batches`} built under ${b.label(act.rule)}`;
+  }
+  return null;
+}
+
+export function actJson(b, act) {
+  if (!act) return null;
+  return {
+    do: act.do, act: SPOKEN[act.do], spec: actSpec(b, act), text: actText(b, act), past: actDone(b, act), weighty: actWeight(b, act),
+    cards: act.cards ? nos(b, act.cards) : null, tag: act.tag ?? null, index: act.index ?? null,
+    ref: act.ref ? b.label(act.ref) : null, rule: act.rule ? b.label(act.rule) : null,
+    holds: act.do === 'overturn' ? b.heldIfEnded(act.rule).length : null,
+  };
+}
+
+function gone(b, act) {
+  for (const id of act.cards ?? []) {
+    const c = b.cards.get(id);
+    if (!c) return 'a card it names is no longer on the board';
+    if (c.mark === 'dropped' && !['drop', 'unpark'].includes(act.do)) return `card ${c.no} is dropped`;
+  }
+  if (act.tag && !hasSeries(b, act.tag)) return `the tag ${act.tag} is no longer on the board`;
+  if (act.rule && !b.decisions.has(act.rule)) return 'the decision it names is no longer on the board';
+  return null;
+}
+
+export function actInPlace(b, act) {
+  if (gone(b, act)) return false;
+  const cards = (act.cards ?? []).map((id) => b.cards.get(id));
+  switch (act.do) {
+    case 'accept': return cards.every((c) => c.accepted);
+    case 'drop': return cards.every((c) => c.mark === 'dropped');
+    case 'park': return act.tag ? b.series.get(act.tag)?.state === 'parked' : cards.every((c) => c.mark === 'deferred');
+    case 'unpark': return act.tag ? b.series.get(act.tag)?.state !== 'parked' : cards.every((c) => !c.mark || c.mark === 'open');
+    case 'done': return cards.every((c) => !!c.done || !!c.landed);
+    case 'engine': return !!b.engine?.on;
+    case 'overturn': return !b.decisionInForce(b.decisions.get(act.rule));
+    case 'fine': return b.fine?.has?.(act.ref) ?? false;
+    default: return false;
+  }
+}
+
+function already(b, act) {
+  const cards = (act.cards ?? []).map((id) => b.cards.get(id));
+  const name = cardsWord(cards.map((c) => c.no));
+  const all = (f) => cards.length && cards.every(f);
+  if (act.do === 'accept' && all((c) => c.accepted)) return `${name} ${cards.length > 1 ? 'are' : 'is'} accepted already`;
+  if (act.do === 'drop' && all((c) => c.mark === 'dropped')) return `${name} ${cards.length > 1 ? 'are' : 'is'} dropped already`;
+  if (act.do === 'park' && !act.tag && all((c) => c.mark === 'deferred')) return `${name} ${cards.length > 1 ? 'are' : 'is'} put away already`;
+  if (act.do === 'done' && all((c) => !!c.done)) return `${name} is done already`;
+  if (act.do === 'engine' && b.engine?.on) return 'the engine is on already';
+  return null;
+}
+
+function argvOf(b, act, words, via) {
+  const w = ['--words', words, ...(via ? ['--by', via] : [])];
+  const c = (act.cards ?? []).map((id) => String(b.cards.get(id).no));
+  switch (act.do) {
+    case 'accept': return ['accept', 'cmdAccept', [...c, ...w]];
+    case 'tick': return ['tick', 'cmdTick', [act.tag ?? c[0], ...(act.index != null ? [String(act.index + 1)] : []), ...w]];
+    case 'return': return ['return', 'cmdReturn', [c[0], ...w]];
+    case 'drop': return ['drop', (B, x) => B.cmdMark(x, 'dropped'), [...c, '--why', words, ...w]];
+    case 'park': return act.tag ? ['tag', 'cmdTag', [act.tag, '--park', '--why', words, ...w]] : ['defer', (B, x) => B.cmdMark(x, 'deferred'), [...c, '--why', words, ...w]];
+    case 'unpark': return act.tag ? ['tag', 'cmdTag', [act.tag, '--unpark', ...w]] : ['reopen', (B, x) => B.cmdMark(x, 'open'), [...c, '--why', words, ...w]];
+    case 'fine': return ['fine', 'cmdFine', [b.label(act.ref), ...w]];
+    case 'overturn': return ['overturn', 'cmdOverturn', [b.label(act.rule), ...w]];
+    case 'engine': return ['engine', 'cmdEngine', ['on', ...w]];
+    case 'done': return ['done', 'cmdDone', [c[0], '--note', words, ...w]];
+    default: throw new Refusal(`${act.do} is not an act`);
+  }
+}
+
+export function runOptionAct(ctx, act, words) {
+  const b = ctx.board();
+  const why = gone(b, act) ?? already(b, act);
+  if (why) throw new Refusal(why);
+  const [command, fn, argv] = argvOf(b, act, words, ctx.who.via && ctx.who.via !== 'lead' ? ctx.who.via : null);
+  const sub = new Ctx({ args: parseArgs(argv, new Set(['park', 'unpark'])), cwd: ctx.cwd, env: ctx.env, stdin: () => '', command });
+  sub.root = ctx.root;
+  if (typeof fn === 'function') fn(B, sub);
+  else B[fn](sub);
+  ctx.invalidate();
+  return sub.lines.filter((l) => !l.startsWith('read as:'));
+}

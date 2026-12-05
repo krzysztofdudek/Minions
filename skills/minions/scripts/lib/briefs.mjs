@@ -14,6 +14,7 @@ import { inboxPath } from './input.mjs';
 import { plainHowLine } from './plain.mjs';
 import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
 import { driftEntries } from './drift.mjs';
+import { flagLines } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 
@@ -232,7 +233,7 @@ export function visitBrief(ctx, batch) {
     '1. Look once, with your own means on the forge: the required gates, the remarks not resolved, and whether the forge lets it be merged now.',
     `2. Not open yet: push ${batch.branch}, open the pull request into ${base}, its title and description written by the repository's own rules (its guide, its templates, the rules of this machine), and record it: ${ctx.cmd(`pr B${n} <address>`)}`,
     `3. A gate red, or a card joined since the last report: fix it here, commit (the message starts with the card number), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
-    `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is his to answer: ${ctx.cmd(`ask "<what the person asks, and the answer you propose>" --from B${n} --remark <address>`)}`,
+    `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address>`, '<what the person asks>?')}`,
     '5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.',
     worker && hold
       ? `6. Never merge it: card ${hold.card.no} is held by Q${hold.question.no} ("${cut(hold.question.text, 100)}"), and nothing it holds is merged before the answer. When the forge reports that it can be merged, record that (step 7) and stop.`
@@ -330,6 +331,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     const nc = x.reports[x.reports.length - 1]?.not_covered;
     if (nc) saw.push(`Not covered, as the worker said: ${nc}`);
   }
+  const flags = b.config.get('review.clears') ? flagLines(b, review) : [];
+  if (flags.length) saw.push(`Changes to what protects, not cleared (${flags.length}); you judge each one:`, ...flags.map((l) => `- ${l}`));
   section(out, 'What the tool saw', saw);
   const prev = debt ? null : b.batchReviews(batch).filter((r) => r.id !== review.id && r.verdict && r.n < review.n).pop();
   const delta = !debt && review.round > 1 && prev?.verdict.verdict === 'changes' && !review.passed;
@@ -366,6 +369,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (known.length) how.push('   To add to one of those cards, give the finding "adds_to": <its number> and "blocks": false.');
   let k = 6;
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
+  if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. Doubt it when it loosens what protects the owner without a reason the cards give: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;
   how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
   how.push(
@@ -374,7 +378,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     '',
     '{"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,',
     `               "probe": "<command>", "about": ${aboutNo}, "kind": "defect", "difficulty": "…"}],`,
-    ` "covered": "what you read and probed", "not_covered": "what you did not look at"${debt ? ',\n "drift": [{"question": "…?", "context": "…", "options": ["<choice> => <what it leads to>", "…"], "recommend": 1, "because": "…", "meanwhile": 1}]}' : '}'}`,
+    ` "covered": "what you read and probed", "not_covered": "what you did not look at"${flags.length ? `,\n "flags": [${(review.flags ?? []).slice(0, 2).map((f, i) => `{"flag": "${b.label(f.ref)}", ${i ? '"doubt": "<one plain line for the owner>"' : '"clear": "<why it is right>"'}}`).join(', ')}]` : ''}${debt ? ',\n "drift": [{"question": "…?", "context": "…", "options": ["<choice> => <what it leads to>", "…"], "recommend": 1, "because": "…", "meanwhile": 1}]}' : '}'}`,
     '',
     `Then run: ${ctx.cmd(`verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`)}`,
     '',
@@ -424,6 +428,26 @@ function driftSituation(ctx, lead) {
   };
 }
 
+function doubtSituation(ctx, lead) {
+  const b = ctx.board();
+  const review = b.reviews.get(lead.ref);
+  const j = review?.verdict?.flags?.[lead.entry - 1] ?? { items: [] };
+  const ent = j.ref ? b.entity(j.ref) : null;
+  const label = ent ? b.label(ent) : '?';
+  const batch = ent?.kind_ === 'batch' ? ent : null;
+  const cards = batch ? b.cardsOf(batch.active) : ent?.kind_ === 'probe' && b.cards.get(ent.card) ? [b.cards.get(ent.card)] : [];
+  const parts = {
+    text: '', context: '', options: [{ choice: 'keep the change', leads: '' }, { choice: 'restore what protected', leads: '' }], recommend: null, because: '', meanwhile: 1, nothing: false,
+  };
+  return {
+    cards,
+    text: `Reviewer ${review?.reviewer ?? '?'} in ${review ? b.label(review) : '?'} doubts a change to what protects, ${label}: ${(j.items ?? []).join('; ')}. The reviewer's line for the owner: "${j.doubt ?? ''}". Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ') || 'none'}. The flag stays open until the owner answers.`,
+    moves: [
+      `ask the owner one question with its five parts and two options: keep the change, or file the card that restores what protected; things stay with keeping it meanwhile: ${askCommand(ctx, parts)}, then ${ctx.cmd(`lead L${lead.no} --asked <Q> --note "<why, one line>"`)}`,
+    ],
+  };
+}
+
 export function leadSituation(ctx, lead) {
   const b = ctx.board();
   if (lead.situation === 'stuck') {
@@ -432,6 +456,7 @@ export function leadSituation(ctx, lead) {
     const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
     return {
       cards: card ? [card] : [],
+      asked: q?.text ?? null,
       text: `Worker ${batch?.worker ?? '?'} of batch B${batch?.no ?? '?'} stopped on card ${card?.no ?? '?'}: "${q?.text ?? ''}".`,
       moves: [
         `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}`,
@@ -481,6 +506,7 @@ export function leadSituation(ctx, lead) {
     };
   }
   if (lead.situation === 'drift') return driftSituation(ctx, lead);
+  if (lead.situation === 'doubt') return doubtSituation(ctx, lead);
   const cards = b.cardsIn('ready').filter((c) => b.unshaped(c));
   return {
     cards,
@@ -501,7 +527,7 @@ export function leadBrief(ctx, lead) {
   section(out, 'Situation', [s.text]);
   section(out, 'What you may do', [...s.moves.map((x) => `- ${x}`), `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
   section(out, 'Rules in force for you', dec.rules);
-  const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : `lead L${lead.no} --note "<what you decided and why, one line>"`;
+  const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : `lead L${lead.no} --note "<what you decided and why, one line>"`;
   out.push('', '## Finish', ctx.cmd(finish), "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');
 }

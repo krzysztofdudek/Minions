@@ -295,8 +295,17 @@ export function cmdLead(ctx) {
   if (lead.state !== 'open') throw new Refusal(`L${lead.no} is closed already`, ctx.cmd(`show L${lead.no}`));
   const note = ctx.args.get('note');
   const given = ['left', 'card', 'asked'].filter((k) => ctx.args.has(k));
-  if (lead.situation !== 'drift' && given.length) throw new Refusal(`--${given[0]} goes with a lead call on a drift entry; L${lead.no} is ${lead.situation}`, ctx.retry('', { drop: given }));
+  if (lead.situation === 'doubt' && given.some((k) => k !== 'asked')) throw new Refusal(`a lead call on a doubted protection change closes only with the owner's question: --asked <Q>; nothing is recorded`, ctx.retry('--asked <Q>', { drop: given }));
+  if (!['drift', 'doubt'].includes(lead.situation) && given.length) throw new Refusal(`--${given[0]} goes with a lead call on a drift entry; L${lead.no} is ${lead.situation}`, ctx.retry('', { drop: given }));
   if (!note) throw new UsageError('lead needs --note', ctx.retry('--note "<what you decided and why>"'));
+  if (lead.situation === 'doubt') {
+    if (!given.length) throw new Refusal(`L${lead.no} is a doubted protection change: it closes when the owner is asked, --asked <Q>; nothing is recorded`, ctx.retry('--asked <Q>'));
+    const q = ctx.resolve(ctx.args.get('asked'), ['question']);
+    if (q.to !== 'owner') throw new Refusal(`Q${q.no} is to ${askedTo(q)}, not to the owner; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
+    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { question: q.id } }]);
+    ctx.out(`L${lead.no} closed: asked the owner as Q${q.no}; the flag stays open until he answers · ${cut(note, 120)}`);
+    return;
+  }
   if (lead.situation !== 'drift') {
     ctx.append([{ do: 'lead.close', lead: lead.id, note }]);
     ctx.out(`L${lead.no} closed: ${cut(note, 120)}`);
