@@ -156,6 +156,8 @@ test('a red landing check leaves the target untouched and sends the batch back; 
   assert.match(out, /BROKEN found/);
   assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
   assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /## What came back\n- landing check red \(R1\): /);
+  e.ok(['takeover', 'B1', '--worker', 'w9', '--why', 'a fresh pair of eyes']);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /## What came back\n- landing check red \(R1\): /);
   git(wt, 'rm', '-q', 'BROKEN');
   git(wt, 'commit', '-q', '-m', '1: fix');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at/);

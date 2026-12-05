@@ -560,7 +560,7 @@ You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <w
    2. [see] <text>
    3. probe P4 passes: `<command>` (fails now; you cannot change it)
 
-## What came back                       (only when the batch came back)
+## What came back                       (only when the batch came back, also after a takeover)
 - landing check red (R31): <tail, cut to 600 characters>
 - V2 finding: <title>: <why> (<where>). Its probe P9 must pass.
 
