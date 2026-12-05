@@ -26,6 +26,17 @@ export class UsageError extends Refusal {
   }
 }
 
+// A cache lives as long as the process; a caller that runs many commands in one process forgets them between commands.
+const remembered = [];
+export function processCache() {
+  const m = new Map();
+  remembered.push(m);
+  return m;
+}
+export function forgetProcessCaches() {
+  for (const m of remembered) m.clear();
+}
+
 export function nowIso(date = new Date()) {
   return date.toISOString().slice(0, 19) + 'Z';
 }

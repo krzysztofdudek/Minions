@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { realpath, short, stopGroup } from './util.mjs';
+import { realpath, short, stopGroup, processCache } from './util.mjs';
 
 const BOUNDED = fileURLToPath(new URL('./bounded.mjs', import.meta.url));
 // bounded.mjs is run, not imported: this is the exit code it gives a call it stopped
@@ -136,7 +136,7 @@ export function uncommittedPaths(dir) {
   return out;
 }
 
-const ancestry = new Map();
+const ancestry = processCache();
 export function isAncestor(dir, a, b) {
   if (!a || !b) return false;
   if (a === b) return true;
@@ -146,7 +146,7 @@ export function isAncestor(dir, a, b) {
 }
 
 const FULL_HASH = /^[0-9a-f]{40,64}$/;
-const commits = new Map();
+const commits = processCache();
 export function commitInfo(dir, ref) {
   const key = FULL_HASH.test(ref) ? `${dir}\0${ref}` : null;
   if (key && commits.has(key)) return commits.get(key);
@@ -163,7 +163,7 @@ export function commitInfo(dir, ref) {
   return info;
 }
 
-const chains = new Map();
+const chains = processCache();
 export function firstParents(dir, from, to) {
   const key = FULL_HASH.test(from) && FULL_HASH.test(to) ? `${dir}\0${from}\0${to}` : null;
   if (key && chains.has(key)) return chains.get(key);

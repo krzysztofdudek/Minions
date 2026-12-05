@@ -1,0 +1,68 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Env, script, commitFile } from './helpers.mjs';
+
+function story(e) {
+  const steps = [];
+  const step = (args, opts) => {
+    const r = e.run(args, opts);
+    steps.push({ args, code: r.code, out: r.out, err: r.err });
+    return r;
+  };
+  const pass = script(e, 'pass.mjs', 'console.log("checked"); process.exit(0)\n');
+  step(['--version']);
+  step(['help', 'dispatch']);
+  step(['frobnicate']);
+  step(['next']);
+  step(['init', 'the goal', '--words', 'go', '--check', `fast=${pass}`]);
+  step(['goal', 'another goal']);
+  step(['add']);
+  step(['add', 'first card', '--plain', 'The owner sees it.', '--c', '[run] the check is green', '--area', 'a', '--words', 'make it']);
+  step(['add', 'second card', '--plain', 'The owner sees it too.', '--c', '[run] the check is green', '--words', 'and this']);
+  step(['list', '--json']);
+  const open = step(['dispatch', '1']);
+  const wt = open.out.match(/^B\d+ open: .* · (.+)$/m)?.[1];
+  if (wt) {
+    commitFile(wt, 'card-1.txt', 'x\n', '1: work');
+    step(['run', 'fast'], { cwd: wt });
+    step(['report', 'B1', '-'], { cwd: wt, input: '{ not json' });
+    step(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'a loose end', plain: 'The owner loses a minute.', kind: 'defect', difficulty: 'mechanical' }] }) });
+  }
+  step(['show', '1', '--json']);
+  step(['next']);
+  step(['health']);
+  step(['owner']);
+  return steps;
+}
+
+function events(e) {
+  const dir = path.join(e.dir, '.minions', 'events');
+  return fs.readdirSync(dir).sort().flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
+}
+
+const VARYING = /\b[0-9a-f]{7,64}\b|\d{4}-\d\d-\d\dT[\d:.]+Z|\b\d+(\.\d+)? ?(ms|s)\b|\b[a-z0-9]{10}\b/g;
+
+function same(e, text) {
+  return text.split(e.base).join('<base>').replace(VARYING, '<v>');
+}
+
+test('a script gives the same output, exit codes and events whether its commands run in the test process or as processes', async () => {
+  const inside = new Env();
+  const apart = new Env({ processes: true });
+  try {
+    const a = story(inside).map((s) => ({ ...s, out: same(inside, s.out), err: same(inside, s.err) }));
+    const b = story(apart).map((s) => ({ ...s, out: same(apart, s.out), err: same(apart, s.err) }));
+    assert.ok(a.some((s) => s.code === 0) && a.some((s) => s.code === 1) && a.some((s) => s.code === 2));
+    assert.ok(a.some((s) => /landed at/.test(s.out)), 'the script reaches a landing');
+    assert.deepEqual(a, b);
+    const ea = events(inside).map((x) => JSON.parse(same(inside, JSON.stringify(x))));
+    const eb = events(apart).map((x) => JSON.parse(same(apart, JSON.stringify(x))));
+    assert.ok(ea.length > 5);
+    assert.deepEqual(ea, eb);
+  } finally {
+    await inside.cleanup();
+    await apart.cleanup();
+  }
+});
