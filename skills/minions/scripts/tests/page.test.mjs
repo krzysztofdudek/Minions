@@ -680,3 +680,11 @@ test('page: the sheet of a card in work offers no watching on a phone, where no 
     for (const readonly of [false, true]) assert.equal(h.inspector(1, 'sheet', readonly).includes('data-act="openagent"'), offered, `${mode} ${readonly}`);
   }
 });
+
+test('page: the sheet of the owner\'s own task does not say it is in Ready', () => {
+  const h = sheetHarness(fs.readFileSync(PAGE_FILE, 'utf8'), 'wide');
+  const card = { class: 'standard', kind: 'task', why: 'w', accepted: 'owner' };
+  assert.match(h.inspBody({ ...card, column: 'ready' }, false, ''), /In Ready by: you/);
+  assert.doesNotMatch(h.inspBody({ ...card, column: 'owner', for: 'owner' }, false, ''), /In Ready by/);
+  assert.doesNotMatch(h.inspBody({ ...card, column: 'done', for: 'owner' }, false, ''), /In Ready by/);
+});
