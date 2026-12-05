@@ -105,7 +105,7 @@ export function probeCheckout(ctx, card) {
   return ctx.root;
 }
 
-export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, filed } = {}) {
+export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, filed, at } = {}) {
   const b = ctx.board();
   const who = by ?? ctx.who.by;
   if (b.inOpenBatch(card)) {
@@ -120,6 +120,6 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   const files = probeFiles(ctx.root, cmd);
   const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: dir, timeout: PROBE_TIMEOUT, expect: 'fail' });
   if (run.exit === 0) return { passes: true, run };
-  const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, files, run: run.id, review: review ?? undefined, filed: filed || undefined, ...(by ? { by } : {}) }]);
+  const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, files, run: run.id, at: at ?? undefined, review: review ?? undefined, filed: filed || undefined, ...(by ? { by } : {}) }]);
   return { probe: p, run };
 }

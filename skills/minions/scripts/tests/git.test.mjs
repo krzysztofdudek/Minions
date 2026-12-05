@@ -269,6 +269,32 @@ test('probes: refused when passing, done only when green on the target, not by t
   assert.equal(tam.tampered, 'x/has-a.mjs');
 }));
 
+test('a card reopened after its fix landed gets a new probe shown red on a commit before the fix', withEnv({}, (e) => {
+  setup(e);
+  const probes = path.join(e.dir, '.minions', 'probes');
+  fs.mkdirSync(path.join(probes, 'x'), { recursive: true });
+  fs.writeFileSync(path.join(probes, 'x', 'has-a.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
+  e.ok(['add', 'make a', '--c', 'works', '--area', 'a', '--words', 'w']);
+  const before = git(e.dir, 'rev-parse', 'main');
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at /);
+  e.ok(['reopen', '1', '--why', 'the fix needs a check', '--words', 'reopen it']);
+  const now = e.run(['probe', '1', 'node {probes}/x/has-a.mjs']);
+  assert.equal(now.code, 1);
+  assert.match(now.err, /the probe passes already: it shows nothing \(R\d+\); when the fix of card 1 is in already, show it red on a commit before the fix/);
+  assert.match(now.all, /minions probe 1 "node \{probes\}\/x\/has-a\.mjs" --at <a commit without the fix>/);
+  const at = e.run(['probe', '1', 'node {probes}/x/has-a.mjs', '--at', 'main']);
+  assert.equal(at.code, 1);
+  assert.match(at.err, /the probe passes at main too/);
+  assert.match(e.ok(['probe', '1', 'node {probes}/x/has-a.mjs', '--at', before.slice(0, 10)]), new RegExp(`^P1 guards card 1: red at ${before.slice(0, 10)} \\(R\\d+, exit 1\\)$`, 'm'));
+  const p = e.events().find((x) => x.do === 'probe.add');
+  assert.equal(p.at, before);
+  assert.equal(e.events().find((x) => x.id === p.run).commit, before);
+  assert.equal(e.run(['probe', '1', 'true', '--at', 'no-such-commit']).code, 1);
+  assert.deepEqual(git(e.dir, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).length, 1);
+}));
+
 test('--here batches and land --here attach existing commits; side work is counted before and zero after', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'done by hand', '--c', 'works', '--words', 'w']);

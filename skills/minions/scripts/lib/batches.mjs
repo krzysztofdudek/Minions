@@ -706,7 +706,7 @@ export function conflictMarkers(dir, from, to) {
   return hits.filter((m) => realMarker(linesOf(m[1]), Number(m[2]) - 1)).map((m) => `${m[1]}:${m[2]}`);
 }
 
-function removeWorktree(ctx, repoDir, wt, branch) {
+export function removeWorktree(ctx, repoDir, wt, branch) {
   try {
     if (ctx.inside(wt)) process.chdir(repoDir);
   } catch {}

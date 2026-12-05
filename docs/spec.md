@@ -173,7 +173,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `card.origin` | `card`, `origin{board, name, card, no}`: another board sent back a card this board had given it (7.10) |
 | `card.source` | `card`, `source`: what the Jarl loop says about the card's issue as of this import (7.11) |
 | `card.said` | `card`, `board`, `name`, `state`, `proof`, `note`, `done_when[]`, `at_n` (that board's logical clock when it wrote the file), `digest`: what another board says about the card (7.10) |
-| `probe.add` | `no`, `card`, `cmd`, `files[]` (`{path, sha256}`), `run` |
+| `probe.add` | `no`, `card`, `cmd`, `files[]` (`{path, sha256}`), `run`, `at` (the commit it was shown red on, with `--at`) |
 | `probe.retire` | `probe`, `why` (owner only) |
 | `batch.open` | `no`, `cards[]`, `prior` (for each card the batch the opener knew it in, or null, 3.3), `worker`, `model`, `repo`, `branch`, `base`, `worktree`, `here`, `bring` (the batch waits for its worker's checkout, 7.4.1), `built` (`decisions[]`: the decisions in force in its worker's brief; `defaults[]`: the open questions whose default it was built under; the fold adds to both each decision and each question with a default that comes while the batch is open or back and reaches it, and those in force when it goes back), `result` (`show`, `record`; absent is `merge`), `copy_of` (the branch a record's copy is made from, the card's `on`), `on` (the batch whose pull request it stands on, 7.7.1) |
 | `batch.report` | `batch`, `tip`, `cards{<card id>: {state, note, proof}}`, `not_covered`, `ruling` (why the work it was sent back with by a ruling holds as it is), `notes{<area>: text}`, `links[]` (addresses to look at) |
@@ -401,7 +401,7 @@ A line with no marker reads as `[run]` when a landing check is configured and as
 
 A probe is one shell command that exits non-zero while the thing its card describes is wrong.
 
-- `probe <card> "<command>"` registers one. The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires a non-zero exit. A probe that passes is refused: `the probe passes already: it shows nothing`. Timeout 300 s.
+- `probe <card> "<command>"` registers one. The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires a non-zero exit. A probe that passes is refused: `the probe passes already: it shows nothing`. When the fix of the card is in already (a card reopened after it landed), `--at <commit>` runs the probe in a checkout of that commit, made for the run and removed after it, and requires the non-zero exit there; `probe.add` keeps the commit as `at`. Timeout 300 s.
 - The worker of the open batch that holds the card cannot register a probe for it.
 - A probe command names its files with the placeholder `{probes}` (`node {probes}/V2-k3f9a0qz/back-pin.mjs`), which the tool replaces with the record's `probes` directory on the machine that runs it. Those files are hashed (sha256) at registration. A file the command names there must exist at registration; a missing one is refused. Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
 - A review keeps its probe files in `probes/V<n>-<writer>/`: its number, then the writer id of the clone that opened it, taken from the id of its `review.open` event. Two clones of a shared record can each open a review V2 before their records meet; their folders differ, so neither writes over the other's files. The reviewer brief names the folder.
@@ -482,7 +482,7 @@ When cards move, a system outside may owe a change that the tool does not make (
 - `accept <cards|all> --words "…"`: its line names the class of every accepted card, as `add` does (`accepted 12 13 14: ready · class standard (default): 12 14 · class critical: 13`). On a requirement changed since agreed it agrees it again (`agreed again 12: …`, 6.1).
 - `mark <cards> dropped|deferred|open --why "…"` (also `drop`, `defer`, `reopen`)
 - `move <card> --top | --bottom | --before <card> | --after <card>`
-- `probe <card> "<command>"`; `probe retire <P> …`; `probes` (lists them with their last result)
+- `probe <card> "<command>" [--at <commit>]`; `probe retire <P> …`; `probes` (lists them with their last result)
 - `exhibit <card> <file> [--caption "…"]`: copies the file into `local/exhibits/<card>/` and records it.
 - `send <cards> --to <file>`; `send --results <cards|all> --to <file>`; `send --back <cards>`; `take <file>` (7.10).
 - `decide "<text>" [--scope <s>]… [--replaces <D>] [--accepts "<selector>"] [--until <card or tag>] [--boundary]`

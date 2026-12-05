@@ -30,6 +30,7 @@ What changed between versions of Minions, for the person who runs one version an
 - A card can ask for work you only look at (`--result show`, kept on a branch) or only a record such as a document (`--result record`). Neither is merged.
 - The branch of work you only look at is deleted once all its cards are done or dropped. To keep it, run `minions keep B<n> --words "…"` before that.
 - A card says how hard it is (`--difficulty mechanical|ordinary|hard|hardest`). A table (`agents.<role>.<difficulty>`) says which model and options each agent gets, and `minions runner preset` writes a starting one.
+- A card you reopen after its fix landed can get a new probe: `minions probe <card> "<command>" --at <commit>` shows it failing on a commit before the fix, since it passes on the code as it is now.
 - An agent that finds something a card already describes can add the finding to that card instead of filing a second one. A worker's instructions now list the known defects and the files attached to its cards.
 
 #### Your rules and questions
