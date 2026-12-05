@@ -4,7 +4,7 @@ import { NEXT, recDir } from './store.mjs';
 import { KINDS, DOC_MAX, normDoc } from './cmd-board.mjs';
 import { parseRef } from './refs.mjs';
 import { readJarlLoop, readScope, JARL_FORMAT } from './jarl.mjs';
-import { Refusal, UsageError, plural, cut } from './util.mjs';
+import { Refusal, UsageError, plural, cut, nowIso } from './util.mjs';
 
 export const TABLE_FILE = 'Jarl import.md';
 const DEFAULT_KINDS = { bug: 'defect' };
@@ -61,9 +61,17 @@ function cardDoc(i) {
   return doc.slice(0, DOC_MAX - tail.length) + tail;
 }
 
+// A done issue gets none: Jarl closed it behind these very lines, and a criterion with no tick would reopen it here.
+function signOffs(i) {
+  if (i.state === 'done' || !i.ownerLines.length) return undefined;
+  return i.ownerLines.map((text) => ({ text, by: 'owner' }));
+}
+
 function scopeOf(r, cardOrigin) {
   if (!r.appliesTo) return { scope: ['once'], nobody: 'it has no scope' };
   const s = readScope(r.appliesTo);
+  // Jarl holds a rule through the day it names and counts that day in UTC.
+  if (s.until?.date && nowIso().slice(0, 10) > s.until.date) return { scope: ['once'], nobody: `it ended on ${s.until.date} in the loop` };
   const flat = s.groups.flat();
   const until = s.until?.issue != null ? cardOrigin(s.until.issue) : null;
   const end = s.until?.date ? `it ends on ${s.until.date} in the loop, and the board ends a decision only by a card or a series` : s.until && !until ? `it ends when issue ${s.until.issue} closes, which is not in the loop` : null;
@@ -121,7 +129,7 @@ export function cmdImport(ctx) {
     const by = c.agreed ? 'owner' : IMPORTER;
     items.push({
       do: 'card.add', no: NEXT, by, imported: c.origin, title: c.i.title, why: c.i.why ?? undefined, kind: c.kind,
-      difficulty: DIFFICULTY_OF_TIER[c.i.tier] ?? undefined, tags: c.tags, refs: c.refs.length ? c.refs : undefined, doc: cardDoc(c.i), rank: base + n + 1,
+      difficulty: DIFFICULTY_OF_TIER[c.i.tier] ?? undefined, tags: c.tags, refs: c.refs.length ? c.refs : undefined, criteria: signOffs(c.i), doc: cardDoc(c.i), rank: base + n + 1,
     });
   });
   for (const c of p.cards) {
