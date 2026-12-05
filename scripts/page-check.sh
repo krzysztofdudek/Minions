@@ -32,6 +32,7 @@ status=0
 for size in $sizes; do
   port=$((port + 2))
   log="$work/demo-$size.log"
+  : > "$log"
   in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid; exec sh scripts/demo.sh $port" > "$log" 2>&1 &
   board=
   i=0
