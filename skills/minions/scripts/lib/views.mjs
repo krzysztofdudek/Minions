@@ -791,7 +791,7 @@ export function ownerItems(ctx) {
 
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
-  'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], tick: ['tick'],
+  'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
   series: ['series change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
 };
 
@@ -1129,7 +1129,8 @@ export function feedLine(b, e) {
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
     case 'question': text = `Q${e.no} to ${askedTo(e)}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
-    case 'answer': text = `${L(e.question)} answered by ${who(e.by)}${e.who ? ` (given by ${e.who})` : ''}: ${cut(e.text, 60)}`; break;
+    case 'answer': text = `${L(e.question)} answered by ${who(e.by)}${e.who ? ` (given by ${e.who})` : ''}${e.pick ? ` with option ${e.pick}` : ''}: ${cut(e.text, 60)}${e.refused ? ` · its act was not done: ${cut(e.refused, 60)}` : ''}`; break;
+    case 'answer.act': text = `${L(e.question)}: ${e.pick ? `the act of option ${e.pick} ${e.refused ? `was not done: ${cut(e.refused, 60)}` : 'done'}` : 'no act of its options is done'} by ${who(e.by)}`; break;
     case 'card.accept': text = `${who(e.by)} accepted ${(e.cards ?? []).map(L).join(' ')}`; break;
     case 'card.consider': text = e.back ? `${who(e.by)} took ${(e.cards ?? []).map(L).join(' ')} out of consideration` : `${who(e.by)} took ${(e.cards ?? []).map(L).join(' ')} into consideration${e.note ? `: ${cut(e.note, 60)}` : ''}`; break;
     case 'card.done': text = `${(e.cards ?? []).map(L).join(' ')} declared done by ${who(e.by)}`; break;

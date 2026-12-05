@@ -1,5 +1,6 @@
 import { plainProblem, ownerSample } from './plain.mjs';
 import { cut } from './util.mjs';
+import { actJson, actText } from './optacts.mjs';
 
 const POLISH_LETTER = /[ąćęłńśźż]/i;
 const POLISH_WORDS = /(?<![\p{L}])(?:nie|jest|czy|jak|tak|dla|oraz|tylko|zrob)(?![\p{L}])/giu;
@@ -206,7 +207,7 @@ export const PARTS_TEXT = 'five parts: the question, ending with one question ma
 export const WHOSE_HOW = 'ask him only what he can decide from knowing the product alone; what needs the code, the tool or the board to answer is yours or the lead\'s';
 
 export function splitOption(raw) {
-  if (raw && typeof raw === 'object') return { choice: String(raw.choice ?? '').trim(), leads: raw.leads == null ? null : String(raw.leads).trim() || null };
+  if (raw && typeof raw === 'object') return { choice: String(raw.choice ?? '').trim(), leads: raw.leads == null ? null : String(raw.leads).trim() || null, ...(raw.act && typeof raw.act === 'object' ? { act: raw.act } : {}) };
   const s = String(raw ?? '');
   const i = s.indexOf('=>');
   if (i < 0) return { choice: s.trim(), leads: null };
@@ -264,7 +265,7 @@ export function partsJson(b, q) {
   return {
     question: q.text,
     context: q.context,
-    options: q.options.map((choice, i) => ({ choice, leads: q.leads[i] ?? null })),
+    options: q.options.map((choice, i) => ({ choice, leads: q.leads[i] ?? null, act: actJson(b, q.acts?.[i]) })),
     recommend: q.recommend,
     because: q.because,
     waits: q.waits === 'option' ? { kind: 'meanwhile', option: q.meanwhile, choice: q.options[q.meanwhile - 1] ?? null }
@@ -290,7 +291,7 @@ export function waitsText(b, q) {
 export function partsLines(b, q) {
   const out = [];
   if (q.context) out.push(`context: ${q.context}`);
-  q.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}${q.leads[i] ? ` => ${q.leads[i]}` : ''}`));
+  q.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}${q.leads[i] ? ` => ${q.leads[i]}` : ''}${q.acts?.[i] ? ` · picking it ${actText(b, q.acts[i])}` : ''}`));
   if (q.recommend) out.push(`recommended: option ${q.recommend}${q.because ? `, because ${q.because}` : ''}`);
   const w = waitsText(b, q);
   if (w) out.push(w);
@@ -312,12 +313,13 @@ export function askCommand(ctx, p, extra = []) {
   if (p.nothing) parts.push('--nothing-waits');
   if (!waitsOf(p).length) parts.push('--meanwhile <n>|--blocks <cards or references>|--nothing-waits');
   for (const l of p.look ?? []) parts.push('--look', qt(l));
+  for (const x of p.actSpecs ?? []) parts.push('--act', qt(x));
   parts.push(...extra);
   return ctx.cmd(parts.join(' '));
 }
 
 export function partsEvent(p) {
-  const options = (p.options ?? []).map(splitOption);
+  const options = (p.options ?? []).map(splitOption).map((o, i) => (p.acts?.[i] ? { ...o, act: p.acts[i] } : o));
   const meanwhile = p.meanwhile != null && p.meanwhile !== '' ? Number(p.meanwhile) : undefined;
   const waits = meanwhile != null ? 'option' : p.held ? 'held' : p.nothing ? 'nothing' : undefined;
   return {

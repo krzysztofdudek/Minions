@@ -288,6 +288,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .choice[aria-checked="true"] { border-color: var(--gold); background: rgba(248,215,148,.07); }
 .choice b { display: block; font-weight: 600; font-size: 14px; }
 .choice small { display: block; color: var(--gray); font-size: 12.5px; margin-top: 2px; line-height: 1.45; }
+.choice small.qact { color: var(--bone); font-weight: 550; }
 .choice .rd { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--gray); margin-top: 2px; display: grid; place-items: center; }
 .choice[aria-checked="true"] .rd { border-color: var(--gold); }
 .choice[aria-checked="true"] .rd::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
@@ -1902,7 +1903,8 @@ function stQuestion(it) {
     : it.default
     ? '<section class="dflt" aria-label="Default in force"><div class="lbl">' + ev('you', '', ' ') + 'Default in force · since ' + clock(it.since) + '</div><p><b>' + esc(it.default) + '</b></p><small>' + (it.held.length ? cardsWord(it.held) + ' wait' + (it.held.length === 1 ? 's' : '') + ' for your answer; other work goes on.' : 'The agents work on this meanwhile; nothing waits on it.') + '</small></section>'
     : '<section class="dflt" aria-label="No default"><div class="lbl">' + ev('you', '', ' ') + 'No default</div><p>' + (it.held.length ? cardsWord(it.held) + ' wait' + (it.held.length === 1 ? 's' : '') + ' until you answer.' : 'Nothing waits on it, and nothing is done about it until you answer.') + '</p></section>';
-  const leads = (i) => (p && p.options[i] && p.options[i].leads ? '<small>' + esc(p.options[i].leads) + '</small>' : '');
+  const optAct = (i) => (p && p.options[i] && p.options[i].act) || null;
+  const leads = (i) => (p && p.options[i] && p.options[i].leads ? '<small>' + esc(p.options[i].leads) + '</small>' : '') + (optAct(i) ? '<small class="qact" data-k="choice-act-' + i + '">Picking it ' + esc(optAct(i).text) + (optAct(i).weighty ? ', after you confirm' : '') + '</small>' : '');
   const tags = (o, i) => [p && p.recommend === i + 1 ? 'recommended' : '', (it.default || mean) && o.trim().toLowerCase() === String(it.default || mean).trim().toLowerCase() ? 'in force now' : ''].filter(Boolean);
   const context = p ? '<section class="sec" aria-label="What you need to know"><h3 class="lbl">What you need to know</h3><p class="qctx">' + esc(p.context) + '</p></section>' : '';
   const choices = opts.length ? '<section class="sec"><h3 class="lbl" id="opt-h">Options ' + esc(whoText(it.by) || 'the asker') + ' listed</h3><div class="choices" role="radiogroup" aria-labelledby="opt-h">' +
@@ -1912,7 +1914,7 @@ function stQuestion(it) {
   const look = p && p.look && p.look.length ? '<section class="sec" aria-label="To look at"><h3 class="lbl">To look at</h3><ul class="qlook">' + p.look.map((l) => '<li><a href="' + esc(l.url || exUrl(l.exhibit)) + '" target="_blank" rel="noopener noreferrer">' + esc(l.url || l.exhibit) + '</a></li>').join('') + '</ul></section>' : '';
   return '<article class="stage" aria-labelledby="stage-title">' + head + context + dflt + choices + look +
     '<section class="sec"><label class="flabel" for="ans-text">' + (opts.length ? 'Or in your own words' : 'Your answer') + ' <small>kept exactly as you type them</small></label><textarea class="field" id="ans-text" data-k="ans-text" placeholder="Type it the way you would say it">' + esc(a.text) + '</textarea></section>' +
-    '<footer class="st-acts"><button type="button" class="btn primary" data-act="answer" data-k="act-answer"' + (can ? '' : ' aria-disabled="true"') + '>Answer <kbd>' + MOD + ' ↵</kbd></button>' + (it.default ? '<button type="button" class="btn" data-act="keep" data-k="act-keep">Keep the default</button>' : '') + (it.card || it.held.length ? '<button type="button" class="btn quiet tert" data-act="opencard" data-k="act-open">Open the card <kbd>O</kbd></button>' : '') + '<span class="hint" id="st-hint">' + (can ? 'Goes to ' + esc(it.by || 'the asker') + ' in your words' : opts.length ? 'Pick ' + (opts.length > 1 ? '1 to ' + Math.min(9, opts.length) : '1') + ', or type your words' : 'Type your answer') + '</span></footer></article>';
+    '<footer class="st-acts"><button type="button" class="btn primary" data-act="answer" data-k="act-answer"' + (can ? '' : ' aria-disabled="true"') + '>Answer <kbd>' + MOD + ' ↵</kbd></button>' + (it.default ? '<button type="button" class="btn" data-act="keep" data-k="act-keep">Keep the default</button>' : '') + (it.card || it.held.length ? '<button type="button" class="btn quiet tert" data-act="opencard" data-k="act-open">Open the card <kbd>O</kbd></button>' : '') + '<span class="hint" id="st-hint">' + (can ? 'Goes to ' + esc(it.by || 'the asker') + ' in your words' + (a.choice !== null && optAct(a.choice) ? ', and the board ' + esc(optAct(a.choice).text) : '') : opts.length ? 'Pick ' + (opts.length > 1 ? '1 to ' + Math.min(9, opts.length) : '1') + ', or type your words' : 'Type your answer') + '</span></footer></article>';
 }
 function critList(criteria) {
   if (!criteria || !criteria.length) return '<p class="muted" style="font-size:13px">No criterion: the card is unshaped.</p>';
@@ -2759,7 +2761,8 @@ async function doAct(body, opts) {
   const ub = typeof opts.undo === 'function' ? opts.undo(r) : opts.undo;
   const said = typeof opts.text === 'function' ? opts.text(r) : opts.text || 'Done: ' + actWhat(body).replace(/^(\w+)/, (w) => ({ send: 'sent', keep: 'kept', record: 'recorded', accept: 'accepted', take: 'took', drop: 'dropped', put: 'put', bring: 'brought', move: 'moved', file: 'filed', save: 'saved', end: 'ended', overturn: 'overturned', close: 'closed', reopen: 'reopened', resume: 'resumed', pause: 'paused', stop: 'stopped', mark: 'marked', tick: 'ticked' }[w] || w)) + '.';
   const expect = typeof opts.expect === 'function' ? opts.expect(r) : opts.expect || null;
-  const asked = opts.ask && askedAgain(body) ? body : null;
+  const askBody = opts.askBody || body;
+  const asked = opts.ask && askedAgain(askBody) ? askBody : null;
   const id = opts.quiet ? null : doneAdd(said, ub, opts.undone, expect, asked);
   const undo = opts.ask ? opts.ask : ub ? () => runUndo({ id, undo: ub, undone: opts.undone, expect }) : null;
   // Only cards are checked from the note: the engine and series checks read the board's state, which is not loaded again yet.
@@ -2805,6 +2808,7 @@ async function sendPending(p) {
   const r = await post(p.body);
   const i = PENDING.indexOf(p); if (i >= 0) PENDING.splice(i, 1);
   if (!r.ok) { if (p.hide) S.hide.delete(p.hide); cardsOfHeld(p).forEach((n) => S.hideCards.delete(n)); rebuild(); render(); refused(r, actWhat(p.body)); }
+  else if ((p.body.do === 'answer' || p.body.do === 'keep') && / · not done: /.test(r.said || '')) { const t = answeredText(p.body.q, r); doneAdd(t); toast(t, null, { warn: true, long: true }); announce(t); }
   else { doneAdd('Recorded ' + p.what + '.'); announce('Recorded ' + p.what + '.'); }
   loadState('act');
 }
@@ -2917,16 +2921,38 @@ const ACT = {
     const text = typed || picked;
     if (!text) { hint((it.options || []).length ? 'Pick an option or type your words first.' : 'Type your answer first.'); return; }
     const body = { do: 'answer', q: it.id, text: typed ? st.text : picked, words: typed ? st.text : picked };
+    const chosen = st.choice !== null && st.choice !== undefined ? st.choice : null;
+    if (chosen !== null) body.pick = chosen + 1;
+    const p = it.parts && it.parts.complete ? it.parts : null;
+    const oa = chosen !== null && p && p.options[chosen] ? p.options[chosen].act : null;
     const id = it.id;
+    if (oa && oa.weighty) {
+      const own = actUndo(oa);
+      confirmAct({ title: 'Answer ' + id + ' with “' + picked + '”?', sub: 'Picking it ' + oa.text,
+        body: '<p style="font-size:14px">Your answer is recorded, and the board ' + esc(oa.text) + ' in your name. It touches ' + esc(oa.weighty) + '.</p>' + (own.note ? '<p class="muted" style="font-size:12.5px;margin-top:8px">' + esc(own.note) + '</p>' : ''),
+        yes: 'Answer · ' + cap(oa.text), icon: 'check',
+        run: () => { leaveItem(it); delete S.ans[id]; doAct(body, { ask: own.ask, askBody: own.body, what: 'send your answer to ' + id, text: (r) => answeredText(id, r) }); focusStage(); } });
+      return;
+    }
     leaveItem(it);
-    holdAct(body, 'Answered ' + id + ': it goes to ' + (whoText(it.by) || 'the asker') + ' in your words ' + SENT_WHEN, { hide: id, restore: restoreTurn(id), after: () => { delete S.ans[id]; }, what: 'your answer to ' + id, undone: 'your answer to ' + id + ' was not sent; the question waits again' });
+    holdAct(body, 'Answered ' + id + (oa ? ', and the board ' + oa.text : '') + ': it goes to ' + (whoText(it.by) || 'the asker') + ' in your words ' + SENT_WHEN, { hide: id, restore: restoreTurn(id), after: () => { delete S.ans[id]; }, what: 'your answer to ' + id, undone: 'your answer to ' + id + ' was not sent; the question waits again' });
     focusStage();
   },
   keep: () => {
     const it = curItem(); if (!it || it.kind !== 'question' || !it.default) return;
     const id = it.id;
+    const p = it.parts && it.parts.complete ? it.parts : null;
+    const oa = p && p.waits && p.waits.kind === 'meanwhile' && p.options[p.waits.option - 1] ? p.options[p.waits.option - 1].act : null;
+    if (oa && oa.weighty) {
+      const own = actUndo(oa);
+      confirmAct({ title: 'Keep the default of ' + id + '?', sub: 'Keeping it ' + oa.text,
+        body: '<p style="font-size:14px">Your answer is recorded, and the board ' + esc(oa.text) + ' in your name. It touches ' + esc(oa.weighty) + '.</p>' + (own.note ? '<p class="muted" style="font-size:12.5px;margin-top:8px">' + esc(own.note) + '</p>' : ''),
+        yes: 'Keep it · ' + cap(oa.text), icon: 'check',
+        run: () => { leaveItem(it); doAct({ do: 'keep', q: id }, { ask: own.ask, askBody: own.body, text: (r) => answeredText(id, r) }); focusStage(); } });
+      return;
+    }
     leaveItem(it);
-    holdAct({ do: 'keep', q: id }, 'Kept the default of ' + id + ': ' + it.default, { hide: id, restore: restoreTurn(id), what: 'keeping the default of ' + id, undone: 'the default of ' + id + ' was not kept; the question waits again' });
+    holdAct({ do: 'keep', q: id }, 'Kept the default of ' + id + (oa ? ', and the board ' + oa.text : '') + ': ' + it.default, { hide: id, restore: restoreTurn(id), what: 'keeping the default of ' + id, undone: 'the default of ' + id + ' was not kept; the question waits again' });
     focusStage();
   },
   opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || it.kind === 'merge' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
@@ -3027,6 +3053,18 @@ const ACT = {
       run: () => doAct({ do: 'fine', label: a }, { text: 'Recorded your word: the change in ' + a + ' is fine; ' + stays + '.' }) });
   }
 };
+function actUndo(a) {
+  if (a.do === 'engine') return { ask: toggleEngine, body: { do: 'engine', on: true }, note: 'Undo offers to pause the engine again.' };
+  if (a.tag && (a.do === 'park' || a.do === 'unpark')) return { ask: () => askParkSeries(a.tag), body: { do: a.do, tag: a.tag }, note: 'Undo offers to ' + (a.do === 'park' ? 'bring the series back' : 'put the series away again') + '.' };
+  if ((a.do === 'park' || a.do === 'drop') && (a.cards || []).length > 1) return { ask: () => askBringBack(a.cards, 'card'), body: { do: a.do, cards: a.cards.slice() }, note: 'Undo offers to bring the cards back.' };
+  return { ask: null, body: null, note: '' };
+}
+function answeredText(id, r) {
+  const said = plain((r && r.said) || '');
+  const i = said.indexOf(' · not done: ');
+  if (i >= 0) return 'Answered ' + id + '; not done: ' + said.slice(i + 13).replace(/[\s.]+$/, '') + '. It is left for your console.';
+  return 'Answered ' + id + ': ' + said.replace(/^Q\d+ answered[^:]*: recorded as D\d+( · )?/, '').replace(/^option \d+ /, 'the board ') || 'Answered ' + id + '.';
+}
 function askBringBack(sel, word) {
   const name = cardsName(sel);
   confirmAct({ title: 'Bring back ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">' + esc(cap(name)) + ' come back to the board.</p>', yes: 'Bring back ' + plural(sel.length, word), icon: 'bringback', run: () => doAct({ do: 'unpark', cards: sel }, { text: 'Brought back ' + name + '.' }) });
