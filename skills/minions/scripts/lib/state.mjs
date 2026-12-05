@@ -295,6 +295,13 @@ export class Board {
     return this.blockers(card).filter((x) => !(x.kind === 'after' && this.prOf(x.card)));
   }
 
+  holdingBack(card) {
+    const list = this.dispatchBlockers(card);
+    if (!this.deliversPr() || this.column(card) !== 'ready') return list;
+    const st = this.stackFor([card]);
+    return st.deep ? [...list, { kind: 'deep', card: st.via?.after, area: st.area, batch: st.deep }] : list;
+  }
+
   stackFor(cards) {
     const repo = cards[0]?.repo ?? null;
     const ons = new Map();
@@ -727,7 +734,7 @@ export class Board {
   }
 
   blocked(card) {
-    return this.dispatchBlockers(card).length > 0;
+    return this.holdingBack(card).length > 0;
   }
 
   unshaped(card) {
@@ -1058,6 +1065,7 @@ function acceptAtAdd(b, card, e) {
 export function blockerText(x) {
   if (x.kind === 'after') return `card ${x.card.no}`;
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
+  if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   return `Q${x.question.no}`;
 }
 
