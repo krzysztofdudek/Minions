@@ -1147,12 +1147,25 @@ function ownAfterReport(repoDir, batch, h, t, uppers = []) {
   return revList(repoDir, [`${batch.tip}..${h}`, ...sidesOut.map((x) => `^${x}`)]).filter((c) => !merges.has(c));
 }
 
+function rebasedCopy(repoDir, batch, h, t) {
+  const listed = git(repoDir, ['cherry', batch.tip, h], { allowFail: true });
+  if (!listed.ok) return false;
+  const rows = listed.out.split('\n').filter(Boolean).map((l) => ({ same: l[0] === '-', c: l.slice(2).trim() }));
+  const first = rows.find((r) => r.same);
+  if (!first) return false;
+  const onto = commitInfo(repoDir, first.c)?.parents[0];
+  if (!onto || !isAncestor(repoDir, onto, t.tip)) return false;
+  if (rows.some((r) => !r.same && !isAncestor(repoDir, r.c, onto))) return false;
+  return mergedTree(repoDir, onto, batch.tip) === treeOf(repoDir, h);
+}
+
 function beyondReport(ctx, batch, repoDir, commit, t, checked) {
   const refuse = (what) => new Refusal(`B${batch.no} not landed: ${what}; the landing check never ran on what ${t.name} holds`, `do: bring what the pull request holds into ${batch.branch} in ${batch.worktree}, report again so the tool checks it, then ${ctx.cmd(`land B${batch.no}`)}`);
   const uppers = upperTips(ctx.board(), batch, repoDir);
   for (const h of prHeads(ctx, batch, repoDir, t)) {
     if (h === batch.tip || holds(repoDir, checked, h)) continue;
     if (!isAncestor(repoDir, h, t.tip) && !holds(repoDir, t.tip, h)) continue;
+    if (!isAncestor(repoDir, batch.tip, h) && rebasedCopy(repoDir, batch, h, t)) continue;
     const own = isAncestor(repoDir, batch.tip, h) ? ownAfterReport(repoDir, batch, h, t, uppers).length : revList(repoDir, [`${batch.tip}..${h}`]).length;
     if (own === 0 && isAncestor(repoDir, batch.tip, h)) continue;
     return refuse(`the pull request carries ${own ? plural(own, 'commit') : 'changes'} made after the report, and ${t.name} holds them`);
