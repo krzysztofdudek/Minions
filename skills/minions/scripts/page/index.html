@@ -2808,7 +2808,7 @@ DLG.rulesave = (b) => {
   if (rep) body.replaces = rep;
   closeLayer(true);
   doAct(body).then((r) => {
-    const m = r.ok && String(r.said).match(/^(D\d+)/);
+    const m = r.ok && String(r.said).match(/^(D[\w-]+)/);
     if (m) { S.ruleSel = m[1]; history.replaceState(null, '', '#/rules/' + m[1]); render(); setTimeout(() => { const el = app.querySelector('[data-k="rule-' + m[1] + '"]'); if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus({ preventScroll: true }); } }, 0); }
   });
 };

@@ -405,6 +405,28 @@ test('what a clone that does not drive the board opens takes a label until the d
   }
   gaia.ok(['answer', 'Qgaia-q1', 'green', '--words', 'green']);
   assert.equal(gaia.json(['show', 'Q2']).answer.text, 'green');
+
+  const gaiaRule = gaia.ok(['decide', 'paint it green', '--scope', 'all', '--words', 'w']).match(/^(D[\w-]+) recorded/m)[1];
+  assert.match(gaiaRule, /^Dgaia-d\d+$/);
+  const macRule = mac.ok(['decide', 'paint it red', '--scope', 'all', '--words', 'w']).match(/^(D[\w-]+) recorded/m)[1];
+  assert.match(macRule, /^D\d+$/);
+  gaia.ok(['sync']);
+  const decisions = mac.ok(['sync']);
+  assert.doesNotMatch(decisions, /^renumbered/m);
+  const ruleNo = decisions.match(new RegExp(`^numbered: .*\\b${gaiaRule} → (D\\d+)`, 'm'))?.[1];
+  assert.ok(ruleNo, decisions);
+  gaia.ok(['sync']);
+  for (const m of [mac, gaia]) {
+    assert.equal(m.json(['show', macRule]).text, 'paint it red');
+    assert.equal(m.json(['show', gaiaRule]).label, ruleNo);
+    assert.equal(m.json(['show', gaiaRule.slice(1)]).label, ruleNo);
+    assert.equal(m.json(['show', ruleNo]).text, 'paint it green');
+  }
+  assert.match(gaia.ok(['overturn', gaiaRule, '--words', 'not green after all']), new RegExp(`\\b${ruleNo}\\b`));
+  gaia.ok(['sync']);
+  assert.match(mac.ok(['sync']), /^numbered: Dgaia-d\d+ → D\d+$/m);
+  gaia.ok(['sync']);
+  sameBoard(mac, gaia);
 }));
 
 test('a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone', withEnv({ git: false }, (e) => {
