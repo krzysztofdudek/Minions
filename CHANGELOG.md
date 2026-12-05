@@ -2,6 +2,12 @@
 
 What changed between versions of Minions, for the person who runs one version and thinks about the next.
 
+## Unreleased
+
+### Before you upgrade
+
+- Replacing a rule (`minions decide --replaces`, or `Replace…` and `End…` on the board page) no longer sends back the work built under it. If the old rule was wrong and the work has to change, run `minions overturn D<n> --words "…"` instead. Answering a question against its default still sends work back.
+
 ## 0.2.0 (2026-12-05)
 
 ### Before you upgrade

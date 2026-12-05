@@ -148,7 +148,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 
 **Take an idea into consideration** while you look into it: `minions consider <cards> --note "…"`. It lets nothing into work. `--back` returns it to Ideas.
 
-**Record your rulings** with their reach: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. It is yours, under your name, and the briefs in that scope print it; `card:` also reaches every card that came from those cards. Without a scope the tool refuses it and names the scopes; `--scope once` records it for nobody. The owner sees your rulings as decided without asking and can overturn one: `minions overturn D<n> --words "…" ["<what holds instead>"]`.
+**Record your rulings** with their reach: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. It is yours, under your name, and the briefs in that scope print it; `card:` also reaches every card that came from those cards. Without a scope the tool refuses it and names the scopes; `--scope once` records it for nobody. The owner sees your rulings as decided without asking and can overturn one: `minions overturn D<n> --words "…" ["<what holds instead>"]`. An overturn sends unlanded work built under the ruling back; ending or replacing a rule (`--replaces`) keeps that work.
 
 **Ask.** Someone outside: `minions ask "<question>" --to outside --who "<who>" --default "<what happens meanwhile>"`, and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<question>" --default "…" --card <card>`, written the way you write `--plain`.
 
