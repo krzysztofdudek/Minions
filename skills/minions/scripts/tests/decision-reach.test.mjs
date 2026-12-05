@@ -173,6 +173,26 @@ test('a default that names no card is built under by no batch: an answer against
   assert.equal(e.json(['show', 'B1']).state, 'open');
 }));
 
+test('a ruling or a default that comes while a batch is in work is recorded as built under; one that comes while it waits for landing is not', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const w2 = wtOf(e.ok(['dispatch', '2']));
+  e.ok(['decide', 'the bundle shows the list price', '--scope', 'card:1', '--by', 'lead']);
+  e.ok(['ask', 'which colour?', '--default', 'gold', '--card', '1']);
+  assert.match(e.ok(['show', 'B1']), /^built under: D1 Q1$/m);
+  commitFile(w2, 'b.txt', 'b\n', '2: b');
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: w2 });
+  e.ok(['decide', 'the second keeps its old name', '--scope', 'card:2', '--by', 'lead']);
+  assert.doesNotMatch(e.ok(['show', 'B2']), /^built under:.*D2/m);
+  e.ok(['decide', 'workers write short commit messages', '--scope', 'worker', '--by', 'lead']);
+  const over = e.ok(['overturn', 'D1', 'the bundle shows the discount', '--words', 'the discount']);
+  assert.match(over, /^B1 \(cards 1\) was built under it: held, back to its worker$/m);
+  assert.doesNotMatch(over, /B2/);
+  assert.match(e.ok(['show', 'B1']), /^built under: D1 D3 D4 Q1$/m);
+}));
+
 test('a new ruling prints the rulings in force that overlap its scope', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'ui card', '--area', 'ui', '--tag', 'ux', '--c', 'works', '--words', 'w']);

@@ -1075,6 +1075,18 @@ export function changedSinceAgreed(card) {
   return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
 }
 
+function buildsUnder(b, batch) {
+  if (!batch?.built) return;
+  const cards = b.cardsOf(batch.active);
+  const rules = b.decisionsFor('worker', cards);
+  for (const d of [...rules.boundaries, ...rules.rules]) if (!batch.built.decisions.includes(d.id)) batch.built.decisions.push(d.id);
+  for (const q of b.defaultsFor(cards)) if (!batch.built.defaults.includes(q.id)) batch.built.defaults.push(q.id);
+}
+
+function inWork(b) {
+  return [...b.batches.values()].filter((x) => x.state === 'open' || x.state === 'back');
+}
+
 const CHANGES = /^[\s,;:.!\u2013\u2014-]*(but|except|however|only|instead|ale|tylko|lecz|jednak|zamiast|opr\u00f3cz)\b/i;
 const AS_IT_IS = /^(leave( it| them| this| that)?( as (it|they) (is|are))?|keep( it| them| this| that)?( as (it|they) (is|are))?|as (it )?is|zostaw( to| je| tak)?|niech zostanie|bez zmian)$/i;
 
@@ -1388,6 +1400,7 @@ const HANDLERS = {
     batch.backs++;
     batch.backList.push(f);
     batch.lastBack = f;
+    buildsUnder(b, batch);
   },
   'batch.land'(b, e) {
     const batch = b.batches.get(e.batch);
@@ -1568,6 +1581,7 @@ const HANDLERS = {
         batch.backs++;
         batch.lastBack = { kind: 'changes', review: r.id, n: e.n, at: e.at };
         batch.backList.push(batch.lastBack);
+        buildsUnder(b, batch);
       }
       if (batch) touch(batch, e);
     } else {
@@ -1586,9 +1600,11 @@ const HANDLERS = {
       const old = b.decisions.get(id);
       if (old && !old.ended) old.ended = { by: d.id, n: e.n };
     }
+    for (const x of inWork(b)) buildsUnder(b, x);
   },
   question(b, e) {
     b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, remark: remarkOf(e), answer: null });
+    if (e.default) for (const x of inWork(b)) buildsUnder(b, x);
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
