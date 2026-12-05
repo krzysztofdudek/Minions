@@ -345,6 +345,18 @@ test('a target that moved harmlessly is checked again and the landing rests on t
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 
+function landedThroughPr(e) {
+  const { origin, forge } = prBoard(e);
+  const { wt, branch } = oneBatch(e);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/20']);
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #20', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
+  return { origin, forge };
+}
+
 test('with deliver pr a new batch starts from the fetched remote target, also one a platform checks out, and from the last fetch when the remote cannot be reached', withEnv({}, (e) => {
   const { forge } = prBoard(e);
   const mainBefore = git(e.dir, 'rev-parse', 'main');
@@ -374,6 +386,57 @@ test('with deliver pr a new batch starts from the fetched remote target, also on
   assert.equal(opens()[2].base, moved2);
 }));
 
+test('with deliver pr a revert is made on the fetched target and waits on a branch of its own for a pull request; nothing moves', withEnv({}, (e) => {
+  const { origin, forge } = landedThroughPr(e);
+  const mainBefore = git(e.dir, 'rev-parse', 'main');
+  const later = forgeMoves(forge, 'other.txt', 'later work\n', 'someone else');
+  const out = e.ok(['revert', 'B1', '--why', 'the owner wants it gone']);
+  const m = out.match(new RegExp(`^B1 reverted at ([0-9a-f]{7}) on branch (\\S+), made on origin/main at ${later.slice(0, 7)} · fast green \\(R\\d+\\) · cards 1 back in Ready$`, 'm'));
+  assert.ok(m, out);
+  const rb = m[2];
+  assert.match(rb, /^minions\/.+\/B1-revert$/);
+  assert.match(out, new RegExp(`^nothing moved: origin/main still holds B1's work; the revert reaches main only through a pull request: push ${rb} and open one into main, before its cards are worked again$`, 'm'));
+  assert.equal(git(e.dir, 'rev-parse', `${rb}^`), later);
+  assert.ok(git(e.dir, 'rev-parse', rb).startsWith(m[1]));
+  const files = git(e.dir, 'ls-tree', '--name-only', rb).split('\n');
+  assert.ok(!files.includes('page.txt') && files.includes('other.txt'), files.join(' '));
+  assert.equal(git(e.dir, 'rev-parse', 'main'), mainBefore);
+  assert.equal(git(origin, 'rev-parse', 'main'), later);
+  assert.equal(e.json(['show', '1']).column, 'ready');
+  assert.equal(e.events().find((x) => x.do === 'batch.revert').commit, git(e.dir, 'rev-parse', rb));
+  assert.ok(!git(e.dir, 'worktree', 'list').includes('B1-revert'));
+}));
+
+test('with deliver pr a revert after a squash takes back exactly the change of the batch', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  const { wt, branch } = oneBatch(e, [['page.txt', 'the page\n'], ['style.txt', 'bold\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--squash', '-q', 'FETCH_HEAD');
+  git(forge, 'commit', '-q', '-m', 'A page (#21)');
+  const squash = git(forge, 'rev-parse', 'HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  assert.match(e.ok(['land', 'B1', '--commit', squash]), /^B1 landed at /m);
+  forgeMoves(forge, 'other.txt', 'later work\n', 'someone else');
+  const out = e.ok(['revert', 'B1', '--why', 'gone']);
+  const rb = out.match(/on branch (\S+),/)[1];
+  const files = git(e.dir, 'ls-tree', '--name-only', rb).split('\n');
+  assert.ok(!files.includes('page.txt') && !files.includes('style.txt') && files.includes('other.txt'), files.join(' '));
+  const again = e.run(['revert', 'B1', '--why', 'gone']);
+  assert.notEqual(again.code, 0);
+}));
+
+test('with deliver pr the review of landed work opens on the fetched target, and its brief shows the runs of the landing check', withEnv({}, (e) => {
+  landedThroughPr(e);
+  const opened = e.ok(['review', '--debt']);
+  const v = e.events().filter((x) => x.do === 'review.open').pop();
+  assert.equal(v.to, git(e.dir, 'rev-parse', 'origin/main'));
+  assert.ok(fs.existsSync(path.join(v.worktree, 'page.txt')));
+  const brief = e.ok(['brief', 'V1', '--code', codeOf(opened)]);
+  assert.match(brief, /the landing check is green\s+seen: R\d+ fast green at [0-9a-f]{7}/);
+  assert.doesNotMatch(brief, /not run at/);
+}));
+
 test('with deliver pr the review of a batch that merged the remote target leaves out what that target brought', withEnv({}, (e) => {
   const { forge } = prBoard(e);
   e.ok(['add', 'login', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
@@ -388,27 +451,4 @@ test('with deliver pr the review of a batch that merged the remote target leaves
   assert.equal(v.merged, moved);
   assert.ok(!git(e.dir, 'diff', '--name-only', v.from, v.to).split('\n').includes('other.txt'));
   assert.match(e.ok(['brief', 'V1']), /The batch merged origin\/main at /);
-}));
-
-function landedThroughPr(e) {
-  const { origin, forge } = prBoard(e);
-  const { wt, branch } = oneBatch(e);
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  e.ok(['pr', 'B1', 'https://forge.example/pull/20']);
-  forgeTakes(e, forge, branch);
-  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #20', 'FETCH_HEAD');
-  git(forge, 'push', '-q', 'origin', 'main');
-  assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
-  return { origin, forge };
-}
-
-test('with deliver pr the review of landed work opens on the fetched target, and its brief shows the runs of the landing check', withEnv({}, (e) => {
-  landedThroughPr(e);
-  const opened = e.ok(['review', '--debt']);
-  const v = e.events().filter((x) => x.do === 'review.open').pop();
-  assert.equal(v.to, git(e.dir, 'rev-parse', 'origin/main'));
-  assert.ok(fs.existsSync(path.join(v.worktree, 'page.txt')));
-  const brief = e.ok(['brief', 'V1', '--code', codeOf(opened)]);
-  assert.match(brief, /the landing check is green\s+seen: R\d+ fast green at [0-9a-f]{7}/);
-  assert.doesNotMatch(brief, /not run at/);
 }));

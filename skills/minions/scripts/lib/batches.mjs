@@ -1084,6 +1084,7 @@ export function revert(ctx, batch, why) {
     ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }]);
     return [`B${batch.no} reverted in the record; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   }
+  if (deliversPr(b) && !batch.here) return revertPr(ctx, batch, why, repoDir);
   const release = landLock(ctx, repoDir);
   let wt = null;
   let made = false;
@@ -1113,6 +1114,60 @@ export function revert(ctx, batch, why) {
     return [`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   } finally {
     if (made && fs.existsSync(wt)) removeWorktree(ctx, repoDir, wt, null);
+    release();
+  }
+}
+
+function revertedChange(repoDir, batch) {
+  const tip = batch.tip && revParse(repoDir, batch.tip);
+  if (tip) {
+    const from = git(repoDir, ['merge-base', tip, batch.green?.target ?? batch.base], { allowFail: true }).out;
+    if (from) return { from, to: tip };
+  }
+  const info = commitInfo(repoDir, batch.landed.commit);
+  return info?.parents.length > 1 ? { from: info.parents[0], to: info.hash } : null;
+}
+
+function revertPr(ctx, batch, why, repoDir) {
+  const b = ctx.board();
+  const t = freshTarget(ctx, repoDir);
+  const again = ctx.cmd(`revert B${batch.no} --why "…"`);
+  if (t.unfetched) throw new Refusal(`B${batch.no} not reverted: git could not fetch ${b.target} from ${t.remote}: ${t.unfetched}`, `do: make ${t.remote} reachable from ${repoDir}, then ${again}`);
+  if (!t.tip) throw noTarget(ctx, t, repoDir);
+  if (!isAncestor(repoDir, batch.landed.commit, t.tip)) throw new Refusal(`B${batch.no} not reverted: ${t.name} at ${short(t.tip)} no longer holds its landing ${short(batch.landed.commit)}`, `do: ask the owner how to take B${batch.no} back`);
+  const change = revertedChange(repoDir, batch);
+  if (!change) throw new Refusal(`B${batch.no} not reverted: its reported tip ${short(batch.tip)} is gone from ${repoDir}, so the tool cannot tell its change apart from what ${short(batch.landed.commit)} holds`, `do: ask the owner how to take B${batch.no} back`);
+  const branch = `minions/${b.loop}/B${batch.no}-revert`;
+  if (revParse(repoDir, `refs/heads/${branch}`)) throw new Refusal(`B${batch.no} has a revert waiting on branch ${branch} already`, `do: push ${branch} and open a pull request into ${b.target}; to make it again, delete the branch, then ${again}`);
+  const release = landLock(ctx, repoDir);
+  const wt = worktreePath(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
+  let made = false;
+  let keep = false;
+  try {
+    if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt}, then ${again}`);
+    fs.mkdirSync(path.dirname(wt), { recursive: true });
+    git(repoDir, ['worktree', 'add', '-q', '-b', branch, wt, t.tip]);
+    made = true;
+    const undo = git(repoDir, ['-c', 'user.name=minions', '-c', 'user.email=minions@localhost', 'commit-tree', `${change.from}^{tree}`, '-p', change.to, '-m', `undo B${batch.no}`]).out;
+    const r = git(wt, ['cherry-pick', '--no-commit', undo], { allowFail: true });
+    if (!r.ok) {
+      git(wt, ['cherry-pick', '--abort'], { allowFail: true });
+      throw new Refusal(`git could not revert B${batch.no} on ${t.name}: ${cut((r.err || r.out).split('\n')[0], 200)}`, `do: ask the owner how to take B${batch.no} back`);
+    }
+    const c = git(wt, ['commit', '-q', '-m', cut(`Revert B${batch.no}: ${why ?? ''}`, 72), '-m', `Minions-Batch: B${batch.no}\nMinions-Loop: ${b.loop}`], { allowFail: true });
+    if (!c.ok) throw new Refusal(`B${batch.no} not reverted: ${t.name} at ${short(t.tip)} holds none of its change any more`, `do: ask the owner how to take B${batch.no} back`);
+    const commit = head(wt);
+    const v = verifyLanding(ctx, batch, wt, { skipOwn: true });
+    if (v.red) throw new Refusal(`B${batch.no} not reverted: ${v.red.text} on the revert; nothing was kept`, `do: look at the output (${ctx.cmd(`log R${v.red.run.no}`)}), then decide what to file`);
+    ctx.append([{ do: 'batch.revert', batch: batch.id, commit, why }]);
+    keep = true;
+    const runText = v.check ? `${v.check.check} green (R${v.check.no})` : 'no landing check';
+    return [
+      `B${batch.no} reverted at ${short(commit)} on branch ${branch}, made on ${t.name} at ${short(t.tip)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`,
+      `nothing moved: ${t.name} still holds B${batch.no}'s work; the revert reaches ${b.target} only through a pull request: push ${branch} and open one into ${b.target}, before its cards are worked again`,
+    ];
+  } finally {
+    if (made) removeWorktree(ctx, repoDir, wt, keep ? null : branch);
     release();
   }
 }
