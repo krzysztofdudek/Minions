@@ -87,7 +87,7 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 
   *Tick*: the exhibit first and large, with tabs when there are several and `Open in a new tab`. Then "Done when": the card's criteria, each with its evidence. Primary `This is it` (`Enter`). Secondary `Not this` (`X`), which opens a field "What is wrong, in your words" and sends the card back to Ready with them.
 
-  *Ideas*: a table of the proposed cards, each with a checkbox, its title, who proposed it, its series and one line of why. All are selected at the start. Primary `Accept selected` (`Enter`). Secondary `Put away` and `Drop`.
+  *Ideas*: a table of the proposed cards, each with a checkbox, its title, who proposed it, its series, its plain line for the owner under the title, and under that its why in small grey, marked `for agents`. A card without a plain line shows its title and its why as before. All are selected at the start. Primary `Accept selected` (`Enter`). Secondary `Put away` and `Drop`.
 
   *Stalled review* (the engine's reviewer ended as often as `attempts` allows without a verdict): who reviews and since when. What happened, and which batch cannot land without a verdict. The commands to type in a terminal; the page cannot restart a reviewer. Primary `Open the batch` (`Enter` or `O`), `Open the card` for a debt review.
 
@@ -117,7 +117,7 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 - **A card** is two lines of title at most, the number in mono before it, and one line under it. Critical cards carry a small red label; the label is text, not only colour.
 - **Inspector** (400 px): opens at the right when a card is selected. From 1440 px up the columns make room for it; below that it lies over the last columns. `Esc` closes it; `j` and `k` move the selection within the column while it stays open.
   - Head: number, title, state, class, series, area, and the actions that fit the state (`Move to top`, `Put away`, `Edit`, `Accept`, `Tick`).
-  - `Overview`: Why, with the owner's words where the card came from them. Done when: each criterion with who or what proves it and the evidence. Probes: the command in mono, red before, green after, when. Exhibits as thumbnails.
+  - `Overview`: `For you`, the card's plain line, first; under it `Why, for agents`, the technical why, in grey. A card without a plain line shows `Why` as before. Then the owner's words where the card came from them. Done when: each criterion with who or what proves it and the evidence. Probes: the command in mono, red before, green after, when. Exhibits as thumbnails.
   - `History`: the card's events, newest first.
   - `Batch`: worker, runs and reviews, each a link into Live.
 - **New card** (a dialog, 560 px): Title. Why. Done when, one line per criterion, each with a picker `test`, `see`, `owner`. Class as three choices with one line each of what it means. Series with suggestions. Area. `Add to the top of Ready`. Primary `Add card` (`⌘ Enter`). Under the button: "Filed by you: it goes straight to Ready."

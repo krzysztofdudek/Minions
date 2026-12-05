@@ -26,7 +26,7 @@ test('empty or blank --words are not the owner\'s words', withEnv({ git: false }
     const r = e.run(args);
     assert.equal(r.code, 1, `${JSON.stringify(words)}: ${r.all}`);
   }
-  e.ok(['add', 'an idea']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'an idea']);
   assert.equal(e.run(['accept', '1', '--words', ' ']).code, 1);
   assert.equal(e.json(['config']).intake, 'guarded');
   assert.equal(e.json(['show', '1']).column, 'ideas');
@@ -34,16 +34,16 @@ test('empty or blank --words are not the owner\'s words', withEnv({ git: false }
 
 test('a defect caused by a card that waits in ideas is not work the owner asked for: it waits too', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'something the agent would like']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'something the agent would like']);
   assert.equal(e.json(['show', '1']).column, 'ideas');
-  e.ok(['add', 'build that thing', '--kind', 'defect', '--caused-by', '1', '--c', '[see] built']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'build that thing', '--kind', 'defect', '--caused-by', '1', '--c', '[see] built']);
   assert.equal(e.json(['show', '2']).column, 'ideas');
 }));
 
 test('a defect "from" a run the agent made of its own command is not work the owner asked for', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.run(['run', 'anything', '--cmd', 'node -e "process.exit(1)"']);
-  e.ok(['add', 'a feature nobody asked for', '--kind', 'defect', '--from', 'R1', '--c', '[see] built']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'a feature nobody asked for', '--kind', 'defect', '--from', 'R1', '--c', '[see] built']);
   assert.equal(e.json(['show', '1']).column, 'ideas');
 }));
 

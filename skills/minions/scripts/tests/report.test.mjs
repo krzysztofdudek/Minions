@@ -21,7 +21,7 @@ test('report from stdin files found cards with probes, copies exhibits, keeps no
   const fail = script(e, 'f.mjs', 'process.exit(1)\n');
   const input = JSON.stringify({
     cards: { 1: { state: 'done', proof: 'shots/pin.png' } }, not_covered: 'mobile',
-    found: [{ title: 'header overlaps', why: 'on small screens', kind: 'defect', area: 'ui', probe: fail }, { title: 'dark mode', kind: 'idea' }],
+    found: [{ plain: 'The owner would lose time.', title: 'header overlaps', why: 'on small screens', kind: 'defect', area: 'ui', probe: fail }, { plain: 'The owner would lose time.', title: 'dark mode', kind: 'idea' }],
     exhibits: [{ card: 1, path: 'shots/pin.png', caption: 'the pin' }],
     notes: { ui: 'pages live in shots/' },
   });
@@ -105,7 +105,7 @@ test('a found entry whose tags are one string is read as one tag', withEnv({}, (
   e.ok(['series', 'one', '--title', 'One', '--words', 'w']);
   e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '1', '--here']);
-  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'seen on the way', tags: 'one' }] }) });
+  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, found: [{ plain: 'The owner would lose time.', title: 'seen on the way', tags: 'one' }] }) });
   assert.deepEqual(e.json(['list', 'cards']).cards.find((c) => c.title === 'seen on the way').tags, ['one']);
 }));
 
@@ -113,23 +113,23 @@ test('a report with a found entry that is not well formed records nothing', with
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '1', '--here']);
-  const good = { title: 'fine' };
+  const good = { plain: 'The owner would lose time.', title: 'fine' };
   const cases = [
-    [{ title: 't' }, /found is a list/],
+    [{ plain: 'The owner would lose time.', title: 't' }, /found is a list/],
     ['t', /found is a list/],
     [[good, 'a title alone'], /found entry 2 is not an object/],
     [[good, null], /found entry 2 is not an object/],
     [[good, { why: 'no title' }], /found entry 2 has no title/],
-    [[good, { title: '  ' }], /found entry 2 has no title/],
-    [[good, { title: 't', why: ['x'] }], /found entry 2: why is one string/],
-    [[good, { title: 't', area: 3 }], /found entry 2: area is one string/],
-    [[good, { title: 't', probe: ['x'] }], /found entry 2: probe is one string/],
-    [[good, { title: 't', class: 'huge' }], /found entry 2: class is routine, standard or critical/],
-    [[good, { title: 't', kind: 'bug' }], /found entry 2: kind is task, defect or idea/],
-    [[good, { title: 't', tags: { one: true } }], /found entry 2: tags are strings/],
-    [[good, { title: 't', tags: [1] }], /found entry 2: tags are strings/],
-    [[good, { title: 't', criteria: [{ by: 'see' }] }], /found entry 2: a criterion is a string/],
-    [[good, { title: 't', c: 4 }], /found entry 2: a criterion is a string/],
+    [[good, { plain: 'The owner would lose time.', title: '  ' }], /found entry 2 has no title/],
+    [[good, { plain: 'The owner would lose time.', title: 't', why: ['x'] }], /found entry 2: why is one string/],
+    [[good, { plain: 'The owner would lose time.', title: 't', area: 3 }], /found entry 2: area is one string/],
+    [[good, { plain: 'The owner would lose time.', title: 't', probe: ['x'] }], /found entry 2: probe is one string/],
+    [[good, { plain: 'The owner would lose time.', title: 't', class: 'huge' }], /found entry 2: class is routine, standard or critical/],
+    [[good, { plain: 'The owner would lose time.', title: 't', kind: 'bug' }], /found entry 2: kind is task, defect or idea/],
+    [[good, { plain: 'The owner would lose time.', title: 't', tags: { one: true } }], /found entry 2: tags are strings/],
+    [[good, { plain: 'The owner would lose time.', title: 't', tags: [1] }], /found entry 2: tags are strings/],
+    [[good, { plain: 'The owner would lose time.', title: 't', criteria: [{ by: 'see' }] }], /found entry 2: a criterion is a string/],
+    [[good, { plain: 'The owner would lose time.', title: 't', c: 4 }], /found entry 2: a criterion is a string/],
   ];
   for (const [found, said] of cases) {
     const r = e.run(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, found }) });

@@ -17,8 +17,8 @@ function runTry(e, r) {
 
 test('add refuses a title that is on the board, whatever its case, spaces and punctuation', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'Back loses the pin', '--why', 'users lose their place', '--c', '[see] the pin stays']);
-  const r = e.run(['add', ' back  LOSES the-pin! ', '--why', 'seen again', '--c', '[see] after a reload too']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'Back loses the pin', '--why', 'users lose their place', '--c', '[see] the pin stays']);
+  const r = e.run(['add', '--plain', 'The owner would lose time.', ' back  LOSES the-pin! ', '--why', 'seen again', '--c', '[see] after a reload too']);
   assert.equal(r.code, 1);
   assert.match(r.err, /card 1 \(ideas\) has this title already: "Back loses the pin"\. .*--again/);
   assert.equal(added(e), 1);
@@ -28,7 +28,7 @@ test('add refuses a title that is on the board, whatever its case, spaces and pu
   assert.equal(card.why, 'users lose their place · seen again');
   assert.deepEqual(card.evidence.map((x) => x.text.replace(/.*?(the pin stays|after a reload too).*/, '$1')), ['the pin stays', 'after a reload too']);
 
-  e.ok(['add', 'Back loses the pin', '--again']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'Back loses the pin', '--again']);
   assert.equal(added(e), 2);
 }));
 
@@ -36,12 +36,12 @@ test('the printed edit works for a call that carried only a title, and on an acc
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a "quoted" card, $5', '--c', '[owner] I like it', '--tag', 'one', '--words', 'w']);
   e.ok(['series', 'two', '--title', 'Second', '--words', 'w']);
-  const bare = e.run(['add', 'A quoted card $5']);
+  const bare = e.run(['add', '--plain', 'The owner would lose time.', 'A quoted card $5']);
   assert.equal(bare.code, 1);
   assert.match(bare.err, /card 1 \(ready\)/);
-  assert.match(tryLine(bare), /--c "<criterion>"/);
+  assert.match(tryLine(bare), /--plain "The owner would lose time\."/);
   runTry(e, bare);
-  const tagged = e.run(['add', 'A quoted card $5', '--tag', 'two', '--why', 'because']);
+  const tagged = e.run(['add', '--plain', 'The owner would lose time.', 'A quoted card $5', '--tag', 'two', '--why', 'because']);
   assert.doesNotMatch(tryLine(tagged), /--tag/);
   runTry(e, tagged);
 }));
@@ -49,21 +49,21 @@ test('the printed edit works for a call that carried only a title, and on an acc
 test('a done or dropped card does not hold its title; a parked one does', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'shipped', '--done', '--words', 'w']);
-  e.ok(['add', 'gone']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'gone']);
   e.ok(['drop', '2', '--why', 'no']);
-  e.ok(['add', 'later']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'later']);
   e.ok(['defer', '3', '--why', 'not now']);
-  e.ok(['add', 'Shipped.']);
-  e.ok(['add', 'gone']);
-  assert.match(e.run(['add', 'later']).err, /card 3 \(parked\)/);
-  e.ok(['add', 'C++ build']);
-  e.ok(['add', 'C build']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'Shipped.']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'gone']);
+  assert.match(e.run(['add', '--plain', 'The owner would lose time.', 'later']).err, /card 3 \(parked\)/);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'C++ build']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'C build']);
 }));
 
 test('a list with a title that is on the board, or with one title twice, files nothing', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'one']);
-  const write = (list) => fs.writeFileSync(path.join(e.dir, 'cards.json'), JSON.stringify(list));
+  e.ok(['add', '--plain', 'The owner would lose time.', 'one']);
+  const write = (list) => fs.writeFileSync(path.join(e.dir, 'cards.json'), JSON.stringify({ defaults: { plain: 'The owner would lose time.' }, cards: list }));
   write(['two', 'One!']);
   assert.match(e.run(['add', '--file', 'cards.json']).err, /card 1 \(ideas\) has this title already/);
   write(['two', 'Two']);

@@ -106,7 +106,7 @@ test('the budgets of 8.5: static brief text under 2500 characters, the digest of
   const lead = openLead(libCtx(e), 'shape', null);
   assert.ok(e.ok(['brief', `L${lead.no}`]).length < 2500);
   const cards = [];
-  for (let i = 0; i < 200; i++) cards.push({ title: `card number ${i} with a reasonably long title`, area: `area${i % 17}`, c: ['[see] ok'], kind: i % 9 === 0 ? 'idea' : 'task' });
+  for (let i = 0; i < 200; i++) cards.push({ plain: 'The owner would lose time.', title: `card number ${i} with a reasonably long title`, area: `area${i % 17}`, c: ['[see] ok'], kind: i % 9 === 0 ? 'idea' : 'task' });
   const f = path.join(e.base, 'many.json');
   fs.writeFileSync(f, JSON.stringify(cards));
   e.ok(['add', '--file', f, '--words', 'all']);

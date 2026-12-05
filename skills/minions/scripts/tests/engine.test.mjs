@@ -36,7 +36,7 @@ const REVIEWER = `${HEAD}const root = process.env.MINIONS_ROOT;
 const dir = path.join(root, '.minions', 'probes', label);
 fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, 'fixed.mjs'), "import fs from 'node:fs';\\nprocess.exit(fs.readdirSync('.').some((f) => f.startsWith('fixed-')) ? 0 : 1);\\n");
-fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [{ title: 'the fix is missing', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/fixed.mjs', about: 1 }], covered: 'all' }));
+fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [{ plain: 'The owner would lose time.', title: 'the fix is missing', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/fixed.mjs', about: 1 }], covered: 'all' }));
 m('verdict', label);
 `;
 const APPROVE = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [], covered: 'everything' }));
@@ -307,7 +307,7 @@ test('engine: a reached daily budget stops new agents and asks the owner once', 
 
 test('engine: with nothing ready it starts nothing and records nothing; a restart in the middle picks up from the record', withEnv({}, async (e) => {
   setup(e, { worker: SLOW });
-  e.ok(['add', 'an idea', '--kind', 'idea']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'an idea', '--kind', 'idea']);
   const before = e.events().length;
   assert.equal(tick(e), '');
   assert.equal(e.events().length, before);
@@ -503,7 +503,7 @@ test('engine: what is coming next names the engine\'s own review again only whil
 
 test('engine: a batch out of review rounds is coming as a lead call, not as its worker again', withEnv({}, async (e) => {
   setup(e);
-  const CHANGES = APPROVE.replace('findings: []', "findings: [{ title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }]");
+  const CHANGES = APPROVE.replace('findings: []', "findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }]");
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'changes.mjs', CHANGES), '--words', 'use the script']);
   e.ok(['set', 'rounds', '1', '--words', 'w']);
   e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);

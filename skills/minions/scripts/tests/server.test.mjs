@@ -131,8 +131,8 @@ test('server: each action records the owner\'s act with via board and his words'
   e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'a runner']);
   e.ok(['add', 'shipped', '--c', '[owner] I like it', '--words', 'w']);
   e.ok(['done', '1', '--note', 'made']);
-  e.ok(['add', 'idea one', '--kind', 'idea']);
-  e.ok(['add', 'idea two', '--kind', 'idea']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'idea one', '--kind', 'idea']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'idea two', '--kind', 'idea']);
   e.ok(['add', 'ready a', '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', 'ready b', '--c', '[see] ok', '--tag', 'later', '--words', 'w']);
   e.ok(['add', 'returned', '--c', '[see] ok', '--words', 'w']);

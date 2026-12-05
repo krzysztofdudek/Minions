@@ -39,7 +39,7 @@ test('the name owner is refused for a worker and a reviewer', withEnv({}, (e) =>
 
 test('every hint to accept a card carries the owner\'s words, under any intake', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--intake', 'open']);
-  assert.match(e.ok(['add', 'a dark mode', '--kind', 'idea', '--c', '[see] dark']), /^1 ideas \(waits for the owner: minions accept 1 --words "…"\)$/m);
+  assert.match(e.ok(['add', 'a dark mode', '--kind', 'idea', '--c', '[see] dark', '--plain', 'Nights would be easier on the eyes.']), /^1 ideas \(waits for the owner: minions accept 1 --words "…"\)$/m);
   const r = e.run(['dispatch', '1', '--here']);
   assert.equal(r.code, 1);
   assert.match(r.err, /^try: minions accept 1 --words "/m);
@@ -52,7 +52,7 @@ test('the lead brief of an escalated batch offers smaller cards for the owner to
   const batch = e.events().find((x) => x.do === 'batch.open').id;
   append(e.dir, { by: 'engine' }, [{ do: 'lead.open', no: '+', situation: 'escalated', ref: batch }]);
   const brief = e.ok(['brief', 'L1']);
-  assert.match(brief, /propose smaller cards and ask the owner to swap them in: minions add … --kind idea --from 1, then minions ask "replace card 1 by <m>, <k>\?" --default "keep card 1 as it is" --blocks 1/);
+  assert.match(brief, /propose smaller cards and ask the owner to swap them in: minions add … --plain "…" --kind idea --from 1, then minions ask "replace card 1 by <m>, <k>\?" --default "keep card 1 as it is" --blocks 1/);
   assert.doesNotMatch(brief, /minions drop/);
 }));
 
@@ -129,7 +129,7 @@ test('a red landing check on a revert is not a red run on the target, so a defec
   assert.equal(e.run(['revert', 'B1', '--why', 'wrong']).code, 1);
   const red = e.events().filter((x) => x.do === 'run' && x.check === 'fast' && x.exit !== 0).pop();
   assert.equal(red.where, 'landing');
-  e.ok(['add', 'the revert breaks the check', '--kind', 'defect', '--from', `R${red.no}`]);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'the revert breaks the check', '--kind', 'defect', '--from', `R${red.no}`]);
   assert.equal(e.json(['show', '2']).column, 'ideas');
 }));
 
@@ -181,7 +181,7 @@ test('whoever declared a card done cannot see it', withEnv({ git: false }, (e) =
 test('an agent cannot make an accepted card wait after a card in ideas', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'checkout', '--c', '[see] it pays', '--words', 'build the checkout']);
-  e.ok(['add', 'a wish', '--c', '[see] it is there']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'a wish', '--c', '[see] it is there']);
   assert.equal(e.json(['show', '2']).column, 'ideas');
   assert.equal(e.run(['edit', '1', '--after', '2']).code, 1);
   assert.equal(e.json(['show', '1']).column, 'ready');

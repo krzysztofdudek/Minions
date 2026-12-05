@@ -38,11 +38,11 @@ test('a finding without a probe arrives shaped and waits in ideas; one with a fa
   const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
   const pass = script(e, 'pass.mjs', 'process.exit(0)\n');
   inbox(e, 'V1', { findings: [
-    { title: 'a vague worry', why: 'maybe', blocks: false },
-    { title: 'with its own lines', blocks: false, done: ['[see] the wording is plain', '[owner] it reads right'] },
-    { title: 'shown by a command', blocks: false, probe: fail },
-    { title: 'shown by nothing', blocks: false, probe: pass },
-    { title: 'a probe whose file is missing', blocks: false, probe: 'node {probes}/V1/none.mjs' },
+    { plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false },
+    { plain: 'The owner would lose time.', title: 'with its own lines', blocks: false, done: ['[see] the wording is plain', '[owner] it reads right'] },
+    { plain: 'The owner would lose time.', title: 'shown by a command', blocks: false, probe: fail },
+    { plain: 'The owner would lose time.', title: 'shown by nothing', blocks: false, probe: pass },
+    { plain: 'The owner would lose time.', title: 'a probe whose file is missing', blocks: false, probe: 'node {probes}/V1/none.mjs' },
   ] });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(rv)]);
   assert.match(v, /"shown by nothing": its probe passes \(R\d+\): it becomes a card without it/);
@@ -64,11 +64,11 @@ test('a found entry of a report arrives shaped; only a failing probe lets a foun
   const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
   const pass = script(e, 'pass.mjs', 'process.exit(0)\n');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [
-    { title: 'seen by eye' },
-    { title: 'has a line', c: '[see] fixed on a phone' },
-    { title: 'has criteria', criteria: ['[owner] tick it'] },
-    { title: 'red command', probe: fail },
-    { title: 'green command', probe: pass },
+    { plain: 'The owner would lose time.', title: 'seen by eye' },
+    { plain: 'The owner would lose time.', title: 'has a line', c: '[see] fixed on a phone' },
+    { plain: 'The owner would lose time.', title: 'has criteria', criteria: ['[owner] tick it'] },
+    { plain: 'The owner would lose time.', title: 'red command', probe: fail },
+    { plain: 'The owner would lose time.', title: 'green command', probe: pass },
   ] }) });
   assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] resolved: seen by eye'], unshaped: false });
   assert.deepEqual(card(e, 3).criteria, ['[see] fixed on a phone']);
@@ -106,8 +106,8 @@ test('an idle engine says what waits on the owner: questions that hold cards, ti
   assert.deepEqual(engine(), { on: false, idle: false, why: 'the engine is off', waitsOnOwner: 1 });
   e.ok(['engine', 'on', '--words', 'drive']);
   assert.deepEqual(engine(), { on: true, idle: true, why: 'waits on the owner: 1 question', waitsOnOwner: 1 });
-  e.ok(['add', 'an idea', '--kind', 'idea']);
-  e.ok(['add', 'another idea', '--kind', 'idea']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'an idea', '--kind', 'idea']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'another idea', '--kind', 'idea']);
   assert.equal(engine().why, 'waits on the owner: 1 question, 2 ideas');
   e.ok(['add', 'to be ticked', '--c', '[owner] looks right', '--done', '--words', 'w']);
   assert.equal(engine().why, 'waits on the owner: 1 question, 1 tick, 2 ideas');

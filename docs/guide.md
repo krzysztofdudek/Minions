@@ -38,6 +38,7 @@ Some things on a board are yours alone: its goal, its test command, how much is 
 
 - A card is a `task` unless you say otherwise. `--kind defect` marks something that is wrong now, and `--kind idea` a suggestion.
 - A defect is best filed with a probe, a command that fails while the defect exists: `minions add "…" --kind defect --probe "<command>"`. The tool runs the probe at once and refuses one that passes.
+- A card an agent files carries a plain line for you, `--plain "…"`: one to three sentences in your language on what goes wrong, when you would meet it and what you lose without it. You read it first, in `minions owner`, `minions show` and on the page; the title and the why stay for the agents. The tool refuses an agent's card without one. Your own cards need none.
 - The risk of a card is its class: `--class routine`, `standard` (the default) or `critical`. [review.md](review.md) says what each means and how much review it gets.
 
 ## Checks

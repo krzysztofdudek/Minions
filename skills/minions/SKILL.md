@@ -54,14 +54,15 @@ One question at a time, with your default. A question never stops the work. Neve
 
 ## Shaping the board with the owner
 
-1. **File first.** Everything anybody saw or asked becomes a card before anything is touched: `minions add "<title>" --why "…" --c "[run] …" --c "[see] …"`. Many at once: write a JSON list to a file and run `minions add --file <path>`.
-2. **A card says how it is proved.** `[run]` a check the tool runs, `[see]` someone who is not the author looks, `[owner]` he ticks. A defect comes with a probe when one command can show it: `--probe "<command that fails now>"`.
-3. **Class is the risk.** `routine` when a check catches a mistake, `critical` for security, a record format, a contract, anything that protects or cannot be undone, `standard` for the rest.
-4. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
-5. **Tags are series.** Use them the way the owner does: a release, a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`series <t> --park --words "<his words>"`).
-6. **Only accepted cards are worked.** His cards, defects that a failing command showed in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas for his yes: `minions accept <cards> --words "<his words>"`. A defect found in the fix of another defect waits in Ideas too, however well it is shown: work he did not ask for makes no more work by itself. A rule of his with `--accepts` (such as `kind:defect`) lets such defects in.
-7. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`.
-8. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request.
+1. **File first.** Everything anybody saw or asked becomes a card before anything is touched: `minions add "<title>" --plain "…" --why "…" --c "[run] …" --c "[see] …"`. Many at once: write a JSON list to a file (each card with `"plain"`) and run `minions add --file <path>`.
+2. **A card filed without his words speaks to him.** `--plain` is what the owner reads first: one to three sentences in the language of his own words on this board, saying what goes wrong or what he gains, when he would meet it, and what he loses if it is not done. No file, function or setting names, no card or batch numbers, none of the tool's own terms. The title and `--why` stay for agents. The tool refuses a card filed without his words, and every `found` entry and finding, when the plain line is missing. A card that has none may get one at any time without his words: `minions edit <card> --plain "…"`.
+3. **A card says how it is proved.** `[run]` a check the tool runs, `[see]` someone who is not the author looks, `[owner]` he ticks. A defect comes with a probe when one command can show it: `--probe "<command that fails now>"`.
+4. **Class is the risk.** `routine` when a check catches a mistake, `critical` for security, a record format, a contract, anything that protects or cannot be undone, `standard` for the rest.
+5. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
+6. **Tags are series.** Use them the way the owner does: a release, a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`series <t> --park --words "<his words>"`).
+7. **Only accepted cards are worked.** His cards, defects that a failing command showed in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas for his yes: `minions accept <cards> --words "<his words>"`. A defect found in the fix of another defect waits in Ideas too, however well it is shown: work he did not ask for makes no more work by itself. A rule of his with `--accepts` (such as `kind:defect`) lets such defects in.
+8. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: `minions ask "<question>" --default "<what happens meanwhile>"`.
+9. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request.
 
 ## Driving by hand
 

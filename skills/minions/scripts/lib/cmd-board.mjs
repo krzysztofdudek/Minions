@@ -9,7 +9,8 @@ import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs
 import { worktreePattern } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel } from './ids.mjs';
-import { Refusal, UsageError, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
+import { PLAIN_HOW, plainProblem } from './plain.mjs';
+import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea'];
@@ -167,7 +168,7 @@ function normalizeInputCard(raw, defaults) {
   const crit = c.criteria ?? c.c ?? [];
   const tags = c.tags ?? c.tag ?? [];
   return {
-    title: c.title, why: c.why ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, kind: c.kind ?? null,
+    title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
     from: c.from ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top,
   };
@@ -257,7 +258,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     if (inp.repo) ctx.repoDir(inp.repo);
     const criteria = parseCriteria(ctx, inp.criteria, b.config.landCheck());
     const ev = {
-      do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, criteria, class: inp.class ?? undefined, kind: inp.kind ?? 'task',
+      do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : undefined, criteria, class: inp.class ?? undefined, kind: inp.kind ?? 'task',
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: resolveFrom(ctx, inp.from) ?? undefined, repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1,
       ...(inp.by ? { by: inp.by } : {}),
@@ -314,6 +315,7 @@ function addToCard(ctx, card, inp) {
   const criteria = given.filter((c) => !card.criteria.some((old) => sameCriterion(old, c))).map(criterionText);
   const flags = [];
   if (inp.why && !(card.why ?? '').includes(inp.why)) flags.push('--why', card.why ? `${card.why} · ${inp.why}` : inp.why);
+  if (inp.plain && !card.plain) flags.push('--plain', inp.plain);
   const tags = inp.tags.filter(Boolean).map(String).filter((t) => !card.tags.includes(t));
   if (tags.length && (!card.accepted || ctx.isOwner)) for (const t of new Set([...card.tags, ...tags])) flags.push('--tag', t);
   if (inp.probe) flags.push('--probe', inp.probe);
@@ -337,6 +339,19 @@ function refuseDuplicates(ctx, inputs) {
   }
 }
 
+export function plainRefusal(what, problem, tryLine) {
+  return new Refusal(`${what} needs a plain line for the owner, and ${problem}: write ${PLAIN_HOW}; nothing is recorded`, tryLine);
+}
+
+function refuseWithoutPlain(ctx, inputs, single) {
+  inputs.forEach((inp, i) => {
+    const problem = plainProblem(inp.plain);
+    if (!problem || ctx.isOwner) return;
+    if (single) throw plainRefusal('a card filed without the owner\'s words', problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
+    throw plainRefusal(`card ${i + 1} of the list ("${cut(String(inp.title ?? ''), 50)}")`, problem, `do: give that card "plain": "<what goes wrong for the owner, and what he loses>" in the list, then ${ctx.retry()}`);
+  });
+}
+
 export function cmdAdd(ctx) {
   const a = ctx.args;
   let inputs;
@@ -348,13 +363,14 @@ export function cmdAdd(ctx) {
   } else {
     if (!a.pos[0]) throw new UsageError('add needs a title', `${ctx.m} add "<title>" --c "<criterion>"`);
     inputs = [normalizeInputCard({
-      title: a.pos.join(' '), why: a.get('why'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), kind: a.get('kind'), area: a.get('area'),
+      title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.get('from'), repo: a.get('repo'), done: a.bool('done'),
       note: a.get('note'), top: a.bool('top'),
     }, {})];
   }
   refuseNewSeries(ctx, inputs.flatMap((i) => i.tags));
   if (!a.bool('again')) refuseDuplicates(ctx, inputs);
+  refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
   const res = fileCards(ctx, inputs);
   if (res.length) ctx.out(classesText(res.map((r) => r.card)));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {
@@ -401,6 +417,11 @@ export function cmdEdit(ctx) {
   const set = {};
   if (a.has('title')) set.title = a.get('title');
   if (a.has('why')) set.why = a.get('why');
+  if (a.has('plain')) {
+    const problem = ctx.isOwner ? (hasWords(a.get('plain')) ? null : 'it holds no letter or digit') : plainProblem(a.get('plain'));
+    if (problem) throw plainRefusal(`card ${card.no}`, problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
+    set.plain = String(a.get('plain')).trim();
+  }
   if (a.has('c')) set.criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
   if (a.has('class')) {
     if (!CLASSES.includes(a.get('class'))) throw new Refusal(`class is routine, standard or critical, got ${a.get('class')}`, ctx.retry());
@@ -418,7 +439,7 @@ export function cmdEdit(ctx) {
   if (a.has('repo')) set.repo = a.get('repo') || null;
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
-  if (b.inOpenBatch(card) && !ctx.isOwner) {
+  if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
     const ob = b.batchOf(card);
     if (ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
   }

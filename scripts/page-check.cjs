@@ -311,6 +311,18 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await page.evaluate(() => { location.hash = '#/turn/ideas'; });
   await settle(page);
   await shot(page, 'turn-ideas');
+  const plainRows = await page.$$eval('.itab tbody tr', (rs) => rs.map((r) => ({ plain: !!r.querySelector('.plain'), agents: !!r.querySelector('small .agents') })));
+  ok(plainRows.length === 4 && plainRows.every((r) => r.plain), 'every idea shows its plain line: ' + JSON.stringify(plainRows));
+  ok(plainRows.filter((r) => r.agents).length === 2, 'the why of an idea with a plain line is marked for agents: ' + JSON.stringify(plainRows));
+  const firstIdea = await page.evaluate(() => ((window.__minions.queue().find((w) => w.id === 'ideas') || {}).cards || [])[0]);
+  await page.evaluate((n) => { location.hash = '#/board/' + n; }, firstIdea);
+  await settle(page);
+  await until(() => page.$('#insp [data-k="card-plain"]'));
+  const panel = await page.evaluate(() => { const l = [...document.querySelectorAll('#insp-b section:first-child .lbl')].map((x) => x.textContent); return { labels: l, plain: (document.querySelector('[data-k="card-plain"]') || {}).textContent || '' }; });
+  ok(panel.labels[0] === 'For you' && panel.labels[1] === 'Why, for agents' && /white glare/.test(panel.plain), 'the card panel shows the plain line first and the why for agents under it: ' + JSON.stringify(panel));
+  await shot(page, 'idea-panel');
+  await page.evaluate(() => { location.hash = '#/turn/ideas'; });
+  await settle(page);
   const ideaNos = await page.evaluate(() => (window.__minions.queue().find((w) => w.id === 'ideas') || {}).cards || []);
   ok(ideaNos.length === 4, 'four ideas wait: ' + ideaNos.join(' '));
   if (ideaNos.length) {

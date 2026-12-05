@@ -35,10 +35,10 @@ test('next proposes batches by area and respects after, wip, batch.max, unshaped
   e.ok(['set', 'batch.max', '2']);
   e.ok(['set', 'wip', '2']);
   const cards = [
-    { title: 'ui 1', area: 'ui', c: ['[see] a'] }, { title: 'ui 2', area: 'ui', c: ['[see] a'] }, { title: 'ui 3', area: 'ui', c: ['[see] a'] },
-    { title: 'api 1', area: 'api', c: ['[see] a'] }, { title: 'api 2', area: 'api', c: ['[see] a'], after: [4] },
-    { title: 'no shape', area: 'db' }, { title: 'deferred', area: 'db', c: ['[see] a'] },
-    { title: 'loose 1', c: ['[see] a'] }, { title: 'crit', area: 'ui', c: ['[see] a'], class: 'critical' }, { title: 'crit sec', area: 'sec', c: ['[see] a'], class: 'critical' }, { title: 'sec plain', area: 'sec', c: ['[see] a'] },
+    { plain: 'The owner would lose time.', title: 'ui 1', area: 'ui', c: ['[see] a'] }, { plain: 'The owner would lose time.', title: 'ui 2', area: 'ui', c: ['[see] a'] }, { plain: 'The owner would lose time.', title: 'ui 3', area: 'ui', c: ['[see] a'] },
+    { plain: 'The owner would lose time.', title: 'api 1', area: 'api', c: ['[see] a'] }, { plain: 'The owner would lose time.', title: 'api 2', area: 'api', c: ['[see] a'], after: [4] },
+    { plain: 'The owner would lose time.', title: 'no shape', area: 'db' }, { plain: 'The owner would lose time.', title: 'deferred', area: 'db', c: ['[see] a'] },
+    { plain: 'The owner would lose time.', title: 'loose 1', c: ['[see] a'] }, { plain: 'The owner would lose time.', title: 'crit', area: 'ui', c: ['[see] a'], class: 'critical' }, { plain: 'The owner would lose time.', title: 'crit sec', area: 'sec', c: ['[see] a'], class: 'critical' }, { plain: 'The owner would lose time.', title: 'sec plain', area: 'sec', c: ['[see] a'] },
   ];
   const f = path.join(e.base, 'c.json');
   fs.writeFileSync(f, JSON.stringify(cards));
@@ -66,14 +66,14 @@ test('loose input: card lists, tag selectors, missing markers, read as, try with
   const r = e.ok(['add', 'x', '--c', 'it works', '--c', '[see] it looks right', '--words', 'w']);
   assert.match(r, /^read as: "it works" as \[run\]: it has no marker$/m);
   e.ok(['series', 'grp', '--title', 'Group', '--words', 'w']);
-  for (const t of ['b', 'c', 'd', 'e']) e.ok(['add', t, '--tag', 'grp']);
+  for (const t of ['b', 'c', 'd', 'e']) e.ok(['add', '--plain', 'The owner would lose time.', t, '--tag', 'grp']);
   assert.match(e.ok(['accept', '2-4', '--words', 'ok']), /^read as: cards 2 3 4$/m);
   assert.match(e.ok(['defer', '#2,3', '--why', 'x', '--words', 'x']), /2 3 deferred/);
   assert.match(e.ok(['reopen', '2', '3', '--words', 'back']), /2 3 reopened/);
   assert.match(e.ok(['accept', 'tag:grp', '--words', 'ok']), /read as: cards 5\naccepted 5: ready/);
   const bad = e.run(['tick', '1', '1']);
   assert.match(bad.err, /try: minions tick 1 1 --words "<the owner's exact words>"/);
-  const bad2 = e.run(['add', 'y', '--class', 'huge']);
+  const bad2 = e.run(['add', 'y', '--class', 'huge', '--plain', 'The owner would lose time.']);
   assert.equal(bad2.code, 1);
   assert.match(bad2.err, /class is routine, standard or critical, got huge\ntry: minions add y --class huge/);
   assert.equal(e.run(['show', 'q9']).code, 1);
@@ -102,7 +102,7 @@ test('a plain folder: cards, decisions, questions, done, see, tick work; dispatc
 test('views: show, list, owner, health, stats, board text and json, move and edit', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--c', '[see] ok', '--area', 'z', '--words', 'w']);
-  e.ok(['add', 'idea one', '--kind', 'idea']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'idea one', '--kind', 'idea']);
   assert.match(e.ok(['move', '3', '--top']), /3 is 1 of 3 in ready/);
   assert.match(e.ok(['move', '1', '--after', '2']), /1 is 3 of 3 in ready/);
   assert.match(e.ok(['edit', '2', '--class', 'critical', '--title', 'B card']), /2 edited: title, class/);

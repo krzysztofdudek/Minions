@@ -4,10 +4,10 @@ import { withEnv, node } from './helpers.mjs';
 
 function board(e) {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'old card', '--c', '[see] ok']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'old card', '--c', '[see] ok']);
   e.ok(['decide', 'old rule', '--scope', 'worker']);
   e.ok(['add', 'first', '--c', '[see] reads well', '--tag', 'rel', '--area', 'views', '--class', 'critical', '--words', 'Views must read well, in release one']);
-  e.ok(['add', 'meanwhile, by an agent']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'meanwhile, by an agent']);
   e.ok(['add', 'second', '--kind', 'defect', '--probe', node('process.exit(1)'), '--words', 'and fix the crash']);
   e.ok(['accept', '1', '--words', 'and fix the crash']);
   e.ok(['edit', '1', '--why', 'it hurts', '--words', 'and fix the crash']);

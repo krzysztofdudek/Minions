@@ -6,10 +6,10 @@ import { withEnv } from './helpers.mjs';
 
 test('add, accept and list cards print the class of each card and say when it is the default', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  assert.match(e.ok(['add', 'plain']), /^1 ideas .*\nclass standard \(default\): 1$/m);
-  assert.match(e.ok(['add', 'said', '--class', 'standard']), /^2 ideas .*\nclass standard: 2$/m);
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'plain']), /^1 ideas .*\nclass standard \(default\): 1$/m);
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'said', '--class', 'standard']), /^2 ideas .*\nclass standard: 2$/m);
   const file = path.join(e.base, 'cards.json');
-  fs.writeFileSync(file, JSON.stringify([{ title: 'risky', class: 'critical' }, { title: 'quiet' }]));
+  fs.writeFileSync(file, JSON.stringify([{ plain: 'The owner would lose time.', title: 'risky', class: 'critical' }, { plain: 'The owner would lose time.', title: 'quiet' }]));
   const added = e.ok(['add', '--file', file]);
   assert.match(added, /^class critical: 3 · class standard \(default\): 4$/m);
   assert.match(e.ok(['accept', 'all', '--words', 'ok']), /^accepted 1 2 3 4: ready · class standard \(default\): 1 4 · class standard: 2 · class critical: 3$/m);

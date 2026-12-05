@@ -6,7 +6,7 @@ const NONE = { ideas: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dr
 
 test('list series and list areas say so when there is nothing to list', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'loose']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'loose']);
   assert.match(e.ok(['list', 'series']), /^no series$/m);
   assert.match(e.ok(['list', 'areas']), /^no areas$/m);
   assert.deepEqual(e.json(['list', 'series']), { series: [] });
@@ -16,7 +16,7 @@ test('list series and list areas say so when there is nothing to list', withEnv(
 test('list series prints title, state, cards per column and the rules scoped to the series', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'one', '--words', 'w']);
-  e.ok(['add', 'b', '--kind', 'idea', '--tag', 'one']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'b', '--kind', 'idea', '--tag', 'one']);
   e.ok(['add', 'c', '--c', '[see] ok', '--tag', 'shelf', '--words', 'w']);
   e.ok(['add', 'd', '--c', '[see] ok', '--tag', 'old', '--words', 'w']);
   e.ok(['series', 'one', '--title', 'First release', '--words', 'w']);
@@ -51,9 +51,9 @@ test('list series prints title, state, cards per column and the rules scoped to 
 test('list areas prints each area with its counts and whether a batch is open in it', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--area', 'views', '--words', 'w']);
-  e.ok(['add', 'b', '--kind', 'idea', '--area', 'views']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'b', '--kind', 'idea', '--area', 'views']);
   e.ok(['add', 'c', '--c', '[see] ok', '--area', 'engine', '--words', 'w']);
-  e.ok(['add', 'no area']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'no area']);
   e.ok(['dispatch', '1']);
 
   assert.deepEqual(e.ok(['list', 'areas']).trimEnd().split('\n'), [

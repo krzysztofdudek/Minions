@@ -208,6 +208,7 @@ async function runAct(root, act) {
       const argv = [card];
       if (act.title != null) argv.push('--title', String(act.title));
       if (act.why != null) argv.push('--why', String(act.why));
+      if (act.plain != null) argv.push('--plain', String(act.plain));
       if (act.c != null || act.criteria != null) {
         const c = criteriaOf(act.c ?? act.criteria);
         if (c.length) for (const x of c) argv.push('--c', x);
