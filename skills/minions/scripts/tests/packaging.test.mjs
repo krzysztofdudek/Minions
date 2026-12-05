@@ -223,3 +223,11 @@ test('packaging: bin/minions and bin/minions.cmd name the same script', () => {
   assert.equal(fromCmd[1].replaceAll('\\', '/'), SCRIPT);
   assert.ok(exists(SCRIPT));
 });
+
+test('the changelog tells of boards shared across machines: the sync, the hub that runs it and who gives the numbers', () => {
+  const lines = fs.readFileSync(path.join(REPO, 'CHANGELOG.md'), 'utf8').split('\n').filter((l) => l.startsWith('- '));
+  const says = (...parts) => lines.some((l) => parts.every((p) => p.test(l)));
+  assert.ok(says(/--shared/, /drives it/, /numbers/), 'which machine gives numbers on a shared board');
+  assert.ok(says(/`minions sync`/, /between your machines/), 'what sync does');
+  assert.ok(says(/`minions sync`/, /\bhub\b/), 'the hub runs the sync');
+});

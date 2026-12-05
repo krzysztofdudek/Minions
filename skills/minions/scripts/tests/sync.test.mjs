@@ -987,6 +987,31 @@ test('the files a probe file imports beside it travel with it, and a change to o
   assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} landed at .* · probes 1/1`));
 }));
 
+test('a probe registered before the files it imports were recorded gets them at the next sync of the clone that registered it, and then runs on the other', withEnv({ git: false }, (e) => {
+  const { one, two } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['add', 'make a', '--c', '[run] works', '--area', 'a', '--words', 'w']);
+  write(one.m.dir, '.minions/probes/x/helper.mjs', "import fs from 'node:fs';\nexport const has = (f) => fs.existsSync(f);\n");
+  write(one.m.dir, '.minions/probes/x/has-a.mjs', "import { has } from './helper.mjs';\nprocess.exit(has('a.txt') ? 0 : 1);\n");
+  one.m.ok(['probe', '1', 'node {probes}/x/has-a.mjs']);
+  const evDir = path.join(one.m.dir, '.minions', 'events');
+  for (const f of fs.readdirSync(evDir)) {
+    const file = path.join(evDir, f);
+    const lines = fs.readFileSync(file, 'utf8').split('\n').map((l) => {
+      if (!l.includes('"probe.add"')) return l;
+      const ev = JSON.parse(l);
+      return JSON.stringify({ ...ev, files: ev.files.filter((x) => x.path === 'x/has-a.mjs') });
+    });
+    fs.writeFileSync(file, lines.join('\n'));
+  }
+  assert.match(one.m.ok(['sync']), /^P1 now travels with the files it imports: x\/helper\.mjs$/m);
+  assert.doesNotMatch(one.m.ok(['sync']), /now travels/);
+  assert.doesNotMatch(two.m.ok(['sync']), /now travels/);
+  const opened = two.m.ok(['dispatch', '1', '--here']).match(/^(B[\w-]+) open/m)[1];
+  commit(two.dir, 'a.txt', 'a\n', '1: a');
+  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} landed at .* · probes 1/1`));
+}));
+
 test('the page on a clone that does not drive adds a card that answers with its label, jumps to it, opens it by the label and sorts it after the numbers', withEnv({ git: false }, async (e) => {
   const { two } = world(e);
   two.m.ok(['sync']);

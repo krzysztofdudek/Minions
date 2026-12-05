@@ -200,3 +200,12 @@ test('an agent\'s question to the owner is written for him: text, default and op
   e.ok(['ask', 'Does card 3 matter to the bank?', '--to', 'outside', '--who', 'Anna', '--default', 'no']);
   e.ok(['ask', 'Zostawić #3?', '--words', 'zapytaj o #3']);
 }));
+
+test('the labels a clone that does not drive the board gives are refused as a number is', () => {
+  for (const label of ['Bgaia-b1', 'Vgaia-v1', 'Qgaia-box-q2', 'Rm-r1003', 'Pm-4-p1', 'Dgaia-d7', 'Lgaia-l1', 'Agaia-a12', 'Ogaia-o3']) {
+    assert.match(plainProblem(`It comes back from ${label} every time.`), /^it holds a label such as B12 or V3 /, label);
+  }
+  for (const text of ['Card gaia-3 loses your photos.', 'You lose what batch gaia-box-12 saved.']) assert.match(plainProblem(text), /^it holds a card or batch number /, text);
+  assert.match(plainProblem('Your photos vanish again (#gaia-3).'), /^it holds a card number /);
+  for (const text of ['Your COVID-19 note and the UTF-8 export are lost.', 'The Build-2 screen forgets your list.', 'Your card USB-3 reader is not found.']) assert.equal(plainProblem(text), null, text);
+});

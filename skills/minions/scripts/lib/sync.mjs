@@ -9,6 +9,7 @@ import { SCRIPT } from './context.mjs';
 import { splitId } from './ids.mjs';
 import { renumber, giveNumbers, handNumbers, handedText, markClone } from './cmd-board.mjs';
 import { tidyLandedElsewhere } from './batches.mjs';
+import { unrecordedHelpers } from './probes.mjs';
 import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock } from './util.mjs';
 
 const TRIES = 5;
@@ -132,6 +133,7 @@ function syncLocked(ctx, top, remote, loop, deadline) {
   let renumbered = [];
   let numbered = [];
   let tidied = [];
+  let helped = [];
   let handed = null;
   let waiting = null;
   let pushed = false;
@@ -157,6 +159,7 @@ function syncLocked(ctx, top, remote, loop, deadline) {
       const re = renumber(ctx, { cards: false });
       const hand = handNumbers(ctx);
       const given = giveNumbers(ctx);
+      helped = helped.concat(recordHelpers(ctx, writer));
       if (hand) handed = hand;
       if (re.length || given.length || hand) {
         renumbered = renumbered.concat(re);
@@ -201,9 +204,20 @@ function syncLocked(ctx, top, remote, loop, deadline) {
   if (handed) ctx.out(handedText(handed));
   if (numbered.length) ctx.out(`numbered: ${numbered.join(', ')}`);
   for (const l of tidied) ctx.out(l);
+  for (const l of helped) ctx.out(l);
   if (waiting) ctx.out(waiting);
   else if (git(ctx.rec, ['ls-files', '--', 'events'], { allowFail: true }).out) ctx.out(trackedEventsText(ctx, loop));
   if (ctx.json) return { line, committed, took, pushed, waiting, renumbered, numbered, handed, tidied, tip };
+}
+
+// A probe registered before the files it imports were recorded: only the clone that registered it knows which they are.
+function recordHelpers(ctx, writer) {
+  const b = ctx.board();
+  if (b.events.some((e) => e.do === 'close')) return [];
+  const found = unrecordedHelpers(ctx.root, b.probes.values(), writer);
+  if (!found.length) return [];
+  ctx.append(found.map((x) => ({ do: 'probe.files', probe: x.probe.id, files: x.files })));
+  return found.map((x) => `${b.label(x.probe)} now travels with the files it imports: ${x.files.map((f) => f.path).join(', ')}`);
 }
 
 function trackedEventsText(ctx, loop) {

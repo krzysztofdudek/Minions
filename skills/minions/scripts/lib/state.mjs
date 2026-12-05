@@ -1381,6 +1381,12 @@ const HANDLERS = {
     c.probes.push(p.id);
     if (e.filed && !c.accepted) accept(b, c, { by: c.by, n: e.n });
   },
+  'probe.files'(b, e) {
+    const p = b.probes.get(e.probe);
+    if (!p) return;
+    const known = new Set(p.files.map((f) => f.path));
+    p.files = [...p.files, ...(e.files ?? []).filter((f) => !known.has(f.path))];
+  },
   'probe.retire'(b, e) {
     const p = b.probes.get(e.probe);
     if (p) p.retired = { why: e.why, by: e.by, words: e.words, n: e.n, at: e.at };
