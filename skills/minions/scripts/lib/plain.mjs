@@ -1,14 +1,21 @@
 import { hasWords, cut } from './util.mjs';
+import { KINDS } from './ids.mjs';
 
 export const PLAIN_HOW = '1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool';
 
 export const QUESTION_HOW = 'it in the language of his own words here, with no file, function or setting names, no card or batch numbers and no terms of the tool';
 
+const ALIAS = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*-';
+const ALIAS_LABELS = Object.values(KINDS).filter((k) => k.prefix).map((k) => `${k.prefix}${ALIAS}${k.prefix.toLowerCase()}`).join('|');
+
 const JARGON = [
   [/`/, 'a backtick'],
   [/\b(?:card|cards|batch|batches)\s+#?\d+/i, 'a card or batch number'],
+  [new RegExp(`\\b(?:[Cc]ards?|[Bb]atch(?:es)?)\\s+#?${ALIAS}\\d+\\b`), 'a card or batch number'],
   [/(?:^|[\s(])#\d+\b/, 'a card number'],
+  [new RegExp(`(?:^|[\\s(])#${ALIAS}\\d+\\b`), 'a card number'],
   [/\b[BVQLPDR]\d+\b/, 'a label such as B12 or V3'],
+  [new RegExp(`\\b(?:${ALIAS_LABELS})\\d+\\b`), 'a label such as B12 or V3'],
   [/\b[\w-]+\.(?:mjs|cjs|js|jsx|ts|tsx|json|md|py|sh|ya?ml|html|css|toml|lock)\b/i, 'a file name'],
   [/(?:^|\s)--[a-z]/i, 'a command flag'],
   [/\b[A-Za-z_$][\w$]*\((?:\)|(?!(?:s|es|ies|ren|en|i|y|e|a|zy|cy|owie|om|ach|ami)\))[\w$]+[,)])/, 'a function call'],
