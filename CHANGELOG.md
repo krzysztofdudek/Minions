@@ -46,6 +46,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Fixed
 
+- The board page and the hub page took seconds to load and to refresh over a slow link, such as a phone reaching your machine through a VPN. The server now sends them compressed, the browser keeps the page and the fonts and asks only whether they changed, and the board's state is built again only when something changes or after 30 seconds.
 - On a phone, a finger could not scroll the board: a swipe that started on a card did nothing, so cards below the first screen were out of reach. Lanes now scroll, a swipe sideways goes to the next lane, and on a tablet a finger no longer drags cards. `Move up` and `Move down` in a card's panel change the order in Ready by touch.
 - On a phone and a tablet, the board page and the hub page had buttons too small to tap and actions that appeared only under a mouse pointer. Both are now sized and shown for a finger, and tapping a text field no longer makes Safari zoom in.
 - A board kept in a folder with a space or an apostrophe in its path, below the top of its repository, could not start agents in another program's session, such as T3 threads. They now start, and their commands carry `--record <id>` in place of the folder's path.
