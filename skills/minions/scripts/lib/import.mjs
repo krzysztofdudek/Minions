@@ -76,7 +76,7 @@ function scopeOf(r, cardOrigin, issueAt) {
   const flat = s.groups.flat();
   const until = s.until?.issue != null ? cardOrigin(s.until.issue) : null;
   const waited = until ? issueAt(s.until.issue) : null;
-  if (waited && waited.state !== 'open') return { scope: ['once'], nobody: `it ended when issue ${waited.no} closed in the loop (${waited.status})` };
+  if (waited && waited.state !== 'open') return { scope: ['once'], nobody: `it ended when issue ${waited.no} closed in the loop (${waited.status})`, closedIssue: true };
   const end = s.until?.date ? `it ends on ${s.until.date} in the loop, and the board ends a decision only by a card or a series` : s.until && !until ? `it ends when issue ${s.until.issue} closes, which is not in the loop` : null;
   const lost = (why) => ({ scope: ['once'], nobody: why });
   if (flat.length === 1 && flat[0].word === 'loop') return { scope: ['all'], until, end };
@@ -97,6 +97,22 @@ function scopeOf(r, cardOrigin, issueAt) {
   return { scope: [...new Set(roles)], filters, cards, until, end };
 }
 
+function scopeFor(d, cardIdOf) {
+  const scope = [...d.scope];
+  if (d.filters?.length) scope.push(...d.filters);
+  if (d.cards?.length) scope.push(`card:${d.cards.map((o) => cardIdOf(o)).join(',')}`);
+  return scope;
+}
+
+const sameScope = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+function supersessionTakenBack(loop, b, old, d) {
+  const by = b.decisions.get(old.ended.by);
+  if (!by?.imported || by.imported === d.origin) return false;
+  const winner = loop.rulings.find((x) => rulingOrigin(x) === by.imported);
+  return !winner?.supersedes.includes(d.r.slug);
+}
+
 function plan(ctx, loop, kinds, patterns) {
   const b = ctx.board();
   const onBoard = new Map([...b.cards.values()].filter((c) => c.imported).map((c) => [c.imported, c]));
@@ -108,11 +124,20 @@ function plan(ctx, loop, kinds, patterns) {
     return { i, origin: issueOrigin(i), kind: kinds[String(i.kind ?? '').toLowerCase()] ?? 'task', tags, refs, agreed: !!i.agreed };
   });
   const issueAt = (no) => loop.issues.find((i) => i.no === no);
-  const rulings = loop.rulings.filter((r) => !decided.has(rulingOrigin(r))).map((r) => ({ r, origin: rulingOrigin(r), ...scopeOf(r, (no) => inLoop.get(no) ?? null, issueAt) }));
+  const reach = loop.rulings.map((r) => ({ r, origin: rulingOrigin(r), ...scopeOf(r, (no) => inLoop.get(no) ?? null, issueAt) }));
+  const rulings = reach.filter((d) => !decided.has(d.origin));
+  const renewed = [];
+  for (const d of reach) {
+    const old = decided.get(d.origin);
+    if (!old) continue;
+    if (b.decisionInForce(old)) {
+      if (!d.closedIssue && !sameScope(old.scope, scopeFor(d, (o) => onBoard.get(o)?.id ?? null))) renewed.push({ ...d, old, change: 'scope' });
+    } else if (old.ended && supersessionTakenBack(loop, b, old, d)) renewed.push({ ...d, old, change: 'restored' });
+  }
   const known = loop.issues.filter((i) => onBoard.has(issueOrigin(i))).map((i) => ({ i, card: onBoard.get(issueOrigin(i)) }));
   const updates = bringUpToDate(b, known, { kinds, patterns, inLoop });
-  const kept = { cards: known.length - updates.filter((u) => u.changed.length).length, rulings: loop.rulings.length - rulings.length };
-  return { b, onBoard, decided, inLoop, cards, rulings, updates, kept };
+  const kept = { cards: known.length - updates.filter((u) => u.changed.length).length, rulings: loop.rulings.length - rulings.length - renewed.length };
+  return { b, onBoard, decided, inLoop, cards, rulings, renewed, updates, kept };
 }
 
 export function cmdImport(ctx) {
@@ -162,20 +187,20 @@ export function cmdImport(ctx) {
     });
   }
   for (const u of p.updates) items.push(...u.items((origin, written) => idOf(origin, written)));
-  for (const d of p.rulings) {
+  const ruling = (d, written, replaces) => {
     const { r } = d;
-    items.push((written) => {
-      const scope = [...d.scope];
-      if (d.filters?.length) scope.push(...d.filters);
-      if (d.cards?.length) scope.push(`card:${d.cards.map((o) => idOf(o, written)).join(',')}`);
-      const text = d.nobody && r.appliesTo ? `${r.text}\n\n(In the Jarl loop it applied to: ${r.appliesTo}.)` : r.text;
-      const replaces = r.supersedes.map((slug) => loop.rulings.find((x) => x.slug === slug)).filter(Boolean).map((x) => idOf(rulingOrigin(x), written)).filter(Boolean);
-      const owner = r.by === 'owner';
-      return {
-        do: 'decision', no: NEXT, by: owner ? 'owner' : r.by || IMPORTER, ...(owner && r.quote ? { words: r.quote, via: 'jarl' } : {}),
-        imported: d.origin, text: text || r.slug, scope, replaces, until: d.until ? idOf(d.until, written) : undefined,
-      };
-    });
+    const text = d.nobody && r.appliesTo ? `${r.text}\n\n(In the Jarl loop it applied to: ${r.appliesTo}.)` : r.text;
+    const owner = r.by === 'owner';
+    return {
+      do: 'decision', no: NEXT, by: owner ? 'owner' : r.by || IMPORTER, ...(owner && r.quote ? { words: r.quote, via: 'jarl' } : {}),
+      imported: d.origin, text: text || r.slug, scope: scopeFor(d, (o) => idOf(o, written)), replaces, until: d.until ? idOf(d.until, written) : undefined,
+    };
+  };
+  for (const d of p.rulings) {
+    items.push((written) => ruling(d, written, d.r.supersedes.map((slug) => loop.rulings.find((x) => x.slug === slug)).filter(Boolean).map((x) => idOf(rulingOrigin(x), written)).filter(Boolean)));
+  }
+  for (const d of p.renewed) {
+    items.push((written) => ruling(d, written, d.change === 'scope' ? [d.old.id] : []));
   }
   const written = items.length ? ctx.append(items) : [];
   const nb = ctx.board();
@@ -185,6 +210,7 @@ export function cmdImport(ctx) {
 
 function report(ctx, loop, p, kindsText, table) {
   const dry = table == null;
+  const renewed = p.renewed;
   const states = { open: 0, done: 0, dropped: 0, parked: 0 };
   let agreed = 0;
   for (const c of p.cards) {
@@ -196,14 +222,22 @@ function report(ctx, loop, p, kindsText, table) {
     states.done ? `${states.done} done` : null, states.dropped ? `${states.dropped} dropped` : null, states.parked ? `${states.parked} parked` : null,
   ].filter(Boolean);
   const refs = p.cards.reduce((n, c) => n + c.refs.length, 0);
-  const nobody = p.rulings.filter((d) => d.nobody);
-  const ends = p.rulings.filter((d) => d.end);
+  const nobody = [...p.rulings, ...renewed].filter((d) => d.nobody);
+  const ends = [...p.rulings, ...renewed].filter((d) => d.end);
   ctx.out(`${dry ? 'would file' : 'filed'}: ${plural(p.cards.length, 'card')}${parts.length ? ` (${parts.join(', ')})` : ''} · ${plural(p.rulings.length, 'decision')}${refs ? ` · ${plural(refs, 'reference')} from tags` : ''}`);
   const number = (u) => p.b.cards.get(u.card.id).no;
   const changed = p.updates.filter((u) => u.changed.length);
   if (changed.length) {
     ctx.out(`${dry ? 'would bring' : 'brought'} up to date: ${plural(changed.length, 'card')}`);
     for (const u of changed) ctx.out(`  ${number(u)}: ${u.changed.join(', ')}`);
+  }
+  if (renewed.length) {
+    ctx.out(`${dry ? 'would bring' : 'brought'} up to date: ${plural(renewed.length, 'decision')}`);
+    for (const d of renewed) {
+      const why = d.change === 'scope' ? 'the loop changed who it applies to' : 'the loop no longer has it superseded';
+      const now = dry ? 'would be filed again' : `filed again as D${p.written.find((e) => e.do === 'decision' && e.imported === d.origin).no}`;
+      ctx.out(`  D${d.old.no} ${d.r.slug}: ${why}; ${now}`);
+    }
   }
   for (const u of p.updates) {
     if (u.waits) ctx.out(`note: ${number(u)}: ${u.waits}`);
@@ -224,11 +258,11 @@ function report(ctx, loop, p, kindsText, table) {
   }
   for (const d of ends) ctx.out(`note: ${label(d)}: ${d.end}`);
   if (table) ctx.out(`table: ${table}`);
-  if (dry && (p.cards.length || p.rulings.length || changed.length)) ctx.next(ctx.retry('--words "<the owner\'s exact words>"', { drop: ['dry', 'words'] }));
+  if (dry && (p.cards.length || p.rulings.length || changed.length || renewed.length)) ctx.next(ctx.retry('--words "<the owner\'s exact words>"', { drop: ['dry', 'words'] }));
   return {
     dry, loop: loop.dir, format: JARL_FORMAT, issues: loop.issues.length, rulings: loop.rulings.length,
     cards: { filed: p.cards.length, agreed, ideas: states.open - agreed, done: states.done, dropped: states.dropped, parked: states.parked },
-    decisions: { filed: p.rulings.length, nobody: nobody.map((d) => d.r.slug) }, kept: p.kept, references: refs, table,
+    decisions: { filed: p.rulings.length, renewed: renewed.map((d) => d.r.slug), nobody: nobody.map((d) => d.r.slug) }, kept: p.kept, references: refs, table,
     updated: changed.map((u) => ({ card: number(u), changed: u.changed })),
   };
 }
