@@ -146,7 +146,8 @@ export function cardJson(ctx, card) {
   const b = ctx.board();
   return {
     no: card.no, title: card.title, class: card.class, kind: card.kind, area: card.area, tags: card.tags, by: card.by,
-    blocked: b.blocked(card), unshaped: b.unshaped(card), evidence: evidence(ctx, card), pr: b.inOpenBatch(card) ? b.batchOf(card).pr?.url ?? null : null,
+    blocked: b.blocked(card), unshaped: b.unshaped(card), evidence: evidence(ctx, card),
+    ...(b.inOpenBatch(card) && b.batchOf(card).pr ? { pr: b.batchOf(card).pr.url } : {}),
   };
 }
 
