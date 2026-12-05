@@ -6,7 +6,7 @@ import { runCommand } from './runs.mjs';
 import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards, plainRefusal } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
-import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName } from './batches.mjs';
+import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName, targetOf } from './batches.mjs';
 import { Refusal, realpath, cut, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
 
@@ -77,7 +77,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   if (spent >= rounds && !pass) throw new Refusal(`B${batch.no} has had ${plural(spent, 'round')}: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
   const prev = reviews[reviews.length - 1];
   const dir = ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? batch.worktree;
-  const scope = scopeFrom(dir, pass?.tip ?? prev?.to ?? batch.base, batch.tip, b.target);
+  const scope = scopeFrom(dir, pass?.tip ?? prev?.to ?? batch.base, batch.tip, b.target ? targetOf(b) : null);
   const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
     const no = nextNo('review');

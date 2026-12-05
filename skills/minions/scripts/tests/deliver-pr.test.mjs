@@ -344,3 +344,48 @@ test('a target that moved harmlessly is checked again and the landing rests on t
   assert.equal(e.events().find((x) => x.do === 'run' && x.id === land.run).commit, merge);
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
+
+test('with deliver pr a new batch starts from the fetched remote target, also one a platform checks out, and from the last fetch when the remote cannot be reached', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  const mainBefore = git(e.dir, 'rev-parse', 'main');
+  const moved = forgeMoves(forge, 'other.txt', 'landed through a pull request\n', 'Merge pull request #1');
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'make it']);
+  e.ok(['add', 'a style', '--c', '[run] green', '--area', 'styles', '--words', 'make it']);
+  e.ok(['add', 'a menu', '--c', '[run] green', '--area', 'menus', '--words', 'make it']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  assert.equal(git(wt, 'rev-parse', 'HEAD'), moved);
+  assert.ok(fs.existsSync(path.join(wt, 'other.txt')));
+  const opens = () => e.events().filter((x) => x.do === 'batch.open');
+  assert.equal(opens()[0].base, moved);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), mainBefore);
+
+  const moved2 = forgeMoves(forge, 'more.txt', 'more\n', 'Merge pull request #2');
+  const brought = e.ok(['dispatch', '2', '--bring']);
+  assert.match(brought, /on a branch of your own from origin\/main/);
+  assert.equal(opens()[1].base, moved2);
+  assert.match(e.run(['brief', 'B2']).all, /git worktree add -b <branch> <folder> origin\/main/);
+  const own = path.join(e.base, 'own');
+  git(e.dir, 'worktree', 'add', '-q', '-b', 'mine', own, 'origin/main');
+  assert.match(e.ok(['brief', 'B2'], { cwd: own }), /^B2 lives here now: /m);
+
+  git(e.dir, 'remote', 'set-url', 'origin', path.join(e.base, 'gone.git'));
+  const offline = e.ok(['dispatch', '3']);
+  assert.match(offline, new RegExp(`^git could not fetch main from origin \\(.*\\): B3 starts from origin/main as fetched before, at ${moved2.slice(0, 7)}$`, 'm'));
+  assert.equal(opens()[2].base, moved2);
+}));
+
+test('with deliver pr the review of a batch that merged the remote target leaves out what that target brought', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  e.ok(['add', 'login', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'login.txt', 'login\n', '1: login');
+  const moved = forgeMoves(forge, 'other.txt', 'someone else\n', 'Merge pull request #3');
+  git(wt, 'fetch', '-q', 'origin');
+  git(wt, 'merge', '-q', '--no-edit', 'origin/main');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['review', 'B1']);
+  const v = e.events().filter((x) => x.do === 'review.open').pop();
+  assert.equal(v.merged, moved);
+  assert.ok(!git(e.dir, 'diff', '--name-only', v.from, v.to).split('\n').includes('other.txt'));
+  assert.match(e.ok(['brief', 'V1']), /The batch merged origin\/main at /);
+}));

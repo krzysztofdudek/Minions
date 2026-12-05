@@ -53,7 +53,7 @@ export function backReason(b, batch) {
   if (!f) return 'came back';
   if (f.kind === 'red') return `landing check red (${b.label(f.run)})`;
   if (f.kind === 'guard') return `a standing probe turned red (${b.label(f.run)})`;
-  if (f.kind === 'conflict') return `conflict with ${b.target}${f.detail ? ` in ${f.detail}` : ''}`;
+  if (f.kind === 'conflict') return `conflict with ${b.config.get('deliver') === 'pr' ? `${b.config.get('deliver.remote')}/${b.target}` : b.target}${f.detail ? ` in ${f.detail}` : ''}`;
   if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${b.label(f.run)})` : ''}`;
   if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
   if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;

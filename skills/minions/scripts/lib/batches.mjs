@@ -41,7 +41,7 @@ export function bringPrompt(ctx, batch, { runner = false } = {}) {
   const b = ctx.board();
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   const repo = runner ? String(batch.repo ?? path.basename(repoDir ?? ctx.root)).replace(PROMPT_SAFE, '-') : repoDir ?? ctx.root;
-  const target = runner ? String(b.target).replace(PROMPT_SAFE, '-') : b.target;
+  const target = runner ? String(targetOf(b).name).replace(PROMPT_SAFE, '-') : targetOf(b).name;
   return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${target}, run: ${runner ? 'minions' : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints. End with the one line the tool gives you.`;
 }
 
@@ -135,19 +135,19 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     }
   }
   const lines = [];
+  const t = here ? null : freshTarget(ctx, repoDir);
+  if (t && !t.tip) throw noTarget(ctx, t, repoDir);
   const [ev] = ctx.append([(prev, nextNo) => {
     const no = nextNo('batch');
     const w = worker ?? `w${no}`;
     if (bring) {
-      base = revParse(repoDir, `refs/heads/${b.target}`);
-      if (!base) throw new Refusal(`the target branch ${b.target} does not exist in ${repoDir}`, ctx.cmd('set target <branch>'));
+      base = t.tip;
       worktree = null;
     } else if (!here) {
       const s = slug(cards[0].title, 24);
       branch = `minions/${b.loop}/B${no}-${s}`;
       worktree = worktreePath(ctx, repoDir, `${b.loop}-B${no}-${s}`);
-      const tip = revParse(repoDir, `refs/heads/${b.target}`);
-      if (!tip) throw new Refusal(`the target branch ${b.target} does not exist in ${repoDir}`, ctx.cmd('set target <branch>'));
+      const tip = t.tip;
       if (fs.existsSync(worktree)) throw new Refusal(`${worktree} exists already`, `do: remove ${worktree} (or point MINIONS_WORKTREES elsewhere), then run the dispatch again`);
       fs.mkdirSync(path.dirname(worktree), { recursive: true });
       git(repoDir, ['worktree', 'add', '-q', '-b', branch, worktree, tip]);
@@ -159,6 +159,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   }]);
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
+  if (t?.unfetched) lines.push(`git could not fetch ${b.target} from ${t.remote} (${t.unfetched}): B${batch.no} starts from ${t.name} as fetched before, at ${short(t.tip)}`);
   if (batch.worktree) lines.push(...probesBefore(ctx, batch));
   return { batch, lines };
 }
@@ -179,7 +180,8 @@ function probesBefore(ctx, batch) {
 function adoptRefusal(ctx, batch, what, how) {
   const b = ctx.board();
   const brief = ctx.cmd(`brief B${batch.no}`);
-  return new Refusal(`${what}: B${batch.no} waits for a worktree of its own on a branch other than ${b.target}`, how ?? `do: make a worktree on a new branch from ${b.target} (git worktree add -b <branch> <folder> ${b.target}), then run ${brief} there`);
+  const from = targetOf(b).name;
+  return new Refusal(`${what}: B${batch.no} waits for a worktree of its own on a branch other than ${b.target}`, how ?? `do: make a worktree on a new branch from ${from} (git worktree add -b <branch> <folder> ${from}), then run ${brief} there`);
 }
 
 export function adopt(ctx, batch) {
@@ -194,7 +196,7 @@ export function adopt(ctx, batch) {
   const other = b.openBatches().find((x) => x.id !== batch.id && !x.here && ((x.worktree && samePath(x.worktree, top)) || x.branch === branch));
   if (other) throw adoptRefusal(ctx, batch, `this checkout is the worktree of B${other.no}`);
   if (!isAncestor(top, batch.base, head(top))) {
-    throw adoptRefusal(ctx, batch, `this checkout does not contain the batch's base ${short(batch.base)}`, `do: merge ${b.target} into this branch (git merge ${b.target}), then run ${ctx.cmd(`brief B${batch.no}`)} again`);
+    throw adoptRefusal(ctx, batch, `this checkout does not contain the batch's base ${short(batch.base)}`, `do: merge ${targetOf(b).name} into this branch (git merge ${targetOf(b).name}), then run ${ctx.cmd(`brief B${batch.no}`)} again`);
   }
   const written = ctx.append([() => {
     const now = fold(readEvents(ctx.root)).batches.get(batch.id);
@@ -831,12 +833,29 @@ function remoteTarget(b) {
   return { remote, ref: `refs/remotes/${remote}/${b.target}`, name: `${remote}/${b.target}` };
 }
 
-function fetchTarget(ctx, batch, repoDir) {
+export function targetOf(b) {
+  return deliversPr(b) ? remoteTarget(b) : { remote: null, ref: `refs/heads/${b.target}`, name: b.target };
+}
+
+export function freshTarget(ctx, repoDir) {
   const b = ctx.board();
-  const t = remoteTarget(b);
+  const t = targetOf(b);
+  if (!t.remote) return { ...t, tip: revParse(repoDir, t.ref), unfetched: null };
   const f = git(repoDir, ['fetch', '-q', t.remote, `+refs/heads/${b.target}:${t.ref}`], { allowFail: true });
-  if (!f.ok) throw new Refusal(`B${batch.no} not landed: git could not fetch ${b.target} from ${t.remote}: ${cut((f.err || f.out).split('\n')[0], 200)}`, `do: make ${t.remote} reachable from ${repoDir}, then ${ctx.cmd(`land B${batch.no}`)}`);
-  return { ...t, tip: revParse(repoDir, t.ref) };
+  return { ...t, tip: revParse(repoDir, t.ref), unfetched: f.ok ? null : cut((f.err || f.out).split('\n')[0], 200) };
+}
+
+export function noTarget(ctx, t, repoDir) {
+  const b = ctx.board();
+  if (!t.remote) return new Refusal(`the target branch ${b.target} does not exist in ${repoDir}`, ctx.cmd('set target <branch> --words "<the owner\'s exact words>"'));
+  if (t.unfetched) return new Refusal(`git could not fetch ${b.target} from ${t.remote}, and ${repoDir} has no ${t.name} fetched before: ${t.unfetched}`, `do: make ${t.remote} reachable from ${repoDir}, then run the command again`);
+  return new Refusal(`${t.remote} has no branch ${b.target}`, ctx.cmd('set target <branch> --words "<the owner\'s exact words>"'));
+}
+
+function fetchTarget(ctx, batch, repoDir) {
+  const t = freshTarget(ctx, repoDir);
+  if (t.unfetched) throw new Refusal(`B${batch.no} not landed: git could not fetch ${ctx.board().target} from ${t.remote}: ${t.unfetched}`, `do: make ${t.remote} reachable from ${repoDir}, then ${ctx.cmd(`land B${batch.no}`)}`);
+  return t;
 }
 
 function prNext(ctx, batch) {
