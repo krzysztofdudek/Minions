@@ -167,3 +167,16 @@ test('edit --after none takes every wait off a card, which is then dispatched li
   assert.deepEqual(e.json(['show', '3']).after ?? [], []);
   assert.match(e.ok(['dispatch', '3']), /^B1 open: /m);
 }));
+
+test('when wip is full, next says which ready cards stay and why', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'wip', '1', '--words', 'one at a time']);
+  e.ok(['add', 'a page', '--c', '[see] it shows', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', 'a style', '--c', '[see] it shows', '--area', 'styles', '--words', 'w']);
+  e.ok(['add', 'a menu', '--c', '[see] it shows', '--area', 'menus', '--words', 'w']);
+  assert.doesNotMatch(e.ok(['next']), /wip is/);
+  e.ok(['dispatch', '1']);
+  assert.match(e.ok(['next']), /cards 2 3 stay in Ready: 1 batch is open \(B1\) and wip is 1: nothing new starts until it lands/);
+  e.ok(['set', 'wip', '2']);
+  assert.doesNotMatch(e.ok(['next']), /wip is/);
+}));
