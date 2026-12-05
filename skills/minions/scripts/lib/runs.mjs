@@ -7,6 +7,7 @@ import { NEXT, writerId } from './store.mjs';
 import { git, head, dirtyFiles, topLevel } from './git.mjs';
 import { dirLock, ownerOnlyDir, pidAlive, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText } from './util.mjs';
 import { splitId } from './ids.mjs';
+import { gapDuring } from './rounds.mjs';
 
 export function probesDir(root) {
   return path.join(root, '.minions', 'probes');
@@ -185,6 +186,8 @@ export function whereOf(ctx, dir) {
   return { where: 'other' };
 }
 
+const GAP_RERUNS = 2;
+
 export function runCommand(ctx, o) {
   const cwd = o.cwd;
   const top = topLevel(cwd);
@@ -219,12 +222,20 @@ export function runCommand(ctx, o) {
   const attempts = 1 + (o.retries ?? 0);
   let sawRed = false;
   fs.writeFileSync(tmpLog, '');
+  let cut = 0;
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
+    const started = Date.now();
     r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog });
     if (r.exit === 0) {
       if (sawRed) flaky = true;
       break;
+    }
+    if (cut < GAP_RERUNS && gapDuring(ctx, started, Date.now())) {
+      cut++;
+      i--;
+      fs.appendFileSync(tmpLog, '\nminions: the engine made no round while this ran: run again, no attempt\n');
+      continue;
     }
     sawRed = true;
   }
@@ -277,22 +288,36 @@ export function reconcileRuns(ctx) {
   const writer = writerId(ctx.root);
   removeOldStartFiles(ctx.local('agents'), /^A\d+\.json$/, runningAgentFiles(b, writer));
   const ends = [];
+  const again = [];
+  const cutByGap = (r, spec, green) => {
+    if (green || !spec?.cwd || !gapDuring(ctx, Date.parse(r.at), Date.now())) return false;
+    again.push({ r, spec });
+    return true;
+  };
   for (const r of b.runs.values()) {
     if (r.state !== 'running' || splitId(r.id)[0] !== writer) continue;
     const resultFile = ctx.local('runs', `R${r.no}.result.json`);
     const res = readJson(resultFile, null);
     const logFile = ctx.local('runs', `R${r.no}.log`);
+    const specFile = ctx.local('runs', `R${r.no}.json`);
+    const spec = readJson(specFile, null);
     if (res) {
       let out = '';
       try { out = readText(logFile); } catch {}
-      ends.push({ do: 'run.end', run: r.id, state: 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), commit: res.commit ?? undefined });
+      ends.push({ do: 'run.end', run: r.id, state: cutByGap(r, spec, res.exit === 0) ? 'gap' : 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), commit: res.commit ?? undefined });
       fs.rmSync(resultFile, { force: true });
-      fs.rmSync(ctx.local('runs', `R${r.no}.json`), { force: true });
+      fs.rmSync(specFile, { force: true });
     } else if (!pidAlive(r.pid)) {
-      ends.push({ do: 'run.end', run: r.id, state: 'lost', exit: null, secs: null, tail: '' });
+      ends.push({ do: 'run.end', run: r.id, state: cutByGap(r, spec, false) ? 'gap' : 'lost', exit: null, secs: null, tail: '' });
     }
   }
   if (ends.length) ctx.append(ends);
+  for (const { r, spec } of again) {
+    runCommand(ctx, {
+      check: r.check, cmd: r.cmd, cwd: spec.cwd, repo: r.repo, where: r.where, batch: r.batch, review: r.review, probe: r.probe,
+      expect: r.expect, timeout: spec.timeout, exclusive: !!spec.lock, notCovered: r.not_covered, detach: true,
+    });
+  }
 }
 
 export function runLine(b, r) {
@@ -300,6 +325,7 @@ export function runLine(b, r) {
   const where = r.commit ? ` · ${short(r.commit)}` : '';
   const dirty = r.dirty ? ' · dirty' : '';
   if (r.state === 'running') return `R${r.no} ${name} running (pid ${r.pid})${where}`;
+  if (r.state === 'gap') return `R${r.no} ${name} cut off by a gap in the engine's rounds: run again${where}`;
   if (r.state === 'lost') return `R${r.no} ${name} lost: its process ended without a result${where}`;
   if (r.tampered) return `R${r.no} ${name} TAMPERED: ${r.tampered} changed since registration${where}`;
   const flaky = r.flaky ? ' · flaky' : '';

@@ -112,6 +112,10 @@ The table `agents.<role>.<difficulty>` says which model, provider and options an
 
 Run `minions serve --stop` first, so no server of yours holds the board and nothing says the engine is on before he runs it. A service on macOS (a launchd agent) was not tried, so do not set one up on this page's word.
 
+## Another board on another machine
+
+When work has to run where only another machine reaches, such as a client's test environment, hand the cards over in a file: `minions send <cards> --to <file>` here, `minions take <file>` there, and later `minions send --results all --to <file>` there and `minions take <file>` here. The owner carries the file, or tells you how: it leaves the machine, so it needs his word. What comes back is what the other board says. It proves nothing here and moves no card.
+
 ## A session that is not the console
 
 You are a session of the owner's beside the board: a daily pass over a tracker, a pass over his meetings, an analysis. You feed the board and read it. The console shapes it with him and drives it. From a folder outside the board's, add `--root <the board's folder>` to every command.
@@ -198,8 +202,10 @@ D2 recorded: reaches the lead · replaces D1
 | file and shape | `add` · `edit` · `accept` · `mark` · `move` · `series` · `probe` · `exhibit` |
 | decide and ask | `decide` · `ask` · `answer` |
 | work | `dispatch` · `brief` · `run` · `report` · `land` · `pr` · `revert` · `takeover` · `cancel` |
+| hand over | `send` · `take` |
 | review | `review` · `verdict` · `see` · `tick` · `return` |
 | watch | `owner` · `health` · `stats` · `gate` · `serve` · `fine` · `stop` |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |
+| bring a Jarl loop over | `import jarl <loop folder> --dry`, then the same with `--kind <jarl kind>=<card kind>` and his words |
 
 `minions help <command>` prints one command's usage. A refusal ends with `try:` and the corrected command, or with `do:` and what to do when no single command sets it right.

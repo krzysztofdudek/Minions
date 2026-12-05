@@ -1,6 +1,7 @@
 import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, sessionName } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
-import { creditOut, creditLine } from './credit.mjs';
+import { clock } from './credit.mjs';
+import { holds, unreachable } from './holds.mjs';
 import { budgetUse, budgetReached, serverRecord, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
 import { cardJson, evidence, feedLine, ownerItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
@@ -56,21 +57,22 @@ export function enginePlan(ctx, { gated = true } = {}) {
       else if (b.needsReview(x)) add('review', `B${x.no}`, `a review of B${x.no}`, cards, `a checkout of ${x.repo} here`);
       continue;
     }
+    const down = unreachable(b, x.repo);
     if (x.state === 'reported') {
       if (!b.needsReview(x)) continue;
       const r = b.openReview(x);
       if (r) {
-        if (reviewerDue(b, r)) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards, reviewerWait);
+        if (reviewerDue(b, r)) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards, down ?? reviewerWait);
         else stall(r, cards);
       } else if (roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
-      else add('review', `B${x.no}`, `a review of B${x.no}`, cards, reviewerWait);
+      else add('review', `B${x.no}`, `a review of B${x.no}`, cards, down ?? reviewerWait);
       continue;
     }
     if (handHeld(b, x)) add('worker', `B${x.no}`, `worker ${x.worker} on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, handHeldText(b, x), { hand: true });
     else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the owner's word on its conflict markers (fine B${x.no})`);
     else if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
     else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);
-    else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, workerSlots-- > 0 ? null : 'a free slot');
+    else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, down ?? (workerSlots-- > 0 ? null : 'a free slot'));
   }
   for (const q of b.questionsOpen()) {
     if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), leadWait(q.id));
@@ -94,7 +96,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
   for (const p of proposals(b, { every: true })) {
     const where = p.area ? ` in ${p.area}` : ', no area';
     const away = ctx.noCheckout(p.repo);
-    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : slots-- > 0 ? null : 'a free slot');
+    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : unreachable(b, p.repo) ?? (slots-- > 0 ? null : 'a free slot'));
   }
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
   if (gated && gate) {
@@ -134,7 +136,7 @@ export function engineStatus(ctx) {
   if (!on) why = 'the engine is off';
   else if (!runnerOf(b, 'worker')) why = 'no worker runner';
   else if (!serverRecord(ctx)) why = `no server runs the engine: ${ctx.m} serve`;
-  else if (creditOut(b)) why = creditLine(b, creditOut(b));
+  else if (holds(b).some((h) => h.stops)) why = holds(b).find((h) => h.stops).line(clock);
   else if (x) why = `the daily budget of ${x} is used`;
   else if (live.length) why = `${plural(live.length, 'agent')} at work`;
   else if (plan.some((p) => !p.waits)) why = 'starting work';

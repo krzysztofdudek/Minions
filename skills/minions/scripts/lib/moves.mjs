@@ -182,10 +182,14 @@ export function computeMoves(ctx, { engineOn } = {}) {
     add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}`, { engine: false });
   }
   for (const r of b.runs.values()) {
-    if (!r.detached || r.state === 'running') continue;
+    if (!r.detached || r.state === 'running' || r.state === 'gap') continue;
     const later = [...b.runs.values()].some((o) => o.n > r.n && o.check === r.check && o.commit === r.commit);
     if (later) continue;
     if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });
+  }
+  for (const x of b.openBatches().filter((y) => b.orphanOf(y))) {
+    const lower = b.orphanOf(x);
+    add(`B${x.no} stands on B${lower.no}, which was ${lower.state}, and holds its work: cancel it so its cards start again from the target`, `${m} cancel B${x.no} --why "B${lower.no}, which it stood on, was ${lower.state}"`, { engine: false });
   }
   for (const x of staleBatches(b)) add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
   const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);

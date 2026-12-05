@@ -223,3 +223,39 @@ test('the engine does not land a squash that brings more than the reported chang
   assert.match(out, /B1 not landed: [0-9a-f]{7} brings more than the reported tip/);
   assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
 }));
+
+test('a batch that stands on a cancelled batch holds its work: report, pr and land refuse it, cancel and next name the move, and its brief says to stop', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'w']);
+  e.ok(['add', 'a menu', '--c', '[run] green', '--area', 'menus', '--after', '1', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const b2 = work(e, 2, [['style.txt', 'bold\n']]);
+  const b3 = work(e, 3, [['menu.txt', 'menu\n']]);
+  e.ok(['report', 'B3', '--done', 'all'], { cwd: b3.wt });
+  e.ok(['pr', 'B3', 'https://forge.example/pull/3']);
+
+  const cancel = e.ok(['cancel', 'B1', '--why', 'not the page after all']);
+  assert.match(cancel, /^B2 stands on B1 and holds its work: it cannot be reported, recorded or landed now; .*cancel B2 --why "B1, which it stood on, was cancelled" sends its cards back to Ready to start again from origin\/main$/m);
+  assert.match(cancel, /^B3 stands on B1 and holds its work/m);
+
+  const rep = e.run(['report', 'B2', '--done', 'all'], { cwd: b2.wt });
+  assert.notEqual(rep.code, 0);
+  assert.match(rep.all, /B2 not taken: it stands on B1, which was cancelled, so its branch holds B1's work, which nobody will review or count and which would reach origin\/main with it; cancel it, and its cards go back to Ready to start again from origin\/main/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.report' && x.batch === e.events().find((y) => y.do === 'batch.open' && y.no === 2).id).length, 0);
+  assert.match(e.ok(['brief', 'B2'], { cwd: b2.wt }), /## What it stands on\nB1 \(cards 1\), which this batch started on, was cancelled: .* The tool takes no report of this batch now/);
+
+  assert.notEqual(e.run(['pr', 'B3', 'https://forge.example/pull/3']).code, 0);
+  forgeMerges(e, forge, b3.branch);
+  const land = e.run(['land', 'B3']);
+  assert.notEqual(land.code, 0);
+  assert.match(land.all, /B3 not landed: it stands on B1, which was cancelled/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
+  const moves = e.json(['next']).moves;
+  assert.ok(moves.some((m) => /cancel B2 --why/.test(m.cmd) && /B2 stands on B1, which was cancelled, and holds its work/.test(m.text)), JSON.stringify(moves));
+
+  e.ok(['cancel', 'B2', '--why', 'B1, which it stood on, was cancelled']);
+  assert.equal(e.json(['show', '2']).column, 'ready');
+}));
