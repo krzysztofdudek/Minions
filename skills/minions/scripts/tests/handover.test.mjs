@@ -42,7 +42,7 @@ test('cards go in one file with documents, exhibits and links, and arrive as ide
   const bytes = fs.readFileSync(file('c.json'), 'utf8');
   assert.match(a.ok(['send', '1,2', '--to', file('c.json')]), /^unchanged:/);
   assert.equal(fs.readFileSync(file('c.json'), 'utf8'), bytes);
-  assert.equal(a.events().length, before);
+  assert.deepEqual(a.events().slice(before).map((x) => x.do), ['card.sent']);
 
   b.ok(['add', 'a card of its own', '--words', 'w']);
   const out = b.ok(['take', file('c.json')]);
@@ -181,6 +181,33 @@ test('a file for the wrong board, a foreign file and a path in an exhibit name a
   assert.equal(b.events().length, n);
   b.ok(['add', 'local only', '--words', 'w']);
   assert.match(b.run(['send', '--results', '2', '--to', file('n.json')]).err, /did not come from another board/);
+}));
+
+test('a sent card is not started on the sending board until it is taken back', two((a, b, file) => {
+  twoToTest(a);
+  a.ok(['add', 'a card of its own', '--words', 'w', '--c', '[see] ok']);
+  assert.match(a.ok(['send', '1', '--to', file('c.json')]), /^held here: card 1 .*send --back 1$/m);
+  const n = a.events().length;
+  a.ok(['send', '1', '--to', file('c.json')]);
+  assert.equal(a.events().length, n);
+
+  const next = a.ok(['next']);
+  assert.match(next, /dispatch 4\b/);
+  assert.doesNotMatch(next, /dispatch [\d ]*\b1\b/);
+  assert.match(a.run(['dispatch', '1']).err, /card 1 is blocked by another board .*send --back 1/);
+  assert.match(a.ok(['show', '1']), /^sent to another board in c\.json \(.*send --back 1/m);
+  assert.match(a.run(['land', '--here', '1']).err, /card 1 is held/);
+
+  b.ok(['take', file('c.json'), '--words', 'work it']);
+  b.ok(['done', '1', '--note', 'fine']);
+  b.ok(['send', '--results', '1', '--to', file('r.json')]);
+  assert.match(a.ok(['take', file('r.json')]), /1 is still held here: .*send --back 1/);
+  assert.match(a.run(['dispatch', '1']).err, /blocked by another board/);
+
+  assert.match(a.ok(['send', '--back', '1']), /card 1 is this board's again/);
+  assert.doesNotMatch(a.ok(['show', '1']), /^(blocked by|sent to)/m);
+  assert.match(a.ok(['send', '--back', '1']), /was not held/);
+  assert.match(a.ok(['next']), /dispatch [\d ]*\b1\b/);
 }));
 
 test('a card goes out under the same reference on the other board', two((a, b, file) => {

@@ -123,8 +123,25 @@ function writeHandover(ctx, file, value) {
   return true;
 }
 
+const startable = (c) => !c.landed && !c.done && c.mark !== 'dropped' && c.kind !== 'requirement' && c.for !== 'owner';
+
+const backCmd = (ctx, cards) => `${ctx.m} send --back ${cards.map((c) => c.no).join(' ')}`;
+
+function sendBack(ctx) {
+  const a = ctx.args;
+  const usage = `${ctx.m} send --back <cards>`;
+  if (a.bool('results') || a.get('to')) throw new UsageError('send --back writes no file: it takes only the cards', usage);
+  if (!a.pos.length) throw new UsageError('send needs the cards', usage);
+  const cards = parseCards(ctx, a.pos).sort(byNo);
+  const held = cards.filter((c) => c.sent);
+  if (held.length) ctx.append([{ do: 'card.sent', cards: held.map((c) => c.id), back: true }]);
+  for (const c of cards) ctx.out(held.includes(c) ? `card ${c.no} is this board's again: it can be started here` : `card ${c.no} was not held: nothing changes`);
+  return { back: held.map((c) => c.no) };
+}
+
 export function cmdSend(ctx) {
   const a = ctx.args;
+  if (a.bool('back')) return sendBack(ctx);
   const results = a.bool('results');
   const usage = `${ctx.m} send${results ? ' --results' : ''} <cards> --to <file>`;
   const to = a.get('to');
@@ -169,6 +186,13 @@ export function cmdSend(ctx) {
   const wrote = writeHandover(ctx, file, value);
   ctx.out(`${wrote ? 'wrote' : 'unchanged:'} ${file}`);
   for (const l of lines) ctx.out(l);
+  const hold = results ? [] : cards.filter((c) => !c.sent && startable(c));
+  if (hold.length) {
+    ctx.append([{ do: 'card.sent', cards: hold.map((c) => c.id), file: path.basename(file) }]);
+    ctx.out(`held here: card${hold.length > 1 ? 's' : ''} ${hold.map((c) => c.no).join(' ')} ${hold.length > 1 ? 'are' : 'is'} not started on this board, so the work is not done twice; to work ${hold.length > 1 ? 'them' : 'it'} here after all: ${backCmd(ctx, hold)}`);
+    const going = hold.filter((c) => b.inOpenBatch(c));
+    if (going.length) ctx.out(`in work here already: ${going.map((c) => `${c.no} in ${b.label(c.batch)}`).join(', ')}; that batch goes on`);
+  }
   if (missing.length) ctx.out(`not on this machine, so not in the file: ${missing.join(', ')}`);
   ctx.next(`on the other board: minions take ${quote(path.basename(file))}`);
   return { file, kind: value.kind, cards: cards.map((c) => c.no), found: value.found?.length ?? 0, exhibits: count, missing };
@@ -451,6 +475,8 @@ function takeResults(ctx, data) {
   for (const [x, card] of mine) {
     const res = take(card, x);
     ctx.out(`${card.no} · said by ${boardName(from)}: ${told(res, x)}`);
+    const now = ctx.board().cards.get(card.id);
+    if (now.sent && startable(now)) ctx.out(`${card.no} is still held here: ${backCmd(ctx, [now])} lets this board start it`);
     out.cards.push({ no: card.no, state: x.said.state, recorded: res.said, exhibits: res.added });
   }
   for (const x of data.found) {
@@ -486,6 +512,7 @@ export function handoverLines(card) {
     if (o.linked?.length) out.push(`linked there, not sent: ${o.linked.map((x) => `${x.no ?? '?'} ${cut(x.title, 60)}`).join(' · ')}`);
     if (o.without?.length) out.push(`arrived without: ${o.without.join(' and ')}`);
   }
+  if (card.sent && startable(card)) out.push(`sent to another board in ${card.sent.file} (${card.sent.at}): this board does not start it; minions send --back ${card.no} takes it back`);
   for (const s of Object.values(card.said)) {
     out.push(`said by ${boardName(s)}, not seen by this board: ${s.state} (taken ${s.at})`);
     if (s.proof) out.push(`  proof: ${s.proof}`);
@@ -499,6 +526,7 @@ export function handoverJson(card) {
   const said = Object.values(card.said);
   return {
     ...(card.origin ? { origin: originText(card.origin) } : {}),
+    ...(card.sent && startable(card) ? { sent: { file: card.sent.file, at: card.sent.at } } : {}),
     ...(said.length ? { said: said.map((s) => ({ board: boardName(s), state: s.state, proof: s.proof, note: s.note, done_when: s.done_when, at: s.at })) } : {}),
   };
 }
