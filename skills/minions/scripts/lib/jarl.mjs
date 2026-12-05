@@ -159,7 +159,7 @@ function markAgreement(issues, log, rulings) {
   }
   for (const r of rulings) {
     if (r.by !== 'owner') continue;
-    for (const no of [...r.settles, ...r.waives]) {
+    for (const no of r.waives) {
       const i = issues.find((x) => x.no === no);
       if (i && !i.agreed) i.agreed = `the owner's ruling ${r.slug}`;
     }
