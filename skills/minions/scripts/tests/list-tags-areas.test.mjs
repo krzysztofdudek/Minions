@@ -4,46 +4,47 @@ import { withEnv } from './helpers.mjs';
 
 const NONE = { ideas: 0, considering: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dropped: 0 };
 
-test('list series and list areas say so when there is nothing to list', withEnv({}, (e) => {
+test('list tags and list areas say so when there is nothing to list', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'loose']);
-  assert.match(e.ok(['list', 'series']), /^no series$/m);
+  assert.match(e.ok(['list', 'tags']), /^no tags$/m);
   assert.match(e.ok(['list', 'areas']), /^no areas$/m);
-  assert.deepEqual(e.json(['list', 'series']), { series: [] });
+  assert.deepEqual(e.json(['list', 'tags']), { tags: [] });
   assert.deepEqual(e.json(['list', 'areas']), { areas: [] });
 }));
 
-test('list series prints title, state, cards per column and the rules scoped to the series', withEnv({}, (e) => {
+test('list tags prints title, state, cards per column and the rules scoped to the tag', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'one', '--words', 'w']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'b', '--kind', 'idea', '--tag', 'one']);
   e.ok(['add', 'c', '--c', '[see] ok', '--tag', 'shelf', '--words', 'w']);
   e.ok(['add', 'd', '--c', '[see] ok', '--tag', 'old', '--words', 'w']);
-  e.ok(['series', 'one', '--title', 'First release', '--words', 'w']);
-  e.ok(['series', 'shelf', '--park', '--words', 'w']);
-  e.ok(['series', 'old', '--close', '--words', 'w']);
-  e.ok(['series', 'empty', '--title', 'Not started', '--words', 'w']);
+  e.ok(['tag', 'one', '--title', 'First release', '--words', 'w']);
+  e.ok(['tag', 'shelf', '--park', '--words', 'w']);
+  e.ok(['tag', 'old', '--close', '--words', 'w']);
+  e.ok(['tag', 'empty', '--title', 'Not started', '--words', 'w']);
   e.ok(['decide', 'keep it small', '--scope', 'tag:one']);
   e.ok(['decide', 'nothing leaves', '--scope', 'tag:one', '--boundary', '--words', 'never']);
   e.ok(['decide', 'about another', '--scope', 'tag:shelf']);
   e.ok(['decide', 'about all', '--scope', 'lead']);
 
-  const text = e.ok(['list', 'series']).trimEnd().split('\n');
-  assert.deepEqual(text.filter((l) => !l.startsWith('  ')), [
-    'empty (Not started) · open · no cards',
-    'old · closed · 1 ready',
-    'one (First release) · open · 1 ideas · 1 ready',
-    'shelf · put away · 1 parked',
+  const text = e.ok(['list', 'tags']).trimEnd().split('\n');
+  assert.deepEqual(text.filter((l) => !l.startsWith('    ')), [
+    'no family:',
+    '  empty (Not started) · open · no cards',
+    '  old · closed · 1 ready',
+    '  one (First release) · open · 1 ideas · 1 ready',
+    '  shelf · put away · 1 parked',
   ]);
-  const at = text.indexOf('one (First release) · open · 1 ideas · 1 ready');
-  assert.match(text[at + 1], /^ {2}D1 \(.*\): keep it small$/);
-  assert.match(text[at + 2], /^ {2}boundary D2 \(.*\): nothing leaves$/);
-  assert.match(text[at + 4], /^ {2}D3 \(.*\): about another$/);
+  const at = text.indexOf('  one (First release) · open · 1 ideas · 1 ready');
+  assert.match(text[at + 1], /^ {4}D1 \(.*\): keep it small$/);
+  assert.match(text[at + 2], /^ {4}boundary D2 \(.*\): nothing leaves$/);
+  assert.match(text[at + 4], /^ {4}D3 \(.*\): about another$/);
   assert.ok(!text.some((l) => l.includes('about all')));
 
-  const series = e.json(['list', 'series']).series;
-  assert.deepEqual(series.map((s) => [s.tag, s.title, s.state]), [['empty', 'Not started', 'open'], ['old', null, 'closed'], ['one', 'First release', 'open'], ['shelf', null, 'parked']]);
-  const one = series.find((s) => s.tag === 'one');
+  const tags = e.json(['list', 'tags']).tags;
+  assert.deepEqual(tags.map((s) => [s.tag, s.title, s.state]), [['empty', 'Not started', 'open'], ['old', null, 'closed'], ['one', 'First release', 'open'], ['shelf', null, 'parked']]);
+  const one = tags.find((s) => s.tag === 'one');
   assert.deepEqual(one.columns, { ...NONE, ideas: 1, ready: 1 });
   assert.deepEqual(one.rules.map((r) => [r.label, r.text, r.boundary]), [['D1', 'keep it small', false], ['D2', 'nothing leaves', true]]);
 }));

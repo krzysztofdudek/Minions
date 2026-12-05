@@ -67,3 +67,12 @@ export function byFamily(tags) {
 }
 
 export const familiesOf = (tags) => byFamily(tags).map((g) => g.family).filter(Boolean);
+
+// The record keeps the event and the field that carry a tag's title, criteria and state under their older name, "series".
+export const actName = (kind) => (kind === 'series' ? 'tag' : kind);
+
+export function tagEventText(e) {
+  if (e.declare || e.title != null || e.criteria?.length) return `declared${e.title ? `: ${e.title}` : ''}`;
+  if (e.state === 'parked') return `put away${e.why ? `: ${e.why}` : ''}`;
+  return e.state ?? 'changed';
+}

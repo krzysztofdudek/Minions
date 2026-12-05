@@ -45,7 +45,7 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   e.ok(['set', 'intake', 'closed', '--words', 'w']);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'closed defect', '--kind', 'defect', '--caused-by', '5']), /^13 ideas/m);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'closed ui', '--area', 'ui']), /^14 ideas/m);
-  e.ok(['series', 'history', '--title', 'History', '--words', 'w']);
+  e.ok(['tag', 'history', '--title', 'History', '--words', 'w']);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'shipped long ago', '--done', '--note', 'in 0.9', '--tag', 'history']), /^15 done \(register entry\)/m);
   assert.equal(col(e, 15), 'done');
   e.ok(['edit', '1', '--kind', 'defect', '--caused-by', '5']);
@@ -64,7 +64,7 @@ test('owner-only changes are refused without words and recorded with them', with
     [['set', 'intake', 'open']],
     [['mode', 'fast']],
     [['set', 'review.critical', 'none']],
-    [['series', 'rel', '--c', '[owner] it ships']],
+    [['tag', 'rel', '--c', '[owner] it ships']],
     [['accept', '1']],
     [['set', 'runner.worker.cmd', 'x']],
     [['set', 'budget.agents.day', '4']],
@@ -75,7 +75,7 @@ test('owner-only changes are refused without words and recorded with them', with
     [['set', 'land.probes', 'batch']],
     [['set', 'models.worker.standard', 'any']],
     [['decide', 'never push', '--boundary']],
-    [['series', 'rel', '--park']],
+    [['tag', 'rel', '--park']],
     [['close']],
   ];
   for (const [args] of cases) {
@@ -183,7 +183,7 @@ test('when wip is full, next says which ready cards stay and why', withEnv({}, (
 
 test('a card of a bulk add keeps its own series, named tags or tag, over the series of the defaults', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  for (const tag of ['shared', 'own']) e.ok(['series', tag, '--words', 'w']);
+  for (const tag of ['shared', 'own']) e.ok(['tag', tag, '--words', 'w']);
   e.ok(['add', '-', '--words', 'w'], { input: JSON.stringify({ defaults: { tags: ['shared'] }, cards: [{ title: 'short form', tag: 'own' }, { title: 'long form', tags: ['own'] }, { title: 'none of its own' }] }) });
   e.ok(['add', '-', '--words', 'w'], { input: JSON.stringify({ defaults: { tag: 'shared' }, cards: [{ title: 'long over short', tags: ['own'] }, { title: 'short default' }] }) });
   assert.deepEqual([1, 2, 3, 4, 5].map((n) => e.json(['show', String(n)]).tags), [['own'], ['own'], ['shared'], ['own'], ['shared']]);

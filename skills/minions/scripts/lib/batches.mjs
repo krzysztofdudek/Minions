@@ -7,7 +7,7 @@ import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
-import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
+import { fileCards, addExhibit, cardLine, refuseNewTag, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
 import { farParts, boardKey } from './boards.mjs';
 import { nameRecord } from './root.mjs';
@@ -205,8 +205,8 @@ export function resultFrom(b, batch) {
 }
 
 function requestText(r) {
-  const series = r.series.length ? `series ${r.series.join(' ')}` : 'no series';
-  return r.refs.length ? `${series}, reference${r.refs.length > 1 ? 's' : ''} ${r.refs.join(' ')}` : series;
+  const tags = r.tags.length ? `tag${r.tags.length > 1 ? 's' : ''} ${r.tags.join(' ')}` : 'no tag';
+  return r.refs.length ? `${tags}, reference${r.refs.length > 1 ? 's' : ''} ${r.refs.join(' ')}` : tags;
 }
 
 function refuseMix(ctx, cards) {
@@ -477,7 +477,7 @@ export function report(ctx, batch, data) {
   const found = foundEntries(ctx, data.found, batch);
   const exhibits = exhibitEntries(ctx, data.exhibits);
   const noted = noteEntries(ctx, data.notes);
-  refuseNewSeries(ctx, found.flatMap((f) => f.tags), 'report again');
+  refuseNewTag(ctx, found.flatMap((f) => f.tags), 'report again');
   const docs = {};
   const cards = normReport(ctx, batch, data, docs);
   const links = linkEntries(ctx, data.links);

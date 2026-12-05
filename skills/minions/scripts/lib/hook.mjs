@@ -40,7 +40,7 @@ export function sessionContext(ctx) {
     `Goal: ${b.goal ?? ''}`,
   );
   const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
-  if (series.length) lines.push(`Series: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}`; }).join(' · ')}`);
+  if (series.length) lines.push(`Tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}`; }).join(' · ')}`);
   const d = digest(ctx, { withRules: false });
   const { boundaries, rules } = consoleRules(b);
   const section = (title, list, kept) => {

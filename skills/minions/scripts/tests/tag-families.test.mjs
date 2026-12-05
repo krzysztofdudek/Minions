@@ -29,8 +29,8 @@ test('an empty family, an empty name or a family that is no word is refused and 
     ['add', 'c', '--tag', '2026:q1', '--words', 'w'],
     ['add', 'c', '--tag', 'two words:x', '--words', 'w'],
     ['edit', '1', '--tag', TAG, '--tag', 'epic:', '--words', 'w'],
-    ['series', ':x', '--title', 't', '--words', 'w'],
-    ['series', 'tag:release:', '--park', '--words', 'w'],
+    ['tag', ':x', '--title', 't', '--words', 'w'],
+    ['tag', 'tag:release:', '--park', '--words', 'w'],
     ['decide', 'd', '--scope', 'tag::x', '--words', 'w'],
     ['decide', 'd', '--scope', 'all', '--accepts', 'tag:release:', '--words', 'w'],
     ['decide', 'd', '--scope', 'all', '--until', 'tag:release:', '--words', 'w'],
@@ -84,15 +84,15 @@ test('tag:release:0.3.0 works as a scope, an accepts selector, an end, a hold, a
 
   for (const tag of ['tag:release:0.3.0', TAG]) assert.deepEqual(e.json(['list', 'cards', '--tag', tag]).cards.map((c) => c.no), [1, 3]);
 
-  e.ok(['series', 'tag:release:0.3.0', '--c', '[owner] ships well', '--words', 'w']);
-  assert.match(e.ok(['tick', 'tag:release:0.3.0', '--words', 'it ships well']), /^ticked series release:0\.3\.0$/m);
+  e.ok(['tag', 'tag:release:0.3.0', '--c', '[owner] ships well', '--words', 'w']);
+  assert.match(e.ok(['tick', 'tag:release:0.3.0', '--words', 'it ships well']), /^ticked tag release:0\.3\.0$/m);
 
-  assert.match(e.ok(['series', 'tag:release:0.3.0', '--park', '--words', 'w']), /^series release:0\.3\.0 parked: 2 cards put away$/m);
+  assert.match(e.ok(['tag', 'tag:release:0.3.0', '--park', '--words', 'w']), /^tag release:0\.3\.0 parked: 2 cards put away$/m);
   assert.equal(column(e, 1), 'parked');
-  assert.match(e.ok(['series', 'tag:release:0.3.0', '--unpark', '--words', 'w']), /^series release:0\.3\.0 back$/m);
+  assert.match(e.ok(['tag', 'tag:release:0.3.0', '--unpark', '--words', 'w']), /^tag release:0\.3\.0 back$/m);
   assert.notEqual(column(e, 1), 'parked');
 
-  e.ok(['series', 'tag:release:0.3.0', '--close', '--words', 'w']);
+  e.ok(['tag', 'tag:release:0.3.0', '--close', '--words', 'w']);
   const inForce = e.json(['list', 'decisions']).decisions.filter((d) => d.inForce).map((d) => d.label);
   assert.ok(!inForce.includes('D3') && !inForce.includes('D4'), inForce.join(' '));
 }));
@@ -117,8 +117,8 @@ test('list tags prints the tags by family, those with none last, and --family na
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'ux', '--tag', TAG, '--tag', 'epic:plan', '--words', 'w']);
   e.ok(['add', '--plain', PLAIN, 'b', '--kind', 'idea', '--tag', TAG]);
-  e.ok(['series', 'epic:plan', '--title', 'The plan', '--words', 'w']);
-  e.ok(['series', 'release:0.4.0', '--park', '--words', 'w']);
+  e.ok(['tag', 'epic:plan', '--title', 'The plan', '--words', 'w']);
+  e.ok(['tag', 'release:0.4.0', '--park', '--words', 'w']);
 
   assert.equal(e.ok(['list', 'tags']).trim(), [
     'epic:', '  epic:plan (The plan) · open · 1 ready',
@@ -141,7 +141,7 @@ test('a new tag still needs the owner\'s words, and the refusal lists the tags b
   e.ok(['add', 'a', '--tag', 'ux', '--tag', TAG, '--tag', 'epic:plan', '--words', 'w']);
   const r = e.run(['add', '--plain', PLAIN, 'b', '--tag', 'release:0.4.0']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /there is no series release:0\.4\.0, and a new series is the owner's; the series that exist, by family: epic \(epic:plan\) · release \(release:0\.3\.0\) · no family \(ux\)\n/);
+  assert.match(r.err, /there is no tag release:0\.4\.0, and a new tag is the owner's; the tags that exist, by family: epic \(epic:plan\) · release \(release:0\.3\.0\) · no family \(ux\)\n/);
   e.ok(['add', '--plain', PLAIN, 'b', '--tag', 'Release:0.3.0']);
 }));
 

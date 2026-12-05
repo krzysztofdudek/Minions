@@ -78,7 +78,7 @@ test('server: /state matches board --json; /events emits a change after an appen
   const shot = path.join(e.base, 'shot.txt');
   fs.writeFileSync(shot, 'the picture');
   e.ok(['exhibit', '1', shot, '--caption', 'look']);
-  e.ok(['series', 'rel', '--title', 'Release', '--words', 'track it']);
+  e.ok(['tag', 'rel', '--title', 'Release', '--words', 'track it']);
   e.ok(['edit', '1', '--tag', 'rel', '--words', 'put it in the release']);
   const { child, url } = await startServer(e);
   try {

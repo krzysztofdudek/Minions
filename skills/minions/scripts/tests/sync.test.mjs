@@ -698,7 +698,7 @@ test('two batches on one card that never saw each other stay a conflict after on
 test('a tag or series named like a card label (phase-2) is still a tag where no card carries that label', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
   e.ok(['add', 'a card', '--c', '[see] it shows', '--area', 'a', '--tags', 'phase-2', '--words', 'w']);
-  e.ok(['series', 'phase-2', '--title', 'the second phase', '--c', '[owner] the owner likes it', '--words', 'w']);
+  e.ok(['tag', 'phase-2', '--title', 'the second phase', '--c', '[owner] the owner likes it', '--words', 'w']);
   e.ok(['tick', 'phase-2', '--words', 'it is fine']);
   e.ok(['decide', 'hold the old style until the second phase is done', '--scope', 'area:a', '--until', 'phase-2', '--words', 'w']);
   assert.match(e.run(['show', 'phase-2']).all, /there is no card phase-2/);

@@ -102,7 +102,7 @@ test('in a plain folder a batch worked in place is reported from inside that fol
 
 test('a found entry whose tags are one string is read as one tag', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['series', 'one', '--title', 'One', '--words', 'w']);
+  e.ok(['tag', 'one', '--title', 'One', '--words', 'w']);
   e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '1', '--here']);
   e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, found: [{ plain: 'The owner would lose time.', title: 'seen on the way', tags: 'one' }] }) });

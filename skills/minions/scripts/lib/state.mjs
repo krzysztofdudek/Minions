@@ -249,10 +249,10 @@ export class Board {
   }
 
   requestOf(card) {
-    const series = card.tags.filter((t) => !TOOL_TAGS.has(t)).sort();
+    const tags = card.tags.filter((t) => !TOOL_TAGS.has(t)).sort();
     const out = this.outRef(card);
     const refs = out ? [out] : [...(card.refs ?? [])].sort();
-    return { series, refs, key: JSON.stringify([series, refs]) };
+    return { tags, refs, key: JSON.stringify([tags, refs]) };
   }
 
   prBatches() {

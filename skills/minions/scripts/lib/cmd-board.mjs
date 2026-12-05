@@ -15,7 +15,7 @@ import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs'
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { DIFFICULTIES } from './agents.mjs';
-import { decisionLine } from './views.mjs';
+import { decisionLine, showTag } from './views.mjs';
 import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText, byRank } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
 
@@ -112,7 +112,13 @@ export function cmdGoal(ctx) {
   ctx.out(`goal: ${cut(goal, 120)}`);
 }
 
-export function cmdSeries(ctx) {
+export function cmdOldTag(ctx) {
+  const given = ctx.args.pos.length > 0;
+  ctx.command = 'tag';
+  throw new Refusal('this command is gone: a title, criteria and a close belong to a tag, and the command is tag; nothing is recorded', `do: ${given ? ctx.retry() : ctx.cmd('list tags')}`);
+}
+
+export function cmdTag(ctx) {
   const a = ctx.args;
   const b = ctx.board();
   if (!a.pos[0]) {
@@ -120,33 +126,32 @@ export function cmdSeries(ctx) {
       const p = b.seriesProgress(s.tag);
       ctx.out(`${s.tag}${s.title ? ` (${s.title})` : ''} ${p.done}/${p.total} · ${s.state}`);
     }
-    return { series: [...b.series.values()].map((s) => ({ tag: s.tag, title: s.title, state: s.state, ...b.seriesProgress(s.tag) })) };
+    return { tags: [...b.series.values()].map((s) => ({ tag: s.tag, title: s.title, state: s.state, ...b.seriesProgress(s.tag) })) };
   }
   const tag = tagArg(ctx, a.pos[0]);
   const s = b.series.get(tag);
   const change = ['close', 'reopen', 'park', 'unpark'].find((f) => a.bool(f));
   if (change) {
-    ctx.requireOwner({ close: 'closing', reopen: 'reopening', park: 'putting away', unpark: 'bringing back' }[change] + ` the series ${tag}`);
+    ctx.requireOwner({ close: 'closing', reopen: 'reopening', park: 'putting away', unpark: 'bringing back' }[change] + ` the tag ${tag}`);
     if (change === 'park') {
       ctx.append([{ do: 'series', tag, state: 'parked', why: a.get('why') }]);
       const n = [...b.cards.values()].filter((c) => c.tags.includes(tag) && b.column(c) !== 'done').length;
-      ctx.out(`series ${tag} parked: ${plural(n, 'card')} put away`);
+      ctx.out(`tag ${tag} parked: ${plural(n, 'card')} put away`);
       return;
     }
     ctx.append([{ do: 'series', tag, state: change === 'close' ? 'closed' : 'open' }]);
-    ctx.out(change === 'close' ? `series ${tag} closed` : change === 'reopen' ? `series ${tag} open again` : `series ${tag} back`);
+    ctx.out(change === 'close' ? `tag ${tag} closed` : change === 'reopen' ? `tag ${tag} open again` : `tag ${tag} back`);
     return;
   }
   const criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
   if (a.has('title') || criteria.length) {
-    ctx.requireOwner(`declaring the series ${tag}`);
+    ctx.requireOwner(`giving the tag ${tag} a title or criteria`);
     ctx.append([{ do: 'series', tag, title: a.get('title') ?? s?.title ?? null, criteria: criteria.length ? criteria : s?.criteria ?? [], state: s?.state ?? 'open', declare: true }]);
     const p = ctx.board().seriesProgress(tag);
-    ctx.out(`series ${tag} declared: ${p.done}/${p.total} done${criteria.length ? ` · ${criteria.length} criteria of its own` : ''}`);
+    ctx.out(`tag ${tag} declared: ${p.done}/${p.total} done${criteria.length ? ` · ${criteria.length} criteria of its own` : ''}`);
     return;
   }
-  const p = b.seriesProgress(tag);
-  ctx.out(`${tag}${s?.title ? ` (${s.title})` : ''} ${p.done}/${p.total} · ${s?.state ?? 'open'}`);
+  return showTag(ctx, tag);
 }
 
 export function cmdRepo(ctx) {
@@ -566,7 +571,7 @@ export function joinRemarks(ctx, cards) {
   return lines;
 }
 
-export function refuseNewSeries(ctx, tags, how = 'run the command again') {
+export function refuseNewTag(ctx, tags, how = 'run the command again') {
   if (ctx.isOwner) return;
   const have = ctx.board().seriesTags();
   const fresh = [...new Set(tags.filter(Boolean).map(String))].filter((t) => !have.includes(t));
@@ -575,9 +580,9 @@ export function refuseNewSeries(ctx, tags, how = 'run the command again') {
   const listed = groups.some((g) => g.family)
     ? `, by family: ${groups.map((g) => `${g.family ?? 'no family'} (${g.tags.join(', ')})`).join(' · ')}`
     : `: ${have.join(', ')}`;
-  const exist = have.length ? `the series that exist${listed}` : 'no series exists yet';
-  throw new Refusal(`there is no series ${fresh.join(', ')}, and a new series is the owner's; ${exist}`,
-    `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a series that exists, or none`);
+  const exist = have.length ? `the tags that exist${listed}` : 'no tag exists yet';
+  throw new Refusal(`there is no tag ${fresh.join(', ')}, and a new tag is the owner's; ${exist}`,
+    `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a tag that exists, or none`);
 }
 
 const titleKey = (title) => String(title).normalize('NFKC').toLowerCase().replace(/[\p{P}\s`]+/gu, '') || String(title).trim();
@@ -659,7 +664,7 @@ export function cmdAdd(ctx) {
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
     linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
   });
-  refuseNewSeries(ctx, inputs.flatMap((i) => i.tags));
+  refuseNewTag(ctx, inputs.flatMap((i) => i.tags));
   inputs.forEach((inp, i) => {
     const where = inputs.length > 1 ? `card ${i + 1} of the list: ` : '';
     forValue(ctx, inp.for, where);
@@ -855,7 +860,7 @@ export function cmdEdit(ctx) {
   }
   const owners = editNeedsOwner(b, card, set);
   if (owners) ctx.requireOwner(`on an accepted card, ${owners}`);
-  if (set.tags) refuseNewSeries(ctx, set.tags);
+  if (set.tags) refuseNewTag(ctx, set.tags);
   let probeLine = null;
   if (a.has('probe')) {
     const r = registerProbe(ctx, card, a.get('probe'));
@@ -1335,7 +1340,7 @@ export function cmdSee(ctx) {
 export function cmdTick(ctx) {
   const a = ctx.args;
   const [target, n] = a.pos;
-  if (!target) throw new UsageError('tick needs a card or a series', `${ctx.m} tick <card> --words "…"`);
+  if (!target) throw new UsageError('tick needs a card or a tag', `${ctx.m} tick <card> --words "…"`);
   const b = ctx.board();
   ctx.requireOwner('a tick');
   const idx = n != null ? Number(n) - 1 : null;
@@ -1361,9 +1366,9 @@ export function cmdTick(ctx) {
   }
   const tag = tagArg(ctx, target);
   const s = b.series.get(tag);
-  if (!s) throw new Refusal(`there is no card or series ${target}`, ctx.cmd('series'));
+  if (!s) throw new Refusal(`there is no card ${target} and no tag ${target} with criteria of its own`, ctx.cmd('tag'));
   ctx.append([{ do: 'tick', series: tag, index: idx }]);
-  ctx.out(`ticked series ${tag}`);
+  ctx.out(`ticked tag ${tag}`);
 }
 
 export function cmdReturn(ctx) {
