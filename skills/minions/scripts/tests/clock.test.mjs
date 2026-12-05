@@ -69,3 +69,22 @@ fs.writeFileSync(${JSON.stringify(result)}, JSON.stringify({ reads, broken }));
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).n, 60);
   assert.deepEqual(fs.readdirSync(e.base).filter((f) => f.startsWith('state.json.')), []);
 }));
+
+test('clock: rewriting a JSON file keeps a link the user made to it and the permissions he gave it', withEnv({ git: false }, (e) => {
+  const kept = path.join(e.base, 'dotfiles', 'settings.json');
+  fs.mkdirSync(path.dirname(kept));
+  fs.writeFileSync(kept, '{"patterns":[]}\n');
+  if (process.platform !== 'win32') fs.chmodSync(kept, 0o600);
+  const linked = path.join(e.base, 'settings.json');
+  let link = true;
+  try {
+    fs.symlinkSync(kept, linked);
+  } catch {
+    link = false;
+  }
+  writeJson(link ? linked : kept, { patterns: ['~/repos/*'] });
+  if (link) assert.ok(fs.lstatSync(linked).isSymbolicLink());
+  assert.deepEqual(JSON.parse(fs.readFileSync(kept, 'utf8')), { patterns: ['~/repos/*'] });
+  if (process.platform !== 'win32') assert.equal(fs.statSync(kept).mode & 0o777, 0o600);
+  assert.deepEqual(fs.readdirSync(path.dirname(kept)).filter((f) => f.endsWith('.part')), []);
+}));

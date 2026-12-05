@@ -1272,6 +1272,8 @@ export function cmdAsk(ctx) {
   const cardTokens = tokens.filter((t) => !isRef(t));
   const blocks = cardTokens.length || (a.has('blocks') && !refs.length) ? parseCards(ctx, cardTokens) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
+  const tag = a.has('tag') ? tagArg(ctx, a.get('tag')) : null;
+  if (tag && !b.series.has(tag)) throw new Refusal(`there is no tag ${a.get('tag')} with criteria: --tag names the tag whose tick the question is about; nothing is recorded`, ctx.cmd('list tags'));
   const look = lookArg(ctx, a.all('look'));
   const parts = {
     text, context: a.get('context')?.trim(), options: a.all('option').map((o) => String(o).trim()).filter(Boolean).map(splitOption),
@@ -1287,7 +1289,7 @@ export function cmdAsk(ctx) {
     if (!b.toRewrite(old)) throw new Refusal(`Q${old.no} is not a question to rewrite: ${old.to !== 'owner' ? `it is to the ${old.to}` : old.by === 'owner' ? 'the owner asked it himself' : 'it has its five parts'}`, ctx.cmd(`show Q${old.no}`));
   }
   const extra = [
-    ...(card ? ['--card', String(card.no)] : []), ...(a.has('remark') ? ['--remark', quote(a.get('remark'))] : []), ...(a.has('from') ? ['--from', quote(a.get('from'))] : []),
+    ...(card ? ['--card', String(card.no)] : []), ...(tag ? ['--tag', tag] : []), ...(a.has('remark') ? ['--remark', quote(a.get('remark'))] : []), ...(a.has('from') ? ['--from', quote(a.get('from'))] : []),
     ...(old ? ['--rewrites', `Q${old.no}`] : []),
   ];
   if (strict) {
@@ -1308,7 +1310,7 @@ export function cmdAsk(ctx) {
   const ev = partsEvent(parts);
   const carried = old ? { lead: old.lead ?? undefined, about: old.about ?? undefined, detail: old.detail ?? undefined, review: old.review ?? undefined, ...(old.remark && !remark ? { remark: old.remark } : {}) } : {};
   const fallback = ev.default ?? a.get('default');
-  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id ?? (old?.card || undefined), ...carried, ...(remark ? { remark } : {}) }]);
+  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id ?? (old?.card || undefined), tag: tag ?? (old?.series || undefined), ...carried, ...(remark ? { remark } : {}) }]);
   if (old) ctx.append([{ do: 'answer', question: old.id, text: `rewritten as Q${q.no}`, rewritten: q.id }]);
   const nb = ctx.board();
   const held = nb.heldCards(nb.questions.get(q.id));

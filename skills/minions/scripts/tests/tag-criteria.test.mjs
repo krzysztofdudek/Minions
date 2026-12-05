@@ -66,8 +66,9 @@ test('declared, closed and put-away series of an older record read as tags in li
   assert.doesNotMatch(e.run(['gate', '--tag', 'done-with']).out, /^ticks:/m);
 
   assert.match(e.ok(['next']), /^tags: rel 0\/1 · later 0\/1 \(parked\)$/m);
-  assert.match(e.ok(['next']), /^\d+\. the tag rel waits for the owner's tick on "you can ship it": settle it, or write it up for the owner /m);
   assert.equal(fs.readFileSync(file, 'utf8'), written, 'reading rewrote nothing');
+  e.ok(['done', '1', '--words', 'w']);
+  assert.match(e.ok(['next']), /^\d+\. the tag rel waits for the owner's tick on "you can ship it": settle it, or write it up for the owner /m);
 }));
 
 test('nothing printed about an older record uses the old word', withEnv({ git: false }, (e) => {

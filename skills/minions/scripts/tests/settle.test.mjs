@@ -115,3 +115,33 @@ test('without a lead runner the engine raises no call: next lists each thing as 
   assert.deepEqual(move(), []);
   assert.doesNotMatch(e.run(['gate']).out, /tick waiting/);
 }));
+
+test('a tag waits for the owner\'s tick only once its cards are done; written up with --tag it is no move, his answer brings it back, his tick ends it', withEnv({}, (e) => {
+  setup(e, null);
+  e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
+  e.ok(['add', 'one', '--c', 'it works', '--tag', 'rel', '--words', 'w']);
+  const ticks = () => moves(e).filter((x) => x.settle === 'tick');
+  assert.deepEqual(ticks(), [], 'its card is not finished yet');
+  e.ok(['done', '1', '--words', 'w']);
+  const [move] = ticks();
+  assert.match(move.cmd, /--nothing-waits --tag rel /);
+  assert.match(e.run(['ask', 'Does it ship?', ...parts(), '--tag', 'nope']).all, /there is no tag nope/);
+  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts(), '--tag', 'rel']);
+  assert.deepEqual(ticks(), [], 'written up for the owner');
+  e.ok(['answer', 'Q1', 'yes, it ships', '--words', 'yes, it ships']);
+  assert.deepEqual(ticks().map((x) => x.text), [move.text], 'his answer is acted on');
+  e.ok(['tick', 'rel', '--words', 'yes, it ships']);
+  assert.deepEqual(ticks(), []);
+}));
+
+test('a question on a card in consideration that does not hold it leaves the card a move; one that holds it takes the move away', withEnv({}, (e) => {
+  setup(e, null);
+  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  e.ok(['consider', '1', '--note', 'look at it']);
+  const considering = () => moves(e).filter((x) => x.settle === 'considering');
+  assert.equal(considering().length, 1);
+  e.ok(['ask', 'Should the list show a logo?', ...parts(), '--card', '1']);
+  assert.equal(considering().length, 1, 'the question is about something else');
+  e.ok(['ask', 'Should it go into Ready?', ...parts({ blocks: '1' })]);
+  assert.equal(considering().length, 0);
+}));
