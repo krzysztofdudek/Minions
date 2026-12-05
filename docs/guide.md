@@ -44,6 +44,57 @@ A board does not have to sit at the top of a repository. Run `minions init` in a
 - **Where the working copies go.** `minions set worktrees "{repo}.trees/{name}" --words "…"`. `{repo}` is the repository's folder name, and a relative path starts beside that repository.
 - **More than one machine.** Start the board with `--shared`, commit `.minions/` with the folder, and pull and push it like any other file. Every machine writes a file of its own, so a pull does not conflict. On a new machine run `minions repo add` again, because the paths stay local. Pull the code repositories too. Run logs, pictures and working copies stay on the machine that made them, so finish a batch where it was started. Pull before you hand out work: a machine that has not seen the other's latest record can start the same card. Two machines can give two cards one number, and `minions renumber` repairs that.
 
+## One process for the whole machine
+
+`minions hub` serves every board it finds on one page and drives every board whose engine is on. Each board gets an engine process of its own, so a busy board never holds up another. Tell it where your boards are once: `minions hub find add "~/repos/*/*"`.
+
+- **Turning a board's engine on or off** works as before: `minions engine on --words "…"` or the switch on the board's page. The hub picks the change up within a few seconds.
+- **One driver per board.** While the hub drives a board, `minions serve` there says so and starts nothing. A second hub says which hub holds the port or the board.
+- **Stopping the hub** (`minions hub --stop`) leaves every engine on in its record. The next start goes on from the records.
+- **A shared board** names the machine that drives it. An engine on another machine does not touch it and says where it runs. `minions engine on --words "…"` on the other machine moves it there. The machine's name is your computer's name, or `"machine": "<name>"` in the hub's `settings.json`.
+- **What the work stands on.** The first line of the hub's page, and of `minions hub --status`, says what holds the work now: you (and how many things), the gates of pull requests, credit, people outside, a place this machine cannot reach, or nothing. Each board has the same line, and stale work is listed with its move.
+
+The hub runs on port 4516 unless `--port` or `"hub": { "port": … }` in `settings.json` says otherwise. It keeps nothing of its own, so it fits a user service. The tool installs none; copy one of these.
+
+Linux, `~/.config/systemd/user/minions-hub.service`, then `systemctl --user daemon-reload && systemctl --user enable --now minions-hub` (and `loginctl enable-linger $USER` to keep it running without a login):
+
+```
+[Unit]
+Description=Minions hub
+
+[Service]
+ExecStart=/usr/bin/node /path/to/minions/skills/minions/scripts/minions.mjs hub
+Restart=on-failure
+KillMode=mixed
+
+[Install]
+WantedBy=default.target
+```
+
+macOS, `~/Library/LaunchAgents/com.minions.hub.plist`, then `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.minions.hub.plist`:
+
+```
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.minions.hub</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/node</string>
+    <string>/path/to/minions/skills/minions/scripts/minions.mjs</string>
+    <string>hub</string>
+  </array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+  <key>StandardOutPath</key><string>/tmp/minions-hub.log</string>
+  <key>StandardErrorPath</key><string>/tmp/minions-hub.log</string>
+</dict>
+</plist>
+```
+
+Put your own paths in place of `/path/to/minions` and of `node` (`which node` prints it). A service has no shell profile, so the runners the boards use must be on the service's `PATH`: add `Environment=PATH=…` to the Linux unit, or an `EnvironmentVariables` dictionary to the plist.
+
 ## Kinds of card and their risk
 
 - A card is a `task` unless you say otherwise. `--kind defect` marks something that is wrong now, and `--kind idea` a suggestion.
@@ -63,7 +114,7 @@ A board does not have to sit at the top of a repository. Run `minions init` in a
 
 - **An agent stops in the middle.** The engine starts a worker again on the same batch. After the same batch has come back three times, it raises a lead agent for one decision, or asks you.
 - **You have uncommitted work.** A landing is made in the batch's own copy and then moves your branch forward. If your uncommitted changes overlap what lands, the landing waits and says so.
-- **You want it to stop.** `minions serve --stop`. Cards in work stay in Doing with their branches. The record on disk is the whole state, so `minions serve --drive --words "…"` picks up where it was.
+- **You want it to stop.** `minions serve --stop`, or `minions engine off` for a board the hub drives. Cards in work stay in Doing with their branches. The record on disk is the whole state, so `minions serve --drive --words "…"` or `minions engine on --words "…"` picks up where it was.
 - **A landed batch was a mistake.** `minions revert B1 --why "…"` undoes its merge commit and puts its cards back in Ready.
 - **A batch is stuck with its worker.** `minions takeover B1 --why "…"` gives it to a fresh worker, and `minions cancel B1 --why "…"` puts its cards back in Ready.
 - **It has a question for you.** The question comes with a default, and the work goes on with the default until you answer: `minions answer Q1 "…" --words "…"`.

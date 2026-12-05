@@ -8,7 +8,7 @@ import { ownerItems } from './views.mjs';
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 import { engineStatus, standsOn, STANDS } from './live.mjs';
-import { engineDriver, driverText, drivenElsewhere } from './engine.mjs';
+import { engineDriver, driverText, drivenElsewhere, serverRecord } from './engine.mjs';
 import { readEvents } from './store.mjs';
 import { SCRIPT } from './context.mjs';
 import {
@@ -169,7 +169,7 @@ function leadOf(ctx, b) {
   const deciding = leads.length ? ` · ${plural(leads.length, 'lead agent')} deciding: ${leads.map((l) => `L${l.no}`).join(' ')}` : '';
   const away = drivenElsewhere(b, ctx.env);
   if (away) return { who: 'engine', line: `the engine on ${away}${deciding}`, at: b.engine.at ?? null };
-  if (eng.on && engineDriver(ctx.root)) return { who: 'engine', line: `the engine: ${eng.why ?? 'at work'}${deciding}`, at: b.engine.at ?? null };
+  if (eng.on && (serverRecord(ctx) || engineDriver(ctx.root))) return { who: 'engine', line: `the engine: ${eng.why ?? 'at work'}${deciding}`, at: b.engine.at ?? null };
   const agents = agentNames(b);
   const last = [...b.events].reverse().find((e) => e.by && !agents.has(e.by) && e.by !== 'owner');
   if (eng.on) return { who: null, line: `nobody: the engine is on, but nothing drives it${deciding}`, at: b.engine.at ?? null };
