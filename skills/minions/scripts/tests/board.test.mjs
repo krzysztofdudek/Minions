@@ -167,3 +167,11 @@ test('edit --after none takes every wait off a card, which is then dispatched li
   assert.deepEqual(e.json(['show', '3']).after ?? [], []);
   assert.match(e.ok(['dispatch', '3']), /^B1 open: /m);
 }));
+
+test('a card of a bulk add keeps its own series, named tags or tag, over the series of the defaults', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  for (const tag of ['shared', 'own']) e.ok(['series', tag, '--words', 'w']);
+  e.ok(['add', '-', '--words', 'w'], { input: JSON.stringify({ defaults: { tags: ['shared'] }, cards: [{ title: 'short form', tag: 'own' }, { title: 'long form', tags: ['own'] }, { title: 'none of its own' }] }) });
+  e.ok(['add', '-', '--words', 'w'], { input: JSON.stringify({ defaults: { tag: 'shared' }, cards: [{ title: 'long over short', tags: ['own'] }, { title: 'short default' }] }) });
+  assert.deepEqual([1, 2, 3, 4, 5].map((n) => e.json(['show', String(n)]).tags), [['own'], ['own'], ['shared'], ['own'], ['shared']]);
+}));
