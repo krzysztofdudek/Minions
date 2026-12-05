@@ -155,6 +155,11 @@ export function computeMoves(ctx, { engineOn } = {}) {
       add(`B${x.no}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}`, `${m} ${out.args}`, { owner: true, engine: false });
       continue;
     }
+    const lack = ctx.lacks(b.cardsOf(x.active));
+    if (lack.length) {
+      add(`B${x.no} came back: ${backReason(b, x)}; it waits for a machine that reaches ${lack.join(' and ')}`, `${m} show B${x.no}`, { engine: false });
+      continue;
+    }
     const used = b.attemptsUsed(x) >= b.config.get('attempts');
     if (used && x.takeovers.length >= b.config.get('takeovers')) add(`B${x.no} came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: ${backReason(b, x)}; the owner decides`, `${m} cancel B${x.no} --why "…"`, { owner: true, engine: false });
     else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
