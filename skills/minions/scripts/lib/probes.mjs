@@ -5,7 +5,7 @@ import { splitId } from './ids.mjs';
 import { runCommand, probesDir } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, sha256File, samePath } from './util.mjs';
-import { probeRoot } from './carried.mjs';
+import { probeRoot, holdsFile } from './carried.mjs';
 
 export const PROBE_TIMEOUT = 300;
 
@@ -44,6 +44,19 @@ export function probeFiles(root, cmd) {
   const re = /\{probes\}[\/\\]([^\s"']+)/g;
   let m;
   while ((m = re.exec(String(cmd)))) take(path.join(dir, ...m[1].split('\\').join('/').split('/')));
+  return out;
+}
+
+export function unrecordedHelpers(root, probes, writer) {
+  const out = [];
+  for (const p of probes) {
+    const files = p.files ?? [];
+    if (p.retired || !files.length || splitId(p.id)[0] !== writer) continue;
+    if (!files.every((f) => holdsFile(path.join(probesDir(root), ...f.path.split('/')), f.sha256))) continue;
+    const known = new Set(files.map((f) => f.path));
+    const more = probeFiles(root, p.cmd).filter((f) => !known.has(f.path));
+    if (more.length) out.push({ probe: p, files: more });
+  }
   return out;
 }
 
