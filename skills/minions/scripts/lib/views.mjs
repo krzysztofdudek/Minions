@@ -233,7 +233,7 @@ export function digest(ctx, { withRules = true } = {}) {
   lines.push(...holdLines(b));
   const unsynced = b.mode === 'shared' ? unsyncedLine(ctx) : null;
   if (unsynced) lines.push(`${unsynced}     → ${ctx.cmd('sync')}`);
-  lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}`);
+  lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}`);
   lines.push('');
   const moves = computeMoves(ctx, { engineOn: b.engine.on });
   if (b.engine.on) lines.push('the engine is on: it makes the other moves itself');
@@ -542,7 +542,9 @@ export function cmdShow(ctx) {
       if (ent.ended) out.push(`ended by ${b.label(ent.ended.by)}`);
       if (ent.overturns) out.push(`overturns ${b.label(ent.overturns)}`);
       if (b.builtUnder(ent.id).length) out.push(`built under it: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
-      json = { ...json, text: ent.text, scope: ent.scope, by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
+      const letIn = [...b.cards.values()].filter((c) => c.accepted?.rule === 'decision' && c.accepted.decision === ent.id).sort(compareNos);
+      if (letIn.length) out.push(`let in ${plural(letIn.length, 'card')}:`, ...letIn.map((c) => `  ${cardShort(b, c)} (${b.column(c)})`));
+      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: ent.scope, by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
       break;
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
@@ -751,7 +753,7 @@ export function ownerItems(ctx) {
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], tick: ['tick'],
-  series: ['series change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'],
+  series: ['series change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
 };
 
 export function actsText(what) {

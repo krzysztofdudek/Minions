@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { byRank, twinText, twinToCancel } from './state.mjs';
+import { byRank, twinText, twinToCancel, keepsDefault } from './state.mjs';
 import { numberingWriter } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
@@ -156,7 +156,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
 
   for (const q of b.questions.values()) {
     if (!q.answer || q.answer.by !== 'owner' || !q.default) continue;
-    if (/^\s*(yes|ok|tak)\b/i.test(q.answer.text)) continue;
+    if (keepsDefault(q.default, q.answer.text)) continue;
     const filed = [...b.cards.values()].some((c) => c.from === q.id);
     if (!filed) add(`Q${q.no} answered against its default: "${cut(q.answer.text, 40)}"`, `${m} show Q${q.no}`, { owner: true, engine: false });
   }

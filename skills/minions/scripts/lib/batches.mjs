@@ -367,10 +367,11 @@ function cardOf(ctx, v) {
   return p?.kind === 'card' ? ctx.board().find('card', p.no) : null;
 }
 
-export function addsToTarget(ctx, value, { refuse, probe, own, noun, instead, finished, ownText }) {
+export function addsToTarget(ctx, value, { refuse, probe, own, noun, instead, finished, ownText, requirement }) {
   const card = cardOf(ctx, value);
   if (!card) refuse(`adds_to names a card that exists, got ${JSON.stringify(value)}`);
   if (card.mark === 'dropped') refuse(`card ${card.no} is dropped: ${instead()}`);
+  if (card.kind === 'requirement') refuse(`card ${card.no} is a requirement: nobody works it, so ${requirement(card)}`);
   if (card.landed || card.done || ctx.board().isDone(card)) refuse(`card ${card.no} is ${ctx.board().column(card)}: its work is finished and nobody works it again, so ${finished(card)}`);
   if (own.includes(card.id)) refuse(ownText(card));
   if (probe) refuse(`${noun} that adds to card ${card.no} carries no probe: a defect one command shows is a card of its own; leave adds_to out`);
@@ -426,6 +427,7 @@ function foundEntries(ctx, found, batch) {
         instead: () => 'file the entry as a card of its own',
         finished: (c) => `file the entry as a card of its own (give it "from": ${c.no})`,
         ownText: (c) => `card ${c.no} is a card of this batch: say it in its proof or as stuck`,
+        requirement: (c) => `file the entry as a card cut from it (give it "requirement": ${c.no})`,
       });
     }
     return { ...f, tags, criteria, linkFix, refs, requirement, addsTo };
@@ -488,6 +490,11 @@ export function report(ctx, batch, data) {
     notes[area] = text.slice(0, 600);
   }
   const tip = inGit ? head(wt) : null;
+  const ruled = [...batch.fails].reverse().find((f) => f.kind === 'ruling');
+  const ruling = typeof data.ruling === 'string' ? data.ruling.trim() : '';
+  if (ruled?.commit && ruled.commit === tip && ruled.n > (batch.reports.at(-1)?.n ?? 0) && !ruling) {
+    throw reportRefusal(ctx, `B${batch.no} came back because ${ruled.detail}, and ${short(tip)} is the work it came back with: read ${ctx.cmd(`brief B${batch.no}`)}, change what you built under the old ruling and commit; if nothing you built depends on it, say why under "ruling" in the report`);
+  }
   const stack = inGit ? stackOnReport(ctx, batch, wt, tip) : {};
   const who = { by: batch.worker };
   const stuckEvents = [];
@@ -498,7 +505,7 @@ export function report(ctx, batch, data) {
     }
   }
   const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);
