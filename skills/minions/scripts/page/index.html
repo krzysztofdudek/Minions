@@ -1137,7 +1137,7 @@ function loadState(reason) {
   });
   return loading;
 }
-const HAND = { on: 0, last: 0, end: 0, scroll: 0, timer: null, update: null, body: false };
+const HAND = { on: 0, last: 0, end: 0, scroll: 0, swiped: false, timer: null, update: null, body: false };
 // A touch whose element a redraw removed never sends its end here, so a finger silent this long counts as lifted.
 function fingerOn() { return HAND.on > 0 && now() - HAND.last < 2500; }
 function handBusy() { return fingerOn() || (HAND.scroll >= HAND.end && now() - HAND.scroll < 700); }
@@ -1149,7 +1149,7 @@ function afterHand() {
     if (u) applyUpdate(u); else if (b) renderBodyKeep();
   }, 250);
 }
-app.addEventListener('touchstart', (e) => { HAND.on = e.touches.length; HAND.last = now(); }, { passive: true, capture: true });
+app.addEventListener('touchstart', (e) => { HAND.on = e.touches.length; HAND.last = now(); HAND.swiped = false; }, { passive: true, capture: true });
 app.addEventListener('touchmove', () => { HAND.last = now(); }, { passive: true, capture: true });
 ['touchend', 'touchcancel'].forEach((t) => app.addEventListener(t, (e) => { HAND.on = e.touches.length; HAND.last = now(); if (!HAND.on) HAND.end = now(); }, { passive: true, capture: true }));
 function applyUpdate(reason) {
@@ -3369,7 +3369,7 @@ setInterval(() => {
 }, 1000);
 app.addEventListener('scroll', (e) => {
   const t = e.target;
-  if (fingerOn() || now() - HAND.end < 1500) HAND.scroll = now();
+  if (fingerOn()) { HAND.scroll = now(); HAND.swiped = true; } else if (HAND.swiped && now() - HAND.end < 1500) HAND.scroll = now();
   if (t.id === 'cols') { updatePeek(); if (S.mode === 'phone') followLane(t); }
   if (t.id === 'term') {
     const atEnd = t.scrollHeight - t.scrollTop - t.clientHeight < 24;
