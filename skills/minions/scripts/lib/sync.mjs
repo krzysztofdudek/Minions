@@ -6,7 +6,7 @@ import { writerId, sharedEventsDir, localDir } from './store.mjs';
 import { REC } from './root.mjs';
 import { SCRIPT } from './context.mjs';
 import { splitId } from './ids.mjs';
-import { renumber, giveNumbers } from './cmd-board.mjs';
+import { renumber, giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
 import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock } from './util.mjs';
 
 const TRIES = 5;
@@ -85,6 +85,7 @@ function syncLocked(ctx, top, remote, loop) {
   let took = 0;
   let renumbered = [];
   let numbered = [];
+  let handed = null;
   let waiting = null;
   let pushed = false;
   try {
@@ -103,8 +104,10 @@ function syncLocked(ctx, top, remote, loop) {
       materialize(ctx, top, mine, writer);
       ctx.invalidate();
       const re = renumber(ctx, { cards: false });
+      const hand = handNumbers(ctx);
       const given = giveNumbers(ctx);
-      if (re.length || given.length) {
+      if (hand) handed = hand;
+      if (re.length || given.length || hand) {
         renumbered = renumbered.concat(re);
         numbered = numbered.concat(given);
         const now = revParse(top, mine);
@@ -144,9 +147,10 @@ function syncLocked(ctx, top, remote, loop) {
   else if (!waiting) parts.push(`in step with ${remote}`);
   ctx.out(`sync: ${parts.join(' · ')}`);
   if (renumbered.length) ctx.out(`renumbered: ${renumbered.join(', ')}`);
+  if (handed) ctx.out(handedText(handed));
   if (numbered.length) ctx.out(`numbered: ${numbered.join(', ')}`);
   if (waiting) ctx.out(waiting);
-  if (ctx.json) return { line, committed, took, pushed, waiting, renumbered, numbered, tip };
+  if (ctx.json) return { line, committed, took, pushed, waiting, renumbered, numbered, handed, tip };
 }
 
 function advance(ctx, top, ref, tips, writer) {

@@ -219,16 +219,21 @@ test('only the clone that drives a shared board gives card numbers: another file
 
   two.ok(['runner', 'preset', 'claude', '--words', 'w']);
   two.ok(['engine', 'on', '--words', 'drive it from gaia']);
+  assert.match(two.ok(['add', 'late card of two', '--c', '[run] there', '--area', 'b', '--words', 'w']), /gaia-box-3/);
+  assert.match(two.ok(['renumber']), /gaia-box-3 get their numbers on Gaia Box once the clone that drove the board has seen the board move and hands the numbering over at its next sync/);
+  assert.match(one.ok(['add', 'late card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']), /\b4\b/);
   two.ok(['sync']);
+  assert.match(one.ok(['sync']), /^numbering handed to Gaia Box/m);
+  assert.match(one.ok(['add', 'after the hand', '--c', '[run] there', '--area', 'a', '--words', 'w']), /mac-1/);
+  assert.match(two.ok(['sync']), /^numbered: gaia-box-3 → 5$/m);
+  assert.match(two.ok(['add', 'numbered at once', '--c', '[run] there', '--area', 'b', '--words', 'w']), /\b6\b/);
   one.ok(['sync']);
-  assert.match(one.ok(['add', 'late card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']), /mac-1/);
-  assert.match(two.ok(['add', 'late card of two', '--c', '[run] there', '--area', 'b', '--words', 'w']), /\b4\b/);
-  one.ok(['sync']);
-  assert.match(two.ok(['sync']), /^numbered: mac-1 → 5$/m);
+  assert.match(two.ok(['sync']), /^numbered: mac-1 → 7$/m);
   one.ok(['sync']);
   for (const m of [one, two]) {
-    assert.deepEqual(numbered(m), ['1 card of one', '2 card of two', '3 second of two', '4 late card of two', '5 late card of one']);
-    assert.equal(m.json(['show', 'mac-1']).title, 'late card of one');
+    assert.deepEqual(numbered(m), ['1 card of one', '2 card of two', '3 second of two', '4 late card of one', '5 late card of two', '6 numbered at once', '7 after the hand']);
+    assert.equal(m.json(['show', 'mac-1']).title, 'after the hand');
+    assert.equal(m.json(['show', 'gaia-box-3']).title, 'late card of two');
     assert.equal(m.json(['show', 'gaia-box-1']).title, 'card of two');
   }
   assert.match(one.ok(['sync']), /^sync: nothing new in the record · nothing new from origin · in step with origin$/m);

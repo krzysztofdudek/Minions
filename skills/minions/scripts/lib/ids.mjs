@@ -50,14 +50,27 @@ export function compareNos(a, b) {
 
 export function numberingWriter(events) {
   let init = null;
-  let named = null;
+  let numberer = null;
+  let pending = null;
   for (const e of events) {
-    if (e.do === 'init') init = e;
-    else if (e.do === 'engine' && e.machine) named = e;
+    if (e.do === 'init') {
+      init = e;
+      numberer = { writer: splitId(e.id)[0], machine: e.machine ?? null };
+      pending = null;
+    } else if (!numberer) continue;
+    else if (e.do === 'engine' && e.machine) {
+      const writer = splitId(e.id)[0];
+      if (writer === numberer.writer) {
+        numberer = { writer, machine: e.machine };
+        pending = null;
+      } else pending = { writer, machine: e.machine, engine: e.id };
+    } else if (e.do === 'numbers.hand' && pending && e.engine === pending.engine && splitId(e.id)[0] === numberer.writer) {
+      numberer = { writer: pending.writer, machine: pending.machine };
+      pending = null;
+    }
   }
   if (!init || init.mode !== 'shared') return null;
-  const by = named ?? init;
-  return { writer: splitId(by.id)[0], machine: by.machine ?? null };
+  return { ...numberer, pending };
 }
 
 export function compareEvents(a, b) {
