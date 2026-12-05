@@ -11,6 +11,7 @@ import { engineStatus, standsOn, STANDS } from './live.mjs';
 import { engineDriver, driverText, drivenElsewhere, serverRecord } from './engine.mjs';
 import { readEvents } from './store.mjs';
 import { SCRIPT } from './context.mjs';
+import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
   PAGE_DIR, FONTS_DIR, TYPES, NO_FRAMES, send, sendJson, sendFileUnder, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer,
 } from './server.mjs';
@@ -24,6 +25,7 @@ export const HUB_PAGE = path.join(PAGE_DIR, 'hub.html');
 export const COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked'];
 
 const SCAN_EVERY = 5000;
+export const SYNC_EVERY = 60;
 const DEEP = 8;
 const SKIP = new Set(['.git', 'node_modules', '.minions']);
 
@@ -386,7 +388,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
   return { pass, close, begin: (u) => { url = u; }, driving: () => [...engines].filter(([, e]) => e.child).map(([root]) => root) };
 }
 
-export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null } = {}) {
+export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000 } = {}) {
   let roots = [];
   let byKey = new Map();
   let lastScan = 0;
@@ -424,6 +426,16 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   };
   const poll = setInterval(tick, 2000);
   const keep = setInterval(() => broadcast(': ping\n\n'), 20000);
+  const syncing = new Set();
+  const syncAll = () => {
+    fresh();
+    for (const root of roots) {
+      if (syncing.has(root) || !isSharedRecord(root)) continue;
+      syncing.add(root);
+      syncInBackground(root, env).then(() => syncing.delete(root));
+    }
+  };
+  const syncs = syncEvery > 0 ? setInterval(syncAll, syncEvery) : null;
 
   const boardServer = (key) => {
     const root = byKey.get(key);
@@ -489,6 +501,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   server.on('close', () => {
     clearInterval(poll);
     clearInterval(keep);
+    if (syncs) clearInterval(syncs);
     for (const res of clients) res.end();
     for (const s of served.values()) s.changes.close();
     served.clear();
@@ -614,8 +627,13 @@ export async function cmdHub(ctx) {
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new UsageError(`--port is a number, got ${raw}`, ctx.retry(`--port ${HUB_PORT}`, { drop: ['port'] }));
   const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
   const allowHosts = [...a.all('allow-host').map(String).filter(Boolean), shown];
+  let syncEvery = SYNC_EVERY;
+  if (a.has('sync-every')) {
+    syncEvery = Number(a.get('sync-every'));
+    if (!Number.isFinite(syncEvery) || syncEvery < 0) throw new UsageError(`--sync-every is a number of seconds, got ${a.get('sync-every')}`, ctx.retry(`--sync-every ${SYNC_EVERY}`, { drop: ['sync-every'] }));
+  }
   const driver = makeDriver({ env, log: (l) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${l}\n`) });
-  const hub = makeHub({ env, allowHosts, driver });
+  const hub = makeHub({ env, allowHosts, driver, syncEvery: syncEvery * 1000 });
   const { server, id } = hub;
   try {
     port = await listenFree(server, host, port);
