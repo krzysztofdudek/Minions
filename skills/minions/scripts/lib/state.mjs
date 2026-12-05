@@ -7,6 +7,7 @@ const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
+export const MARKERS_REVIEWED = 'conflict markers a reviewer cleared: ';
 
 const NO_ATTEMPT = new Set(['limit', 'gap', 'remote']);
 
@@ -52,6 +53,7 @@ export class Board {
     this.engine = { on: false, at: null, machine: null };
     this.ownerActs = [];
     this.fine = new Set();
+    this.cleared = new Map();
     this.laters = new Map();
     this.owedLines = new Map();
     this.refStates = new Map();
@@ -801,6 +803,31 @@ export class Board {
     return c.mark === 'dropped' || c.mark === 'deferred' || this.seriesParked(c) || (c.kind === 'requirement' && !!c.done);
   }
 
+  flagCleared(ref) {
+    const c = this.cleared.get(ref);
+    if (!c) return null;
+    const x = this.batches.get(ref);
+    if (x && c.tip && c.tip !== x.tip) return null;
+    return c;
+  }
+
+  flagDoubts(ref) {
+    const out = [];
+    for (const l of this.leads.values()) {
+      if (l.situation !== 'doubt') continue;
+      const r = this.reviews.get(l.ref);
+      const j = r?.verdict?.flags?.[l.entry - 1];
+      if (!j || j.ref !== ref) continue;
+      const q = l.outcome?.question ? this.questions.get(l.outcome.question) : null;
+      out.push({ lead: l, review: r, doubt: j.doubt, question: q });
+    }
+    return out;
+  }
+
+  flagAnswered(ref) {
+    return this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten).pop() ?? null;
+  }
+
   driftCalls(reviewId) {
     return [...this.leads.values()].filter((l) => l.situation === 'drift' && l.ref === reviewId);
   }
@@ -961,9 +988,9 @@ export class Board {
     return this.questionsOpen().filter((q) => q.to === 'owner' && !this.toRewrite(q) && !this.laterOf(`q:${q.id}`));
   }
 
-  laterOf(key, since = 0) {
+  laterOf(key) {
     const l = this.laters.get(key);
-    return l && l.n >= since && !this.laterOver(l.until) ? l : null;
+    return l && !this.laterOver(l.until) ? l : null;
   }
 
   laterOver(until) {
@@ -976,7 +1003,7 @@ export class Board {
   }
 
   cardsLeft(tag) {
-    return [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped' && !this.isDone(c)).sort(byNo);
+    return [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped' && !this.isDone(c));
   }
 
   standingProbes(repo) {
@@ -995,18 +1022,6 @@ export class Board {
   }
 
   ownerTicksWaiting() {
-    return this.ownerTicksDue().filter((t) => !this.tickLater(t));
-  }
-
-  tickLater(t) {
-    return t.card ? this.laterOf(`tick:${t.card.id}`, t.card.resetN ?? 0) : this.laterOf(`tick:tag:${t.series.tag}`);
-  }
-
-  seriesUnticked(s) {
-    return s.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner' && !s.ticks.has(x.i) && !s.ticks.has('all'));
-  }
-
-  ownerTicksDue() {
     const out = [];
     for (const c of this.cards.values()) {
       if (!(c.landed || c.done) || c.mark === 'dropped') continue;
@@ -1015,8 +1030,8 @@ export class Board {
       if (pending.length) out.push({ card: c, pending });
     }
     for (const s of this.series.values()) {
-      if (s.state === 'closed' || this.cardsLeft(s.tag).length) continue;
-      const pending = this.seriesUnticked(s);
+      if (s.state === 'closed') continue;
+      const pending = s.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner' && !s.ticks.has(x.i) && !s.ticks.has('all'));
       if (pending.length) out.push({ series: s, pending });
     }
     return out;
@@ -1694,7 +1709,7 @@ const HANDLERS = {
     const r = b.create('review', e, {
       kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, paths: e.paths ?? null, area: e.area ?? null,
       reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, borrowed: !!e.borrowed, round: e.round ?? 1, passed: e.passed ?? null, merged: e.merged ?? null, verdict: null, covered: [], code: e.code ?? null,
-      opener: e.by,
+      opener: e.by, flags: Array.isArray(e.flags) ? e.flags : [],
     });
     if (r.kind === 'batch') {
       const batch = b.batches.get(r.batch);
@@ -1710,7 +1725,13 @@ const HANDLERS = {
   'review.verdict'(b, e) {
     const r = b.reviews.get(e.review);
     if (!r) return;
-    r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], n: e.n, at: e.at };
+    r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at };
+    for (const j of r.verdict.flags) {
+      if (!j?.clear || e.by !== r.reviewer || !r.flags.some((f) => f.ref === j.ref)) continue;
+      b.cleared.set(j.ref, { review: r.id, by: e.by, why: String(j.clear), tip: r.kind === 'batch' ? r.to : null, n: e.n, at: e.at });
+      const x = b.batches.get(j.ref);
+      if (x && b.markersWaiting(x)) x.markersFine = { files: markerFiles(x.lastBack), n: e.n, review: r.id, by: e.by };
+    }
     for (const f of r.verdict.findings) {
       const c = f.card ? b.cards.get(f.card) : null;
       if (c && !c.accepted && c.from === r.id) accept(b, c, { by: c.by, n: e.n });
@@ -1746,7 +1767,7 @@ const HANDLERS = {
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(String).map((l) => (/^https?:\/\//i.test(l) ? { url: l } : { exhibit: l })) : [];
-    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof e.series === 'string' ? e.series : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) for (const x of inWork(b)) buildsUnder(b, x, e.at);
   },
@@ -1809,6 +1830,15 @@ const HANDLERS = {
   },
   fine(b, e) {
     if (e.by !== 'owner' || !e.ref) return;
+    for (const d of b.flagDoubts(e.ref)) {
+      const said = `the owner said the change in ${b.label(e.ref)} is fine`;
+      if (d.lead.state === 'open') {
+        d.lead.state = 'closed';
+        d.lead.note = said;
+        d.lead.closedAt = e.at;
+      }
+      if (d.question && !d.question.answer) d.question.answer = { text: said, scope: [], by: e.by, words: e.words, via: e.via, who: null, n: e.n, at: e.at, id: e.id, settled: true };
+    }
     const x = b.batches.get(e.ref);
     if (x && x.state !== 'landed') {
       if (b.markersWaiting(x)) x.markersFine = { files: markerFiles(x.lastBack), n: e.n };
@@ -1861,7 +1891,7 @@ const HANDLERS = {
     if (batch) batch.remote = false;
   },
   'lead.open'(b, e) {
-    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, entry: e.entry ?? null, state: 'open', note: null, outcome: null });
+    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, entry: e.entry ?? null, key: e.key ?? null, cards: e.cards ?? [], state: 'open', note: null, outcome: null });
   },
   'lead.close'(b, e) {
     const l = b.leads.get(e.lead);

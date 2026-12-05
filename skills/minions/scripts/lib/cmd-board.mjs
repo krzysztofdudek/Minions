@@ -1268,6 +1268,8 @@ export function cmdAsk(ctx) {
   const cardTokens = tokens.filter((t) => !isRef(t));
   const blocks = cardTokens.length || (a.has('blocks') && !refs.length) ? parseCards(ctx, cardTokens) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
+  const series = a.has('series') ? tagArg(ctx, a.get('series')) : null;
+  if (series && !b.series.has(series)) throw new Refusal(`there is no series ${a.get('series')}: --series names the series whose tick the question is about; nothing is recorded`, ctx.cmd('series'));
   const look = lookArg(ctx, a.all('look'));
   const parts = {
     text, context: a.get('context')?.trim(), options: a.all('option').map((o) => String(o).trim()).filter(Boolean).map(splitOption),
@@ -1287,7 +1289,7 @@ export function cmdAsk(ctx) {
   const notBefore = notBeforeRaw != null ? parseUntil(ctx, notBeforeRaw, 'not-before') : undefined;
   const extra = [
     ...(notBeforeRaw != null ? ['--not-before', quote(notBeforeRaw)] : []),
-    ...(card ? ['--card', String(card.no)] : []), ...(a.has('remark') ? ['--remark', quote(a.get('remark'))] : []), ...(a.has('from') ? ['--from', quote(a.get('from'))] : []),
+    ...(card ? ['--card', String(card.no)] : []), ...(series ? ['--series', series] : []), ...(a.has('remark') ? ['--remark', quote(a.get('remark'))] : []), ...(a.has('from') ? ['--from', quote(a.get('from'))] : []),
     ...(old ? ['--rewrites', `Q${old.no}`] : []),
   ];
   if (strict) {
@@ -1309,7 +1311,7 @@ export function cmdAsk(ctx) {
   const carried = old ? { lead: old.lead ?? undefined, about: old.about ?? undefined, detail: old.detail ?? undefined, review: old.review ?? undefined, ...(old.remark && !remark ? { remark: old.remark } : {}) } : {};
   const fallback = ev.default ?? a.get('default');
   if (notBefore) refuseSelfWait(ctx, notBefore, b.heldCards({ blocks: blocks.map((c) => c.id), refs }).map((c) => c.id), 'the question');
-  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id ?? (old?.card || undefined), ...carried, ...(remark ? { remark } : {}), not_before: notBefore }]);
+  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id ?? (old?.card || undefined), series: series ?? (old?.series || undefined), ...carried, ...(remark ? { remark } : {}), not_before: notBefore }]);
   if (old) ctx.append([{ do: 'answer', question: old.id, text: `rewritten as Q${q.no}`, rewritten: q.id }]);
   const nb = ctx.board();
   const held = nb.heldCards(nb.questions.get(q.id));
@@ -1322,7 +1324,7 @@ export function cmdAsk(ctx) {
 export function cmdLater(ctx) {
   const a = ctx.args;
   const [target, ...more] = a.pos;
-  if (!target || more.length) throw new UsageError('later needs one item that waits on the owner', `${ctx.m} later <Q|card|tag|B|ideas|considering|refs> --words "…"`);
+  if (!target || more.length) throw new UsageError('later needs one item that waits on the owner', `${ctx.m} later <Q|B|card> --words "…"`);
   ctx.requireOwner('putting an item off');
   const until = a.has('until') ? parseUntil(ctx, a.get('until'), 'until') : { day: tomorrow() };
   const item = laterTarget(ctx, target);

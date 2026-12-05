@@ -2,7 +2,8 @@ import { git, revParse, commitInfo, firstParents } from './git.mjs';
 import { damagedLines } from './store.mjs';
 import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
-import { MARKERS_ITEM } from './state.mjs';
+import { MARKERS_REVIEWED } from './state.mjs';
+import { landedItems, flagSettled, doubtWaiting, settledText, doubtText } from './flags.mjs';
 import { median, plural, short, Refusal, processCache } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
@@ -105,11 +106,25 @@ export function protectionChanges(b) {
   const items = [];
   for (const x of b.batches.values()) {
     if (b.markersWaiting(x) && b.isOpenBatch(x)) items.push({ text: `B${x.no}: conflict markers in ${x.lastBack.detail}, sent back; fine B${x.no} lets them land`, batch: x.id });
-    if (x.state !== 'landed' || b.fine.has(x.id)) continue;
-    for (const p of x.landed.protect ?? []) if (!p.startsWith(MARKERS_ITEM)) items.push({ text: `B${x.no}: ${p}`, batch: x.id });
+    if (x.state !== 'landed' || flagSettled(b, x.id)) continue;
+    for (const p of landedItems(x)) items.push({ text: `B${x.no}: ${p}`, batch: x.id });
   }
-  for (const p of b.probes.values()) if (p.retired && !b.fine.has(p.id)) items.push({ text: `P${p.no} retired: ${p.retired.why ?? ''}`.trim(), probe: p.id });
+  for (const p of b.probes.values()) if (p.retired && !flagSettled(b, p.id)) items.push({ text: `P${p.no} retired: ${p.retired.why ?? ''}`.trim(), probe: p.id });
   return items;
+}
+
+export function protectionLooked(b) {
+  const out = [];
+  const add = (ref) => {
+    const s = flagSettled(b, ref);
+    if (s && !s.fine) out.push({ ref, label: b.label(ref), text: `${b.label(ref)} looked at: ${settledText(b, s)}` });
+  };
+  for (const x of b.batches.values()) {
+    if (x.state === 'landed' && landedItems(x).length) add(x.id);
+    else if (x.markersFine?.review && b.isOpenBatch(x)) out.push({ ref: x.id, label: b.label(x), text: `${b.label(x)} looked at: ${settledText(b, { cleared: { ...x.markersFine, why: b.cleared.get(x.id)?.why ?? '' } })}` });
+  }
+  for (const p of b.probes.values()) if (p.retired) add(p.id);
+  return out;
 }
 
 export function letIn(b) {
@@ -155,6 +170,7 @@ export function health(ctx) {
   const li = letIn(b);
   const liTotal = Object.values(li).reduce((s, v) => s + v, 0);
   const prot = protectionChanges(b);
+  const looked = protectionLooked(b);
   const defaults = defaultsInForce(b);
   const debt = b.debt(null);
   const pt = probesAtTip(ctx, tip);
@@ -185,7 +201,7 @@ export function health(ctx) {
   const out = {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
-    protection: { value: prot.length, level: prot.length ? 'bad' : 'ok', detail: prot.map((p) => p.text).join('; '), label: 'protection changes', text: `${prot.length}`, cmd: `${m} health` },
+    protection: { value: prot.length, level: prot.length ? 'bad' : 'ok', detail: prot.map((p) => p.text).join('; '), looked: looked.map((p) => p.text), label: 'protection changes', text: `${prot.length}${looked.length ? ` · ${plural(looked.length, 'more')} looked at` : ''}`, cmd: `${m} health` },
     defaults: { value: defaults.length, level: defaults.length ? 'warn' : 'ok', detail: defaults.map((q) => `Q${q.no} since ${q.at}`).join(', '), label: 'defaults in force', text: `${defaults.length}`, cmd: `${m} owner` },
     debt: { value: debt.cards, lines: debt.lines, limit: { cards: b.config.get('checkpoint.cards'), lines: b.config.get('checkpoint.lines') }, level: ov ? 'bad' : debt.cards ? 'warn' : 'ok', detail: plural(debt.batches.length, 'batch', 'batches'), label: 'debt', text: `${plural(debt.cards, 'card')}, ${plural(debt.lines, 'line')}`, cmd: `${m} review --debt` },
     probes: { value: pt.standing, green: pt.green, level: pt.red.length ? 'bad' : pt.unknown.length ? 'warn' : 'ok', detail: pt.red.map((p) => `P${p.no} red`).join(', '), label: 'probes', text: `${pt.standing} standing${pt.standing ? `, ${pt.green} green at the tip` : ''}`, cmd: `${m} probes` },
@@ -290,16 +306,31 @@ function removedLines(dir, commit, file, max = 40) {
   return r.out.split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---')).map((l) => l.slice(1)).slice(0, max);
 }
 
+function judged(b, ref) {
+  const s = b.fine.has(ref) ? null : flagSettled(b, ref);
+  const d = s ? null : doubtWaiting(b, ref);
+  return {
+    cleared: s?.cleared ? { by: s.cleared.by, review: b.label(s.cleared.review), why: s.cleared.why, at: s.cleared.at, text: settledText(b, s) } : null,
+    answered: s?.answered ? { question: b.label(s.answered.question), answer: s.answered.question.answer.text, review: b.label(s.answered.review), text: settledText(b, s) } : null,
+    doubt: d ? { by: d.review.reviewer, review: b.label(d.review), line: d.doubt, question: d.question ? b.label(d.question) : null, lead: `L${d.lead.no}`, text: doubtText(b, d) } : null,
+  };
+}
+
 function protectionItems(ctx) {
   const b = ctx.board();
   const out = [];
   for (const x of b.batches.values()) {
     if (b.markersWaiting(x) && b.isOpenBatch(x)) {
       const files = [{ text: `conflict markers in ${x.lastBack.detail}`, path: (x.lastBack.files ?? []).join(', ') || null, markers: true, lines: [] }];
-      out.push({ label: `B${x.no}`, kind: 'batch', fine: false, commit: null, at: x.lastBack.at, worker: x.worker, cards: b.cardsOf(x.active).map((c) => ({ no: c.no, title: c.title })), files });
+      out.push({ label: `B${x.no}`, kind: 'batch', fine: false, ...judged(b, x.id), commit: null, at: x.lastBack.at, worker: x.worker, cards: b.cardsOf(x.active).map((c) => ({ no: c.no, title: c.title })), files });
       continue;
     }
-    const protect = x.state === 'landed' ? (x.landed.protect ?? []).filter((p) => !p.startsWith(MARKERS_ITEM)) : [];
+    if (b.isOpenBatch(x) && x.markersFine?.review && x.lastBack?.kind === 'markers') {
+      const files = [{ text: `conflict markers in ${x.lastBack.detail}`, path: (x.lastBack.files ?? []).join(', ') || null, markers: true, lines: [] }];
+      out.push({ label: `B${x.no}`, kind: 'batch', fine: false, ...judged(b, x.id), commit: null, at: x.lastBack.at, worker: x.worker, cards: b.cardsOf(x.active).map((c) => ({ no: c.no, title: c.title })), files });
+      continue;
+    }
+    const protect = landedItems(x);
     if (!protect.length) continue;
     const dir = ctx.repoDir(x.repo ?? null, { quiet: true });
     const files = protect.map((p) => {
@@ -307,17 +338,18 @@ function protectionItems(ctx) {
       if (del) return { text: p, path: del[1], removed: Number(del[2]), added: Number(del[3]), lines: dir && x.landed.commit ? removedLines(dir, x.landed.commit, del[1]) : [] };
       const skip = p.match(/^added skip: ([^:]+): (.*)$/);
       if (skip) return { text: p, path: skip[1], skip: skip[2], lines: [] };
+      if (p.startsWith(MARKERS_REVIEWED)) return { text: p, path: p.slice(MARKERS_REVIEWED.length), markers: true, lines: [] };
       return { text: p, path: null, lines: [] };
     });
     out.push({
-      label: `B${x.no}`, kind: 'batch', fine: b.fine.has(x.id), commit: short(x.landed.commit), at: x.landed.at, worker: x.worker,
+      label: `B${x.no}`, kind: 'batch', fine: b.fine.has(x.id), ...judged(b, x.id), commit: short(x.landed.commit), at: x.landed.at, worker: x.worker,
       cards: b.cardsOf(x.active).map((c) => ({ no: c.no, title: c.title })), files,
     });
   }
   for (const p of b.probes.values()) {
     if (!p.retired) continue;
     const c = b.cards.get(p.card);
-    out.push({ label: `P${p.no}`, kind: 'probe', fine: b.fine.has(p.id), at: p.retired.at ?? null, why: p.retired.why ?? null, cmd: p.cmd, cards: c ? [{ no: c.no, title: c.title }] : [], files: [] });
+    out.push({ label: `P${p.no}`, kind: 'probe', fine: b.fine.has(p.id), ...judged(b, p.id), at: p.retired.at ?? null, why: p.retired.why ?? null, cmd: p.cmd, cards: c ? [{ no: c.no, title: c.title }] : [], files: [] });
   }
   return out;
 }

@@ -10,6 +10,8 @@ import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText, leadStarts } from './engine.mjs';
 import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
+import { consoleThings, thingMove } from './settle.mjs';
+import { clockMs } from './clock.mjs';
 
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
@@ -111,7 +113,7 @@ function changedAt(root, file) {
   }
 }
 
-export function isStale(b, x, nowMs = Date.now()) {
+export function isStale(b, x, nowMs = clockMs()) {
   const limit = b.config.get('stale') * 60 * 1000;
   if (!b.isOpenBatch(x) || x.state === 'reported') return false;
   if (liveAgent(b, x.id)) return false;
@@ -148,7 +150,7 @@ function checkoutSeen(b, dir) {
   return seen;
 }
 
-export function staleBatches(b, repoDirOf, nowMs = Date.now()) {
+export function staleBatches(b, repoDirOf, nowMs = clockMs()) {
   return b.openBatches().filter((x) => isStale(b, x, nowMs));
 }
 
@@ -172,7 +174,7 @@ export function handHolder(b, x) {
   return holder;
 }
 
-export function handHeld(b, x, nowMs = Date.now()) {
+export function handHeld(b, x, nowMs = clockMs()) {
   if ((x.state !== 'open' && x.state !== 'back') || !handHolder(b, x)) return false;
   return !isStale(b, x, nowMs);
 }
@@ -192,6 +194,31 @@ export function handedOut(b) {
 
 export function handHeldText(b, x) {
   return `the worker ${handHolder(b, x)?.by ?? x.by} handed it to by hand, until it reports or goes stale (${b.config.get('stale')} min with no commit or event)`;
+}
+
+export function rewriteMoves(ctx) {
+  const b = ctx.board();
+  return b.questionsOpen().filter((x) => b.toRewrite(x)).map((q) => {
+    const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
+    return { cards: b.heldCards(q).map((c) => c.no), text: `Q${q.no} was asked without its five parts: the owner does not see it until it is rewritten`, cmd: askCommand(ctx, { text: q.text, options: [...(q.default && !q.options.includes(q.default) ? [{ choice: q.default, leads: null }] : []), ...q.options.map((choice, i) => ({ choice, leads: q.leads[i] }))], held }, [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`]) };
+  });
+}
+
+export function consoleMoves(ctx, t) {
+  const b = ctx.board();
+  const { m } = ctx;
+  if (t.kind === 'stalled') {
+    const r = t.review;
+    const l = t.open[t.open.length - 1];
+    const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
+    return [{ text: `${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, cmd: l ? `${m} show L${l.no}` : `${m} ${again}` }];
+  }
+  const moves = [thingMove(ctx, t)];
+  if (t.kind === 'markers') {
+    const out = leftoverMove(b, t.batch);
+    moves.push({ text: `B${t.batch.no}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}`, cmd: `${m} ${out.args}` });
+  }
+  return moves;
 }
 
 export function computeMoves(ctx, { engineOn } = {}) {
@@ -219,10 +246,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (q.acts.some((x) => x && actInPlace(b, x))) continue;
     add(`Q${q.no} was answered in his own words, and its options carry acts: an answer to act on ("${cut(ans.text, 60)}"; ${q.acts.map((x, i) => (x ? `option ${i + 1} ${actText(b, x)}` : null)).filter(Boolean).join(', ')})`, `${m} answer Q${q.no} --pick <n>|none ${words}`, { owner: true, engine: false });
   }
-  for (const q of b.questionsOpen().filter((x) => b.toRewrite(x))) {
-    const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
-    add(`Q${q.no} was asked without its five parts: the owner does not see it until it is rewritten`, askCommand(ctx, { text: q.text, options: [...(q.default && !q.options.includes(q.default) ? [{ choice: q.default, leads: null }] : []), ...q.options.map((choice, i) => ({ choice, leads: q.leads[i] }))], held }, [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`]), { engine: false, rewrite: true });
-  }
+  for (const x of rewriteMoves(ctx)) add(x.text, x.cmd, { engine: false, rewrite: true });
   for (const r of [...b.cardsIn('agreed'), ...b.cardsIn('delivered')]) {
     const st = b.requirementState(r);
     if (st.changed) add(`requirement ${r.no} changed since agreed: its cards not started wait until the owner agrees it again`, `${m} show ${r.no}`, { owner: true, engine: false });
@@ -230,12 +254,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   for (const x of b.openBatches()) {
     if (x.state !== 'back' || ctx.awayBatch(x)) continue;
-    if (b.markersWaiting(x)) {
-      add(`B${x.no} came back: ${backReason(b, x)}; the owner says whether they are meant to be there`, `${m} fine B${x.no} --words "…"`, { owner: true, engine: false });
-      const out = leftoverMove(b, x);
-      add(`B${x.no}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}`, `${m} ${out.args}`, { owner: true, engine: false });
-      continue;
-    }
+    if (b.markersWaiting(x)) continue;
     const lack = ctx.lacks(b.cardsOf(x.active));
     if (lack.length) {
       add(`B${x.no} came back: ${backReason(b, x)}; it waits for a machine that reaches ${lack.join(' and ')}`, `${m} show B${x.no}`, { engine: false });
@@ -253,7 +272,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (x.state !== 'reported' || (away && !(b.inPr(x) && !b.needsReview(x)))) continue;
     if (b.needsReview(x)) {
       const open = b.openReview(x);
-      if (ctx.noCheckout(x.repo)) add(`B${x.no} ${open ? `is in review ${b.label(open)}` : 'is reported and needs a review'}: no checkout of ${x.repo} here`, `${m} repo add ${x.repo} <its folder>`, { owner: true, engine: false });
+      if (ctx.noCheckout(x.repo)) add(`B${x.no} ${open ? `is in review ${b.label(open)}` : 'is reported and needs a review'}: no checkout of ${x.repo} here`, `${m} repo add ${x.repo} <its folder>`, { engine: false });
       else if (open && reviewStalled(b, open)) continue;
       else if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
@@ -272,16 +291,21 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const x of b.batches.values()) {
     if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });
   }
-  for (const r of b.openReviews().filter((x) => reviewStalled(b, x) && !ctx.noCheckout(x.kind === 'batch' ? b.batches.get(x.batch).repo : x.repo))) {
-    const l = [...b.leads.values()].filter((x) => x.ref === r.id && x.situation === 'stalled').pop();
-    const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
-    add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}`, { engine: false });
+  for (const t of consoleThings(ctx)) {
+    for (const x of consoleMoves(ctx, t)) add(x.text, x.cmd, { engine: !t.console, settle: t.kind });
   }
   for (const l of b.leads.values()) {
     if (l.situation !== 'drift' || l.state !== 'open') continue;
     const review = b.reviews.get(l.ref);
     const taken = b.engine.on && !!b.config.get('runner.worker.cmd') && (!!liveAgent(b, l.id) || leadStarts(b, l.id));
     add(`${b.label(review)} saw drift: "${cut(driftEntries(review)[l.entry - 1]?.question ?? '', 60)}"; ${taken ? 'a lead decides' : 'you decide as the lead'} (L${l.no})`, `${m} brief L${l.no}`, { engine: taken });
+  }
+  for (const l of b.leads.values()) {
+    if (l.situation !== 'doubt' || l.state !== 'open') continue;
+    const review = b.reviews.get(l.ref);
+    const j = review?.verdict?.flags?.[l.entry - 1];
+    const taken = b.engine.on && !!b.config.get('runner.worker.cmd') && (!!liveAgent(b, l.id) || leadStarts(b, l.id));
+    add(`${b.label(review)} doubts the change to what protects in ${j?.ref ? b.label(j.ref) : '?'}; ${taken ? 'a lead asks the owner' : 'you ask the owner as the lead'} (L${l.no})`, `${m} brief L${l.no}`, { engine: taken });
   }
   for (const r of b.runs.values()) {
     if (!r.detached || r.state === 'running' || r.state === 'gap') continue;
@@ -301,21 +325,15 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const cmd = ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`);
     if (open) continue;
     if (ctx.noCheckout(repo) && (b.debtOver(d) || (d.cards && boardStill(b)))) {
-      add(`the debt of ${plural(d.cards, 'card')} in ${repo} waits for a review: no checkout of ${repo} here`, `${m} repo add ${repo} <its folder>`, { owner: true, engine: false });
+      add(`the debt of ${plural(d.cards, 'card')} in ${repo} waits for a review: no checkout of ${repo} here`, `${m} repo add ${repo} <its folder>`, { engine: false });
       continue;
     }
     if (b.debtOver(d)) add(`review debt is over the threshold${repo ? ` in ${repo}` : ''}: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, cmd, { engine: reviewer });
     else if (d.cards && boardStill(b)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${repo ? ` in ${repo}` : ''}: review it so the board can finish`, cmd, { engine: reviewer });
   }
-  const unnamed = b.noOneRef();
-  if (unnamed.length) add(`${noOneRefText(unnamed)}: ${unnamed.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} owner`, { owner: true, engine: false });
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });
   const offered = proposals(b, { every: true, lacks: (cs) => ctx.lacks(cs) });
-  for (const p of offered.filter((x) => ctx.noCheckout(x.repo))) {
-    const nos = p.cards.map((c) => c.no).join(' ');
-    add(`card${p.cards.length > 1 ? 's' : ''} ${nos} stay${p.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${p.repo} here`, `${m} repo add ${p.repo} <its folder>`, { owner: true, engine: false });
-  }
   for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && ctx.lacks(x.cards).length)) {
     const nos = p.cards.map((c) => c.no).join(' ');
     const lack = ctx.lacks(p.cards);

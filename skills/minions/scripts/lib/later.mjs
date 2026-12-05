@@ -1,5 +1,6 @@
 import { parseLabel } from './ids.mjs';
 import { tagArg } from './tags.mjs';
+import { clockNow } from './clock.mjs';
 import { Refusal, localDay } from './util.mjs';
 
 export function untilText(b, u) {
@@ -8,7 +9,7 @@ export function untilText(b, u) {
   return `until the cards of ${u.tag} are done`;
 }
 
-export function tomorrow(now = new Date()) {
+export function tomorrow(now = clockNow()) {
   const d = new Date(now);
   d.setDate(d.getDate() + 1);
   return localDay(d);

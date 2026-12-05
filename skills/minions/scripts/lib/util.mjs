@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { clockNow, realMs } from './clock.mjs';
 
 export const VERSION = '0.2.0';
 
@@ -37,11 +38,11 @@ export function forgetProcessCaches() {
   for (const m of remembered) m.clear();
 }
 
-export function nowIso(date = new Date()) {
+export function nowIso(date = clockNow()) {
   return date.toISOString().slice(0, 19) + 'Z';
 }
 
-export function localDay(at = new Date()) {
+export function localDay(at = clockNow()) {
   const d = new Date(at);
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
@@ -84,14 +85,14 @@ export function groupAlive(pgid) {
 
 // a process killed with its group still finishes the write it was in: the group is stopped only when none of it runs
 export function stopGroup(pgid, ms = 10000) {
-  const end = Date.now() + ms;
+  const end = realMs() + ms;
   for (;;) {
     try {
       process.kill(-pgid, 'SIGKILL');
     } catch {
       return;
     }
-    if (!groupAlive(pgid) || Date.now() > end) return;
+    if (!groupAlive(pgid) || realMs() > end) return;
     sleepSync(20);
   }
 }
@@ -155,9 +156,49 @@ export function readJson(file, fallback) {
   }
 }
 
-export function writeJson(file, value, { mode } = {}) {
-  ensureDir(path.dirname(file));
-  fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n', mode == null ? undefined : { mode });
+// another process reads these files at any moment: it must see the old whole file or the new one, never one half written
+// a rename replaces a link the user keeps (a dotfiles repository) and gives the file the default mode: write through to the link's target, with the mode it has
+export function writeJson(file, value, { mode, make = true } = {}) {
+  if (make) ensureDir(path.dirname(file));
+  const target = linkTarget(file);
+  if (make && target !== file) ensureDir(path.dirname(target));
+  if (mode == null) {
+    try {
+      mode = fs.statSync(target).mode & 0o7777;
+    } catch {}
+  }
+  const part = `${target}.${process.pid}.${randomBase36(8)}.part`;
+  fs.writeFileSync(part, JSON.stringify(value, null, 2) + '\n', mode == null ? undefined : { mode });
+  if (mode != null && process.platform !== 'win32') fs.chmodSync(part, mode);
+  for (let i = 0; ; i++) {
+    try {
+      fs.renameSync(part, target);
+      return;
+    } catch (e) {
+      // on Windows a file another process has open cannot be replaced for a moment
+      if (i < 50 && ['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) {
+        sleepSync(20);
+        continue;
+      }
+      fs.rmSync(part, { force: true });
+      throw e;
+    }
+  }
+}
+
+function linkTarget(file) {
+  let at = file;
+  for (let hops = 0; hops < 40; hops++) {
+    let st;
+    try {
+      st = fs.lstatSync(at);
+    } catch {
+      return at;
+    }
+    if (!st.isSymbolicLink()) return at;
+    at = path.resolve(path.dirname(at), fs.readlinkSync(at));
+  }
+  return at;
 }
 
 export function ownerOnlyDir(dir) {
@@ -203,7 +244,7 @@ export const OWNERLESS_MS = 10000;
 
 export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false, onWait } = {}) {
   ensureDir(path.dirname(dir));
-  const start = Date.now();
+  const start = realMs();
   let delay = 10;
   let told = false;
   const token = randomBase36(12);
@@ -231,7 +272,7 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
     const seen = readOwner(dir);
     try {
       const st = fs.statSync(dir);
-      const age = Date.now() - st.mtimeMs;
+      const age = realMs() - st.mtimeMs;
       if (staleMs != null && age > staleMs) stale = true;
       // a process killed between making the lock and naming itself in it leaves a lock nobody holds
       if (pidCheck) {
@@ -246,7 +287,7 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       takeStale(dir, seen);
       continue;
     }
-    if (waitMs != null && Date.now() - start > waitMs) {
+    if (waitMs != null && realMs() - start > waitMs) {
       throw new Refusal(`the lock ${dir} is held: another minions command is writing`, 'do: wait until that command ends, then run yours again');
     }
     if (onWait && !told) {

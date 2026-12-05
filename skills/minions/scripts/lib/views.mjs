@@ -1,9 +1,10 @@
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
-import { computeMoves,proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
+import { consoleThings } from './settle.mjs';
+import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { liveState, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
-import { health, stats, targetTip, probesAtTip } from './health.mjs';
+import { health, healthDetail, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
 import { runLine } from './runs.mjs';
@@ -15,7 +16,6 @@ const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText } from './cmd-board.mjs';
 import { partsJson, partsLines } from './asked.mjs';
 import { lastLine } from './agentlog.mjs';
-import { untilText } from './later.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { keptBranch } from './batches.mjs';
 import { showRef, refRows } from './refs.mjs';
@@ -28,6 +28,8 @@ import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookText, lookParts, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
+import { clockMs } from './clock.mjs';
+import { untilText } from './later.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -118,7 +120,7 @@ export function columnCounts(b) {
 }
 
 export function ownTasks(b) {
-  return b.cardsIn('owner').map((c) => ({
+  return b.cardsIn('owner').filter((c) => !b.laterOf(`task:${c.id}`)).map((c) => ({
     card: c, proposed: !c.accepted, holds: [...b.cards.values()].filter((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped').sort(compareNos),
   }));
 }
@@ -134,84 +136,38 @@ export function ownJson(b) {
   return ownTasks(b).map((t) => ({ no: t.card.no, title: t.card.title, plain: t.card.plain ?? null, why: t.card.why ?? null, proposed: t.proposed, by: t.card.by, since: t.card.at, holds: t.holds.map((x) => x.no), refs: t.card.refs, from: b.cameFrom(t.card).map((x) => x.no), related: b.relatedOf(t.card).map((x) => x.no), place: b.placeOf(t.card) }));
 }
 
-export const ideaShown = (b) => (c) => !b.laterOf(`idea:${c.id}`);
+export function ownerCounts(b) {
+  const qs = b.ownerQuestions();
+  const m = merges(b);
+  return { own: ownTasks(b).length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, merges: m.count, mergeAreas: m.areas.length };
+}
 
-export const markersShown = (b) => markersHeld(b).filter((x) => !b.laterOf(`markers:${x.id}`, x.lastBack.n));
-
-export const unnamedShown = (b) => b.noOneRef().filter((c) => !b.laterOf(`refs:${c.id}`));
-
-export const awayShown = (ctx) => awayCards(ctx).filter((x) => !ctx.board().laterOf(`away:${x.repo}`));
-
-function laterCandidates(ctx) {
-  const b = ctx.board();
-  const out = [];
-  const add = (kind, key, label, title, extra = {}) => out.push({ kind, key, label: String(label), title, since: 0, cards: [], ...extra });
-  for (const q of b.questionsOpen().filter((x) => x.to === 'owner' && !b.toRewrite(x))) add('question', `q:${q.id}`, `Q${q.no}`, q.text, { question: q });
-  for (const t of b.ownerTicksDue()) {
-    if (t.card) add('tick', `tick:${t.card.id}`, t.card.no, t.card.title, { since: t.card.resetN ?? 0, cards: [t.card.id] });
-    else add('tick', `tick:tag:${t.series.tag}`, t.series.tag, t.series.title ?? t.series.tag, { tag: t.series.tag });
-  }
-  for (const x of markersHeld(b)) add('markers', `markers:${x.id}`, `B${x.no}`, `B${x.no} came back for conflict markers`, { since: x.lastBack.n, cards: x.active });
-  for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y))) add('merge', `merge:${x.id}`, `B${x.no}`, `B${x.no} can be merged: ${x.pr.url}`);
-  for (const r of b.openReviews().filter((x) => reviewStalled(b, x))) add('stalled', `stalled:${r.id}`, `V${r.no}`, `V${r.no} is stalled`);
-  for (const x of awayCards(ctx)) add('away', `away:${x.repo}`, `away:${x.repo}`, `no checkout of ${x.repo} here`, { cards: x.cards.map((c) => c.id) });
-  for (const c of b.noOneRef()) add('refs', `refs:${c.id}`, c.no, c.title, { cards: [c.id] });
-  for (const column of ['ideas', 'considering']) for (const c of b.cardsIn(column)) add(column, `idea:${c.id}`, c.no, c.title, { cards: [c.id] });
-  return out;
+function laterCandidates(b) {
+  const questions = b.questionsOpen().filter((q) => q.to === 'owner' && !b.toRewrite(q)).map((q) => ({ kind: 'question', key: `q:${q.id}`, label: `Q${q.no}`, title: q.text, question: q, cards: [] }));
+  const prs = b.prBatches().filter((x) => b.ownerMerges(x)).map((x) => ({ kind: 'merge', key: `merge:${x.id}`, label: `B${x.no}`, title: `B${x.no} can be merged: ${x.pr.url}`, cards: x.active }));
+  const tasks = b.cardsIn('owner').map((c) => ({ kind: 'task', key: `task:${c.id}`, label: String(c.no), title: c.title, cards: [c.id] }));
+  return [...questions, ...prs, ...tasks];
 }
 
 export function laterTarget(ctx, target) {
   const b = ctx.board();
-  const all = laterCandidates(ctx);
   const word = String(target).trim();
-  const give = (name, list) => ({ name, keys: list.map((x) => x.key), cards: list.flatMap((x) => x.cards), question: list[0].question ?? null });
-  const nothing = (what) => new Refusal(`${what} waits on you with nothing to put off; nothing is recorded`, ctx.cmd('owner'));
-  if (['ideas', 'considering', 'refs'].includes(word.toLowerCase())) {
-    const kind = word.toLowerCase();
-    const blockers = new Set(heldBlockers(b).map((c) => c.id));
-    const list = all.filter((x) => x.kind === kind && !b.laterOf(x.key) && !(kind !== 'refs' && blockers.has(x.cards[0])));
-    if (!list.length) throw nothing(kind === 'refs' ? 'no card without one reference' : `no card in ${kind}`);
-    return give(kind === 'refs' ? 'the cards with no one reference' : kind === 'ideas' ? 'the ideas' : 'the cards in consideration', list);
-  }
-  const away = all.find((x) => x.kind === 'away' && x.label === word);
-  if (away) return give(away.label, [away]);
   const p = parseLabel(word);
-  if (p && p.kind !== 'card') {
-    const kinds = { question: ['question'], batch: ['markers', 'merge'], review: ['stalled'] }[p.kind];
-    if (kinds) {
-      const ent = ctx.resolve(word, [p.kind]);
-      const label = b.label(ent);
-      const found = all.find((x) => kinds.includes(x.kind) && x.label === label);
-      if (!found) throw nothing(label);
-      return give(label, [found]);
-    }
-  }
-  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
-    const card = ctx.resolve(word, ['card']);
-    const found = all.find((x) => ['tick', 'refs', 'ideas', 'considering'].includes(x.kind) && x.cards[0] === card.id);
-    if (!found) throw nothing(`card ${card.no}`);
-    return give(found.kind === 'tick' ? `the tick of card ${card.no}` : `card ${card.no}`, [found]);
-  }
-  const tag = tagArg(ctx, word);
-  const found = all.find((x) => x.tag === tag);
-  if (!found) throw nothing(`series ${tag}`);
-  return give(`the tick of series ${tag}`, [found]);
+  const kind = p?.kind === 'question' ? 'question' : p?.kind === 'batch' ? 'merge' : 'task';
+  const label = b.label(ctx.resolve(word, [kind === 'task' ? 'card' : p.kind]));
+  const found = laterCandidates(b).find((x) => x.kind === kind && x.label === label);
+  const name = kind === 'task' ? `card ${label}` : label;
+  if (!found) throw new Refusal(`${name} waits on you with nothing to put off; nothing is recorded`, ctx.cmd('owner'));
+  return { name, keys: [found.key], cards: found.cards, question: found.question ?? null };
 }
 
-function laterItems(ctx) {
-  const b = ctx.board();
-  return laterCandidates(ctx).flatMap((x) => {
-    const l = b.laterOf(x.key, x.since);
+function laterItems(b) {
+  return laterCandidates(b).flatMap((x) => {
+    const l = b.laterOf(x.key);
     if (!l) return [];
     const until = l.until.card ? { card: b.cards.get(l.until.card)?.no ?? null } : l.until;
     return [{ kind: x.kind, label: x.label, title: x.title, until, text: untilText(b, l.until), words: l.words, since: l.at }];
   });
-}
-
-export function ownerCounts(b) {
-  const qs = b.ownerQuestions();
-  const m = merges(b);
-  return { own: b.cardsIn('owner').length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').filter(ideaShown(b)).length, considering: b.cardsIn('considering').filter(ideaShown(b)).length, markers: markersShown(b).length, merges: m.count, mergeAreas: m.areas.length, unnamed: unnamedShown(b).length };
 }
 
 export function merges(b) {
@@ -290,13 +246,9 @@ export function digest(ctx, { withRules = true } = {}) {
   for (const x of handed) lines.push(`running: ${x.batch} · cards ${first(x.cards, 12)} · worker ${x.worker}${x.waits ? ` · ${x.waits}` : ''} · led by the session ${x.session}, which handed it out`);
   const o = ownerCounts(b);
   const op = [];
-  if (o.questions) op.push(`${o.questions} question${o.questions > 1 ? 's' : ''}${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`);
-  if (o.ticks) op.push(`${o.ticks} tick${o.ticks > 1 ? 's' : ''}`);
-  if (o.ideas) op.push(`${o.ideas} idea${o.ideas > 1 ? 's' : ''}`);
-  if (o.considering) op.push(`${o.considering} in consideration`);
+  const unwritten = writeUpItems(ctx).length;
+  if (o.questions || unwritten) op.push(`${plural(o.questions, 'question')} written${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`, `${plural(unwritten, 'thing')} to write up`);
   if (o.own) op.push(plural(o.own, 'task of your own', 'tasks of your own'));
-  if (o.markers) op.push(plural(o.markers, 'batch with conflict markers', 'batches with conflict markers'));
-  if (o.unnamed) op.push(`${plural(o.unnamed, 'card')} with no one reference`);
   if (o.merges) op.push(mergesText(merges(b)));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
   const outside = outsideItems(ctx);
@@ -620,7 +572,14 @@ export function cmdShow(ctx) {
       for (const f of ent.verdict?.findings ?? []) out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`);
       const drift = driftOf(b, ent);
       for (const d of drift) out.push(`drift: ${d.question} → ${d.became}`);
-      json = { ...json, kind: ent.kind, verdict: ent.verdict, drift: drift.map(({ question, became }) => ({ question, became })) };
+      const judged = (ent.verdict?.flags ?? []).map((j, i) => {
+        const call = [...b.leads.values()].find((l) => l.situation === 'doubt' && l.ref === ent.id && l.entry === i + 1);
+        const q = call?.outcome?.question ? b.questions.get(call.outcome.question) : null;
+        const became = j.clear ? `cleared, said: ${j.clear}` : `doubted: ${j.doubt} → ${q ? `asked the owner as ${b.label(q)}${q.answer ? `, answered: ${cut(q.answer.text, 80)}` : ', not answered yet'}` : call?.state === 'closed' ? `closed: ${call.note ?? ''}` : `waits for the lead (L${call?.no ?? '?'})`}`;
+        return { flag: b.label(j.ref), became };
+      });
+      for (const j of judged) out.push(`protection ${j.flag}: ${j.became}`);
+      json = { ...json, kind: ent.kind, verdict: ent.verdict, drift: drift.map(({ question, became }) => ({ question, became })), flags: judged };
       break;
     }
     case 'decision':
@@ -819,51 +778,13 @@ export function ownerItems(ctx) {
     const parts = partsJson(b, q);
     items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(b, q) : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `Q${q.no}: ${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length || q.refs.length ? ` · holds ${[...q.refs, ...held].join(' ')}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…" --words "…"`, remark: q.remark?.url ?? null });
   }
-  for (const t of b.ownerTicksWaiting()) {
-    if (t.card) {
-      const c = t.card;
-      items.push({ kind: 'tick', item: String(c.no), label: String(c.no), title: c.title, default: null, options: [], since: c.landed?.at ?? c.done?.at ?? c.at, holds: 1, exhibits: c.exhibits.map((e) => e.file), ref: c.id, cards: [c.no], by: c.batch ? b.batches.get(c.batch)?.worker ?? null : null, card: c.no, line: `tick card ${c.no}: ${c.title}${c.exhibits.length ? ` · exhibits ${c.exhibits.map((e) => e.file).join(', ')}` : ''}`, cmd: `${ctx.m} tick ${c.no} --words "…"` });
-    } else {
-      const s = t.series;
-      items.push({ kind: 'tick', item: `tag:${s.tag}`, label: s.tag, title: s.title ?? s.tag, default: null, options: [], since: s.at, holds: b.seriesProgress(s.tag).total, exhibits: [], ref: s.tag, cards: [], by: null, card: null, series: s.tag, pending: t.pending.map((x) => ({ index: x.i, text: x.c.text })), line: `tick series ${s.tag}: ${t.pending.map((x) => x.c.text).join('; ')}`, cmd: `${ctx.m} tick ${s.tag} --words "…"` });
-    }
-  }
-  for (const x of markersShown(b)) {
-    const cards = b.cardsOf(x.active).map((c) => c.no);
-    const out = leftoverMove(b, x);
-    items.push({ kind: 'markers', item: `B${x.no}`, label: `B${x.no}`, title: `B${x.no} came back for conflict markers`, default: null, options: [], since: x.lastBack.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: x.worker, card: null, where: x.lastBack.detail, leftovers: out.kind, line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) came back for conflict markers in ${x.lastBack.detail}: are they meant to be there?`, cmd: `${ctx.m} fine B${x.no} --words "…" (they are) · ${ctx.m} ${out.args} (they are leftovers)` });
-  }
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y) && !b.laterOf(`merge:${y.id}`))) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
     const look = b.lastLook(x);
     items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, title: `B${x.no} can be merged: ${x.pr.url}`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
-  const unnamed = unnamedShown(b);
-  if (unnamed.length) {
-    const nos = unnamed.map((c) => c.no);
-    items.push({
-      kind: 'refs', item: 'refs', label: 'refs', title: noOneRefText(unnamed), default: null, options: [], since: unnamed.map((c) => c.at).sort()[0], holds: unnamed.length, exhibits: [], ref: null, cards: nos, by: null, card: null,
-      line: `${noOneRefText(unnamed)}: ${unnamed.slice(0, 12).map((c) => `${c.no} (${c.refs.length ? c.refs.join(' ') : 'none'})`).join(' · ')}${unnamed.length > 12 ? ' …' : ''}`,
-      cmd: `${ctx.m} edit <card> --ref <system>:<key>, or --out <one of its references>`,
-    });
-  }
-  const blockers = heldBlockers(b);
-  const ideas = b.cardsIn('ideas').filter((c) => !blockers.includes(c) && ideaShown(b)(c));
-  const first = blockers.filter(ideaShown(b)).map((c) => ({ kind: 'ideas', item: String(c.no), label: String(c.no), title: c.title, default: null, options: [], since: c.at, holds: 1, exhibits: [], ref: c.id, release: true, cards: [c.no], whys: { [c.no]: c.why ?? null }, plains: { [c.no]: c.plain ?? null }, by: c.by, card: c.no, line: `card ${c.no} holds the release: a confirmed blocker of ${b.label(c.from)} waits in ideas: ${cut(c.title, 60)}`, cmd: `${ctx.m} accept ${c.no} --words "…"` }));
-  if (ideas.length) items.push({ kind: 'ideas', item: 'ideas', label: 'ideas', title: `${ideas.length} idea${ideas.length > 1 ? 's' : ''}: ${ideas.slice(0, 8).map((c) => c.no).join(' ')}`, default: null, options: [], since: ideas[0].at, holds: ideas.length, exhibits: [], ref: null, cards: ideas.map((c) => c.no), whys: Object.fromEntries(ideas.map((c) => [c.no, c.why ?? null])), plains: Object.fromEntries(ideas.map((c) => [c.no, c.plain ?? null])), by: null, card: null, line: `${ideas.length} card${ideas.length > 1 ? 's wait' : ' waits'} in ideas: ${ideas.slice(0, 12).map((c) => `${c.no} ${cut(c.title, 30)}`).join(' · ')}`, cmd: `${ctx.m} accept <cards> --words "…"` });
-  const cons = b.cardsIn('considering').filter((c) => !blockers.includes(c) && ideaShown(b)(c));
-  if (cons.length) {
-    const nos = cons.map((c) => c.no);
-    items.push({
-      kind: 'considering', item: 'considering', label: 'considering', title: `${plural(cons.length, 'card')} in consideration: ${nos.slice(0, 8).join(' ')}`, default: null, options: [],
-      since: cons.map((c) => c.considered?.at ?? b.batchOf(b.considered(c).inWork)?.at ?? c.at).sort()[0], holds: cons.length, exhibits: cons.flatMap((c) => c.exhibits.map((e) => e.file)), ref: null, cards: nos,
-      whys: Object.fromEntries(cons.map((c) => [c.no, c.why ?? null])), plains: Object.fromEntries(cons.map((c) => [c.no, c.plain ?? null])),
-      considered: Object.fromEntries(cons.map((c) => [c.no, consideredText(b, c)])), exhibitsOf: Object.fromEntries(cons.map((c) => [c.no, exhibitsJson(c)])),
-      by: null, card: null, line: `${plural(cons.length, 'card')} in consideration: ${cons.slice(0, 12).map((c) => `${c.no} ${cut(c.title, 30)}`).join(' · ')}`, cmd: `${ctx.m} accept <cards> --words "…"`,
-    });
-  }
-  items.sort((x, y) => y.holds - x.holds);
-  return [...first, ...items];
+  items.sort((x, y) => y.holds - x.holds || Date.parse(x.since) - Date.parse(y.since));
+  return items;
 }
 
 const COUNTED = {
@@ -888,41 +809,44 @@ export function awayCards(ctx) {
   return [...by].map(([repo, cards]) => ({ repo, cards }));
 }
 
+function ownWaiting(ctx, t) {
+  const c = t.card;
+  const cmd = t.proposed ? `${ctx.m} accept ${c.no} --words "…"` : `${ctx.m} tick ${c.no} --words "…"`;
+  return { kind: 'task', item: String(c.no), label: String(c.no), title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), cmd };
+}
+
+export function writeUpItems(ctx) {
+  return [
+    ...rewriteMoves(ctx).map((x) => ({ kind: 'rewrite', line: x.text, cards: x.cards, lead: null, moves: [{ text: x.text, cmd: x.cmd }] })),
+    ...consoleThings(ctx).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, moves: consoleMoves(ctx, t) })),
+  ];
+}
+
 export function cmdOwner(ctx) {
   ctx.shortName();
   const b = ctx.board();
   const items = ownerItems(ctx);
+  const own = ownTasks(b);
+  const m = merges(b);
+  const writeUp = writeUpItems(ctx);
   const since = b.seen?.n ?? 0;
   const words = b.ownerWords(since);
   const landed = [...b.batches.values()].filter((x) => x.landed && x.landed.n > since);
-  const h = health(ctx);
   const reviews = openReviewList(b);
-  const away = awayShown(ctx);
   const outside = outsideItems(ctx);
   const c = creditOut(b);
   const credit = c ? creditLine(b, c) : null;
   const held = holdLines(b);
   const owed = owedLines(ctx, { max: 20 });
-  const own = ownTasks(b);
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
-  const m = merges(b);
-  if (ctx.json) return { credit, unsynced, holds: held, later: laterItems(ctx), waiting: items, own: ownJson(b), merges: m, outside, owed: openDuties(b).map((d) => dutyJson(b, d)), away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  if (ctx.json) return { credit, unsynced, holds: held, waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
-  ctx.out(`waiting on you${items.length || away.length || m.count ? '' : ': nothing'}`);
+  if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
+  ctx.out(`waiting on you${items.length || own.length || m.count ? '' : ': nothing'}`);
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`);
     for (const l of it.partLines ?? []) ctx.out(`   ${l}`);
-    for (const [no, plain] of Object.entries(it.plains ?? {})) {
-      const title = cut(b.cardOf(no)?.title ?? '', 50);
-      if (plain) ctx.out(`   ${no} ${title}: ${plain}`);
-      else if (it.kind === 'considering') ctx.out(`   ${no} ${title}`);
-      if (it.kind !== 'considering') continue;
-      const ex = it.exhibitsOf?.[no] ?? [];
-      if (ex.length) ctx.out(`      exhibits: ${ex.map((e) => `${e.file}${e.caption ? ` (${e.caption})` : ''}`).join(', ')}`);
-      if (it.considered?.[no]) ctx.out(`      ${it.considered[no]}`);
-    }
   });
-  if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
   if (m.count) {
     ctx.out(`${mergesText(m)}:`);
     for (const x of m.batches) {
@@ -931,13 +855,16 @@ export function cmdOwner(ctx) {
       if (x.blind) ctx.out(`  ${x.blind}`);
     }
   }
-  for (const x of away) ctx.out(`card${x.cards.length > 1 ? 's' : ''} ${x.cards.map((c) => c.no).join(' ')} stay${x.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${x.repo} here   → ${ctx.m} repo add ${x.repo} <its folder>`);
   if (own.length) {
     ctx.out('what you do yourself:');
     for (const t of own) {
       ctx.out(`- ${ownTaskLine(ctx, t)}`);
       if (t.card.plain) ctx.out(`  ${t.card.plain}`);
     }
+  }
+  if (writeUp.length) {
+    ctx.out('to be written up for you, by whoever leads the board:');
+    for (const x of writeUp) for (const move of x.moves) ctx.out(`- ${move.text}   → ${move.cmd}`);
   }
   if (outside.length) {
     ctx.out(outsideText(outside.length));
@@ -948,20 +875,22 @@ export function cmdOwner(ctx) {
     ctx.out('reviews open:');
     for (const r of reviews) ctx.out(`- ${openReviewText(r)}`);
   }
-  if (words.length) {
-    ctx.out(`recorded in your name since ${b.seen ? b.seen.at : 'the start'}:`);
-    for (const g of words.slice(-15)) ctx.out(`- ${g.at} ${actsText(g.what)} via ${g.via}: "${cut(g.words ?? '', 100)}"`);
-  }
-  if (landed.length) {
-    ctx.out('landed since then:');
-    for (const x of landed) ctx.out(`- B${x.no}: ${b.cardsOf(x.active).map((c) => `${c.no} ${cut(c.title, 40)}`).join(', ')}`);
-  }
-  ctx.out(`health: ${Object.values(h).map((x) => `${x.label} ${x.text}`).join(' · ')}`);
-  if (words.length) ctx.out('when you have read these, press "I have seen these" on the board page');
 }
 
 export function cmdHealth(ctx) {
   ctx.shortName();
+  const key = ctx.args.pos[0];
+  if (key) {
+    const d = healthDetail(ctx, key.replace(/-/g, '_'));
+    if (ctx.json) return d;
+    ctx.out(`${d.indicator.label}: ${d.indicator.text}`);
+    for (const x of d.items) {
+      const said = x.fine ? 'the owner said it is fine' : x.cleared?.text ?? x.answered?.text ?? x.doubt?.text ?? null;
+      const what = x.files ? x.files.map((f) => f.text).join('; ') : x.why ?? x.text ?? x.detail ?? '';
+      ctx.out(`${x.label ?? x.commit ?? ''}${what ? ` · ${what}` : ''}${said ? ` · ${said}` : ''}`);
+    }
+    return;
+  }
   const h = health(ctx);
   if (ctx.json) return h;
   for (const x of Object.values(h)) ctx.out(`${x.label}: ${x.text}${x.lag ? ` · ${x.lag}` : ''}${x.detail ? ` · ${x.detail}` : ''}   → ${x.cmd}`);
@@ -1062,24 +991,20 @@ export function gate(ctx, tag) {
     lines.push(`probes red at the tip: ${pt.red.map((p) => `P${p.no}`).join(' ')}`);
   }
   if (pt.unknown.length) lines.push(`probes not run at the tip: ${pt.unknown.map((p) => `P${p.no}`).join(' ')}`);
-  const off = (l) => (l ? ` (put off ${untilText(b, l.until)})` : '');
-  const ticks = b.ownerTicksDue().filter((t) => (t.card ? inScope(t.card) : !tag || t.series.tag === tag));
+  const ticks = b.ownerTicksWaiting().filter((t) => (t.card ? inScope(t.card) : !tag || t.series.tag === tag));
   if (ticks.length) {
     reasons.push(`${ticks.length} tick${ticks.length > 1 ? 's' : ''} waiting`);
-    lines.push(`ticks: ${ticks.map((t) => `${t.card ? t.card.no : t.series.tag}${off(b.tickLater(t))}`).join(' ')}`);
-  }
-  for (const s of b.series.values()) {
-    if (s.state === 'closed' || (tag && s.tag !== tag) || !b.seriesUnticked(s).length) continue;
-    const left = b.cardsLeft(s.tag);
-    if (!left.length || left.some((c) => open.includes(c))) continue;
-    reasons.push(`${s.tag} has cards neither done nor dropped`);
-    lines.push(`${s.tag}: what its owner ticks is asked once these are done or dropped: ${left.slice(0, 12).map((c) => `${c.no} ${b.column(c)}`).join(' · ')}`);
+    lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
   }
   const qs = b.questionsOpen().filter((q) => !tag || (!q.blocks.length && !q.refs.length) || b.heldCards(q).some(inScope));
   const asked = qs.filter((q) => q.to !== 'outside');
   if (asked.length) {
     reasons.push(`${asked.length} open question${asked.length > 1 ? 's' : ''}`);
-    lines.push(`questions: ${asked.map((q) => `Q${q.no}${off(b.laterOf(`q:${q.id}`))}`).join(' ')}`);
+    const off = (q) => {
+      const l = b.laterOf(`q:${q.id}`);
+      return l ? ` (put off ${untilText(b, l.until)})` : '';
+    };
+    lines.push(`questions: ${asked.map((q) => `Q${q.no}${off(q)}`).join(' ')}`);
   }
   const outside = qs.filter((q) => q.to === 'outside');
   if (outside.length) lines.push(`waiting outside, not holding the release: ${outside.map((q) => `Q${q.no}`).join(' ')}`);
@@ -1116,7 +1041,7 @@ export function boardJson(ctx) {
     const session = handHeld(b, x) ? holderName(b, x) : null;
     const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : heldText(b, x) ?? prText(b, x) ?? 'ready to land') : checkoutWait(x) ?? 'working';
     return {
-      batch: `B${x.no}`, session, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((Date.now() - Date.parse(x.at)) / 1000),
+      batch: `B${x.no}`, session, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((clockMs() - Date.parse(x.at)) / 1000),
       line: (alive && x.state === 'open' && !checkoutWait(x) && lastLine(ctx.local('agents', `A${agent.first}.log`), cfg.get(`runner.${agent.role}.output`))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
       alive, worktree: x.worktree, bring: x.bring, pr: x.pr?.url ?? null, cards: b.cardsOf(x.active).map((c) => cardJson(ctx, c)),
     };
@@ -1160,16 +1085,17 @@ export function boardJson(ctx) {
     merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
-    waiting: ownerItems(ctx).map(({ kind, item, label, title, default: def, options, parts, since, holds, exhibits, ref, cards, whys, plains, by, card, release, series, pending, where, leftovers, considered, exhibitsOf }) => ({ kind, item, label, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, whys: whys ?? null, plains: plains ?? null, by, card, release: !!release, series: series ?? null, pending: pending ?? null, where: where ?? null, leftovers: leftovers ?? null, ...(kind === 'considering' ? { considered, exhibitsOf } : {}) })),
+    waiting: ownerItems(ctx).map(({ kind, item, label, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card }) => ({ kind, item, label, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card })),
     agents: [...b.agents.values()].slice(-20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
-        label: `A${a.no}`, by: a.by === 'engine' ? 'engine' : 'session', role: a.role, on: b.label(a.ref), name: b.batches.get(a.ref)?.worker && a.role === 'worker' ? b.batches.get(a.ref).worker : a.role === 'reviewer' ? b.reviews.get(a.ref)?.reviewer ?? null : null, cards: cardNos(b, a.ref), model: a.model, secs: a.secs ?? Math.round((Date.now() - Date.parse(a.at)) / 1000),
+        label: `A${a.no}`, by: a.by === 'engine' ? 'engine' : 'session', role: a.role, on: b.label(a.ref), name: b.batches.get(a.ref)?.worker && a.role === 'worker' ? b.batches.get(a.ref).worker : a.role === 'reviewer' ? b.reviews.get(a.ref)?.reviewer ?? null : null, cards: cardNos(b, a.ref), model: a.model, secs: a.secs ?? Math.round((clockMs() - Date.parse(a.at)) / 1000),
         tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: (alive && lastLine(ctx.local('agents', `A${a.first}.log`), cfg.get(`runner.${a.role}.output`))) || a.state, alive, state: a.state, at: a.at,
       };
     }),
-    reviews: openReviewList(b).map((r) => ({ ...r, later: b.openReviews().some((x) => b.label(x) === r.label && !!b.laterOf(`stalled:${x.id}`)) })),
-    away: awayCards(ctx).map((x) => ({ later: !!b.laterOf(`away:${x.repo}`), repo: x.repo, cards: x.cards.map((c) => c.no), since: x.cards.map((c) => c.at).sort()[0] })),
+    reviews: openReviewList(b),
+    away: awayCards(ctx).map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no), since: x.cards.map((c) => c.at).sort()[0] })),
+    settle: consoleThings(ctx).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, console: t.console })),
     health: Object.fromEntries(Object.entries(h).map(([k, { cmd, ...v }]) => [k, v])),
     words,
     decided: decidedJson(b),
@@ -1182,7 +1108,7 @@ export function boardJson(ctx) {
 
 function creditJson(b) {
   const c = creditOut(b);
-  return c ? { since: c.since, next: new Date(c.next).toISOString(), said: c.said, agent: `A${c.last.no}`, short: `no credit or usage left since ${clock(c.since)}`, line: creditLine(b, c), unzoned: creditLine(b, c, Date.now(), (iso, key) => `{${key}}`) } : null;
+  return c ? { since: c.since, next: new Date(c.next).toISOString(), said: c.said, agent: `A${c.last.no}`, short: `no credit or usage left since ${clock(c.since)}`, line: creditLine(b, c), unzoned: creditLine(b, c, clockMs(), (iso, key) => `{${key}}`) } : null;
 }
 
 export function feedLine(b, e) {
@@ -1210,8 +1136,8 @@ export function feedLine(b, e) {
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
     case 'question': text = `Q${e.no} to ${askedTo(e)}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
-    case 'answer': text = `${L(e.question)} answered by ${who(e.by)}${e.who ? ` (given by ${e.who})` : ''}${e.pick ? ` with option ${e.pick}` : ''}: ${cut(e.text, 60)}${e.refused ? ` · its act was not done: ${cut(e.refused, 60)}` : ''}`; break;
     case 'later': text = `${who(e.by)} put ${plural((e.items ?? []).length, 'item')} off ${untilText(b, e.until)}`; break;
+    case 'answer': text = `${L(e.question)} answered by ${who(e.by)}${e.who ? ` (given by ${e.who})` : ''}${e.pick ? ` with option ${e.pick}` : ''}: ${cut(e.text, 60)}${e.refused ? ` · its act was not done: ${cut(e.refused, 60)}` : ''}`; break;
     case 'answer.act': text = `${L(e.question)}: ${e.pick ? `the act of option ${e.pick} ${e.refused ? `was not done: ${cut(e.refused, 60)}` : 'done'}` : 'no act of its options is done'} by ${who(e.by)}`; break;
     case 'card.accept': text = `${who(e.by)} accepted ${(e.cards ?? []).map(L).join(' ')}`; break;
     case 'card.consider': text = e.back ? `${who(e.by)} took ${(e.cards ?? []).map(L).join(' ')} out of consideration` : `${who(e.by)} took ${(e.cards ?? []).map(L).join(' ')} into consideration${e.note ? `: ${cut(e.note, 60)}` : ''}`; break;

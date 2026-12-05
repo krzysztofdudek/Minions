@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, makeRepo, git, commitFile } from './helpers.mjs';
+import { rootCtx } from '../lib/server.mjs';
+import { standsOn } from '../lib/live.mjs';
+import { machineStands, boardSummary } from '../lib/hub.mjs';
+import { PRESETS } from '../lib/presets.mjs';
+import { LIMITED, home, board, eventsOf, agentsDone } from './hub-drive-kit.mjs';
+
+test('each board and the machine say in one line what the work stands on now, and stale work is listed with its move', withEnv({ git: false }, async (e) => {
+  const ctxOf = (dir) => rootCtx(dir);
+  const stands = (dir) => standsOn(ctxOf(dir));
+
+  const quiet = board(e, 'quiet', { engine: false });
+  e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: quiet });
+  assert.equal(stands(quiet).on, 'owner');
+  assert.equal(stands(quiet).line, 'the owner: the engine is off, 1 thing waits on the owner');
+
+  const asks = board(e, 'asks');
+  e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: asks });
+  e.ok(['ask', 'Which size?', '--words', 'w'], { cwd: asks });
+  assert.equal(stands(asks).line, 'the owner: 2 things');
+
+  const outside = board(e, 'outside');
+  e.ok(['ask', 'may the template change?', '--to', 'outside', '--who', 'Anna, finance', '--default', 'keep the old one', '--words', 'w'], { cwd: outside });
+  assert.equal(stands(outside).on, 'outside');
+  assert.equal(stands(outside).line, 'people outside: 1 question');
+
+  const far = board(e, 'far');
+  const other = makeRepo(path.join(e.base, 'other'));
+  e.ok(['repo', 'add', 'other', other], { cwd: far });
+  e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w'], { cwd: far });
+  fs.rmSync(path.join(far, '.minions', 'local', 'repos.json'));
+  assert.equal(stands(far).on, 'away');
+  assert.equal(stands(far).line, 'a place this machine cannot reach: other (1 card)');
+
+  const idle = board(e, 'idle');
+  assert.deepEqual([stands(idle).on, stands(idle).line], ['nothing', 'nothing: nothing is left to do']);
+
+  const gates = board(e, 'gates');
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'clone', '-q', '--bare', gates, origin);
+  git(gates, 'remote', 'add', 'origin', origin);
+  git(gates, 'fetch', '-q', 'origin');
+  e.ok(['engine', 'off'], { cwd: gates });
+  e.ok(['set', 'deliver', 'pr', '--words', 'pull requests'], { cwd: gates });
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w'], { cwd: gates });
+  const wt = e.ok(['dispatch', '1', '--by', 'w1'], { cwd: gates }).match(/^B\d+ open: .* · (.+)$/m)[1];
+  commitFile(wt, 'page.txt', 'the page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['engine', 'on', '--words', 'drive'], { cwd: gates });
+  assert.equal(stands(gates).on, 'gates');
+  assert.match(stands(gates).line, /^the gates of 1 pull request/);
+
+  const stale = board(e, 'stale', { engine: false });
+  e.ok(['set', 'stale', '0', '--words', 'w'], { cwd: stale });
+  e.ok(['add', 'left alone', '--c', 'works', '--area', 's', '--words', 'w'], { cwd: stale });
+  e.ok(['dispatch', '1', '--by', 'w1'], { cwd: stale });
+  const left = stands(stale).stale;
+  assert.deepEqual(left.map((x) => x.label), ['B1']);
+  assert.match(left[0].move, / takeover B1 --worker <name> --why "…"$/);
+
+  const broke = board(e, 'broke', { worker: LIMITED });
+  e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'w'], { cwd: broke });
+  e.ok(['set', 'runner.worker.limit', PRESETS.claude.limit, '--words', 'w'], { cwd: broke });
+  e.ok(['set', 'attempts', '1', '--words', 'w'], { cwd: broke });
+  e.ok(['add', 'some work', '--c', 'works', '--area', 'c', '--words', 'w'], { cwd: broke });
+  e.ok(['_engine', '--once'], { cwd: broke });
+  await agentsDone([broke]);
+  e.ok(['_engine', '--once'], { cwd: broke });
+  assert.equal(stands(broke).on, 'credit');
+  assert.match(stands(broke).line, /^credit: agents cannot run for lack of credit or a usage limit since /);
+
+  const boards = [quiet, asks, outside, far, idle, gates, stale, broke].map((d) => boardSummary(d));
+  const m = machineStands(boards, 'box');
+  assert.equal(m.on, 'credit');
+  assert.equal(m.line, 'box stands on credit · holds 1 of 8 boards · also the owner: 3 things, the gates of 1 pull request, people outside: 1 question, a place this machine cannot reach');
+  assert.deepEqual(m.stale.map((x) => [x.boardName, x.label]), [['stale', 'B1']]);
+  const undriven = board(e, 'undriven');
+  e.ok(['add', 'waits for a driver', '--c', 'works', '--area', 'u', '--words', 'w'], { cwd: undriven });
+  assert.equal(stands(undriven).line, 'the owner: the engine is on, but nothing drives it');
+  assert.equal(machineStands([boardSummary(undriven)], 'box').line, 'box stands on the owner: 1 board with the engine on that nothing drives');
+  const empty = board(e, 'empty', { engine: false });
+  assert.equal(stands(empty).line, 'nothing: the engine is off and nothing is left to do');
+  const parked = board(e, 'parked', { engine: false });
+  e.ok(['add', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: parked });
+  assert.equal(machineStands([boardSummary(empty), boardSummary(parked)], 'box').line, 'box stands on the owner: 1 board with work left and the engine off · holds 1 of 2 boards');
+  fs.mkdirSync(path.join(undriven, '.minions', 'local'), { recursive: true });
+  fs.writeFileSync(path.join(undriven, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
+  assert.equal(stands(undriven).line, 'nothing: work is starting');
+  assert.equal(machineStands([boardSummary(undriven), boardSummary(empty)], 'box').line, 'box stands on nothing: work is starting on 1 board');
+
+  const calm = machineStands(boards.filter((b) => b.name !== 'broke'), 'box');
+  assert.equal(calm.line, 'box stands on the owner: 3 things, 1 board with work left and the engine off · holds 3 of 7 boards · also the gates of 1 pull request, people outside: 1 question, a place this machine cannot reach');
+}));
+
+test('an engine\'s claim of a shared board fills only a record that names no machine, and never outranks the owner\'s words', withEnv({ git: false }, (e) => {
+  const one = home(e, 'one', { machine: 'one' });
+  const dir = board(e, 'claimed', { engine: false, shared: true });
+  const events = path.join(dir, '.minions', 'events');
+  const write = (id, n, by, more) => fs.writeFileSync(path.join(events, `${id}.jsonl`), `${JSON.stringify({ id: `${id}.1`, n, at: '2026-12-05T10:00:00Z', by, do: 'engine', ...more })}\n`);
+  const machine = () => {
+    const x = rootCtx(dir).board().engine;
+    return [x.on, x.machine];
+  };
+  const top = Math.max(...eventsOf(dir).map((x) => x.n));
+  write('aaaaaaaa', top + 1, 'owner', { on: true });
+  write('bbbbbbbb', top + 4, 'engine', { on: true, machine: 'one' });
+  assert.deepEqual(machine(), [true, 'one']);
+  write('cccccccc', top + 2, 'owner', { on: true, machine: 'two' });
+  assert.deepEqual(machine(), [true, 'two']);
+  assert.match(e.ok(['_engine', '--once'], { cwd: dir, env: { MINIONS_HOME: one } }), /runs on two/);
+  write('cccccccc', top + 2, 'owner', { on: false });
+  assert.deepEqual(machine(), [false, null]);
+}));
