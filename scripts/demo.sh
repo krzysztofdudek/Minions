@@ -230,7 +230,21 @@ if [ -n "$allow" ]; then
 else
   set --
 fi
+# the engine's agents run detached, so they outlive the server unless they are stopped after it
+stop_agents() {
+  m board --json | node -e 'let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => { for (const a of JSON.parse(s).agents) if (a.alive) console.log(a.label); })' | while read -r a; do
+    m stop "$a" --words "The demo board is closing." >/dev/null || true
+  done
+}
 node "$cli" serve --port "$port" --host 0.0.0.0 --root "$repo" --drive --words "Drive the demo board." "$@" &
 pid=$!
-trap 'kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; exit 0' INT TERM
+close() {
+  trap '' INT TERM
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
+  stop_agents || true
+  rm -rf "$tmp"
+}
+trap close EXIT
+trap 'exit 0' INT TERM
 wait "$pid"

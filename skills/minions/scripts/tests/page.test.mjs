@@ -477,3 +477,117 @@ test('page: a card that loads while a finger holds redraws still shows once the 
   assert.deepEqual(h, ['update event', 'body'], 'the held change does not swallow the redraw of the open sheet');
   assert.match(pageCode(html, 'loadCard'), /rec\.changed = rec\.changed \|\| changed; if \(rec\.again\) \{ rec\.again = false; loadCard\(no, true\); \} else if \(rec\.changed\) \{ rec\.changed = false; renderBodyKeep\(\); \}/, 'a change found by a fetch that is fetched again still redraws');
 });
+
+function ideasHarness(html) {
+  return new Function(`
+    const S = { ideaSel: { i: [] }, hideCards: new Set() }; const calls = [];
+    const it = { id: 'i', kind: 'ideas', cards: [1, 2, 3, 4] };
+    const curItem = () => it; const leaveItem = () => {}; const focusStage = () => {}; const hint = () => {};
+    const titleOf = (n) => 'title ' + n; const cardName = (n) => 'card ' + n;
+    const holdAct = (b) => calls.push({ held: b });
+    const doAct = (body, opts) => calls.push({ body, opts });
+    const confirmAct = (o) => calls.push({ ask: o });
+    ${['esc', 'plural', 'cap', 'cardsName', 'askBringBack', 'ideasDo', 'askedAgain', 'undoAsk'].map((n) => pageCode(html, n)).join('\n')}
+    return { ideasDo, askedAgain, undoAsk, calls, pick: (l) => { S.ideaSel.i = l.slice(); } };`)();
+}
+
+test('page: putting several ideas away asks first and counts them, and so does its Undo; one goes at once', () => {
+  const h = ideasHarness(fs.readFileSync(PAGE_FILE, 'utf8'));
+  h.pick([1, 2, 3, 4]);
+  h.ideasDo('park');
+  assert.equal(h.calls.length, 1);
+  const q = h.calls[0].ask;
+  assert.equal(q.title, 'Put away 4 ideas?');
+  assert.equal(q.yes, 'Put away 4 ideas');
+  for (const n of [1, 2, 3, 4]) assert.match(q.body, new RegExp(`title ${n}`));
+  q.run();
+  const sent = h.calls[1];
+  assert.deepEqual(sent.body, { do: 'park', cards: [1, 2, 3, 4] });
+  assert.equal(sent.opts.undo, undefined, 'no one-tap reverse');
+  sent.opts.ask();
+  assert.equal(h.calls[2].ask.yes, 'Bring back 4 cards');
+  assert.equal(h.askedAgain(sent.body), true, 'what was done today asks again too');
+  h.undoAsk(sent.body).open();
+  assert.equal(h.calls[3].ask.yes, 'Bring back 4 cards');
+
+  h.calls.length = 0;
+  h.pick([2]);
+  h.ideasDo('park');
+  assert.deepEqual(h.calls[0].body, { do: 'park', cards: [2] });
+  assert.deepEqual(h.calls[0].opts.undo, { do: 'unpark', cards: [2] });
+});
+
+test('page: a held decision is sent once the page has been shown and untouched for a while, and not while it is used or hidden', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const h = new Function(`
+    let t = 0; let timers = []; let held = false; const sent = []; let quietTimer = null;
+    const setTimeout = (f, ms) => { const x = { f, at: t + ms }; timers.push(x); return x; };
+    const clearTimeout = (x) => { timers = timers.filter((y) => y !== x); };
+    const document = { visibilityState: 'visible' };
+    const PENDING = [];
+    const handBusy = () => held;
+    const flushPending = () => { sent.push(...PENDING.splice(0).map((p) => p.what)); };
+    ${['QUIET_MS', 'armQuiet', 'stirred'].map((n) => pageCode(html, n)).join('\n')}
+    const pass = (ms) => { const end = t + ms; for (;;) { timers.sort((a, b) => a.at - b.at); const x = timers[0]; if (!x || x.at > end) break; timers.shift(); t = x.at; x.f(); } t = end; };
+    return { QUIET_MS, sent, pass, armQuiet, stirred, hold: (what) => { PENDING.push({ what }); armQuiet(); }, finger: (v) => { held = v; }, show: (v) => { document.visibilityState = v; } };`)();
+  assert.ok(h.QUIET_MS >= 15000 && h.QUIET_MS <= 60000, 'long enough to undo, short enough to go before the owner is back');
+  h.hold('a');
+  h.pass(h.QUIET_MS - 1);
+  assert.deepEqual(h.sent, [], 'the Undo has its while');
+  h.stirred();
+  h.pass(h.QUIET_MS - 1);
+  assert.deepEqual(h.sent, [], 'a touch starts the quiet again');
+  h.pass(1);
+  assert.deepEqual(h.sent, ['a']);
+
+  h.hold('b');
+  h.finger(true);
+  h.pass(h.QUIET_MS * 3);
+  assert.deepEqual(h.sent, ['a'], 'nothing goes under a finger that is down');
+  h.finger(false);
+  h.pass(h.QUIET_MS);
+  assert.deepEqual(h.sent, ['a', 'b']);
+
+  h.hold('c');
+  h.show('hidden');
+  h.pass(h.QUIET_MS * 3);
+  assert.deepEqual(h.sent, ['a', 'b'], 'a hidden page sends nothing');
+
+  assert.match(pageCode(html, 'holdAct'), /^  armQuiet\(\);$/m);
+  const wired = /^\[([^\]]*)\]\.forEach\(\(e\) => window\.addEventListener\(e, stirred,/m.exec(html)?.[1] ?? '';
+  for (const e of ['pointerdown', 'pointermove', 'keydown', 'input', 'wheel', 'touchmove']) assert.ok(wired.includes(`'${e}'`), `${e} does not start the quiet again`);
+  assert.doesNotMatch(html, /at your next act or when you close this note/, 'the note says that it also goes by itself');
+});
+
+test('page: the owner\'s own task has a plain state everywhere and its sheet says nobody is sent to it', () => {
+  const h = pageHelpers(['COLNAME', 'colWord', 'noCriterion']);
+  assert.equal(h.COLNAME.owner, 'Your task');
+  assert.equal(h.colWord({ col: 'owner' }), 'your task');
+  const own = h.noCriterion({ no: 5, column: 'owner' }, false);
+  assert.match(own, /yours/);
+  assert.doesNotMatch(own, /agent|unshaped|data-act/);
+  assert.match(h.noCriterion({ no: 5, column: 'ready' }, false), /A card needs one before an agent takes it\..*data-act="edit" data-arg="5"/);
+  assert.doesNotMatch(h.noCriterion({ no: 5, column: 'ready' }, true), /data-act/);
+  assert.match(pageCode(fs.readFileSync(PAGE_FILE, 'utf8'), 'inspBody'), /: noCriterion\(c, readonly\)\) \+ '<\/section>';/);
+});
+
+test('page: one agent finishes, and an undone put-away names the lane it went back to in plain words', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const yes = (n) => new Function('n', `
+    const S = { M: { st: { board: { engine: { on: true }, wip: 2 } }, running: Array(n).fill({}), ready: [] } };
+    let said; const engineOffered = () => true; const confirmAct = (o) => { said = o.yes; };
+    ${['plural', 'toggleEngine'].map((x) => pageCode(html, x)).join('\n')}
+    toggleEngine(); return said;`)(n);
+  assert.equal(yes(1), 'Pause · 1 agent finishes, nothing new starts');
+  assert.equal(yes(2), 'Pause · 2 agents finish, nothing new starts');
+  assert.equal(yes(0), 'Pause · nothing new starts');
+  const { backWhere } = pageHelpers(['backWhere']);
+  assert.equal(backWhere({ col: 'ready', place: 9 }), 'in Ready, place 9');
+  assert.equal(backWhere({ col: 'ready', blocked: true }), 'in Ready, waiting for other cards');
+  assert.equal(backWhere({ col: 'ready', unshaped: true }), 'in Ready, with no criterion yet');
+  assert.equal(backWhere({ col: 'ideas' }), 'in Ideas');
+  assert.equal(backWhere({ col: 'considering' }), 'in consideration');
+  assert.equal(backWhere({ col: 'owner' }), 'among your tasks');
+  assert.equal(backWhere(undefined), 'in its place');
+  assert.match(pageCode(html, 'ACT'), /^  park: [^\n]*const back = backWhere\(M\(\)\.cards\[n\]\);[^\n]*undone: 'Undone: ' \+ name \+ ' is back ' \+ back \+ '\.'/m);
+});
