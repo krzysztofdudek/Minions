@@ -16,6 +16,9 @@ const LOG_LINE = /^- (\d{4}-\d{2}-\d{2} \d{2}:\d{2})(?: key (\d{8}T\d{4}-[a-z]{4
 const RULING_HEAD = /^## (\d{4}-\d{2}-\d{2}) · (.+?)\s*$/;
 const RULING_META = /^\*\*(Waives review|Applies to|By|Supersedes|Superseded by|Settles|Area|Reach|Rule|Ratified|Rejected|Type log|Rule log):\*\*\s*(.*)$/;
 const WITHDRAWN = '(withdrawn) ';
+const OWNER_LINE = /^\[owner\]\s*/i;
+// How Jarl marks an acceptance line a finding proposed and nobody agreed to yet.
+const PROPOSED = 'Proposed by the finding';
 const MORE_LINES = / \(\+\d+ more lines, whole text in [^)]*\)$/;
 
 const read = (file) => fs.readFileSync(file, 'utf8').replace(/^﻿/, '').replace(/\r\n?/g, '\n');
@@ -42,6 +45,7 @@ export function readJarlLoop(folder, retry) {
   }
   const profile = readProfile(dir);
   const issues = readIssues(dir);
+  for (const i of issues) i.ownerLines = ownerLines(i.sections, profile.acceptance);
   const log = fs.existsSync(path.join(dir, 'log.md')) ? read(path.join(dir, 'log.md')).split('\n').map(parseLogLine).filter(Boolean) : [];
   const rulings = fs.existsSync(path.join(dir, 'decisions.md')) ? readRulings(read(path.join(dir, 'decisions.md'))) : [];
   foldLog(issues, log, profile);
@@ -53,14 +57,16 @@ function readProfile(dir) {
   const file = path.join(dir, 'profile.json');
   let statuses = BUILT_IN;
   let initial = 'open';
+  let acceptance = null;
   if (fs.existsSync(file)) {
     const p = JSON.parse(read(file));
+    acceptance = p?.['acceptance-heading'] ?? null;
     if (p && typeof p.statuses === 'object') {
       statuses = p.statuses;
       initial = p.initial ?? Object.keys(statuses)[0];
     }
   }
-  return { statuses, initial, has: (st, flag) => (statuses[st] ?? []).includes(flag) };
+  return { statuses, initial, acceptance, has: (st, flag) => (statuses[st] ?? []).includes(flag) };
 }
 
 function readIssues(dir) {
@@ -97,8 +103,14 @@ function parseIssue(file, text) {
     no, file, title: (m?.[2] ?? file.replace(/\.md$/, '')).trim(), key: fields.Key || null, header: fields.Status || null,
     kind: fields.Kind || null, priority: Number(fields.Priority) || null, tier: fields.Tier || null, tags: list(fields.Tags),
     after: list(fields.After).map(issueNo).filter((x) => x != null), parent: issueNo(fields.Parent ?? '') ?? null,
-    why: sections.Why || null, doc: lines.slice(head + 1).join('\n').trim(), moves: [], agreed: null,
+    why: sections.Why || null, sections, doc: lines.slice(head + 1).join('\n').trim(), moves: [], agreed: null,
   };
+}
+
+function ownerLines(sections, heading) {
+  const under = (name) => Object.entries(sections).find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1];
+  const text = under('Acceptance') ?? (heading ? under(heading) : null) ?? '';
+  return text.split('\n').map((l) => l.trim().replace(/^- /, '')).filter((l) => OWNER_LINE.test(l) && !l.startsWith(PROPOSED)).map((l) => l.replace(OWNER_LINE, '').trim()).filter(Boolean);
 }
 
 function parseLogLine(line) {

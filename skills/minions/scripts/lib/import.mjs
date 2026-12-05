@@ -61,6 +61,12 @@ function cardDoc(i) {
   return doc.slice(0, DOC_MAX - tail.length) + tail;
 }
 
+// A done issue gets none: Jarl closed it behind these very lines, and a criterion with no tick would reopen it here.
+function signOffs(i) {
+  if (i.state === 'done' || !i.ownerLines.length) return undefined;
+  return i.ownerLines.map((text) => ({ text, by: 'owner' }));
+}
+
 function scopeOf(r, cardOrigin) {
   if (!r.appliesTo) return { scope: ['once'], nobody: 'it has no scope' };
   const s = readScope(r.appliesTo);
@@ -123,7 +129,7 @@ export function cmdImport(ctx) {
     const by = c.agreed ? 'owner' : IMPORTER;
     items.push({
       do: 'card.add', no: NEXT, by, imported: c.origin, title: c.i.title, why: c.i.why ?? undefined, kind: c.kind,
-      difficulty: DIFFICULTY_OF_TIER[c.i.tier] ?? undefined, tags: c.tags, refs: c.refs.length ? c.refs : undefined, doc: cardDoc(c.i), rank: base + n + 1,
+      difficulty: DIFFICULTY_OF_TIER[c.i.tier] ?? undefined, tags: c.tags, refs: c.refs.length ? c.refs : undefined, criteria: signOffs(c.i), doc: cardDoc(c.i), rank: base + n + 1,
     });
   });
   for (const c of p.cards) {
