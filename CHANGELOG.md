@@ -14,6 +14,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Added
 
+- A shared board's branch drops the pictures, run logs and probe files of finished or retired work after 30 days (`minions set sync.keep <days> --words "…"`). The clone that made them keeps its copies. The branch's history keeps them too, so the repository does not get smaller.
 - **See what a rule of yours let in.** `minions show D<n>` lists the cards the decision let into work, each with its column, also after you took it back.
 - **A sentence for you on what waits for your decision.** An agent that files a card without your words, or reports something it found, now writes one to three sentences for you: what goes wrong or what you gain. `minions owner`, `minions show` and the board page show it. A line with file names, card numbers and the like is refused.
 - **Overturn an agent's ruling in one move.** `minions owner`, `minions next` and the board page list the rulings agents made without asking since your last visit. `minions overturn D<n> --words "…" ["<what holds instead>"]` ends one and records yours in its place, and the page has an Overturn button for each. Briefs stop carrying the old ruling.
