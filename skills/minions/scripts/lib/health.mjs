@@ -113,6 +113,15 @@ export function health(ctx) {
   const byVia = {};
   for (const e of words) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
   const ov = b.debtOver(debt);
+  const reqs = [...b.cardsIn('agreed'), ...b.cardsIn('delivered')].map((c) => ({ card: c, ...b.requirementState(c) }));
+  const rk = { nothingCut: reqs.filter((x) => !x.cut.length), inWork: reqs.filter((x) => x.cut.length && !x.delivered), delivered: reqs.filter((x) => x.delivered) };
+  const requirements = reqs.length ? {
+    requirements: {
+      value: reqs.length, nothingCut: rk.nothingCut.length, inWork: rk.inWork.length, delivered: rk.delivered.length, level: rk.nothingCut.length ? 'warn' : 'plain',
+      detail: rk.nothingCut.length ? `nothing cut from ${rk.nothingCut.map((x) => x.card.no).join(' ')}` : '', label: 'requirements',
+      text: `${rk.nothingCut.length} agreed with nothing cut from them · ${rk.inWork.length} in work · ${rk.delivered.length} delivered`, cmd: `${m} list cards --column agreed`,
+    },
+  } : {};
   return {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
@@ -123,6 +132,7 @@ export function health(ctx) {
     landings: { value: landings.red + landings.probe + landings.guard, conflicts: landings.conflict, reverts: landings.reverts, level: landings.red + landings.probe + landings.guard ? 'warn' : 'ok', detail: `red ${landings.red}, probe ${landings.probe}, guard ${landings.guard}, conflicts ${landings.conflict}, reverts ${landings.reverts}`, label: 'red landings', text: `${landings.red + landings.probe + landings.guard}`, cmd: `${m} list batches` },
     stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => b.label(x)).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
     words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the last seen`, cmd: `${m} owner` },
+    ...requirements,
   };
 }
 
@@ -264,7 +274,7 @@ export function healthDetail(ctx, key) {
   } else if (key === 'protection') {
     items = protectionItems(ctx);
   } else if (key === 'defaults') {
-    items = defaultsInForce(b).map((q) => ({ label: `Q${q.no}`, text: q.text, default: q.default, since: q.at, to: q.to, holds: b.cardsOf(q.blocks).map((c) => c.no) }));
+    items = defaultsInForce(b).map((q) => ({ label: `Q${q.no}`, text: q.text, default: q.default, since: q.at, to: q.to, holds: b.heldCards(q).map((c) => c.no) }));
   } else if (key === 'debt') {
     const d = b.debt(null);
     items = d.batches.map((x) => ({ label: `B${x.no}`, lines: x.landed.lines ?? 0, at: x.landed.at, commit: short(x.landed.commit), cards: b.cardsOf(x.active).map(cardRef) }));

@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { NEXT } from './store.mjs';
 import { fold } from './state.mjs';
 import { parseCards } from './input.mjs';
-import { CLASSES, KINDS, DOC_MAX, normDoc, docProblem, cardLine } from './cmd-board.mjs';
+import { CLASSES, KINDS, DOC_MAX, normDoc, docProblem, cardLine, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { refsOf } from './refs.mjs';
 import { evidence } from './views.mjs';
@@ -17,7 +17,7 @@ const BOARD_ID = /^[a-z0-9]{1,40}$/;
 const CARD_ID = /^[a-z0-9]{1,40}\.\d{1,12}$/;
 const LINKS = ['after', 'caused_by', 'from', 'related'];
 const FIELD_OF = { after: 'after', caused_by: 'caused_by', from: 'from_cards', related: 'related' };
-const STATES = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
+const STATES = ['ideas', 'considering', 'ready', 'owner', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
 
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const byNo = compareNos;
@@ -62,6 +62,7 @@ function cardEntry(ctx, b, card, keep, missing) {
     id: card.id, no: card.no, title: card.title, why: card.why ?? null, plain: card.plain ?? null,
     criteria: card.criteria.map((c) => ({ text: c.text, by: c.by, ...(c.check ? { check: c.check } : {}) })),
     class: card.class, difficulty: card.difficulty, kind: card.kind, area: card.area ?? null, tags: card.tags, repo: card.repo ?? null, refs: card.refs, doc: card.doc ?? null,
+    for: card.for ?? null, needs: card.needs ?? [], result: card.result ?? 'merge', on: card.on ?? null,
     ...links, linked,
     origin: card.origin ? { board: card.origin.board, card: card.origin.card } : null,
     exhibits: exhibitData(ctx, card, keep, missing),
@@ -240,11 +241,18 @@ function readHandover(ctx, file) {
     const one = (v, all, key) => (v == null ? null : all.includes(v) ? v : bad(`${at}: ${key} is ${all.join(', ')}`));
     const linked = obj(c.linked) ? c.linked : {};
     const links = Object.fromEntries(LINKS.map((k) => [k, list(c[k], at, k).map((v) => id(v, at, k))]));
+    if (c.for != null && c.for !== 'owner') bad(`${at}: for is owner, for a task only the owner does`);
+    const needs = strings(c.needs, at, 'needs');
+    if (!needs.every((n) => NEED_RE.test(n))) bad(`${at}: a need is one word of letters, digits, . - and _`);
+    const result = one(c.result, RESULTS, 'result');
+    const on = str(c.on, at, 'on') || null;
+    if (on != null && (result !== 'record' || !/^[A-Za-z0-9._/-]+$/.test(on))) bad(`${at}: on is a branch name, and goes with result record`);
     return {
       id: id(c.id, at, 'id'), no: num(c.no), title, why: str(c.why, at, 'why'), plain: str(c.plain, at, 'plain'), criteria,
       class: one(c.class, CLASSES, 'class'), difficulty: one(c.difficulty, DIFFICULTIES, 'difficulty'), kind: one(c.kind, KINDS, 'kind'),
       area: str(c.area, at, 'area') || null, tags: strings(c.tags, at, 'tags').map(oneLine).filter(Boolean), repo: str(c.repo, at, 'repo') || null,
       refs: refsOf(c.refs, (problem) => bad(`${at}: ${problem}`)), doc: doc ? normDoc(doc) : null, ...links,
+      for: c.for ?? null, needs: [...new Set(needs)], result: result === 'merge' ? null : result, on,
       linked: Object.fromEntries(Object.entries(linked).filter(([k, v]) => CARD_ID.test(k) && obj(v)).map(([k, v]) => [k, { no: num(v.no), title: oneLine(str(v.title, at, 'title') ?? ''), origin: origin(v.origin, at) }])),
       origin: origin(c.origin, at), exhibits: exhibits(c.exhibits, at),
     };
@@ -308,6 +316,7 @@ function addEvents(ctx, events, from, entries, extra = {}) {
     items.push({
       do: 'card.add', no: NEXT, title: x.title, why: x.why ?? undefined, plain: x.plain ?? undefined, criteria: x.criteria, class: x.class ?? undefined, difficulty: x.difficulty ?? undefined, kind: x.kind ?? 'task',
       area: x.area ?? undefined, tags, after: [], caused_by: [], repo: repo ?? undefined, rank, doc: x.doc ?? undefined, ...(x.refs.length ? { refs: x.refs } : {}),
+      for: x.for ?? undefined, needs: x.needs.length ? x.needs : undefined, result: x.result ?? undefined, on: x.on ?? undefined,
       origin: {
         ...from, card: x.id, no: x.no,
         ...(outside.length ? { linked: outside.map((id) => ({ no: x.linked[id]?.no ?? null, title: x.linked[id]?.title ?? '' })) } : {}),

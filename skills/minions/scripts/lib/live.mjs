@@ -7,6 +7,7 @@ import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, 
 import { cardJson, evidence, feedLine, ownerItems, outsideItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { criterionText } from './input.mjs';
+import { farCards } from './boards.mjs';
 import { runLine } from './runs.mjs';
 import { pidAlive, plural, short, Refusal } from './util.mjs';
 
@@ -27,7 +28,7 @@ export function handedList(ctx) {
 
 export function boardLead(ctx) {
   const b = ctx.board();
-  if (b.engine.on && serverRecord(ctx)) return { who: 'engine', sessions: [] };
+  if (b.engine.on && (serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env))) return { who: 'engine', sessions: [] };
   const fresh = b.config.get('stale') * 60 * 1000;
   const reviewing = b.openReviews().filter((r) => r.opener !== 'engine' && Date.now() - Date.parse(r.at) < fresh).map((r) => sessionName(r.opener, r.via));
   const sessions = [...new Set([...handedList(ctx).map((x) => x.session), ...reviewing])];
@@ -56,6 +57,11 @@ export function enginePlan(ctx, { gated = true } = {}) {
       if (x.state !== 'reported') add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}`, cards, `a checkout of ${x.repo} here`, handHeld(b, x) ? { hand: true } : {});
       else if (r) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards, `a checkout of ${x.repo} here`);
       else if (b.needsReview(x)) add('review', `B${x.no}`, `a review of B${x.no}`, cards, `a checkout of ${x.repo} here`);
+      continue;
+    }
+    const lack = ctx.lacks(cards);
+    if (lack.length && x.state !== 'reported') {
+      add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}`, cards, `a machine that reaches ${lack.join(' and ')}`);
       continue;
     }
     const down = unreachable(b, x.repo);
@@ -94,10 +100,11 @@ export function enginePlan(ctx, { gated = true } = {}) {
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
-  for (const p of proposals(b, { every: true })) {
+  for (const p of proposals(b, { every: true, lacks: (cs) => ctx.lacks(cs) })) {
     const where = p.area ? ` in ${p.area}` : ', no area';
     const away = ctx.noCheckout(p.repo);
-    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : unreachable(b, p.repo) ?? (slots-- > 0 ? null : 'a free slot'));
+    const lack = ctx.lacks(p.cards);
+    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : unreachable(b, p.repo) ?? (lack.length ? `a machine that reaches ${lack.join(' and ')}` : slots-- > 0 ? null : 'a free slot'));
   }
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
   if (gated && gate) {
@@ -113,12 +120,13 @@ export function enginePlan(ctx, { gated = true } = {}) {
 
 export function heldByOwner(ctx) {
   const b = ctx.board();
-  const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.cardsOf(q.blocks).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
+  const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.heldCards(q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
   const parts = [
     [b.questionsOpen().filter((q) => q.to === 'owner' && holds(q)).length, 'question'],
     [b.ownerTicksWaiting().length, 'tick'],
     [boardStill(b) ? b.cardsIn('ideas').length : 0, 'idea'],
     [boardStill(b) ? b.cardsIn('considering').length : 0, 'card in consideration', 'cards in consideration'],
+    [b.cardsIn('owner').filter((c) => [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],
     [markersHeld(b).length, 'batch with conflict markers', 'batches with conflict markers'],
     [b.prBatches().length, 'pull request to merge', 'pull requests to merge'],
     [b.openReviews().filter((r) => reviewStalled(b, r)).length, 'stalled review'],
@@ -391,7 +399,7 @@ function cardEvents(b, card) {
     || (e.do === 'batch.open' && batches.has(e.id)));
 }
 
-export function cardState(ctx, no) {
+export function cardState(ctx, no, { hubbed = false } = {}) {
   const b = ctx.board();
   const card = b.cardOf(no);
   if (!card) throw new Refusal(`there is no card ${no}`, ctx.cmd('list cards'));
@@ -406,6 +414,7 @@ export function cardState(ctx, no) {
       rank: card.rank, after: b.cardsOf(card.after).map((c) => c.no), caused_by: b.cardsOf(card.caused_by).map((c) => c.no), from: card.from ? b.label(card.from) : null,
       considered: consideredText(b, card),
       doc: card.doc ?? null,
+      far: farCards(ctx, card, { hubbed }),
       linked: Object.fromEntries([['from', b.cameFrom(card)], ['to', b.ledTo(card)], ['related', b.relatedOf(card)]].map(([k, list]) => [k, list.map((c) => ({ no: c.no, title: c.title, column: b.column(c) }))])),
       criteria: card.criteria.map((c, i) => ({ index: i, text: c.text, by: c.by, check: c.check ?? null, evidence: evidence(ctx, card)[i] ?? null })),
       probes,

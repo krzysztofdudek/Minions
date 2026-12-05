@@ -8,6 +8,7 @@ import { parseArgs } from './args.mjs';
 import { readEvents } from './store.mjs';
 import { boardJson } from './views.mjs';
 import { sweepOwed } from './owed.mjs';
+import { sweepShown } from './batches.mjs';
 import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
 import { brief } from './briefs.mjs';
@@ -248,6 +249,7 @@ export async function act(root, body) {
   try {
     const ctx = await runAct(root, body ?? {});
     sweepOwed(rootCtx(root));
+    sweepShown(rootCtx(root));
     const said = ctx.lines.find((l) => !l.startsWith('read as:')) ?? ctx.lines[0] ?? 'done';
     return { ok: true, said };
   } catch (e) {
@@ -357,7 +359,7 @@ function agentMessages(root, label, text, after) {
   return { next: read.next, items: read.items, more: read.more, reader };
 }
 
-export function makeServer(root, { token = randomBase36(24), id = randomBase36(16), allowHosts = [] } = {}) {
+export function makeServer(root, { token = randomBase36(24), id = randomBase36(16), allowHosts = [], hubbed = false } = {}) {
   const changes = new Changes(root);
   const server = http.createServer(async (req, res) => {
     try {
@@ -372,7 +374,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         const ctx = rootCtx(root);
         try {
           if (url.searchParams.has('series')) return sendJson(res, 200, seriesState(ctx, url.searchParams.get('series')));
-          if (url.searchParams.has('card')) return sendJson(res, 200, cardState(ctx, url.searchParams.get('card')));
+          if (url.searchParams.has('card')) return sendJson(res, 200, cardState(ctx, url.searchParams.get('card'), { hubbed }));
           if (url.searchParams.has('health')) return sendJson(res, 200, healthDetail(ctx, url.searchParams.get('health')));
         } catch (e) {
           if (e instanceof Refusal) return sendJson(res, 404, { error: e.message });

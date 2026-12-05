@@ -17,6 +17,10 @@ function markerFiles(f) {
   return [...new Set(found.map((m) => m.replace(/:\d+$/, '')))];
 }
 
+export function engineApplies(state, e) {
+  return e.by !== 'engine' || (!!state.on && !state.machine);
+}
+
 export function fold(events) {
   const b = new Board();
   for (const e of events) b.apply(e);
@@ -48,6 +52,7 @@ export class Board {
     this.fine = new Set();
     this.owedLines = new Map();
     this.refStates = new Map();
+    this.repointed = new Map();
     this.remotes = new Map();
     this.oracle = null;
     this.memo = new Map();
@@ -200,7 +205,8 @@ export class Board {
 
   requestOf(card) {
     const series = card.tags.filter((t) => !TOOL_TAGS.has(t)).sort();
-    const refs = [...(card.refs ?? [])].sort();
+    const out = this.outRef(card);
+    const refs = out ? [out] : [...(card.refs ?? [])].sort();
     return { series, refs, key: JSON.stringify([series, refs]) };
   }
 
@@ -428,6 +434,13 @@ export class Board {
   }
 
   greenAt(card, pred) {
+    if (card.landed?.result) {
+      for (const r of this.runs.values()) {
+        if (!pred(r) || r.n < card.resetN || r.batch !== card.landed.batch || r.commit == null) continue;
+        if (card.landed.result === 'record' || r.commit === card.landed.tip) return r;
+      }
+      return null;
+    }
     if (card.landed) {
       const commit = card.landed.commit;
       for (const r of this.runs.values()) {
@@ -506,6 +519,10 @@ export class Board {
         const r = this.probeGreen(card, p);
         items.push({ type: 'probe', probe: p, ok: !!r, detail: r ? { run: r } : null });
       }
+      if (card.landed?.result === 'show') {
+        const s = this.seeOk(card);
+        items.push({ type: 'look', ok: !!s, detail: s });
+      }
       let reviewOk = true;
       const lb = card.landed ? this.batches.get(card.landed.batch) : null;
       if (lb && lb.landed?.req === 'before' && !this.reviewPassed(lb) && !this.seeOk(card)) reviewOk = false;
@@ -518,6 +535,11 @@ export class Board {
   column(card) {
     return this.m(`col:${card.id}`, () => {
       if (card.mark === 'dropped') return 'dropped';
+      if (card.kind === 'requirement') {
+        if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
+        if (!card.accepted) return this.considered(card) ? 'considering' : 'ideas';
+        return this.requirementState(card).delivered ? 'delivered' : 'agreed';
+      }
       if (this.inOpenBatch(card)) return 'doing';
       if (card.landed || card.done) {
         if (this.cardStatus(card).satisfied) return 'done';
@@ -525,6 +547,7 @@ export class Board {
         return 'checking';
       }
       if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
+      if (card.for === 'owner') return 'owner';
       if (!card.accepted) return this.considered(card) ? 'considering' : 'ideas';
       return 'ready';
     });
@@ -539,7 +562,31 @@ export class Board {
 
   isDone(card) {
     if (this.folding) return !!(card.landed || card.done);
-    return this.column(card) === 'done';
+    return ['done', 'delivered'].includes(this.column(card));
+  }
+
+  requirementState(card) {
+    return this.m(`req:${card.id}`, () => {
+      this.reqVisiting ??= new Set();
+      if (this.reqVisiting.has(card.id)) return { cut: [], done: [], seen: [], delivered: false };
+      this.reqVisiting.add(card.id);
+      try {
+        return this.requirementStateOf(card);
+      } finally {
+        this.reqVisiting.delete(card.id);
+      }
+    });
+  }
+
+  requirementStateOf(card) {
+    const cut = this.ledTo(card).filter((c) => c.mark !== 'dropped');
+    const done = cut.filter((c) => this.isDone(c));
+    const seen = cut.filter((c) => this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run')));
+    return { cut, done, seen, delivered: cut.length > 0 && done.length === cut.length };
+  }
+
+  requirementsOf(card) {
+    return this.cameFrom(card).filter((c) => c.kind === 'requirement');
   }
 
   blockers(card) {
@@ -548,10 +595,46 @@ export class Board {
       const a = this.cards.get(id);
       if (a && a.mark !== 'dropped' && !this.isDone(a)) out.push({ kind: 'after', card: a });
     }
-    for (const q of this.questions.values()) {
-      if (!q.answer && q.blocks.includes(card.id)) out.push({ kind: 'question', question: q });
-    }
+    for (const q of this.holdsOn(card)) out.push({ kind: 'question', question: q });
     return out;
+  }
+
+  holdsOn(card) {
+    return [...this.questions.values()].filter((q) => !q.answer && (q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r))));
+  }
+
+  heldCards(q) {
+    const byRef = q.refs.length
+      ? [...this.cards.values()].filter((c) => !c.landed && !c.done && c.mark !== 'dropped' && !q.blocks.includes(c.id) && q.refs.some((r) => c.refs.includes(r))).sort(byNo)
+      : [];
+    return [...this.cardsOf(q.blocks), ...byRef];
+  }
+
+  batchHold(batch) {
+    if ((batch.result ?? 'merge') !== 'merge') return null;
+    const seen = new Set();
+    for (let x = batch; x && !seen.has(x.id); x = this.standsOn(x)) {
+      seen.add(x.id);
+      for (const card of this.cardsOf(x.active)) {
+        const [question] = this.holdsOn(card);
+        if (question) return { card, question };
+      }
+    }
+    return null;
+  }
+
+  usesRefs() {
+    return [...this.cards.values()].some((c) => c.refs.length && c.mark !== 'dropped');
+  }
+
+  outRef(card) {
+    if (card.out && card.refs.includes(card.out)) return card.out;
+    return card.refs.length === 1 ? card.refs[0] : null;
+  }
+
+  noOneRef() {
+    if (!this.usesRefs()) return [];
+    return [...this.cards.values()].filter((c) => ['ready', 'doing'].includes(this.column(c)) && (c.result ?? 'merge') === 'merge' && !this.outRef(c)).sort(byNo);
   }
 
   blocked(card) {
@@ -697,7 +780,7 @@ export class Board {
 
   debtBatches(repo, area) {
     return this.m(`debt:${repo}:${area}`, () => [...this.batches.values()].filter((b) => {
-      if (b.state !== 'landed' || b.coveredBy) return false;
+      if (b.state !== 'landed' || b.coveredBy || b.landed.result) return false;
       if (repo !== undefined && (b.repo ?? null) !== (repo ?? null)) return false;
       if (area && b.area !== area) return false;
       if (b.landed.req === 'checkpoint') return true;
@@ -758,7 +841,7 @@ export class Board {
 
   seriesProgress(tag) {
     const cards = [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped');
-    return { done: cards.filter((c) => this.column(c) === 'done').length, total: cards.length };
+    return { done: cards.filter((c) => this.isDone(c)).length, total: cards.length };
   }
 
   ownerWords(sinceN = 0) {
@@ -870,6 +953,7 @@ function toolSawIt(b, card) {
 
 function acceptAtAdd(b, card, e) {
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n };
+  if (card.for === 'owner') return null;
   if (e.imported) return null;
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
@@ -877,7 +961,7 @@ function acceptAtAdd(b, card, e) {
   for (const d of b.decisions.values()) {
     if (d.accepts && b.decisionInForce(d) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
   }
-  if (intake === 'open' && card.kind !== 'idea') return { rule: 'open', by: e.by, n: e.n };
+  if (intake === 'open' && !['idea', 'requirement'].includes(card.kind)) return { rule: 'open', by: e.by, n: e.n };
   return null;
 }
 
@@ -888,8 +972,8 @@ function accept(b, card, e) {
   }
 }
 
-const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'repo', 'rank', 'doc'];
-const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related'];
+const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'far_from', 'far_related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out'];
+const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'far_from', 'far_related', 'needs'];
 const CARD_LISTS = ['refs'];
 
 function setCard(card, set) {
@@ -940,8 +1024,8 @@ const HANDLERS = {
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1),
-      doc: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
+      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null,
+      doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {},
     };
     setCard(card, e);
@@ -953,7 +1037,9 @@ const HANDLERS = {
   'card.edit'(b, e) {
     const c = b.cards.get(e.card);
     if (!c || !e.set) return;
+    const had = c.refs;
     setCard(c, e.set);
+    for (const ref of [...had, ...c.refs]) if (had.includes(ref) !== c.refs.includes(ref)) b.repointed.set(ref, e.n);
     if (e.set.class != null) c.classGiven = true;
   },
   'card.origin'(b, e) {
@@ -1038,7 +1124,7 @@ const HANDLERS = {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null,
       state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
-      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
+      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
     });
     batch.prior = e.prior ?? null;
@@ -1055,7 +1141,8 @@ const HANDLERS = {
   'batch.report'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, notes: e.notes ?? {} });
+    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
+    batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
     batch.state = 'reported';
     batch.green = null;
@@ -1101,13 +1188,13 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.busy = null;
-    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: b.batchRequirement(batch) };
+    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: b.batchRequirement(batch), result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null };
     batch.state = 'landed';
     batch.remote = false;
     touch(batch, e);
     for (const id of batch.active) {
       const c = b.cards.get(id);
-      if (c) c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at };
+      if (c) c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
     }
   },
   'batch.green'(b, e) {
@@ -1143,6 +1230,14 @@ const HANDLERS = {
         c.backN = e.n;
       }
     }
+  },
+  'batch.keep'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (batch && e.by === 'owner') batch.kept = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+  },
+  'batch.sweep'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (batch) batch.sweep = { branch: e.branch ?? null, n: e.n, at: e.at };
   },
   'batch.adopt'(b, e) {
     const batch = b.batches.get(e.batch);
@@ -1246,7 +1341,7 @@ const HANDLERS = {
     }
   },
   question(b, e) {
-    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, answer: null });
+    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, answer: null });
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
@@ -1308,6 +1403,7 @@ const HANDLERS = {
     if (e.by !== 'engine') r.opener = e.by;
   },
   engine(b, e) {
+    if (!engineApplies(b.engine, e)) return;
     b.engine = { on: !!e.on, at: e.at, n: e.n, machine: e.machine ?? null };
   },
   'agent.start'(b, e) {

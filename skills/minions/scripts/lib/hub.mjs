@@ -1,24 +1,25 @@
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { isRecord, locateRoot } from './root.mjs';
 import { ownerItems } from './views.mjs';
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
-import { engineStatus, standsOn, STANDS } from './live.mjs';
+import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
+import { sessionName } from './moves.mjs';
 import { engineDriver, driverText, drivenElsewhere, serverRecord } from './engine.mjs';
 import { readEvents, localDir } from './store.mjs';
 import { SCRIPT } from './context.mjs';
+import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
   PAGE_DIR, FONTS_DIR, TYPES, NO_FRAMES, send, sendJson, sendFileUnder, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
-import { readJson, writeJson, nowIso, randomBase36, realpath, Refusal, UsageError, plural } from './util.mjs';
+import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
+import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural } from './util.mjs';
 
-export { userDir };
+export { userDir, patternsOf, expandPattern, matchDirs, findBoards, boardKey };
 
 export const HUB_PORT = 4516;
 export const HUB_PAGE = path.join(PAGE_DIR, 'hub.html');
@@ -26,20 +27,13 @@ export const COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'd
 
 const SCAN_EVERY = 5000;
 export const SYNC_EVERY = 60;
-const DEEP = 8;
-const SKIP = new Set(['.git', 'node_modules', '.minions']);
 
 export const QUEUE_OF = {
-  question: 'himself', tick: 'himself', markers: 'himself', task: 'himself',
+  question: 'himself', tick: 'himself', markers: 'himself', task: 'himself', refs: 'himself',
   ideas: 'ready', considering: 'ready', agreed: 'ready', requirement: 'ready',
 };
 
 export const hubFile = (env) => path.join(userDir(env), 'hub.json');
-
-export function patternsOf(env) {
-  const find = readSettings(env).hub?.find;
-  return Array.isArray(find) ? find.map(String).filter(Boolean) : [];
-}
 
 function savePatterns(env, list) {
   const s = readSettings(env);
@@ -48,135 +42,28 @@ function savePatterns(env, list) {
   writeJson(settingsFile(env), s);
 }
 
-function homeOf(env) {
-  return env.HOME || env.USERPROFILE || os.homedir();
-}
-
-export function expandPattern(p, env = process.env) {
-  const s = String(p).trim();
-  if (s === '~') return homeOf(env);
-  if (/^~[\\/]/.test(s)) return path.join(homeOf(env), s.slice(2));
-  return path.resolve(s);
-}
-
-function globRe(seg) {
-  let re = '';
-  for (let i = 0; i < seg.length; i++) {
-    const ch = seg[i];
-    if (ch === '*') re += '[^/\\\\]*';
-    else if (ch === '?') re += '[^/\\\\]';
-    else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
-  }
-  return new RegExp(`^${re}$`, process.platform === 'win32' ? 'i' : '');
-}
-
-const wild = (seg) => /[*?]/.test(seg);
-
-function subdirs(dir) {
-  try {
-    return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() || (e.isSymbolicLink() && isDir(path.join(dir, e.name)))).map((e) => e.name);
-  } catch {
-    return [];
-  }
-}
-
-function isDir(p) {
-  try {
-    return fs.statSync(p).isDirectory();
-  } catch {
-    return false;
-  }
-}
-
-export function matchDirs(pattern, env = process.env) {
-  const abs = expandPattern(pattern, env);
-  const parts = abs.split(/[\\/]+/);
-  const first = parts.findIndex(wild);
-  if (first < 0) return isDir(abs) ? [abs] : [];
-  let base = parts.slice(0, first).join(path.sep);
-  if (!base || /^[A-Za-z]:$/.test(base)) base += path.sep;
-  const out = [];
-  const seen = new Set();
-  const walk = (dir, rest, depth) => {
-    if (!rest.length) {
-      if (!seen.has(dir)) {
-        seen.add(dir);
-        out.push(dir);
-      }
-      return;
-    }
-    const [seg, ...more] = rest;
-    if (seg === '**') {
-      walk(dir, more, depth);
-      if (depth >= DEEP) return;
-      for (const name of subdirs(dir)) if (!SKIP.has(name) && !name.startsWith('.')) walk(path.join(dir, name), rest, depth + 1);
-      return;
-    }
-    if (!wild(seg)) {
-      const next = path.join(dir, seg);
-      if (isDir(next)) walk(next, more, depth);
-      return;
-    }
-    const re = globRe(seg);
-    for (const name of subdirs(dir)) {
-      if (SKIP.has(name) || (name.startsWith('.') && !seg.startsWith('.'))) continue;
-      if (re.test(name)) walk(path.join(dir, name), more, depth);
-    }
-  };
-  walk(base, parts.slice(first), 0);
-  return out;
-}
-
-function canonical(dir) {
-  try {
-    const r = locateRoot({ cwd: dir, env: {} });
-    if (r && isRecord(r.root)) return r.root;
-  } catch {}
-  return realpath(dir);
-}
-
-export function findBoards(patterns, env = process.env) {
-  const roots = new Map();
-  for (const p of patterns) {
-    for (const dir of matchDirs(p, env)) {
-      if (!isRecord(dir)) continue;
-      const root = canonical(dir);
-      if (!roots.has(root)) roots.set(root, p);
-    }
-  }
-  return [...roots.keys()].sort((a, b) => path.basename(a).localeCompare(path.basename(b)) || a.localeCompare(b));
-}
-
-export function boardKey(root) {
-  const name = path.basename(root).toLowerCase().normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'board';
-  return `${name}-${crypto.createHash('sha1').update(root).digest('hex').slice(0, 6)}`;
-}
-
 function cardIndex(b) {
   const byNo = new Map();
   for (const c of b.cards.values()) byNo.set(c.no, c);
   return byNo;
 }
 
-function agentNames(b) {
-  const names = new Set(['engine', 'board']);
-  for (const x of b.batches.values()) if (x.worker) names.add(x.worker);
-  for (const r of b.reviews.values()) if (r.reviewer) names.add(r.reviewer);
-  return names;
-}
-
 function leadOf(ctx, b) {
-  const eng = engineStatus(ctx);
+  const lead = boardLead(ctx);
   const leads = [...(b.leads?.values() ?? [])].filter((l) => l.state === 'open');
   const deciding = leads.length ? ` · ${plural(leads.length, 'lead agent')} deciding: ${leads.map((l) => `L${l.no}`).join(' ')}` : '';
-  const away = drivenElsewhere(b, ctx.env);
-  if (away) return { who: 'engine', line: `the engine on ${away}${deciding}`, at: b.engine.at ?? null };
-  if (eng.on && (serverRecord(ctx) || engineDriver(ctx.root))) return { who: 'engine', line: `the engine: ${eng.why ?? 'at work'}${deciding}`, at: b.engine.at ?? null };
-  const agents = agentNames(b);
-  const last = [...b.events].reverse().find((e) => e.by && !agents.has(e.by) && e.by !== 'owner');
-  if (eng.on) return { who: null, line: `nobody: the engine is on, but nothing drives it${deciding}`, at: b.engine.at ?? null };
-  if (last) return { who: last.by, line: `${last.by} at the console${deciding}`, at: last.at };
-  return { who: null, line: `nobody yet${deciding}`, at: null };
+  if (lead.who === 'engine') {
+    const away = drivenElsewhere(b, ctx.env);
+    const line = away ? `the engine on ${away}` : `the engine: ${engineStatus(ctx).why ?? 'at work'}`;
+    return { who: 'engine', line: `${line}${deciding}`, at: b.engine.at ?? null };
+  }
+  if (lead.who === 'session') {
+    const who = lead.sessions.join(', ');
+    const last = [...b.events].reverse().find((e) => e.by && lead.sessions.includes(sessionName(e.by, e.via)));
+    return { who, line: `${who} at the console${deciding}`, at: last?.at ?? null };
+  }
+  if (b.engine.on) return { who: null, line: `nobody: the engine is on, but nothing drives it${deciding}`, at: b.engine.at ?? null };
+  return { who: null, line: `nobody${deciding}`, at: null };
 }
 
 const exhibitUrl = (key, file) => `/b/${key}/exhibit/${file.split('/').map(encodeURIComponent).join('/')}`;
@@ -186,6 +73,7 @@ function itemId(w) {
   if (w.kind === 'markers') return `markers-${w.label}`;
   if (w.kind === 'tick') return w.series ? `S-${w.series}` : `T${w.label}`;
   if (w.kind === 'considering') return 'considering';
+  if (w.kind === 'refs') return 'refs';
   if (w.kind === 'ideas') return w.release ? `B${w.label}` : 'ideas';
   return `${w.kind}-${w.label}`;
 }
@@ -322,14 +210,12 @@ function engineWanted(root, cache, env) {
   let on = false;
   let mode = 'local';
   let machine = null;
-  let last = -1;
   const writer = ownWriter(root);
   const running = new Set();
   try {
     for (const e of readEvents(root)) {
       if (e.do === 'init') mode = e.mode ?? mode;
-      if (e.do === 'engine' && e.n >= last) {
-        last = e.n;
+      if (e.do === 'engine' && engineApplies({ on, machine }, e)) {
         on = !!e.on;
         machine = e.machine ?? null;
       }
@@ -380,7 +266,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
       const w = engineWanted(root, wanted, env);
       const mine = engines.get(root);
       const live = !!mine?.child;
-      if (!w.on || (w.elsewhere && !w.own)) {
+      if (!w.own && (!w.on || w.elsewhere)) {
         if (live) stop(root);
         continue;
       }
@@ -454,7 +340,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     if (!root) return null;
     let s = served.get(key);
     if (!s) {
-      const made = makeServer(root, { token, id: randomBase36(16), allowHosts });
+      const made = makeServer(root, { token, id: randomBase36(16), allowHosts, hubbed: true });
       s = { root, server: made.server, changes: made.changes };
       served.set(key, s);
     }

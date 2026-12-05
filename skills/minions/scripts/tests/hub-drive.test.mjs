@@ -303,3 +303,42 @@ test('each board and the machine say in one line what the work stands on now, an
   const calm = machineStands(boards.filter((b) => b.name !== 'broke'), 'box');
   assert.equal(calm.line, 'box stands on the owner: 3 things, 1 board with work left and the engine off · holds 3 of 7 boards · also the gates of 1 pull request, people outside: 1 question, a place this machine cannot reach');
 }));
+
+test('an engine\'s claim of a shared board fills only a record that names no machine, and never outranks the owner\'s words', withEnv({ git: false }, (e) => {
+  const one = home(e, 'one', { machine: 'one' });
+  const dir = board(e, 'claimed', { engine: false, shared: true });
+  const events = path.join(dir, '.minions', 'events');
+  const write = (id, n, by, more) => fs.writeFileSync(path.join(events, `${id}.jsonl`), `${JSON.stringify({ id: `${id}.1`, n, at: '2026-12-05T10:00:00Z', by, do: 'engine', ...more })}\n`);
+  const machine = () => {
+    const x = rootCtx(dir).board().engine;
+    return [x.on, x.machine];
+  };
+  const top = Math.max(...eventsOf(dir).map((x) => x.n));
+  write('aaaaaaaa', top + 1, 'owner', { on: true });
+  write('bbbbbbbb', top + 4, 'engine', { on: true, machine: 'one' });
+  assert.deepEqual(machine(), [true, 'one']);
+  write('cccccccc', top + 2, 'owner', { on: true, machine: 'two' });
+  assert.deepEqual(machine(), [true, 'two']);
+  assert.match(e.ok(['_engine', '--once'], { cwd: dir, env: { MINIONS_HOME: one } }), /runs on two/);
+  write('cccccccc', top + 2, 'owner', { on: false });
+  assert.deepEqual(machine(), [false, null]);
+}));
+
+test('the hub records the end of an agent that ends after the engine was turned off, then stops the engine', withEnv({ git: false }, async (e) => {
+  const h = home(e, 'home1', { hub: { find: [path.join(e.base, 'boards', '*')] } });
+  const dir = board(e, 'off-late', { worker: WAITS });
+  e.ok(['add', 'some work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: dir });
+  const flag = path.join(e.base, 'boards', 'release-off-late');
+  const hub = await startHub(e, h);
+  try {
+    await until('a worker starts', () => eventsOf(dir).some((x) => x.do === 'agent.start'));
+    e.ok(['engine', 'off'], { cwd: dir });
+    fs.writeFileSync(flag, '');
+    await until('its end is recorded', () => eventsOf(dir).some((x) => x.do === 'agent.end'));
+    await until('the engine is stopped', () => engineDriver(dir) === null);
+  } finally {
+    fs.writeFileSync(flag, '');
+    await stopHub(e, h, hub.child);
+    await agentsDone([dir]);
+  }
+}));
