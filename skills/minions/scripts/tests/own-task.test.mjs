@@ -79,13 +79,13 @@ test('a card needs what this machine reaches: the machine says so in its own loc
   assert.match(e.run(['add', 'bad', '--needs', 'a b/c', '--words', 'w']).err, /a need is one word/);
 }));
 
-test('the page shows the owner\'s own tasks under what he does himself, apart from the queue, with take, drop and done', () => {
+test('the page shows the owner\'s own tasks under what he does himself, apart from the queue; a row opens the card, whose sheet offers take, drop and done', () => {
   const page = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(page, /function ownBlock\(L\) \{\n {2}const own = \(L\.st && L\.st\.own\) \|\| \[\];/);
+  assert.match(page, /function ownBlock\(L\) \{\n {2}const own = \(\(L\.st && L\.st\.own\) \|\| \[\]\)\.filter\(\(t\) => !S\.hideCards\.has\(t\.no\)\);/);
   assert.match(page, /What you do yourself · /);
-  assert.match(page, /data-act="accept" data-arg="' \+ t\.no \+ '" data-k="own-take-/);
-  assert.match(page, /data-act="dropcard" data-arg="' \+ t\.no/);
-  assert.match(page, /owndone: \(a\) => doAct\(\{ do: 'tick', card: cno\(a\) \}\)/);
+  assert.match(page, /'<li data-k="own-' \+ t\.no \+ '"><a class="orow" href="#\/board\/' \+ t\.no \+ '"/);
+  assert.match(page, /if \(col === 'owner'\) \{ if \(c\.accepted\) acts\.push\(\['owndone', 'Done', '', 'check'\]\); else acts\.push\(\['accept', 'Take it', '', 'check'\], \['dropcard', 'Not mine', '', 'drop'\]\); \}/);
+  assert.match(page, /owndone: \(a\) => \{ const n = cno\(a\); const name = cardName\(n\); holdAct\(\{ do: 'tick', card: n \}/);
   assert.match(page, /'<\/ol>' \+ ownBlock\(L\) \+ outsideBlock\(L\)/);
 });
 
