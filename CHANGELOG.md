@@ -38,7 +38,7 @@ What changed between versions of Minions, for the person who runs one version an
 - When you overturn a ruling or answer a question against its default, the tool lists the batches built under the old one. Those not landed yet go back to their worker.
 - A ruling scoped to a card (`--scope card:<cards>`) also reaches every card that came from it. `minions show <card>` lists the rulings about it, `minions show D<n>` lists the cards a ruling let into work, and `minions decide` names the rulings it overlaps.
 - A question to someone outside, such as your bank: `minions ask "…" --to outside --who "…" --default "…"`. The work goes on with the default, nothing waits on you, and a release does not wait for it.
-- `minions edit <card> --after none` takes every wait off a card.
+- `minions edit <card> --after none` takes off every card it was set to wait for.
 
 #### Things outside the board
 
