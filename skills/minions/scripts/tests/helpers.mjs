@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { forgetProcessCaches } from '../lib/util.mjs';
+import { testClock } from '../lib/clock.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
@@ -100,13 +101,20 @@ export function git(cwd, ...args) {
   return r.stdout.trim();
 }
 
+const own = tmpDir('minions-tests-');
+process.once('exit', () => fs.rmSync(own, { recursive: true, force: true }));
+
+// git in the tests and in every process they start reads no settings of the machine or the runner: identity, line endings and signing are the tests' own
+const gitConfig = path.join(own, 'gitconfig');
+fs.writeFileSync(gitConfig, '[user]\n\tname = Test\n\temail = test@example.com\n[core]\n\tautocrlf = false\n[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n');
+process.env.GIT_CONFIG_GLOBAL = gitConfig;
+process.env.GIT_CONFIG_NOSYSTEM = '1';
+
 let template = null;
 
 function templateRepo() {
   if (template) return template;
-  const base = tmpDir('minions-template-');
-  process.once('exit', () => fs.rmSync(base, { recursive: true, force: true }));
-  const dir = path.join(base, 'repo');
+  const dir = path.join(own, 'repo');
   fs.mkdirSync(dir);
   git(dir, 'init', '-q', '-b', 'main');
   git(dir, 'config', 'user.name', 'Test');
@@ -187,6 +195,7 @@ export class Env {
     return fs.readdirSync(dir).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
   }
   async cleanup() {
+    testClock.reset();
     for (let i = 0; ; i++) {
       try {
         fs.rmSync(this.base, { recursive: true, force: true });

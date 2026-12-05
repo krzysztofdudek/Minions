@@ -1,0 +1,243 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, until } from './helpers.mjs';
+import { pidAlive } from '../lib/util.mjs';
+import { HEAD, GO, SLOW, go, DIES, APPROVE, runner, setup, tick, of, settle, budgetOfOne, openQuestions, coming, started } from './engine-kit.mjs';
+
+test('engine: with nothing ready it starts nothing and records nothing; a restart in the middle picks up from the record', withEnv({}, async (e) => {
+  setup(e, { worker: SLOW });
+  e.ok(['add', '--plain', 'The owner would lose time.', 'an idea', '--kind', 'idea']);
+  const before = e.events().length;
+  assert.equal(tick(e), '');
+  assert.equal(e.events().length, before);
+  const st = e.json(['board']);
+  assert.equal(st.board.engine.on, true);
+  assert.equal(st.board.engine.idle, true);
+  e.ok(['add', 'slow one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  assert.equal(tick(e), '');
+  assert.equal(e.json(['board']).columns.doing[0].alive, true);
+  assert.equal(e.json(['board']).next.length, 0);
+  go(e, 'B1');
+  await settle(e);
+  assert.match(tick(e), /A1 ended: done/);
+  assert.equal(of(e, 'agent.start').length, 1);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  const live = e.json(['board']);
+  assert.equal(live.finished[0].outcome, 'landed');
+  assert.equal(live.landings[0].batch, 'B1');
+}));
+
+test('engine: an agent that runs past its timeout is stopped and recorded as timeout', withEnv({}, async (e) => {
+  setup(e, { worker: `${HEAD}${GO}` });
+  e.ok(['set', 'runner.worker.timeout', '1', '--words', 'short']);
+  e.ok(['add', 'slow', '--c', 'works', '--area', 'a', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  assert.match(tick(e), /A1 ended: timeout/);
+  assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log'), 'utf8'), /stopped after 1 s \(timeout\)/);
+  e.ok(['engine', 'off']);
+  await settle(e);
+}));
+
+test('engine off: serve --drive needs the owner and a worker runner; engine on is refused without one', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const r = e.run(['engine', 'on', '--words', 'go']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /try: minions runner preset <claude\|codex\|copilot\|cursor\|t3>/);
+  const d = e.run(['serve', '--drive', '--words', 'go', '--port', '0']);
+  assert.equal(d.code, 1);
+  assert.match(d.err, /the engine needs a worker runner/);
+  assert.equal(e.run(['serve', '--drive']).code, 1);
+  e.ok(['add', 'a', '--c', 'works', '--area', 'a', '--words', 'w']);
+  assert.equal(tick(e), '');
+  assert.equal(of(e, 'batch.open').length, 0);
+}));
+
+test('engine: when the wrapper around an agent dies, what is left of the agent is stopped before a new one starts', withEnv({}, async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
+  setup(e, { worker: SLEEPER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await until('the first agent wrote its pid', () => fs.existsSync(pids));
+  await until('its wrapper recorded it', () => fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid')));
+  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  assert.ok(pidAlive(first));
+  const wrapper = of(e, 'agent.start')[0].pid;
+  process.kill(wrapper, 'SIGKILL');
+  await until('the wrapper is gone', () => !pidAlive(wrapper));
+  const t = tick(e);
+  assert.match(t, /A1 ended: lost/);
+  assert.match(t, /A2 worker w1 started on B1/);
+  await until('the first agent is gone', () => !pidAlive(first));
+  const r = e.run(['stop', 'A2']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /stopping A2 is the owner's/);
+  assert.match(e.ok(['stop', 'A2', '--words', 'stop it']), /A2 stopped: B1 goes to its next attempt/);
+  assert.equal(of(e, 'agent.end').pop().state, 'lost');
+  for (const p of fs.readFileSync(pids, 'utf8').trim().split('\n').map(Number)) {
+    await until(`agent ${p} is gone`, () => !pidAlive(p));
+  }
+}));
+
+test('engine: an agent whose wrapper dies before it records the agent is still stopped before a new one starts', withEnv({}, async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
+  setup(e, { worker: SLEEPER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await until('the first agent wrote its pid', () => fs.existsSync(pids));
+  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const wrapper = of(e, 'agent.start')[0].pid;
+  process.kill(wrapper, 'SIGKILL');
+  await until('the wrapper is gone', () => !pidAlive(wrapper));
+  fs.rmSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid'), { force: true });
+  // on Windows Node puts a child it starts in a job that ends with the process that started it, so there the agent ends with its wrapper
+  if (process.platform !== 'win32') assert.ok(pidAlive(first), 'the first agent ended with its wrapper');
+  const t = tick(e);
+  assert.match(t, /A1 ended: lost/);
+  assert.match(t, /A2 worker w1 started on B1/);
+  await until('the first agent is gone', () => !pidAlive(first));
+  e.ok(['stop', 'A2', '--words', 'stop it']);
+  for (const p of fs.readFileSync(pids, 'utf8').trim().split('\n').map(Number)) {
+    await until(`agent ${p} is gone`, () => !pidAlive(p));
+  }
+}));
+
+test('engine: the budget question is withdrawn when nothing is left to start, and asked again when something is', withEnv({}, async (e) => {
+  budgetOfOne(e);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  tick(e);
+  assert.deepEqual(openQuestions(e), ['Q1']);
+  await settle(e);
+  tick(e);
+  assert.deepEqual(openQuestions(e), ['Q1']);
+  e.ok(['set', 'checkpoint.cards', '100', '--words', 'w']);
+  e.ok(['mark', '2', 'dropped', '--why', 'not needed', '--words', 'drop it']);
+  e.ok(['set', 'runner.reviewer.cmd', '', '--words', 'no reviewer']);
+  assert.match(tick(e), /Q1 withdrawn: nothing is left to start/);
+  assert.deepEqual(openQuestions(e), []);
+  const before = e.events().length;
+  assert.equal(tick(e), '');
+  assert.equal(e.events().length, before);
+  e.ok(['add', 'three', '--c', 'works', '--area', 'c', '--words', 'w']);
+  assert.match(tick(e), /Q2 to the owner: Today's limit on helpers started is reached/);
+  assert.deepEqual(openQuestions(e), ['Q2']);
+}));
+
+test('engine: a used budget on a board with nothing to start asks nothing', withEnv({}, async (e) => {
+  budgetOfOne(e);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  tick(e);
+  assert.deepEqual(openQuestions(e), []);
+}));
+
+test('engine: the budget question is withdrawn when a new day begins', withEnv({}, async (e) => {
+  budgetOfOne(e);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  assert.deepEqual(openQuestions(e), ['Q1']);
+  e.ok(['engine', 'off', '--words', 'stop']);
+  const dir = path.join(e.dir, '.minions', 'events');
+  const old = new Date(Date.now() - 2 * 86400000).toISOString();
+  for (const f of fs.readdirSync(dir)) {
+    const file = path.join(dir, f);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/"at":"[^"]*"/g, `"at":"${old}"`));
+  }
+  assert.match(tick(e), /Q1 withdrawn: a new day began/);
+  assert.deepEqual(openQuestions(e), []);
+}));
+
+test('engine: the budget question is withdrawn as soon as its limit is no longer reached', withEnv({}, async (e) => {
+  budgetOfOne(e);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  e.ok(['engine', 'off', '--words', 'stop']);
+  e.ok(['set', 'budget.agents.day', '1', '--words', 'the same']);
+  assert.doesNotMatch(tick(e), /withdrawn/);
+  assert.deepEqual(openQuestions(e), ['Q1']);
+  e.ok(['set', 'budget.agents.day', '5', '--words', 'five a day']);
+  assert.match(tick(e), /Q1 withdrawn: the daily budget of agents is no longer used up/);
+  assert.deepEqual(openQuestions(e), []);
+}));
+
+test('engine: what is coming next leaves out a review opened by hand, which the engine does not start', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
+  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  e.ok(['review', 'B1']);
+  assert.deepEqual(coming(e), []);
+  tick(e);
+  assert.deepEqual(started(e), ['worker']);
+}));
+
+test('engine: what is coming next leaves out a debt review opened by hand', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
+  e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
+  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  e.ok(['review', '--debt']);
+  assert.deepEqual(coming(e), []);
+  tick(e);
+  assert.deepEqual(started(e), ['worker']);
+}));
+
+test('engine: what is coming next names the engine\'s own review again only while it has attempts left', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'dies.mjs', DIES), '--words', 'use the script']);
+  e.ok(['set', 'attempts', '2', '--words', 'w']);
+  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  await settle(e);
+  assert.deepEqual(coming(e), [['reviewer', 'V1', null]]);
+  tick(e);
+  await settle(e);
+  assert.deepEqual(coming(e), [['lead', 'V1', 'an answer from the owner']]);
+  tick(e);
+  assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
+}));
+
+test('engine: a batch out of review rounds is coming as a lead call, not as its worker again', withEnv({}, async (e) => {
+  setup(e);
+  const CHANGES = APPROVE.replace('findings: []', "findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }]");
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'changes.mjs', CHANGES), '--words', 'use the script']);
+  e.ok(['set', 'rounds', '1', '--words', 'w']);
+  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  assert.deepEqual(coming(e), [['lead', 'B1', 'an answer from the owner']]);
+  assert.match(tick(e), /L1 escalated on B1/);
+  assert.deepEqual(started(e), ['worker', 'reviewer']);
+}));
+
+test('engine: a worker over the limit of workers is coming only when a slot is free', withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  e.ok(['set', 'wip', '1', '--words', 'w']);
+  assert.deepEqual(coming(e), [['worker', 'B1', null], ['worker', 'B2', 'a free slot']]);
+}));

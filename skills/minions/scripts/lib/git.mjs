@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { realpath, short, stopGroup, processCache } from './util.mjs';
+import { realMs } from './clock.mjs';
 
 const BOUNDED = fileURLToPath(new URL('./bounded.mjs', import.meta.url));
 // bounded.mjs is run, not imported: this is the exit code it gives a call it stopped
@@ -74,13 +75,13 @@ function movesPlaces(args) {
 export function place(dir) {
   const key = path.resolve(dir);
   const kept = places.get(key);
-  if (kept && Date.now() - kept.at < PLACE_LIFE) return kept.place;
+  if (kept && realMs() - kept.at < PLACE_LIFE) return kept.place;
   // --show-toplevel last: in a git folder or a bare repository it fails after the other two are printed
   const r = git(dir, ['rev-parse', '--absolute-git-dir', '--git-common-dir', '--show-toplevel'], { allowFail: true });
   const [gd, cd, top] = r.out.split('\n');
   const found = gd && cd ? { gitDir: gd, commonDir: realpath(path.resolve(dir, cd)), top: r.ok && top ? realpath(top) : null } : null;
   // git did not start, as in a folder not made yet: nothing is known about it
-  if (r.code !== null) places.set(key, { place: found, at: Date.now() });
+  if (r.code !== null) places.set(key, { place: found, at: realMs() });
   return found;
 }
 

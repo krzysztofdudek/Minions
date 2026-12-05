@@ -10,6 +10,7 @@ import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText, leadStarts } from './engine.mjs';
 import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
+import { clockMs } from './clock.mjs';
 
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
@@ -111,7 +112,7 @@ function changedAt(root, file) {
   }
 }
 
-export function isStale(b, x, nowMs = Date.now()) {
+export function isStale(b, x, nowMs = clockMs()) {
   const limit = b.config.get('stale') * 60 * 1000;
   if (!b.isOpenBatch(x) || x.state === 'reported') return false;
   if (liveAgent(b, x.id)) return false;
@@ -148,7 +149,7 @@ function checkoutSeen(b, dir) {
   return seen;
 }
 
-export function staleBatches(b, repoDirOf, nowMs = Date.now()) {
+export function staleBatches(b, repoDirOf, nowMs = clockMs()) {
   return b.openBatches().filter((x) => isStale(b, x, nowMs));
 }
 
@@ -172,7 +173,7 @@ export function handHolder(b, x) {
   return holder;
 }
 
-export function handHeld(b, x, nowMs = Date.now()) {
+export function handHeld(b, x, nowMs = clockMs()) {
   if ((x.state !== 'open' && x.state !== 'back') || !handHolder(b, x)) return false;
   return !isStale(b, x, nowMs);
 }

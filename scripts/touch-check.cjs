@@ -76,6 +76,8 @@ function findRegions() {
 function findFaults(target) {
   const seen = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.opacity !== '0' && !e.closest('[inert],[hidden],.sr'); };
   const say = (e) => (e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).join('.') : '') + ' "' + (e.getAttribute('aria-label') || e.textContent || e.value || '').trim().slice(0, 28) + '"');
+  // A row that has just arrived, as in Live output, fades in from opacity 0 and reads 0 until the first frame of its animation: no control a hover shows.
+  const transparent = (e) => getComputedStyle(e).opacity === '0' && !e.getAnimations().some((a) => a.effect && a.effect.getKeyframes().some((k) => 'opacity' in k));
   const small = [];
   const off = [];
   const hidden = [];
@@ -88,7 +90,7 @@ function findFaults(target) {
     const r = e.getBoundingClientRect();
     if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') continue;
     const s = getComputedStyle(e);
-    if (s.opacity === '0' || s.pointerEvents === 'none' || (e.parentElement && getComputedStyle(e.parentElement).opacity === '0')) { hidden.push(say(e)); continue; }
+    if (transparent(e) || s.pointerEvents === 'none' || (e.parentElement && transparent(e.parentElement))) { hidden.push(say(e)); continue; }
     if (e.matches('input[type=checkbox]') && e.closest('label')) {
       const l = e.closest('label').getBoundingClientRect();
       if (l.width < target - 0.5 || l.height < target - 0.5) small.push(say(e) + ' ' + Math.round(l.width) + 'x' + Math.round(l.height));

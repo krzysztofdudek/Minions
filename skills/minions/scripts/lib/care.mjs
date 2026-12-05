@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { Refusal, cut, plural } from './util.mjs';
+import { clockMs } from './clock.mjs';
 
 export const GATES = ['green', 'red', 'pending'];
 
@@ -9,7 +10,7 @@ function refuseNoPr(ctx, batch) {
   if (!b.prWaits(batch)) throw new Refusal(`B${batch.no} is ${batch.state}${batch.state === 'reported' ? ' and not green at its reported tip' : ''}: only a batch that waits for its pull request is looked after`, ctx.cmd(`show B${batch.no}`));
 }
 
-export function ageText(at, nowMs = Date.now()) {
+export function ageText(at, nowMs = clockMs()) {
   const mins = Math.max(0, Math.round((nowMs - Date.parse(at)) / 60000));
   if (mins < 1) return 'just now';
   if (mins < 120) return `${plural(mins, 'minute')} ago`;
@@ -17,7 +18,7 @@ export function ageText(at, nowMs = Date.now()) {
   return hours < 48 ? `${plural(hours, 'hour')} ago` : `${plural(Math.round(hours / 24), 'day')} ago`;
 }
 
-export function lookWho(look, nowMs = Date.now()) {
+export function lookWho(look, nowMs = clockMs()) {
   return `${lookParts(look).who} ${ageText(look.at, nowMs)}`;
 }
 
@@ -26,7 +27,7 @@ export function lookParts(look) {
   return { who: look.tool ? 'seen by the tool (pr.status)' : `said by ${look.by}`, at: look.at, rest: `gates ${look.gates} · ${remarks} · ${look.mergeable ? 'can be merged' : 'cannot be merged yet'}` };
 }
 
-export function lookText(b, look, nowMs = Date.now()) {
+export function lookText(b, look, nowMs = clockMs()) {
   if (!look) return 'not looked at yet';
   return `${lookWho(look, nowMs)}: ${lookParts(look).rest}`;
 }
@@ -124,11 +125,11 @@ export function blindSince(b, batch) {
   return !seen || batch.blind.n > seen.n ? batch.blind : null;
 }
 
-export function blindText(blind, nowMs = Date.now()) {
+export function blindText(blind, nowMs = clockMs()) {
   return `the tool cannot look: pr.status ${blind.said} (first ${ageText(blind.since, nowMs)}, last ${ageText(blind.at, nowMs)}); visits look after it every pr.visit minutes until it answers`;
 }
 
-export function lookDue(b, batch, nowMs = Date.now()) {
+export function lookDue(b, batch, nowMs = clockMs()) {
   if (!b.config.get('pr.status') || !batch.pr || !b.prWaits(batch)) return false;
   const seen = toolLook(batch);
   const tried = [seen, blindSince(b, batch)].filter(Boolean).sort((x, y) => x.n - y.n).pop();
@@ -160,7 +161,7 @@ export function visitPeriod(b, batch) {
   return Math.max(base, Math.min(base * 2 ** w.same, b.config.get('pr.visit.max')));
 }
 
-export function visitWhy(b, batch, nowMs = Date.now()) {
+export function visitWhy(b, batch, nowMs = clockMs()) {
   if (!b.prWaits(batch)) return null;
   const last = lastVisit(b, batch);
   const sinceN = last?.n ?? 0;

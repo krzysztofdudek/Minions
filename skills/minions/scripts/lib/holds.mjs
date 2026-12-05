@@ -1,4 +1,5 @@
 import { creditOut, creditLine, spell, clock } from './credit.mjs';
+import { clockMs } from './clock.mjs';
 
 const MINUTE = 60 * 1000;
 const iso = (ms) => new Date(ms).toISOString();
@@ -54,7 +55,7 @@ function gap(b, nowMs) {
   };
 }
 
-export function holds(b, nowMs = Date.now()) {
+export function holds(b, nowMs = clockMs()) {
   return [credit(b, nowMs), ...remotes(b, nowMs), gap(b, nowMs)].filter(Boolean);
 }
 

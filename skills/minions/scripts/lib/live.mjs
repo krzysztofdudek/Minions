@@ -11,6 +11,7 @@ import { criterionText } from './input.mjs';
 import { farCards } from './boards.mjs';
 import { runLine } from './runs.mjs';
 import { pidAlive, plural, short, Refusal } from './util.mjs';
+import { clockMs, clockNow } from './clock.mjs';
 
 function running(b) {
   return [...b.agents.values()].filter((a) => a.state === 'running' && pidAlive(a.pid));
@@ -33,7 +34,7 @@ export function boardLead(ctx) {
   const b = ctx.board();
   if (b.engine.on && (serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env))) return { who: 'engine', sessions: [] };
   const fresh = b.config.get('stale') * 60 * 1000;
-  const reviewing = b.openReviews().filter((r) => r.opener !== 'engine' && Date.now() - Date.parse(r.at) < fresh).map((r) => sessionName(r.opener, r.via));
+  const reviewing = b.openReviews().filter((r) => r.opener !== 'engine' && clockMs() - Date.parse(r.at) < fresh).map((r) => sessionName(r.opener, r.via));
   const sessions = [...new Set([...handedList(ctx).map((x) => x.session), ...reviewing])];
   return { who: sessions.length ? 'session' : 'nobody', sessions };
 }
@@ -275,7 +276,7 @@ function byHandFinished(b) {
 }
 
 function finished(b) {
-  const day = new Date().toDateString();
+  const day = clockNow().toDateString();
   const today = (at) => new Date(at).toDateString() === day;
   const out = [...b.agents.values()].filter((a) => a.state !== 'running' && a.endAt && today(a.endAt)).reverse().map((a) => ({
     label: `A${a.no}`, role: a.role, on: b.label(a.ref), model: a.model, secs: a.secs, tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null,
@@ -349,7 +350,7 @@ function sinceSeen(b) {
 }
 
 function today(b) {
-  const day = new Date().toDateString();
+  const day = clockNow().toDateString();
   const isToday = (at) => at && new Date(at).toDateString() === day;
   let landed = 0;
   let red = 0;
