@@ -27,6 +27,8 @@ test('hub drives every board whose engine is on, each in an engine process of it
     assert.equal(db.parent, hub.child.pid);
     assert.notEqual(da.pid, db.pid, 'each board has an engine process of its own');
     assert.equal(engineDriver(off), null, 'a board whose engine is off is not driven');
+    const looked = (await state(hub.url)).boards;
+    assert.deepEqual(['alpha', 'beta', 'quiet'].map((n) => looked.find((x) => x.name === n).engine.process), [da.pid, db.pid, null]);
     assert.deepEqual(eventsOf(off).filter((x) => x.do === 'batch.open'), []);
 
     const served = e.run(['serve', '--port', '0'], { cwd: beta, env: { MINIONS_HOME: h1 } });
@@ -105,12 +107,15 @@ test('a shared board names the machine that drives it; an engine on another mach
     const b = d.boards[0];
     assert.equal(b.engine.elsewhere, 'one');
     assert.equal(b.lead.line, 'the engine on one');
-    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(b.engine.process, null, 'the hub of another machine, having looked at the board, started no engine for it');
     assert.equal(engineDriver(dir), null, 'the hub of another machine does not drive it');
 
     assert.match(e.ok(['engine', 'on', '--words', 'move it here'], at(two)), /^engine on: moved here from one · driven on two: /m);
     assert.equal(eventsOf(dir).filter((x) => x.do === 'engine').pop().machine, 'two');
-    await until('the hub of two drives it now', rescanned(hub, () => engineDriver(dir)?.parent === hub.child.pid));
+    await until('the hub of two drives it now', async () => {
+      const p = (await state(hub.url)).boards[0].engine.process;
+      return p && engineDriver(dir)?.pid === p && engineDriver(dir).parent === hub.child.pid;
+    });
     await until('the work lands on two', () => column(e, dir, 1) === 'done');
     assert.match(e.ok(['_engine', '--once'], at(one)), /runs on two: this machine does not drive it/);
   } finally {

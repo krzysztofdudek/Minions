@@ -1066,7 +1066,7 @@ The server acts for the owner, so it makes sure a request comes from its own pag
 | Route | Answer |
 |---|---|
 | `GET /` | the hub page |
-| `GET /state` | `{ "at", "patterns", "machine", "boards": [ { "key", "name", "root", "url", "goal", "columns": { "<column>": <count> }, "batches", "lead": { "who", "line", "at" }, "waiting", "engine": { "on", "machine", "elsewhere", "driver": { "via", "url", "pid", "here", "text" } }, "stands", "series", "error" } ], "queues": { "himself": [item…], "ready": [item…] } }`; `?scan` looks for boards first |
+| `GET /state` | `{ "at", "patterns", "machine", "boards": [ { "key", "name", "root", "url", "goal", "columns": { "<column>": <count> }, "batches", "lead": { "who", "line", "at" }, "waiting", "engine": { "on", "machine", "elsewhere", "driver": { "via", "url", "pid", "here", "text" }, "process" }, "stands", "series", "error" } ], "queues": { "himself": [item…], "ready": [item…] } }`; `?scan` looks for boards first and starts or stops their engines before it answers; `process` is the pid of the engine process this hub runs for the board, or `null` |
 | `GET /events` | a `change` event whenever a board appears, goes, or its record, runs, agents or server change |
 | `* /b/<key>/…` | the routes of 10.1 for that board, answered by the board server's own code; `/b/<key>` moves to `/b/<key>/` |
 

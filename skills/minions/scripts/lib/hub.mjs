@@ -129,7 +129,7 @@ function hubSignature(roots) {
   }).join('\n');
 }
 
-export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid) {
+export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map()) {
   const boards = roots.map((root) => {
     const sig = hubSignature([root]);
     const hit = cache.get(root);
@@ -143,7 +143,7 @@ export function hubState(roots, cache = new Map(), patterns = [], hubPid = proce
   const order = (x, y) => y.holds - x.holds || String(x.since ?? '').localeCompare(String(y.since ?? ''));
   return {
     at: nowIso(), patterns, machine: machineStands(boards),
-    boards: boards.map(({ items: _i, ...b }) => b),
+    boards: boards.map(({ items: _i, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
     queues: {
       himself: items.filter((i) => i.queue === 'himself').sort(order),
       ready: items.filter((i) => i.queue !== 'himself').sort(order),
@@ -281,7 +281,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
     return Promise.all(kids.map((c) => (c.exitCode != null || c.signalCode != null ? null : new Promise((r) => c.once('exit', r)))));
   };
 
-  return { pass, close, begin: (u) => { url = u; }, driving: () => [...engines].filter(([, e]) => e.child).map(([root]) => root) };
+  return { pass, close, begin: (u) => { url = u; }, processes: () => new Map([...engines].filter(([, e]) => e.child).map(([root, e]) => [root, e.child.pid])) };
 }
 
 export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000, syncLimit = SYNC_LIMIT * 1000 } = {}) {
@@ -380,7 +380,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       if (p === '/state') {
         if (url.searchParams.has('scan')) scan();
         else fresh();
-        return sendPacked(res, JSON.stringify(hubState(roots, cache, patternsOf(env))));
+        return sendPacked(res, JSON.stringify(hubState(roots, cache, patternsOf(env), process.pid, driver?.processes())));
       }
       if (p === '/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', ...NO_FRAMES });
