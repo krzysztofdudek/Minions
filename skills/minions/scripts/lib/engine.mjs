@@ -474,7 +474,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     clearTimeout(timer);
     timer = setTimeout(tick, 300);
   };
-  for (const d of [path.join(root, '.minions', 'events'), path.join(root, '.minions', 'local', 'agents')]) {
+  for (const d of [path.join(root, '.minions', 'events'), path.join(root, '.minions', 'local', 'shared', 'events'), path.join(root, '.minions', 'local', 'agents')]) {
     try {
       fs.mkdirSync(d, { recursive: true });
       watchers.push(fs.watch(d, soon));

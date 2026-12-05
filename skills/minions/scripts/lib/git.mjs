@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { realpath, short } from './util.mjs';
 
-export function git(cwd, args, { allowFail = false, input, env } = {}) {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', input, env: env ? { ...process.env, ...env } : undefined, maxBuffer: 64 * 1024 * 1024 });
-  const res = { ok: r.status === 0, code: r.status, out: (r.stdout ?? '').replace(/\n$/, ''), err: (r.stderr ?? '').trim() };
+export function git(cwd, args, { allowFail = false, input, raw = false } = {}) {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', input, maxBuffer: 64 * 1024 * 1024 });
+  const res = { ok: r.status === 0, code: r.status, out: raw ? r.stdout ?? '' : (r.stdout ?? '').replace(/\n$/, ''), err: (r.stderr ?? '').trim() };
   if (!res.ok && !allowFail) {
     const e = new Error(`git ${args.join(' ')} failed in ${cwd}: ${res.err || res.out}`);
     e.git = res;
