@@ -126,7 +126,7 @@ main { max-width: 1440px; margin: 0 auto; padding: 22px 24px 48px; }
 <script>
 'use strict';
 const S = { data: null, err: null, connected: false, filter: { board: '', series: '', ref: '' }, open: {}, frameSrc: '' };
-const KIND = { question: 'question', tick: 'tick', markers: 'conflict markers', task: 'your task', ideas: 'ideas', considering: 'in consideration', agreed: 'agreed', requirement: 'requirement' };
+const KIND = { question: 'question', tick: 'tick', markers: 'conflict markers', refs: 'references', task: 'your task', ideas: 'ideas', considering: 'in consideration', agreed: 'agreed', requirement: 'requirement' };
 const COLS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked'];
 const $ = (id) => document.getElementById(id);
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }

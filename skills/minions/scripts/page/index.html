@@ -1024,6 +1024,7 @@ function queueItem(w) {
   else if (w.kind === 'away') id = 'away-' + w.repo;
   else if (w.kind === 'tick') id = w.series ? 'S-' + w.series : 'T' + w.label;
   else if (w.kind === 'considering') id = 'considering';
+  else if (w.kind === 'refs') id = 'refs';
   else id = w.release ? 'B' + w.label : 'ideas';
   const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   return Object.assign({}, w, { id, held, since: ms(w.since) });
@@ -1446,7 +1447,7 @@ function renderHeader() {
   }
 }
 
-const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'] };
+const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'], refs: ['References', 'box'] };
 function itemTitle(w) {
   if (w.kind === 'ideas' && !w.release) { const n = (w.cards || []).length; return plural(n, 'idea') + ' wait' + (n === 1 ? 's' : '') + ' for your word'; }
   if (w.kind === 'ideas' && w.release) return w.title;
@@ -1464,6 +1465,7 @@ function consequence(w) {
   if (w.kind === 'tick') s += w.series ? ' · ' + plural((w.pending || []).length, 'criterion', 'criteria') + ' of yours' : (w.exhibits || []).length ? ' · ' + plural(w.exhibits.length, 'exhibit') + (w.by ? ' from ' + esc(whoText(w.by)) : '') : ' · no exhibit';
   if (w.kind === 'ideas') s += w.release ? ' · holds the release' : ' · ' + plural((w.cards || []).length, 'proposed card');
   if (w.kind === 'considering') s += ' · taken in, not yet let in';
+  if (w.kind === 'refs') s = '<span>' + plural((w.cards || []).length, 'card') + '</span> · nothing is stopped';
   return s;
 }
 function anyWorking(L) {
@@ -1546,7 +1548,7 @@ function ctxHtml(it) {
     if (ag) about += '<dt>Agent</dt><dd><a href="#/live/' + ag.label + '">' + esc(ag.role) + ' ' + esc(det.batch.worker || '') + '</a> <span class="muted mono">· ' + ag.label + '</span></dd>';
   }
   if (it.kind === 'question') about += '<dt>Asked by</dt><dd>' + esc(whoText(it.by) || 'unknown') + '</dd>';
-  if (it.kind === 'ideas' || it.kind === 'considering') about += '<dt>' + (it.kind === 'ideas' ? 'Ideas' : 'Cards') + '</dt><dd>' + (it.cards || []).map((n) => '<a href="#/board/' + n + '">' + n + '</a>').join(', ') + '</dd>';
+  if (it.kind === 'ideas' || it.kind === 'considering' || it.kind === 'refs') about += '<dt>' + (it.kind === 'ideas' ? 'Ideas' : 'Cards') + '</dt><dd>' + (it.cards || []).map((n) => '<a href="#/board/' + n + '">' + n + '</a>').join(', ') + '</dd>';
   if (it.kind === 'stalled') about += '<dt>Review</dt><dd><span class="mono">' + esc(it.label) + '</span> <span class="muted">· ' + (it.review.kind === 'batch' ? 'of ' : 'of the debt, ') + esc(it.review.batches.join(' ')) + '</span></dd><dt>Reviewer</dt><dd>' + esc(it.review.reviewer) + '</dd>';
   if (it.kind === 'away') about += '<dt>Repository</dt><dd>' + esc(it.repo) + '</dd>';
   if (it.kind === 'markers') about += '<dt>Batch</dt><dd><span class="mono">' + esc(it.label) + '</span></dd><dt>Worker</dt><dd>' + esc(it.by) + '</dd>';
@@ -1570,6 +1572,7 @@ function stageHtml(it) {
   if (it.kind === 'stalled') return stStalled(it);
   if (it.kind === 'away') return stAway(it);
   if (it.kind === 'markers') return stMarkers(it);
+  if (it.kind === 'refs') return stRefs(it);
   return stIdeas(it);
 }
 function stTerminal(it, meta, happened, todo, commands, open) {
@@ -1594,6 +1597,14 @@ function stAway(it) {
     'This machine has no checkout of ' + esc(it.repo) + ', so no worker starts on ' + (it.cards.length === 1 ? 'the card' : 'these cards') + ' from here.',
     'Tell the board where ' + esc(it.repo) + ' is checked out.',
     ['minions repo add ' + it.repo + ' <its folder>'],
+    'Open the card');
+}
+function stRefs(it) {
+  return stTerminal(it,
+    '<span>' + (it.cards.length === 1 ? 'card ' : 'cards ') + it.cards.join(' ') + '</span>',
+    'A card goes out under one reference, and ' + (it.cards.length === 1 ? 'this card has' : 'these cards have') + ' none or two with none chosen.',
+    'Give each card its reference, or say which one of its references it goes out under.',
+    ['minions edit <card> --ref <system>:<key>', 'minions edit <card> --out <system>:<key>'],
     'Open the card');
 }
 function stMarkers(it) {
@@ -2800,7 +2811,7 @@ const SCREEN_KEYS = {
       if (lk === 'p') { ACT.ideaspark(); return true; }
       if (lk === 'd') { ACT.ideasdrop(); return true; }
     }
-    if ((it.kind === 'stalled' || it.kind === 'away' || it.kind === 'markers') && lk === 'o') { ACT.opencard(); return true; }
+    if ((it.kind === 'stalled' || it.kind === 'away' || it.kind === 'markers' || it.kind === 'refs') && lk === 'o') { ACT.opencard(); return true; }
     return false;
   },
   board: (e, k, a) => {

@@ -44,6 +44,25 @@ function carriers(b, cards) {
   return (live.length ? live : cards).map((c) => c.id);
 }
 
+const RANK = ['dropped', 'parked', 'ideas', 'considering', 'ready', 'doing', 'checking', 'done'];
+const WEIGHT = { done: 3, back: 2, enter: 1, leave: 0 };
+
+function stateLine(lines, due, now) {
+  const parts = (l) => l.moment.split(':');
+  const weight = (l) => WEIGHT[parts(l)[0]] * 100 + RANK.indexOf(parts(l)[1]);
+  const best = due.reduce((x, l) => (!x || weight(l) > weight(x) ? l : x), null);
+  if (!best) return null;
+  const [kind, col] = parts(best);
+  if (kind !== 'enter' && kind !== 'leave') return best;
+  const further = lines.some((l) => {
+    const [k, c] = parts(l);
+    return k === 'enter' && now.columns.includes(c) && RANK.indexOf(c) > RANK.indexOf(col);
+  });
+  return further ? null : best;
+}
+
+const repointed = (b, ref, prev) => (b.repointed.get(ref) ?? 0) > (prev?.n ?? 0);
+
 const sameState = (a, b) => a.done === b.done && a.columns.join(' ') === b.columns.join(' ');
 
 function reached(line, prev, now) {
@@ -56,7 +75,7 @@ function reached(line, prev, now) {
 
 function systemRefs(b, systems) {
   const refs = new Set([...b.cards.values()].flatMap((c) => c.refs ?? []));
-  for (const ref of b.refStates.keys()) refs.add(ref);
+  for (const ref of [...b.refStates.keys(), ...b.repointed.keys()]) refs.add(ref);
   return [...refs].filter((r) => systems.has(refSystem(r))).sort();
 }
 
@@ -67,14 +86,29 @@ export function owedItems(b) {
   for (const ref of systemRefs(b, new Set(lines.map((l) => l.system)))) {
     const now = refNow(b, ref);
     const prev = b.refStates.get(ref) ?? { columns: [], done: false, n: 0 };
-    if (!now.cards.length) {
-      if (prev.columns.length || prev.done) items.push({ do: 'ref.state', ref, columns: [], done: false, ...BY });
+    const state = { do: 'ref.state', ref, columns: now.columns, done: now.done, ...BY };
+    if (repointed(b, ref, prev)) {
+      items.push(state);
       continue;
     }
-    const due = lines.filter((l) => l.system === refSystem(ref) && reached(l, prev, now));
+    if (!now.cards.length) {
+      if (prev.columns.length || prev.done) items.push(state);
+      continue;
+    }
+    const mine = lines.filter((l) => l.system === refSystem(ref));
+    const due = mine.filter((l) => reached(l, prev, now));
     if (sameState(prev, now) && !due.length) continue;
-    items.push({ do: 'ref.state', ref, columns: now.columns, done: now.done, ...BY });
-    for (const l of due) items.push({ do: 'duty', no: '+', system: l.system, moment: l.moment, ref, text: fillText(l.text, ref), line: l.id, cards: carriers(b, now.cards), ...BY });
+    items.push(state);
+    const open = openDuties(b).filter((d) => d.ref === ref);
+    const line = stateLine(mine, due, now);
+    if (!line) {
+      if (!now.done) for (const d of open.filter((x) => x.moment === 'done')) items.push({ do: 'duty.skip', duty: d.id, why: `the cards of ${ref} are not all done any more`, ...BY });
+      continue;
+    }
+    const text = fillText(line.text, ref);
+    if (open.length === 1 && open[0].text === text) continue;
+    for (const d of open) items.push({ do: 'duty.skip', duty: d.id, why: `replaced by what ${ref} should be now`, ...BY });
+    items.push({ do: 'duty', no: '+', system: line.system, moment: line.moment, ref, text, line: line.id, cards: carriers(b, now.cards), ...BY });
   }
   return items;
 }
@@ -105,8 +139,10 @@ function baseline(b, system) {
   for (const ref of systemRefs(b, new Set([system]))) {
     const now = refNow(b, ref);
     const prev = b.refStates.get(ref);
-    if (prev && sameState(prev, now)) continue;
-    if (!prev && !now.cards.length) continue;
+    if (!repointed(b, ref, prev)) {
+      if (prev && sameState(prev, now)) continue;
+      if (!prev && !now.cards.length) continue;
+    }
     items.push({ do: 'ref.state', ref, columns: now.columns, done: now.done, ...BY });
   }
   return items;
