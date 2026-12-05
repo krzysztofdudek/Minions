@@ -316,7 +316,7 @@ function engineWanted(root, cache, env) {
   try {
     for (const e of readEvents(root)) {
       if (e.do === 'init') mode = e.mode ?? mode;
-      if (e.do === 'engine' && e.n > last) {
+      if (e.do === 'engine' && e.n >= last) {
         last = e.n;
         on = !!e.on;
         machine = e.machine ?? null;
