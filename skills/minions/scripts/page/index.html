@@ -1185,7 +1185,8 @@ function afterHand() {
   HAND.timer = setTimeout(() => {
     if (handBusy()) { afterHand(); return; }
     const u = HAND.update, b = HAND.body; HAND.update = null; HAND.body = false;
-    if (u) applyUpdate(u); else if (b) renderBodyKeep();
+    if (u) applyUpdate(u);
+    if (b) renderBodyKeep();
   }, 250);
 }
 app.addEventListener('touchstart', (e) => { HAND.on = e.touches.length; HAND.last = now(); HAND.swiped = false; }, { passive: true, capture: true });
@@ -1247,7 +1248,7 @@ function loadCard(no, again) {
   let changed = false;
   getJson('state?card=' + encodeURIComponent(no)).then((d) => { changed = !same(rec.data, d.card) || !!rec.err; rec.data = d.card; rec.err = null; })
     .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
-    .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadCard(no, true); } else if (changed) renderBodyKeep(); });
+    .finally(() => { rec.busy = false; rec.changed = rec.changed || changed; if (rec.again) { rec.again = false; loadCard(no, true); } else if (rec.changed) { rec.changed = false; renderBodyKeep(); } });
 }
 function loadSeries(tag, again) {
   const c = S.series[tag];

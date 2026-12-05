@@ -705,6 +705,9 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the series');
   ok(/^Put away the series clients: \d+ cards? left the board\.$/.test(await toast(page)), 'the note says what left: ' + await toast(page));
   await page.click('#toast-u');
+  const back = await confirmText(page);
+  ok(/^Bring back \d+ cards?$/.test(back), 'Undo of putting a series away asks the same counted question first: ' + back);
+  await confirmYes(page);
   ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'open')), 'Undo brings the series back');
   await page.evaluate(() => { location.hash = '#/series/invoicing'; });
   await settle(page, 1200);

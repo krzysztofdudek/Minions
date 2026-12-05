@@ -452,3 +452,17 @@ test('page: an Undo of a weighty act asks the same counted question; any Undo fi
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(h.calls, [['act', 'unpark'], ['mark', 'e', 'undone'], ['toast', 'Undone.']], 'a light Undo on a card still where the act left it runs at once, unasked');
 });
+
+test('page: a card that loads while a finger holds redraws still shows once the finger lifts, also when a board change waits with it', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const h = new Function(`
+    const calls = []; let busy = false;
+    const HAND = { update: 'event', body: true, timer: null };
+    const setTimeout = (f) => { f(); return 1; }; const clearTimeout = () => {};
+    const handBusy = () => busy; const applyUpdate = (u) => calls.push('update ' + u); const renderBodyKeep = () => calls.push('body');
+    ${pageCode(html, 'afterHand')}
+    afterHand();
+    return calls;`)();
+  assert.deepEqual(h, ['update event', 'body'], 'the held change does not swallow the redraw of the open sheet');
+  assert.match(pageCode(html, 'loadCard'), /rec\.changed = rec\.changed \|\| changed; if \(rec\.again\) \{ rec\.again = false; loadCard\(no, true\); \} else if \(rec\.changed\) \{ rec\.changed = false; renderBodyKeep\(\); \}/, 'a change found by a fetch that is fetched again still redraws');
+});
