@@ -40,7 +40,7 @@ test('agreeing a requirement pins its document; a change shows with the differen
   assert.match(e.ok(['accept', '1', '--words', 'the new rate holds']), /^agreed again 1: its title, plain line, criteria and document as they read now are the agreed text; its cards not started are free; cutting it is marked finished again once nothing more comes from the new text \(minions cut 1 --finished --note "…"\) · built to the earlier text: 2, until someone confirms each/m);
   assert.doesNotMatch(e.ok(['show', '1']), /changed since agreed/);
   assert.doesNotMatch(e.ok(['show', '3']), /blocked by/);
-  assert.match(e.ok(['confirm', '2', '--note', 'the line takes the rate from the settings, 8% shows']), /^2 confirmed: it holds to requirement 1 as it reads now$/m);
+  assert.match(e.ok(['confirm', '2', '--note', 'the line takes the rate from the settings, 8% shows', '--by', 'tester']), /^2 confirmed: it holds to requirement 1 as it reads now$/m);
   assert.doesNotMatch(e.ok(['show', '1']), /built to the earlier text/);
   assert.doesNotMatch(e.ok(['next']), /requirement 1|card 2 was built/);
   e.ok(['dispatch', '3', '--here']);
@@ -151,4 +151,17 @@ test('the owner\'s own edit agrees only what he changed: an agent\'s change stil
   assert.doesNotMatch(show, /^ {2}[-+] for the owner:/m);
   e.ok(['accept', '1', '--words', 'Poland it is']);
   assert.doesNotMatch(e.ok(['show', '1']), /changed since agreed/);
+}));
+
+test('the one who declared a card done does not confirm it holds to a requirement\'s new text', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'tax', '--kind', 'requirement', '--doc', '-', '--words', 'a'], { input: '23%\n' });
+  e.ok(['add', 'line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['done', '2', '--note', 'built', '--by', 'w1']);
+  e.ok(['edit', '1', '--doc', '-', '--words', 'b'], { input: '8%\n' });
+  const own = e.run(['confirm', '2', '--note', 'mine holds', '--by', 'w1']);
+  assert.equal(own.code, 1, own.all);
+  assert.match(own.err, /w1 declared card 2 done: someone else confirms it/);
+  assert.match(e.ok(['show', '2']), /^built to the earlier text of requirement 1/m);
+  e.ok(['confirm', '2', '--note', 'the rate shows', '--by', 'tester']);
 }));
