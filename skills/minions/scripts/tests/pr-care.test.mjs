@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, SCRIPT, PATIENCE } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
+import { fold } from '../lib/state.mjs';
+import { visitPeriod, visitWhy } from '../lib/care.mjs';
 
 const S = JSON.stringify(SCRIPT);
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -82,6 +84,9 @@ test('a batch that waits for its pull request frees its worker slot and counts a
   assert.ok(e.json(['next']).moves.some((m) => /dispatch 2$/.test(m.cmd)), 'green, B1 gives up its slot');
   e.ok(['set', 'pr.open', '1']);
   assert.ok(!e.json(['next']).moves.some((m) => / dispatch /.test(m.cmd)), 'one pull request waits and pr.open is 1');
+  assert.match(e.ok(['next']), /cards 2 3 stay in Ready: 1 pull request waits to be merged \(B1\) and pr\.open is 1: nothing new starts until one lands/);
+  e.ok(['set', 'pr.open', '2']);
+  assert.doesNotMatch(e.ok(['next']), /pr\.open is/);
   assert.equal(of(e, 'config').find((x) => x.key === 'pr.open').by, 'lead', 'pr.open needs no words');
   assert.notEqual(e.run(['set', 'merge.by', 'worker']).code, 0, 'merge.by is the owner\'s');
   assert.notEqual(e.run(['set', 'pr.status', 'gh pr view']).code, 0, 'pr.status is the owner\'s');
@@ -101,7 +106,7 @@ test('the engine starts a visit that opens the pull request and records what it 
   await settle(e);
   const start = of(e, 'agent.start')[0];
   assert.deepEqual([start.role, start.by], ['visit', 'engine']);
-  assert.match(fs.readFileSync(path.join(e.base, 'prompt-B1.txt'), 'utf8'), /^You look after the pull request of a Minions batch\. Run: minions visit B1\. Do what it prints/);
+  assert.match(fs.readFileSync(path.join(e.base, 'prompt-B1.txt'), 'utf8'), /^You look after the pull request of a Minions batch\. Run: minions visit B1 --key \w+\. Do what it prints/);
   const brief = fs.readFileSync(path.join(e.base, 'briefs-B1.txt'), 'utf8');
   assert.match(brief, /^# Visit brief · the pull request of batch B1$/m);
   assert.match(brief, /^not open yet: it goes into main$/m);
@@ -130,6 +135,9 @@ test('the engine starts a visit that opens the pull request and records what it 
   assert.equal(item.label, 'B1');
   assert.equal(item.url, 'https://forge.example/pull/1');
   assert.match(item.line, /^B1 \(card 1\) can be merged: https:\/\/forge\.example\/pull\/1 · said by w1 /);
+  assert.deepEqual(Object.keys(item.lookParts), ['who', 'at', 'rest']);
+  assert.equal(item.lookParts.at, of(e, 'pr.seen').pop().at, 'the page gets the time of the look, and ticks its age itself');
+  assert.equal(owner.merges.batches[0].look.parts.who, 'said by w1');
   assert.equal(owner.merges.batches[0].can, true);
   assert.match(e.ok(['owner']), /^\s+can be merged now: said by w1 /m);
   assert.equal(e.json(['board']).waiting.find((w) => w.kind === 'merge').label, 'B1');
@@ -213,6 +221,12 @@ test('a remark is filed once as a card or a question with its address; the card 
   assert.match(filed, /^2 ideas/m);
   e.ok(['ask', 'The reviewer asks why the page is plain; I propose to answer that the style comes next.', '--from', 'B1', '--remark', r2], { env: { MINIONS_BY: 'w1' } });
   assert.doesNotMatch(e.ok(['show', 'B1']), /remarks not filed yet/);
+  const twice = e.run(['add', 'the heading says page', '--plain', 'The heading reads wrong.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', r1], { env: { MINIONS_BY: 'w1' } });
+  assert.notEqual(twice.code, 0, 'a remark filed as a card is not filed again as a card');
+  assert.match(twice.all, new RegExp(`the remark ${r1} is filed already, as card 2: a remark is filed once`));
+  const asked = e.run(['ask', 'The reviewer asks for a new heading.', '--from', 'B1', '--remark', r1], { env: { MINIONS_BY: 'w1' } });
+  assert.notEqual(asked.code, 0, 'nor as a question');
+  assert.match(e.run(['add', 'why plain', '--plain', 'The page is plain.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', r2], { env: { MINIONS_BY: 'w1' } }).all, /is filed already, as Q\d+/);
   assert.match(e.ok(['visit', 'B1']), new RegExp(`^remarks filed already, never again: ${r1} ${r2}$`, 'm'));
   assert.match(e.ok(['show', '2']), new RegExp(`^from the remark ${r1} on the pull request of B1$`, 'm'));
   const q = e.json(['owner']).waiting.find((w) => w.kind === 'question');
@@ -285,6 +299,45 @@ test('with pr.status the engine looks by itself and starts a visit only for what
   await settle(e);
 }));
 
+test('a pr.status that cannot answer is shown where the owner looks, and visits look after the pull request every pr.visit until it answers again', withEnv({}, async (e) => {
+  prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const answer = path.join(e.base, 'answer.json');
+  fs.writeFileSync(answer, 'fail');
+  e.ok(['set', 'pr.status', script(e, 'status.mjs', `import fs from 'node:fs';\nconst a = fs.readFileSync(${JSON.stringify(answer)}, 'utf8');\nif (a === 'fail') { process.stderr.write('gh: authentication required\\n'); process.exit(4); }\nprocess.stdout.write(a);\n`), '--words', 'ask the forge']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'visitor.mjs', VISITOR)} {prompt}`, '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  plan(e, ['--gates', 'pending', '--mergeable', 'no']);
+
+  assert.match(tick(e), /A1 visit w1 started on B1/, 'the tool cannot look, so a visit looks');
+  await settle(e);
+  assert.equal(of(e, 'pr.blind').length, 1);
+  assert.match(of(e, 'pr.blind')[0].said, /^ended with 4: gh: authentication required$/);
+  assert.doesNotMatch(tick(e), /visit/, 'within pr.visit neither a look nor a visit comes again');
+  assert.equal(of(e, 'pr.blind').length, 1);
+  const line = /the tool cannot look: pr\.status ended with 4: gh: authentication required \(first just now, last just now\); visits look after it every pr\.visit minutes until it answers/;
+  assert.match(e.ok(['owner']), line);
+  assert.match(e.ok(['next']), /B1: the tool cannot look: pr\.status ended with 4/);
+  assert.match(e.ok(['next']), /minions pr B1 --look/);
+  assert.match(e.ok(['show', 'B1']), line);
+  assert.match(e.ok(['visit', 'B1']), line);
+  assert.equal(e.json(['owner']).merges.batches[0].blind.startsWith('the tool cannot look'), true);
+
+  e.ok(['set', 'pr.visit', '0']);
+  assert.match(tick(e), /A2 visit w1 started on B1/, 'the period is over: the next visit comes as without pr.status');
+  await settle(e);
+  assert.equal(of(e, 'pr.blind').length, 2);
+  assert.equal(e.json(['show', 'B1']).blind.since, of(e, 'pr.blind')[0].at, 'the failure counts from its first time');
+
+  fs.writeFileSync(answer, JSON.stringify({ gates: 'pending', remarks: [], mergeable: false }));
+  assert.doesNotMatch(tick(e), /visit/, 'pr.status answers again: a visit starts only for what its look asks');
+  assert.doesNotMatch(e.ok(['owner']), /cannot look/);
+  assert.doesNotMatch(e.ok(['next']), /cannot look/);
+}));
+
 test('a pull request that goes into the branch of a batch below is never merged by its worker before that batch lands', withEnv({}, (e) => {
   prBoard(e);
   e.ok(['set', 'merge.by', 'worker', '--words', 'merge them yourselves']);
@@ -298,4 +351,105 @@ test('a pull request that goes into the branch of a batch below is never merged 
   e.ok(['pr', 'B2', 'https://forge.example/pull/2']);
   assert.match(e.ok(['visit', 'B2']), /^6\. Never merge it while B1, whose branch it goes into, has not landed: that pull request is merged first\./m);
   assert.match(e.ok(['visit', 'B1']), /^6\. Merge it only when the forge reports that it can be merged/m);
+}));
+
+test('without pr.status a pull request that waits on someone is visited less often: the period doubles with each unchanged look up to pr.visit.max, a change or a wake brings it back', withEnv({}, (e) => {
+  prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const w1 = { env: { MINIONS_BY: 'w1' } };
+  const seen = (...a) => e.ok(['pr', 'B1', '--seen', ...a], w1);
+  const period = () => {
+    const b = fold(e.events());
+    return visitPeriod(b, [...b.batches.values()][0]);
+  };
+  seen('--gates', 'pending', '--mergeable', 'no');
+  assert.equal(period(), 30, 'one look: pr.visit');
+  const periods = [];
+  for (let i = 0; i < 4; i++) {
+    seen('--gates', 'pending', '--mergeable', 'no');
+    periods.push(period());
+  }
+  assert.deepEqual(periods, [60, 120, 240, 240]);
+  assert.match(e.ok(['show', 'B1']), /^visits every 240 minutes: it waits on someone and 5 looks in a row found it unchanged; the period doubles from pr\.visit with each such look up to pr\.visit\.max, and a wake brings a visit at once$/m);
+  e.ok(['set', 'pr.visit.max', '90']);
+  assert.equal(period(), 90, 'pr.visit.max is a setting');
+  assert.equal(of(e, 'config').find((x) => x.key === 'pr.visit.max').by, 'lead', 'it needs no words');
+
+  const b = fold(e.events());
+  const batch = [...b.batches.values()][0];
+  const at = Date.parse('2026-12-05T10:00:00Z');
+  b.agents.set('visit', { id: 'visit', ref: batch.id, role: 'visit', n: batch.looks[batch.looks.length - 1].n, at: new Date(at).toISOString(), state: 'done' });
+  assert.equal(visitWhy(b, batch, at + 80 * 60000), null, 'within the longer period no visit');
+  assert.match(visitWhy(b, batch, at + 91 * 60000), /^the last look was /);
+  batch.wakes.push({ why: 'a review came', n: batch.looks[batch.looks.length - 1].n + 1, at: new Date(at).toISOString() });
+  assert.equal(visitWhy(b, batch, at + 60000), 'a platform woke it', 'a wake brings a visit at once');
+
+  seen('--gates', 'green', '--mergeable', 'no');
+  assert.equal(period(), 30, 'a look that changed brings pr.visit back');
+  seen('--gates', 'red', '--mergeable', 'no');
+  seen('--gates', 'red', '--mergeable', 'no');
+  assert.equal(period(), 30, 'a red gate is no wait on someone');
+}));
+
+const T3LIKE = `import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+const [repo, ref, prompt] = process.argv.slice(2);
+const label = prompt.match(/minions visit (B\\d+)/)[1];
+const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
+const m = (cwd, ...a) => spawnSync(process.execPath, [${S}, ...a], { cwd, encoding: 'utf8' });
+const out = path.join(process.env.MINIONS_ROOT, '..');
+const dir = path.join(out, 'platform', label + '-' + process.pid);
+git(repo, 'worktree', 'add', '-q', '-b', 'platform-' + process.pid, dir, ref);
+fs.appendFileSync(path.join(out, 'made.txt'), dir + '\\n');
+m(dir, 'visit', label, '--key', prompt.match(/--key (\\w+)/)[1]);
+if (fs.existsSync(path.join(out, 'commit-there'))) {
+  fs.writeFileSync(path.join(dir, 'stray.txt'), 'x\\n');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-q', '-m', 'stray');
+}
+const plan = JSON.parse(fs.readFileSync(path.join(out, 'plan.json'), 'utf8'));
+m(dir, 'pr', label, '--seen', ...plan);
+`;
+
+test('a visit started by a platform that makes a checkout of its own leaves none behind: the checkout and its branch go when the visit ends, unless they hold commits that are nowhere else', withEnv({}, async (e) => {
+  prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'platform.mjs', T3LIKE)} {repo} {ref} {prompt}`, '--words', 'use the platform']);
+  e.ok(['set', 'pr.visit', '0']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  plan(e, ['--gates', 'pending', '--mergeable', 'no']);
+  const made = () => fs.readFileSync(path.join(e.base, 'made.txt'), 'utf8').trim().split('\n');
+  const worktrees = () => git(e.dir, 'worktree', 'list', '--porcelain');
+
+  assert.match(tick(e), /A1 visit w1 started on B1/);
+  await settle(e);
+  const first = made()[0];
+  const other = path.join(e.base, 'someone else');
+  git(e.dir, 'worktree', 'add', '-q', '-b', 'someone-else', other, b1.branch);
+  e.ok(['visit', 'B1'], { cwd: other });
+  e.ok(['visit', 'B1', '--key', 'not-the-key'], { cwd: other });
+  assert.equal(of(e, 'visit.checkout').length, 1);
+  assert.equal(fs.realpathSync(of(e, 'visit.checkout')[0].path), fs.realpathSync(first));
+  fs.writeFileSync(path.join(e.base, 'commit-there'), '');
+  assert.match(tick(e), /A2 visit w1 started on B1/, 'the round that ends A1 starts the next visit, since pr.visit is 0');
+  assert.ok(!fs.existsSync(first), 'the checkout the platform made is gone');
+  assert.doesNotMatch(worktrees(), new RegExp(path.basename(first)));
+  const firstBranch = of(e, 'visit.checkout')[0].branch;
+  assert.match(firstBranch, /^platform-\d+$/);
+  assert.equal(git(e.dir, 'branch', '--list', firstBranch), '', 'and so is its branch');
+  assert.ok(fs.existsSync(b1.wt), 'the batch\'s own checkout stays');
+  assert.ok(fs.existsSync(other) && git(e.dir, 'branch', '--list', 'someone-else') !== '', 'a checkout that read the brief without the visit\'s key is someone else\'s and stays');
+
+  await settle(e);
+  tick(e);
+  const second = made()[1];
+  assert.ok(fs.existsSync(second), 'a checkout whose branch holds a commit that is nowhere else stays');
+  assert.match(git(e.dir, 'branch', '--list', of(e, 'visit.checkout')[1].branch), /platform-/);
 }));

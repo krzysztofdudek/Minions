@@ -3,7 +3,7 @@ import { quote } from '../lib/util.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, SCRIPT, BIN, PATIENCE } from './helpers.mjs';
+import { withEnv, script, git, SCRIPT, BIN, PATIENCE } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const S = JSON.stringify(SCRIPT);
@@ -166,22 +166,53 @@ test('remote: a reviewer in another session, at a path with a space, gets no --r
   assert.equal(b.json(['show', 'V1']).verdict.verdict, 'approve');
 }));
 
-test('remote: a reviewer in another session is not started when the record\'s path holds a space and its checkout does not lead to the record; the owner is asked', withEnv({ name: 'my repo' }, async (e) => {
-  const dir = path.join(e.dir, 'board');
-  fs.mkdirSync(dir);
+test('remote: a reviewer in another session on a board in a folder whose name holds spaces gets --record, and every command of its brief carries it', withEnv({ name: 'my repo' }, async (e) => {
+  const dir = path.join(e.dir, 'Topics', '2026.12.04 - Minions Skill');
+  fs.mkdirSync(dir, { recursive: true });
   const b = board(e, dir);
+  const seen = path.join(e.base, 'reviewer.json');
   b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   b.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'w']);
-  b.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
+  b.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', away(REVIEWER_PART))} {repo} {ref} ${seen} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.reviewer.session', 'remote', '--words', 'w']);
   b.ok(['engine', 'on', '--words', 'drive']);
   b.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   b.tick();
   await b.settle();
+  assert.match(b.tick(), /A2 reviewer r1 started on V1/);
+  await b.settle();
+  const out = JSON.parse(fs.readFileSync(seen, 'utf8'));
+  assert.match(out.prompt, /^You are a Minions reviewer\. Run: minions brief V1 --code [a-z0-9]{12} --record 2026-12-04-minions-skill-[0-9a-f]{6}\. Do what it prints\. End with the one line the tool gives you\.$/);
+  assert.equal(out.exit, 0, out.brief + out.verdict);
   b.tick();
-  assert.deepEqual(b.of('agent.start').map((a) => a.role), ['worker']);
-  const q = b.of('question').pop();
-  assert.match(q.text, /the reviewer runner cannot start on V1: the record's path .*my repo.* holds a character that a runner prompt cannot carry/);
+  assert.equal(b.json(['show', 'V1']).verdict.verdict, 'approve');
+}));
+
+test('remote: a worker that brings its own checkout is started on a board in a folder whose name holds spaces, and its prompt leads there', withEnv({}, async (e) => {
+  const dir = path.join(e.dir, 'Topics', '2026.12.04 - Minions Skill');
+  fs.mkdirSync(dir, { recursive: true });
+  const b = board(e, dir);
+  const seen = path.join(e.base, 'worker.txt');
+  b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  b.ok(['set', 'runner.worker.cmd', `${script(e, 'seen.mjs', "import fs from 'node:fs';\nfs.writeFileSync(process.argv[2], process.argv[3]);\n")} ${seen} {prompt}`, '--words', 'w']);
+  b.ok(['set', 'runner.worker.session', 'remote', '--words', 'w']);
+  b.ok(['set', 'dispatch.bring', 'true', '--words', 'w']);
+  b.ok(['engine', 'on', '--words', 'drive']);
+  b.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  assert.match(b.tick(), /A1 worker w1 started on B1/);
+  await b.settle();
+  const prompt = fs.readFileSync(seen, 'utf8');
+  assert.match(prompt, /^[A-Za-z0-9 .,:\-_/]+$/);
+  const id = prompt.match(/run: minions brief B1 --record (\S+?)\. Do what/)?.[1];
+  assert.ok(id, prompt);
+  const wt = path.join(e.base, 'own');
+  git(e.dir, 'worktree', 'add', '-q', '-b', 'mine', wt, 'main');
+  const brief = e.ok(['brief', 'B1', '--record', id], { cwd: wt });
+  assert.match(brief, /^B1 lives here now: /m);
+  assert.ok(brief.split(/\r?\n/).includes(`Then run: minions report B1 --record ${id}`), brief);
+  const unknown = e.run(['brief', 'B1', '--record', 'no-such'], { cwd: wt });
+  assert.equal(unknown.code, 1);
+  assert.match(unknown.err, /knows no record named no-such\ndo: /);
 }));
 
 test('remote: a runner template without {prompt} gets the prompt on standard input, and the review code is in no file of the record while the reviewer runs', withEnv({}, async (e) => {

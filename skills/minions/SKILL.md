@@ -115,7 +115,7 @@ Run `minions serve --stop` first, so no server of yours holds the board and noth
 
 ## Another board on another machine
 
-When work has to run where only another machine reaches, such as a client's test environment, hand the cards over in a file: `minions send <cards> --to <file>` here, `minions take <file>` there, and later `minions send --results all --to <file>` there and `minions take <file>` here. The owner carries the file, or tells you how: it leaves the machine, so it needs his word. What comes back is what the other board says. It proves nothing here and moves no card.
+When work has to run where only another machine reaches, such as a client's test environment, hand the cards over in a file: `minions send <cards> --to <file>` here, `minions take <file>` there, and later `minions send --results all --to <file>` there and `minions take <file>` here. The owner carries the file, or tells you how: it leaves the machine, so it needs his word. What comes back is what the other board says. It proves nothing here and moves no card. A card you sent is not started here, even after its results are back; `minions send --back <cards>` takes it back.
 
 ## A session that is not the console
 
@@ -182,7 +182,7 @@ D2 recorded: reaches the lead · replaces D1
 ```
 
 - Both parts of `by:jira-pass ref:jira` must match. `by:jira*` matches every name that starts so.
-- The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after he takes it back. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first.
+- The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after he takes it back. `minions show D1` lists the cards it let in, each with its column. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first.
 - This works with the intake `guarded`, the default. Under `closed` the rule lets nothing in, and under `open` cards enter without it.
 
 ## What never bends
@@ -207,6 +207,6 @@ D2 recorded: reaches the lead · replaces D1
 | review | `review` · `verdict` · `see` · `tick` · `return` · `confirm` (a card built to a requirement's earlier text) |
 | watch | `owner` · `health` · `stats` · `gate` · `serve` · `fine` · `stop` |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |
-| bring a Jarl loop over | `import jarl <loop folder> --dry`, then the same with `--kind <jarl kind>=<card kind>` and his words |
+| bring a Jarl loop over | `import jarl <loop folder> --dry`, then the same with `--kind <jarl kind>=<card kind>` and his words; run again, it also brings the cards up to date with the loop |
 
 `minions help <command>` prints one command's usage. A refusal ends with `try:` and the corrected command, or with `do:` and what to do when no single command sets it right.

@@ -174,3 +174,16 @@ test('a debt in a repository with no checkout here is offered to the owner as th
   assert.equal(e.events().filter((x) => x.do === 'review.open').length, 0);
   assert.deepEqual(e.json(['board']).next.filter((x) => x.kind === 'review').map((x) => x.waits), ['a checkout of other here']);
 }));
+
+test('repo add refuses a name that merge.by.<name> cannot carry, and records nothing; a name it takes has its merge.by key', withEnv({}, (e) => {
+  e.ok(['init', 'two repositories', '--words', 'go']);
+  const other = makeRepo(path.join(e.base, 'web app'));
+  const r = e.run(['repo', 'add', 'web app', other]);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /a repository's name is letters, digits, dots, dashes and underscores, so that merge\.by\.<name> can say who merges its pull requests: "web app" is not/);
+  assert.match(r.all, /repo add web-app /);
+  assert.ok(!fs.existsSync(path.join(e.dir, '.minions', 'local', 'repos.json')));
+  assert.match(e.ok(['repo', 'add', 'web-app', other]), /merged by the owner \(merge\.by\.web-app;/);
+  e.ok(['set', 'merge.by.web-app', 'worker', '--words', 'they merge']);
+  assert.equal(e.json(['config'])['merge.by.web-app'], 'worker');
+}));

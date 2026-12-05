@@ -47,7 +47,7 @@ export class Ctx {
   }
 
   get root() {
-    if (!this._root) this._root = requireRoot({ cwd: this.cwd, flagRoot: this.args.get('root'), env: this.env }, (extra) => this.retry(extra), this.m);
+    if (!this._root) this._root = requireRoot({ cwd: this.cwd, flagRoot: this.args.get('root'), flagRecord: this.args.get('record'), env: this.env }, (extra) => this.retry(extra), this.m);
     return this._root;
   }
 
@@ -149,8 +149,8 @@ export class Ctx {
   }
 
   cmd(rest) {
-    const root = this.args.get('root');
-    return `${this.m} ${rest}${root != null ? ` --root ${quote(root)}` : ''}`;
+    const flag = ['root', 'record'].find((k) => this.args.get(k) != null);
+    return `${this.m} ${rest}${flag ? ` --${flag} ${quote(this.args.get(flag))}` : ''}`;
   }
 
   retry(extra = '', { drop = [], map = {} } = {}) {
@@ -217,9 +217,9 @@ export class Ctx {
 
   targetCheckout(repo) {
     const dir = this.repoDir(repo);
-    const target = this.board().target;
+    const target = this.board().branchOf(repo ?? null);
     const co = checkoutOf(dir, target);
-    if (!co) throw new Refusal(`the target branch ${target} is not checked out anywhere in ${dir}`, `do: check out ${target} in a checkout of ${dir} (git worktree add <a new folder> ${target}), then run the command again`);
+    if (!co) throw new Refusal(`the target branch ${target} is not checked out anywhere in ${dir}`, `do: check out ${target} in a checkout of ${dir} (git worktree add <a new folder> ${target}), or name the branch ${repo ?? 'this repository'} lands on: ${this.cmd(`set ${repo ? `target.${repo}` : 'target'} <branch> --words "…"`)}`);
     return co;
   }
 

@@ -97,7 +97,7 @@ test('server: /state matches board --json; /events emits a change after an appen
     assert.deepEqual(series.rows.map((r) => r.no), [1]);
     const card = await (await fetch(new URL('state?card=1', url))).json();
     assert.equal(card.card.title, 'a card');
-    assert.equal(card.card.exhibits[0].url, 'exhibit/1/shot.txt');
+    assert.match(card.card.exhibits[0].url, /^exhibit\/1\/shot\.txt\?v=[0-9a-f]{64}$/);
     assert.ok(card.card.history.length >= 3);
     assert.equal((await fetch(new URL('state?card=99', url))).status, 404);
     const page = await (await fetch(url)).text();
@@ -146,6 +146,7 @@ test('server: each action records the owner\'s act with via board and his words'
     [{ do: 'tick', card: 1, index: 0 }, 'tick', 'This is it'],
     [{ do: 'return', card: 6, text: 'not like this' }, 'card.return', 'not like this'],
     [{ do: 'accept', cards: [2] }, 'card.accept', 'Accept selected'],
+    [{ do: 'consider', cards: [3] }, 'card.consider', 'Take into consideration'],
     [{ do: 'drop', cards: '3', text: 'no need' }, 'card.mark', 'no need'],
     [{ do: 'park', cards: [4] }, 'card.mark', 'Put away'],
     [{ do: 'unpark', cards: [4] }, 'card.mark', 'Bring back'],

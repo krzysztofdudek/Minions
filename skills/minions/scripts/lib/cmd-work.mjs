@@ -6,11 +6,12 @@ import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
-import { topLevel, commonDir, worktreeList, gitVersion, readRootPointer } from './git.mjs';
+import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
+import { runLogFile } from './carried.mjs';
 import { stopAgentTree, reconcileAgents } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
@@ -148,7 +149,7 @@ export function cmdRuns(ctx) {
 export function cmdLog(ctx) {
   const a = ctx.args;
   const ent = ctx.resolve(a.pos[0] ?? '', ['run', 'agent']);
-  const file = ent.kind_ === 'run' ? ctx.local('runs', `R${ent.no}.log`) : ctx.local('agents', `A${ent.no}.log`);
+  const file = ent.kind_ === 'run' ? runLogFile(ctx.root, ent) ?? ctx.local('runs', `R${ent.no}.log`) : ctx.local('agents', `A${ent.no}.log`);
   let text;
   try {
     text = readText(file);
@@ -232,11 +233,25 @@ export function cmdPr(ctx) {
   recordPr(ctx, batch, a.pos[1], a.get('base') ?? null).forEach((l) => ctx.out(l));
 }
 
+function noteVisitCheckout(ctx, batch) {
+  const b = ctx.board();
+  const key = ctx.args.get('key');
+  const agent = key ? [...b.agents.values()].find((a) => a.ref === batch.id && a.role === 'visit' && a.state === 'running' && a.key === key && !a.checkout) : null;
+  const top = topLevel(ctx.cwd);
+  const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  if (!agent || !top || !repoDir || !batch.worktree || samePath(top, batch.worktree)) return;
+  if (!samePath(commonDir(top) ?? '', commonDir(repoDir) ?? '') || samePath(top, worktreeList(repoDir)[0]?.path ?? repoDir)) return;
+  if ([...b.batches.values()].some((x) => x.worktree && samePath(x.worktree, top))) return;
+  const branch = git(top, ['symbolic-ref', '--short', '-q', 'HEAD'], { allowFail: true }).out || null;
+  ctx.append([{ do: 'visit.checkout', agent: agent.id, batch: batch.id, path: top, branch: branch ?? undefined }]);
+}
+
 export function cmdVisit(ctx) {
   ctx.shortName();
   const batch = batchArg(ctx);
   const b = ctx.board();
   if (!b.prWaits(batch)) throw new Refusal(`B${batch.no} is ${batch.state}${batch.state === 'reported' ? ' and not green at its reported tip' : ''}: only a batch that waits for its pull request is visited`, ctx.cmd(`show B${batch.no}`));
+  noteVisitCheckout(ctx, batch);
   const text = visitBrief(ctx, batch);
   if (ctx.json) return { label: `B${batch.no}`, brief: text };
   ctx.out(text);
@@ -304,7 +319,7 @@ export function cmdDoctor(ctx) {
   } else lines.push('no git repository: plain folder');
   const lock = localDir(ctx.root, 'lock');
   if (fs.existsSync(lock)) lines.push(`stale record lock ${lock}`);
-  for (const d of damagedLines(ctx.root)) lines.push(`a damaged line in events/${d.file}, line ${d.line}: the fold skips it`);
+  for (const d of damagedLines(ctx.root)) lines.push(`a damaged line in ${d.file}, line ${d.line}: the fold skips it`);
   if (repoDir) {
     const prefix = `minions/${b.loop}/`;
     for (const w of worktreeList(repoDir)) {

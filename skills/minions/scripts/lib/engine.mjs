@@ -6,7 +6,8 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
-import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode } from './batches.mjs';
+import { LANGS, ownerLang, budgetQuestion, cannotStartQuestion, decisionQuestion, takeoverQuestion } from './asked.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
@@ -21,7 +22,7 @@ import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
-import { dirLock, OWNERLESS_MS, sleepSync, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
+import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
 
 export const TICK_SECS = 15;
 
@@ -59,10 +60,6 @@ function usedUp(u, k) {
 export function budgetReached(b) {
   const u = budgetUse(b);
   return BUDGETS.find((k) => usedUp(u, k)) ?? null;
-}
-
-export function budgetQuestion(x) {
-  return `the daily budget of ${x} is used: raise it or wait for tomorrow`;
 }
 
 function shapingDue(b) {
@@ -166,24 +163,30 @@ export class Tick {
     const x = budgetReached(this.b);
     if (x) {
       this.stopped = x;
-      if (leftToStart(this.ctx)) this.askOnce(budgetQuestion(x), { day: true });
+      if (leftToStart(this.ctx)) this.askOnce(budgetQuestion(ownerLang(this.b), x), { day: true, same: LANGS.map((l) => budgetQuestion(l, x)) });
       return false;
     }
     return true;
   }
 
-  askOnce(text, { lead, blocks = [], day = false } = {}) {
+  askOnce(text, { lead, blocks = [], day = false, same = [text], since = 0, about, detail } = {}) {
     const b = this.b;
     const today = localDay(new Date());
-    const asked = [...b.questions.values()].some((q) => (lead ? q.lead === lead : q.text === text) && (!day || (localDay(q.at) === today && q.answer?.by !== 'engine')));
+    const sameBlocks = (q) => q.blocks.length === blocks.length && blocks.every((id) => q.blocks.includes(id));
+    const asked = [...b.questions.values()].some((q) => {
+      if (day && (localDay(q.at) !== today || q.answer?.by === 'engine')) return false;
+      if (lead) return q.lead === lead;
+      if (about && q.about) return q.about === about && q.detail === detail;
+      return q.n > since && same.includes(q.text) && sameBlocks(q);
+    });
     if (asked) return null;
-    const [q] = this.ctx.append([{ do: 'question', no: NEXT, text, blocks, to: 'owner', lead: lead ?? undefined }]);
-    this.say(`Q${q.no} to the owner: ${cut(text, 80)}`);
+    const [q] = this.ctx.append([{ do: 'question', no: NEXT, text, blocks, to: 'owner', lead: lead ?? undefined, about, detail }]);
+    this.say(`Q${q.no} to the owner: ${cut(detail ?? text, 80)}`);
     return q;
   }
 
   withdrawBudgetQuestions() {
-    const kinds = new Map(BUDGETS.map((k) => [budgetQuestion(k), k]));
+    const kinds = new Map(BUDGETS.flatMap((k) => LANGS.map((l) => [budgetQuestion(l, k), k])));
     const today = localDay(new Date());
     for (const q of this.b.questionsOpen()) {
       if (q.by !== 'engine' || !kinds.has(q.text)) continue;
@@ -197,7 +200,7 @@ export class Tick {
     }
   }
 
-  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt }) {
+  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key }) {
     if (!this.canStart()) return null;
     const b = this.b;
     const lbl = b.label(ref);
@@ -209,11 +212,11 @@ export class Tick {
       const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : '');
       a = startAgent(this.ctx, {
         role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
-        choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b).name : ''), title: agentTitle(lbl, role, name),
+        choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b, repoOfRef(b, ref)).name : ''), title: agentTitle(lbl, role, name), key,
       });
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
-      this.askOnce(`the ${role} runner cannot start on ${lbl}: ${e.message}`);
+      this.askOnce(cannotStartQuestion(ownerLang(this.b), role, cards ?? []), { about: ref, detail: `the ${role} runner cannot start on ${lbl}: ${e.message}` });
       this.stopped = this.stopped ?? 'runner';
       return null;
     }
@@ -261,9 +264,10 @@ export class Tick {
       return;
     }
     const s = leadSituation(this.ctx, lead);
-    const why = runnerOf(b, 'lead') ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
+    const runner = !!runnerOf(b, 'lead');
+    const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
     const blocks = lead.situation === 'stuck' ? s.cards.map((c) => c.id) : [];
-    this.askOnce(`L${lead.no} needs a decision and ${why}: ${s.text}`, { lead: lead.id, blocks });
+    this.askOnce(decisionQuestion(ownerLang(b), lead.situation, { runner, tries }, s.cards), { lead: lead.id, blocks, detail: `L${lead.no} needs a decision and ${why}: ${s.text}` });
   }
 
   openLeadCall(situation, ref) {
@@ -275,7 +279,10 @@ export class Tick {
   escalate(batch) {
     const b = this.b;
     if (batch.takeovers.length >= b.config.get('takeovers')) {
-      this.askOnce(takeoverQuestion(b, batch), { blocks: [...batch.active] });
+      this.askOnce(takeoverQuestion(b, batch), {
+        blocks: [...batch.active], since: batch.n, same: LANGS.map((l) => takeoverQuestion(b, batch, l)), about: batch.id,
+        detail: `B${batch.no} (cards ${b.cardsOf(batch.active).map((c) => c.no).join(' ')}) came back after ${plural(batch.takeovers.length, 'takeover')}, the most takeovers allows`,
+      });
       return;
     }
     if (escalated(b, batch)) return;
@@ -366,17 +373,19 @@ export class Tick {
       if (!why) continue;
       if (!this.canStart()) return;
       const x = this.b.batches.get(batch.id);
+      const key = randomBase36(10);
       this.start('visit', x.id, {
+        key,
         name: x.worker, cwd: x.worktree, cards: this.b.cardsOf(x.active), attempt: 1,
         repo: this.ctx.repoDir(x.repo ?? null, { quiet: true }) ?? undefined, gitRef: x.branch ?? undefined,
-        prompt: (repoDir) => runnerPrompt('visit', `B${x.no}`, x.bring || runnerOf(this.b, 'visit')?.session === 'remote' ? rootArg(this.ctx, repoDir, { runner: true }) : ''),
+        prompt: (repoDir) => runnerPrompt('visit', `B${x.no}`, x.bring || runnerOf(this.b, 'visit')?.session === 'remote' ? rootArg(this.ctx, repoDir, { runner: true }) : '', key),
       });
     }
   }
 
   target(repoDir, repo) {
     const last = fetchedAt.get(repoDir) ?? 0;
-    const t = targetOf(this.b);
+    const t = targetOf(this.b, repo);
     if (Date.now() - last < (TICK_SECS - 1) * 1000) return { ...t, tip: revParse(repoDir, t.ref) };
     fetchedAt.set(repoDir, Date.now());
     return freshTarget(this.ctx, repoDir, { repo });
@@ -717,4 +726,9 @@ export function elsewhereText(machine) {
 export function serverRecord(ctx) {
   const s = readJson(ctx.local('server.json'), null);
   return s && pidAlive(s.pid) ? s : null;
+}
+
+function repoOfRef(b, ref) {
+  const x = b.batches.get(ref) ?? b.reviews.get(ref);
+  return x?.repo ?? null;
 }
