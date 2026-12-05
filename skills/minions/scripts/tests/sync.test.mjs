@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { withEnv, makeRepo, git, commitFile, trackEvents, SCRIPT, script, codeOf, PATIENCE } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
+import { tamperedFile } from '../lib/probes.mjs';
 
 const TOPIC = ['Topics', '2026.12.05 - Shared topic'];
 const ENV = { MINIONS_WORKTREES: undefined };
@@ -168,7 +169,7 @@ test('sync carries the record on a line of its own and never touches the working
   const ownOne = [...TOPIC, '.minions', 'events', `${writerOne}.jsonl`].join('/');
   const back = one.m.ok(['sync']);
   assert.match(back, /took in \d+ commits? from origin · pushed to origin$/m);
-  assert.match(back, /^numbered: .+-1 → 2, .+-1 → 3$/m);
+  assert.match(back, /^numbered: (.+)-1 → 2, \1-1001 → 3$/m);
   const oneAfter = snapshot(one.dir);
   assert.ok(oneAfter.files[ownOne].startsWith(before2.files[ownOne]), 'sync only appends the numbers it gives to the clone\'s own event file');
   for (const s of [oneAfter, before2]) {
@@ -199,6 +200,27 @@ function onMachine(e, m, machine) {
 }
 
 const numbered = (m) => m.json(['list', 'cards']).cards.map((c) => `${c.no} ${c.title}`).sort();
+
+test('two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards', withEnv({ git: false }, (e) => {
+  const w = world(e, ['one', 'two', 'three']);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const first = onMachine(e, w.two.m, 'Gaia');
+  const second = onMachine(e, w.three.m, 'Gaia');
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  for (const c of [mac, first, second]) c.ok(['sync']);
+  const a = first.ok(['add', 'filed in the first clone', '--c', '[run] there', '--area', 'a', '--words', 'w']).match(/\bgaia-\d+\b/)[0];
+  const b = second.ok(['add', 'filed in the second clone', '--c', '[run] there', '--area', 'a', '--words', 'w']).match(/\bgaia-\d+\b/)[0];
+  const b2 = second.ok(['add', 'filed in the second clone again', '--c', '[run] there', '--area', 'a', '--words', 'w']).match(/\bgaia-\d+\b/)[0];
+  assert.deepEqual([a, b, b2], ['gaia-1', 'gaia-1001', 'gaia-1002']);
+  for (const c of [first, second, first, second]) c.ok(['sync']);
+  assert.equal(first.ok(['add', 'filed in the first clone again', '--c', '[run] there', '--area', 'a', '--words', 'w']).match(/\bgaia-\d+\b/)[0], 'gaia-2');
+  for (const c of [first, second]) {
+    assert.equal(c.json(['show', a]).title, 'filed in the first clone');
+    assert.equal(c.json(['show', b]).title, 'filed in the second clone');
+  }
+  first.ok(['sync']);
+  assert.match(mac.ok(['sync']), /^numbered: gaia-1 → 1, gaia-1001 → 2, gaia-1002 → 3, gaia-2 → 4$/m);
+}));
 
 test('only the clone that drives a shared board gives card numbers: another files under its machine and a sequence, the label stays valid after the number comes, and no number given ever changes', withEnv({ git: false }, (e) => {
   const w = world(e);
@@ -939,6 +961,32 @@ test('probe files travel with sync: a probe registered on one clone runs on the 
   assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'probes', 'x', 'has-a.mjs')), 'sync wrote nothing into the working copy');
 }));
 
+test('the files a probe file imports beside it travel with it, and a change to one of them is a change to the probe', withEnv({ git: false }, (e) => {
+  const { one, two } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['add', 'make a', '--c', '[run] works', '--area', 'a', '--words', 'w']);
+  write(one.m.dir, '.minions/probes/lib/files.mjs', "import fs from 'node:fs';\nexport const has = (f) => fs.existsSync(f);\n");
+  write(one.m.dir, '.minions/probes/x/shared.mjs', "export { has } from '../lib/files.mjs';\n");
+  write(one.m.dir, '.minions/probes/x/has-a.mjs', "import { has } from './shared.mjs';\nconst { name } = await import(\"./name.mjs\");\nprocess.exit(has(name) ? 0 : 1);\n");
+  write(one.m.dir, '.minions/probes/x/name.mjs', "export const name = 'a.txt';\n");
+  write(one.m.dir, '.minions/probes/x/unused.mjs', 'export {};\n');
+  assert.match(one.m.ok(['probe', '1', 'node {probes}/x/has-a.mjs']), /P1 guards card 1: red now/);
+  const evDir = path.join(one.m.dir, '.minions', 'events');
+  const events = () => fs.readdirSync(evDir).flatMap((f) => fs.readFileSync(path.join(evDir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)));
+  const p = events().find((x) => x.do === 'probe.add');
+  assert.deepEqual(p.files.map((f) => f.path).sort(), ['lib/files.mjs', 'x/has-a.mjs', 'x/name.mjs', 'x/shared.mjs']);
+  const helper = path.join(one.m.dir, '.minions', 'probes', 'lib', 'files.mjs');
+  const kept = fs.readFileSync(helper, 'utf8');
+  fs.writeFileSync(helper, 'export const has = () => true;\n');
+  assert.equal(tamperedFile(one.m.dir, p), 'lib/files.mjs');
+  fs.writeFileSync(helper, kept);
+  one.m.ok(['sync']);
+  two.m.ok(['sync']);
+  const opened = two.m.ok(['dispatch', '1', '--here']).match(/^(B[\w-]+) open/m)[1];
+  commit(two.dir, 'a.txt', 'a\n', '1: a');
+  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} landed at .* · probes 1/1`));
+}));
+
 test('the page on a clone that does not drive adds a card that answers with its label, jumps to it, opens it by the label and sorts it after the numbers', withEnv({ git: false }, async (e) => {
   const { two } = world(e);
   two.m.ok(['sync']);
@@ -964,7 +1012,7 @@ test('the page on a clone that does not drive adds a card that answers with its 
   }
 }));
 
-test('with deliver pr the driving clone lands a merged pull request of a batch another clone opened, also one it has to check again, and leaves that clone its checkout', withEnv({ git: false }, (e) => {
+test('with deliver pr the driving clone lands a merged pull request of a batch another clone opened, also one it has to check again; that clone removes the checkout and branch of each at its next sync unless they hold work', withEnv({ git: false }, (e) => {
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
@@ -1020,6 +1068,16 @@ test('with deliver pr the driving clone lands a merged pull request of a batch a
   gaia.ok(['engine', 'on', '--words', 'drive it from gaia']);
   assert.match(gaia.ok(['_engine', '--once']), /B3 landed at /);
   assert.equal(gaia.json(['show', 'B3']).state, 'landed');
+
+  fs.writeFileSync(path.join(opened[1].wt, 'scratch.txt'), 'kept\n');
+  gaia.ok(['sync']);
+  const back = mac.ok(['sync']);
+  assert.match(back, /^B1 landed from another clone: its checkout .* and branch .* removed here$/m);
+  assert.match(back, /^B3 landed from another clone: its checkout .* and branch .* removed here$/m);
+  assert.match(back, /^B2 landed from another clone; its checkout .* stay here, holding uncommitted changes \(scratch\.txt\): take what you need, then git -C /m);
+  for (const i of [0, 2]) assert.ok(!fs.existsSync(opened[i].wt) && !git(apiMac, 'branch', '--list', opened[i].branch));
+  assert.ok(fs.existsSync(opened[1].wt) && git(apiMac, 'branch', '--list', opened[1].branch));
+  assert.doesNotMatch(mac.ok(['sync']), /B[13] landed from another clone/);
 }));
 
 test('the line drops the pictures, run logs and probe files of finished and retired things once they are older than sync.keep, and keeps what is still live', withEnv({ git: false }, async (e) => {

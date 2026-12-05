@@ -13,15 +13,37 @@ export function reviewProbeFolder(review) {
   return `V${review.first}-${splitId(review.id)[0]}`;
 }
 
-export function probeFiles(root, cmd) {
+const SCRIPT = /\.(mjs|cjs|js|ts|mts|cts)$/i;
+const RELATIVE = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(["'])(\.\.?\/[^"'\n]+)\1/g;
+
+function helpersOf(file) {
+  if (!SCRIPT.test(file)) return [];
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return [];
+  }
   const out = [];
+  for (const m of text.matchAll(RELATIVE)) out.push(path.resolve(path.dirname(file), m[2].split('?')[0]));
+  return out;
+}
+
+export function probeFiles(root, cmd) {
+  const dir = probesDir(root);
+  const out = [];
+  const seen = new Set();
+  const take = (file) => {
+    const rel = path.relative(dir, file).split(path.sep).join('/');
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || seen.has(rel)) return;
+    seen.add(rel);
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) return;
+    out.push({ path: rel, sha256: sha256File(file) });
+    helpersOf(file).forEach(take);
+  };
   const re = /\{probes\}[\/\\]([^\s"']+)/g;
   let m;
-  while ((m = re.exec(String(cmd)))) {
-    const rel = m[1].split('\\').join('/');
-    const file = path.join(probesDir(root), ...rel.split('/'));
-    if (fs.existsSync(file) && fs.statSync(file).isFile() && !out.some((f) => f.path === rel)) out.push({ path: rel, sha256: sha256File(file) });
-  }
+  while ((m = re.exec(String(cmd)))) take(path.join(dir, ...m[1].split('\\').join('/').split('/')));
   return out;
 }
 

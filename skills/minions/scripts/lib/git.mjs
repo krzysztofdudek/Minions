@@ -29,9 +29,11 @@ export function git(cwd, args, { allowFail = false, input, raw = false, env, tim
   const onTerminal = bounded && hasTerminal();
   const group = bounded && !onTerminal;
   const opts = { cwd, encoding: 'utf8', input, env: full, maxBuffer: 64 * 1024 * 1024 };
+  // by default git quotes a path with letters outside ASCII, and the quoted form matches no folder or pathspec
+  const argv = ['-c', 'core.quotePath=false', ...args];
   const r = onTerminal
-    ? spawnSync(process.execPath, [BOUNDED, String(timeout), ...args], opts)
-    : spawnSync('git', args, { ...opts, timeout, detached: group });
+    ? spawnSync(process.execPath, [BOUNDED, String(timeout), ...argv], opts)
+    : spawnSync('git', argv, { ...opts, timeout, detached: group });
   const timedOut = onTerminal ? r.status === BOUNDED_TIMED_OUT : r.error?.code === 'ETIMEDOUT';
   // git leaves its transport (ssh, a remote helper, a credential helper) running when it is killed
   if (timedOut && group && r.pid) stopGroup(r.pid);
