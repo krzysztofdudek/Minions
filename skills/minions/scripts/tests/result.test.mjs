@@ -128,3 +128,22 @@ test('a merge batch refuses a document in its report, and a review the class ask
   assert.match(out, /^B2 reported: waits for a review\./m);
   assert.ok(!e.events().some((x) => x.do === 'batch.land'));
 }));
+
+test('with deliver pr, a show that waits on a card in an open pull request stands on its branch and says it makes no pull request of its own', withEnv({}, (e) => {
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'clone', '-q', '--bare', e.dir, origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  git(e.dir, 'fetch', '-q', 'origin');
+  setup(e);
+  e.ok(['set', 'deliver', 'pr', '--words', 'through pull requests']);
+  e.ok(['add', 'the screen', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', 'a prototype on the screen', '--after', '1', '--result', 'show', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'screen.txt', 'screen\n', '1: screen');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const out = e.ok(['dispatch', '2']);
+  assert.match(out, /B2 stands on B1, .*; its result is shown, so it makes no pull request/);
+  assert.ok(fs.existsSync(path.join(wtOf(out), 'screen.txt')));
+  assert.doesNotMatch(e.ok(['brief', 'B2']), /This batch's pull request goes into/);
+}));

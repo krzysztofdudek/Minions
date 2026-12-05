@@ -605,6 +605,7 @@ function editNeedsOwner(b, card, set) {
   if (set.class && CLASS_RANK[set.class] < CLASS_RANK[card.class]) return `lowering the class of card ${card.no} from ${card.class} to ${set.class}`;
   if (set.kind && set.kind !== card.kind) return `changing the kind of card ${card.no}`;
   if ('result' in set && ((set.result ?? null) !== (card.result ?? null) || (set.on ?? null) !== (card.on ?? null))) return `changing where the result of card ${card.no} goes`;
+  if ('needs' in set && JSON.stringify([...(set.needs ?? [])].sort()) !== JSON.stringify([...(card.needs ?? [])].sort())) return `changing what card ${card.no} needs`;
   if ('for' in set && (set.for ?? null) !== (card.for ?? null)) return set.for ? `making card ${card.no} the owner's own task` : `making card ${card.no} work for an agent`;
   if (set.criteria) {
     if (set.criteria.length < card.criteria.length) return `removing a criterion of card ${card.no}`;

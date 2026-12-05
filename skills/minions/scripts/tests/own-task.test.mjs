@@ -146,3 +146,24 @@ test('cards handed to another board keep for, needs, result and on, both ways; w
     fs.rmSync(b.base, { recursive: true, force: true });
   }
 }));
+
+test('a reviewer\'s finding keeps for and needs and refuses a value a card would refuse; an agent changes what an accepted card needs only with the owner\'s words', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
+  e.ok(['add', 'the import', '--c', '[see] ok', '--area', 'import', '--words', 'w']);
+  const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
+  fs.writeFileSync(path.join(wt, 'i.txt'), 'i\n');
+  git(wt, 'add', '-A');
+  git(wt, 'commit', '-q', '-m', '1: i');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const code = e.ok(['review', '--debt']).match(/--code (\w+)/)[1];
+  const bad = e.run(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [{ title: 'x', plain: PLAIN, blocks: false, needs: ['a b'] }], covered: 'all' }) });
+  assert.match(bad.err, /finding 1 \("x"\): needs is a list of names/);
+  e.ok(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [
+    { title: 'drops rows on the test machine', plain: PLAIN, why: 'rows go missing', blocks: false, about: 1, kind: 'task', needs: ['test-vm'] },
+    { title: 'rotate the production key', plain: PLAIN, why: 'only he reaches it', blocks: false, about: 1, kind: 'task', for: 'owner' },
+  ], covered: 'all' }) });
+  assert.match(e.ok(['show', '2']), /^needs: test-vm \(this machine cannot reach it\)$/m);
+  assert.equal(e.json(['show', '3']).column, 'owner');
+  e.ok(['add', 'another', '--c', '[see] ok', '--needs', 'vpn', '--words', 'w']);
+  assert.match(e.run(['edit', '4', '--needs', '']).err, /on an accepted card, changing what card 4 needs is the owner's/);
+}));

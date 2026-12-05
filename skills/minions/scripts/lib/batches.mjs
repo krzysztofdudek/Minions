@@ -125,7 +125,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   if (lack.length) throw new Refusal(`this machine cannot reach ${lack.join(', ')}: card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} stay${cards.length > 1 ? '' : 's'} in Ready`, `do: dispatch ${cards.length > 1 ? 'them' : 'it'} on a machine that reaches ${lack.join(' and ')}; when this one does, say so: ${ctx.cmd(`reach ${lack.join(' ')}`)}`);
   const st = here ? { on: null } : b.stackFor(cards);
   if (st.two) throw new Refusal(`cards ${cardsNos(cards)} would stand on ${st.two.length} pull requests at once (${st.two.map((x) => `B${x.no} ${x.pr.url}`).join(', ')}): a batch stands on one`, `do: dispatch the cards that wait on B${st.two[0].no} apart from the others, or wait until one of those pull requests is merged`);
-  const on = result === 'merge' ? st.on ?? null : null;
+  const on = st.on ?? null;
+  if (on && copyOf) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} wait${cards.length > 1 ? '' : 's'} on B${on.no}'s pull request, and a record's copy is made from ${copyOf}: one copy cannot be both`, `do: wait until ${on.pr?.url ?? `B${on.no}`} is merged, or take --on off the card${cards.length > 1 ? 's' : ''}`);
   if (!force) {
     if (st.held) throw new Refusal(`area ${st.area} is held by B${st.held.no}: two batches never share an area${deliversPr(b) ? ', unless the new one stands on the pull request of the one that holds it' : ''}`, retryForce());
     if (st.deep) throw new Refusal(`${st.via ? `card ${st.via.card.no} waits after card ${st.via.after.no}, in` : `area ${st.area} waits on`} B${st.deep.no}'s pull request ${st.deep.pr.url}, and a batch on it would make a stack of ${b.stackDepth(st.deep) + 1}: pr.depth is ${b.config.get('pr.depth')}`, `do: wait until ${st.deep.pr.url} is merged and B${st.deep.no} lands, or ${retryForce()}`);
@@ -175,7 +176,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   }]);
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
-  if (on) lines.push(`B${batch.no} stands on B${on.no}, which waits in its pull request ${on.pr.url}: it starts from ${on.branch} at ${short(on.tip)}, and its own pull request goes into ${on.branch}`);
+  if (on) lines.push(`B${batch.no} stands on B${on.no}, which waits in its pull request ${on.pr.url}: it starts from ${on.branch} at ${short(on.tip)}${result === 'merge' ? `, and its own pull request goes into ${on.branch}` : `; its result is ${result === 'show' ? 'shown' : 'recorded'}, so it makes no pull request`}`);
   else if (t?.unfetched) lines.push(`git could not fetch ${b.target} from ${t.remote} (${t.unfetched}): B${batch.no} starts from ${t.name} as fetched before, at ${short(t.tip)}`);
   if (batch.worktree) lines.push(...probesBefore(ctx, batch));
   return { batch, lines };
@@ -1254,7 +1255,7 @@ function stackedLines(ctx, batch) {
   const b = ctx.board();
   const landed = b.batches.get(batch.id);
   if (!landed?.landed) return [];
-  return b.openBatches().filter((x) => x.on === batch.id).map((x) => mergeInLine(ctx, x, landed));
+  return b.openBatches().filter((x) => x.on === batch.id && (x.result ?? 'merge') === 'merge').map((x) => mergeInLine(ctx, x, landed));
 }
 
 export function recordPr(ctx, batch, url, base = null) {
