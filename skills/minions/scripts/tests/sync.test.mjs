@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { withEnv, makeRepo, git, commitFile, trackEvents, SCRIPT, script, codeOf, PATIENCE } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
+import { tamperedFile } from '../lib/probes.mjs';
 
 const TOPIC = ['Topics', '2026.12.05 - Shared topic'];
 const ENV = { MINIONS_WORKTREES: undefined };
@@ -937,6 +938,32 @@ test('probe files travel with sync: a probe registered on one clone runs on the 
   commit(two.dir, 'a.txt', 'a\n', '1: a');
   assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} landed at .* · probes 1/1`));
   assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'probes', 'x', 'has-a.mjs')), 'sync wrote nothing into the working copy');
+}));
+
+test('the files a probe file imports beside it travel with it, and a change to one of them is a change to the probe', withEnv({ git: false }, (e) => {
+  const { one, two } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['add', 'make a', '--c', '[run] works', '--area', 'a', '--words', 'w']);
+  write(one.m.dir, '.minions/probes/lib/files.mjs', "import fs from 'node:fs';\nexport const has = (f) => fs.existsSync(f);\n");
+  write(one.m.dir, '.minions/probes/x/shared.mjs', "export { has } from '../lib/files.mjs';\n");
+  write(one.m.dir, '.minions/probes/x/has-a.mjs', "import { has } from './shared.mjs';\nconst { name } = await import(\"./name.mjs\");\nprocess.exit(has(name) ? 0 : 1);\n");
+  write(one.m.dir, '.minions/probes/x/name.mjs', "export const name = 'a.txt';\n");
+  write(one.m.dir, '.minions/probes/x/unused.mjs', 'export {};\n');
+  assert.match(one.m.ok(['probe', '1', 'node {probes}/x/has-a.mjs']), /P1 guards card 1: red now/);
+  const evDir = path.join(one.m.dir, '.minions', 'events');
+  const events = () => fs.readdirSync(evDir).flatMap((f) => fs.readFileSync(path.join(evDir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)));
+  const p = events().find((x) => x.do === 'probe.add');
+  assert.deepEqual(p.files.map((f) => f.path).sort(), ['lib/files.mjs', 'x/has-a.mjs', 'x/name.mjs', 'x/shared.mjs']);
+  const helper = path.join(one.m.dir, '.minions', 'probes', 'lib', 'files.mjs');
+  const kept = fs.readFileSync(helper, 'utf8');
+  fs.writeFileSync(helper, 'export const has = () => true;\n');
+  assert.equal(tamperedFile(one.m.dir, p), 'lib/files.mjs');
+  fs.writeFileSync(helper, kept);
+  one.m.ok(['sync']);
+  two.m.ok(['sync']);
+  const opened = two.m.ok(['dispatch', '1', '--here']).match(/^(B[\w-]+) open/m)[1];
+  commit(two.dir, 'a.txt', 'a\n', '1: a');
+  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} landed at .* · probes 1/1`));
 }));
 
 test('the page on a clone that does not drive adds a card that answers with its label, jumps to it, opens it by the label and sorts it after the numbers', withEnv({ git: false }, async (e) => {
