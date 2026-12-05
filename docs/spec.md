@@ -979,6 +979,20 @@ Use the minions skill for how to work the board. Never work a card that is not i
 The tool: <the tool's own name, as in section 5>
 ```
 
+The second line says who the caller is. The caller's name is `MINIONS_BY` of the session, else the worker of the open batch whose worktree the session is in. With no name, or `lead`, `console` or `owner`, the line is the one above. The name of a worker or a reviewer of the board gives:
+
+```
+You are not this board's console: you work on it as <name>. Follow only your brief.
+```
+
+Any other name is a session of the owner's beside the board (a pass over a tracker or his meetings, an analysis), and the line names the part of the skill and of `docs/guide.md` that is written for it:
+
+```
+You are not this board's console: this session is <name>. Before you touch the board, read the part "A session that is not the console" of the minions skill (docs/guide.md has it too). The moves below are the console's: make none of them. If you were raised with a worker, reviewer or lead brief, follow only that brief.
+```
+
+A session that names itself only with `--by` is not seen by the hook and gets the console's line.
+
 ## 13. Tests
 
 `scripts/test.sh` runs `node --test` from the repository root inside the dev container (Node 22 takes no directory there and finds `*.test.mjs` itself). The suite builds throwaway git repositories under the system temporary directory (`mkdtemp`) and removes them. Agents are played by small node scripts used as runners; no test calls a model. The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
