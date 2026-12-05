@@ -6,13 +6,16 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
-import { dispatch, targetOf, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
+import { dispatch, targetOf, deliversPr, freshTarget, land, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, takeoverQuestion } from './batches.mjs';
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { enginePlan } from './live.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
+import { remoteDown, remoteTryDue } from './holds.mjs';
+import { beginRound, endRound } from './rounds.mjs';
+import { isAttempt } from './state.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
 import { dirLock, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
@@ -72,7 +75,7 @@ function leftToStart(ctx) {
 }
 
 function agentsOn(b, ref, role, sinceN = 0) {
-  return [...b.agents.values()].filter((a) => a.ref === ref && (!role || a.role === role) && a.state !== 'limit' && a.n > sinceN);
+  return [...b.agents.values()].filter((a) => a.ref === ref && (!role || a.role === role) && isAttempt(a) && a.n > sinceN);
 }
 
 function lastTakeoverN(batch) {
@@ -141,6 +144,10 @@ export class Tick {
 
   say(text) {
     this.done.push(text);
+  }
+
+  away(repo) {
+    return this.ctx.noCheckout(repo) || !!remoteDown(this.b, repo);
   }
 
   canStart() {
@@ -214,6 +221,7 @@ export class Tick {
 
   startWorker(batch) {
     const b = this.b;
+    if (remoteDown(b, batch.repo)) return null;
     if (liveWorkers(b) >= b.config.get('wip')) return null;
     return this.start('worker', batch.id, {
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
@@ -297,7 +305,7 @@ export class Tick {
   reviews() {
     const b = this.b;
     for (const batch of b.openBatches()) {
-      if (batch.state !== 'reported' || !b.needsReview(batch) || this.ctx.noCheckout(batch.repo)) continue;
+      if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo)) continue;
       let review = b.openReview(batch);
       if (!review) {
         if (roundsUsed(b, batch)) {
@@ -318,7 +326,7 @@ export class Tick {
 
   reviewer(review) {
     const b = this.b;
-    if (this.ctx.noCheckout(review.repo)) return;
+    if (this.away(review.repo)) return;
     if (reviewStalled(b, review)) {
       if (!stallCalled(b, review)) this.openLeadCall('stalled', review.id);
       return;
@@ -331,7 +339,7 @@ export class Tick {
     const b = this.b;
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
-      if (batch.state === 'reported' || this.ctx.noCheckout(batch.repo)) continue;
+      if (batch.state === 'reported' || this.away(batch.repo)) continue;
       if (liveAgent(b, batch.id) || handHeld(b, batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
@@ -363,7 +371,7 @@ export class Tick {
     const b = this.b;
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
     for (const repo of repos) {
-      if (this.ctx.noCheckout(repo)) continue;
+      if (this.away(repo)) continue;
       const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
       if (open) {
         this.reviewer(open);
@@ -388,7 +396,7 @@ export class Tick {
     for (;;) {
       const b = this.b;
       if (b.slotBatches().length >= b.config.get('wip')) return;
-      const p = proposals(b, { every: true }).find((x) => !this.ctx.noCheckout(x.repo));
+      const p = proposals(b, { every: true }).find((x) => !this.away(x.repo));
       if (!p) return;
       if (!this.canStart()) return;
       const here = !this.ctx.repoDir(p.repo, { quiet: true });
@@ -406,13 +414,43 @@ export class Tick {
     }
   }
 
+  remotes() {
+    if (!deliversPr(this.b)) return;
+    for (const [key, down] of [...this.b.remotes]) {
+      const repo = key || null;
+      const dir = this.ctx.repoDir(repo, { quiet: true });
+      if (!dir || !this.b.target || Date.now() < remoteTryDue(this.b, down)) continue;
+      if (!freshTarget(this.ctx, dir, { repo }).unfetched) this.say(`${down.remote} answers again`);
+    }
+    for (const batch of this.b.openBatches()) {
+      if (batch.state !== 'reported' || !batch.remote || this.away(batch.repo) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
+      this.ctx.append([{ do: 'batch.retry', batch: batch.id }]);
+      try {
+        this.say(land(this.ctx, this.b.batches.get(batch.id), { auto: true }).lines[0]);
+      } catch (e) {
+        if (!(e instanceof Refusal)) throw e;
+        this.say(e.message);
+      }
+    }
+  }
+
   run() {
     const away = drivenElsewhere(this.b, this.ctx.env);
     if (away) return { done: [], started: 0, stop: 'elsewhere', machine: away };
+    beginRound(this.ctx);
+    try {
+      return this.round();
+    } finally {
+      endRound(this.ctx);
+    }
+  }
+
+  round() {
     this.reconcile();
     this.withdrawBudgetQuestions();
     const b = this.b;
     if (!b.engine.on) return this.result('off');
+    this.remotes();
     if (!runnerOf(b, 'worker')) return this.result('no worker runner');
     if (!this.canStart()) return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
     this.reviews();

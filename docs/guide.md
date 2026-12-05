@@ -65,7 +65,7 @@ Description=Minions hub
 [Service]
 ExecStart=/usr/bin/node /path/to/minions/skills/minions/scripts/minions.mjs hub
 Restart=on-failure
-KillMode=mixed
+KillMode=process
 
 [Install]
 WantedBy=default.target
@@ -93,7 +93,22 @@ macOS, `~/Library/LaunchAgents/com.minions.hub.plist`, then `launchctl bootstrap
 </plist>
 ```
 
+`KillMode=process` matters. Agents and check runs are started apart from the hub so that they outlive it, and the next engine picks them up. With any other setting, systemd kills every one of them at each stop or restart of the service. On macOS, launchd stops only the hub's own processes, so the plist needs nothing for this.
+
 Put your own paths in place of `/path/to/minions` and of `node` (`which node` prints it). A service has no shell profile, so the runners the boards use must be on the service's `PATH`: add `Environment=PATH=…` to the Linux unit, or an `EnvironmentVariables` dictionary to the plist.
+
+## A machine that alone reaches the test environment
+
+Say a client's test environment opens only from a virtual machine, and your main board cannot reach it. Run a second board on that machine. One file goes there with what to test, and one file comes back with what happened. You carry them however files get in and out of the machine.
+
+1. On your board: `minions send 12 13 --to checks.json`. The file holds the cards with their documents, done-when lines, links and pictures.
+2. On the machine: `minions take checks.json`. The cards wait in Ideas for your yes. If you want them let in by themselves, say so once there: `minions decide "take what the main board sends" --accepts "by:board*" --words "…"`.
+3. Work them there as any cards. Then `minions send --results all --to results.json`.
+4. Back on your board: `minions take results.json`.
+
+Each card you sent now shows what the other board says: its state, its proof and its pictures. The defects and ideas found on the way arrive as new cards that wait for your yes. Your board did not see any of it happen, so it marks nothing done: you or your rules decide what follows.
+
+Sending changes nothing on your board, so put a card away if nobody here should start it. Taking the same file twice changes nothing either. The file holds your goal's text and everything on the cards, so treat it as you treat the cards. Probes do not travel, because the tool runs no command that came in a file. Series and repository names the other board lacks are left off, and the card says so.
 
 ## Kinds of card and their risk
 
@@ -172,6 +187,7 @@ D2 recorded: reaches the lead · replaces D1
 | file a card, accept an agent's | `minions add "<title>" --c "[run] …" --words "…"` · `minions accept <cards> --words "…"` |
 | see the board and the next move | `minions next` · `minions show <card>` · `minions serve` |
 | see what waits on you | `minions owner` |
+| hand cards to another board and back | `minions send <cards> --to <file>` · `minions take <file>` · `minions send --results all --to <file>` |
 | hand out and hand in by hand | `minions dispatch <cards>` · `minions report <batch>` |
 | review | `minions review <batch>` · `minions review --debt` |
 | let the engine do it | `minions serve --drive --words "…"` · `minions serve --stop` |
@@ -191,3 +207,5 @@ The tool itself runs under `cmd`, PowerShell and Git Bash, and `bin\minions.cmd`
 ## The plugin and a clone
 
 The plugin puts the `minions` command on the path of the agent's own shell. A clone gives you the same command in a terminal of your own. Keep the two at the same version: `minions --version` prints it.
+
+In a clone, `scripts/test.sh` runs the tests, and `scripts/page-check.sh` checks the board page in a browser. Both run in the project's dev container, so Docker and the `devcontainer` command must be installed. The first run, of the tests or of the page check, builds the dev container's image with the browser in it. The page check starts five kinds of board, from an empty one to one with a stalled review, and checks the board page of each. Its screenshots go to `${TMPDIR:-/tmp}/minions-page-shots`, or to the folder `SHOTS` names, and `SIZES` sets the window sizes. The script exits 1 when a check fails.

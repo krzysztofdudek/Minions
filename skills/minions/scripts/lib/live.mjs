@@ -1,6 +1,7 @@
-import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, handHeld, handHeldText, staleBatches, leftoverMove, prText } from './moves.mjs';
+import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
-import { creditOut, creditLine } from './credit.mjs';
+import { creditOut, creditLine, clock } from './credit.mjs';
+import { holds, unreachable } from './holds.mjs';
 import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
 import { cardJson, evidence, feedLine, ownerItems, outsideItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
@@ -12,12 +13,32 @@ function running(b) {
   return [...b.agents.values()].filter((a) => a.state === 'running' && pidAlive(a.pid));
 }
 
+export function handedList(ctx) {
+  const b = ctx.board();
+  return handedOut(b).map((x) => {
+    const session = sessionName(x.by, x.via);
+    return {
+      batch: `B${x.no}`, text: `worker ${x.worker} on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, worker: x.worker, session, model: x.model ?? null, at: x.at, cards: b.cardsOf(x.active).map((c) => c.no),
+      line: checkoutWait(x) ?? `at work, led by the session ${session}`,
+    };
+  });
+}
+
+export function boardLead(ctx) {
+  const b = ctx.board();
+  if (b.engine.on && serverRecord(ctx)) return { who: 'engine', sessions: [] };
+  const fresh = b.config.get('stale') * 60 * 1000;
+  const reviewing = b.openReviews().filter((r) => r.opener !== 'engine' && Date.now() - Date.parse(r.at) < fresh).map((r) => sessionName(r.opener, r.via));
+  const sessions = [...new Set([...handedList(ctx).map((x) => x.session), ...reviewing])];
+  return { who: sessions.length ? 'session' : 'nobody', sessions };
+}
+
 export function enginePlan(ctx, { gated = true } = {}) {
   const b = ctx.board();
   const out = [];
   const attempts = b.config.get('attempts');
   const reviewerWait = runnerOf(b, 'reviewer') ? null : 'a reviewer runner';
-  const add = (kind, label, text, cards = [], waits = null) => out.push({ kind, label, text, cards: cards.map((c) => c.no), waits });
+  const add = (kind, label, text, cards = [], waits = null, more = {}) => out.push({ kind, label, text, cards: cards.map((c) => c.no), waits, ...more });
   const leadWait = (ref) => (leadStarts(b, ref) ? null : 'an answer from the owner');
   const stall = (r, cards) => {
     if (reviewStalled(b, r) && !stallCalled(b, r)) add('lead', `V${r.no}`, `a lead call on V${r.no}: its reviewer ended without a verdict`, cards, leadWait(r.id));
@@ -31,26 +52,27 @@ export function enginePlan(ctx, { gated = true } = {}) {
     const cards = b.cardsOf(x.active);
     if (ctx.noCheckout(x.repo)) {
       const r = x.state === 'reported' && b.needsReview(x) ? b.openReview(x) : null;
-      if (x.state !== 'reported') add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}`, cards, `a checkout of ${x.repo} here`);
+      if (x.state !== 'reported') add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}`, cards, `a checkout of ${x.repo} here`, handHeld(b, x) ? { hand: true } : {});
       else if (r) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards, `a checkout of ${x.repo} here`);
       else if (b.needsReview(x)) add('review', `B${x.no}`, `a review of B${x.no}`, cards, `a checkout of ${x.repo} here`);
       continue;
     }
+    const down = unreachable(b, x.repo);
     if (x.state === 'reported') {
       if (!b.needsReview(x)) continue;
       const r = b.openReview(x);
       if (r) {
-        if (reviewerDue(b, r)) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards, reviewerWait);
+        if (reviewerDue(b, r)) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards, down ?? reviewerWait);
         else stall(r, cards);
       } else if (roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
-      else add('review', `B${x.no}`, `a review of B${x.no}`, cards, reviewerWait);
+      else add('review', `B${x.no}`, `a review of B${x.no}`, cards, down ?? reviewerWait);
       continue;
     }
-    if (handHeld(b, x)) add('worker', `B${x.no}`, `worker ${x.worker} on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, handHeldText(b, x));
+    if (handHeld(b, x)) add('worker', `B${x.no}`, `worker ${x.worker} on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, handHeldText(b, x), { hand: true });
     else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the owner's word on its conflict markers (fine B${x.no})`);
     else if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
     else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);
-    else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, workerSlots-- > 0 ? null : 'a free slot');
+    else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, down ?? (workerSlots-- > 0 ? null : 'a free slot'));
   }
   for (const q of b.questionsOpen()) {
     if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), leadWait(q.id));
@@ -74,10 +96,17 @@ export function enginePlan(ctx, { gated = true } = {}) {
   for (const p of proposals(b, { every: true })) {
     const where = p.area ? ` in ${p.area}` : ', no area';
     const away = ctx.noCheckout(p.repo);
-    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : slots-- > 0 ? null : 'a free slot');
+    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : unreachable(b, p.repo) ?? (slots-- > 0 ? null : 'a free slot'));
   }
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
-  if (gated && gate) for (const x of out) x.waits = gate;
+  if (gated && gate) {
+    const session = !b.engine.on && boardLead(ctx).who === 'session';
+    for (const x of out) {
+      if (x.hand) continue;
+      if (!session) x.waits = gate;
+      else if (!x.waits || x.waits === 'a reviewer runner') x.waits = x.kind === 'dispatch' ? 'the session to hand it out' : 'the session';
+    }
+  }
   return out;
 }
 
@@ -107,7 +136,7 @@ export function engineStatus(ctx) {
   else if (!runnerOf(b, 'worker')) why = 'no worker runner';
   else if (drivenElsewhere(b, ctx.env)) why = `it runs on ${b.engine.machine}`;
   else if (!serverRecord(ctx) && !engineDriver(ctx.root)) why = `no server runs the engine: ${ctx.m} serve, or ${ctx.m} hub`;
-  else if (creditOut(b)) why = creditLine(b, creditOut(b));
+  else if (holds(b).some((h) => h.stops)) why = holds(b).find((h) => h.stops).line(clock);
   else if (x) why = `the daily budget of ${x} is used`;
   else if (live.length) why = `${plural(live.length, 'agent')} at work`;
   else if (plan.some((p) => !p.waits)) why = 'starting work';
@@ -127,35 +156,51 @@ export function standsOn(ctx) {
   const b = ctx.board();
   const m = ctx.m;
   const agents = running(b).length;
-  const startable = b.engine.on && enginePlan(ctx).some((p) => !p.waits);
+  const elsewhere = drivenElsewhere(b, ctx.env);
+  const driven = !!(serverRecord(ctx) || engineDriver(ctx.root));
+  const left = enginePlan(ctx, { gated: false }).some((p) => !p.waits || p.waits === 'a free slot');
   const credit = creditOut(b);
   const budget = budgetReached(b);
   const away = awayCards(ctx);
+  const remotes = holds(b).filter((h) => h.kind === 'remote');
   const counts = {
     credit: credit || budget ? 1 : 0,
     owner: ownerItems(ctx).length,
     gates: b.openBatches().filter((x) => prText(b, x)).length,
     outside: outsideItems(ctx).length,
-    away: away.length,
+    away: away.length + remotes.length,
   };
+  const things = counts.owner ? `${plural(counts.owner, 'thing')} ${counts.owner === 1 ? 'waits' : 'wait'} on the owner` : '';
   const text = {
     credit: credit ? `credit: ${creditLine(b, credit)}` : budget ? `credit: the daily budget of ${budget} is used` : '',
     owner: `the owner: ${plural(counts.owner, 'thing')}`,
     gates: `the gates of ${plural(counts.gates, 'pull request')}`,
     outside: `people outside: ${plural(counts.outside, 'question')}`,
-    away: `a place this machine cannot reach: ${away.map((x) => `${x.repo} (${plural(x.cards.length, 'card')})`).join(', ')}`,
+    away: `a place this machine cannot reach: ${[...away.map((x) => `${x.repo} (${plural(x.cards.length, 'card')})`), ...remotes.map((h) => h.short(clock))].join(', ')}`,
   };
   let on;
   let line;
+  let held = null;
   if (!b.engine.on) {
-    on = 'owner';
-    line = `the owner: the engine is off${counts.owner ? `, ${plural(counts.owner, 'thing')} ${counts.owner === 1 ? 'waits' : 'wait'} on the owner` : ''}`;
+    on = left || counts.owner ? 'owner' : 'nothing';
+    held = on === 'owner' && left ? 'off' : null;
+    line = on === 'owner' ? `the owner: the engine is off${things ? `, ${things}` : ''}` : 'nothing: the engine is off and nothing is left to do';
+  } else if (elsewhere) {
+    on = 'nothing';
+    line = `nothing here: it runs on ${elsewhere}`;
   } else if (counts.credit) {
     on = 'credit';
     line = text.credit;
-  } else if (agents || startable) {
+  } else if (agents) {
     on = 'nothing';
-    line = `nothing: ${agents ? `${plural(agents, 'agent')} at work` : 'work is starting'}`;
+    line = `nothing: ${plural(agents, 'agent')} at work`;
+  } else if (left && !driven) {
+    on = 'owner';
+    held = 'undriven';
+    line = `the owner: the engine is on, but nothing drives it${things ? `; ${things}` : ''}`;
+  } else if (left) {
+    on = 'nothing';
+    line = 'nothing: work is starting';
   } else {
     on = STANDS.find((k) => counts[k]) ?? 'nothing';
     line = on === 'nothing' ? 'nothing: nothing is left to do' : text[on];
@@ -169,7 +214,7 @@ export function standsOn(ctx) {
       return { label: `V${r.no}`, text: `V${r.no} is stalled: ${stallText(b, r)}`, move: l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}` };
     }),
   ];
-  return { on, line: also.length ? `${line} · also ${also.join(', ')}` : line, counts, agents, stale };
+  return { on, line: also.length ? `${line} · also ${also.join(', ')}` : line, counts, agents, starting: on === 'nothing' && line === 'nothing: work is starting', held, stale };
 }
 
 function outcome(b, a) {
@@ -190,12 +235,46 @@ function outcome(b, a) {
   return a.state === 'done' ? 'ended' : a.state;
 }
 
+function batchOutcome(x) {
+  if (x.landed && x.state === 'landed') return 'landed';
+  if (x.state === 'back') return 'came back';
+  return x.state;
+}
+
+function byHandFinished(b) {
+  const out = [];
+  const entry = (label, role, ref, model, from, at, outcome, session) => out.push({
+    label, role, on: label, cards: cardNos(b, ref), model, secs: Math.max(0, Math.round((Date.parse(at) - Date.parse(from)) / 1000)), tokens: null, outcome, at, by: 'session', session,
+  });
+  for (const x of b.batches.values()) {
+    if (x.state === 'open' || !byHand(b, x)) continue;
+    const end = x.cancelled?.at ?? x.reports[x.reports.length - 1]?.at;
+    if (end) entry(`B${x.no}`, 'worker', x.id, x.model ?? null, x.at, end, batchOutcome(x), sessionName(x.by, x.via));
+  }
+  for (const r of b.reviews.values()) {
+    if (!r.verdict || r.opener === 'engine' || [...b.agents.values()].some((a) => a.ref === r.id && a.by === 'engine')) continue;
+    entry(`V${r.no}`, 'reviewer', r.id, r.model ?? null, r.at, r.verdict.at, r.verdict.verdict, sessionName(r.opener, r.via));
+  }
+  return out;
+}
+
 function finished(b) {
   const day = new Date().toDateString();
-  return [...b.agents.values()].filter((a) => a.state !== 'running' && a.endAt && new Date(a.endAt).toDateString() === day).reverse().slice(0, 20).map((a) => ({
+  const today = (at) => new Date(at).toDateString() === day;
+  const out = [...b.agents.values()].filter((a) => a.state !== 'running' && a.endAt && today(a.endAt)).reverse().map((a) => ({
     label: `A${a.no}`, role: a.role, on: b.label(a.ref), model: a.model, secs: a.secs, tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null,
-    outcome: outcome(b, a), at: a.endAt,
+    outcome: outcome(b, a), at: a.endAt, by: a.by === 'engine' ? 'engine' : 'session',
   }));
+  for (const x of byHandFinished(b).filter((h) => today(h.at))) {
+    const i = out.findIndex((o) => o.at <= x.at);
+    out.splice(i < 0 ? out.length : i, 0, x);
+  }
+  return out.slice(0, 20);
+}
+
+function startedBy(b, batchId) {
+  const x = b.batches.get(batchId);
+  return x && byHand(b, x) ? 'session' : 'engine';
 }
 
 function landings(b) {
@@ -204,11 +283,11 @@ function landings(b) {
     const e = b.events[i];
     if (e.do === 'batch.land') {
       const r = e.run ? b.runs.get(e.run) : null;
-      out.push({ batch: b.label(e.batch), cards: cardNos(b, e.batch), commit: short(e.commit), ok: true, kind: 'landed', check: r ? { run: `R${r.no}`, name: r.check, green: r.exit === 0, secs: r.secs } : null, at: e.at });
+      out.push({ batch: b.label(e.batch), by: startedBy(b, e.batch), cards: cardNos(b, e.batch), commit: short(e.commit), ok: true, kind: 'landed', check: r ? { run: `R${r.no}`, name: r.check, green: r.exit === 0, secs: r.secs } : null, at: e.at });
     } else if (e.do === 'batch.fail' && ['red', 'probe', 'guard', 'conflict'].includes(e.kind)) {
       const r = e.run ? b.runs.get(e.run) : null;
       if (e.kind === 'probe' && r?.where !== 'target' && r?.where !== 'landing') continue;
-      out.push({ batch: b.label(e.batch), cards: cardNos(b, e.batch), commit: null, ok: false, kind: e.kind, detail: e.detail ?? null, check: r ? { run: `R${r.no}`, name: r.probe ? b.label(r.probe) : r.check, green: false, secs: r.secs } : null, at: e.at });
+      out.push({ batch: b.label(e.batch), by: startedBy(b, e.batch), cards: cardNos(b, e.batch), commit: null, ok: false, kind: e.kind, detail: e.detail ?? null, check: r ? { run: `R${r.no}`, name: r.probe ? b.label(r.probe) : r.check, green: false, secs: r.secs } : null, at: e.at });
     }
   }
   return out;
@@ -332,7 +411,7 @@ export function cardState(ctx, no) {
       returns: card.returns.map((r) => ({ words: r.words ?? r.why, at: r.at })),
       history: cardEvents(b, card).reverse().map((e) => feedLine(b, e)),
       batch: batch ? {
-        label: `B${batch.no}`, state: batch.state, worker: batch.worker, model: batch.model, branch: batch.branch, worktree: batch.worktree, bring: batch.bring, checkout: checkoutWait(batch), pr: batch.pr?.url ?? null,
+        label: `B${batch.no}`, state: batch.state, session: byHand(b, batch) ? sessionName(batch.by, batch.via) : null, atWork: handHeld(b, batch), worker: batch.worker, model: batch.model, branch: batch.branch, worktree: batch.worktree, bring: batch.bring, checkout: checkoutWait(batch), pr: batch.pr?.url ?? null,
         runs: [...b.runs.values()].filter((r) => r.batch === batch.id).map((r) => ({ label: `R${r.no}`, text: runLine(b, r) })),
         reviews: b.batchReviews(batch).map((r) => ({ label: `V${r.no}`, round: r.round, reviewer: r.reviewer, verdict: r.verdict?.verdict ?? null })),
         agents: [...b.agents.values()].filter((a) => a.ref === batch.id).map((a) => ({ label: `A${a.no}`, role: a.role, state: a.state, alive: a.state === 'running' && pidAlive(a.pid) })),

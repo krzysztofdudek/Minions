@@ -112,10 +112,21 @@ export function staleBatches(b, repoDirOf, nowMs = Date.now()) {
   return b.openBatches().filter((x) => isStale(b, x, nowMs));
 }
 
+export function byHand(b, x) {
+  return x.by !== 'engine' && ![...b.agents.values()].some((a) => a.ref === x.id && a.by === 'engine');
+}
+
 export function handHeld(b, x, nowMs = Date.now()) {
-  if (x.state !== 'open' || x.by === 'engine' || x.takeovers.length || x.reports.length) return false;
-  if ([...b.agents.values()].some((a) => a.ref === x.id && a.by === 'engine')) return false;
+  if (x.state !== 'open' || x.takeovers.length || x.reports.length || !byHand(b, x)) return false;
   return !isStale(b, x, nowMs);
+}
+
+export function sessionName(by, via) {
+  return by === 'owner' ? via ?? 'lead' : by;
+}
+
+export function handedOut(b) {
+  return b.openBatches().filter((x) => handHeld(b, x));
 }
 
 export function handHeldText(b, x) {
@@ -171,7 +182,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}`, { engine: false });
   }
   for (const r of b.runs.values()) {
-    if (!r.detached || r.state === 'running') continue;
+    if (!r.detached || r.state === 'running' || r.state === 'gap') continue;
     const later = [...b.runs.values()].some((o) => o.n > r.n && o.check === r.check && o.commit === r.commit);
     if (later) continue;
     if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });
