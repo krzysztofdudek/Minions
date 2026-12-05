@@ -238,9 +238,8 @@ test('a pull request that carries commits made after the report does not land on
   assert.match(merged.all, /B1 not landed: the pull request carries 1 commit made after the report, and origin\/main holds them; the landing check never ran on what origin\/main holds/);
   assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
 
-  const again = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  assert.match(again, /^B1 green on origin\/main at /m);
-  const landed = e.ok(['land', 'B1']);
+  const landed = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(landed, /^origin\/main held its work before the tool checked it: checked on [0-9a-f]{7}, where its work is$/m);
   assert.match(landed, /^B1 landed at /m);
   assert.doesNotMatch(landed, /did not land/);
   assert.equal(e.json(['show', '1']).column, 'done');
@@ -270,7 +269,7 @@ test('a fast-forward that brings commits made after the report is refused; a rep
   git(forge, 'push', '-q', 'origin', 'main');
   refusedAfterReport(e);
   const again = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  assert.match(again, /^B1 back to you: landing check fast RED/m);
+  assert.match(again, /^B1 back to you: origin\/main holds its work at [0-9a-f]{7}, merged before the tool checked it, and there landing check fast RED/m);
 }));
 
 test('a rebase that brings commits made after the report is refused whichever rebased commit is named', withEnv({}, (e) => {
@@ -598,4 +597,41 @@ test('a pull request brought up to date on the forge that also carries a commit 
   assert.notEqual(r.code, 0);
   assert.match(r.all, /the pull request carries 1 commit made after the report, and origin\/main holds them/);
   assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
+}));
+
+function trimmedTests(e) {
+  commitFile(e.dir, 'tests/page.test.js', 'test one\ntest two\ntest three\n', 'tests');
+  const board = prBoard(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  const { wt, branch } = oneBatch(e, [['page.txt', 'the page\n'], ['tests/page.test.js', 'test one\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  return { ...board, wt, branch };
+}
+
+test('work merged into the target before the tool checked it lands at the first land, checked where it is, with its protection changes', withEnv({}, (e) => {
+  const { forge, branch } = trimmedTests(e);
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #7', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  const out = e.ok(['land', 'B1']);
+  assert.doesNotMatch(out, /waits for its pull request/);
+  assert.match(out, /^origin\/main held its work before the tool checked it: checked on [0-9a-f]{7}, where its work is$/m);
+  assert.match(out, /^B1 landed at /m);
+  const landed = e.events().find((x) => x.do === 'batch.land');
+  assert.ok(landed.protect.some((p) => /deleted test lines: tests\/page\.test\.js/.test(p)), JSON.stringify(landed.protect));
+  assert.equal(landed.lines, 3);
+  assert.equal(landed.checked, undefined);
+}));
+
+test('work squashed into the target before the tool checked it lands on the commit named, with its protection changes', withEnv({}, (e) => {
+  const { forge, branch } = trimmedTests(e);
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--squash', '-q', 'FETCH_HEAD');
+  git(forge, 'commit', '-q', '-m', 'A page (#7)');
+  const squash = git(forge, 'rev-parse', 'HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  const out = e.ok(['land', 'B1', '--commit', squash]);
+  assert.match(out, new RegExp(`^B1 landed at ${squash.slice(0, 7)} `, 'm'));
+  const landed = e.events().find((x) => x.do === 'batch.land');
+  assert.ok(landed.protect.some((p) => /deleted test lines: tests\/page\.test\.js/.test(p)), JSON.stringify(landed.protect));
 }));
