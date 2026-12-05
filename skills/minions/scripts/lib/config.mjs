@@ -24,6 +24,8 @@ const FIXED = {
   'land.probes': { def: 'all', values: ['all', 'batch'] },
   'land.auto': { def: true, type: 'bool' },
   'land.size': { def: 1048576, type: 'int' },
+  deliver: { def: 'local', values: ['local', 'pr'] },
+  'deliver.remote': { def: 'origin' },
   'checkpoint.cards': { def: 15, type: 'int' },
   'checkpoint.lines': { def: 2000, type: 'int' },
   'checkpoint.check': {},

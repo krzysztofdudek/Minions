@@ -56,6 +56,7 @@ export function backReason(b, batch) {
   if (f.kind === 'conflict') return `conflict with ${b.target}${f.detail ? ` in ${f.detail}` : ''}`;
   if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${b.label(f.run)})` : ''}`;
   if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
+  if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;
   if (f.kind === 'markers') return `conflict markers in ${f.detail}${batch.markersFine?.n > f.n ? ' (the owner let them land as they are: report again)' : ''}`;
   return f.kind;
 }
@@ -68,6 +69,13 @@ export function leftoverMove(b, batch) {
   return batch.takeovers.length < b.config.get('takeovers')
     ? { kind: 'takeover', args: `takeover B${batch.no} --worker <name> --why "…"` }
     : { kind: 'cancel', args: `cancel B${batch.no} --why "…"` };
+}
+
+export function prText(b, batch) {
+  if (batch.state !== 'reported' || b.config.get('deliver') !== 'pr') return null;
+  if (batch.pr) return `in a pull request: ${batch.pr.url}`;
+  if (batch.green && batch.green.tip === batch.tip) return `green on ${b.config.get('deliver.remote')}/${b.target}, waits for its pull request`;
+  return null;
 }
 
 export function heldText(b, batch) {
@@ -150,6 +158,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
     } else if (b.heldByTarget(x)) {
       add(`B${x.no} ${heldText(b, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
+    } else if (prText(b, x)) {
+      add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: false });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
   }
   for (const r of b.openReviews().filter((x) => reviewStalled(b, x) && !(x.kind === 'batch' && ctx.noCheckout(b.batches.get(x.batch).repo)))) {
