@@ -153,6 +153,8 @@ export function workerBrief(ctx, batch) {
   section(out, 'Rules in force for you', dec.rules);
   const areas = [...new Set(cards.map((c) => c.area).filter(Boolean))];
   section(out, 'What earlier workers left about this area', areas.filter((a) => b.notes.get(a)).map((a) => `${a}: ${b.notes.get(a).text}`));
+  const known = knownAlready(b, cards);
+  section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}${c.area ? ` · area ${c.area}` : ''}]`));
   if (!batch.here && batch.base && batch.worktree) {
     const log = git(batch.worktree, ['log', '--oneline', '-n', '20', `${batch.base}..HEAD`], { allowFail: true });
     if (log.ok && log.out) section(out, 'Already done here', log.out.split('\n'));
@@ -167,6 +169,7 @@ export function workerBrief(ctx, batch) {
     '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.',
     '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
+    `   ${known.length ? 'Do not file again what stands under Known already. ' : ''}What adds to a card that exists goes to it instead of a new card: "adds_to": <its number>, with title, plain and why. Give each entry its "area" when you know it; without one it is filed with no area, not yours. An entry about a requirement names it: "requirement": <its number>.`,
     '5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.',
     '6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:',
     inboxFile(ctx, `B${batch.no}`),
@@ -225,7 +228,7 @@ function knownAlready(b, cards) {
   const inScope = new Set(cards.map((c) => c.id));
   return [...b.cards.values()]
     .filter((c) => !inScope.has(c.id) && !['done', 'dropped'].includes(b.column(c)))
-    .filter((c) => ['review', 'batch'].includes(b.entity(c.from)?.kind_) || c.caused_by.some((id) => inScope.has(id)))
+    .filter((c) => c.kind === 'defect' || ['review', 'batch'].includes(b.entity(c.from)?.kind_) || c.caused_by.some((id) => inScope.has(id)))
     .sort((x, y) => y.n - x.n)
     .slice(0, 30);
 }

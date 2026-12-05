@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withEnv, commitFile } from './helpers.mjs';
+
+const PLAIN = 'The owner would lose time.';
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+
+test('a worker\'s brief lists the open defects as known; a finding adds to a card that exists, has no area unless it names one, and may name the requirement it is about', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--words', 'agreed']);
+  e.ok(['add', 'the totals are off by a cent', '--kind', 'defect', '--area', 'billing', '--plain', PLAIN, '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'an old defect, fixed', '--kind', 'defect', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['done', '3', '--note', 'fixed']);
+  e.ok(['see', '3', '--note', 'looked', '--by', 'tester']);
+  e.ok(['add', 'try the invoice screens as a user', '--from', '1', '--area', 'ui', '--c', '[see] tried', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '4']));
+  const brief = e.ok(['brief', 'B1']);
+  assert.match(brief, /^## Known already\n2 · the totals are off by a cent {3}\[ready · area billing\]$/m);
+  assert.doesNotMatch(brief, /^3 · an old defect/m);
+  assert.match(brief, /^ {3}Do not file again what stands under Known already\. What adds to a card that exists goes to it instead of a new card: "adds_to": <its number>, with title, plain and why\. Give each entry its "area" when you know it; without one it is filed with no area, not yours\. An entry about a requirement names it: "requirement": <its number>\.$/m);
+
+  commitFile(wt, 'tried.txt', 'tried\n', '4: tried');
+  const bad = [
+    [{ plain: PLAIN, title: 't', adds_to: 99 }, /found entry 1: adds_to names a card that exists, got 99/],
+    [{ plain: PLAIN, title: 't', adds_to: 4 }, /found entry 1: card 4 is a card of this batch/],
+    [{ plain: PLAIN, title: 't', adds_to: 2, probe: 'node -e "process.exit(1)"' }, /found entry 1: an entry that adds to card 2 carries no probe/],
+    [{ plain: PLAIN, title: 't', requirement: 2 }, /found entry 1: card 2 is no requirement/],
+  ];
+  for (const [entry, re] of bad) {
+    const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 4: 'done' }, found: [entry] }) });
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.err, re);
+  }
+  const input = JSON.stringify({
+    cards: { 4: { state: 'done', proof: 'tried.txt' } },
+    found: [
+      { plain: 'A customer sees a total one cent off on long invoices.', title: 'off by a cent again on long invoices', why: 'twelve lines or more', adds_to: 2 },
+      { plain: 'An invoice in euro shows no tax line.', title: 'no tax line in euro', why: 'currency eur', requirement: 1 },
+    ],
+  });
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input });
+  assert.match(out, /^added to 2: off by a cent again on long invoices$/m);
+  assert.match(out, /^filed 5 ideas/m);
+  assert.match(e.ok(['show', '2']), /^added by a finding of B1 \(w1\): off by a cent again on long invoices: twelve lines or more$/m);
+  const five = e.json(['show', '5']);
+  assert.equal(five.area, null);
+  assert.match(e.ok(['show', '1']), /came from it: 4 try the invoice screens as a user \(\w+\) · 5 no tax line in euro \(ideas\)/);
+  assert.match(e.ok(['show', '5']), /^came from: 1 invoices show the tax/m);
+}));
+
+test('a reviewer\'s brief lists the open defects as known too', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['add', 'the totals are off by a cent', '--kind', 'defect', '--plain', PLAIN, '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'a page', '--c', '[see] ok', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'page.txt', 'page\n', '2: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['review', 'B1']);
+  assert.match(e.ok(['brief', 'V1']), /^## Known already\n1 · the totals are off by a cent {3}\[ready\]$/m);
+}));

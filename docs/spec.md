@@ -568,14 +568,15 @@ Some platforms give every agent a checkout of its own: a new worktree on a new b
              "22": "done",
              "25": { "state": "stuck", "note": "needs a decision: …" } },
   "not_covered": "what the proof does not show",
-  "found": [ { "title": "…", "plain": "<for the owner>", "why": "…", "kind": "defect", "area": "ui/board", "probe": "<command>", "refs": ["<system>:<key>"] } ],
+  "found": [ { "title": "…", "plain": "<for the owner>", "why": "…", "kind": "defect", "area": "ui/board", "probe": "<command>", "refs": ["<system>:<key>"], "requirement": 12 },
+             { "title": "…", "plain": "<for the owner>", "why": "…", "adds_to": 17 } ],
   "exhibits": [ { "card": 21, "path": "shots/pin.png", "caption": "the pin after Back" } ],
   "notes": { "ui/board": "3 to 5 lines for the next worker in this area" } }
 ```
 
   Short form: `report <B> --done all [--note "…"]`.
   A report is taken only from where the batch lives: any folder of the checkout that is its worktree, whether the tool made it or the batch adopted it. A batch opened with `--here` is reported from its place, the target checkout, or the record's folder when that is a plain folder. From anywhere else `report` is refused, `--root` or not, with where the batch lives (`B3 lives in <worktree>, on branch <branch>: its report is taken only from there`), and nothing is recorded.
-  The tool: refuses when the worktree has uncommitted changes (`try:` names them); refuses when `found` is not a list or one of its entries is not well formed: each is an object with a `title` and a `plain` line (6.1); `why`, `plain`, `area` and `probe` are one string each; `class`, `kind` and `difficulty` are values a card takes (6.1); `tags` is one string, read as one tag, or a list of strings; each line of `criteria` is a string; `refs` (or `ref`) is one reference or a list of them, each `<system>:<key>` (6.7); `from` and `related` name cards, as one string or a list (the entry comes from the batch already, so `from` takes no other label), and every card they name exists; `doc` is one string of markdown of at most 20 000 characters; refuses when a `found` entry carries a series that does not exist (6.5). A refused report records nothing. Then it records the report; files each `found` entry as a card `from` this batch (with its probe, when given and red); copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns `stuck` and missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card. A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free. Then:
+  The tool: refuses when the worktree has uncommitted changes (`try:` names them); refuses when `found` is not a list or one of its entries is not well formed: each is an object with a `title` and a `plain` line (6.1); `why`, `plain`, `area` and `probe` are one string each; `class`, `kind` and `difficulty` are values a card takes (6.1); `tags` is one string, read as one tag, or a list of strings; each line of `criteria` is a string; `refs` (or `ref`) is one reference or a list of them, each `<system>:<key>` (6.7); `from` and `related` name cards, as one string or a list (the entry comes from the batch already, so `from` takes no other label), and every card they name exists; `doc` is one string of markdown of at most 20 000 characters; `requirement` names a card that is a requirement; `adds_to` names a card that exists, is not dropped and is not a card of this batch, and goes with no `probe` (a defect one command shows is a card of its own); refuses when a `found` entry carries a series that does not exist (6.5). A refused report records nothing. Then it records the report; adds each `found` entry with `adds_to` to that card instead of filing one (`added to 17: <title>`; `show 17` gives `added by a finding of B3 (w3): <title>: <why>`); files every other `found` entry as a card `from` this batch (with its probe, when given and red), with the `area` it names and no area when it names none, never the area of the batch's cards, and cut from the requirement it names (`from_cards`, 6.1), so the requirement is not delivered while the finding is open; copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns `stuck` and missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card. A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free. Then:
   - runs every probe of the batch's cards in the worktree; a probe that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail;
   - when a review before landing is required and none has passed: `B3 reported: waits for a review. Your part is done.` The console sees the review among its moves; the worker is not told how to open one;
   - otherwise, when `land.auto` is on, lands (7.7) and prints the result;
@@ -786,6 +787,9 @@ B3 (cards 18 19) waits in its pull request <address>, not merged yet. This batch
 ## What earlier workers left about this area
 ui/board: <note>
 
+## Known already                         (only when there is one)
+17 · <title>   [ready · area ui/board]
+
 ## Already done here                    (only when commits exist on the branch)
 <git log --oneline base..HEAD, at most 20 lines>
 
@@ -799,6 +803,7 @@ full: <command> (heavy: do not run it)
 3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. When the card is about something a person looks at, attach it as an exhibit: a screenshot or an HTML page.
 4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner's word.
    Each found entry carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool. His words: "<the owner's latest words>". Give each found entry a difficulty, how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find).
+   Do not file again what stands under Known already. What adds to a card that exists goes to it instead of a new card: "adds_to": <its number>, with title, plain and why. Give each entry its "area" when you know it; without one it is filed with no area, not yours. An entry about a requirement names it: "requirement": <its number>.
 5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.
 6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:
 <inbox path>/B3.json
@@ -813,6 +818,8 @@ Then run: minions report B3
 
 7. The tool answers what happened: landed, back to you with the reason, or waiting for a review. If it came back, fix and report again. Your last message is the tool's last answer line and nothing else.
 ```
+
+`Known already` in a worker's brief lists what a reviewer's brief lists under that name (8.2), the open defects among them, with each card's column and area. When it is there, the line about `adds_to` under rule 4 starts with `Do not file again what stands under Known already.`; findings of agents that test the whole filed the same remark again under other titles.
 
 Under a card that came from a requirement, after its document, stand for each such requirement its number and title (`came from the requirement 12 · <title>`), then its document (`its document:`). The rules scoped to the requirement reach the brief under `Rules in force for you`, as every rule about a card a card came from does. A requirement shared by two cards of the brief is given once, and the second card says `(above)`. Its document takes from the documents' budget; when it does not fit in what is left, its line reads `came from the requirement 12 · <title>: its document does not fit here: minions show 12`.
 
@@ -867,7 +874,7 @@ The probe folder in rule 3 is the review's number and the writer id of the clone
 
 When the batch holds a critical card, rule 4 gains one sentence: `This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.`
 
-`Known already` lists the cards that are not done, not dropped and not in scope, and that came from a review, from a worker's report or are charged to a card in scope, the last filed first, 30 at most, each with its column. When the section is there, rule 5 gains one sentence: `Do not report again what stands under Known already.` A delta round gains the same sentence at its end. Two reviews of the fourth trial filed the same remark as two cards.
+`Known already` lists the cards that are not done, not dropped and not in scope, and that are defects, came from a review, from a worker's report or are charged to a card in scope, the last filed first, 30 at most, each with its column. When the section is there, rule 5 gains one sentence: `Do not report again what stands under Known already.` A delta round gains the same sentence at its end. Two reviews of the fourth trial filed the same remark as two cards.
 
 When the scope leaves out a merge of the target (7.6), a line follows the scope line, naming `<remote>/<target>` with `deliver pr`: `The batch merged <target> at <commit>. The scope leaves out what <target> brought: it starts from the judged work with that commit merged in by git, conflicts left as markers, so the diff shows how the worker resolved them.` (`it starts from that commit.` when `from` is that commit itself).
 
