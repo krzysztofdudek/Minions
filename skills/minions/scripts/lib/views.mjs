@@ -743,10 +743,13 @@ export function gate(ctx, tag) {
     lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
   }
   const qs = b.questionsOpen().filter((q) => !tag || !q.blocks.length || b.cardsOf(q.blocks).some(inScope));
-  if (qs.length) {
-    reasons.push(`${qs.length} open question${qs.length > 1 ? 's' : ''}`);
-    lines.push(`questions: ${qs.map((q) => `Q${q.no}`).join(' ')}`);
+  const asked = qs.filter((q) => q.to !== 'outside');
+  if (asked.length) {
+    reasons.push(`${asked.length} open question${asked.length > 1 ? 's' : ''}`);
+    lines.push(`questions: ${asked.map((q) => `Q${q.no}`).join(' ')}`);
   }
+  const outside = qs.filter((q) => q.to === 'outside');
+  if (outside.length) lines.push(`waiting outside, not holding the release: ${outside.map((q) => `Q${q.no}`).join(' ')}`);
   return { ready: !reasons.length, reasons, lines };
 }
 
