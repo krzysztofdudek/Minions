@@ -4,6 +4,10 @@ What changed between versions of Minions, for the person who runs one version an
 
 ## Unreleased
 
+### Added
+
+- **Delivery through pull requests.** With `minions set deliver pr`, a finished batch is checked against the target branch on the remote, and the tool then waits for its pull request instead of moving the branch itself. Your agent pushes and opens the pull request with its own means and records the address with `minions pr B<n> <address>`. The cards are done only when the tool fetches the target and finds the work there: after a merge commit by itself, after a squash or a rebase with `minions land B<n> --commit <commit>`. `minions pr B<n> --closed --why "…"` sends the batch back. Without the setting, work lands locally as before.
+
 ### Fixed
 
 - A report with an exhibit or a note in the wrong form stopped with an internal error after the report had already been recorded. `minions report` now names the part that is wrong and records nothing, so the report can be sent again.

@@ -121,7 +121,7 @@ Run `minions serve --stop` first, so no server of yours holds the board and noth
 | see the state and the moves | `minions next` · `minions show <label>` · `minions list …` |
 | file and shape | `add` · `edit` · `accept` · `mark` · `move` · `series` · `probe` · `exhibit` |
 | decide and ask | `decide` · `ask` · `answer` |
-| work | `dispatch` · `brief` · `run` · `report` · `land` · `revert` · `takeover` · `cancel` |
+| work | `dispatch` · `brief` · `run` · `report` · `land` · `pr` · `revert` · `takeover` · `cancel` |
 | review | `review` · `verdict` · `see` · `tick` · `return` |
 | watch | `owner` · `health` · `stats` · `gate` · `serve` · `fine` · `stop` |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |
