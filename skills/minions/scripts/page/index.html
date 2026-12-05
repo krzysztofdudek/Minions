@@ -2432,9 +2432,8 @@ function openOverturnDialog(label) {
   const body = '<p style="font-size:14px">' + esc(d.text) + '</p><p class="muted" style="font-size:12.5px">decided by ' + esc(whoText(d.by)) + '</p>' +
     '<label class="flabel" for="ov-words">Your words <small>recorded exactly as typed</small></label><textarea class="field" id="ov-words" rows="2" placeholder="Why it does not hold"></textarea><div class="err" id="ov-err" hidden>Say it in your words.</div>' +
     '<label class="flabel" for="ov-text">What holds instead <small>optional; it reaches the same briefs</small></label><textarea class="field" id="ov-text" rows="2" placeholder="Leave empty when nothing replaces it"></textarea>';
-  const inForce = (M().rules || []).find((x) => x.label === label);
-  const nb = inForce ? ((inForce.now || {}).batches || 0) : 0;
-  const foot = '<span class="note">' + esc(label) + ' ends. Work built under it and not landed yet is held.</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="overturnsave" data-rule="' + esc(label) + '">Overturn ' + esc(label) + ' · ' + (nb ? 'up to ' + plural(nb, 'open batch', 'open batches') + ' held' : 'no open batch holds it') + ' <kbd>' + MOD + ' ↵</kbd></button>';
+  const nb = d.holds || 0;
+  const foot = '<span class="note">' + esc(label) + ' ends. Work built under it and not landed yet is held.</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="overturnsave" data-rule="' + esc(label) + '">Overturn ' + esc(label) + ' · ' + (nb ? plural(nb, 'batch', 'batches') + ' held' : 'no batch built under it is held') + ' <kbd>' + MOD + ' ↵</kbd></button>';
   openLayer(dlgShell('ov', 'Overturn ' + esc(label), '', body, foot), { focus: '#ov-words', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.overturnsave($('[data-dlg="overturnsave"]')); return true; } return false; } });
 }
 function openRuleSheet(label) {

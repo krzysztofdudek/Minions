@@ -135,6 +135,11 @@ test('a batch records the rulings and defaults it was built under; an answer aga
   assert.doesNotMatch(yes, /built under/);
   commitFile(w1, 'a.txt', 'a\n', '1: a');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: w1 });
+  const st = e.json(['board']);
+  const rule = st.rules.find((d) => d.label === 'D1');
+  assert.equal(rule.now.batches, 2, 'D1 reaches the open B1 and B3');
+  assert.equal(rule.holds, 1, 'an overturn holds only B1: B3 is back already and B2 has landed');
+  assert.equal(st.decided.find((d) => d.label === 'D1').holds, 1);
   const over = e.ok(['overturn', 'D1', 'workers use the new names', '--words', 'new names']);
   assert.match(over, /^B1 \(cards 1\) was built under it: held, back to its worker$/m);
   assert.match(over, /^B2 \(cards 2\) was built under it and has landed/m);
