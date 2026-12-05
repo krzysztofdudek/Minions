@@ -55,7 +55,7 @@ test('a stale lock is taken over; a held lock is waited for', withEnv({}, async 
   assert.equal(e.json(['list', 'cards']).cards.length, 2);
 }));
 
-test('two writers: event files merge, the duplicate number is reported and renumbered, references resolve', withEnv({}, (e) => {
+test('two writers: event files merge, a number given twice while the board changed the clone that drives it is reported and renumbered, references resolve', withEnv({}, (e) => {
   e.ok(['init', 'shared goal', '--shared', '--words', 'go']);
   e.ok(['add', 'base card', '--words', 'w']);
   git(e.dir, 'add', '-A');
@@ -64,6 +64,8 @@ test('two writers: event files merge, the duplicate number is reported and renum
   git(e.base, 'clone', '-q', e.dir, b);
   git(b, 'config', 'user.name', 'B');
   git(b, 'config', 'user.email', 'b@example.com');
+  e.ok(['runner', 'preset', 'claude', '--words', 'w'], { cwd: b });
+  e.ok(['engine', 'on', '--words', 'drive it from B'], { cwd: b });
   e.ok(['add', 'card of A', '--words', 'w']);
   e.ok(['add', 'card of B', '--words', 'w'], { cwd: b });
   e.ok(['add', 'needs B', '--after', '2', '--words', 'w'], { cwd: b });

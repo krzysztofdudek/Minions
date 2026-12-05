@@ -11,7 +11,7 @@ import { parseLabel } from './ids.mjs';
 import { farParts } from './boards.mjs';
 import { plainProblem } from './plain.mjs';
 import { refsOf } from './refs.mjs';
-import { fold, MARKERS_ITEM } from './state.mjs';
+import { fold, MARKERS_ITEM, twinText, twinToCancel } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath } from './util.mjs';
 
@@ -174,7 +174,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     }
     const rules = b.decisionsFor('worker', cards);
     const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
-    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here, bring: bring || undefined, on: on?.id, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined };
+    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, here: !!here, bring: bring || undefined, on: on?.id, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined };
   }]);
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
@@ -290,8 +290,7 @@ function normReport(ctx, batch, data, docs = {}) {
   const out = {};
   const ignored = [];
   for (const [k, v] of Object.entries(data.cards ?? {})) {
-    const no = Number(String(k).replace(/^#/, ''));
-    const card = b.find('card', no);
+    const card = b.cardOf(k);
     if (!card || !batch.active.includes(card.id)) {
       ignored.push(k);
       continue;
@@ -324,11 +323,11 @@ function exhibitEntries(ctx, exhibits) {
     const at = `exhibit entry ${i + 1}`;
     if (!x || typeof x !== 'object' || Array.isArray(x)) refuse(`${at} is not an object`);
     const raw = typeof x.card === 'number' ? String(x.card) : x.card;
-    if (typeof raw !== 'string' || !/^#?\d+$/.test(raw)) refuse(`${at}: card is a card number`);
+    if (typeof raw !== 'string' || parseLabel(raw)?.kind !== 'card') refuse(`${at}: card is a card number or its label`);
     const file = x.path ?? x.file;
     if (typeof file !== 'string' || !file.trim()) refuse(`${at}: path is one string`);
     if (x.caption != null && typeof x.caption !== 'string') refuse(`${at}: caption is one string`);
-    return { card: Number(raw.replace(/^#/, '')), path: file, caption: x.caption ?? null };
+    return { card: raw, path: file, caption: x.caption ?? null };
   });
 }
 
@@ -478,7 +477,7 @@ export function report(ctx, batch, data) {
     for (const r of res) if (r.probeNote) lines.push(r.probeNote);
   }
   for (const x of exhibits) {
-    const card = ctx.board().find('card', x.card);
+    const card = ctx.board().cardOf(x.card);
     if (!card) continue;
     const src = path.resolve(wt, x.path);
     if (!fs.existsSync(src)) {
@@ -513,6 +512,11 @@ export function report(ctx, batch, data) {
   }
   b = ctx.board();
   batch = b.batches.get(batch.id);
+  const twin = b.twinBatches().find((t) => t.open.some((x) => x.id === batch.id));
+  if (twin) {
+    lines.push(`B${batch.no} reported, held: ${twinText(twin)}`, `next: ${ctx.cmd(`cancel B${twinToCancel(twin).no} --why "…"`)}`);
+    return { lines, batch };
+  }
   if (b.needsReview(batch)) {
     lines.push(`B${batch.no} reported: waits for a review. Your part is done.`);
     return { lines, batch };
@@ -935,6 +939,8 @@ export function land(ctx, batch, { auto = false, named = null, lockWait } = {}) 
   if (batch.state === 'landed') throw new Refusal(`B${batch.no} landed already at ${short(batch.landed.commit)}`, ctx.cmd(`show B${batch.no}`));
   if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is not reported (${batch.state})`, ctx.cmd(`report B${batch.no}`));
   if (b.needsReview(batch)) throw new Refusal(`B${batch.no} needs a review before it lands`, ctx.cmd(`review B${batch.no}`));
+  const twin = b.twinBatches().find((t) => t.open.some((x) => x.id === batch.id));
+  if (twin) throw new Refusal(twinText(twin), ctx.cmd(`cancel B${twinToCancel(twin).no} --why "…"`));
   refuseOrphan(ctx, batch, 'not landed');
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   if ((batch.result ?? 'merge') !== 'merge') return keepResult(ctx, batch, { repoDir, auto });
@@ -954,6 +960,10 @@ export function land(ctx, batch, { auto = false, named = null, lockWait } = {}) 
   } finally {
     release();
   }
+}
+
+function priorOf(cards) {
+  return Object.fromEntries(cards.map((c) => [c.id, c.batch ?? null]));
 }
 
 function keepResult(ctx, batch, { repoDir, auto }) {
@@ -1359,7 +1369,7 @@ export function landHere(ctx, cards, { since } = {}) {
       base = landed?.landed.commit ?? b.init?.commit ?? null;
     }
   }
-  const [ev] = ctx.append([{ do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), worker: ctx.who.by === 'owner' ? ctx.who.caller : ctx.who.by, repo: repo ?? undefined, branch: repoDir ? b.target : null, base, worktree: tc, here: true }]);
+  const [ev] = ctx.append([{ do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: ctx.who.by === 'owner' ? ctx.who.caller : ctx.who.by, repo: repo ?? undefined, branch: repoDir ? b.target : null, base, worktree: tc, here: true }]);
   const tip = repoDir ? head(tc) : null;
   const rep = {};
   for (const c of cards) rep[c.id] = { state: 'done', note: undefined, proof: undefined };

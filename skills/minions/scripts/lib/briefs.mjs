@@ -175,7 +175,7 @@ export function workerBrief(ctx, batch) {
     `{"cards": ${example},`,
     ' "not_covered": "what your proof does not show",',
     ' "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],',
-    ` "exhibits": [{"card": ${n1}, "path": "…", "caption": "…"}],`,
+    ` "exhibits": [{"card": ${JSON.stringify(n1)}, "path": "…", "caption": "…"}],`,
     ...(batch.result === 'show' ? [' "links": ["<an address to look at>"],'] : []),
     ' "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}',
     '',

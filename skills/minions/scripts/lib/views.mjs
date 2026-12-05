@@ -1,3 +1,4 @@
+import { compareNos } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { computeMoves,proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, sessionName, noOneRefText } from './moves.mjs';
 import { liveState, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
@@ -111,7 +112,7 @@ export function columnCounts(b) {
 
 export function ownTasks(b) {
   return b.cardsIn('owner').map((c) => ({
-    card: c, proposed: !c.accepted, holds: [...b.cards.values()].filter((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped').sort((x, y) => x.no - y.no),
+    card: c, proposed: !c.accepted, holds: [...b.cards.values()].filter((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped').sort(compareNos),
   }));
 }
 

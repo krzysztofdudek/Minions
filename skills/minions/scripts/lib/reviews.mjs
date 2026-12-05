@@ -149,7 +149,7 @@ function aboutCard(b, f, review) {
   const scope = b.reviewScope(review);
   const first = review.kind === 'batch' ? b.cardsOf(b.batches.get(review.batch).active)[0] ?? b.cardsOf(b.batches.get(review.batch).cards)[0] ?? null : null;
   if (f.about != null && f.about !== '') {
-    const c = b.find('card', Number(String(f.about).replace(/^#/, '')));
+    const c = b.cardOf(f.about);
     if (c && scope.includes(c.id)) return { card: c, first };
     if (c) return { card: null, first, outside: c };
   }
