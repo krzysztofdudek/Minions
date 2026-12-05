@@ -6,7 +6,7 @@ You do not need this page to use Minions: your agent runs the tool for you. It i
 
 Some things on a board are yours alone: its goal, its test command, how much is reviewed, the budget, and which cards are worked. The tool records such a decision only together with the words you said, passed as `--words "…"`.
 
-- **Why.** The board then shows which decisions were yours and which an agent made, each with the sentence it came from. `minions owner` lists what was recorded in your name since you last looked.
+- **Why.** The board then shows which decisions were yours and which an agent made, each with the sentence it came from. `minions filed --all` and the board page list what was recorded in your name since you last pressed "I have seen these".
 - **What needs them.** Starting a board, filing a card of your own, accepting or putting away a card, and changing any setting except three small ones.
 - **What happens without them.** A card filed without words is an agent's idea and waits in Ideas:
 
@@ -146,7 +146,7 @@ The session you talk to leads the board: it is the **console**. You can have oth
 - **Files with where the thing came from**: `minions add "…" --plain "…" --c "[see] …" --ref jira:ABC-12 --once`, with `--from <cards>`, `--related <cards>` and `--doc <file>` where they apply. The card waits in Ideas unless a rule of yours lets it in, or it is a defect that a failing command shows in work you asked for.
 - **Attaches to a card that exists**: `minions edit <card> --related <cards>`, `--from <cards>` (a card of another board the hub finds is written `<board>#<number>`), `--ref …`, `--doc <file>`, and `minions exhibit <card> <file>`. `--ref` and `--doc` replace what the card has.
 - **Takes an idea into consideration** while it looks into it: `minions consider <cards> --note "…"`. This lets nothing into work.
-- **Records its own rulings**: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. A ruling without a scope is refused. `minions owner` and the board page list them for you as decided without asking, and `minions overturn D<n> --words "…" ["<what holds instead>"]` ends one and puts your ruling in its place. An overturn sends unlanded work built under the ruling back. Ending or replacing a rule keeps that work.
+- **Records its own rulings**: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. A ruling without a scope is refused. `minions list decisions` shows them, the board page lists them for you as decided without asking, and `minions overturn D<n> --words "…" ["<what holds instead>"]` ends one and puts your ruling in its place. An overturn sends unlanded work built under the ruling back. Ending or replacing a rule keeps that work.
 - **Asks**: someone outside with `minions ask "…" --to outside --who "…" --default "…"`, or you with `minions ask "…" --default "…"`. With `--blocks <cards or references>` the question holds those cards: nobody starts them and nothing of theirs is merged until it is answered.
 - **Does what is owed outside** when it has the access: `minions duties`, then `minions duty done <n> --note "…"` or `minions duty skip <n> --why "…"`.
 

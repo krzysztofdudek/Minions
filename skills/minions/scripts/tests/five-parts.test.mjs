@@ -107,7 +107,7 @@ test('the tool\'s own questions to the owner have the five parts in English and 
   for (const lang of LANGS) {
     for (const kind of ['agents', 'tokens', 'usd']) own.push([`budget ${kind} ${lang}`, budgetQuestion(lang, kind), 'option']);
     for (const role of ['worker', 'reviewer', 'lead', 'visit']) own.push([`cannot start ${role} ${lang}`, cannotStartQuestion(lang, role, cards), 'option']);
-    for (const situation of ['stuck', 'escalated', 'stalled', 'shape']) {
+    for (const situation of ['stuck', 'escalated', 'shape']) {
       for (const runner of [true, false]) own.push([`lead call ${situation} ${runner} ${lang}`, decisionQuestion(lang, situation, { runner, tries: 2 }, cards), situation === 'stuck' ? 'held' : 'option']);
     }
     for (const asked of ['which database, postgres or sqlite?', 'keep the cache in `views.mjs` or drop it', 'x'.repeat(600)]) own.push([`lead call stuck asked ${asked.length} ${lang}`, decisionQuestion(lang, 'stuck', { runner: false, tries: 0, asked }, cards), 'held']);
@@ -156,7 +156,7 @@ test('show, list questions, owner, board json carry the five parts; an older que
   oldQuestion(e, 'Should the page wait for the logo', { default: 'go on without it', blocks: [e.events().find((x) => x.do === 'card.add').id] });
   assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label), ['Q1'], 'the owner is not shown a question without its five parts');
   assert.deepEqual(e.json(['board']).waiting.map((w) => w.label), ['Q1']);
-  assert.match(e.ok(['next']), /^on the owner: 1 question \(1 running on its default\)/m);
+  assert.match(e.ok(['next']), /^on the owner: 1 question written \(1 running on its default\) · 1 thing to write up/m);
   assert.match(e.ok(['list', 'questions']), /^Q2 to the owner: Should the page wait for the logo · to rewrite: asked without its five parts$/m);
   assert.match(e.ok(['show', 'Q2']), /asked without its five parts: the owner does not see it until it is rewritten/);
   const move = e.json(['next']).moves.find((m) => m.rewrite);

@@ -806,7 +806,7 @@ export class Board {
     const c = this.cleared.get(ref);
     if (!c) return null;
     const x = this.batches.get(ref);
-    if (x && x.state === 'landed' && c.tip && c.tip !== x.tip) return null;
+    if (x && c.tip && c.tip !== x.tip) return null;
     return c;
   }
 
@@ -1748,7 +1748,7 @@ const HANDLERS = {
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(String).map((l) => (/^https?:\/\//i.test(l) ? { url: l } : { exhibit: l })) : [];
-    b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
+    b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof e.series === 'string' ? e.series : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
     if (e.default) for (const x of inWork(b)) buildsUnder(b, x, e.at);
   },
   answer(b, e) {
@@ -1868,7 +1868,7 @@ const HANDLERS = {
     if (batch) batch.remote = false;
   },
   'lead.open'(b, e) {
-    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, entry: e.entry ?? null, state: 'open', note: null, outcome: null });
+    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, entry: e.entry ?? null, key: e.key ?? null, cards: e.cards ?? [], state: 'open', note: null, outcome: null });
   },
   'lead.close'(b, e) {
     const l = b.leads.get(e.lead);

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, SCRIPT, PATIENCE, until } from './helpers.mjs';
+import { withEnv, Env, script, git, SCRIPT, PATIENCE, until } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { reconcileRuns } from '../lib/runs.mjs';
@@ -168,25 +168,36 @@ test('remote: a remote that answers but lacks the branch is no hold', withEnv({}
   assert.equal(of(e, 'remote.down').length, 0);
 }));
 
-test('remote: a remote that hangs counts as unreachable after remote.timeout, and nothing git started for it is left running', withEnv({}, (e) => {
-  setup(e);
-  const pids = path.join(e.base, 'ssh-pids');
-  const ssh = script(e, 'ssh.mjs', `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`);
-  git(e.dir, 'remote', 'add', 'origin', 'ssh://nowhere.invalid/repo.git');
-  git(e.dir, 'config', 'core.sshCommand', ssh);
-  e.ok(['set', 'deliver', 'pr', '--words', 'pull requests']);
-  e.ok(['set', 'remote.timeout', '1', '--words', 'one second']);
-  add(e, 'make it', 'a');
-  assert.match(tick(e), /no answer within 1 s/);
-  const down = of(e, 'remote.down');
-  assert.equal(down.length, 1);
-  assert.equal(down[0].said, 'no answer within 1 s');
-  assert.match(e.ok(['next']), /^origin cannot be reached since .* \("no answer within 1 s"\); the next try is due at /m);
-  const started = fs.readFileSync(pids, 'utf8').split('\n').filter(Boolean).map(Number);
-  assert.ok(started.length >= 1);
-  assert.deepEqual(started.filter((pid) => pidAlive(pid)), []);
-  assert.equal(of(e, 'agent.start').length, 0);
-}));
+test('remote: a remote that hangs counts as unreachable after remote.timeout, and nothing git started for it is left running', async () => {
+  // a busy machine may not start git's ssh within remote.timeout: the timeout grows until ssh runs when it strikes
+  for (let secs = 1; ; secs *= 2) {
+    const e = new Env();
+    try {
+      setup(e);
+      const pids = path.join(e.base, 'ssh-pids');
+      const ssh = script(e, 'ssh.mjs', `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`);
+      git(e.dir, 'remote', 'add', 'origin', 'ssh://nowhere.invalid/repo.git');
+      git(e.dir, 'config', 'core.sshCommand', ssh);
+      e.ok(['set', 'deliver', 'pr', '--words', 'pull requests']);
+      e.ok(['set', 'remote.timeout', String(secs), '--words', 'a few seconds']);
+      add(e, 'make it', 'a');
+      const said = tick(e);
+      if (!fs.existsSync(pids) && secs * 1000 < PATIENCE) continue;
+      assert.match(said, new RegExp(`no answer within ${secs} s`));
+      const down = of(e, 'remote.down');
+      assert.equal(down.length, 1);
+      assert.equal(down[0].said, `no answer within ${secs} s`);
+      assert.match(e.ok(['next']), new RegExp(`^origin cannot be reached since .* \\("no answer within ${secs} s"\\); the next try is due at `, 'm'));
+      const started = fs.readFileSync(pids, 'utf8').split('\n').filter(Boolean).map(Number);
+      assert.ok(started.length >= 1);
+      assert.deepEqual(started.filter((pid) => pidAlive(pid)), []);
+      assert.equal(of(e, 'agent.start').length, 0);
+      return;
+    } finally {
+      await e.cleanup();
+    }
+  }
+});
 
 const sleepingCheck = (e) => `import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -212,7 +223,6 @@ test('gap: a detached check cut off by a gap is started again by the engine', wi
   e.ok(['run', 'fast', '--detach']);
   const result = path.join(e.dir, '.minions', 'local', 'runs', 'R1.result.json');
   await until('R1 ended', () => fs.existsSync(result));
-  await new Promise((r) => setTimeout(r, 1000 - (Date.now() % 1000)));
   fs.writeFileSync(roundFile(e), JSON.stringify({ at: new Date().toISOString(), busy: null, gap: { from: hourAgo(), to: new Date().toISOString() } }));
   tick(e);
   assert.equal(of(e, 'run.end')[0].state, 'gap');

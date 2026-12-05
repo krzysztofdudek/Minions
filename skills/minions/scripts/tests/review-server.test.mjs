@@ -74,7 +74,7 @@ test('an HTML exhibit is not served as a live page on the board\'s own origin', 
 
 test('serve --stop does not kill a process that only reuses the pid of a server that is gone', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  const other = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' });
+  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   try {
     fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: other.pid, port: 4517, url: 'http://127.0.0.1:4517/', started: '2026-12-01T08:00:00Z' }));
     const status = e.run(['serve', '--status']);

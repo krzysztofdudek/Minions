@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { PRESETS } from './presets.mjs';
 import { readMessages } from './agentlog.mjs';
 import { cut } from './util.mjs';
+import { clockMs } from './clock.mjs';
 
 const TAIL = 16 * 1024;
 // one JSON record can be long, and a record cut at the front cannot be read
@@ -102,7 +103,7 @@ function ran(a, without, nowMs) {
   return true;
 }
 
-export function spell(b, state, nowMs = Date.now()) {
+export function spell(b, state, nowMs = clockMs()) {
   const agents = [...b.agents.values()];
   const ended = agents.filter((a) => a.state === state && a.endN != null).sort((x, y) => x.endN - y.endN);
   const last = ended[ended.length - 1];
@@ -115,7 +116,7 @@ export function spell(b, state, nowMs = Date.now()) {
   return { first, last, trying };
 }
 
-export function creditOut(b, nowMs = Date.now()) {
+export function creditOut(b, nowMs = clockMs()) {
   const s = spell(b, 'limit', nowMs);
   if (!s) return null;
   const next = Date.parse(s.last.endAt) + b.config.get('credit.pause') * 60 * 1000;
@@ -130,7 +131,7 @@ export function clock(iso) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())} ${zone}`;
 }
 
-export function creditLine(b, c, nowMs = Date.now(), time = (iso) => clock(iso)) {
+export function creditLine(b, c, nowMs = clockMs(), time = (iso) => clock(iso)) {
   const said = c.said ? `: "${c.said}"` : '';
   const then = c.trying ? `A${c.trying.no} tries now` : c.next > nowMs ? `the next try is due at ${time(new Date(c.next).toISOString(), 'next')}` : 'a try is due now';
   return `agents cannot run for lack of credit or a usage limit since ${time(c.since, 'since')} (A${c.last.no} on ${b.label(c.last.ref)}${said}); ${then}`;

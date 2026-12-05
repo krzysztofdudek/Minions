@@ -56,7 +56,7 @@ test('a card names a repository that is not registered: refused with the move; a
   assert.equal(e.events().filter((x) => x.do === 'batch.open').length, 0);
 }));
 
-test('a card whose repository has no checkout on this machine stays in Ready: the engine dispatches nothing for it, dispatch refuses, owner lists it', withEnv({}, (e) => {
+test('a card whose repository has no checkout on this machine stays in Ready: the engine dispatches nothing for it, dispatch refuses, it is a move for whoever leads the board and not an item of the owner\'s', withEnv({}, (e) => {
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['repo', 'add', 'other', other]);
@@ -70,14 +70,13 @@ test('a card whose repository has no checkout on this machine stays in Ready: th
   assert.equal(e.events().filter((x) => x.do === 'batch.open' || x.do === 'agent.start').length, 0);
   assert.equal(e.json(['show', '1']).column, 'ready');
   assert.match(e.ok(['show', '1']), /^no checkout of other here: it stays in Ready \(minions repo add other <its folder>\)$/m);
-  assert.match(e.ok(['next']), /card 1 stays in Ready: no checkout of other here\s+→ minions repo add other <its folder>/);
-  assert.equal(e.run(['next', '--check']).code, 3);
+  assert.match(e.ok(['next']), /^\d\. card 1 stays in Ready: no checkout of other here: settle it, or write it up for the owner → minions ask .* --blocks 1$/m);
+  assert.equal(e.run(['next', '--check']).code, 0);
   assert.deepEqual(e.json(['board']).next.map((x) => [x.kind, x.waits]), [['dispatch', 'a checkout of other here']]);
-  assert.equal(e.json(['board']).board.engine.waitsOnOwner, 1);
-  const owner = e.ok(['owner']);
-  assert.match(owner, /^card 1 stays in Ready: no checkout of other here {3}→ minions repo add other <its folder>$/m);
-  assert.doesNotMatch(owner, /waiting on you: nothing/);
-  assert.deepEqual(e.json(['owner']).away, [{ repo: 'other', cards: [1] }]);
+  assert.equal(e.json(['board']).board.engine.waitsOnOwner, 0);
+  assert.match(e.ok(['owner']), /^waiting on you: nothing$/m);
+  assert.equal(e.json(['owner']).away, undefined);
+  assert.deepEqual(e.json(['board']).settle.map((x) => [x.kind, x.cards]), [['away', [1]]]);
   assert.deepEqual(e.json(['board']).away.map(({ repo, cards }) => ({ repo, cards })), [{ repo: 'other', cards: [1] }]);
   e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
   assert.match(e.ok(['_engine', '--once']), / B1 dispatched: 1 card$/m);

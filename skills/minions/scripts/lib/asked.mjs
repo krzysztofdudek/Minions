@@ -105,14 +105,6 @@ const DECISIONS = {
       because: 'smaller pieces fail less often and show sooner where it goes wrong',
       meanwhile: 3,
     }),
-    stalled: (why) => ({
-      text: 'The check of finished work ended several times without a result: check it again, or drop that work?',
-      context: `Meanwhile that work goes no further, and ${why}.`,
-      options: [opt('check it again', 'a new check starts, and the work lands if it passes'), opt('drop it', 'the work is thrown away and leaves the board'), opt('leave it unchecked', 'the work stays finished but does not land')],
-      recommend: 1,
-      because: 'the work is finished, and only the check stands between it and landing',
-      meanwhile: 3,
-    }),
     shape: (why) => ({
       text: 'Accepted work does not say yet how to tell that it is done: will you say it, or should a helper do it?',
       context: `Work does not start before it says what has to be true when it is done, and ${why}.`,
@@ -136,14 +128,6 @@ const DECISIONS = {
       options: [opt('spróbować inaczej', 'nowy wykonawca zaczyna ją od nowa innym sposobem'), opt('podzielić', 'praca zostaje pocięta na mniejsze części robione po kolei'), opt('zostawić', 'praca zostaje nieskończona, aż do niej wrócisz')],
       recommend: 2,
       because: 'mniejsze części rzadziej się nie udają i szybciej pokazują, co idzie źle',
-      meanwhile: 3,
-    }),
-    stalled: (why) => ({
-      text: 'Sprawdzenie gotowej pracy kilka razy skończyło się bez wyniku: sprawdzić jeszcze raz czy ją porzucić?',
-      context: `Do tego czasu ta praca nie idzie dalej, a ${why}.`,
-      options: [opt('sprawdzić jeszcze raz', 'rusza nowe sprawdzenie, a praca wchodzi, jeśli przejdzie'), opt('porzucić', 'praca zostaje wyrzucona i znika z tablicy'), opt('zostawić niesprawdzoną', 'praca zostaje gotowa, ale nie wchodzi')],
-      recommend: 1,
-      because: 'praca jest gotowa i od włączenia dzieli ją tylko sprawdzenie',
       meanwhile: 3,
     }),
     shape: (why) => ({

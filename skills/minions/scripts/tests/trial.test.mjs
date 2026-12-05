@@ -95,7 +95,7 @@ test('the debt review does not wait on a card that cannot be dispatched', withEn
   assert.match(e.ok(['_engine', '--once']), /V1 opened on the debt/);
 }));
 
-test('an idle engine says what waits on the owner: questions that hold cards, ticks, ideas', withEnv({}, (e) => {
+test('an idle engine says what waits on the owner: questions that hold cards; ticks and ideas wait for whoever leads the board', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
   e.ok(['add', 'asked about', '--c', '[see] ok', '--words', 'w']);
@@ -108,12 +108,15 @@ test('an idle engine says what waits on the owner: questions that hold cards, ti
   assert.deepEqual(engine(), { on: true, idle: true, why: 'waits on the owner: 1 question', waitsOnOwner: 1 });
   e.ok(['add', '--plain', 'The owner would lose time.', 'an idea', '--kind', 'idea']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'another idea', '--kind', 'idea']);
-  assert.equal(engine().why, 'waits on the owner: 1 question, 2 ideas');
+  assert.equal(engine().why, 'waits on the owner: 1 question');
   e.ok(['add', 'to be ticked', '--c', '[owner] looks right', '--done', '--words', 'w']);
-  assert.equal(engine().why, 'waits on the owner: 1 question, 1 tick, 2 ideas');
-  assert.equal(engine().waitsOnOwner, 4);
+  assert.deepEqual(engine(), { on: true, idle: true, why: 'waits on the owner: 1 question', waitsOnOwner: 1 });
+  e.ok(['answer', 'Q2', 'keep it', '--words', 'keep it']);
+  e.ok(['drop', '1', '--why', 'not needed', '--words', 'not needed']);
+  e.ok(['answer', 'Q1', 'blue', '--words', 'blue']);
+  assert.deepEqual(engine(), { on: true, idle: true, why: 'nothing to start: 2 things wait for whoever leads the board', waitsOnOwner: 0 });
   e.ok(['add', 'work to do', '--c', '[see] ok', '--words', 'w']);
-  assert.deepEqual(engine(), { on: true, idle: false, why: 'starting work', waitsOnOwner: 2 });
+  assert.deepEqual(engine(), { on: true, idle: false, why: 'starting work', waitsOnOwner: 0 });
 }));
 
 test('an engine with no reviewer runner and only a debt left does not claim to be starting work', withEnv({}, (e) => {
@@ -145,9 +148,8 @@ test('acts written in one go are one line with a count', withEnv({}, (e) => {
   e.ok(['runner', 'preset', 'claude', '--words', 'use claude']);
   const written = e.events().filter((x) => x.do === 'config' && x.words === 'use claude').length;
   assert.ok(written > 1);
-  const out = e.ok(['owner']);
-  assert.match(out, new RegExp(`- \\S+ ${written} settings via \\S+: "use claude"`));
-  assert.doesNotMatch(out, /config, config/);
+  const words = e.json(['owner']).words.filter((w) => w.words === 'use claude');
+  assert.deepEqual(words.map((w) => w.what), [`${written} settings`]);
   assert.ok(e.json(['board']).words.some((w) => w.what === `${written} settings`));
   assert.equal(actsText(['card.add', 'card.add', 'card.add', 'card.add', 'card.add']), '5 cards');
   assert.equal(actsText(['init', 'config', 'config', 'engine']), 'init, 2 settings, engine');

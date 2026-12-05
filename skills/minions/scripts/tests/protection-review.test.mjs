@@ -155,6 +155,25 @@ test('a batch reviewer clears what the batch changes before it lands; the cleare
   assert.match(h.looked[0], /^B1 looked at: r1 cleared it in V1, said: the cases went with the code they tested$/);
 }));
 
+test('a batch sent back after a clearance and reported at another tip is judged again by the next reviewer', withEnv({}, (e) => {
+  setup(e);
+  commitFile(e.dir, 'tests/b.test.mjs', 'one\ntwo\nthree\nfour\n', 'more tests');
+  e.ok(['add', 'trim', '--c', 'works', '--class', 'critical', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'tests/a.test.mjs', 'one\n', '1: trim the test');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const r1 = e.ok(['review', 'B1']);
+  inbox(e, 'V1', { findings: [{ title: 'the parser drops the last line', plain: 'The last line of an import is lost.', why: 'a user loses data', about: 1, blocks: true }], flags: [{ flag: 'B1', clear: 'the cases went with the code they tested' }] });
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(r1)], { cwd: wt }), /^V1 changes/m);
+  commitFile(wt, 'tests/b.test.mjs', 'one\n', '1: trim another test');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const r2 = e.ok(['review', 'B1']);
+  assert.match(e.ok(['brief', 'V2']), /^- B1: deleted test lines: tests\/a\.test\.mjs \(-3 \+0\); deleted test lines: tests\/b\.test\.mjs \(-3 \+0\)$/m);
+  inbox(e, 'V2', { findings: [], flags: [{ flag: 'B1', clear: 'both trims went with the code they tested' }] });
+  assert.match(e.ok(['verdict', 'V2', '--code', codeOf(r2)], { cwd: wt }), /B1 landed at/);
+  assert.equal(health(e).value, 0);
+}));
+
 test('a reviewer never clears a change it made: a debt review that lists a flag of its batch refuses its worker', withEnv({}, (e) => {
   setup(e, { clears: false });
   landTrimmed(e, 1);

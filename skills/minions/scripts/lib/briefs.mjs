@@ -17,6 +17,9 @@ import { driftEntries } from './drift.mjs';
 import { flagLines } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
+import { settles, settleSituation } from './settle.mjs';
+
+const SETTLE_HOW = 'Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. The tool asks him nothing about it by itself: what you leave unsettled stays with whoever leads the board.';
 
 const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find)';
 
@@ -388,12 +391,12 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   return out.join('\n');
 }
 
-export function openLeadEvent(situation, ref, entry) {
-  return { do: 'lead.open', no: NEXT, situation, ref: ref ?? undefined, entry };
+export function openLeadEvent(situation, ref, entry, { key, cards } = {}) {
+  return { do: 'lead.open', no: NEXT, situation, ref: ref ?? undefined, entry, key: key ?? undefined, cards: cards?.length ? cards : undefined };
 }
 
-export function openLead(ctx, situation, ref) {
-  const [ev] = ctx.append([openLeadEvent(situation, ref)]);
+export function openLead(ctx, situation, ref, more) {
+  const [ev] = ctx.append([openLeadEvent(situation, ref, undefined, more)]);
   return ctx.board().leads.get(ev.id);
 }
 
@@ -450,6 +453,7 @@ function doubtSituation(ctx, lead) {
 
 export function leadSituation(ctx, lead) {
   const b = ctx.board();
+  if (settles(lead.situation) && lead.situation !== 'stalled') return settleSituation(ctx, lead);
   if (lead.situation === 'stuck') {
     const q = b.questions.get(lead.ref);
     const card = q ? b.cards.get(q.card ?? q.blocks[0]) : null;
@@ -525,7 +529,7 @@ export function leadBrief(ctx, lead) {
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text]);
-  section(out, 'What you may do', [...s.moves.map((x) => `- ${x}`), `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
+  section(out, 'What you may do', [...(settles(lead.situation) ? [SETTLE_HOW] : []), ...s.moves.map((x) => `- ${x}`), `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
   section(out, 'Rules in force for you', dec.rules);
   const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : `lead L${lead.no} --note "<what you decided and why, one line>"`;
   out.push('', '## Finish', ctx.cmd(finish), "Your last message is the tool's answer line and nothing else.");

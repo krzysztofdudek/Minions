@@ -13,6 +13,7 @@ import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
+import { consoleThings, settles } from './settle.mjs';
 import { enginePlan } from './live.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
@@ -24,6 +25,7 @@ import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
 import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal, localDay, processCache } from './util.mjs';
+import { clockMs, clockNow, realMs } from './clock.mjs';
 
 export const TICK_SECS = 15;
 
@@ -36,7 +38,7 @@ export function engineCtx(root, env = process.env) {
   return ctx;
 }
 
-export function budgetUse(b, now = new Date()) {
+export function budgetUse(b, now = clockNow()) {
   const day = localDay(now);
   const today = [...b.agents.values()].filter((a) => localDay(a.at) === day && a.state !== 'limit');
   const cfg = b.config;
@@ -152,7 +154,7 @@ export class Tick {
   canStart() {
     if (this.stopped) return false;
     const c = creditOut(this.b);
-    if (c && (c.trying || Date.now() < c.next)) {
+    if (c && (c.trying || clockMs() < c.next)) {
       this.stopped = 'credit';
       return false;
     }
@@ -168,7 +170,7 @@ export class Tick {
   askOnce(parts, { lead, blocks = [], day = false, same = [parts.text], since = 0, about, detail } = {}) {
     const b = this.b;
     const { text } = parts;
-    const today = localDay(new Date());
+    const today = localDay(clockNow());
     const sameBlocks = (q) => q.blocks.length === blocks.length && blocks.every((id) => q.blocks.includes(id));
     const asked = [...b.questions.values()].some((q) => {
       if (day && (localDay(q.at) !== today || q.answer?.by === 'engine')) return false;
@@ -184,7 +186,7 @@ export class Tick {
 
   withdrawBudgetQuestions() {
     const kinds = new Map(BUDGETS.flatMap((k) => budgetTexts(k).map((t) => [t, k])));
-    const today = localDay(new Date());
+    const today = localDay(clockNow());
     for (const q of this.b.questionsOpen()) {
       if (q.by !== 'engine' || !kinds.has(q.text)) continue;
       const kind = kinds.get(q.text);
@@ -260,7 +262,7 @@ export class Tick {
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1 });
       return;
     }
-    if (CONSOLE_LEADS.has(lead.situation)) return;
+    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation)) return;
     const s = leadSituation(this.ctx, lead);
     const runner = !!runnerOf(b, 'lead');
     const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
@@ -268,8 +270,8 @@ export class Tick {
     this.askOnce(decisionQuestion(ownerLang(b), lead.situation, { runner, tries, asked: s.asked }, s.cards), { lead: lead.id, blocks, detail: `L${lead.no} needs a decision and ${why}: ${s.text}` });
   }
 
-  openLeadCall(situation, ref) {
-    const l = openLead(this.ctx, situation, ref);
+  openLeadCall(situation, ref, more) {
+    const l = openLead(this.ctx, situation, ref, more);
     this.say(`L${l.no} ${situation}${ref ? ` on ${this.b.label(ref)}` : ''}`);
     this.raiseLead(this.b.leads.get(l.id));
   }
@@ -385,8 +387,8 @@ export class Tick {
   target(repoDir, repo) {
     const last = fetchedAt.get(repoDir) ?? 0;
     const t = targetOf(this.b, repo);
-    if (Date.now() - last < (TICK_SECS - 1) * 1000) return { ...t, tip: revParse(repoDir, t.ref) };
-    fetchedAt.set(repoDir, Date.now());
+    if (realMs() - last < (TICK_SECS - 1) * 1000) return { ...t, tip: revParse(repoDir, t.ref) };
+    fetchedAt.set(repoDir, realMs());
     return freshTarget(this.ctx, repoDir, { repo });
   }
 
@@ -416,7 +418,7 @@ export class Tick {
     const b = this.b;
     if (this.away(review.repo)) return;
     if (reviewStalled(b, review)) {
-      if (!stallCalled(b, review)) this.openLeadCall('stalled', review.id);
+      if (!stallCalled(b, review) && runnerOf(b, 'lead')) this.openLeadCall('stalled', review.id);
       return;
     }
     if (!runnerOf(b, 'reviewer') || !reviewerDue(b, review)) return;
@@ -454,6 +456,22 @@ export class Tick {
 
   leads() {
     for (const l of this.b.leads.values()) if (l.state === 'open') this.raiseLead(l);
+  }
+
+  settle() {
+    const things = consoleThings(this.ctx);
+    for (const l of this.b.leads.values()) {
+      if (l.state !== 'open' || !settles(l.situation) || l.situation === 'stalled' || liveAgent(this.b, l.id)) continue;
+      if (things.some((t) => t.open.some((x) => x.id === l.id))) continue;
+      this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
+      this.say(`L${l.no} closed: what it was raised for no longer waits`);
+    }
+    if (!runnerOf(this.b, 'lead')) return;
+    for (const t of things) {
+      if (t.kind === 'stalled' || !t.raise) continue;
+      if (!this.canStart()) return;
+      this.openLeadCall(t.kind, t.ref, { key: t.ref ? undefined : t.key, cards: (t.group ? t.fresh : t.cards).map((c) => c.id) });
+    }
   }
 
   debt() {
@@ -508,7 +526,7 @@ export class Tick {
     for (const [key, down] of [...this.b.remotes]) {
       const repo = key || null;
       const dir = this.ctx.repoDir(repo, { quiet: true });
-      if (!dir || !this.b.target || Date.now() < remoteTryDue(this.b, down)) continue;
+      if (!dir || !this.b.target || clockMs() < remoteTryDue(this.b, down)) continue;
       if (!freshTarget(this.ctx, dir, { repo }).unfetched) this.say(`${down.remote} answers again`);
     }
     for (const batch of this.b.openBatches()) {
@@ -566,6 +584,7 @@ export class Tick {
     this.backs();
     this.stuck();
     this.leads();
+    this.settle();
     this.debt();
     this.shaping();
     this.dispatches();
@@ -612,7 +631,7 @@ export function driverText(d) {
 // a lock with no live engine in it is one being taken or left by a process killed while taking it: wait until it can be taken
 // an engine whose server or hub is gone stops once its round ends: wait for it too
 function takeEngineLock(root, parent, log) {
-  const end = Date.now() + OWNERLESS_MS + 5000;
+  const end = realMs() + OWNERLESS_MS + 5000;
   let said = null;
   for (;;) {
     try {
@@ -626,7 +645,7 @@ function takeEngineLock(root, parent, log) {
         said = d.pid;
         log(`waiting for the engine of a stopped ${d.via === 'hub' ? 'hub' : 'server'} (pid ${d.pid}) to end`);
       }
-      if (!d && Date.now() > end) return null;
+      if (!d && realMs() > end) return null;
     }
     sleepSync(200);
   }
@@ -722,7 +741,7 @@ export async function cmdEngineLoop(ctx) {
   const root = ctx.root;
   const once = ctx.args.bool('once');
   const parent = ctx.args.has('parent') ? Number(ctx.args.get('parent')) : null;
-  const r = await engineLoop(root, { once, parent, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log: (l) => process.stdout.write(`${new Date().toISOString().slice(11, 19)} ${l}\n`) });
+  const r = await engineLoop(root, { once, parent, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log: (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`) });
   ctx.quiet = true;
   return r;
 }
