@@ -511,3 +511,53 @@ test('with deliver pr a report of a batch with no checkout yet tells its worker 
   assert.notEqual(r.code, 0);
   assert.match(r.all, /on a new branch from origin\/main, work and commit there/);
 }));
+
+test('a landing that must check the batch\'s worktree is refused while it holds uncommitted changes, and keeps them', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  const { wt, branch } = oneBatch(e);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  forgeMoves(forge, 'other.txt', 'someone else\n', 'unrelated work');
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #7', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  fs.writeFileSync(path.join(wt, 'README.md'), 'being written\n');
+  fs.writeFileSync(path.join(wt, 'notes.txt'), 'new and not committed\n');
+  const r = e.run(['land', 'B1']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /B1 not landed: its worktree .* has uncommitted changes in README\.md, notes\.txt, and the landing is checked there on a clean tree/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.land' || x.do === 'batch.fail').length, 0);
+  assert.equal(fs.readFileSync(path.join(wt, 'README.md'), 'utf8'), 'being written\n');
+  assert.equal(git(wt, 'branch', '--show-current'), branch);
+  git(wt, 'checkout', '-q', '--', 'README.md');
+  fs.rmSync(path.join(wt, 'notes.txt'));
+  assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
+}));
+
+test('a landing that needs no check in the batch\'s worktree keeps the worktree with its uncommitted changes', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  const { wt, branch } = oneBatch(e);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #7', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  fs.writeFileSync(path.join(wt, 'README.md'), 'being written\n');
+  const out = e.ok(['land', 'B1']);
+  assert.match(out, /^B1 landed at /m);
+  assert.match(out, /^uncommitted changes in .* did not land \(README\.md\); the branch and the worktree stay$/m);
+  assert.equal(fs.readFileSync(path.join(wt, 'README.md'), 'utf8'), 'being written\n');
+  assert.equal(git(wt, 'branch', '--show-current'), branch);
+}));
+
+test('a local landing is refused while the batch\'s worktree holds uncommitted changes', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  const { wt } = oneBatch(e);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  fs.writeFileSync(path.join(wt, 'README.md'), 'being written\n');
+  const r = e.run(['land', 'B1']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /B1 not landed: its worktree .* has uncommitted changes in README\.md/);
+  assert.equal(fs.readFileSync(path.join(wt, 'README.md'), 'utf8'), 'being written\n');
+  assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
+}));
