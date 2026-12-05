@@ -23,3 +23,7 @@ test('the page check reads the rows of Live output and their styles in one step'
   const rows = read('page-check.cjs').split('\n').find((l) => l.includes('const rows = () =>'));
   assert.match(rows, /page\.evaluate\(\(\) => \[\.\.\.document\.querySelectorAll\('#term details\.msg'\)\]/);
 });
+
+test('the touch check asks a lane to follow a swipe only where the lane has something to scroll', () => {
+  assert.match(read('touch-check.cjs'), /ok\(room < 60 \|\| scrolled > 40, 'the lane followed the whole swipe: ' \+ scrolled \+ ' of ' \+ room\);/);
+});
