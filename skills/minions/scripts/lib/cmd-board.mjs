@@ -4,7 +4,7 @@ import { NEXT, writerId } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { REC, isRecord } from './root.mjs';
 import { currentBranch, head, topLevel } from './git.mjs';
-import { parseValue, isOwnerOnlyKey } from './config.mjs';
+import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
 import { worktreePattern, takeoverQuestion } from './batches.mjs';
@@ -149,6 +149,7 @@ export function cmdSeries(ctx) {
 export function cmdRepo(ctx) {
   const [sub, name, p] = ctx.args.pos;
   if (sub !== 'add' || !name || !p) throw new UsageError('repo add needs a name and a path', `${ctx.m} repo add <name> <path>`);
+  if (!REPO_NAME.test(name)) throw new Refusal(`a repository's name is letters, digits, dots, dashes and underscores, so that merge.by.<name> can say who merges its pull requests: ${JSON.stringify(name)} is not`, ctx.cmd(`repo add ${name.replace(/[^A-Za-z0-9_.-]+/g, '-')} ${p}`));
   const abs = realpath(path.resolve(ctx.cwd, p));
   if (!topLevel(abs)) throw new Refusal(`${abs} is not a git repository`, ctx.retry());
   const file = ctx.local('repos.json');
@@ -536,6 +537,12 @@ export function remarkOn(ctx, url, batchId) {
   if (!url || /\s/.test(url)) throw new Refusal('a remark is named by its address: one word, no spaces', ctx.retry());
   if (!batch) throw new Refusal('a remark is on the pull request of a batch: name it with --from <B>', ctx.retry('--from <B>'));
   if (!b.deliversPr() || batch.here || !b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}${b.isOpenBatch(batch) ? ' and lands by itself' : ''}: it has no pull request to take a remark from`, ctx.cmd(`show B${batch.no}`));
+  const card = [...b.cards.values()].find((c) => c.remark?.url === url);
+  const question = card ? null : [...b.questions.values()].find((q) => q.remark?.url === url);
+  if (card || question) {
+    const label = card ? `card ${card.no}` : `Q${question.no}`;
+    throw new Refusal(`the remark ${url} is filed already, as ${label}: a remark is filed once`, ctx.cmd(`show ${card ? card.no : `Q${question.no}`}`));
+  }
   return { batch: batch.id, url };
 }
 
