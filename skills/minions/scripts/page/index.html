@@ -1272,6 +1272,7 @@ function engineText(L) {
   const run = L.running.length;
   const workers = L.running.filter((a) => a.role === 'worker').length;
   const slots = workers + ' of ' + (b.wip || 0) + ' slot' + (b.wip === 1 ? '' : 's');
+  if (b.credit) return ['paused', 'Agents cannot run', b.credit.short, b.credit.line];
   if (!e.on) return ['off', 'Engine off', (run ? plural(run, 'agent') + ' finishing · ' : '') + 'nothing new starts', e.why || 'the engine is off'];
   const wait = ownerWait(L.st);
   if (wait) return ['you', 'Waits on you', wait.text, 'waits on you: ' + wait.text];

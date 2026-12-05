@@ -3,6 +3,7 @@ export const PRESETS = {
     cmd: 'claude -p {prompt} --model {model} --permission-mode acceptEdits --allowedTools Bash,Read,Edit,Write,Glob,Grep --output-format stream-json --verbose',
     usage: 'claude-json',
     output: 'claude-stream',
+    limit: "You've hit your \\w+ limit",
     verified: true,
   },
   codex: {
@@ -29,6 +30,7 @@ export const PRESETS = {
     usage: 'none',
     output: 't3-json',
     session: 'remote',
+    limit: "Claude API rate limit reached|You've hit your \\w+ limit",
     bring: true,
     verified: true,
   },

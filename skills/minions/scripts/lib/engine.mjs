@@ -5,12 +5,13 @@ import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
-import { proposals, liveAgent, boardStill } from './moves.mjs';
+import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
 import { dispatch, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, modelFor, newCode, hashCode, takeoverQuestion } from './batches.mjs';
 import { commonDir } from './git.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { enginePlan } from './live.mjs';
+import { creditOut } from './credit.mjs';
 import { dirLock, pidAlive, readJson, cut, plural, Refusal } from './util.mjs';
 
 export const TICK_SECS = 15;
@@ -34,7 +35,7 @@ function localDay(at) {
 
 export function budgetUse(b, now = new Date()) {
   const day = localDay(now);
-  const today = [...b.agents.values()].filter((a) => localDay(a.at) === day);
+  const today = [...b.agents.values()].filter((a) => localDay(a.at) === day && a.state !== 'limit');
   const cfg = b.config;
   return {
     agents: { used: today.length, limit: cfg.get('budget.agents.day') },
@@ -74,7 +75,7 @@ function leftToStart(ctx) {
 }
 
 function agentsOn(b, ref, role, sinceN = 0) {
-  return [...b.agents.values()].filter((a) => a.ref === ref && (!role || a.role === role) && a.n > sinceN);
+  return [...b.agents.values()].filter((a) => a.ref === ref && (!role || a.role === role) && a.state !== 'limit' && a.n > sinceN);
 }
 
 function lastTakeoverN(batch) {
@@ -147,6 +148,11 @@ export class Tick {
 
   canStart() {
     if (this.stopped) return false;
+    const c = creditOut(this.b);
+    if (c && (c.trying || Date.now() < c.next)) {
+      this.stopped = 'credit';
+      return false;
+    }
     const x = budgetReached(this.b);
     if (x) {
       this.stopped = x;
@@ -326,7 +332,7 @@ export class Tick {
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
       if (batch.state === 'reported' || this.ctx.noCheckout(batch.repo)) continue;
-      if (liveAgent(b, batch.id)) continue;
+      if (liveAgent(b, batch.id) || handHeld(b, batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
         this.escalate(batch);
@@ -406,7 +412,7 @@ export class Tick {
     const b = this.b;
     if (!b.engine.on) return this.result('off');
     if (!runnerOf(b, 'worker')) return this.result('no worker runner');
-    if (!this.canStart()) return this.result('budget');
+    if (!this.canStart()) return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
     this.reviews();
     this.backs();
     this.stuck();
@@ -414,7 +420,7 @@ export class Tick {
     this.debt();
     this.shaping();
     this.dispatches();
-    return this.result(this.stopped === 'runner' ? 'runner' : this.stopped ? 'budget' : null);
+    return this.result(['runner', 'credit'].includes(this.stopped) ? this.stopped : this.stopped ? 'budget' : null);
   }
 
   result(stop) {
