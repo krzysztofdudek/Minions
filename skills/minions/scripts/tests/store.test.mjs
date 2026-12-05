@@ -129,7 +129,7 @@ test("two writers each open a review: the one that does not number takes a label
   const folderB = review(b, 'B');
   assert.notEqual(folderA, folderB);
   git(e.dir, 'pull', '-q', '--no-rebase', '--no-edit', b, 'main');
-  assert.doesNotMatch(e.ok(['next']), /duplicate numbers [^\n]*V/);
+  assert.doesNotMatch(e.ok(['next']), /duplicate numbers/);
   const probes = e.events().filter((x) => x.do === 'probe.add');
   assert.deepEqual(probes.map((p) => p.files[0].path).sort(), [`${folderA}/pin.mjs`, `${folderB}/pin.mjs`].sort());
   for (const p of probes) assert.equal(tamperedFile(e.dir, p), null);

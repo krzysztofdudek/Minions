@@ -453,6 +453,21 @@ test('what a clone that does not drive the board opens takes a label until the d
   assert.equal(detached.state, 'done');
   assert.equal(detached.exit, 0);
   assert.match(gaia.ok(['log', gaiaDetached]), /ended on gaia/);
+
+  const red = script(e, 'red.mjs', 'process.exit(1);\n');
+  const gaiaProbe = gaia.ok(['probe', '2', red]).match(/^(P[\w-]+) guards card 2/m)?.[1];
+  assert.match(String(gaiaProbe), /^Pgaia-p1$/);
+  assert.match(mac.ok(['probe', '1', red]), /^P1 guards card 1/m);
+  gaia.ok(['sync']);
+  const probes = mac.ok(['sync']);
+  assert.doesNotMatch(probes, /^renumbered/m);
+  assert.match(probes, /^numbered: .*\bPgaia-p1 → P2\b/m);
+  gaia.ok(['sync']);
+  for (const m of [mac, gaia]) {
+    assert.equal(m.json(['show', 'Pgaia-p1']).label, 'P2');
+    assert.equal(m.json(['show', 'P2']).card, 2);
+    assert.equal(m.json(['show', 'P1']).card, 1);
+  }
 }));
 
 test('an agent started on a clone that does not number the board yet keeps its log and its end under its label after the number comes', withEnv({ git: false }, async (e) => {

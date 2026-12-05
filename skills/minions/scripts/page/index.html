@@ -1103,7 +1103,7 @@ function protText(s) {
   if (m) return m[1] + ' removed ' + plural(+m[3], 'test line') + ' in ' + m[2].split('/').pop();
   m = s.match(/^(B[\w-]+): added skip: ([^:]+):/);
   if (m) return m[1] + ' added a skip in ' + m[2].split('/').pop();
-  m = s.match(/^(P\d+) retired/);
+  m = s.match(/^(P[\w-]+) retired/);
   if (m) return m[1] + ' was retired';
   return s;
 }
@@ -1850,7 +1850,7 @@ function filtered(list) {
 }
 function anyFilter() { return S.f.series.length || S.f.area || S.f.ref || S.f.q.trim(); }
 function labelOf(c) { if (S.f.label === 'none') return ''; if (S.f.label === 'area') return c.area || ''; if (S.f.label === 'ref') return (c.refs || []).join(' '); return (c.tags || [])[0] || ''; }
-function evShort(e) { const p = splitCrit(e.text); const m = String(p.rest).match(/\b(R(?:\d+|[a-z][\w-]*-r\d+)[^·:]*?(?:green|RED)[^·]*|P\d+ green[^·]*|V[\w-]+ by \S+)/); return m ? m[1].replace(/ at [0-9a-f]{7}.*/, '').trim() : ''; }
+function evShort(e) { const p = splitCrit(e.text); const m = String(p.rest).match(/\b(R(?:\d+|[a-z][\w-]*-r\d+)[^·:]*?(?:green|RED)[^·]*|P(?:\d+|[a-z][\w-]*-p\d+) green[^·]*|V[\w-]+ by \S+)/); return m ? m[1].replace(/ at [0-9a-f]{7}.*/, '').trim() : ''; }
 function cardFact(c) {
   const bits = [];
   const evs = c.evidence || [];
@@ -1861,10 +1861,10 @@ function cardFact(c) {
   if (c.col === 'delivered') bits.push(ev('seen', '', 'delivered'));
   if (c.col === 'ready') {
     if (c.class === 'critical') bits.push('<span class="crit-l">critical</span>');
-    const probe = evs.find((e) => /^probe P\d+/.test(e.text));
+    const probe = evs.find((e) => /^probe P[\w-]+/.test(e.text));
     if (c.blocked) bits.push(ev('you', '', 'blocked'));
     else if (c.unshaped) bits.push(ev('pending', '', 'unshaped'));
-    else if (probe) bits.push(ev('failed', '', 'red probe ' + probe.text.match(/P\d+/)[0]));
+    else if (probe) bits.push(ev('failed', '', 'red probe ' + probe.text.match(/\bP[\w-]+/)[0]));
     if (!c.blocked && !c.unshaped && sessionLeads(M())) bits.push(ev('pending', '', 'to be handed out'));
   }
   if (c.col === 'doing') { const seen = evs.filter((e) => e.level === 'seen').length; bits.push(seen && seen === evs.length ? ev('seen', '', 'proved') : ev('pending', '', 'in work')); }
