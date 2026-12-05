@@ -11,6 +11,8 @@ What changed between versions of Minions, for the person who runs one version an
 - A question to you that a script or agent asks without your words now needs five parts, or it is refused: the question, `--context`, two to four `--option "<choice> => <what it leads to>"`, `--recommend <n>` with `--because`, and one of `--meanwhile <n>`, `--blocks <cards>` or `--nothing-waits`. `--default` no longer goes with a question to you; use `--meanwhile <n>`. The refusal prints the command to complete.
 - A reviewer's `drift` entries in a verdict are now objects with the same five parts, not lines of text. A verdict with a plain line under `drift` is refused.
 - An open question to you asked before this version, without the five parts, no longer shows on Your turn or in `minions owner`. `minions next` lists it with the `minions ask … --rewrites Q<n>` command that replaces it.
+- `minions board --json` and `minions owner --json` no longer list ticks, ideas, cards in consideration, batches held for conflict markers or cards with no one reference under `waiting`, and `owner --json` no longer has `away`. A script that reads them finds them under `settle` in `minions board --json`.
+- With no `lead` runner set, a review whose reviewer keeps ending without a verdict no longer becomes a question to you. `minions next` lists it as a move for whoever leads the board.
 
 ### Added
 
@@ -19,6 +21,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Changed
 
+- Your turn, `minions owner` and the hub now show only questions, your own tasks and pull requests that wait for your merge. Ticks, ideas, cards in consideration, conflict markers, cards with no one reference, missing checkouts and stalled reviews go to whoever leads the board first. `minions next` lists each one with the `minions ask` command that writes it up for you. With the engine on and a `lead` runner set, the engine starts a lead for each one: it settles what is technical and can be undone, and asks you one question about the rest.
 - A question on Your turn now shows what you need to know to answer it, what each option leads to, which option is recommended and why, and links to anything it names to look at. `minions show Q<n>`, `minions owner` and the board's JSON carry the same parts. The board's own questions (a used daily limit, a helper that cannot start, a decision nobody else made, the end of handovers) come in the same form, in English or Polish.
 - `minions move <card> --before <card>` and `--after <card>` now work between any two cards that have not started, such as an idea and a card in Ready. All of them stand in one order. The answer gives the card's place in its column and in that order, and `minions board --json` lists the order. A card in work, finished or dropped is now refused there.
 - On a tablet held upright and on a phone, Your turn now says under `Where the work stands` who leads the board, what the engine does, how much of the day's budget is used and when the page was last updated. The narrow side rail no longer shows cut-off words and bare dots. On a wide screen the bottom of the rail says the same in fuller words, such as `Agents started today` and `Page updated 15 s ago`.
