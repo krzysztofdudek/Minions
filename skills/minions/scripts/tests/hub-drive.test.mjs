@@ -286,6 +286,20 @@ test('each board and the machine say in one line what the work stands on now, an
   assert.equal(m.on, 'credit');
   assert.equal(m.line, 'box stands on credit · holds 1 of 8 boards · also the owner: 3 things, the gates of 1 pull request, people outside: 1 question, a place this machine cannot reach');
   assert.deepEqual(m.stale.map((x) => [x.boardName, x.label]), [['stale', 'B1']]);
+  const undriven = board(e, 'undriven');
+  e.ok(['add', 'waits for a driver', '--c', 'works', '--area', 'u', '--words', 'w'], { cwd: undriven });
+  assert.equal(stands(undriven).line, 'the owner: the engine is on, but nothing drives it');
+  assert.equal(machineStands([boardSummary(undriven)], 'box').line, 'box stands on the owner: 1 board with the engine on that nothing drives');
+  const empty = board(e, 'empty', { engine: false });
+  assert.equal(stands(empty).line, 'nothing: the engine is off and nothing is left to do');
+  const parked = board(e, 'parked', { engine: false });
+  e.ok(['add', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: parked });
+  assert.equal(machineStands([boardSummary(empty), boardSummary(parked)], 'box').line, 'box stands on the owner: 1 board with work left and the engine off · holds 1 of 2 boards');
+  fs.mkdirSync(path.join(undriven, '.minions', 'local'), { recursive: true });
+  fs.writeFileSync(path.join(undriven, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
+  assert.equal(stands(undriven).line, 'nothing: work is starting');
+  assert.equal(machineStands([boardSummary(undriven), boardSummary(empty)], 'box').line, 'box stands on nothing: work is starting on 1 board');
+
   const calm = machineStands(boards.filter((b) => b.name !== 'broke'), 'box');
-  assert.equal(calm.line, 'box stands on the owner: 3 things · holds 1 of 7 boards · also the gates of 1 pull request, people outside: 1 question, a place this machine cannot reach');
+  assert.equal(calm.line, 'box stands on the owner: 3 things, 1 board with work left and the engine off · holds 3 of 7 boards · also the gates of 1 pull request, people outside: 1 question, a place this machine cannot reach');
 }));

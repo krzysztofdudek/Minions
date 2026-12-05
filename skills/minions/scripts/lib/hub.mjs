@@ -264,19 +264,34 @@ export function machineStands(boards, name = machineName()) {
   const counts = Object.fromEntries(STANDS.map((k) => [k, read.reduce((n, b) => n + (b.stands.counts[k] ?? 0), 0)]));
   const agents = read.reduce((n, b) => n + b.stands.agents, 0);
   const stale = read.flatMap((b) => b.stands.stale.map((x) => ({ ...x, board: b.key, boardName: b.name })));
-  const held = (k) => read.filter((b) => b.engine?.on && b.stands.on === k);
-  const on = STANDS.find((k) => held(k).length) ?? 'nothing';
-  const say = {
-    credit: 'credit',
-    owner: `the owner: ${plural(counts.owner, 'thing')}`,
-    gates: `the gates of ${plural(counts.gates, 'pull request')}`,
-    outside: `people outside: ${plural(counts.outside, 'question')}`,
-    away: 'a place this machine cannot reach',
+  const live = read.filter((b) => b.engine?.on);
+  const held = (k) => live.filter((b) => b.stands.on === k);
+  const heldBy = (why) => read.filter((b) => b.stands.held === why).length;
+  const starting = live.filter((b) => b.stands.starting).length;
+  const off = heldBy('off');
+  let on = STANDS.find((k) => held(k).length) ?? (agents || starting ? 'nothing' : off ? 'owner' : 'nothing');
+  const owner = () => {
+    const parts = [
+      counts.owner ? plural(counts.owner, 'thing') : null,
+      heldBy('undriven') ? `${plural(heldBy('undriven'), 'board')} with the engine on that nothing drives` : null,
+      off ? `${plural(off, 'board')} with work left and the engine off` : null,
+    ].filter(Boolean);
+    return `the owner: ${parts.join(', ')}`;
   };
-  const line = on === 'nothing'
-    ? `nothing${agents ? `: ${plural(agents, 'agent')} at work` : read.length ? ': nothing is left to do' : ': no board yet'}`
-    : `${say[on]}${read.length > 1 ? ` · holds ${held(on).length} of ${plural(read.length, 'board')}` : ''}`;
-  const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => say[k]);
+  const say = {
+    credit: () => 'credit',
+    owner,
+    gates: () => `the gates of ${plural(counts.gates, 'pull request')}`,
+    outside: () => `people outside: ${plural(counts.outside, 'question')}`,
+    away: () => 'a place this machine cannot reach',
+  };
+  const holding = on === 'owner' ? read.filter((b) => b.stands.on === 'owner').length : held(on).length;
+  let line;
+  if (on !== 'nothing') line = `${say[on]()}${read.length > 1 ? ` · holds ${holding} of ${plural(read.length, 'board')}` : ''}`;
+  else if (agents) line = `nothing: ${plural(agents, 'agent')} at work`;
+  else if (starting) line = `nothing: work is starting on ${plural(starting, 'board')}`;
+  else line = read.length ? 'nothing: nothing is left to do' : 'nothing: no board yet';
+  const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => (k === 'owner' ? `the owner: ${plural(counts.owner, 'thing')}` : say[k]()));
   const driven = read.filter((b) => b.engine?.driver?.here).length;
   return { name, on, line: `${name} stands on ${line}${also.length ? ` · also ${also.join(', ')}` : ''}`, counts, agents, driven, stale };
 }
