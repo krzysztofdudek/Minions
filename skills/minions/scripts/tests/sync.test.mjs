@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, git, SCRIPT } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile, SCRIPT } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
 
@@ -298,6 +298,40 @@ test('the owner\'s waiting list on a clone that does not drive shows a labelled 
   assert.match(gaia.ok(['add', 'an idea filed on gaia', '--kind', 'idea', '--plain', 'The owner reads this.', '--area', 'a']), /\bgaia-1\b/);
   const line = gaia.ok(['owner']).split('\n').find((l) => l.includes('The owner reads this.'));
   assert.equal(line?.trim(), 'gaia-1 an idea filed on gaia: The owner reads this.');
+}));
+
+test('a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  const code = makeRepo(path.join(e.base, 'code'));
+  const apiMac = clone(code, path.join(e.base, 'one', 'api'));
+  const apiGaia = clone(code, path.join(e.base, 'two', 'api'));
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  mac.ok(['set', 'worktrees', '{repo}.trees/{name}', '--words', 'there']);
+  mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  mac.ok(['repo', 'add', 'api', apiMac]);
+  gaia.ok(['repo', 'add', 'api', apiGaia]);
+  mac.ok(['add', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
+  const wt = mac.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
+  commitFile(wt, 'page.txt', 'page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt, env: { ...ENV, MINIONS_HOME: path.join(e.base, 'home of Mac') } });
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  const trees = path.join(e.base, 'one', 'api.trees');
+  fs.renameSync(trees, `${trees}.on the mac`);
+  try {
+    assert.doesNotMatch(gaia.ok(['next']), /land B1|cancel B1/);
+    const land = gaia.run(['land', 'B1']);
+    assert.notEqual(land.code, 0);
+    assert.match(land.all, /B1 not landed here: its checkout .* is on Mac, the clone that opened it, and it lands there/);
+    assert.doesNotMatch(land.all, /cancel|gone/);
+    assert.equal(gaia.json(['show', 'B1']).state, 'reported');
+  } finally {
+    fs.renameSync(`${trees}.on the mac`, trees);
+  }
+  assert.match(mac.ok(['next']), /land B1/);
+  assert.match(mac.ok(['land', 'B1']), /^B1 landed/m);
 }));
 
 test('two batches on one card that never saw each other stay a conflict after one of them landed: the other is held, not landed again', withEnv({ git: false }, (e) => {

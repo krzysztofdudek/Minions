@@ -308,7 +308,7 @@ export class Tick {
 
   merged() {
     const b = this.b;
-    const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo));
+    const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo) && !this.ctx.awayBatch(x));
     const targets = new Map();
     for (const batch of waiting) {
       const repoDir = this.ctx.repoDir(batch.repo ?? null, { quiet: true });
@@ -360,7 +360,7 @@ export class Tick {
     const b = this.b;
     if (!deliversPr(b)) return;
     for (const batch of b.openBatches()) {
-      if (batch.here || this.away(batch.repo) || b.orphanOf(batch) || !batch.worktree) continue;
+      if (batch.here || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch) || !batch.worktree) continue;
       if (liveAgent(b, batch.id)) continue;
       const why = visitWhy(this.b, this.b.batches.get(batch.id));
       if (!why) continue;
@@ -385,7 +385,7 @@ export class Tick {
   reviews() {
     const b = this.b;
     for (const batch of b.openBatches()) {
-      if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo) || b.orphanOf(batch)) continue;
+      if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch)) continue;
       let review = b.openReview(batch);
       if (!review) {
         if (roundsUsed(b, batch)) {
@@ -419,7 +419,7 @@ export class Tick {
     const b = this.b;
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
-      if (batch.state === 'reported' || this.away(batch.repo) || b.orphanOf(batch)) continue;
+      if (batch.state === 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch)) continue;
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
       if (liveAgent(b, batch.id) || handHeld(b, batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
@@ -504,7 +504,7 @@ export class Tick {
       if (!freshTarget(this.ctx, dir, { repo }).unfetched) this.say(`${down.remote} answers again`);
     }
     for (const batch of this.b.openBatches()) {
-      if (batch.state !== 'reported' || !batch.remote || this.away(batch.repo) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
+      if (batch.state !== 'reported' || !batch.remote || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
       this.ctx.append([{ do: 'batch.retry', batch: batch.id }]);
       try {
         this.say(land(this.ctx, this.b.batches.get(batch.id), { auto: true }).lines[0]);
