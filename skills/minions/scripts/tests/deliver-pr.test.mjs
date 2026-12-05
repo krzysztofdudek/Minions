@@ -776,3 +776,25 @@ test('with deliver pr health says that the local target lags behind the remote o
   git(e.dir, 'merge', '--ff-only', '-q', 'origin/main');
   assert.doesNotMatch(e.ok(['health']), /behind/);
 }));
+
+test('with deliver pr a revert whose pull request was closed is forgotten by revert --closed, and a later revert makes it anew', withEnv({}, (e) => {
+  const { forge } = landedThroughPr(e);
+  assert.match(e.run(['revert', 'B1', '--closed', '--why', 'none waits']).all, /B1 has no revert waiting/);
+  const rb = e.ok(['revert', 'B1', '--why', 'gone']).match(/on branch (\S+),/)[1];
+  assert.match(e.run(['revert', 'B1']).all, /when its pull request was closed: .*revert B1 --closed --why/);
+  assert.notEqual(e.run(['revert', 'B1', '--closed']).code, 0);
+  git(e.dir, 'branch', '-D', rb);
+  const out = e.ok(['revert', 'B1', '--closed', '--why', 'the pull request was turned down']);
+  assert.match(out, /^B1's revert is forgotten: the pull request was turned down · cards 1 stay landed/m);
+  assert.ok(!e.json(['next']).moves.some((x) => /revert B1$/.test(x.cmd)));
+  assert.doesNotMatch(e.ok(['show', 'B1']), /its revert waits/);
+  assert.match(e.ok(['revert', 'B1', '--why', 'gone after all']), /^B1 revert made at /m);
+  e.ok(['revert', 'B1', '--closed', '--why', 'again']);
+  assert.ok(!git(e.dir, 'branch', '--list', rb));
+  e.ok(['revert', 'B1', '--why', 'once more']);
+  forgeTakes(e, forge, rb);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #23', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  assert.match(e.run(['revert', 'B1', '--closed', '--why', 'too late']).all, /holds its revert/);
+  assert.match(e.ok(['revert', 'B1']), /^B1 reverted at /m);
+}));

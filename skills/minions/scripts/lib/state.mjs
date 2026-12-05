@@ -1442,6 +1442,12 @@ const HANDLERS = {
     batch.reverting = { commit: e.commit, branch: e.branch, why: e.why ?? null, run: e.run ?? null, n: e.n, at: e.at, by: e.by };
     touch(batch, e);
   },
+  'batch.unreverting'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.reverting = null;
+    touch(batch, e);
+  },
   'batch.revert'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;

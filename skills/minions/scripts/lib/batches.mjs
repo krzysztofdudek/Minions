@@ -1569,11 +1569,26 @@ function findRevert(ctx, batch, repoDir, t, named) {
     commit = c;
     how = `${short(c)} in ${t.name} brings the revert`;
   } else {
-    throw new Refusal(`B${batch.no} not reverted yet: ${t.name} at ${short(t.tip)} does not hold its revert ${short(w.commit)} (branch ${w.branch})`, `do: push ${w.branch} and open a pull request into ${b.target}; ${revertNext(ctx, batch)}`);
+    throw new Refusal(`B${batch.no} not reverted yet: ${t.name} at ${short(t.tip)} does not hold its revert ${short(w.commit)} (branch ${w.branch})`, `do: push ${w.branch} and open a pull request into ${b.target}; ${revertNext(ctx, batch)}; when its pull request was closed: ${ctx.cmd(`revert B${batch.no} --closed --why "…"`)}`);
   }
   ctx.append([{ do: 'batch.revert', batch: batch.id, commit, checked: commit === w.commit ? undefined : w.commit, why: w.why ?? undefined }]);
   if (!checkoutOf(repoDir, w.branch)) git(repoDir, ['branch', '-D', w.branch], { allowFail: true });
   return [`B${batch.no} reverted at ${short(commit)} · found in ${t.name}: ${how} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
+}
+
+export function closedRevert(ctx, batch, why) {
+  const w = batch.reverting;
+  if (!w) throw new Refusal(`B${batch.no} has no revert waiting for a pull request`, ctx.cmd(`show B${batch.no}`));
+  const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  const t = repoDir ? freshTarget(ctx, repoDir, { repo: batch.repo ?? null }) : null;
+  if (t?.tip && revParse(repoDir, w.commit) && isAncestor(repoDir, w.commit, t.tip)) throw new Refusal(`B${batch.no}'s revert is not forgotten: ${t.name} holds its revert ${short(w.commit)}`, ctx.cmd(`revert B${batch.no}`));
+  ctx.append([{ do: 'batch.unreverting', batch: batch.id, why }]);
+  const lines = [`B${batch.no}'s revert is forgotten: ${why} · cards ${cardsNos(ctx.board().cardsOf(batch.active))} stay landed; to make it again: ${ctx.cmd(`revert B${batch.no} --why "…"`)}`];
+  if (repoDir && revParse(repoDir, `refs/heads/${w.branch}`)) {
+    const r = git(repoDir, ['branch', '-D', w.branch], { allowFail: true });
+    if (!r.ok) lines.push(`the branch ${w.branch} stays (${cut(r.err.split('\n')[0], 200)}): delete it before the revert is made again`);
+  }
+  return lines;
 }
 
 function revertPr(ctx, batch, why, repoDir, named) {
