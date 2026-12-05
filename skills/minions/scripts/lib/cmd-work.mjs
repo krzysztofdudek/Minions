@@ -149,7 +149,7 @@ export function cmdRuns(ctx) {
 export function cmdLog(ctx) {
   const a = ctx.args;
   const ent = ctx.resolve(a.pos[0] ?? '', ['run', 'agent']);
-  const file = ent.kind_ === 'run' ? runLogFile(ctx.root, ent) ?? ctx.local('runs', `R${ent.no}.log`) : ctx.local('agents', `A${ent.no}.log`);
+  const file = ent.kind_ === 'run' ? runLogFile(ctx.root, ent) ?? ctx.local('runs', `R${ent.first}.log`) : ctx.local('agents', `A${ent.first}.log`);
   let text;
   try {
     text = readText(file);
@@ -186,7 +186,7 @@ export function cmdReport(ctx) {
     data = { cards: {} };
     for (const c of ctx.board().cardsOf(batch.active)) data.cards[c.no] = { state: 'done', proof: a.get('note') };
   } else {
-    ({ data, inbox } = readJsonInput(ctx, `B${batch.no}`));
+    ({ data, inbox } = readJsonInput(ctx, `B${batch.first}`));
   }
   const r = report(ctx, batch, data ?? {});
   removeInbox(inbox);
@@ -282,7 +282,7 @@ export function cmdVerdict(ctx) {
   const review = ctx.resolve(t, ['review']);
   const code = reviewCode(ctx);
   checkCode(ctx, review, code);
-  const { data, inbox } = readJsonInput(ctx, `V${review.no}`);
+  const { data, inbox } = readJsonInput(ctx, `V${review.first}`);
   const r = verdict(ctx, review, data ?? {}, code);
   removeInbox(inbox);
   r.lines.forEach((l) => ctx.out(l));

@@ -19,6 +19,7 @@ import { exhibitFile, runLogFile } from './carried.mjs';
 import { runnerOf } from './runners.mjs';
 import { engineDriver, driverText } from './engine.mjs';
 import { readMessages, LIMIT } from './agentlog.mjs';
+import { parseLabel } from './ids.mjs';
 import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync, randomBase36 } from './util.mjs';
 
 export const PAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'page');
@@ -476,10 +477,11 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
       }
       if (req.method === 'GET' && p === '/events') return changes.add(res);
       let m;
-      if (req.method === 'GET' && (m = p.match(/^\/log\/([RrAa])(\d+)$/))) {
+      if (req.method === 'GET' && (m = p.match(/^\/log\/([RrAa])([a-z0-9-]+)$/i))) {
         const kind = m[1].toUpperCase();
-        const run = kind === 'R' ? rootCtx(root).board().find('run', Number(m[2])) : null;
-        const file = (run && runLogFile(root, run)) ?? path.join(root, '.minions', 'local', kind === 'R' ? 'runs' : 'agents', `${kind}${m[2]}.log`);
+        const ent = rootCtx(root).board().findLabel(parseLabel(`${kind}${m[2]}`));
+        const own = ent?.kind_ === (kind === 'R' ? 'run' : 'agent') ? ent : null;
+        const file = (own?.kind_ === 'run' && runLogFile(root, own)) || path.join(root, '.minions', 'local', kind === 'R' ? 'runs' : 'agents', `${kind}${own?.first ?? m[2]}.log`);
         let text;
         try { text = readText(file); } catch { return send(res, 404, 'no log'); }
         if (kind === 'A' && url.searchParams.get('as') === 'messages') return sendJson(res, 200, agentMessages(root, `A${m[2]}`, text, url.searchParams.get('after')));
@@ -487,7 +489,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         const lines = text.replace(/\n$/, '').split('\n');
         return send(res, 200, (Number.isFinite(tail) && tail > 0 ? lines.slice(-tail) : lines).join('\n') + '\n');
       }
-      if (req.method === 'GET' && (m = p.match(/^\/brief\/([BbVvLl]\d+)$/))) {
+      if (req.method === 'GET' && (m = p.match(/^\/brief\/([BbVvLl][a-z0-9-]+)$/i))) {
         const ctx = rootCtx(root, 'brief');
         let ent;
         try { ent = ctx.resolve(m[1], ['batch', 'review', 'lead']); } catch (e) {

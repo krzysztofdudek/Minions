@@ -1094,11 +1094,11 @@ function healthTiles(M) {
   });
 }
 function protText(s) {
-  let m = s.match(/^(B\d+): deleted test lines: (.+) \(-(\d+) \+(\d+)\)$/);
+  let m = s.match(/^(B[\w-]+): deleted test lines: (.+) \(-(\d+) \+(\d+)\)$/);
   if (m) return m[1] + ' removed ' + plural(+m[3], 'test line') + ' in ' + m[2].split('/').pop();
-  m = s.match(/^(B\d+): added skip: ([^:]+):/);
+  m = s.match(/^(B[\w-]+): added skip: ([^:]+):/);
   if (m) return m[1] + ' added a skip in ' + m[2].split('/').pop();
-  m = s.match(/^(P\d+) retired/);
+  m = s.match(/^(P[\w-]+) retired/);
   if (m) return m[1] + ' was retired';
   return s;
 }
@@ -1863,7 +1863,7 @@ function filtered(list) {
 }
 function anyFilter() { return S.f.series.length || S.f.area || S.f.ref || S.f.q.trim(); }
 function labelOf(c) { if (S.f.label === 'none') return ''; if (S.f.label === 'area') return c.area || ''; if (S.f.label === 'ref') return (c.refs || []).join(' '); return (c.tags || [])[0] || ''; }
-function evShort(e) { const p = splitCrit(e.text); const m = String(p.rest).match(/\b(R\d+[^·:]*?(?:green|RED)[^·]*|P\d+ green[^·]*|V\d+ by \S+)/); return m ? m[1].replace(/ at [0-9a-f]{7}.*/, '').trim() : ''; }
+function evShort(e) { const p = splitCrit(e.text); const m = String(p.rest).match(/\b(R(?:\d+|[a-z][\w-]*-r\d+)[^·:]*?(?:green|RED)[^·]*|P(?:\d+|[a-z][\w-]*-p\d+) green[^·]*|V[\w-]+ by \S+)/); return m ? m[1].replace(/ at [0-9a-f]{7}.*/, '').trim() : ''; }
 function cardFact(c) {
   const bits = [];
   const evs = c.evidence || [];
@@ -1874,10 +1874,10 @@ function cardFact(c) {
   if (c.col === 'delivered') bits.push(ev('seen', '', 'delivered'));
   if (c.col === 'ready') {
     if (c.class === 'critical') bits.push('<span class="crit-l">critical</span>');
-    const probe = evs.find((e) => /^probe P\d+/.test(e.text));
+    const probe = evs.find((e) => /^probe P[\w-]+/.test(e.text));
     if (c.blocked) bits.push(ev('you', '', 'blocked'));
     else if (c.unshaped) bits.push(ev('pending', '', 'unshaped'));
-    else if (probe) bits.push(ev('failed', '', 'red probe ' + probe.text.match(/P\d+/)[0]));
+    else if (probe) bits.push(ev('failed', '', 'red probe ' + probe.text.match(/\bP[\w-]+/)[0]));
     if (!c.blocked && !c.unshaped && sessionLeads(M())) bits.push(ev('pending', '', 'to be handed out'));
   }
   if (c.col === 'doing') { const seen = evs.filter((e) => e.level === 'seen').length; bits.push(seen && seen === evs.length ? ev('seen', '', 'proved') : ev('pending', '', 'in work')); }
@@ -2052,7 +2052,7 @@ function inspBody(c, readonly) {
     const b = c.batch;
     if (!b) return '<section><p class="muted">No batch has held this card yet. ' + (c.column !== 'ready' ? '' : sessionLeads(M()) ? 'It waits to be handed out: a session leads the board.' : (M().st.board.engine || {}).on ? 'The engine takes it when it reaches the top of Ready and nothing blocks it.' : 'It waits for the engine to be on, or for a session to hand it out.') + '</p></section>';
     const ag = (b.agents || []);
-    const runs = (b.runs || []).map((r) => '<li>' + ev(/green/.test(r.text) ? 'seen' : /RED|red|lost/.test(r.text) ? 'failed' : 'plain', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(r.label) + '</span><span>' + esc(r.text.replace(/^R\d+\s*/, '')) + '</span></li>').join('') +
+    const runs = (b.runs || []).map((r) => '<li>' + ev(/green/.test(r.text) ? 'seen' : /RED|red|lost/.test(r.text) ? 'failed' : 'plain', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(r.label) + '</span><span>' + esc(r.text.replace(/^R[\w-]+\s*/, '')) + '</span></li>').join('') +
       (b.reviews || []).map((v) => '<li>' + ev(v.verdict === 'changes' ? 'failed' : v.verdict ? 'said' : 'pending', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(v.label) + '</span><span>review round ' + v.round + ' by ' + esc(v.reviewer || '') + (v.verdict ? ' · ' + esc(v.verdict) : ' · in progress') + '</span></li>').join('');
     return '<section><span class="lbl">Batch ' + esc(b.label) + '</span><dl class="kv"><dt>Worker</dt><dd>' + esc(b.worker || '—') + (b.model ? ' <span class="muted mono">· ' + esc(b.model) + '</span>' : '') + '</dd><dt>Started by</dt><dd data-k="batch-by">' + (b.session ? 'a session (' + esc(b.session) + ')' + (b.atWork ? ', at work there' : '') : 'the engine') + '</dd><dt>State</dt><dd>' + esc(b.state) + '</dd>' + (b.branch ? '<dt>Branch</dt><dd class="mono" style="font-size:11.5px;word-break:break-all">' + esc(b.branch) + '</dd>' : '') + (b.bring ? '<dt>Checkout</dt>' + (b.checkout ? '<dd class="muted" data-k="batch-checkout">' + esc(b.checkout) + '</dd>' : '<dd class="mono" style="font-size:11.5px;word-break:break-all" data-k="batch-checkout">' + esc(b.worktree || '') + '</dd>') : '') + '<dt>Agents</dt><dd>' + (ag.length ? ag.map((a) => '<a href="#/live/' + a.label + '">' + esc(cap(a.role)) + ', ' + (a.alive ? 'running' : esc(a.state)) + '</a> <span class="muted mono">' + a.label + '</span>').join('<br>') : '<span class="muted">none started by the engine</span>') + '</dd></dl></section>' +
       '<section><span class="lbl">Runs and reviews</span>' + (runs ? '<ul class="runs">' + runs + '</ul>' : '<p class="muted">No run yet. The tool records each check when the worker runs it.</p>') + '</section>';
@@ -2950,7 +2950,7 @@ DLG.rulesave = (b) => {
   if (rep) body.replaces = rep;
   closeLayer(true);
   doAct(body).then((r) => {
-    const m = r.ok && String(r.said).match(/^(D\d+)/);
+    const m = r.ok && String(r.said).match(/^(D[\w-]+)/);
     if (m) { S.ruleSel = m[1]; history.replaceState(null, '', '#/rules/' + m[1]); render(); setTimeout(() => { const el = app.querySelector('[data-k="rule-' + m[1] + '"]'); if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus({ preventScroll: true }); } }, 0); }
   });
 };
