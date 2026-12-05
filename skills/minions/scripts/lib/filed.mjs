@@ -60,7 +60,7 @@ function cardChanges(b, e) {
     case 'card.accept': return each('accepted');
     case 'card.consider': return each(e.back ? 'taken out of consideration' : `taken into consideration${note}`);
     case 'card.mark': return each(`${{ dropped: 'dropped', deferred: 'put away', open: 'reopened' }[e.state] ?? e.state}${why}`);
-    case 'card.rank': return one(e.card, 'moved in its column');
+    case 'card.rank': return one(e.card, 'moved in the order');
     case 'card.done': return each(`declared done${note}`);
     case 'card.see': return each(`looked at${note}`);
     case 'card.return': return one(e.card, 'sent back to Ready');

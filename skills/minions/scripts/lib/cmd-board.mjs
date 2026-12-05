@@ -15,7 +15,7 @@ import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs'
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
-import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText } from './state.mjs';
+import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText, byRank } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -972,26 +972,48 @@ export function cmdMark(ctx, forced) {
   ctx.out(`${cards.map((c) => c.no).join(' ')} ${state === 'open' ? 'reopened' : state}: ${[...new Set(cards.map((c) => nb.column(nb.cards.get(c.id))))].join(', ')}`);
 }
 
+// Equal ranks happen (two clones filing at once) and halving runs out of precision: then the cards right after the place are spread too, in the order they had.
+function ranksBeside(b, card, other, before) {
+  const list = [...b.cards.values()].filter((c) => c.id !== card.id).sort(byRank);
+  const at = list.findIndex((c) => c.id === other.id) + (before ? 0 : 1);
+  const prev = list[at - 1];
+  const next = list[at];
+  if (!prev) return [[card, next.rank - 1]];
+  if (!next) return [[card, prev.rank + 1]];
+  for (let end = at; ; end++) {
+    const moved = [card, ...list.slice(at, end)];
+    const lo = prev.rank;
+    const hi = list[end]?.rank ?? lo + moved.length + 1;
+    const ranks = moved.map((c, i) => [c, lo + ((hi - lo) * (i + 1)) / (moved.length + 1)]);
+    if (ranks.every(([, r], i) => r > (i ? ranks[i - 1][1] : lo) && r < hi)) return ranks;
+  }
+}
+
 export function cmdMove(ctx) {
   const a = ctx.args;
   const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
   const b = ctx.board();
   const col = b.column(card);
   const list = b.cardsIn(col).filter((c) => c.id !== card.id);
-  let rank;
-  if (a.bool('top')) rank = (list[0]?.rank ?? card.rank) - 1;
-  else if (a.bool('bottom')) rank = (list[list.length - 1]?.rank ?? card.rank) + 1;
+  const besideColumn = (end, before) => (end ? ranksBeside(b, card, end, before) : [[card, card.rank]]);
+  let ranks;
+  if (a.bool('top')) ranks = besideColumn(list[0], true);
+  else if (a.bool('bottom')) ranks = besideColumn(list[list.length - 1], false);
   else if (a.has('before') || a.has('after')) {
     const before = a.has('before');
     const other = parseCards(ctx, [a.get(before ? 'before' : 'after')], { what: 'card' })[0];
-    const i = list.findIndex((c) => c.id === other.id);
-    if (i < 0) throw new Refusal(`card ${other.no} is not in ${col} with card ${card.no}`, ctx.cmd(`move ${card.no} --top`));
-    const nb = before ? list[i - 1] : list[i + 1];
-    rank = nb ? (other.rank + nb.rank) / 2 : other.rank + (before ? -1 : 1);
+    if (other.id === card.id) throw new Refusal(`card ${card.no} cannot be placed ${before ? 'before' : 'after'} itself`, ctx.cmd(`move ${card.no} --top`));
+    for (const c of [card, other]) {
+      const started = b.startedAs(c);
+      if (started) throw new Refusal(`card ${c.no} ${started}: only a card that has not started is placed before or after another`, ctx.cmd(`show ${c.no}`));
+    }
+    ranks = ranksBeside(b, card, other, before);
   } else throw new UsageError('move needs --top, --bottom, --before <card> or --after <card>', ctx.retry('--top'));
-  ctx.append([{ do: 'card.rank', card: card.id, rank }]);
-  const order = ctx.board().cardsIn(col);
-  ctx.out(`${card.no} is ${order.findIndex((c) => c.id === card.id) + 1} of ${order.length} in ${col}`);
+  ctx.append(ranks.map(([c, rank]) => ({ do: 'card.rank', card: c.id, rank })));
+  const nb = ctx.board();
+  const order = nb.cardsIn(col);
+  const place = nb.placeOf(nb.cards.get(card.id));
+  ctx.out(`${card.no} is ${order.findIndex((c) => c.id === card.id) + 1} of ${order.length} in ${col}${place ? ` · ${place} of ${nb.wholeOrder().length} in the whole order` : ''}`);
 }
 
 export function cmdProbe(ctx) {
