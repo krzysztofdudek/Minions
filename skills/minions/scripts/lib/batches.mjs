@@ -16,6 +16,7 @@ import { takeoverQuestion } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { fold, MARKERS_ITEM, blockerText, twinText, twinToCancel } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
+import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
@@ -1738,7 +1739,11 @@ export function takeover(ctx, batch, { worker, model, why, hand = false }) {
   const nb = ctx.board();
   const x = nb.batches.get(batch.id);
   const head = `B${x.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(x.active))} · ${waitsForCheckout(x) ? "waits for its worker's checkout" : x.worktree}`;
-  if (nb.engine.on && !hand) return [head, `the engine starts its worker ${w} on its next round: raise no agent for it yourself; to keep it with this session, take it over with --hand instead`];
+  if (nb.engine.on && !hand) {
+    const driven = serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(nb, ctx.env);
+    const starts = driven ? `the engine starts its worker ${w} on its next round` : `the engine is on, but no server or hub drives it now: its worker ${w} starts only once one does (${ctx.m} serve, or ${ctx.m} hub)`;
+    return [head, `${starts}: raise no agent for it yourself; to keep it with this session, take it over with --hand instead`];
+  }
   return spawnLines(ctx, {
     head, model, cards: b.cardsOf(x.active), role: 'worker', lbl: `B${x.no}`, dir: x.worktree,
     prompt: waitsForCheckout(x) ? bringPrompt(ctx, x) : undefined,

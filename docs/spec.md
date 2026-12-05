@@ -174,6 +174,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `card.source` | `card`, `source`: what the Jarl loop says about the card's issue as of this import (7.11) |
 | `card.said` | `card`, `board`, `name`, `state`, `proof`, `note`, `done_when[]`, `at_n` (that board's logical clock when it wrote the file), `digest`: what another board says about the card (7.10) |
 | `probe.add` | `no`, `card`, `cmd`, `files[]` (`{path, sha256}`), `run`, `at` (the commit it was shown red on, with `--at`) |
+| `probe.files` | `probe`, `files[]` (`{path, sha256}`) (the files of a probe registered without them, added by `sync`) |
 | `probe.retire` | `probe`, `why` (owner only) |
 | `batch.open` | `no`, `cards[]`, `prior` (for each card the batch the opener knew it in, or null, 3.3), `worker`, `model`, `repo`, `branch`, `base`, `worktree`, `here`, `bring` (the batch waits for its worker's checkout, 7.4.1), `built` (`decisions[]`: the decisions in force in its worker's brief; `defaults[]`: the open questions whose default it was built under; the fold adds to both each decision and each question with a default that comes while the batch is open or back and reaches it, and those in force when it goes back), `result` (`show`, `record`; absent is `merge`), `copy_of` (the branch a record's copy is made from, the card's `on`), `on` (the batch whose pull request it stands on, 7.7.1) |
 | `batch.report` | `batch`, `tip`, `cards{<card id>: {state, note, proof}}`, `not_covered`, `ruling` (why the work it was sent back with by a ruling holds as it is), `notes{<area>: text}`, `links[]` (addresses to look at) |
@@ -565,7 +566,7 @@ A runner (11.2) gets the same prompt without the path, because it starts the age
 
 `keep <B> --words "…"`: the owner keeps the branch of a show (6.1) after its cards are done or dropped.
 
-`takeover <B> --worker <name> [--model "<text>"] [--hand] --why "…"`: a new worker continues in the same worktree. With `--hand`, or while the engine is off, it prints a spawn prompt; with the engine on and no `--hand`, the engine carries the batch and starts that worker on its next round, so it prints no prompt. The moves offer `--hand` for a batch a session holds. `cancel <B> --why "…"`: cards return to Ready; the worktree and the branch are removed when they hold no commit beyond the base, else the tool names them and leaves them; a record's worktree also stays, and is named, while it holds uncommitted changes, since a record's work need not be committed.
+`takeover <B> --worker <name> [--model "<text>"] [--hand] --why "…"`: a new worker continues in the same worktree. With `--hand`, or while the engine is off, it prints a spawn prompt; with the engine on and no `--hand`, the engine carries the batch and starts that worker on its next round, so it prints no prompt. While no server or hub drives the engine, it says so instead, and that the worker starts only once one does (`serve`, or `hub`). The moves offer `--hand` for a batch a session holds. `cancel <B> --why "…"`: cards return to Ready; the worktree and the branch are removed when they hold no commit beyond the base, else the tool names them and leaves them; a record's worktree also stays, and is named, while it holds uncommitted changes, since a record's work need not be committed.
 
 ### 7.4.1 A checkout the platform made
 
