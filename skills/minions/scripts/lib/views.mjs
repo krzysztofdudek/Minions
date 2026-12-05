@@ -7,7 +7,7 @@ import { farText } from './boards.mjs';
 import { runLine } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff } from './util.mjs';
-import { byRank, builtToEarlier, blockerText } from './state.mjs';
+import { byRank, builtToEarlier, blockerText, agreedText } from './state.mjs';
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText } from './cmd-board.mjs';
@@ -268,7 +268,7 @@ export function requirementLines(ctx, c) {
     const r = b.requirementState(c);
     if (r.cutFinished) out.push(`cutting finished: ${r.cutFinished.by}${r.cutFinished.note ? `: ${cut(r.cutFinished.note, 120)}` : ''}`);
     if (r.changed) {
-      const diff = lineDiff(c.agreed.doc, c.doc);
+      const diff = lineDiff(c.agreed.text, agreedText(c));
       out.push(`changed since agreed: its cards not started wait until the owner agrees it again (${ctx.m} accept ${c.no} --words "…")`);
       out.push(...diff.slice(0, DIFF_LINES).map((l) => `  ${l}`));
       if (diff.length > DIFF_LINES) out.push(`  … ${plural(diff.length - DIFF_LINES, 'more changed line')}: ${ctx.m} show ${c.no} --doc`);
@@ -330,6 +330,7 @@ export function cardJson(ctx, card) {
     links: { from: b.cameFrom(card).map((c) => c.no), to: b.ledTo(card).map((c) => c.no), related: b.relatedOf(card).map((c) => c.no) },
     ...(b.inOpenBatch(card) && b.batchOf(card).pr ? { pr: b.batchOf(card).pr.url } : {}),
     ...(card.remark ? { remark: card.remark.url } : {}),
+    ...((card.findings ?? []).length ? { findings: card.findings.map((f) => ({ title: f.title, plain: f.plain, why: f.why, from: f.from ? b.label(f.from) : null, by: f.by })) } : {}),
     ...handoverJson(card),
   };
 }
@@ -1017,7 +1018,7 @@ export function boardJson(ctx) {
     },
     requirements: requirementRows(b).map((x) => ({
       ...cardJson(ctx, x.card), plain: x.card.plain ?? null, column: b.column(x.card), line: requirementText(b, x.card), done: x.done, seen: x.seen, delivered: x.delivered,
-      delivered_by: x.state.by, cut_finished: !!x.state.cutFinished, changed: x.state.changed, diff: x.state.changed ? lineDiff(x.card.agreed.doc, x.card.doc).slice(0, DIFF_LINES) : [],
+      delivered_by: x.state.by, cut_finished: !!x.state.cutFinished, changed: x.state.changed, diff: x.state.changed ? lineDiff(x.card.agreed.text, agreedText(x.card)).slice(0, DIFF_LINES) : [],
       cut: x.cut.map((c) => ({ no: c.no, title: c.title, column: b.column(c), earlier: x.state.earlier.includes(c) })),
     })),
     own: ownJson(b),

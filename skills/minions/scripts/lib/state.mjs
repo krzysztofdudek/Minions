@@ -991,17 +991,26 @@ export function blockerText(x) {
   return `Q${x.question.no}`;
 }
 
+export function agreedText(card) {
+  return [
+    `title: ${card.title}`,
+    ...(card.plain ? [`for the owner: ${card.plain}`] : []),
+    ...card.criteria.map((c) => `criterion: [${c.by}${c.by === 'run' && c.check ? `:${c.check}` : ''}] ${c.text}`),
+    ...(card.doc ? ['document:', ...card.doc.split('\n')] : []),
+  ].join('\n');
+}
+
 export function changedSinceAgreed(card) {
-  return card.kind === 'requirement' && !!card.agreed && (card.doc ?? null) !== card.agreed.doc;
+  return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
 }
 
 export function builtToEarlier(card, requirement) {
   const t = card.builtTo?.[requirement.id];
-  return !!t && t.doc !== (requirement.doc ?? null);
+  return !!t && t.text !== agreedText(requirement);
 }
 
-function pinAgreed(card, e) {
-  if (card.kind === 'requirement' && card.accepted && !card.agreed) card.agreed = { doc: card.doc ?? null, by: e.by, n: e.n, at: e.at };
+function pinAgreed(card, e, again = false) {
+  if (card.kind === 'requirement' && card.accepted && (again || !card.agreed)) card.agreed = { text: agreedText(card), by: e.by, n: e.n, at: e.at, ...(again ? { again: true } : {}) };
 }
 
 function markBuiltToEarlier(b, req, was, e) {
@@ -1009,7 +1018,7 @@ function markBuiltToEarlier(b, req, was, e) {
     if (c.mark === 'dropped' || !c.from_cards.includes(req.id) || c.id === req.id) continue;
     if (!(c.landed || c.done || b.inOpenBatch(c))) continue;
     c.builtTo ??= {};
-    if (!c.builtTo[req.id]) c.builtTo[req.id] = { doc: was, n: e.n };
+    if (!c.builtTo[req.id]) c.builtTo[req.id] = { text: was, n: e.n };
   }
 }
 
@@ -1087,18 +1096,22 @@ const HANDLERS = {
   'card.edit'(b, e) {
     const c = b.cards.get(e.card);
     if (!c || !e.set) return;
-    const was = c.doc ?? null;
+    const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
     const had = c.refs;
     setCard(c, e.set);
     for (const ref of [...had, ...c.refs]) if (had.includes(ref) !== c.refs.includes(ref)) b.repointed.set(ref, e.n);
     if (e.set.class != null) c.classGiven = true;
     pinAgreed(c, e);
-    if (c.kind === 'requirement' && c.agreed && 'doc' in e.set && (c.doc ?? null) !== was) markBuiltToEarlier(b, c, was, e);
+    if (was != null && c.kind === 'requirement' && agreedText(c) !== was) {
+      markBuiltToEarlier(b, c, was, e);
+      c.cutDone = null;
+      if (e.by === 'owner') pinAgreed(c, e, true);
+    }
   },
   'card.agree'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (c?.kind === 'requirement' && c.accepted) c.agreed = { doc: c.doc ?? null, by: e.by, n: e.n, at: e.at, again: true };
+      if (c) pinAgreed(c, e, true);
     }
   },
   'card.confirm'(b, e) {
@@ -1107,7 +1120,7 @@ const HANDLERS = {
       if (!c?.builtTo) continue;
       for (const rid of Object.keys(c.builtTo)) {
         const r = b.cards.get(rid);
-        if (!r || builtToEarlier(c, r)) c.builtTo[rid] = { doc: r?.doc ?? null, n: e.n, confirmed: { by: e.by, note: e.note ?? null, n: e.n, at: e.at } };
+        if (r && builtToEarlier(c, r)) c.builtTo[rid] = { text: agreedText(r), n: e.n, confirmed: { by: e.by, note: e.note ?? null, n: e.n, at: e.at } };
       }
     }
   },

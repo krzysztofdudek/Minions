@@ -789,7 +789,7 @@ export function cmdAccept(ctx) {
   }
   for (const c of again) {
     const r = nb.requirementState(nb.cards.get(c.id));
-    ctx.out(`agreed again ${c.no}: its document as it reads now is the agreed text; its cards not started are free${r.earlier.length ? ` · built to the earlier text: ${r.earlier.map((x) => x.no).join(' ')}, until someone confirms each (${ctx.m} confirm ${r.earlier[0].no} --note "…")` : ''}`);
+    ctx.out(`agreed again ${c.no}: its title, plain line, criteria and document as they read now are the agreed text; its cards not started are free${r.cutFinished ? '' : `; cutting it is marked finished again once nothing more comes from the new text (${ctx.m} cut ${c.no} --finished --note "…")`}${r.earlier.length ? ` · built to the earlier text: ${r.earlier.map((x) => x.no).join(' ')}, until someone confirms each (${ctx.m} confirm ${r.earlier[0].no} --note "…")` : ''}`);
   }
 }
 
