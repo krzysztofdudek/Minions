@@ -1,0 +1,277 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, codeOf, commitFile, git, until } from './helpers.mjs';
+import { engineCtx, Tick } from '../lib/engine.mjs';
+import { plainProblem } from '../lib/plain.mjs';
+import { Refusal } from '../lib/util.mjs';
+import { HEAD, WORKER, MARKERS, GO, go, DIES, runner, setup, tick, of, settle, coming, started, LEAD_SEES, stallReview } from './engine-kit.mjs';
+
+test('engine: a review whose reviewer ends as often as attempts allows with no verdict goes to the owner when there is no lead runner; next, owner and health show it stalled', withEnv({}, async (e) => {
+  setup(e);
+  await stallReview(e);
+  const t = tick(e);
+  assert.match(t, /L1 stalled on V1/);
+  assert.match(t, /Q1 to the owner: L1 needs a decision and no lead runner is set: Review V1 of batch B1 \(cards 1\)/);
+  const q = of(e, 'question')[0];
+  assert.match(q.text, /^The check of finished work ended several times without a result, and nobody is set up to decide it in your place\. /);
+  assert.equal(plainProblem(q.text), null);
+  assert.match(q.detail, /is stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)\. The engine starts it no more; nothing lands meanwhile\.$/);
+  tick(e);
+  assert.equal(of(e, 'question').length, 1);
+  assert.equal(of(e, 'lead.open').length, 1);
+  assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
+  const next = e.ok(['next']);
+  assert.match(next, /^review open: V1 of B1 · cards 1 · reviewer r1 · stalled: its reviewer ended 2 times without a verdict \(last: failed, A3\)$/m);
+  assert.match(next, /V1 of B1 is stalled: its reviewer ended 2 times/);
+  assert.match(next, /· stale 1 ·/);
+  const owner = e.ok(['owner']);
+  assert.match(owner, /^1\. Q1: The check of finished work ended several times without a result/m);
+  assert.match(owner, /^- V1 of B1 · cards 1 · reviewer r1 · stalled: /m);
+  const h = e.json(['health']).stalled;
+  assert.deepEqual([h.value, h.level, h.detail], [1, 'warn', 'V1']);
+  const view = e.json(['board']);
+  assert.equal(view.board.engine.waitsOnOwner, 2);
+  assert.equal(view.titles['1'], view.columns.doing[0].cards[0].title);
+  assert.deepEqual(view.agents.map((a) => a.cards), view.agents.map(() => [1]));
+  assert.deepEqual(view.agents.map((a) => [a.role, a.name]).slice(0, 2), [['worker', 'w1'], ['reviewer', 'r1']]);
+  assert.equal(view.roles.w1, 'worker');
+  assert.ok(view.feed.some((f) => /^worker A1 started on B1$/.test(f.text) && f.cards[0] === 1));
+  e.ok(['set', 'attempts', '3', '--words', 'one more try']);
+  assert.match(tick(e), /A4 reviewer r1 started on V1/);
+}));
+
+test('engine: a review whose reviewer never hands in a verdict opens a lead call that a lead runner takes', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SEES), '--words', 'use the script']);
+  await stallReview(e);
+  assert.deepEqual(coming(e), [['lead', 'V1', null]]);
+  const t = tick(e);
+  assert.match(t, /L1 stalled on V1\n.*A4 lead lead started on L1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8');
+  assert.match(brief, /Review V1 of batch B1 \(cards 1\) is stalled: its reviewer ended 2 times without a verdict/);
+  assert.match(brief, /read what the last reviewer printed: minions log A3/);
+  assert.equal(of(e, 'question').length, 0);
+  assert.equal(of(e, 'lead.open').length, 1);
+  assert.match(e.ok(['next']), /V1 of B1 is stalled/);
+  assert.equal(e.json(['health']).stalled.value, 1);
+}));
+
+test('engine: a batch sent back for conflict markers gets no new worker until the owner has cleared them; then it lands', withEnv({}, async (e) => {
+  setup(e, { worker: MARKERS });
+  e.ok(['add', 'merge fixture', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  assert.deepEqual(coming(e), [['worker', 'B1', "the owner's word on its conflict markers (fine B1)"]]);
+  const t = tick(e);
+  assert.doesNotMatch(t, /started|escalated/);
+  tick(e);
+  assert.deepEqual(started(e), ['worker']);
+  assert.equal(of(e, 'lead.open').length, 0);
+  const next = e.ok(['next']);
+  assert.match(next, /^1\. B1 came back: conflict markers in fixture\.txt:1, fixture\.txt:3, fixture\.txt:5; the owner says whether they are meant to be there +→ minions fine B1 --words "…"$/m);
+  assert.match(next, /^2\. B1: when they are leftovers, a fresh worker takes it over +→ minions takeover B1 --worker <name> --why "…"$/m);
+  assert.equal(e.json(['board']).board.engine.waitsOnOwner, 1);
+  e.ok(['fine', 'B1', '--words', 'the fixture keeps them']);
+  assert.match(tick(e), /A2 worker w1 started on B1/);
+  await settle(e);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('engine: a batch a session handed out by hand gets no second worker from the engine until it goes stale', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'other', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const t1 = tick(e);
+  assert.doesNotMatch(t1, /started on B1/);
+  assert.match(t1, /B2 dispatched/);
+  await settle(e);
+  assert.doesNotMatch(tick(e), /started on B1/);
+  assert.deepEqual(of(e, 'agent.start').map((a) => a.ref), [of(e, 'batch.open')[1].id]);
+  const coming = e.json(['board']).next.find((x) => x.label === 'B1');
+  assert.match(coming.waits, /^the worker lead handed it to by hand, until it reports or goes stale/);
+  e.ok(['set', 'stale', '0']);
+  assert.match(tick(e), /A2 worker w1 started on B1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+}));
+
+test('engine: a batch handed out by hand and then taken over is the engine\'s to start', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  assert.doesNotMatch(tick(e), /started on B1/);
+  e.ok(['takeover', 'B1', '--why', 'the session lets the engine have it']);
+  assert.match(tick(e), /A1 worker w1-2 started on B1/);
+  await settle(e);
+}));
+
+test('engine: a batch a session handed out by hand that came back stays the session\'s: the engine starts no worker on it until it goes stale', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('bad.txt') ? 1 : 0);\n")}`]);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', WORKER), '--words', 'use the script']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const wt = e.ok(['dispatch', '1']).match(/^B1 open: .* · (.+)$/m)[1];
+  commitFile(wt, 'bad.txt', 'x\n', '1: bad');
+  e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  e.ok(['engine', 'on', '--words', 'drive']);
+  assert.doesNotMatch(tick(e), /started on B1/);
+  assert.equal(of(e, 'agent.start').length, 0);
+  assert.match(e.ok(['next']), /^1\. B1 came back: .*; it stays with the session lead: its worker fixes it and reports again +→ minions show B1$/m);
+  assert.match(e.ok(['next']), /^running: B1 · cards 1 · worker w1 · came back: its worker fixes it and reports again · led by the session lead, which handed it out$/m);
+  const coming = e.json(['board']).next.find((x) => x.label === 'B1');
+  assert.match(coming.text, /^worker w1 again on B1/);
+  assert.match(coming.waits, /^the worker lead handed it to by hand, until it reports or goes stale/);
+  assert.equal(e.json(['board']).columns.doing[0].session, 'lead');
+  git(wt, 'rm', '-q', 'bad.txt');
+  git(wt, 'commit', '-q', '-m', '1: fixed');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed/m);
+  assert.equal(of(e, 'agent.start').length, 0);
+}));
+
+test('engine: a batch that came back to a session goes to the engine once it is stale', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('bad.txt') ? 1 : 0);\n")}`]);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', `${HEAD}git('rm', '-q', 'bad.txt');\n${WORKER.slice(HEAD.length)}`), '--words', 'use the script']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const wt = e.ok(['dispatch', '1']).match(/^B1 open: .* · (.+)$/m)[1];
+  commitFile(wt, 'bad.txt', 'x\n', '1: bad');
+  e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['set', 'stale', '0']);
+  assert.doesNotMatch(e.ok(['next']), /B1 came back/);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+}));
+
+test('engine: a takeover with --hand keeps the batch with the session that took it over, also after an engine worker; a plain takeover gives it to the engine', withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  const hand = e.ok(['takeover', 'B1', '--worker', 'mine', '--hand', '--why', 'a helper of the session takes it']);
+  assert.match(hand, /^B1 taken over by mine/m);
+  assert.match(hand, /^Raise a fresh agent with exactly this prompt:$/m);
+  assert.doesNotMatch(tick(e), /started on B1/);
+  assert.equal(of(e, 'agent.start').length, 1);
+  const coming = e.json(['board']).next.find((x) => x.label === 'B1');
+  assert.match(coming.text, /^worker mine on B1/);
+  assert.equal(coming.hand, true);
+  assert.equal(e.json(['board']).columns.doing[0].session, 'lead');
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
+  const plain = e.ok(['takeover', 'B1', '--why', 'the session lets the engine have it']);
+  fs.rmSync(path.join(e.dir, '.minions', 'local', 'server.json'));
+  assert.match(plain, /^B1 taken over by w1-3 · cards 1 · /m);
+  assert.match(plain, /^the engine starts its worker w1-3 on its next round: raise no agent for it yourself; to keep it with this session, take it over with --hand instead$/m);
+  assert.doesNotMatch(plain, /Raise a fresh agent/);
+  assert.match(tick(e), /A2 worker w1-3 started on B1/);
+  await settle(e);
+}));
+
+test('engine: a takeover with the engine on and nothing driving it says so and names how to start one', withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  const out = e.ok(['takeover', 'B1', '--why', 'the server stopped']);
+  assert.match(out, /^the engine is on, but no server or hub drives it now: its worker w1-2 starts only once one does \(.+ serve, or .+ hub\): raise no agent for it yourself; to keep it with this session, take it over with --hand instead$/m);
+  assert.doesNotMatch(out, /on its next round/);
+}));
+
+test('engine: next says the engine waits for a server or hub when nothing drives it, and names how to start one', withEnv({}, async (e) => {
+  setup(e);
+  const undriven = e.ok(['next']);
+  assert.match(undriven, /^the engine is on, but no server or hub drives it now: it makes the other moves only once one does \(.+ serve, or .+ hub\)$/m);
+  assert.doesNotMatch(undriven, /it makes the other moves itself/);
+  const server = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.mkdirSync(path.dirname(server), { recursive: true });
+  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const driven = e.ok(['next']);
+  fs.rmSync(server);
+  assert.match(driven, /^the engine is on: it makes the other moves itself$/m);
+}));
+
+test('engine: a stalled review the engine opened is taken over by hand: review gives it a new code, the verdict lands the batch, the engine starts no more reviewers on it', withEnv({}, async (e) => {
+  setup(e);
+  await stallReview(e);
+  tick(e);
+  assert.match(e.ok(['next']), /V1 of B1 is stalled: .*→ minions show L1/);
+  assert.match(e.ok(['brief', 'L1']), /have a fresh reviewer finish it by hand: minions review B1 gives V1 a new code/);
+  const noCode = e.run(['verdict', 'V1', '--code', 'nope']);
+  assert.notEqual(noCode.code, 0);
+  assert.match(noCode.all, /minions review B1 takes V1 over with a new code/);
+  const out = e.ok(['review', 'B1']);
+  assert.match(out, /^V1 open: batch B1 · reviewer r1 · .* · a new code · taken over from the engine, which starts it no more$/m);
+  const code = codeOf(out);
+  assert.ok(code);
+  e.ok(['set', 'attempts', '5', '--words', 'more tries']);
+  assert.doesNotMatch(tick(e), /reviewer r1 started/);
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], covered: 'everything' }));
+  e.ok(['verdict', 'V1', '--code', code]);
+  tick(e);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
+}));
+
+test('engine: review refuses to take over a review whose engine reviewer is still at work', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'slow.mjs', `${HEAD}${GO}`), '--words', 'use the script']);
+  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  assert.match(tick(e), /A2 reviewer r1 started on V1/);
+  const r = e.run(['review', 'B1']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /V1 is open on B1 and its reviewer A2 is at work/);
+  go(e, 'V1');
+  await settle(e);
+}));
+
+test('engine: the questions the tool writes itself reach a Polish owner in Polish, with no agents\' words', withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['set', 'attempts', '1', '--words', 'w']);
+  e.ok(['set', 'takeovers', '0', '--words', 'w']);
+  e.ok(['add', 'make it', '--plain', 'Strona z fakturami będzie działać.', '--c', 'it works', '--area', 'a', '--words', 'Zróbcie to jak najszybciej proszę']);
+  tick(e);
+  await settle(e);
+  tick(e);
+  tick(e);
+  e.ok(['set', 'budget.agents.day', '1', '--words', 'w']);
+  e.ok(['add', 'another', '--c', 'it works', '--area', 'b', '--words', 'Zróbcie też to drugie proszę']);
+  tick(e);
+  tick(e);
+  const asked = of(e, 'question').map((q) => q.text);
+  assert.deepEqual(asked, [
+    'Praca wróciła, a przekazanie jej nowemu wykonawcy nie jest dozwolone: porzucić ją czy pozwolić na więcej prób i przekazać ją jeszcze raz? Chodzi o: „Strona z fakturami będzie działać.”',
+    'Dzisiejszy limit uruchomień pomocników jest wyczerpany: podnieść go czy poczekać do jutra?',
+  ]);
+  for (const text of asked) assert.equal(plainProblem(text), null);
+  e.ok(['set', 'budget.agents.day', '9', '--words', 'w']);
+  assert.match(tick(e), /withdrawn: the daily budget of agents is no longer used up/);
+}));
+
+test('engine: a runner that cannot start asks the owner in plain words once, and keeps the cause for the agents', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'secure it', '--c', 'it is safe', '--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const ctx = engineCtx(e.dir, e.env());
+  const refused = () => {
+    throw new Refusal("the record's path /a b holds a character that a runner prompt cannot carry", 'do: move it');
+  };
+  for (let i = 0; i < 2; i++) new Tick(ctx).start('reviewer', ctx.board().find('batch', 1).id, { cards: ctx.board().cardsOf([...ctx.board().cards.keys()]), prompt: refused });
+  const qs = of(e, 'question');
+  assert.equal(qs.length, 1);
+  assert.equal(qs[0].text, 'A helper to check finished work could not be started, so that work waits. Should someone repair how helpers are started on this machine, or should it be left waiting? This is about: “secure it”');
+  assert.equal(plainProblem(qs[0].text), null);
+  assert.equal(qs[0].detail, "the reviewer runner cannot start on B1: the record's path /a b holds a character that a runner prompt cannot carry");
+}));
