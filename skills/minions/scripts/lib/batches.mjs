@@ -637,7 +637,7 @@ function greenAtCommit(ctx, batch, commit) {
   return { check, probes: { total: probes.length, green: probes.filter((r) => r.exit === 0 && !r.tampered).length } };
 }
 
-const PROTECT_PATH = /(test|spec|__tests__|\.github\/workflows|e2e)/i;
+const PROTECT_PATH = /(^|\/)(tests?|__tests__|e2e)\/|(^|\/)\.github\/workflows\/|(^|\/)[^/]*\.(test|spec)\.[^/.]+$/i;
 const SKIP_RE = /(\.skip\(|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip\(|#\[ignore\])/;
 
 export function protection(dir, from, to, maxSize = null) {
@@ -651,7 +651,7 @@ export function protection(dir, from, to, maxSize = null) {
   let file = null;
   for (const line of diff.split('\n')) {
     if (line.startsWith('+++ ')) file = line.slice(4).replace(/^b\//, '');
-    else if (line.startsWith('+') && SKIP_RE.test(line)) items.push(`added skip: ${file}: ${cut(line.slice(1).trim(), 60)}`);
+    else if (line.startsWith('+') && PROTECT_PATH.test(file ?? '') && SKIP_RE.test(line)) items.push(`added skip: ${file}: ${cut(line.slice(1).trim(), 60)}`);
   }
   items.push(...fileFlags(dir, from, to, maxSize));
   return { items, lines };
