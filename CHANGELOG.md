@@ -10,6 +10,7 @@ What changed between versions of Minions, for the person who runs one version an
 - A script or agent of yours that runs `minions decide` without your words must now give `--scope`. Without it the ruling is refused and the refusal lists the scopes to choose from. `--scope once` records a note that reaches nobody.
 - The engine now leaves a batch you handed out with `minions dispatch` to your own worker. It starts no worker on it until that worker reports, you run `minions takeover`, or the batch goes stale (the `stale` setting, 30 minutes unless you changed it). If you want the engine to carry such a batch sooner, run `minions takeover`.
 - A question that holds cards (`minions ask … --blocks`) now stops their finished work from being merged, as well as their start. Answer the question and then run `minions land B<n>`.
+- A report that marks a card `stuck` is refused unless its note holds at least three words: the question that stops the card. Nothing is recorded, and the refusal says what the note must hold. A script or agent of yours that reports stuck cards must give that question.
 
 ### Added
 

@@ -179,3 +179,28 @@ test('an exhibit that names a folder is skipped with a line, and the report stil
   assert.match(out, /B1 landed/);
   assert.doesNotMatch(e.ok(['show', '1']), /^exhibit:/m);
 }));
+
+test('a card reported as stuck needs a note of at least three words, and that note becomes the question to the lead', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['dispatch', '1', '--here']);
+  const cases = [
+    [{ state: 'stuck' }, /card 1 is stuck with no note: its note is the question that stops the card, in at least 3 words/],
+    [{ state: 'stuck', note: '  ' }, /card 1 is stuck with no note/],
+    [{ state: 'stuck', note: '…' }, /card 1 is stuck with no note/],
+    [{ state: 'stuck', note: 'Which price?' }, /card 1 is stuck with a note of 2 words/],
+    ['stuck', /card 1 is stuck with no note/],
+  ];
+  for (const [card, said] of cases) {
+    const r = e.run(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: card } }) });
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.err, said);
+    assert.match(r.err, /nothing is recorded/);
+    assert.match(r.err, /^do: /m);
+  }
+  assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+  const question = 'Which price should the bundle show: the list price or the discount?';
+  assert.match(e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: { state: 'stuck', note: question } } }) }), /card 1 back in Ready, held by a question to the lead/);
+  assert.equal(e.events().filter((x) => x.do === 'question').at(-1).text, question);
+}));
