@@ -82,6 +82,9 @@ test('a batch that waits for its pull request frees its worker slot and counts a
   assert.ok(e.json(['next']).moves.some((m) => /dispatch 2$/.test(m.cmd)), 'green, B1 gives up its slot');
   e.ok(['set', 'pr.open', '1']);
   assert.ok(!e.json(['next']).moves.some((m) => / dispatch /.test(m.cmd)), 'one pull request waits and pr.open is 1');
+  assert.match(e.ok(['next']), /cards 2 3 stay in Ready: 1 pull request waits to be merged \(B1\) and pr\.open is 1: nothing new starts until one lands/);
+  e.ok(['set', 'pr.open', '2']);
+  assert.doesNotMatch(e.ok(['next']), /pr\.open is/);
   assert.equal(of(e, 'config').find((x) => x.key === 'pr.open').by, 'lead', 'pr.open needs no words');
   assert.notEqual(e.run(['set', 'merge.by', 'worker']).code, 0, 'merge.by is the owner\'s');
   assert.notEqual(e.run(['set', 'pr.status', 'gh pr view']).code, 0, 'pr.status is the owner\'s');

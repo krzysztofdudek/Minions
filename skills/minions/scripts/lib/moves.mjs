@@ -234,7 +234,13 @@ export function computeMoves(ctx, { engineOn } = {}) {
     add(`card${p.cards.length > 1 ? 's' : ''} ${nos} stay${p.cards.length > 1 ? '' : 's'} in Ready: ${p.cards.length > 1 ? 'they need' : 'it needs'} ${lack.join(' and ')}, which this machine cannot reach`, `${m} reach ${lack.join(' ')}   (only where this machine reaches ${lack.length > 1 ? 'them' : 'it'})`, { engine: false });
   }
   const slots = b.dispatchSlots();
-  for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && !ctx.lacks(x.cards).length).slice(0, slots)) {
+  const startable = offered.filter((x) => !ctx.noCheckout(x.repo) && !ctx.lacks(x.cards).length);
+  const held = startable.slice(slots).flatMap((p) => p.cards.map((c) => c.no));
+  const waiting = b.openBatches().filter((x) => b.prWaits(x));
+  if (held.length && b.deliversPr() && waiting.length >= b.config.get('pr.open')) {
+    add(`card${held.length > 1 ? 's' : ''} ${held.slice(0, 6).join(' ')}${held.length > 6 ? ' …' : ''} stay${held.length > 1 ? '' : 's'} in Ready: ${plural(waiting.length, 'pull request')} ${waiting.length > 1 ? 'wait' : 'waits'} to be merged (${waiting.map((x) => `B${x.no}`).join(' ')}) and pr.open is ${b.config.get('pr.open')}: nothing new starts until one lands`, `${m} owner`, { owner: true, engine: false });
+  }
+  for (const p of startable.slice(0, slots)) {
     const nos = p.cards.map((c) => c.no).join(' ');
     const what = `${p.cards.length} ready card${p.cards.length > 1 ? 's' : ''}${p.critical ? ' (critical)' : ''}`;
     add(p.area ? `${what} in area ${p.area}${p.repo ? ` of ${p.repo}` : ''}` : `${what}, no area: collisions are not checked`, `${m} dispatch ${nos}`, { engine: true });
