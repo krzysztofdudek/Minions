@@ -3,7 +3,7 @@ import { syncState, unsyncedLine } from './sync.mjs';
 import { computeMoves,proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { liveState, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
-import { health, stats, targetTip, probesAtTip } from './health.mjs';
+import { health, healthDetail, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
 import { runLine } from './runs.mjs';
@@ -547,7 +547,14 @@ export function cmdShow(ctx) {
       for (const f of ent.verdict?.findings ?? []) out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`);
       const drift = driftOf(b, ent);
       for (const d of drift) out.push(`drift: ${d.question} → ${d.became}`);
-      json = { ...json, kind: ent.kind, verdict: ent.verdict, drift: drift.map(({ question, became }) => ({ question, became })) };
+      const judged = (ent.verdict?.flags ?? []).map((j, i) => {
+        const call = [...b.leads.values()].find((l) => l.situation === 'doubt' && l.ref === ent.id && l.entry === i + 1);
+        const q = call?.outcome?.question ? b.questions.get(call.outcome.question) : null;
+        const became = j.clear ? `cleared, said: ${j.clear}` : `doubted: ${j.doubt} → ${q ? `asked the owner as ${b.label(q)}${q.answer ? `, answered: ${cut(q.answer.text, 80)}` : ', not answered yet'}` : `waits for the lead (L${call?.no ?? '?'})`}`;
+        return { flag: b.label(j.ref), became };
+      });
+      for (const j of judged) out.push(`protection ${j.flag}: ${j.became}`);
+      json = { ...json, kind: ent.kind, verdict: ent.verdict, drift: drift.map(({ question, became }) => ({ question, became })), flags: judged };
       break;
     }
     case 'decision':
@@ -894,6 +901,18 @@ export function cmdOwner(ctx) {
 
 export function cmdHealth(ctx) {
   ctx.shortName();
+  const key = ctx.args.pos[0];
+  if (key) {
+    const d = healthDetail(ctx, key.replace(/-/g, '_'));
+    if (ctx.json) return d;
+    ctx.out(`${d.indicator.label}: ${d.indicator.text}`);
+    for (const x of d.items) {
+      const said = x.fine ? 'the owner said it is fine' : x.cleared?.text ?? x.answered?.text ?? x.doubt?.text ?? null;
+      const what = x.files ? x.files.map((f) => f.text).join('; ') : x.why ?? x.text ?? x.detail ?? '';
+      ctx.out(`${x.label ?? x.commit ?? ''}${what ? ` · ${what}` : ''}${said ? ` · ${said}` : ''}`);
+    }
+    return;
+  }
   const h = health(ctx);
   if (ctx.json) return h;
   for (const x of Object.values(h)) ctx.out(`${x.label}: ${x.text}${x.lag ? ` · ${x.lag}` : ''}${x.detail ? ` · ${x.detail}` : ''}   → ${x.cmd}`);

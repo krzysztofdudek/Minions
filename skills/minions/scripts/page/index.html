@@ -1119,7 +1119,7 @@ function healthTiles(M) {
     const x = h[d.key] || { value: 0, level: 'ok' };
     const t = { id: d.id, key: d.key, name: d.name, value: String(x.value == null ? 0 : x.value), level: x.level || 'plain', raw: x };
     if (d.id === 'outside') { t.line = x.value ? plural(x.value, 'commit') + ' on the target that no card carries' : 'every commit on the target belongs to a card'; t.word = x.value ? 'needs a look' : 'fine'; }
-    if (d.id === 'protection') { t.line = x.value ? protText((x.detail || '').split('; ')[0]) + (x.value > 1 ? ' and ' + (x.value - 1) + ' more' : '') : 'no protection loosened'; t.word = x.value ? 'needs a look' : 'fine'; if (x.value) t.level = 'warn'; }
+    if (d.id === 'protection') { t.line = x.value ? protText((x.detail || '').split('; ')[0]) + (x.value > 1 ? ' and ' + (x.value - 1) + ' more' : '') : (x.looked && x.looked.length ? 'nothing waits · ' + x.looked.length + ' looked at, as said by a reviewer or by you' : 'no protection loosened'); t.word = x.value ? 'needs a look' : 'fine'; if (x.value) t.level = 'warn'; }
     if (d.id === 'debt') {
       const lim = x.limit || { cards: 0, lines: 0 };
       t.unit = x.value === 1 ? 'card' : 'cards';
@@ -2581,12 +2581,15 @@ function healthDetail(t) {
   const items = d.items || [];
   if (t.id === 'protection') {
     if (!items.length) return hEmpty('No protection was loosened.', 'The tool checks every landing for deleted test lines, added skips and conflict markers, and lists retired probes here.');
-    return items.map((p) => '<div class="hitem' + (p.fine ? ' ok' : '') + '"><h3><span class="mono">' + esc(p.label) + '</span>' + (p.kind === 'probe' ? 'probe retired' : esc(p.files.map((f) => f.removed != null ? 'removed ' + f.removed + ' test line' + (f.removed === 1 ? '' : 's') : f.skip ? 'added a skip' : f.markers ? 'holds conflict markers' : 'changed a check').join(', '))) + ' ' + (p.fine ? ev('said', '', 'you said it is fine') : '<span class="lev warn"><i></i>needs a look</span>') + '</h3>' +
+    return items.map((p) => '<div class="hitem' + (p.fine || p.cleared || p.answered ? ' ok' : '') + '"><h3><span class="mono">' + esc(p.label) + '</span>' + (p.kind === 'probe' ? 'probe retired' : esc(p.files.map((f) => f.removed != null ? 'removed ' + f.removed + ' test line' + (f.removed === 1 ? '' : 's') : f.skip ? 'added a skip' : f.markers ? 'holds conflict markers' : 'changed a check').join(', '))) + ' ' + (p.fine ? ev('said', '', 'you said it is fine') : p.cleared ? ev('said', '', p.cleared.by + ' said it is right') : p.answered ? ev('said', '', 'you answered ' + p.answered.question) : p.doubt ? '<span class="lev warn"><i></i>' + (p.doubt.question ? 'asked you in ' + esc(p.doubt.question) : 'a reviewer doubts it') + '</span>' : '<span class="lev warn"><i></i>needs a look</span>') + '</h3>' +
       '<p>' + (p.kind === 'probe' ? esc(p.cmd || '') + (p.why ? ' · ' + esc(p.why) : '') : esc(p.files.map((f) => f.path).filter(Boolean).join(', ')) + (p.commit ? ' · commit ' + esc(p.commit) : '') + (p.worker ? ' · worker ' + esc(p.worker) : '')) + (p.at ? ' · ' + tc(p.at) : '') + '</p>' +
       p.files.map((f) => f.lines.length || f.skip ? '<div class="diff" aria-label="Lines in ' + esc(f.path || '') + '"><span class="hd">' + esc(f.path || '') + (f.removed != null ? ' · ' + f.removed + ' removed, ' + f.added + ' added' : '') + '</span>' + (f.skip ? '<div><span>+</span><span>' + esc(f.skip) + '</span></div>' : '') + f.lines.map((l) => '<div class="rm"><span>−</span><span>' + esc(l) + '</span></div>').join('') + '</div>' : '').join('') +
       (p.cards.length ? '<p style="margin-top:8px">' + cardsInline(p.cards) + '</p>' : '') +
+      (p.cleared ? '<p style="margin-top:8px">Looked at by ' + esc(p.cleared.by) + ' in ' + esc(p.cleared.review) + ', who said: “' + esc(p.cleared.why) + '”</p>' : '') +
+      (p.answered ? '<p style="margin-top:8px">' + esc(p.answered.review) + ' doubted it; you answered ' + esc(p.answered.question) + ': “' + esc(p.answered.answer) + '”</p>' : '') +
+      (p.doubt ? '<p style="margin-top:8px">' + esc(p.doubt.by) + ' doubts it in ' + esc(p.doubt.review) + ': “' + esc(p.doubt.line) + '”</p>' : '') +
       (p.fine ? '' : '<div class="row">' + (p.cards[0] ? '<a class="btn sm" href="#/board/' + p.cards[0].no + '" data-k="hp-open-' + p.label + '">Open the card <kbd>O</kbd></a>' : '') + '<button type="button" class="btn sm" data-act="protok" data-arg="' + esc(p.label) + '" data-k="hp-ok-' + p.label + '" aria-haspopup="dialog">' + ic('check') + 'It is fine…</button></div>') + '</div>').join('') +
-      '<p class="muted" style="font-size:12.5px;margin-top:12px">“It is fine” records your word and clears the flag. The lines stay removed either way.</p>';
+      '<p class="muted" style="font-size:12.5px;margin-top:12px">“It is fine” records your word and clears the flag. A reviewer’s clearance is shown as what the reviewer said; your word still counts on top of it. The lines stay removed either way.</p>';
   }
   if (t.id === 'debt') {
     const x = d.indicator || {}; const lim = x.limit || {};

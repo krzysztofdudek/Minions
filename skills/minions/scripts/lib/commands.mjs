@@ -63,7 +63,7 @@ export const COMMANDS = {
   list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents|series|tags|areas|refs] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>]', read: true, run: lazy(V, 'cmdList') },
   owner: { usage: 'owner', read: true, run: lazy(V, 'cmdOwner') },
   filed: { usage: 'filed [--words "<start of a sentence>" | --all | --ref <system>:<key>…]', booleans: ['all'], wordsFilter: true, read: true, run: lazy('./filed.mjs', 'cmdFiled') },
-  health: { usage: 'health', read: true, run: lazy(V, 'cmdHealth') },
+  health: { usage: 'health [<indicator>]', read: true, run: lazy(V, 'cmdHealth') },
   stats: { usage: 'stats', read: true, run: lazy(V, 'cmdStats') },
   gate: { usage: 'gate [--tag <t>]', read: true, run: lazy(V, 'cmdGate') },
   board: { usage: 'board [--json]', read: true, run: lazy(V, 'cmdBoard') },

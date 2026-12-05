@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { CONSOLE_LEADS } from './flags.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
@@ -51,7 +52,7 @@ function cardIndex(b) {
 
 function leadOf(ctx, b) {
   const lead = boardLead(ctx);
-  const leads = [...(b.leads?.values() ?? [])].filter((l) => l.state === 'open' && (l.situation !== 'drift' || liveAgent(b, l.id)));
+  const leads = [...(b.leads?.values() ?? [])].filter((l) => l.state === 'open' && (!CONSOLE_LEADS.has(l.situation) || liveAgent(b, l.id)));
   const deciding = leads.length ? ` · ${plural(leads.length, 'lead agent')} deciding: ${leads.map((l) => `L${l.no}`).join(' ')}` : '';
   if (lead.who === 'engine') {
     const away = drivenElsewhere(b, ctx.env);
