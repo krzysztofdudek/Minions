@@ -1684,7 +1684,7 @@ function standsHtml(L) {
   return '<section class="stands" aria-labelledby="stands-h" data-k="stands"><h2 class="lbl" id="stands-h">Where the work stands</h2><p data-k="stands-lead">' + esc(t[0]) + '.</p><a class="srow" href="#/live" data-k="stands-live"><span>' + esc(t[1]) + '.</span>' + ic('right') + '</a><a class="srow" href="#/board" data-k="stands-ready"><span>' + esc(t[2]) + '.</span>' + ic('right') + '</a></section>';
 }
 function doneBlock() {
-  const list = doneAll().slice().reverse();
+  const list = doneAll().slice().reverse().map((e) => (e.asked && !askedUndoable(e.asked) ? Object.assign({}, e, { asked: null }) : e));
   const row = (e) => '<li data-k="done-' + esc(e.id) + '"><span class="dt">' + esc(e.text) + '</span><span class="oc">' + clock(e.at) + (e.state === 'undone' ? ' · undone' : e.state === 'gone' ? ' · can no longer be undone' : '') + '</span>' +
     ((e.undo || e.asked) && !e.state ? '<button type="button" class="btn sm" data-act="undodone" data-arg="' + esc(e.id) + '" data-k="undo-' + esc(e.id) + '" aria-label="Undo: ' + esc(e.text) + '"' + (e.asked ? ' aria-haspopup="dialog"' : '') + '>' + ic('back') + (e.asked ? 'Undo…' : 'Undo') + '</button>' : '') + '</li>';
   return '<section class="outside done-today" aria-labelledby="dt-h" data-k="done-today"><h2 class="lbl" id="dt-h">Done here today' + (list.length ? ' · ' + list.length : '') + '</h2>' +
@@ -2637,13 +2637,19 @@ function undoAsk(u) {
     const on = !!((S.M.st.board || {}).engine || {}).on;
     return on !== !!u.on ? { stale: 'the engine is ' + (on ? 'on' : 'paused') + ' again already' } : { open: toggleEngine };
   }
-  if ((u.do === 'park' || u.do === 'drop') && u.cards) return { open: () => askBringBack(u.cards, 'card') };
+  if ((u.do === 'park' || u.do === 'drop') && u.cards) return { open: () => askBringBack(u.cards, 'card'), expect: { cards: u.cards.slice(), cols: [u.do === 'park' ? 'parked' : 'dropped'] } };
   if (u.do === 'park' || u.do === 'unpark') {
     const parked = seriesNow(u.tag).state === 'parked';
     return parked !== (u.do === 'park') ? { stale: 'the series ' + u.tag + ' is ' + (parked ? 'put away' : 'on the board') + ' again already' } : { open: () => askParkSeries(u.tag) };
   }
   const closed = seriesNow(u.tag).state === 'closed';
   return closed !== (u.state === 'closed') ? { stale: 'the series ' + u.tag + ' is ' + (closed ? 'closed' : 'open') + ' again already' } : { open: () => (closed ? askReopenSeries(u.tag) : askCloseSeries(u.tag)) };
+}
+function askedUndoable(u) {
+  if (!((u.do === 'park' || u.do === 'drop') && u.cards)) return true;
+  const want = u.do === 'park' ? 'parked' : 'dropped';
+  const cards = (S.MS && S.MS.cards) || {};
+  return u.cards.every((n) => (cards[n] || {}).col === want);
 }
 async function undoMoved(x) {
   if (!x) return null;
@@ -2658,6 +2664,8 @@ async function runUndo(e) {
   if (e.asked) {
     const q = undoAsk(e.asked);
     if (q.stale) { doneMark(e.id, 'gone'); toast('Not undone: ' + q.stale + '.', null, { warn: true }); render(); return; }
+    const moved = await undoMoved(q.expect);
+    if (moved) { doneMark(e.id, 'gone'); toast('Not undone: ' + moved + '.', null, { warn: true }); render(); return; }
     q.open();
     return;
   }
