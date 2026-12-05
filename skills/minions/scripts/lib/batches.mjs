@@ -944,14 +944,33 @@ function prHeads(ctx, batch, repoDir, t) {
   return [...new Set(heads.filter(Boolean))];
 }
 
+function revList(dir, args) {
+  return git(dir, ['rev-list', ...args], { allowFail: true }).out.split('\n').filter(Boolean);
+}
+
+function ownAfterReport(repoDir, batch, h, t) {
+  const merges = new Set();
+  const targetSides = [];
+  for (const c of revList(repoDir, ['--merges', `${batch.tip}..${h}`])) {
+    const info = commitInfo(repoDir, c);
+    if (info?.parents.length !== 2) continue;
+    const sides = info.parents.filter((p) => isAncestor(repoDir, p, t.tip) && !isAncestor(repoDir, batch.tip, p));
+    if (sides.length !== 1 || mergedTree(repoDir, info.parents[0], info.parents[1]) !== treeOf(repoDir, c)) continue;
+    merges.add(c);
+    targetSides.push(sides[0]);
+  }
+  return revList(repoDir, [`${batch.tip}..${h}`, ...targetSides.map((x) => `^${x}`)]).filter((c) => !merges.has(c));
+}
+
 function beyondReport(ctx, batch, repoDir, commit, t) {
   const refuse = (what) => new Refusal(`B${batch.no} not landed: ${what}; the landing check never ran on what ${t.name} holds`, `do: bring what the pull request holds into ${batch.branch} in ${batch.worktree}, report again so the tool checks it, then ${ctx.cmd(`land B${batch.no}`)}`);
   const checked = batch.green.commit;
   for (const h of prHeads(ctx, batch, repoDir, t)) {
     if (h === batch.tip || holds(repoDir, checked, h)) continue;
     if (!isAncestor(repoDir, h, t.tip) && !holds(repoDir, t.tip, h)) continue;
-    const n = Number(git(repoDir, ['rev-list', '--count', `${batch.tip}..${h}`], { allowFail: true }).out || 0);
-    return refuse(`the pull request carries ${n ? plural(n, 'commit') : 'changes'} made after the report, and ${t.name} holds them`);
+    const own = isAncestor(repoDir, batch.tip, h) ? ownAfterReport(repoDir, batch, h, t).length : revList(repoDir, [`${batch.tip}..${h}`]).length;
+    if (own === 0 && isAncestor(repoDir, batch.tip, h)) continue;
+    return refuse(`the pull request carries ${own ? plural(own, 'commit') : 'changes'} made after the report, and ${t.name} holds them`);
   }
   if (commit === batch.tip) return null;
   const parent = commitInfo(repoDir, commit)?.parents[0];

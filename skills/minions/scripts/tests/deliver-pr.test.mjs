@@ -561,3 +561,41 @@ test('a local landing is refused while the batch\'s worktree holds uncommitted c
   assert.equal(fs.readFileSync(path.join(wt, 'README.md'), 'utf8'), 'being written\n');
   assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
 }));
+
+function updatedOnForge(e, forge, origin, wt, branch) {
+  git(wt, 'push', '-q', origin, branch);
+  forgeMoves(forge, 'other.txt', 'someone else\n', 'unrelated work');
+  git(forge, 'fetch', '-q', 'origin');
+  git(forge, 'checkout', '-q', '-b', branch, `origin/${branch}`);
+  git(forge, 'merge', '--no-ff', '-q', '-m', "Merge branch 'main' into the pull request", 'origin/main');
+}
+
+test('a pull request brought up to date with the target on the forge lands, checked where its work is', withEnv({}, (e) => {
+  const { origin, forge } = prBoard(e);
+  const { wt, branch } = oneBatch(e);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  updatedOnForge(e, forge, origin, wt, branch);
+  git(forge, 'push', '-q', 'origin', branch);
+  git(forge, 'checkout', '-q', 'main');
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #7', branch);
+  git(forge, 'push', '-q', 'origin', 'main');
+  const out = e.ok(['land', 'B1']);
+  assert.match(out, /^origin\/main moved since the check: checked again on [0-9a-f]{7}, where its work is$/m);
+  assert.match(out, /^B1 landed at /m);
+}));
+
+test('a pull request brought up to date on the forge that also carries a commit after the report is refused, and counts only that commit', withEnv({}, (e) => {
+  const { origin, forge } = prBoard(e);
+  const { wt, branch } = oneBatch(e);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  updatedOnForge(e, forge, origin, wt, branch);
+  commitFile(forge, 'style.txt', 'added on the forge\n', 'a suggestion taken');
+  git(forge, 'push', '-q', 'origin', branch);
+  git(forge, 'checkout', '-q', 'main');
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #7', branch);
+  git(forge, 'push', '-q', 'origin', 'main');
+  const r = e.run(['land', 'B1']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /the pull request carries 1 commit made after the report, and origin\/main holds them/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
+}));
