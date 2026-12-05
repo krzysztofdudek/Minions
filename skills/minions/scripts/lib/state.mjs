@@ -17,6 +17,10 @@ function markerFiles(f) {
   return [...new Set(found.map((m) => m.replace(/:\d+$/, '')))];
 }
 
+export function engineApplies(state, e) {
+  return e.by !== 'engine' || (!!state.on && !state.machine);
+}
+
 export function fold(events) {
   const b = new Board();
   for (const e of events) b.apply(e);
@@ -915,8 +919,8 @@ function accept(b, card, e) {
   }
 }
 
-const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out'];
-const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'needs'];
+const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'far_from', 'far_related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out'];
+const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'far_from', 'far_related', 'needs'];
 const CARD_LISTS = ['refs'];
 
 function setCard(card, set) {
@@ -967,7 +971,7 @@ const HANDLERS = {
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no, for: null, needs: [], result: null, on: null,
+      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? e.no, for: null, needs: [], result: null, on: null,
       doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {},
     };
@@ -1328,6 +1332,7 @@ const HANDLERS = {
     if (e.by !== 'engine') r.opener = e.by;
   },
   engine(b, e) {
+    if (!engineApplies(b.engine, e)) return;
     b.engine = { on: !!e.on, at: e.at, n: e.n, machine: e.machine ?? null };
   },
   'agent.start'(b, e) {

@@ -6,6 +6,7 @@ import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, 
 import { cardJson, evidence, feedLine, ownerItems, outsideItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { criterionText } from './input.mjs';
+import { farCards } from './boards.mjs';
 import { runLine } from './runs.mjs';
 import { pidAlive, plural, short, Refusal } from './util.mjs';
 
@@ -26,7 +27,7 @@ export function handedList(ctx) {
 
 export function boardLead(ctx) {
   const b = ctx.board();
-  if (b.engine.on && serverRecord(ctx)) return { who: 'engine', sessions: [] };
+  if (b.engine.on && (serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env))) return { who: 'engine', sessions: [] };
   const fresh = b.config.get('stale') * 60 * 1000;
   const reviewing = b.openReviews().filter((r) => r.opener !== 'engine' && Date.now() - Date.parse(r.at) < fresh).map((r) => sessionName(r.opener, r.via));
   const sessions = [...new Set([...handedList(ctx).map((x) => x.session), ...reviewing])];
@@ -397,7 +398,7 @@ function cardEvents(b, card) {
     || (e.do === 'batch.open' && batches.has(e.id)));
 }
 
-export function cardState(ctx, no) {
+export function cardState(ctx, no, { hubbed = false } = {}) {
   const b = ctx.board();
   const card = b.find('card', Number(String(no).replace(/^#/, '')));
   if (!card) throw new Refusal(`there is no card ${no}`, ctx.cmd('list cards'));
@@ -412,6 +413,7 @@ export function cardState(ctx, no) {
       rank: card.rank, after: b.cardsOf(card.after).map((c) => c.no), caused_by: b.cardsOf(card.caused_by).map((c) => c.no), from: card.from ? b.label(card.from) : null,
       considered: consideredText(b, card),
       doc: card.doc ?? null,
+      far: farCards(ctx, card, { hubbed }),
       linked: Object.fromEntries([['from', b.cameFrom(card)], ['to', b.ledTo(card)], ['related', b.relatedOf(card)]].map(([k, list]) => [k, list.map((c) => ({ no: c.no, title: c.title, column: b.column(c) }))])),
       criteria: card.criteria.map((c, i) => ({ index: i, text: c.text, by: c.by, check: c.check ?? null, evidence: evidence(ctx, card)[i] ?? null })),
       probes,

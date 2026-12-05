@@ -114,7 +114,7 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
     assert.equal(a.goal, 'alpha goal');
     assert.equal(a.columns.ideas, 3);
     assert.equal(a.waiting, 2);
-    assert.match(a.lead.line, /at the console|nobody/);
+    assert.equal(a.lead.line, 'nobody');
     const bad = d.boards.find((b) => b.name === 'broken');
     assert.ok(bad.error, 'an unreadable record carries its reason');
     const q = d.queues.himself.find((i) => i.kind === 'question');
