@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT, writerId } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { REC, isRecord } from './root.mjs';
-import { currentBranch, head, topLevel } from './git.mjs';
+import { currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
@@ -15,8 +15,8 @@ import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs'
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine } from './views.mjs';
-import { changedSinceAgreed, builtToEarlier } from './state.mjs';
-import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
+import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText } from './state.mjs';
+import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -156,8 +156,11 @@ export function cmdRepo(ctx) {
   const repos = readJson(file, {});
   repos[name] = abs;
   writeJson(file, repos);
-  const by = ctx.board().config.mergeBy(name);
+  const b = ctx.board();
+  const by = b.config.mergeBy(name);
   ctx.out(`repository ${name} at ${abs} · its pull requests are merged by ${by === 'worker' ? 'the worker that stays with them' : 'the owner'} (merge.by.${name}; the owner's words change it)`);
+  const branch = b.branchOf(name);
+  if (branch && !revParse(abs, `refs/heads/${branch}`)) ctx.out(`${name} has no branch ${branch}, where its work would land: name the one it lands on: ${ctx.cmd(`set target.${name} <branch> --words "<the owner's exact words>"`)}`);
 }
 
 export function cmdReach(ctx) {
@@ -368,8 +371,8 @@ export function cardLine(ctx, card) {
   if (col === 'ready') {
     const why = acceptReason(ctx, card);
     const extra = [];
-    const bl = b.dispatchBlockers(card);
-    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
+    const bl = b.holdingBack(card);
+    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);
@@ -856,6 +859,7 @@ export function cmdConfirm(ctx) {
     const reqs = b.requirementsOf(c).filter((r) => builtToEarlier(c, r));
     if (!reqs.length) throw new Refusal(`card ${c.no} is built to no earlier text of a requirement: nothing to confirm`, ctx.cmd(`show ${c.no}`));
     if (b.workersOf(c).includes(ctx.who.by)) throw new Refusal(`${ctx.who.by} worked card ${c.no}: someone else confirms it`, 'do: leave it to someone who did not work it');
+    if (c.done?.by === ctx.who.by) throw new Refusal(`${ctx.who.by} declared card ${c.no} done: someone else confirms it`, 'do: leave it to someone who did not declare it');
   }
   ctx.append([{ do: 'card.confirm', cards: cards.map((c) => c.id), note: a.get('note') }]);
   for (const c of cards) ctx.out(`${c.no} confirmed: it holds to ${b.requirementsOf(c).map((r) => `requirement ${r.no}`).join(', ')} as ${b.requirementsOf(c).length > 1 ? 'they read' : 'it reads'} now`);
@@ -990,12 +994,17 @@ export function cmdExhibit(ctx) {
 export function addExhibit(ctx, card, src, caption, extra = {}) {
   if (!fs.existsSync(src)) throw new Refusal(`no file ${src}`, ctx.retry());
   const dir = ensureDir(ctx.local('exhibits', String(card.no)));
-  const name = path.basename(src);
+  const digest = sha256File(src);
+  const base = path.basename(src);
+  const ext = path.extname(base);
+  let name = base;
+  const taken = (n) => fs.existsSync(path.join(dir, n)) && sha256File(path.join(dir, n)) !== digest;
+  for (let len = 6; taken(name); len += 6) name = `${base.slice(0, base.length - ext.length)}-${digest.slice(0, len)}${ext}`;
   fs.copyFileSync(src, path.join(dir, name));
   const rel = `${card.no}/${name}`;
   const b = ctx.board();
   const ob = b.inOpenBatch(card) ? b.batchOf(card) : null;
-  ctx.append([{ do: 'exhibit', card: card.id, file: rel, caption: caption ?? undefined, batch: ob?.id, ...extra }]);
+  ctx.append([{ do: 'exhibit', card: card.id, file: rel, caption: caption ?? undefined, batch: ob?.id, sha: digest, ...extra }]);
   return rel;
 }
 
@@ -1057,7 +1066,8 @@ export function heldUnder(ctx, ids, why) {
   for (const x of batches) {
     if (x.state === 'landed') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and has landed: file what must be undone (${ctx.m} add … --kind defect --from B${x.no})`);
     else if (x.state === 'open' || x.state === 'reported') {
-      events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why });
+      const at = (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
+      events.push({ do: 'batch.fail', batch: x.id, kind: 'ruling', detail: why, commit: at ?? undefined });
       lines.push(`B${x.no} (cards ${cards(x)}) was built under it: held, back to its worker`);
     } else if (x.state === 'back') lines.push(`B${x.no} (cards ${cards(x)}) was built under it and is back already: its brief carries what holds now`);
   }
@@ -1103,7 +1113,7 @@ export function cmdOverturn(ctx) {
   const old = ctx.resolve(label, ['decision']);
   ctx.requireOwner(`overturning D${old.no}`);
   const b = ctx.board();
-  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${old.ended ? `${b.label(old.ended.by)} ended it` : 'what it waited for is done'}`, ctx.cmd('list decisions'));
+  if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force: ${old.ended ? `${b.label(old.ended.by)} ended it` : old.imported ? 'the issue it waited for is closed' : 'what it waited for is done'}`, ctx.cmd('list decisions'));
   const instead = rest.join(' ').trim();
   const text = instead || `D${old.no} no longer holds: ${old.text}`;
   const held = heldUnder(ctx, [old.id], `D${old.no}, which it was built under, was overturned`);
@@ -1142,8 +1152,9 @@ export function cmdAsk(ctx) {
     if (!a.get('default')?.trim()) throw new Refusal('a question to someone outside needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
   } else if (a.has('who')) throw new Refusal(`--who goes with --to outside: this question is to the ${to}`, ctx.retry('', { drop: ['who'] }));
   const tokens = a.has('blocks') ? splitTokens(a.all('blocks')) : [];
-  const refs = refsArg(ctx, tokens.filter((t) => t.includes(':')));
-  const cardTokens = tokens.filter((t) => !t.includes(':'));
+  const isRef = (t) => t.includes(':') && !/^#?tag:/i.test(t);
+  const refs = refsArg(ctx, tokens.filter(isRef));
+  const cardTokens = tokens.filter((t) => !isRef(t));
   const blocks = cardTokens.length || (a.has('blocks') && !refs.length) ? parseCards(ctx, cardTokens) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
   const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
@@ -1175,7 +1186,7 @@ export function cmdAnswer(ctx) {
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : ['once'];
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
-  const against = !!q.default && !/^\s*(yes|ok|tak)\b/i.test(text);
+  const against = !!q.default && !keepsDefault(q.default, text);
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const [, d] = ctx.append([
     { do: 'answer', question: q.id, text, scope, who },
@@ -1278,6 +1289,7 @@ export function cmdReturn(ctx) {
 }
 
 export function cmdRenumber(ctx) {
+  if (ctx.args.bool('take')) return takeNumbers(ctx);
   const lines = renumber(ctx);
   const handed = handNumbers(ctx);
   const given = giveNumbers(ctx);
@@ -1287,12 +1299,24 @@ export function cmdRenumber(ctx) {
   if (!lines.length && !given.length) ctx.out(numbersHere(ctx) || !unnumbered(ctx.board()).length ? 'no duplicate numbers' : `no duplicate numbers; cards ${unnumbered(ctx.board()).map((c) => c.no).join(' ')} get their numbers ${waitText(numberingWriter(ctx.board().events))}`);
 }
 
+function takeNumbers(ctx) {
+  ctx.requireOwner('taking the numbering');
+  const who = numberingWriter(ctx.board().events);
+  if (!who) throw new Refusal('the record is local: its numbers come from this clone already', ctx.cmd('renumber'));
+  const here = machineName(ctx.env);
+  if (who.writer === writerId(ctx.root)) throw new Refusal(`this clone gives the numbers already (${who.machine ?? here})`, ctx.cmd('renumber'));
+  ctx.append([{ do: 'numbers.take', machine: here, from: who.machine ?? undefined }]);
+  ctx.out(`numbering taken by ${here}${who.machine ? ` from ${who.machine}` : ''}: cards filed here get numbers at once, and labels filed elsewhere get theirs here`);
+  const given = giveNumbers(ctx);
+  if (given.length) ctx.out(`numbered: ${given.join(', ')}`);
+}
+
 export function handedText(machine) {
   return `numbering handed to ${machine}: the cards filed here from now on take a label until ${machine} numbers them`;
 }
 
 function waitText(who) {
-  return who?.pending ? `on ${who.pending.machine} once ${who.machine ?? 'the clone that drove the board'} has seen the board move and hands the numbering over at its next sync` : 'from the clone that drives the board';
+  return who?.pending ? `on ${who.pending.machine} once ${who.machine ?? 'the clone that drove the board'} has seen the board move and hands the numbering over at its next sync; if it will not sync again, the owner takes the numbering here: minions renumber --take --words "…"` : 'from the clone that drives the board';
 }
 
 export function unnumbered(b) {

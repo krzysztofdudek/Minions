@@ -6,7 +6,7 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
-import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode } from './batches.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode } from './batches.mjs';
 import { LANGS, ownerLang, budgetQuestion, cannotStartQuestion, decisionQuestion, takeoverQuestion } from './asked.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
@@ -212,7 +212,7 @@ export class Tick {
       const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : '');
       a = startAgent(this.ctx, {
         role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
-        choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b).name : ''), title: agentTitle(lbl, role, name), key,
+        choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b, repoOfRef(b, ref)).name : ''), title: agentTitle(lbl, role, name), key,
       });
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
@@ -315,7 +315,7 @@ export class Tick {
 
   merged() {
     const b = this.b;
-    const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo) && !this.ctx.awayBatch(x));
+    const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo));
     const targets = new Map();
     for (const batch of waiting) {
       const repoDir = this.ctx.repoDir(batch.repo ?? null, { quiet: true });
@@ -327,6 +327,7 @@ export class Tick {
       const seen = `${t.tip}\0${batch.tip}`;
       if (lookedAt.get(key) === seen) continue;
       let named = null;
+      if (this.ctx.awayBatch(batch)) bringTip(this.ctx, batch, repoDir, t);
       if (!isAncestor(repoDir, batch.tip, t.tip)) {
         named = squashFound(repoDir, batch, t);
         if (!named) {
@@ -385,7 +386,7 @@ export class Tick {
 
   target(repoDir, repo) {
     const last = fetchedAt.get(repoDir) ?? 0;
-    const t = targetOf(this.b);
+    const t = targetOf(this.b, repo);
     if (Date.now() - last < (TICK_SECS - 1) * 1000) return { ...t, tip: revParse(repoDir, t.ref) };
     fetchedAt.set(repoDir, Date.now());
     return freshTarget(this.ctx, repoDir, { repo });
@@ -719,4 +720,9 @@ export function elsewhereText(machine) {
 export function serverRecord(ctx) {
   const s = readJson(ctx.local('server.json'), null);
   return s && pidAlive(s.pid) ? s : null;
+}
+
+function repoOfRef(b, ref) {
+  const x = b.batches.get(ref) ?? b.reviews.get(ref);
+  return x?.repo ?? null;
 }

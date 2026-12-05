@@ -10,6 +10,7 @@ import { DIFFICULTIES } from './agents.mjs';
 import { refsOf } from './refs.mjs';
 import { evidence } from './views.mjs';
 import { Refusal, UsageError, cut, ensureDir, hasWords, plural, quote } from './util.mjs';
+import { exhibitFile } from './carried.mjs';
 
 const FORMAT = 'handover';
 const VERSION = 1;
@@ -42,7 +43,7 @@ function exhibitData(ctx, card, keep, missing) {
   for (const x of last.values()) {
     let data;
     try {
-      data = fs.readFileSync(ctx.local('exhibits', ...x.file.split('/')));
+      data = fs.readFileSync(exhibitFile(ctx.root, x));
     } catch {
       missing.push(x.file);
       continue;
@@ -61,7 +62,7 @@ function cardEntry(ctx, b, card, keep, missing) {
   return {
     id: card.id, no: card.no, title: card.title, why: card.why ?? null, plain: card.plain ?? null,
     criteria: card.criteria.map((c) => ({ text: c.text, by: c.by, ...(c.check ? { check: c.check } : {}) })),
-    class: card.class, difficulty: card.difficulty, kind: card.kind, area: card.area ?? null, tags: card.tags, repo: card.repo ?? null, refs: card.refs, doc: card.doc ?? null,
+    class: card.class, difficulty: card.difficulty, kind: card.kind, area: card.area ?? null, tags: card.tags, repo: card.repo ?? null, refs: card.refs, ...(card.out && card.refs.includes(card.out) ? { out: card.out } : {}), doc: card.doc ?? null,
     for: card.for ?? null, needs: card.needs ?? [], result: card.result ?? 'merge', on: card.on ?? null,
     ...links, linked,
     origin: card.origin ? { board: card.origin.board, card: card.origin.card } : null,
@@ -123,8 +124,25 @@ function writeHandover(ctx, file, value) {
   return true;
 }
 
+const startable = (c) => !c.landed && !c.done && c.mark !== 'dropped' && c.kind !== 'requirement' && c.for !== 'owner';
+
+const backCmd = (ctx, cards) => `${ctx.m} send --back ${cards.map((c) => c.no).join(' ')}`;
+
+function sendBack(ctx) {
+  const a = ctx.args;
+  const usage = `${ctx.m} send --back <cards>`;
+  if (a.bool('results') || a.get('to')) throw new UsageError('send --back writes no file: it takes only the cards', usage);
+  if (!a.pos.length) throw new UsageError('send needs the cards', usage);
+  const cards = parseCards(ctx, a.pos).sort(byNo);
+  const held = cards.filter((c) => c.sent);
+  if (held.length) ctx.append([{ do: 'card.sent', cards: held.map((c) => c.id), back: true }]);
+  for (const c of cards) ctx.out(held.includes(c) ? `card ${c.no} is this board's again: it can be started here` : `card ${c.no} was not held: nothing changes`);
+  return { back: held.map((c) => c.no) };
+}
+
 export function cmdSend(ctx) {
   const a = ctx.args;
+  if (a.bool('back')) return sendBack(ctx);
   const results = a.bool('results');
   const usage = `${ctx.m} send${results ? ' --results' : ''} <cards> --to <file>`;
   const to = a.get('to');
@@ -157,7 +175,8 @@ export function cmdSend(ctx) {
     lines.push(`results of card${cards.length > 1 ? 's' : ''} ${nos} for ${boardName(boards[0])}${found.length ? ` · ${plural(found.length, 'card')} found while working them: ${found.map((f) => f.card.no).join(' ')}` : ''} · ${plural(count, 'exhibit')}`);
   } else {
     if (!b.loop) throw new Refusal('this board has no id of its own, so nothing could come back to it', ctx.cmd('doctor'));
-    value = { minions: FORMAT, version: VERSION, kind: 'cards', from: myself(b), cards: cards.map((c) => cardEntry(ctx, b, c, () => true, missing)) };
+    const hop = (c) => (c.sent ? c.sent.hop : startable(c) ? c.hop + 1 : null);
+    value = { minions: FORMAT, version: VERSION, kind: 'cards', from: myself(b), cards: cards.map((c) => ({ ...cardEntry(ctx, b, c, () => true, missing), ...(hop(c) ? { hop: hop(c) } : {}) })) };
     count = value.cards.reduce((s, c) => s + c.exhibits.length, 0);
     lines.push(`card${cards.length > 1 ? 's' : ''} ${nos} · ${plural(count, 'exhibit')}`);
     const sent = new Set(cards.map((c) => c.id));
@@ -169,6 +188,13 @@ export function cmdSend(ctx) {
   const wrote = writeHandover(ctx, file, value);
   ctx.out(`${wrote ? 'wrote' : 'unchanged:'} ${file}`);
   for (const l of lines) ctx.out(l);
+  const hold = results ? [] : cards.filter((c) => !c.sent && startable(c));
+  if (hold.length) {
+    ctx.append([{ do: 'card.sent', cards: hold.map((c) => c.id), file: path.basename(file), hops: hold.map((c) => c.hop + 1) }]);
+    ctx.out(`held here: card${hold.length > 1 ? 's' : ''} ${hold.map((c) => c.no).join(' ')} ${hold.length > 1 ? 'are' : 'is'} not started on this board, so the work is not done twice; to work ${hold.length > 1 ? 'them' : 'it'} here after all: ${backCmd(ctx, hold)}`);
+    const going = hold.filter((c) => b.inOpenBatch(c));
+    if (going.length) ctx.out(`in work here already: ${going.map((c) => `${c.no} in ${b.label(c.batch)}`).join(', ')}; that batch goes on`);
+  }
   if (missing.length) ctx.out(`not on this machine, so not in the file: ${missing.join(', ')}`);
   ctx.next(`on the other board: minions take ${quote(path.basename(file))}`);
   return { file, kind: value.kind, cards: cards.map((c) => c.no), found: value.found?.length ?? 0, exhibits: count, missing };
@@ -248,14 +274,17 @@ function readHandover(ctx, file) {
     const result = one(c.result, RESULTS, 'result');
     const on = str(c.on, at, 'on') || null;
     if (on != null && (result !== 'record' || !/^[A-Za-z0-9._/-]+$/.test(on))) bad(`${at}: on is a branch name, and goes with result record`);
+    const refs = refsOf(c.refs, (problem) => bad(`${at}: ${problem}`));
+    const out = str(c.out, at, 'out');
+    if (out != null && !refs.includes(out)) bad(`${at}: out is one of the card's refs`);
     return {
       id: id(c.id, at, 'id'), no: cardNo(c.no), title, why: str(c.why, at, 'why'), plain: str(c.plain, at, 'plain'), criteria,
       class: one(c.class, CLASSES, 'class'), difficulty: one(c.difficulty, DIFFICULTIES, 'difficulty'), kind: one(c.kind, KINDS, 'kind'),
       area: str(c.area, at, 'area') || null, tags: strings(c.tags, at, 'tags').map(oneLine).filter(Boolean), repo: str(c.repo, at, 'repo') || null,
-      refs: refsOf(c.refs, (problem) => bad(`${at}: ${problem}`)), doc: doc ? normDoc(doc) : null, ...links,
+      refs, out, doc: doc ? normDoc(doc) : null, ...links,
       for: c.for ?? null, needs: [...new Set(needs)], result: result === 'merge' ? null : result, on,
       linked: Object.fromEntries(Object.entries(linked).filter(([k, v]) => CARD_ID.test(k) && obj(v)).map(([k, v]) => [k, { no: cardNo(v.no), title: oneLine(str(v.title, at, 'title') ?? ''), origin: origin(v.origin, at) }])),
-      origin: origin(c.origin, at), exhibits: exhibits(c.exhibits, at),
+      origin: origin(c.origin, at), exhibits: exhibits(c.exhibits, at), hop: num(c.hop),
     };
   };
   const cards = list(data.cards, 'the file', 'cards');
@@ -293,6 +322,7 @@ function addEvents(ctx, events, from, entries, extra = {}) {
   const fresh = new Map();
   const dropped = new Map();
   const reclaimed = [];
+  const released = [];
   let rank = b.maxRank();
   for (const x of entries) {
     const have = here(x.id, x.origin);
@@ -300,6 +330,11 @@ function addEvents(ctx, events, from, entries, extra = {}) {
       if (x.origin?.board === b.loop && !have.origin) {
         items.push({ do: 'card.origin', card: have.id, origin: { ...from, card: x.id, no: x.no } });
         reclaimed.push(have.id);
+      }
+      // Only a hand-over newer than the last one seen here counts: an old file taken again must not free a card that has been sent on since.
+      if (x.hop > have.hop) {
+        items.push({ do: 'card.handed', card: have.id, hop: x.hop });
+        if (have.sent) released.push(have.id);
       }
       continue;
     }
@@ -316,7 +351,7 @@ function addEvents(ctx, events, from, entries, extra = {}) {
     rank += 1;
     items.push({
       do: 'card.add', no: NEXT, title: x.title, why: x.why ?? undefined, plain: x.plain ?? undefined, criteria: x.criteria, class: x.class ?? undefined, difficulty: x.difficulty ?? undefined, kind: x.kind ?? 'task',
-      area: x.area ?? undefined, tags, after: [], caused_by: [], repo: repo ?? undefined, rank, doc: x.doc ?? undefined, ...(x.refs.length ? { refs: x.refs } : {}),
+      area: x.area ?? undefined, hop: x.hop ?? undefined, tags, after: [], caused_by: [], repo: repo ?? undefined, rank, doc: x.doc ?? undefined, ...(x.refs.length ? { refs: x.refs } : {}), ...(x.out ? { out: x.out } : {}),
       for: x.for ?? undefined, needs: x.needs.length ? x.needs : undefined, result: x.result ?? undefined, on: x.on ?? undefined,
       origin: {
         ...from, card: x.id, no: x.no,
@@ -342,7 +377,7 @@ function addEvents(ctx, events, from, entries, extra = {}) {
       return Object.keys(set).length ? { do: 'card.edit', card: self, set, by: `board:${from.board}` } : null;
     });
   }
-  return { items, fresh: [...fresh.keys()], reclaimed, dropped };
+  return { items, fresh: [...fresh.keys()], reclaimed, released, dropped };
 }
 
 function fileFrom(ctx, from, entries, extra) {
@@ -354,7 +389,7 @@ function fileFrom(ctx, from, entries, extra) {
   const b = ctx.board();
   const here = finder(b, from.board);
   const cardOf = new Map(entries.map((x) => [x.id, here(x.id, x.origin)]));
-  return { cardOf, fresh: new Set(plan.fresh), reclaimed: new Set(plan.reclaimed), dropped: plan.dropped };
+  return { cardOf, fresh: new Set(plan.fresh), reclaimed: new Set(plan.reclaimed), released: new Set(plan.released), dropped: plan.dropped };
 }
 
 function takeExhibits(ctx, card, from, exhibits) {
@@ -408,11 +443,17 @@ function takeCards(ctx, data) {
     exhibits += added;
     const now = ctx.board().cards.get(card.id);
     if (r.fresh.has(x.id)) ctx.out(filedLine(ctx, x, now, from, r.dropped));
-    else if (r.reclaimed.has(card.id)) ctx.out(`${card.no} is the card ${boardName(from)} sends: its results can go back now${added ? ` · ${plural(added, 'exhibit')} added` : ''}`);
+    else if (r.reclaimed.has(card.id) || r.released.has(card.id)) {
+      const what = [
+        ...(r.reclaimed.has(card.id) ? [`is the card ${boardName(from)} sends: its results can go back now`] : []),
+        ...(r.released.has(card.id) ? [`was handed back by ${boardName(from)}: it is no longer held here`] : []),
+      ].join(' · ');
+      ctx.out(`${card.no} ${what}${added ? ` · ${plural(added, 'exhibit')} added` : ''}`);
+    }
     else ctx.out(`${card.no} is here already${added ? ` · ${plural(added, 'exhibit')} added` : ': nothing changes'}`);
     out.push({ no: card.no, column: ctx.board().column(now), filed: r.fresh.has(x.id), exhibits: added });
   }
-  if (!r.fresh.size && !r.reclaimed.size && !exhibits) ctx.out('nothing new in this file');
+  if (!r.fresh.size && !r.reclaimed.size && !r.released.size && !exhibits) ctx.out('nothing new in this file');
   return { kind: 'cards', cards: out };
 }
 
@@ -448,6 +489,8 @@ function takeResults(ctx, data) {
   for (const [x, card] of mine) {
     const res = take(card, x);
     ctx.out(`${card.no} · said by ${boardName(from)}: ${told(res, x)}`);
+    const now = ctx.board().cards.get(card.id);
+    if (now.sent && startable(now)) ctx.out(`${card.no} is still held here: ${backCmd(ctx, [now])} lets this board start it`);
     out.cards.push({ no: card.no, state: x.said.state, recorded: res.said, exhibits: res.added });
   }
   for (const x of data.found) {
@@ -483,6 +526,7 @@ export function handoverLines(card) {
     if (o.linked?.length) out.push(`linked there, not sent: ${o.linked.map((x) => `${x.no ?? '?'} ${cut(x.title, 60)}`).join(' · ')}`);
     if (o.without?.length) out.push(`arrived without: ${o.without.join(' and ')}`);
   }
+  if (card.sent && startable(card)) out.push(`sent to another board in ${card.sent.file} (${card.sent.at}): this board does not start it; minions send --back ${card.no} takes it back`);
   for (const s of Object.values(card.said)) {
     out.push(`said by ${boardName(s)}, not seen by this board: ${s.state} (taken ${s.at})`);
     if (s.proof) out.push(`  proof: ${s.proof}`);
@@ -496,6 +540,7 @@ export function handoverJson(card) {
   const said = Object.values(card.said);
   return {
     ...(card.origin ? { origin: originText(card.origin) } : {}),
+    ...(card.sent && startable(card) ? { sent: { file: card.sent.file, at: card.sent.at } } : {}),
     ...(said.length ? { said: said.map((s) => ({ board: boardName(s), state: s.state, proof: s.proof, note: s.note, done_when: s.done_when, at: s.at })) } : {}),
   };
 }

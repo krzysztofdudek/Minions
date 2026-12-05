@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Env } from './helpers.mjs';
+import { Env, withEnv } from './helpers.mjs';
 
 const PLAIN = 'The owner would lose time.';
 
@@ -42,7 +42,7 @@ test('cards go in one file with documents, exhibits and links, and arrive as ide
   const bytes = fs.readFileSync(file('c.json'), 'utf8');
   assert.match(a.ok(['send', '1,2', '--to', file('c.json')]), /^unchanged:/);
   assert.equal(fs.readFileSync(file('c.json'), 'utf8'), bytes);
-  assert.equal(a.events().length, before);
+  assert.deepEqual(a.events().slice(before).map((x) => x.do), ['card.sent']);
 
   b.ok(['add', 'a card of its own', '--words', 'w']);
   const out = b.ok(['take', file('c.json')]);
@@ -181,4 +181,79 @@ test('a file for the wrong board, a foreign file and a path in an exhibit name a
   assert.equal(b.events().length, n);
   b.ok(['add', 'local only', '--words', 'w']);
   assert.match(b.run(['send', '--results', '2', '--to', file('n.json')]).err, /did not come from another board/);
+}));
+
+test('a sent card is not started on the sending board until it is taken back', two((a, b, file) => {
+  twoToTest(a);
+  a.ok(['add', 'a card of its own', '--words', 'w', '--c', '[see] ok']);
+  assert.match(a.ok(['send', '1', '--to', file('c.json')]), /^held here: card 1 .*send --back 1$/m);
+  const n = a.events().length;
+  a.ok(['send', '1', '--to', file('c.json')]);
+  assert.equal(a.events().length, n);
+
+  const next = a.ok(['next']);
+  assert.match(next, /dispatch 4\b/);
+  assert.doesNotMatch(next, /dispatch [\d ]*\b1\b/);
+  assert.match(a.run(['dispatch', '1']).err, /card 1 is blocked by another board .*send --back 1/);
+  assert.match(a.ok(['show', '1']), /^sent to another board in c\.json \(.*send --back 1/m);
+
+  b.ok(['take', file('c.json'), '--words', 'work it']);
+  b.ok(['done', '1', '--note', 'fine']);
+  b.ok(['send', '--results', '1', '--to', file('r.json')]);
+  assert.match(a.ok(['take', file('r.json')]), /1 is still held here: .*send --back 1/);
+  assert.match(a.run(['dispatch', '1']).err, /blocked by another board/);
+
+  assert.match(a.ok(['send', '--back', '1']), /card 1 is this board's again/);
+  assert.doesNotMatch(a.ok(['show', '1']), /^(blocked by|sent to)/m);
+  assert.match(a.ok(['send', '--back', '1']), /was not held/);
+  assert.match(a.ok(['next']), /dispatch [\d ]*\b1\b/);
+}));
+
+test('a card the other board hands back is free here again, every time, and an older file frees nothing', two((a, b, file) => {
+  a.ok(['add', 'fix the invoice', '--words', 'w', '--c', '[see] ok', '--area', 'x']);
+  const held = (e) => /^sent to another board/m.test(e.ok(['show', '1']));
+  a.ok(['send', '1', '--to', file('out1.json')]);
+  b.ok(['take', file('out1.json')]);
+  b.ok(['send', '1', '--to', file('back1.json')]);
+  assert.match(a.ok(['take', file('back1.json')]), /^1 is the card .*results can go back now · was handed back by .*no longer held here$/m);
+  assert.equal(held(a), false);
+  assert.equal(held(b), true);
+  assert.match(a.ok(['next']), /dispatch 1\b/);
+
+  a.ok(['send', '1', '--to', file('out2.json')]);
+  assert.match(a.ok(['take', file('back1.json')]), /nothing new in this file/);
+  assert.equal(held(a), true);
+  assert.match(b.ok(['take', file('out1.json')]), /nothing new in this file/);
+  assert.equal(held(b), true);
+  assert.match(b.ok(['take', file('out2.json')]), /^1 was handed back by .*no longer held here$/m);
+  assert.equal(held(b), false);
+
+  b.ok(['send', '1', '--to', file('back2.json')]);
+  assert.match(a.ok(['take', file('back2.json')]), /^1 was handed back by /m);
+  assert.equal(held(a), false);
+  assert.equal(held(b), true);
+}));
+
+test('a card goes out under the same reference on the other board', two((a, b, file) => {
+  a.ok(['add', 'two tickets', '--words', 'w', '--ref', 'jira:ABC-1', '--ref', 'jira:ABC-2', '--out', 'jira:ABC-2']);
+  a.ok(['send', '1', '--to', file('c.json')]);
+  b.ok(['take', file('c.json'), '--words', 'w']);
+  const card = b.events().find((x) => x.do === 'card.add');
+  assert.equal(card.out, 'jira:ABC-2');
+
+  const data = JSON.parse(fs.readFileSync(file('c.json'), 'utf8'));
+  data.cards[0].out = 'jira:OTHER-9';
+  fs.writeFileSync(file('d.json'), JSON.stringify(data));
+  assert.match(b.run(['take', file('d.json')]).err, /out is one of the card's refs/);
+}));
+
+test('a worker brief lists the exhibits of its cards, with where each file is', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'login', '--words', 'w', '--c', '[see] ok']);
+  fs.writeFileSync(path.join(e.dir, 'how.txt'), 'how\n');
+  e.ok(['exhibit', '1', 'how.txt', '--caption', 'the steps']);
+  e.ok(['dispatch', '1']);
+  const brief = e.ok(['brief', 'B1']);
+  const file = path.join(e.dir, '.minions', 'local', 'exhibits', '1', 'how.txt');
+  assert.ok(brief.includes(`   exhibits, look at each:\n   - ${fs.realpathSync(file)} (the steps)`), brief);
 }));

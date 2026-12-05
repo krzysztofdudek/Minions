@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { dispatch, dispatchLines, report, land, landHere, revert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr } from './batches.mjs';
+import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr } from './batches.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
 import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
@@ -11,6 +11,7 @@ import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
+import { runLogFile } from './carried.mjs';
 import { stopAgentTree, reconcileAgents } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
@@ -148,7 +149,7 @@ export function cmdRuns(ctx) {
 export function cmdLog(ctx) {
   const a = ctx.args;
   const ent = ctx.resolve(a.pos[0] ?? '', ['run', 'agent']);
-  const file = ent.kind_ === 'run' ? ctx.local('runs', `R${ent.no}.log`) : ctx.local('agents', `A${ent.no}.log`);
+  const file = ent.kind_ === 'run' ? runLogFile(ctx.root, ent) ?? ctx.local('runs', `R${ent.no}.log`) : ctx.local('agents', `A${ent.no}.log`);
   let text;
   try {
     text = readText(file);
@@ -258,6 +259,12 @@ export function cmdVisit(ctx) {
 
 export function cmdRevert(ctx) {
   const batch = batchArg(ctx);
+  if (ctx.args.bool('closed')) {
+    const why = ctx.args.get('why');
+    if (!why) throw new UsageError('why was it closed?', `${ctx.m} revert B${batch.no} --closed --why "…"`);
+    closedRevert(ctx, batch, why).forEach((l) => ctx.out(l));
+    return;
+  }
   revert(ctx, batch, ctx.args.get('why'), { named: ctx.args.get('commit') ?? null }).forEach((l) => ctx.out(l));
 }
 
@@ -318,7 +325,7 @@ export function cmdDoctor(ctx) {
   } else lines.push('no git repository: plain folder');
   const lock = localDir(ctx.root, 'lock');
   if (fs.existsSync(lock)) lines.push(`stale record lock ${lock}`);
-  for (const d of damagedLines(ctx.root)) lines.push(`a damaged line in events/${d.file}, line ${d.line}: the fold skips it`);
+  for (const d of damagedLines(ctx.root)) lines.push(`a damaged line in ${d.file}, line ${d.line}: the fold skips it`);
   if (repoDir) {
     const prefix = `minions/${b.loop}/`;
     for (const w of worktreeList(repoDir)) {

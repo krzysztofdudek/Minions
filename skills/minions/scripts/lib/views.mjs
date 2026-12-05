@@ -143,7 +143,7 @@ export function merges(b) {
     batches: list.map((x) => {
       const look = b.lastLook(x);
       return {
-        batch: `B${x.no}`, url: x.pr.url, base: x.pr.base ?? b.target, area: x.area, repo: x.repo, on: b.standsOn(x) ? `B${b.standsOn(x).no}` : null, cards: b.cardsOf(x.active).map((c) => c.no),
+        batch: `B${x.no}`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), area: x.area, repo: x.repo, on: b.standsOn(x) ? `B${b.standsOn(x).no}` : null, cards: b.cardsOf(x.active).map((c) => c.no),
         can: b.mergeWaitsOnOwner(x), look: look ? { gates: look.gates, remarks: look.remarks.length, mergeable: look.mergeable, tool: look.tool, by: look.by, at: look.at, line: lookText(b, look), parts: lookParts(look) } : null,
         joined: b.cardsOf(b.joinedUnreported(x)).map((c) => c.no),
         blind: blindSince(b, x) ? blindText(blindSince(b, x)) : null,
@@ -233,7 +233,7 @@ export function digest(ctx, { withRules = true } = {}) {
   lines.push(...holdLines(b));
   const unsynced = b.mode === 'shared' ? unsyncedLine(ctx) : null;
   if (unsynced) lines.push(`${unsynced}     → ${ctx.cmd('sync')}`);
-  lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}`);
+  lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`);
   lines.push('');
   const moves = computeMoves(ctx, { engineOn: b.engine.on });
   if (b.engine.on) lines.push('the engine is on: it makes the other moves itself');
@@ -384,7 +384,11 @@ export function consideredText(b, card) {
 }
 
 function exhibitsJson(card) {
-  return card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: `exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}` }));
+  return card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: exhibitUrl(x) }));
+}
+
+export function exhibitUrl(x) {
+  return `exhibit/${x.file.split('/').map(encodeURIComponent).join('/')}${x.sha ? `?v=${x.sha}` : ''}`;
 }
 
 export function cardShort(b, c, { everyClass = false } = {}) {
@@ -452,7 +456,7 @@ export function cmdShow(ctx) {
         out.push('done when:');
         ev.forEach((e, i) => out.push(`  ${i + 1}. ${e.level}: ${e.text}`));
       }
-      const bl = b.dispatchBlockers(c);
+      const bl = b.holdingBack(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
       if (b.column(c) === 'ready' && ctx.noCheckout(c.repo)) out.push(`no checkout of ${c.repo} here: it stays in Ready (${ctx.m} repo add ${c.repo} <its folder>)`);
       if (c.result) out.push(`result: ${c.result}${c.on ? ` from ${c.on}` : ''}${c.result === 'show' ? ` · ${(() => { const x = c.landed ? b.batches.get(c.landed.batch) : c.batch ? b.batches.get(c.batch) : null; return x?.landed?.kept ? `kept on the branch ${x.landed.kept}${x.sweep ? ', removed when its cards were done or dropped' : ''}` : x ? `kept on the branch ${keptBranch(b, x)} when it is reported` : 'kept on a branch of its own, named when it is dispatched'; })()}` : ''}`);
@@ -495,7 +499,7 @@ export function cmdShow(ctx) {
         }
       }
       for (const r of b.batchReviews(x)) out.push(`V${r.no} round ${r.round} by ${r.reviewer}: ${r.verdict ? r.verdict.verdict : 'open'}`);
-      if (x.green && x.green.tip === x.tip && x.state === 'reported') out.push(`green ${x.green.at} at ${short(x.green.commit)}: ${short(x.tip)} merged into ${b.config.get('deliver.remote')}/${b.target} at ${short(x.green.target)}`);
+      if (x.green && x.green.tip === x.tip && x.state === 'reported') out.push(`green ${x.green.at} at ${short(x.green.commit)}: ${short(x.tip)} merged into ${b.config.get('deliver.remote')}/${b.branchOf(x.repo ?? null)} at ${short(x.green.target)}`);
       if (x.pr) out.push(`pull request ${x.pr.url} · recorded ${x.pr.at} by ${x.pr.by}`);
       const lower = x.on ? b.batches.get(x.on) : null;
       if (lower && b.isOpenBatch(x)) out.push(`stands on B${lower.no}${x.onTip ? ` at ${short(x.onTip)}` : ''}${b.belowMoved(x) ? `, an older state: B${lower.no} was reported again at ${short(lower.tip)}` : lower.state === 'landed' ? `, which landed at ${short(lower.landed.commit)}` : ''}`);
@@ -542,7 +546,9 @@ export function cmdShow(ctx) {
       if (ent.ended) out.push(`ended by ${b.label(ent.ended.by)}`);
       if (ent.overturns) out.push(`overturns ${b.label(ent.overturns)}`);
       if (b.builtUnder(ent.id).length) out.push(`built under it: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
-      json = { ...json, text: ent.text, scope: ent.scope, by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
+      const letIn = [...b.cards.values()].filter((c) => c.accepted?.rule === 'decision' && c.accepted.decision === ent.id).sort(compareNos);
+      if (letIn.length) out.push(`let in ${plural(letIn.length, 'card')}:`, ...letIn.map((c) => `  ${cardShort(b, c)} (${b.column(c)})`));
+      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: ent.scope, by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
       break;
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
@@ -718,7 +724,7 @@ export function ownerItems(ctx) {
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y))) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
     const look = b.lastLook(x);
-    items.push({ kind: 'merge', label: `B${x.no}`, title: `B${x.no} can be merged: ${x.pr.url}`, url: x.pr.url, base: x.pr.base ?? b.target, default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.target) !== b.target ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
+    items.push({ kind: 'merge', label: `B${x.no}`, title: `B${x.no} can be merged: ${x.pr.url}`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
   const unnamed = b.noOneRef();
   if (unnamed.length) {
@@ -751,7 +757,7 @@ export function ownerItems(ctx) {
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], tick: ['tick'],
-  series: ['series change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'],
+  series: ['series change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
 };
 
 export function actsText(what) {
@@ -808,7 +814,7 @@ export function cmdOwner(ctx) {
   if (m.count) {
     ctx.out(`${mergesText(m)}:`);
     for (const x of m.batches) {
-      ctx.out(`- ${x.batch} (card${x.cards.length > 1 ? 's' : ''} ${x.cards.join(' ')})${x.area ? ` · area ${x.area}` : ''} · ${x.url}${x.base !== b.target ? ` into ${x.base}` : ''}${x.on ? ` · stands on ${x.on}` : ''}   → ${ctx.m} land ${x.batch} once it is merged`);
+      ctx.out(`- ${x.batch} (card${x.cards.length > 1 ? 's' : ''} ${x.cards.join(' ')})${x.area ? ` · area ${x.area}` : ''} · ${x.url}${x.base !== b.branchOf(x.repo ?? null) ? ` into ${x.base}` : ''}${x.on ? ` · stands on ${x.on}` : ''}   → ${ctx.m} land ${x.batch} once it is merged`);
       ctx.out(`  ${x.can ? 'can be merged now' : 'in care'}: ${x.look ? x.look.line : 'not looked at yet'}${x.joined.length ? ` · card${x.joined.length > 1 ? 's' : ''} ${x.joined.join(' ')} joined it from a remark` : ''}`);
       if (x.blind) ctx.out(`  ${x.blind}`);
     }
@@ -850,7 +856,7 @@ export function cmdHealth(ctx) {
   ctx.shortName();
   const h = health(ctx);
   if (ctx.json) return h;
-  for (const x of Object.values(h)) ctx.out(`${x.label}: ${x.text}${x.detail ? ` · ${x.detail}` : ''}   → ${x.cmd}`);
+  for (const x of Object.values(h)) ctx.out(`${x.label}: ${x.text}${x.lag ? ` · ${x.lag}` : ''}${x.detail ? ` · ${x.detail}` : ''}   → ${x.cmd}`);
 }
 
 export function cmdStats(ctx) {
@@ -1079,6 +1085,7 @@ export function feedLine(b, e) {
     case 'batch.join': text = `${(e.cards ?? []).map(L).join(' ')} joined ${L(e.batch)}'s pull request from a remark`; break;
     case 'batch.land': text = e.result === 'show' ? `${L(e.batch)} shown${e.kept ? ` on ${e.kept}` : ''}` : e.result === 'record' ? `${L(e.batch)} recorded` : `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
     case 'batch.reverting': text = `${L(e.batch)} revert made on ${e.branch}, waits for its pull request`; break;
+    case 'batch.unreverting': text = `${L(e.batch)} revert forgotten, its pull request was closed: ${e.why}`; break;
     case 'batch.fail': text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
     case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : e.exit === 0 ? 'green' : 'RED'}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.expect === 'fail' ? 'plain' : 'bad'; break;
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
@@ -1091,6 +1098,8 @@ export function feedLine(b, e) {
     case 'card.return': text = `${L(e.card)} returned by the owner`; level = 'warn'; break;
     case 'exhibit': text = `exhibit for ${L(e.card)}: ${e.file}`; break;
     case 'card.said': text = `${boardName(e)} says ${L(e.card)} is ${e.state} there`; break;
+    case 'card.sent': text = `${(e.cards ?? []).map(L).join(' ')} ${e.back ? 'taken back from another board' : 'sent to another board and held here'}`; break;
+    case 'card.handed': text = `${L(e.card)} handed to this board by another`; break;
     case 'card.origin': text = `${L(e.card)} was sent here by ${boardName(e.origin)}`; break;
     case 'tick': text = `${e.series ? e.series : L(e.card)} ticked by the owner`; level = 'ok'; break;
     case 'review.open': text = `V${e.no} open for reviewer ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;

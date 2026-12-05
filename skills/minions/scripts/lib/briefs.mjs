@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
@@ -8,7 +9,7 @@ import { reviewProbeFolder } from './probes.mjs';
 import { backReason } from './moves.mjs';
 import { decisionLine } from './views.mjs';
 import { reviewerRuns, stallText } from './engine.mjs';
-import { cut, short, plural, Refusal } from './util.mjs';
+import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { plainHowLine } from './plain.mjs';
 import { isAttempt } from './state.mjs';
@@ -49,6 +50,16 @@ function docLines(ctx, c, budget) {
   return ['   document, its first part:', ...ind(part), `   … ${plural(c.doc.length - part.length, 'more character')}: ${ctx.cmd(`show ${c.no} --doc`)}`];
 }
 
+function exhibitLines(ctx, c) {
+  const last = new Map(c.exhibits.map((x) => [x.file, x]));
+  if (!last.size) return [];
+  const oneLine = (s) => String(s).replace(/\s+/g, ' ').trim();
+  return ['   exhibits, look at each:', ...[...last.values()].map((x) => {
+    const file = ctx.local('exhibits', ...x.file.split('/'));
+    return `   - ${file}${x.caption ? ` (${oneLine(x.caption)})` : ''}${x.board ? ' · from another board' : ''}${fs.existsSync(file) ? '' : ' · not on this machine'}`;
+  })];
+}
+
 function requirementLines(ctx, c, budget, shown) {
   const b = ctx.board();
   const out = [];
@@ -85,11 +96,11 @@ function standsOnLines(ctx, batch) {
   const cards = b.cardsOf(x.active).map((c) => c.no).join(' ');
   if (x.landed) return [mergeInLine(ctx, batch, x)];
   const orphan = orphanText(ctx, batch);
-  if (orphan) return [`B${x.no} (cards ${cards}), which this batch started on, was ${x.state}: ${orphan.text}. The tool takes no report of this batch now: stop, and end with this line; the console cancels it and its cards start again from ${targetOf(b).name}.`];
+  if (orphan) return [`B${x.no} (cards ${cards}), which this batch started on, was ${x.state}: ${orphan.text}. The tool takes no report of this batch now: stop, and end with this line; the console cancels it and its cards start again from ${targetOf(b, batch.repo ?? null).name}.`];
   if (!b.isOpenBatch(x)) return [];
   const pr = x.pr ? `its pull request ${x.pr.url}` : 'its pull request';
   const lines = [`B${x.no} (cards ${cards}) waits in ${pr}, not merged yet. This batch starts from its branch ${x.branch} at ${short(x.tip)}: branch from there and leave B${x.no}'s work as it is; what it needs goes into found.`];
-  if ((batch.result ?? 'merge') === 'merge') lines.push(`This batch's pull request goes into ${x.branch}, not into ${b.target}, so it shows only this batch's change; it is recorded with ${ctx.cmd(`pr B${batch.no} <address> --base ${x.branch}`)}. ${x.pr ? `${x.pr.url} is merged first.` : ''}`.trim());
+  if ((batch.result ?? 'merge') === 'merge') lines.push(`This batch's pull request goes into ${x.branch}, not into ${b.branchOf(batch.repo ?? null)}, so it shows only this batch's change; it is recorded with ${ctx.cmd(`pr B${batch.no} <address> --base ${x.branch}`)}. ${x.pr ? `${x.pr.url} is merged first.` : ''}`.trim());
   const moved = b.belowMoved(batch);
   if (moved) lines.push(`B${x.no} was reported again at ${short(x.tip)} since this batch stood on it at ${short(batch.onTip)}: merge ${x.branch} into yours (git merge ${x.branch}), commit, report again; the tool takes no report that does not hold ${short(x.tip)}.`);
   else if (x.state === 'back') lines.push(`B${x.no} came back to its worker: its branch will change, and when it is reported again, merge ${x.branch} into yours.`);
@@ -106,7 +117,7 @@ export function workerBrief(ctx, batch) {
   if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
   else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${from}.`;
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`);
-  if (batch.result === 'show') out.push(`Result: show, not merged: commit your work; the tool keeps it on the branch ${keptBranch(b, batch)} for someone who is not you to look at, and merges nothing into ${b.target}. Hand in at least one exhibit, or an address to look at in "links".`);
+  if (batch.result === 'show') out.push(`Result: show, not merged: commit your work; the tool keeps it on the branch ${keptBranch(b, batch)} for someone who is not you to look at, and merges nothing into ${b.branchOf(batch.repo ?? null)}. Hand in at least one exhibit, or an address to look at in "links".`);
   else if (batch.result === 'record') out.push(`Result: record only: nothing you commit lands, and no commit is expected. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);
   const dec = decisions(b, 'worker', cards);
   section(out, 'Boundaries', dec.boundaries);
@@ -117,6 +128,7 @@ export function workerBrief(ctx, batch) {
     cl.push(cardHead(b, c));
     if (c.why) cl.push(`   why: ${c.why}`);
     cl.push(...docLines(ctx, c, budget));
+    cl.push(...exhibitLines(ctx, c));
     cl.push(...requirementLines(ctx, c, budget, reqShown));
     cl.push(...addedLines(b, c));
     const items = c.criteria.map((x) => critText(b, x));
@@ -146,8 +158,8 @@ export function workerBrief(ctx, batch) {
       if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
       else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} fails after this change${tail}`);
       else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no})${tail}`);
-      else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again`);
-      else if (f.kind === 'conflict') back.push(`- conflict with ${targetOf(b).name} in ${f.detail}: merge ${targetOf(b).name} into your branch, resolve, commit, report again`);
+      else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again. If nothing you built depends on it, report without a new commit and say why under "ruling"`);
+      else if (f.kind === 'conflict') back.push(`- conflict with ${targetOf(b, batch.repo ?? null).name} in ${f.detail}: merge ${targetOf(b, batch.repo ?? null).name} into your branch, resolve, commit, report again`);
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
     }
@@ -195,7 +207,7 @@ export function visitBrief(ctx, batch) {
   const b = ctx.board();
   const n = batch.no;
   const goal = cut(b.goal ?? '', 120);
-  const base = batch.pr?.base ?? (b.standsOn(batch) && !b.standsOn(batch).landed ? b.standsOn(batch).branch : b.target);
+  const base = batch.pr?.base ?? (b.standsOn(batch) && !b.standsOn(batch).landed ? b.standsOn(batch).branch : b.branchOf(batch.repo ?? null));
   const out = [`# Visit brief · the pull request of batch B${n}`];
   out.push(`You look after the pull request of batch B${n} on the board "${goal}" once: look, act, record what you saw, and stop. Work only in ${batch.worktree}, on branch ${batch.branch}. A visit is no attempt and nobody waits on you: what you leave undone, the next visit takes.`);
   const dec = decisions(b, 'worker', b.cardsOf(batch.active));
@@ -213,16 +225,19 @@ export function visitBrief(ctx, batch) {
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
   const worker = b.config.mergeBy(batch.repo ?? null) === 'worker';
+  const hold = b.batchHold(batch);
   out.push('', '## How you visit',
     '1. Look once, with your own means on the forge: the required gates, the remarks not resolved, and whether the forge lets it be merged now.',
     `2. Not open yet: push ${batch.branch}, open the pull request into ${base}, its title and description written by the repository's own rules (its guide, its templates, the rules of this machine), and record it: ${ctx.cmd(`pr B${n} <address>`)}`,
     `3. A gate red, or a card joined since the last report: fix it here, commit (the message starts with the card number), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
     `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is his to answer: ${ctx.cmd(`ask "<what the person asks, and the answer you propose>" --from B${n} --remark <address>`)}`,
     '5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.',
-    worker && b.standsOn(batch)
+    worker && hold
+      ? `6. Never merge it: card ${hold.card.no} is held by Q${hold.question.no} ("${cut(hold.question.text, 100)}"), and nothing it holds is merged before the answer. When the forge reports that it can be merged, record that (step 7) and stop.`
+      : worker && b.standsOn(batch)
       ? `6. Never merge it while B${b.standsOn(batch).no}, whose branch it goes into, has not landed: that pull request is merged first. Once it has, merge it only when the forge reports that it can be merged, as the rules of the forge say, and never bypass one; then: ${ctx.cmd(`land B${n}`)}.`
       : worker
-      ? `6. Merge it only when the forge reports that it can be merged: every required check green, every required approval given, no conflict. Use the forge's own merge with the method the repository requires; never bypass a rule of the forge. Then: ${ctx.cmd(`land B${n}`)} (after a squash or a rebase: ${ctx.cmd(`land B${n} --commit <commit>`)}); the tool lands it only when it finds the work in ${targetOf(b).name}.`
+      ? `6. Merge it only when the forge reports that it can be merged: every required check green, every required approval given, no conflict. Use the forge's own merge with the method the repository requires; never bypass a rule of the forge. Then: ${ctx.cmd(`land B${n}`)} (after a squash or a rebase: ${ctx.cmd(`land B${n} --commit <commit>`)}); the tool lands it only when it finds the work in ${targetOf(b, batch.repo ?? null).name}.`
       : '6. Never merge it: the owner merges it. When the forge reports that it can be merged, record that (step 7) and stop.',
     `7. Last, record what you saw: ${ctx.cmd(`pr B${n} --seen --gates green|red|pending --remark <address>… --mergeable yes|no`)}, one --remark for each remark not resolved. Your last message is the tool's answer line and nothing else.`);
   return out.join('\n');
@@ -292,8 +307,10 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const batches = debt ? review.covered.map((id) => b.batches.get(id)) : [batch];
   const cards = batches.flatMap((x) => b.cardsOf(x.active));
   const out = [debt ? `# Reviewer brief · review V${review.no} of everything landed since ${short(review.from)}` : `# Reviewer brief · review V${review.no} of batch B${batch.no}`];
-  out.push(`You judge work you did not write. Scope: ${short(review.from)}..${short(review.to)} in ${reviewCheckout(ctx, review)} (\`git diff ${review.from}..${review.to}\`). Change no file there.`);
-  if (review.merged) out.push(`The batch merged ${targetOf(b).name} at ${short(review.merged)}. The scope leaves out what ${targetOf(b).name} brought: it starts from ${review.merged === review.from ? 'that commit' : `the judged work with that commit merged in by git, conflicts left as markers, so the diff shows how the worker resolved them`}.`);
+  const only = review.paths?.length ? ` -- ${review.paths.map(quote).join(' ')}` : '';
+  out.push(`You judge work you did not write. Scope: ${short(review.from)}..${short(review.to)} in ${reviewCheckout(ctx, review)} (\`git diff ${review.from}..${review.to}${only}\`). Change no file there.`);
+  if (only) out.push(`The board's record is in ${review.paths[0]}, a folder of a repository that holds other work too: the scope is that folder and the files its batches changed, nothing else of the repository.`);
+  if (review.merged) out.push(`The batch merged ${targetOf(b, review.repo ?? null).name} at ${short(review.merged)}. The scope leaves out what ${targetOf(b, review.repo ?? null).name} brought: it starts from ${review.merged === review.from ? 'that commit' : `the judged work with that commit merged in by git, conflicts left as markers, so the diff shows how the worker resolved them`}.`);
   const dec = decisions(b, 'reviewer', cards);
   section(out, 'Boundaries', dec.boundaries);
   const cl = [];

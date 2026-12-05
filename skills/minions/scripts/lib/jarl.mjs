@@ -154,28 +154,52 @@ function stateOf(profile, status) {
   return 'open';
 }
 
+// A ruling of the owner that settles an issue may as well turn it down, and its text is not read for a yes or a no, so
+// only what he did after it still counts as his agreement. A sign with no line of the log counts as older than any such
+// ruling, and such a ruling with no line as newer than any sign.
 function markAgreement(issues, log, rulings) {
-  for (const i of issues) if (i.filedBy === 'owner') i.agreed = 'filed by the owner';
-  const ticks = new Map();
-  for (const l of log) {
-    const t = /^(\d+) tick( retract)? · line (\d+) · by ([^·]+?) · /.exec(l.text);
-    if (!t) continue;
-    const i = issueOfLine(issues, l, Number(t[1]));
-    if (!i || (!t[2] && t[4].trim() !== 'owner')) continue;
-    const k = `${i.no}:${t[3]}`;
-    ticks.set(k, (ticks.get(k) ?? 0) + (t[2] ? -1 : 1));
+  const decided = new Map();
+  log.forEach((l, n) => {
+    const m = /^decided (\S+) · /.exec(l.text);
+    if (m) decided.set(m[1], n);
+  });
+  const settled = new Map();
+  for (const r of rulings) {
+    if (r.by !== 'owner') continue;
+    const at = decided.get(r.slug) ?? Infinity;
+    for (const no of r.settles) {
+      if (r.waives.includes(no)) continue;
+      if (!settled.has(no) || settled.get(no).at < at) settled.set(no, { at, slug: r.slug });
+    }
   }
-  for (const [k, n] of ticks) {
+  const sign = (i, how, at) => {
+    const turn = settled.get(i.no);
+    if (turn && !(at > turn.at)) i.turnedDown = turn.slug;
+    else if (!i.agreed) i.agreed = how;
+  };
+  for (const i of issues) if (i.filedBy === 'owner') sign(i, 'filed by the owner', -1);
+  const ticks = new Map();
+  log.forEach((l, n) => {
+    const t = /^(\d+) tick( retract)? · line (\d+) · by ([^·]+?) · /.exec(l.text);
+    if (!t) return;
+    const i = issueOfLine(issues, l, Number(t[1]));
+    if (!i || (!t[2] && t[4].trim() !== 'owner')) return;
+    const k = `${i.no}:${t[3]}`;
+    const was = ticks.get(k) ?? { count: 0, at: -1 };
+    ticks.set(k, t[2] ? { count: was.count - 1, at: was.at } : { count: was.count + 1, at: n });
+  });
+  for (const [k, { count, at }] of ticks) {
     const i = issues.find((x) => x.no === Number(k.split(':')[0]));
-    if (n > 0 && i && !i.agreed) i.agreed = 'the owner ticked it';
+    if (count > 0 && i) sign(i, 'the owner ticked it', at);
   }
   for (const r of rulings) {
     if (r.by !== 'owner') continue;
     for (const no of r.waives) {
       const i = issues.find((x) => x.no === no);
-      if (i && !i.agreed) i.agreed = `the owner's ruling ${r.slug}`;
+      if (i) sign(i, `the owner's ruling ${r.slug}`, decided.get(r.slug) ?? -1);
     }
   }
+  for (const i of issues) if (i.agreed) i.turnedDown = null;
 }
 
 export function readRulings(text) {

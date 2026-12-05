@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { git, head, dirtyFiles, topLevel } from './git.mjs';
-import { dirLock, ownerOnlyDir, pidAlive, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText } from './util.mjs';
+import { dirLock, ownerOnlyDir, pidAlive, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File } from './util.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 
@@ -195,7 +195,7 @@ export function runCommand(ctx, o) {
   const dirty = top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false;
   const tidy = !o.detach && batchWorktree(ctx, o, top);
   const before = tidy ? untracked(top) : null;
-  const vars = { probes: probesDir(ctx.root), dir: cwd, root: ctx.root };
+  const vars = { probes: o.probes ?? probesDir(ctx.root), dir: cwd, root: ctx.root };
   const cmd = substitute(o.cmd, vars);
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
@@ -242,10 +242,11 @@ export function runCommand(ctx, o) {
   if (tidy) removeNew(top, before);
   const output = readText(tmpLog);
   const tail = tailLines(output);
+  const log = sha256File(tmpLog);
   const [ev] = ctx.append([(prev, nextNo) => ({
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
-    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined,
+    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, log,
   })]);
   fs.renameSync(tmpLog, path.join(runsDir, `R${ev.no}.log`));
   if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev);
@@ -301,7 +302,7 @@ export function reconcileRuns(ctx) {
       let out = '';
       try { out = readText(logFile); } catch {}
       const cut = cutByGap(r, spec, res.exit === 0);
-      ends.push({ r, spec, cut, files: [resultFile, specFile], ev: { do: 'run.end', run: r.id, state: cut ? 'gap' : 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), commit: res.commit ?? undefined } });
+      ends.push({ r, spec, cut, files: [resultFile, specFile], ev: { do: 'run.end', run: r.id, state: cut ? 'gap' : 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), commit: res.commit ?? undefined, log: fs.existsSync(logFile) ? sha256File(logFile) : undefined } });
     } else if (!pidAlive(r.pid)) {
       const cut = cutByGap(r, spec, false);
       ends.push({ r, spec, cut, files: [], ev: { do: 'run.end', run: r.id, state: cut ? 'gap' : 'lost', exit: null, secs: null, tail: '' } });

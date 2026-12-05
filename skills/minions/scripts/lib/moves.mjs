@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { byRank, twinText, twinToCancel } from './state.mjs';
+import { byRank, twinText, twinToCancel, keepsDefault } from './state.mjs';
 import { numberingWriter } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
@@ -57,7 +57,7 @@ export function backReason(b, batch) {
   if (!f) return 'came back';
   if (f.kind === 'red') return `landing check red (${b.label(f.run)})`;
   if (f.kind === 'guard') return `a standing probe turned red (${b.label(f.run)})`;
-  if (f.kind === 'conflict') return `conflict with ${b.config.get('deliver') === 'pr' ? `${b.config.get('deliver.remote')}/${b.target}` : b.target}${f.detail ? ` in ${f.detail}` : ''}`;
+  if (f.kind === 'conflict') return `conflict with ${b.config.get('deliver') === 'pr' ? `${b.config.get('deliver.remote')}/${b.branchOf(batch.repo ?? null)}` : b.branchOf(batch.repo ?? null)}${f.detail ? ` in ${f.detail}` : ''}`;
   if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${b.label(f.run)})` : ''}`;
   if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
   if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;
@@ -85,8 +85,8 @@ export function prText(b, batch) {
   if (batch.state !== 'reported' || b.config.get('deliver') !== 'pr') return null;
   const joined = b.joinedUnreported(batch);
   if (batch.pr && joined.length) return `in a pull request: ${batch.pr.url}, and card${joined.length > 1 ? 's' : ''} ${b.cardsOf(joined).map((c) => c.no).join(' ')} joined it from a remark: its worker commits the fix and reports again`;
-  if (batch.pr) return `in a pull request: ${batch.pr.url}${batch.pr.base && batch.pr.base !== b.target ? ` into ${batch.pr.base}` : ''}`;
-  if (batch.green && batch.green.tip === batch.tip) return `green on ${b.config.get('deliver.remote')}/${b.target}, waits for its pull request`;
+  if (batch.pr) return `in a pull request: ${batch.pr.url}${batch.pr.base && batch.pr.base !== b.branchOf(batch.repo ?? null) ? ` into ${batch.pr.base}` : ''}`;
+  if (batch.green && batch.green.tip === batch.tip) return `green on ${b.config.get('deliver.remote')}/${b.branchOf(batch.repo ?? null)}, waits for its pull request`;
   return null;
 }
 
@@ -95,7 +95,7 @@ export function heldText(b, batch) {
     const hold = batch.state === 'reported' ? b.batchHold(batch) : null;
     return hold ? `waits: card ${hold.card.no} is held by Q${hold.question.no}, so it is not merged` : null;
   }
-  return `waits: ${b.target} is red by itself; card ${b.targetWait(batch.repo ?? null).card.no} fixes it`;
+  return `waits: ${b.branchOf(batch.repo ?? null)} is red by itself; card ${b.targetWait(batch.repo ?? null).card.no} fixes it`;
 }
 
 function changedAt(root, file) {
@@ -156,7 +156,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
 
   for (const q of b.questions.values()) {
     if (!q.answer || q.answer.by !== 'owner' || !q.default) continue;
-    if (/^\s*(yes|ok|tak)\b/i.test(q.answer.text)) continue;
+    if (keepsDefault(q.default, q.answer.text)) continue;
     const filed = [...b.cards.values()].some((c) => c.from === q.id);
     if (!filed) add(`Q${q.no} answered against its default: "${cut(q.answer.text, 40)}"`, `${m} show Q${q.no}`, { owner: true, engine: false });
   }
@@ -185,7 +185,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   const reviewer = !!b.config.get('runner.reviewer.cmd');
   for (const x of b.openBatches()) {
-    if (x.state !== 'reported' || ctx.awayBatch(x)) continue;
+    const away = ctx.awayBatch(x);
+    if (x.state !== 'reported' || (away && !(b.inPr(x) && !b.needsReview(x)))) continue;
     if (b.needsReview(x)) {
       const open = b.openReview(x);
       if (ctx.noCheckout(x.repo)) add(`B${x.no} ${open ? `is in review ${b.label(open)}` : 'is reported and needs a review'}: no checkout of ${x.repo} here`, `${m} repo add ${x.repo} <its folder>`, { owner: true, engine: false });
@@ -197,7 +198,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     } else if (b.batchHold(x)) {
       add(`B${x.no} ${heldText(b, x)}`, `${m} show Q${b.batchHold(x).question.no}`, { engine: true });
     } else if (prText(b, x)) {
-      const visited = !!b.config.get('runner.worker.cmd') && !x.here;
+      const visited = !!b.config.get('runner.worker.cmd') && !x.here && !away;
       if (b.mergeWaitsOnOwner(x)) add(`B${x.no} can be merged, ${lookWho(b.lastLook(x))}: ${x.pr.url}; the owner merges it`, `${m} land B${x.no}`, { owner: true, engine: visited });
       else add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: visited });
       const blind = blindSince(b, x);
@@ -252,6 +253,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const inPrs = b.openBatches().filter((x) => b.prWaits(x));
   if (held.length && b.deliversPr() && inPrs.length >= b.config.get('pr.open')) {
     add(`card${held.length > 1 ? 's' : ''} ${held.slice(0, 6).join(' ')}${held.length > 6 ? ' …' : ''} stay${held.length > 1 ? '' : 's'} in Ready: ${plural(inPrs.length, 'pull request')} ${inPrs.length > 1 ? 'wait' : 'waits'} to be merged (${inPrs.map((x) => `B${x.no}`).join(' ')}) and pr.open is ${b.config.get('pr.open')}: nothing new starts until one lands`, `${m} owner`, { owner: true, engine: false });
+  } else if (held.length && !slots && b.slotBatches().length >= b.config.get('wip')) {
+    const busy = b.slotBatches();
+    add(`card${held.length > 1 ? 's' : ''} ${held.slice(0, 6).join(' ')}${held.length > 6 ? ' …' : ''} stay${held.length > 1 ? '' : 's'} in Ready: ${plural(busy.length, 'batch', 'batches')} ${busy.length === 1 ? 'is' : 'are'} open (${busy.map((x) => `B${x.no}`).join(' ')}) and wip is ${b.config.get('wip')}: nothing new starts until ${busy.length === 1 ? 'it' : 'one of them'} ${b.deliversPr() ? 'waits in its pull request' : 'lands'}`, `${m} list batches`, { engine: false });
   }
   for (const p of startable.slice(0, slots)) {
     const nos = p.cards.map((c) => c.no).join(' ');

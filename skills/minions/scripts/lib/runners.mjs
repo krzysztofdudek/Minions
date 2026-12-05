@@ -300,6 +300,8 @@ function dropVisitCheckout(ctx, a) {
   const keep = [batch?.branch, batch?.tip].filter(Boolean).map((x) => `^${x}`);
   const own = branch ? run(repoDir, ['rev-list', `refs/heads/${branch}`, ...keep]).stdout.trim() : '';
   if (own) return `the checkout ${dir} that the visit A${a.no} ran in stays: its branch ${branch} holds commits that are nowhere else`;
+  const loose = run(dir, ['rev-list', 'HEAD', ...(batch?.tip ? [`^${batch.tip}`] : []), '--not', '--branches', '--tags', '--remotes']);
+  if (loose.status !== 0 || loose.stdout.trim()) return `the checkout ${dir} that the visit A${a.no} ran in stays: its HEAD holds commits that are nowhere else`;
   const r = run(repoDir, ['worktree', 'remove', dir]);
   if (r.status !== 0) return `the checkout ${dir} that the visit A${a.no} ran in stays: ${String(r.stderr || r.stdout).trim().split('\n')[0]}`;
   if (branch) run(repoDir, ['branch', '-D', branch]);
