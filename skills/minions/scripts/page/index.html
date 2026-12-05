@@ -1866,6 +1866,7 @@ function cardFact(c) {
   if (c.col === 'checking') bits.push(c.waits === 'tick' ? ev('you', '', 'your tick') : c.waits === 'review' ? ev('pending', '', 'review') : c.waits === 'probe' ? ev('pending', '', 'probe') : c.waits === 'red' ? ev('failed', '', 'red') : c.waits === 'run' ? ev('pending', '', 'a run') : ev('pending', '', 'waits'));
   if (c.col === 'done') { const s = evs.find((e) => e.level === 'seen'); const sd = evs.find((e) => e.level === 'said'); bits.push(s ? ev('seen', '', evShort(s) || 'seen') : sd ? ev('said', '', 'said') : ev('plain', '', 'done')); }
   if (c.col === 'parked') bits.push('<span class="by">put away</span>');
+  if (c.repo) bits.push('<span class="by">repo ' + esc(c.repo) + '</span>');
   const lab = labelOf(c);
   if (lab) bits.push('<span class="tag">' + esc(lab) + '</span>');
   return bits.join('');
@@ -1964,7 +1965,7 @@ function inspector(no, how) {
   if (col === 'parked' || col === 'dropped') acts.push(['unpark', 'Bring back', 'B', 'bringback']);
   const place = base && base.col === 'ready' ? ' · place ' + base.place : '';
   const st = (COLNAME[col] || col) + place + (col === 'doing' && c.batch ? ' · ' + c.batch.label : '');
-  const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>series <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + ((c.refs || []).length ? '<span>' + (c.refs.length > 1 ? 'references' : 'reference') + ' <b>' + c.refs.map(esc).join(', ') + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
+  const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>series <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + (c.repo ? '<span>repo <b>' + esc(c.repo) + '</b></span>' : '') + ((c.refs || []).length ? '<span>' + (c.refs.length > 1 ? 'references' : 'reference') + ' <b>' + c.refs.map(esc).join(', ') + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
   const tabs = [['overview', 'Overview'], ['history', 'History'], ['batch', 'Batch']];
   return '<aside class="insp ' + (how || '') + '" id="insp" aria-label="Card ' + no + '" data-scroll="sheet-' + no + '-' + S.inspTab + '"><div class="insp-h"><div class="r">' + back + '<span class="no" style="font-size:12.5px;color:var(--bone)">' + no + '</span><span class="state">' + esc(st) + '</span>' + (c.class === 'critical' ? '<span class="crit-l">critical</span>' : '') + closeX + '</div>' +
     '<h2 id="insp-title" tabindex="-1">' + esc(c.title) + '</h2>' + facts +
