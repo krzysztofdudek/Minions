@@ -12,6 +12,7 @@ import { parseLabel } from './ids.mjs';
 import { farParts, boardKey } from './boards.mjs';
 import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
+import { takeoverQuestion } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { fold, MARKERS_ITEM, blockerText, twinText, twinToCancel } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
@@ -366,6 +367,16 @@ function cardOf(ctx, v) {
   return p?.kind === 'card' ? ctx.board().find('card', p.no) : null;
 }
 
+export function addsToTarget(ctx, value, { refuse, probe, own, noun, instead, finished, ownText }) {
+  const card = cardOf(ctx, value);
+  if (!card) refuse(`adds_to names a card that exists, got ${JSON.stringify(value)}`);
+  if (card.mark === 'dropped') refuse(`card ${card.no} is dropped: ${instead()}`);
+  if (card.landed || card.done || ctx.board().isDone(card)) refuse(`card ${card.no} is ${ctx.board().column(card)}: its work is finished and nobody works it again, so ${finished(card)}`);
+  if (own.includes(card.id)) refuse(ownText(card));
+  if (probe) refuse(`${noun} that adds to card ${card.no} carries no probe: a defect one command shows is a card of its own; leave adds_to out`);
+  return card;
+}
+
 function foundEntries(ctx, found, batch) {
   const refuse = (what) => {
     throw reportRefusal(ctx, what);
@@ -410,12 +421,12 @@ function foundEntries(ctx, found, batch) {
     }
     let addsTo = null;
     if (f.adds_to != null) {
-      addsTo = cardOf(ctx, f.adds_to);
-      if (!addsTo) refuse(`${at}: adds_to names a card that exists, got ${JSON.stringify(f.adds_to)}`);
-      if (addsTo.mark === 'dropped') refuse(`${at}: card ${addsTo.no} is dropped: file the entry as a card of its own`);
-      if (addsTo.landed || addsTo.done || ctx.board().isDone(addsTo)) refuse(`${at}: card ${addsTo.no} is ${ctx.board().column(addsTo)}: its work is finished and nobody works it again, so file the entry as a card of its own (give it "from": ${addsTo.no})`);
-      if (batch.cards.includes(addsTo.id)) refuse(`${at}: card ${addsTo.no} is a card of this batch: say it in its proof or as stuck`);
-      if (f.probe) refuse(`${at}: an entry that adds to card ${addsTo.no} carries no probe: a defect one command shows is a card of its own; leave adds_to out`);
+      addsTo = addsToTarget(ctx, f.adds_to, {
+        refuse: (what) => refuse(`${at}: ${what}`), probe: f.probe, own: batch.cards, noun: 'an entry',
+        instead: () => 'file the entry as a card of its own',
+        finished: (c) => `file the entry as a card of its own (give it "from": ${c.no})`,
+        ownText: (c) => `card ${c.no} is a card of this batch: say it in its proof or as stuck`,
+      });
     }
     return { ...f, tags, criteria, linkFix, refs, requirement, addsTo };
   });
@@ -1671,10 +1682,6 @@ function revertPr(ctx, batch, why, repoDir, named) {
   }
 }
 
-export function takeoverQuestion(b, batch) {
-  return `B${batch.no} (cards ${cardsNos(b.cardsOf(batch.active))}) came back after ${plural(batch.takeovers.length, 'takeover')}, the most takeovers allows: cancel it, or raise takeovers and take it over again?`;
-}
-
 export function takeover(ctx, batch, { worker, model, why }) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to take over`, ctx.cmd(`show B${batch.no}`));
@@ -1684,7 +1691,7 @@ export function takeover(ctx, batch, { worker, model, why }) {
   const lack = ctx.lacks(held);
   if (lack.length) throw new Refusal(`this machine cannot reach ${lack.join(', ')}, which B${batch.no} needs: no worker takes it over here`, `do: take it over on a machine that reaches ${lack.join(' and ')}; when this one does, say so: ${ctx.cmd(`reach ${lack.join(' ')}`)}`);
   const limit = b.config.get('takeovers');
-  if (batch.takeovers.length >= limit) throw new Refusal(`B${batch.no} was taken over ${plural(batch.takeovers.length, 'time')}, the most the owner allows (takeovers ${limit}): the owner decides what happens to it`, ctx.cmd(`ask "${takeoverQuestion(b, batch).replace(/"/g, "'")}" --blocks ${b.cardsOf(batch.active).map((c) => c.no).join(' ')}`));
+  if (batch.takeovers.length >= limit) throw new Refusal(`B${batch.no} was taken over ${plural(batch.takeovers.length, 'time')}, the most the owner allows (takeovers ${limit}): the owner decides what happens to it`, ctx.cmd(`ask "${takeoverQuestion(b, batch)}" --blocks ${b.cardsOf(batch.active).map((c) => c.no).join(' ')}`));
   const w = worker ?? `w${batch.no}-${batch.workers.length + 1}`;
   refuseOwnerName(ctx, w, 'worker', ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
   if (batch.workers.includes(w)) throw new Refusal(`${w} worked B${batch.no} already: name a fresh worker`, ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));

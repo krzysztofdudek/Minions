@@ -532,7 +532,7 @@ export function cmdShow(ctx) {
     }
     case 'review': {
       out.push(`V${ent.no} ${ent.kind === 'batch' ? `of ${b.label(ent.batch)}` : 'of the debt'} · round ${ent.round} · reviewer ${ent.reviewer} · ${short(ent.from)}..${short(ent.to)} · ${ent.verdict ? ent.verdict.verdict : 'open'}`);
-      for (const f of ent.verdict?.findings ?? []) out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}`);
+      for (const f of ent.verdict?.findings ?? []) out.push(`- ${f.confirmed ? 'CONFIRMED ' : ''}${f.title}${f.probe ? ` (${b.label(f.probe)})` : ''}${f.card ? ` → card ${b.label(f.card)}` : ''}${f.adds_to ? ` → added to card ${b.label(f.adds_to)}` : ''}`);
       json = { ...json, kind: ent.kind, verdict: ent.verdict };
       break;
     }
@@ -549,6 +549,7 @@ export function cmdShow(ctx) {
       if (ent.default) out.push(`default: ${ent.default} (since ${ent.at})`);
       ent.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}`));
       if (ent.review) out.push(`drift seen by ${b.label(ent.review)}`);
+      if (ent.detail) out.push(`for agents: ${ent.detail}`);
       if (ent.blocks.length || ent.refs.length) out.push(`holds: ${[...ent.refs, ...b.heldCards(ent).map((c) => c.no)].join(' ')}`);
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);

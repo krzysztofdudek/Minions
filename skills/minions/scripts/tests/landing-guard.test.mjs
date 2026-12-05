@@ -105,7 +105,9 @@ test('a batch is taken over at most takeovers times; the owner raises the settin
   const r = e.run(['takeover', 'B1', '--why', 'three']);
   assert.equal(r.code, 1, r.all);
   assert.match(r.all, /B1 was taken over 2 times, the most the owner allows \(takeovers 2\): the owner decides what happens to it/);
-  assert.match(r.all, /minions ask "B1 \(cards 1\) came back after 2 takeovers/);
+  const suggested = r.all.match(/minions ask "([^"]+)" --blocks 1/)[1];
+  assert.match(suggested, /^Work came back after being handed to a new worker 2 times, the most allowed: .* This is about: “menu”$/);
+  assert.match(e.ok(['ask', suggested, '--blocks', '1'], { env: { MINIONS_BY: 'w1' } }), /^Q1 asked to the owner/m);
   assert.equal(e.run(['set', 'takeovers', '3']).code, 1);
   e.ok(['set', 'takeovers', '3', '--words', 'one more try']);
   assert.match(e.ok(['takeover', 'B1', '--why', 'three']), /^B1 taken over by /m);
