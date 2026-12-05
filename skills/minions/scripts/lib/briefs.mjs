@@ -6,7 +6,7 @@ import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom } fr
 import { probesDir, runLine } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { backReason } from './moves.mjs';
-import { decisionLine, cardRules } from './views.mjs';
+import { decisionLine } from './views.mjs';
 import { reviewerRuns, stallText } from './engine.mjs';
 import { cut, short, plural, Refusal } from './util.mjs';
 import { inboxPath } from './input.mjs';
@@ -58,13 +58,12 @@ function requirementLines(ctx, c, budget, shown) {
       continue;
     }
     shown.add(r.id);
-    const rules = cardRules(b, r).map((d) => `   - ${decisionLine(b, d)}`);
-    const body = [...(r.doc ? ['   its document:', ...r.doc.split('\n').map((l) => `   ${l}`.trimEnd())] : []), ...(rules.length ? ['   its rules:', ...rules] : [])];
+    const body = r.doc ? ['   its document:', ...r.doc.split('\n').map((l) => `   ${l}`.trimEnd())] : [];
     const size = body.reduce((n, l) => n + l.length + 1, 0);
     if (size <= budget.left) {
       budget.left -= size;
       out.push(head, ...body);
-    } else out.push(`${head}: its document and its rules do not fit here: ${ctx.cmd(`show ${r.no}`)}`);
+    } else out.push(`${head}: its document does not fit here: ${ctx.cmd(`show ${r.no}`)}`);
   }
   return out;
 }
@@ -143,6 +142,7 @@ export function workerBrief(ctx, batch) {
       if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
       else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} fails after this change${tail}`);
       else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no})${tail}`);
+      else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again`);
       else if (f.kind === 'conflict') back.push(`- conflict with ${targetOf(b).name} in ${f.detail}: merge ${targetOf(b).name} into your branch, resolve, commit, report again`);
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
