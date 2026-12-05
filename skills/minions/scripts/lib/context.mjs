@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { readEvents, append, appendWith, localDir, recDir, writerId } from './store.mjs';
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
-import { topLevel, isAncestor, checkoutOf } from './git.mjs';
+import { topLevel, isAncestor, checkoutOf, forgetPlaces } from './git.mjs';
 import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords } from './util.mjs';
 import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
@@ -32,6 +32,7 @@ const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reope
 
 export class Ctx {
   constructor({ args, cwd, env, stdin, command, wordsFilter = false }) {
+    forgetPlaces();
     this.args = args;
     this.wordsFilter = wordsFilter;
     this.cwd = cwd;
