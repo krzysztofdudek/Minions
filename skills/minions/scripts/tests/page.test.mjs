@@ -661,3 +661,22 @@ test('page: a held act can hide several cards at once', () => {
   assert.deepEqual(h.cardsOfHeld({ hideCard: 3 }), [3]);
   assert.deepEqual(h.cardsOfHeld({ hideCard: [3, 4] }), [3, 4]);
 });
+
+function sheetHarness(html, mode) {
+  return new Function('mode', `
+    const S = { card: {}, mode, inspTab: '', inspTech: false };
+    const M = () => ({ cards: {}, ready: [] }); const queue = () => []; const ic = () => '';
+    const critList = () => ''; const noCriterion = () => ''; const inspBatch = () => ''; const inspHistory = () => ''; const mdHtml = () => ''; const stateWords = () => ''; const viaWord = () => ''; const tc = () => '';
+    ${['esc', 'COLNAME', 'inspBody', 'inspector'].map((n) => pageCode(html, n)).join('\n')}
+    return { S, inspBody, inspector };`)(mode);
+}
+const doingCard = { class: 'standard', kind: 'task', column: 'doing', title: 't', batch: { agents: [{ label: 'A1', role: 'worker' }] } };
+
+test('page: the sheet of a card in work offers no watching on a phone, where no output opens', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  for (const [mode, offered] of [['wide', true], ['phone', false]]) {
+    const h = sheetHarness(html, mode);
+    h.S.card[1] = { data: doingCard };
+    for (const readonly of [false, true]) assert.equal(h.inspector(1, 'sheet', readonly).includes('data-act="openagent"'), offered, `${mode} ${readonly}`);
+  }
+});
