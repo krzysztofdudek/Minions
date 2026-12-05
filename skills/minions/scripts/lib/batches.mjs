@@ -8,6 +8,7 @@ import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
+import { refsOf } from './refs.mjs';
 import { fold, MARKERS_ITEM } from './state.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath } from './util.mjs';
 
@@ -307,7 +308,8 @@ function foundEntries(ctx, found) {
     if (!tags.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
     const criteria = [f.criteria ?? f.c ?? []].flat();
     if (!criteria.every((c) => c == null || typeof c === 'string' || typeof c.text === 'string')) refuse(`${at}: a criterion is a string`);
-    return { ...f, tags, criteria };
+    const refs = refsOf(f.refs ?? f.ref, (problem) => refuse(`${at}: ${problem}`));
+    return { ...f, tags, criteria, refs };
   });
 }
 
@@ -365,7 +367,7 @@ export function report(ctx, batch, data) {
     const shared = areas.size === 1 ? [...areas][0] : null;
     const inputs = found.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
-      area: f.area ?? shared, tags: f.tags, after: [], caused_by: [], from: `B${batch.no}`, repo: batch.repo ?? null, top: false, done: false,
+      area: f.area ?? shared, tags: f.tags, refs: f.refs, after: [], caused_by: [], from: `B${batch.no}`, repo: batch.repo ?? null, top: false, done: false,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));
     const res = fileCards(ctx, inputs, { silent: true });

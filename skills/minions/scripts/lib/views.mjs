@@ -9,6 +9,7 @@ import { byRank } from './state.mjs';
 import { reachText, classText } from './cmd-board.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
+import { showRef, refRows } from './refs.mjs';
 
 export function decisionLine(b, d) {
   const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
@@ -142,7 +143,7 @@ export function evidence(ctx, card) {
 export function cardJson(ctx, card) {
   const b = ctx.board();
   return {
-    no: card.no, title: card.title, class: card.class, kind: card.kind, area: card.area, tags: card.tags, by: card.by,
+    no: card.no, title: card.title, class: card.class, kind: card.kind, area: card.area, tags: card.tags, refs: card.refs, by: card.by,
     blocked: b.blocked(card), unshaped: b.unshaped(card), evidence: evidence(ctx, card),
   };
 }
@@ -181,6 +182,7 @@ export function cmdShow(ctx) {
   if (!t) {
     return cmdNext(ctx);
   }
+  if (t === 'ref') return showRef(ctx, ctx.args.pos.slice(1).join(' '));
   const ent = ctx.resolve(t);
   const b = ctx.board();
   const out = [];
@@ -190,6 +192,7 @@ export function cmdShow(ctx) {
       const c = ent;
       out.push(`${c.no} · ${c.title}`);
       out.push(`${b.column(c)} · ${c.class} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
+      if (c.refs.length) out.push(`refs: ${c.refs.join(' ')}`);
       if (c.plain) out.push(`for the owner: ${c.plain}`);
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
@@ -362,8 +365,10 @@ export function cmdList(ctx) {
     rows.push(...seriesRows(b));
   } else if (what === 'areas') {
     rows.push(...areaRows(b));
+  } else if (what === 'refs') {
+    rows.push(...refRows(b));
   } else {
-    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, series or areas, got ${what}`, `${ctx.m} list cards`);
+    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, series, areas or refs, got ${what}`, `${ctx.m} list cards`);
   }
   if (ctx.json) return { [what]: rows.map((r) => r.json) };
   if (!rows.length) ctx.out(`no ${what}`);
