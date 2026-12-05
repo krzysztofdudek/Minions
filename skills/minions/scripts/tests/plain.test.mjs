@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, parts } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
@@ -181,19 +181,19 @@ test('a list whose plain line is not one string is refused for an agent and for 
   assert.equal(e.events().filter((x) => x.do === 'card.add').length, 0);
 }));
 
-test('an agent\'s question to the owner is written for him: text, default and options; to the lead and from the owner it is free', withEnv({ git: false }, (e) => {
+test('an agent\'s question to the owner is written for him: each of its parts; to the lead and from the owner it is free', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const before = e.events().length;
   for (const [args, what] of [
-    [['Card 62 lost its section, keep it?'], /the question is not written for him: it holds a card or batch number/],
-    [['Keep it?', '--default', 'leave views.mjs'], /the default is not written for him: it holds a file name/],
-    [['Which one?', '--option', 'the old one', '--option', 'what B12 did'], /option 2 is not written for him: it holds a label such as B12/],
+    [['Card 62 lost its section, keep it?', ...parts()], /the question does not stand: it holds a card or batch number/],
+    [['Keep it?', ...parts({ context: 'It is in views.mjs now.' })], /the context does not stand: it holds a file name/],
+    [['Which one?', ...parts({ options: ['the old one', 'what B12 did'] })], /option 2 does not stand: it holds a label such as B12/],
   ]) {
     const r = e.run(['ask', ...args]);
     assert.equal(r.code, 1, args[0]);
     assert.match(r.err, what);
-    assert.match(r.err, /nothing is recorded/);
-    assert.equal(tryLine(r), `do: say ${/the owner reads a question to him, and (.+?) is not/.exec(r.err)[1]} in plain words, then ask again`);
+    assert.match(r.err, /the owner reads a question to him, and .+ does not stand: .+ each part is written in the language of his own words here.+nothing is recorded/s);
+    assert.match(tryLine(r), /^try: minions ask /);
   }
   assert.equal(e.events().length, before);
   e.ok(['ask', 'Is the part in views.mjs frozen?', '--to', 'lead']);

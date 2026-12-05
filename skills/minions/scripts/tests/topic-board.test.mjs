@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo } from './helpers.mjs';
+import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { quote } from '../lib/util.mjs';
 
@@ -329,7 +329,7 @@ test('a shared record in a topic folder is committed and pulled between two clon
   assert.match(a.ok(['report', 'B1', '--done', 'all'], wt), /^B1 landed at [0-9a-f]{7} · fast green/m);
   save(one, 'work from one');
   git(one, 'push', '-q');
-  b.ok(['ask', 'which colour?', '--default', 'gold']);
+  b.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' })]);
   save(two, 'a question from two');
   pull(two);
   git(two, 'push', '-q');

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from './helpers.mjs';
+import { withEnv, parts } from './helpers.mjs';
 import { append } from '../lib/store.mjs';
 
 const PLAIN = 'The owner would lose time.';
@@ -79,8 +79,8 @@ test('tag:release:0.3.0 works as a scope, an accepts selector, an end, a hold, a
   for (const until of ['tag:Release:0.3.0', 'release:0.3.0']) e.ok(['decide', `until ${until}`, '--scope', 'worker', '--until', until, '--words', 'w']);
   assert.deepEqual([decision(e, 'D3').until, decision(e, 'D4').until], [`tag:${TAG}`, `tag:${TAG}`]);
 
-  assert.match(e.ok(['ask', 'Should the release wait?', '--blocks', 'tag:release:0.3.0']), /^Q1 asked to the owner: holds cards 1 3$/m);
-  assert.match(e.ok(['ask', 'Should the ticket wait?', '--blocks', 'release:0.3.0']), /holds release:0\.3\.0 \(no card yet\)/);
+  assert.match(e.ok(['ask', 'Should the release wait?', ...parts({ blocks: 'tag:release:0.3.0' })]), /^Q1 asked to the owner: holds cards 1 3$/m);
+  assert.match(e.ok(['ask', 'Should the ticket wait?', ...parts({ blocks: 'release:0.3.0' })]), /holds release:0\.3\.0 \(no card yet\)/);
 
   for (const tag of ['tag:release:0.3.0', TAG]) assert.deepEqual(e.json(['list', 'cards', '--tag', tag]).cards.map((c) => c.no), [1, 3]);
 

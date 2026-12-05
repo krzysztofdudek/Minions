@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { byRank, twinText, twinToCancel, keepsDefault } from './state.mjs';
+import { askCommand } from './asked.mjs';
 import { numberingWriter } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
-import { reviewStalled, stallText } from './engine.mjs';
+import { reviewStalled, stallText, leadStarts } from './engine.mjs';
+import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
 
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
@@ -203,6 +205,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const filed = [...b.cards.values()].some((c) => c.from === q.id);
     if (!filed) add(`Q${q.no} answered against its default: "${cut(q.answer.text, 40)}"`, `${m} show Q${q.no}`, { owner: true, engine: false });
   }
+  for (const q of b.questionsOpen().filter((x) => b.toRewrite(x))) {
+    const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
+    add(`Q${q.no} was asked without its five parts: the owner does not see it until it is rewritten`, askCommand(ctx, { text: q.text, options: [...(q.default && !q.options.includes(q.default) ? [{ choice: q.default, leads: null }] : []), ...q.options.map((choice, i) => ({ choice, leads: q.leads[i] }))], held }, [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`]), { engine: false, rewrite: true });
+  }
   for (const r of [...b.cardsIn('agreed'), ...b.cardsIn('delivered')]) {
     const st = b.requirementState(r);
     if (st.changed) add(`requirement ${r.no} changed since agreed: its cards not started wait until the owner agrees it again`, `${m} show ${r.no}`, { owner: true, engine: false });
@@ -256,6 +262,12 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const l = [...b.leads.values()].filter((x) => x.ref === r.id && x.situation === 'stalled').pop();
     const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
     add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}`, { engine: false });
+  }
+  for (const l of b.leads.values()) {
+    if (l.situation !== 'drift' || l.state !== 'open') continue;
+    const review = b.reviews.get(l.ref);
+    const taken = b.engine.on && !!b.config.get('runner.worker.cmd') && (!!liveAgent(b, l.id) || leadStarts(b, l.id));
+    add(`${b.label(review)} saw drift: "${cut(driftEntries(review)[l.entry - 1]?.question ?? '', 60)}"; ${taken ? 'a lead decides' : 'you decide as the lead'} (L${l.no})`, `${m} brief L${l.no}`, { engine: taken });
   }
   for (const r of b.runs.values()) {
     if (!r.detached || r.state === 'running' || r.state === 'gap') continue;
