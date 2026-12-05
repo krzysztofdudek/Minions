@@ -190,7 +190,7 @@ Payload fields beyond the common ones. Fields named `card`, `batch`, `review` an
 | `batch.sweep` | `batch`, `branch` (the kept branch of a show was removed because its cards are done or dropped) |
 | `batch.reverting` | `batch`, `commit` (the revert, made and checked on the fetched target), `branch` (where it waits for its pull request), `why`, `run` (7.7.1, item 7) |
 | `batch.revert` | `batch`, `commit`, `checked` (with `deliver pr`: the revert commit the checks ran on, when the target holds it in another commit), `why` |
-| `batch.adopt` | `batch`, `worktree`, `branch` (a checkout the platform made becomes the batch's, 7.4.1) |
+| `batch.adopt` | `batch`, `worktree`, `branch`, `machine` (a shared board only: the machine that holds the checkout) (a checkout the platform made becomes the batch's, 7.4.1) |
 | `batch.takeover` | `batch`, `worker`, `model`, `why` |
 | `batch.cancel` | `batch`, `why` |
 | `run` | `no`, `check`, `cmd`, `repo`, `where` (`batch`, `target`, `review`, `other`), `batch`, `review`, `probe`, `commit`, `dirty`, `state` (`done`, `running`), `exit`, `secs`, `tail`, `not_covered`, `pid`, `expect` (`pass`, `fail`), `flaky`, `tampered` |

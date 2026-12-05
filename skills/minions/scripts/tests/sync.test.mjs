@@ -570,6 +570,35 @@ test('a reported batch whose checkout is on another machine is not offered to la
   assert.match(mac.ok(['land', 'B1']), /^B1 landed/m);
 }));
 
+test('a batch whose checkout the platform made on another machine names that machine when it is not landed here', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  const code = makeRepo(path.join(e.base, 'code'));
+  const apiMac = clone(code, path.join(e.base, 'one', 'api'));
+  const apiGaia = clone(code, path.join(e.base, 'two', 'api'));
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  mac.ok(['repo', 'add', 'api', apiMac]);
+  mac.ok(['add', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
+  mac.ok(['dispatch', '1', '--bring']);
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+  gaia.ok(['repo', 'add', 'api', apiGaia]);
+  const wt = path.join(e.base, 'two', 'platform checkout');
+  git(apiGaia, 'worktree', 'add', '-q', '-b', 'platform', wt);
+  const there = { cwd: wt, env: { ...ENV, MINIONS_HOME: path.join(e.base, 'home of Gaia') } };
+  e.ok(['brief', 'B1', '--root', gaia.dir], there);
+  commitFile(wt, 'page.txt', 'page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all', '--root', gaia.dir], there);
+  gaia.ok(['sync']);
+  mac.ok(['sync']);
+  const land = mac.run(['land', 'B1']);
+  assert.notEqual(land.code, 0);
+  assert.match(land.all, /B1 not landed here: its checkout .* is on Gaia, and it lands there/);
+  assert.doesNotMatch(land.all, /cancel|gone/);
+}));
+
 test('a batch worked in place on another machine stays that machine\'s to land, though this machine keeps its own checkout at the same path', withEnv({ git: false }, (e) => {
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
