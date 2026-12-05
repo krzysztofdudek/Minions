@@ -4,6 +4,14 @@ What changed between versions of Minions, for the person who runs one version an
 
 ## Unreleased
 
+### Added
+
+- **References to things outside.** A card can name the tickets, meetings or mails it is about: `minions add … --ref jira:ABC-12`, as many as it needs, and one ticket can stand behind many cards. The tool only records the name and the key; it never contacts the tracker.
+- `minions show ref jira:ABC-12` lists the cards for one ticket by column, with one line that says whether nothing is accepted, the work is going on, or all of it is done. `minions list refs` gives that line for every reference.
+- A daily pass that files cards from a tracker asks `minions filed --ref jira:ABC-12` first, and `minions add … --once` refuses a card with the same title and reference as one already on the board, done or dropped included.
+- A rule of yours can let in the cards about one system: `minions decide … --accepts "ref:jira"`.
+- The board page filters by reference and lists a card's references in its details.
+
 ### Fixed
 
 - A report with an exhibit or a note in the wrong form stopped with an internal error after the report had already been recorded. `minions report` now names the part that is wrong and records nothing, so the report can be sent again.
