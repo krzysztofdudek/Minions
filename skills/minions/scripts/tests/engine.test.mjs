@@ -385,6 +385,7 @@ test('engine: when the wrapper around an agent dies, what is left of the agent i
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await until('the first agent wrote its pid', () => fs.existsSync(pids));
+  await until('its wrapper recorded it', () => fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid')));
   const first = Number(fs.readFileSync(pids, 'utf8').trim());
   assert.ok(pidAlive(first));
   const wrapper = of(e, 'agent.start')[0].pid;
