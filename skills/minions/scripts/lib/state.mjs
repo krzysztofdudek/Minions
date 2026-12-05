@@ -1457,7 +1457,7 @@ const HANDLERS = {
   'batch.takeover'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.takeovers.push({ worker: e.worker, model: e.model ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by });
+    batch.takeovers.push({ worker: e.worker, model: e.model ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by, via: e.via ?? null, hand: !!e.hand });
     batch.worker = e.worker;
     batch.workers.push(e.worker);
     if (e.model) batch.model = e.model;

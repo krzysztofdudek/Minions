@@ -762,6 +762,61 @@ test('engine: a batch handed out by hand and then taken over is the engine\'s to
   await settle(e);
 }));
 
+test('engine: a batch a session handed out by hand that came back stays the session\'s: the engine starts no worker on it until it goes stale', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('bad.txt') ? 1 : 0);\n")}`]);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', WORKER), '--words', 'use the script']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const wt = e.ok(['dispatch', '1']).match(/^B1 open: .* · (.+)$/m)[1];
+  commitFile(wt, 'bad.txt', 'x\n', '1: bad');
+  e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  e.ok(['engine', 'on', '--words', 'drive']);
+  assert.doesNotMatch(tick(e), /started on B1/);
+  assert.equal(of(e, 'agent.start').length, 0);
+  assert.match(e.ok(['next']), /^1\. B1 came back: .*; it stays with the session lead: its worker fixes it and reports again +→ minions show B1$/m);
+  const coming = e.json(['board']).next.find((x) => x.label === 'B1');
+  assert.match(coming.text, /^worker w1 again on B1/);
+  assert.match(coming.waits, /^the worker lead handed it to by hand, until it reports or goes stale/);
+  assert.equal(e.json(['board']).columns.doing[0].session, 'lead');
+  git(wt, 'rm', '-q', 'bad.txt');
+  git(wt, 'commit', '-q', '-m', '1: fixed');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed/m);
+  assert.equal(of(e, 'agent.start').length, 0);
+}));
+
+test('engine: a batch that came back to a session goes to the engine once it is stale', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('bad.txt') ? 1 : 0);\n")}`]);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', `${HEAD}git('rm', '-q', 'bad.txt');\n${WORKER.slice(HEAD.length)}`), '--words', 'use the script']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const wt = e.ok(['dispatch', '1']).match(/^B1 open: .* · (.+)$/m)[1];
+  commitFile(wt, 'bad.txt', 'x\n', '1: bad');
+  e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['set', 'stale', '0']);
+  assert.doesNotMatch(e.ok(['next']), /B1 came back/);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+}));
+
+test('engine: a takeover with --hand keeps the batch with the session that took it over, also after an engine worker; a plain takeover gives it to the engine', withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  assert.match(e.ok(['takeover', 'B1', '--worker', 'mine', '--hand', '--why', 'a helper of the session takes it']), /^B1 taken over by mine/m);
+  assert.doesNotMatch(tick(e), /started on B1/);
+  assert.equal(of(e, 'agent.start').length, 1);
+  const coming = e.json(['board']).next.find((x) => x.label === 'B1');
+  assert.match(coming.text, /^worker mine on B1/);
+  assert.equal(coming.hand, true);
+  assert.equal(e.json(['board']).columns.doing[0].session, 'lead');
+  e.ok(['takeover', 'B1', '--why', 'the session lets the engine have it']);
+  assert.match(tick(e), /A2 worker w1-3 started on B1/);
+  await settle(e);
+}));
+
 test('engine: a stalled review the engine opened is taken over by hand: review gives it a new code, the verdict lands the batch, the engine starts no more reviewers on it', withEnv({}, async (e) => {
   setup(e);
   await stallReview(e);

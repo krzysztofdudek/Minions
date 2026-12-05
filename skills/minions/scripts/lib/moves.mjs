@@ -130,9 +130,30 @@ export function byHand(b, x) {
   return x.by !== 'engine' && ![...b.agents.values()].some((a) => a.ref === x.id && a.by === 'engine');
 }
 
+export function handHolder(b, x) {
+  let n = x.n;
+  let holder = x.by !== 'engine' ? { by: x.by, via: x.via ?? null } : null;
+  for (const t of x.takeovers) {
+    if (t.n < n) continue;
+    n = t.n;
+    holder = t.hand ? { by: t.by, via: t.via ?? null } : null;
+  }
+  for (const a of b.agents.values()) {
+    if (a.ref !== x.id || a.by !== 'engine' || a.n < n) continue;
+    n = a.n;
+    holder = null;
+  }
+  return holder;
+}
+
 export function handHeld(b, x, nowMs = Date.now()) {
-  if (x.state !== 'open' || x.takeovers.length || x.reports.length || !byHand(b, x)) return false;
+  if ((x.state !== 'open' && x.state !== 'back') || !handHolder(b, x)) return false;
   return !isStale(b, x, nowMs);
+}
+
+export function holderName(b, x) {
+  const h = handHolder(b, x);
+  return h ? sessionName(h.by, h.via) : null;
 }
 
 export function sessionName(by, via) {
@@ -144,7 +165,7 @@ export function handedOut(b) {
 }
 
 export function handHeldText(b, x) {
-  return `the worker ${x.by} handed it to by hand, until it reports or goes stale (${b.config.get('stale')} min with no commit or event)`;
+  return `the worker ${handHolder(b, x)?.by ?? x.by} handed it to by hand, until it reports or goes stale (${b.config.get('stale')} min with no commit or event)`;
 }
 
 export function computeMoves(ctx, { engineOn } = {}) {
@@ -178,9 +199,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
       continue;
     }
     const used = b.attemptsUsed(x) >= b.config.get('attempts');
+    const held = handHeld(b, x);
     if (used && x.takeovers.length >= b.config.get('takeovers')) add(`B${x.no} came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: ${backReason(b, x)}; the owner decides`, `${m} cancel B${x.no} --why "…"`, { owner: true, engine: false });
-    else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
-    else add(`B${x.no} came back: ${backReason(b, x)}`, `${m} show B${x.no}`, { engine: true });
+    else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: !held });
+    else add(`B${x.no} came back: ${backReason(b, x)}${held ? `; it stays with the session ${holderName(b, x)}: its worker fixes it and reports again` : ''}`, `${m} show B${x.no}`, { engine: !held });
   }
   const reviewer = !!b.config.get('runner.reviewer.cmd');
   for (const x of b.openBatches()) {

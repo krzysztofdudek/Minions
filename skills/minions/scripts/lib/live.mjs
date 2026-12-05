@@ -1,5 +1,5 @@
 import { compareNos } from './ids.mjs';
-import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
+import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
@@ -18,7 +18,7 @@ function running(b) {
 export function handedList(ctx) {
   const b = ctx.board();
   return handedOut(b).map((x) => {
-    const session = sessionName(x.by, x.via);
+    const session = holderName(b, x);
     return {
       batch: `B${x.no}`, text: `worker ${x.worker} on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, worker: x.worker, session, model: x.model ?? null, at: x.at, cards: b.cardsOf(x.active).map((c) => c.no),
       line: checkoutWait(x) ?? `at work, led by the session ${session}`,
@@ -75,7 +75,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
       else add('review', `B${x.no}`, `a review of B${x.no}`, cards, down ?? reviewerWait);
       continue;
     }
-    if (handHeld(b, x)) add('worker', `B${x.no}`, `worker ${x.worker} on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, handHeldText(b, x), { hand: true });
+    if (handHeld(b, x)) add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, handHeldText(b, x), { hand: true });
     else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the owner's word on its conflict markers (fine B${x.no})`);
     else if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
     else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);
@@ -423,7 +423,7 @@ export function cardState(ctx, no, { hubbed = false } = {}) {
       returns: card.returns.map((r) => ({ words: r.words ?? r.why, at: r.at })),
       history: cardEvents(b, card).reverse().map((e) => feedLine(b, e)),
       batch: batch ? {
-        label: `B${batch.no}`, state: batch.state, session: byHand(b, batch) ? sessionName(batch.by, batch.via) : null, atWork: handHeld(b, batch), worker: batch.worker, model: batch.model, branch: batch.branch, worktree: batch.worktree, bring: batch.bring, checkout: checkoutWait(batch), pr: batch.pr?.url ?? null,
+        label: `B${batch.no}`, state: batch.state, session: holderName(b, batch) ?? (byHand(b, batch) ? sessionName(batch.by, batch.via) : null), atWork: handHeld(b, batch), worker: batch.worker, model: batch.model, branch: batch.branch, worktree: batch.worktree, bring: batch.bring, checkout: checkoutWait(batch), pr: batch.pr?.url ?? null,
         runs: [...b.runs.values()].filter((r) => r.batch === batch.id).map((r) => ({ label: `R${r.no}`, text: runLine(b, r) })),
         reviews: b.batchReviews(batch).map((r) => ({ label: `V${r.no}`, round: r.round, reviewer: r.reviewer, verdict: r.verdict?.verdict ?? null })),
         agents: [...b.agents.values()].filter((a) => a.ref === batch.id).map((a) => ({ label: `A${a.no}`, role: a.role, state: a.state, alive: a.state === 'running' && pidAlive(a.pid) })),
