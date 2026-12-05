@@ -56,6 +56,7 @@ export function backReason(b, batch) {
   if (f.kind === 'conflict') return `conflict with ${b.target}${f.detail ? ` in ${f.detail}` : ''}`;
   if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${b.label(f.run)})` : ''}`;
   if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
+  if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;
   if (f.kind === 'markers') return `conflict markers in ${f.detail}${batch.markersFine?.n > f.n ? ' (the owner let them land as they are: report again)' : ''}`;
   return f.kind;
 }
@@ -68,6 +69,13 @@ export function leftoverMove(b, batch) {
   return batch.takeovers.length < b.config.get('takeovers')
     ? { kind: 'takeover', args: `takeover B${batch.no} --worker <name> --why "…"` }
     : { kind: 'cancel', args: `cancel B${batch.no} --why "…"` };
+}
+
+export function prText(b, batch) {
+  if (batch.state !== 'reported' || b.config.get('deliver') !== 'pr') return null;
+  if (batch.pr) return `in a pull request: ${batch.pr.url}`;
+  if (batch.green && batch.green.tip === batch.tip) return `green on ${b.config.get('deliver.remote')}/${b.target}, waits for its pull request`;
+  return null;
 }
 
 export function heldText(b, batch) {
@@ -144,14 +152,17 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (x.state !== 'reported') continue;
     if (b.needsReview(x)) {
       const open = b.openReview(x);
-      if (open && reviewStalled(b, open)) continue;
-      if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
+      if (ctx.noCheckout(x.repo)) add(`B${x.no} ${open ? `is in review ${b.label(open)}` : 'is reported and needs a review'}: no checkout of ${x.repo} here`, `${m} repo add ${x.repo} <its folder>`, { owner: true, engine: false });
+      else if (open && reviewStalled(b, open)) continue;
+      else if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
     } else if (b.heldByTarget(x)) {
       add(`B${x.no} ${heldText(b, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
+    } else if (prText(b, x)) {
+      add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: false });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
   }
-  for (const r of b.openReviews().filter((x) => reviewStalled(b, x))) {
+  for (const r of b.openReviews().filter((x) => reviewStalled(b, x) && !(x.kind === 'batch' && ctx.noCheckout(b.batches.get(x.batch).repo)))) {
     const l = [...b.leads.values()].filter((x) => x.ref === r.id && x.situation === 'stalled').pop();
     const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
     add(`${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}`, { engine: false });

@@ -1,4 +1,4 @@
-import { computeMoves,proposals, backReason, heldText, liveAgent, checkoutWait, markersHeld, leftoverMove } from './moves.mjs';
+import { computeMoves,proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove } from './moves.mjs';
 import { liveState, engineStatus, budgetUse } from './live.mjs';
 import { health, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
@@ -9,6 +9,7 @@ import { byRank } from './state.mjs';
 import { reachText, classText, askedTo } from './cmd-board.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
+import { showRef, refRows } from './refs.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 
 export function refCards(b, ref) {
@@ -191,9 +192,10 @@ export function evidence(ctx, card) {
 export function cardJson(ctx, card) {
   const b = ctx.board();
   return {
-    no: card.no, title: card.title, class: card.class, kind: card.kind, area: card.area, tags: card.tags, by: card.by,
+    no: card.no, title: card.title, class: card.class, kind: card.kind, area: card.area, tags: card.tags, refs: card.refs, by: card.by,
     blocked: b.blocked(card), unshaped: b.unshaped(card), evidence: evidence(ctx, card),
     links: { from: b.cameFrom(card).map((c) => c.no), to: b.ledTo(card).map((c) => c.no), related: b.relatedOf(card).map((c) => c.no) },
+    ...(b.inOpenBatch(card) && b.batchOf(card).pr ? { pr: b.batchOf(card).pr.url } : {}),
   };
 }
 
@@ -267,7 +269,7 @@ export function batchLine(ctx, x) {
   const cards = x.cards.map((id) => b.cards.get(id)?.no).join(' ');
   let state = x.state;
   if (x.state === 'back') state = `back: ${backReason(b, x)}`;
-  if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : `reported, ${heldText(b, x) ?? 'ready to land'}`;
+  if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : `reported, ${heldText(b, x) ?? prText(b, x) ?? 'ready to land'}`;
   if (x.state === 'landed') state = `landed at ${short(x.landed.commit)}`;
   if (x.state === 'open' && checkoutWait(x)) state = `open, ${checkoutWait(x)}`;
   return `B${x.no} ${state} · cards ${cards} · worker ${x.worker}${x.area ? ` · area ${x.area}` : ''}`;
@@ -278,6 +280,7 @@ export function cmdShow(ctx) {
   if (!t) {
     return cmdNext(ctx);
   }
+  if (t === 'ref') return showRef(ctx, ctx.args.pos.slice(1).join(' '));
   const ent = ctx.resolve(t);
   const b = ctx.board();
   const out = [];
@@ -293,6 +296,7 @@ export function cmdShow(ctx) {
       }
       out.push(`${c.no} · ${c.title}`);
       out.push(`${b.column(c)} · ${c.class}${c.difficulty !== 'ordinary' ? ` · difficulty ${c.difficulty}` : ''} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
+      if (c.refs.length) out.push(`refs: ${c.refs.join(' ')}`);
       if (c.plain) out.push(`for the owner: ${c.plain}`);
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
       const cons = consideredText(b, c);
@@ -338,8 +342,10 @@ export function cmdShow(ctx) {
         }
       }
       for (const r of b.batchReviews(x)) out.push(`V${r.no} round ${r.round} by ${r.reviewer}: ${r.verdict ? r.verdict.verdict : 'open'}`);
+      if (x.green && x.green.tip === x.tip && x.state === 'reported') out.push(`green ${x.green.at} at ${short(x.green.commit)}: ${short(x.tip)} merged into ${b.config.get('deliver.remote')}/${b.target} at ${short(x.green.target)}`);
+      if (x.pr) out.push(`pull request ${x.pr.url} · recorded ${x.pr.at} by ${x.pr.by}`);
       if (x.landed) out.push(`landed ${x.landed.at} at ${short(x.landed.commit)} · ${plural(x.landed.lines, 'line')}${x.landed.protect.length ? ` · protection: ${x.landed.protect.join('; ')}` : ''}`);
-      json = { ...json, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, tip: x.tip, fails: x.fails, landed: x.landed };
+      json = { ...json, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed };
       break;
     }
     case 'run': {
@@ -473,8 +479,10 @@ export function cmdList(ctx) {
     rows.push(...seriesRows(b));
   } else if (what === 'areas') {
     rows.push(...areaRows(b));
+  } else if (what === 'refs') {
+    rows.push(...refRows(b));
   } else {
-    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, series or areas, got ${what}`, `${ctx.m} list cards`);
+    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, series, areas or refs, got ${what}`, `${ctx.m} list cards`);
   }
   if (ctx.json) return { [what]: rows.map((r) => r.json) };
   if (!rows.length) ctx.out(`no ${what}`);
@@ -726,11 +734,11 @@ export function boardJson(ctx) {
   const doing = b.openBatches().map((x) => {
     const agent = liveAgent(b, x.id) ?? [...b.agents.values()].filter((a) => a.ref === x.id).pop() ?? null;
     const alive = !!(agent && agent.state === 'running' && pidAlive(agent.pid));
-    const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : heldText(b, x) ?? 'ready to land') : checkoutWait(x) ?? 'working';
+    const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : heldText(b, x) ?? prText(b, x) ?? 'ready to land') : checkoutWait(x) ?? 'working';
     return {
       batch: `B${x.no}`, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((Date.now() - Date.parse(x.at)) / 1000),
       line: (alive && x.state === 'open' && !checkoutWait(x) && lastLine(ctx.local('agents', `A${agent.no}.log`), cfg.get(`runner.${agent.role}.output`))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
-      alive, worktree: x.worktree, bring: x.bring, cards: b.cardsOf(x.active).map((c) => cardJson(ctx, c)),
+      alive, worktree: x.worktree, bring: x.bring, pr: x.pr?.url ?? null, cards: b.cardsOf(x.active).map((c) => cardJson(ctx, c)),
     };
   });
   const done = b.cardsIn('done').sort((x, y) => (y.landed?.n ?? y.done?.n ?? 0) - (x.landed?.n ?? x.done?.n ?? 0));
@@ -780,7 +788,7 @@ export function boardJson(ctx) {
 
 function creditJson(b) {
   const c = creditOut(b);
-  return c ? { since: c.since, next: new Date(c.next).toISOString(), said: c.said, agent: `A${c.last.no}`, short: `no credit or usage left since ${clock(c.since)}`, line: creditLine(b, c) } : null;
+  return c ? { since: c.since, next: new Date(c.next).toISOString(), said: c.said, agent: `A${c.last.no}`, short: `no credit or usage left since ${clock(c.since)}`, line: creditLine(b, c), unzoned: creditLine(b, c, Date.now(), (iso, key) => `{${key}}`) } : null;
 }
 
 export function feedLine(b, e) {
@@ -794,6 +802,8 @@ export function feedLine(b, e) {
     case 'batch.open': text = `B${e.no} open for worker ${e.worker}`; break;
     case 'batch.report': text = `${L(e.batch)} reported by ${who(e.by)}`; break;
     case 'batch.adopt': text = `${L(e.batch)} took the checkout of ${who(e.by)} on ${e.branch}`; break;
+    case 'batch.green': text = `${L(e.batch)} green on the target, waits for its pull request`; level = 'ok'; break;
+    case 'batch.pr': text = `${L(e.batch)} in a pull request: ${cut(e.url, 80)}`; break;
     case 'batch.land': text = `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
     case 'batch.fail': text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
     case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : e.exit === 0 ? 'green' : 'RED'}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.expect === 'fail' ? 'plain' : 'bad'; break;

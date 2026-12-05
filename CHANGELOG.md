@@ -4,12 +4,27 @@ What changed between versions of Minions, for the person who runs one version an
 
 ## Unreleased
 
+### Before you upgrade
+
+- The engine now leaves a batch you handed out with `minions dispatch` to your own worker. It starts no worker on it until that worker reports, you run `minions takeover`, or the batch goes stale (the `stale` setting, 30 minutes unless you changed it). If you want the engine to carry such a batch sooner, run `minions takeover`.
+
 ### Added
 
+- **A hold when credit or a usage limit runs out.** The engine recognises what Claude Code and T3 Code print then. It does not count that agent as a failed try, and it starts no new agents for a while (`credit.pause`, 30 minutes). Then it tries one. `minions next`, `minions owner` and the board page say since when and when the next try is due. The command line names the time zone and the page uses your browser's.
+- **`minions ended`.** When you lead the board by hand and a helper stops without finishing, `minions ended <batch, review or lead call> --said "<what it printed>"` records that it ran into the limit.
+- **Delivery through pull requests.** With `minions set deliver pr`, a finished batch is checked against the target branch on the remote, and the tool then waits for its pull request instead of moving the branch itself. Your agent pushes and opens the pull request with its own means and records the address with `minions pr B<n> <address>`. The cards are done only when the tool fetches the target and finds the work there: after a merge commit by itself, after a squash or a rebase with `minions land B<n> --commit <commit>`. `minions pr B<n> --closed --why "…"` sends the batch back. Without the setting, work lands locally as before.
 - **Questions to someone outside.** `minions ask "…" --to outside --who "…" --default "…"` asks a question that someone other than you answers, such as a bank or your finance office. The work goes on with the default until the answer comes in. `minions answer Q<n> "…" --who "…"` records the answer, and anyone may record it. The questions are listed on their own in `minions next`, `minions owner`, `minions board --json` and on the board page. They never appear in what waits on you.
+- **References to things outside.** A card can name the tickets, meetings or mails it is about: `minions add … --ref jira:ABC-12`, as many as it needs, and one ticket can stand behind many cards. The tool only records the name and the key; it never contacts the tracker.
+- `minions show ref jira:ABC-12` lists the cards for one ticket by column, with one line that says whether nothing is accepted, the work is going on, or all of it is done. `minions list refs` gives that line for every reference.
+- A daily pass that files cards from a tracker asks `minions filed --ref jira:ABC-12` first, and `minions add … --once` refuses a card with the same title and reference as one already on the board, done or dropped included.
+- A rule of yours can let in the cards about one system: `minions decide … --accepts "ref:jira"`.
+- The board page filters by reference and lists a card's references in its details.
 
 ### Fixed
 
+- A review the engine opened and no reviewer finished could not be finished by hand. `minions review` now takes it over.
+- `minions serve --drive` did nothing when the board page was already being served. It now turns the engine on and says so.
+- `minions review` opened a review of a batch whose repository is not checked out on this machine. It now refuses, and `minions next` shows how to say where the repository is.
 - A report with an exhibit or a note in the wrong form stopped with an internal error after the report had already been recorded. `minions report` now names the part that is wrong and records nothing, so the report can be sent again.
 
 ## 0.1.0 (2026-12-04)

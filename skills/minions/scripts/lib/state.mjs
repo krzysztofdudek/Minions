@@ -281,7 +281,7 @@ export class Board {
     if (r.where === 'target') return true;
     if (r.where !== 'landing' || !r.commit) return false;
     const x = r.batch ? this.batches.get(r.batch) : null;
-    return !!x && (x.landed?.commit === r.commit || x.reverted?.commit === r.commit);
+    return !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit);
   }
 
   greenAt(card, pred) {
@@ -289,7 +289,7 @@ export class Board {
       const commit = card.landed.commit;
       for (const r of this.runs.values()) {
         if (!pred(r) || r.n < card.resetN) continue;
-        if (commit && r.commit === commit) return r;
+        if (commit && (r.commit === commit || (card.landed.checked && r.commit === card.landed.checked))) return r;
         if (!commit && r.n > card.landed.n - 50 && (r.batch === card.landed.batch || r.where === 'target')) return r;
       }
       if (!commit) return null;
@@ -491,6 +491,7 @@ export class Board {
       if (k === 'class') return card.class === v;
       if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
       if (k === 'tag') return card.tags.includes(v);
+      if (k === 'ref') return card.refs.some((r) => r === v || r.startsWith(v.toLowerCase() + ':'));
       if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
       return false;
     });
@@ -685,6 +686,7 @@ function accept(b, card, e) {
 
 const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'repo', 'rank', 'doc'];
 const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related'];
+const CARD_LISTS = ['refs'];
 
 function setCard(card, set) {
   for (const k of CARD_FIELDS) {
@@ -692,6 +694,10 @@ function setCard(card, set) {
     let v = set[k];
     if (LIST_FIELDS.includes(k)) v = Array.isArray(v) ? v : [];
     card[k] = v;
+  }
+  for (const k of CARD_LISTS) {
+    card[k] ??= [];
+    if (k in set) card[k] = Array.isArray(set[k]) ? set[k].filter((x) => typeof x === 'string') : [];
   }
   card.class ??= 'standard';
   card.difficulty ??= 'ordinary';
@@ -818,7 +824,7 @@ const HANDLERS = {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null,
       state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, cancelled: null, busy: null,
-      tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
+      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at,
     });
     for (const id of cards) {
       const c = b.cards.get(id);
@@ -834,6 +840,7 @@ const HANDLERS = {
     batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, notes: e.notes ?? {} });
     batch.tip = e.tip ?? batch.tip;
     batch.state = 'reported';
+    batch.green = null;
     touch(batch, e);
     const keep = [];
     for (const id of batch.active) {
@@ -863,6 +870,8 @@ const HANDLERS = {
       return;
     }
     batch.busy = null;
+    batch.green = null;
+    if (e.kind === 'closed') batch.pr = null;
     batch.state = 'back';
     batch.backs++;
     batch.backList.push(f);
@@ -872,13 +881,25 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.busy = null;
-    batch.landed = { commit: e.commit ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: b.batchRequirement(batch) };
+    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: b.batchRequirement(batch) };
     batch.state = 'landed';
     touch(batch, e);
     for (const id of batch.active) {
       const c = b.cards.get(id);
-      if (c) c.landed = { batch: batch.id, commit: e.commit ?? null, n: e.n, at: e.at };
+      if (c) c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at };
     }
+  },
+  'batch.green'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.green = { commit: e.commit, target: e.target ?? null, tip: e.tip ?? null, run: e.run ?? null, n: e.n, at: e.at };
+    touch(batch, e);
+  },
+  'batch.pr'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.pr = { url: e.url, by: e.by, n: e.n, at: e.at };
+    touch(batch, e);
   },
   'batch.revert'(b, e) {
     const batch = b.batches.get(e.batch);

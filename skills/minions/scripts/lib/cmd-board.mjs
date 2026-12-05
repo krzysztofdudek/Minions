@@ -10,6 +10,7 @@ import { worktreePattern } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel } from './ids.mjs';
 import { PLAIN_HOW, plainProblem } from './plain.mjs';
+import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural } from './util.mjs';
 
@@ -36,7 +37,7 @@ export function cmdInit(ctx) {
     checks.push([c.slice(0, i).trim(), c.slice(i + 1).trim()]);
   }
   const top = topLevel(root);
-  const target = a.get('target') ?? (top ? currentBranch(top) : null);
+  const target = a.get('target') ?? (top ? currentBranch(top) : 'main');
   const commit = top ? head(top) : null;
   const rec = path.join(root, REC);
   ensureDir(path.join(rec, 'events'));
@@ -56,7 +57,7 @@ export function cmdInit(ctx) {
   const cfg = b.config;
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);
   ctx.out(`goal: ${cut(goal, 120)}`);
-  ctx.out(`target ${target ?? 'none (no git)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
+  ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
   const checkList = cfg.checks().map((c) => c.name + (c.name === cfg.landCheck() ? ' (landing)' : '')).join(', ') || 'none';
   ctx.out(`checks ${checkList} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>")`);
@@ -171,7 +172,7 @@ function normalizeInputCard(raw, defaults) {
   return {
     title: c.title, why: c.why ?? null, plain: c.plain ?? null, criteria: Array.isArray(crit) ? crit : [crit], probe: c.probe ?? null, class: c.class ?? null, difficulty: c.difficulty ?? null, kind: c.kind ?? null,
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: c.caused_by ?? c['caused-by'] ?? [],
-    from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top,
+    from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], once: !!c.once,
   };
 }
 
@@ -338,6 +339,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
       repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1, doc: doc || undefined,
+      ...(inp.refs?.length ? { refs: inp.refs } : {}),
       ...(inp.by ? { by: inp.by } : {}),
     };
     let probe = inp.probe;
@@ -397,6 +399,8 @@ function addToCard(ctx, card, inp) {
   const tags = inp.tags.filter(Boolean).map(String).filter((t) => !card.tags.includes(t));
   if (tags.length && (!card.accepted || ctx.isOwner)) for (const t of new Set([...card.tags, ...tags])) flags.push('--tag', t);
   if (inp.probe) flags.push('--probe', inp.probe);
+  const refs = (inp.refs ?? []).filter((r) => !card.refs.includes(r));
+  if (refs.length) for (const r of [...card.refs, ...refs]) flags.push('--ref', r);
   if (!criteria.length && !flags.length) criteria.push('<criterion>');
   if (criteria.length) for (const c of [...card.criteria.map(criterionText), ...criteria]) flags.push('--c', c);
   for (const name of ['words', 'by']) if (ctx.args.has(name)) flags.push(`--${name}`, ctx.args.get(name));
@@ -447,15 +451,17 @@ export function cmdAdd(ctx) {
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
-      note: a.get('note'), top: a.bool('top'),
+      note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), once: a.bool('once'),
     }, {}), linkFix: linkFix(ctx) }];
   }
+  for (const inp of inputs) inp.refs = refsArg(ctx, inp.refs);
   inputs.forEach((inp, i) => {
     const problem = docProblem(inp.doc);
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
     linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
   });
   refuseNewSeries(ctx, inputs.flatMap((i) => i.tags));
+  refuseRepeats(ctx, inputs, titleKey);
   if (!a.bool('again')) refuseDuplicates(ctx, inputs);
   refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
   const res = fileCards(ctx, inputs);
@@ -534,6 +540,7 @@ export function cmdEdit(ctx) {
   }
   if (a.has('repo')) set.repo = a.get('repo') || null;
   if (a.has('doc')) set.doc = docFromFlag(ctx) || null;
+  if (a.has('ref')) set.refs = refsArg(ctx, a.all('ref'));
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
   if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
@@ -727,7 +734,7 @@ export function cmdDecide(ctx) {
   const accepts = a.get('accepts');
   if (accepts) {
     for (const p of accepts.split(/\s+/)) {
-      if (!/^(kind|area|tag|by|class):.+/.test(p)) throw new Refusal(`selector ${p} means nothing: use kind:, area:, tag:, by: or class:`, ctx.retry());
+      if (!/^(kind|area|tag|by|class|ref):.+/.test(p)) throw new Refusal(`selector ${p} means nothing: use kind:, area:, tag:, by:, class: or ref:`, ctx.retry());
     }
     ctx.requireOwner('a rule that lets cards into Ready');
   }

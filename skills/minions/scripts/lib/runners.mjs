@@ -8,7 +8,7 @@ import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
 import { PRESETS } from './presets.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
-import { limitInLog } from './credit.mjs';
+import { limitInLog, limitOf } from './credit.mjs';
 import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
@@ -113,7 +113,8 @@ export function agentVars(choice) {
 export function runnerOf(b, role) {
   const cmd = b.config.get(`runner.${role}.cmd`);
   if (!cmd) return null;
-  return { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200, session: b.config.get(`runner.${role}.session`) ?? 'local', limit: b.config.get(`runner.${role}.limit`) || null };
+  const runner = { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200, session: b.config.get(`runner.${role}.session`) ?? 'local' };
+  return { ...runner, limit: limitOf(b.config, role, runner) };
 }
 
 export function agentPidFile(ctx, a) {
@@ -226,7 +227,7 @@ export function reconcileAgents(ctx) {
     if (res) {
       const spec = readJson(specFile, null) ?? { usageKind: runnerOf(b, a.role)?.usage, log: ctx.local('agents', `A${a.no}.log`), usage: ctx.local('agents', `A${a.no}.usage.json`) };
       const usage = readUsage(spec.usageKind, spec);
-      const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.no}.log`), runnerOf(b, a.role)?.limit) : null;
+      const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.no}.log`), runnerOf(b, a.role)) : null;
       ends.push({ do: 'agent.end', agent: a.id, state: res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : 'failed', exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined });
       fs.rmSync(resultFile, { force: true });
       fs.rmSync(specFile, { force: true });

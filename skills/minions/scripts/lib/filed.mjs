@@ -1,6 +1,7 @@
 import { criterionText } from './input.mjs';
 import { classText } from './cmd-board.mjs';
 import { Refusal, cut } from './util.mjs';
+import { filedForRefs } from './refs.mjs';
 
 const NOT_FILING = new Set(['seen', 'run', 'run.end', 'agent.start', 'agent.end']);
 
@@ -132,6 +133,7 @@ function print(ctx, s) {
 
 export function cmdFiled(ctx) {
   const a = ctx.args;
+  if (a.has('ref')) return filedForRefs(ctx, a.all('ref'));
   const b = ctx.board();
   let list;
   if (a.has('words')) {
