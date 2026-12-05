@@ -266,8 +266,8 @@ test('page: weighty acts ask first and name what they touch in numbers on their 
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   const acts = pageCode(html, 'ACT');
   const body = (name) => { const at = acts.indexOf(`\n  ${name}: `); assert.ok(at >= 0, `no act ${name}`); const next = acts.slice(at + 1).search(/\n  [a-z'-]+: /); return acts.slice(at, next < 0 ? undefined : at + 1 + next); };
-  assert.match(body('parkseries'), /confirmAct\([^]*yes: \(parked \? 'Bring back ' : 'Put away '\) \+ plural\(open, 'card'\)/);
-  assert.match(body('reopenseries'), /confirmAct\([^]*yes: 'Reopen it · ' \+ plural\(info\.total, 'card'\)/);
+  assert.match(pageCode(html, 'askParkSeries'), /confirmAct\([^]*yes: \(parked \? 'Bring back ' : 'Put away '\) \+ plural\(open, 'card'\)/);
+  assert.match(pageCode(html, 'askReopenSeries'), /confirmAct\([^]*yes: 'Reopen it · ' \+ plural\(info\.total, 'card'\)/);
   assert.match(pageCode(html, 'openCloseSeries'), /'Close it · ' \+ info\.done \+ ' of ' \+ plural\(info\.total, 'card'\) \+ ' done/);
   assert.match(body('tickyes'), /confirmAct\([^]*yes: 'Tick ' \+ plural\(n, 'criterion', 'criteria'\) \+ ' of ' \+ tag/);
   assert.match(body('endrule'), /confirmAct\([^]*yes: 'End ' \+ a \+ \(nb \? ' · out of ' \+ plural\(nb, 'open brief'\)/);
@@ -282,6 +282,18 @@ test('page: weighty acts ask first and name what they touch in numbers on their 
   assert.match(confirm, /\{ focus: '\[data-k="confirm-no"\]' \}/, 'Cancel takes the focus, so Enter does not confirm');
   assert.match(pageCode(html, 'stIdeas'), /const sel = S\.ideaSel\[it\.id\] \|\| \(S\.ideaSel\[it\.id\] = \[\]\);/, 'nothing is selected at first');
   assert.doesNotMatch(html, /#app\[data-mode="phone"\] \.tools \.bl \{ display: none; \}/, 'the series buttons keep their words on a phone');
+});
+
+test('page: the Undo of a weighty act asks the same counted question again; it never sends the reverse act on one tap', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(pageCode(html, 'doAct'), /const undo = opts\.ask \? opts\.ask : ub \?/);
+  assert.match(pageCode(html, 'askParkSeries'), /doAct\(\{ do: parked \? 'unpark' : 'park', tag \}, \{ ask: \(\) => askParkSeries\(tag\),/);
+  assert.match(pageCode(html, 'askReopenSeries'), /\{ ask: \(\) => askCloseSeries\(tag\),/);
+  assert.match(html, /\{ ask: \(\) => askReopenSeries\(tag\), text: 'Closed the series '/);
+  const engine = pageCode(html, 'toggleEngine');
+  assert.equal((engine.match(/\{ ask: toggleEngine,/g) || []).length, 2);
+  for (const code of [pageCode(html, 'askParkSeries'), pageCode(html, 'askReopenSeries'), engine]) assert.doesNotMatch(code, /undo: \{ do: '(park|unpark|series|engine)'(?:, tag)?/, 'a weighty act keeps a one-tap undo');
+  assert.doesNotMatch(pageCode(html, 'ideasDo'), /undo: \{ do: 'unpark', cards: sel \}, text: 'Dropped ' \+ name \+ '\.', undone: 'Undone: ' \+ name \+ ' are back\.'/);
 });
 
 test('page: undo stays until the next act or until dismissed; a held decision is dropped, not sent, when the page is hidden', () => {

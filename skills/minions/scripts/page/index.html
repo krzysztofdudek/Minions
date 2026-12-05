@@ -2469,7 +2469,7 @@ async function doAct(body, opts) {
   if (opts.onOk) opts.onOk(r);
   const ub = typeof opts.undo === 'function' ? opts.undo(r) : opts.undo;
   const said = typeof opts.text === 'function' ? opts.text(r) : opts.text || cap(plain(r.said));
-  const undo = ub ? () => { doAct(Object.assign({ words: 'Undo' }, ub), { quiet: true }).then((u) => { if (u.ok) toast(opts.undone || 'Undone: ' + plain(u.said)); }); } : null;
+  const undo = opts.ask ? opts.ask : ub ? () => { doAct(Object.assign({ words: 'Undo' }, ub), { quiet: true }).then((u) => { if (u.ok) toast(opts.undone || 'Undone: ' + plain(u.said)); }); } : null;
   if (!opts.quiet) toast(said, undo);
   await loadState('act');
   return r;
@@ -2560,6 +2560,24 @@ function moveReady(no, to) {
   const undo = from === 0 ? { do: 'move', card: no, top: true } : { do: 'move', card: no, after: orig[from - 1] };
   doAct(moveBody(no, to), { undo, text: 'Moved ' + cardName(no) + ' to place ' + (to + 1) + ' in Ready.', undone: 'Undone: ' + cardName(no) + ' is back at place ' + (from + 1) + '.' }).then(() => { setTimeout(() => { const el = app.querySelector('[data-k="c-' + no + '"]'); if (el && S.screen === 'board' && document.activeElement !== el) el.focus({ preventScroll: false }); }, 0); });
 }
+function askParkSeries(tag) {
+  const info = seriesInfo(tag);
+  const parked = info.state === 'parked';
+  const open = Math.max(0, info.total - info.done);
+  const name = info.title && info.title !== tag ? info.title + ' (' + tag + ')' : tag;
+  confirmAct({ title: (parked ? 'Bring back ' : 'Put away ') + name + '?', sub: info.done + ' of ' + info.total + ' done',
+    body: '<p style="font-size:14px">' + (parked ? 'Its ' + plural(open, 'card') + ' not done come back to the board; agents take the ones in Ready again.' : 'Its ' + plural(open, 'card') + ' not done leave the board; no agent takes them until you bring the series back. Done cards stay done.') + '</p>',
+    yes: (parked ? 'Bring back ' : 'Put away ') + plural(open, 'card'), icon: parked ? 'bringback' : 'box',
+    run: () => doAct({ do: parked ? 'unpark' : 'park', tag }, { ask: () => askParkSeries(tag), text: (parked ? 'Brought back the series ' + tag + ': ' + plural(open, 'card') + ' are on the board again.' : 'Put away the series ' + tag + ': ' + plural(open, 'card') + ' left the board.') }) });
+}
+function askCloseSeries(tag) { const m = closeMissing(tag); if (m.length) { toast('Closing needs: ' + m.join(', ') + '.'); return; } openCloseSeries(tag); }
+function askReopenSeries(tag) {
+  const info = seriesInfo(tag);
+  confirmAct({ title: 'Reopen ' + (info.title || tag) + '?', sub: tag + ' · closed on your word',
+    body: '<p style="font-size:14px">It counts as open again. Its ' + plural(info.total, 'card') + ' keep their state, and it closes only on your word again.</p>',
+    yes: 'Reopen it · ' + plural(info.total, 'card'), icon: 'bringback',
+    run: () => doAct({ do: 'series', tag, state: 'open' }, { ask: () => askCloseSeries(tag), text: 'Reopened the series ' + tag + '.' }) });
+}
 function engineOffered(L) { return !sessionLeads(L); }
 function toggleEngine() {
   const L = S.M;
@@ -2571,10 +2589,10 @@ function toggleEngine() {
   const wip = b.wip || 0;
   if (on) confirmAct({ title: 'Pause the engine?', body: '<p>' + (run ? plural(run, 'agent') + ' at work ' + (run === 1 ? 'finishes its' : 'finish their') + ' work; the engine starts nothing new until you resume it.' : 'No agent is at work; the engine starts nothing new until you resume it.') + '</p><p class="muted" style="font-size:12.5px;margin-top:8px">Ready keeps its order. Nothing is lost.</p>',
     yes: 'Pause · ' + (run ? plural(run, 'agent') + ' finish, ' : '') + 'nothing new starts', icon: 'pause',
-    run: () => doAct({ do: 'engine', on: false }, { undo: { do: 'engine', on: true }, text: 'Paused the engine: nothing new starts.', undone: 'Undone: the engine is on again.' }) });
+    run: () => doAct({ do: 'engine', on: false }, { ask: toggleEngine, text: 'Paused the engine: nothing new starts.' }) });
   else confirmAct({ title: 'Resume the engine?', body: '<p>The engine starts agents by itself again: up to ' + plural(wip, 'worker') + ' at once, top of Ready first. ' + (ready ? plural(ready, 'card') + ' in Ready can be taken now.' : 'Nothing in Ready can be taken now.') + '</p>',
     yes: 'Resume · ' + plural(ready, 'ready card') + ', up to ' + wip + ' at once', icon: 'play',
-    run: () => doAct({ do: 'engine', on: true }, { undo: { do: 'engine', on: false }, text: 'Resumed the engine: it starts agents by itself again.', undone: 'Undone: the engine is paused again.' }) });
+    run: () => doAct({ do: 'engine', on: true }, { ask: toggleEngine, text: 'Resumed the engine: it starts agents by itself again.' }) });
 }
 const ACT = {
   palette: () => openPalette(),
@@ -2672,24 +2690,9 @@ const ACT = {
   regf: (a) => { S.regFilter = a; render(); },
   regrow: (a) => { go('series/' + encodeURIComponent(S.seriesSel) + '/' + a); },
   seriesback: () => go('series'),
-  parkseries: () => {
-    const tag = S.seriesSel; const info = seriesInfo(tag);
-    const parked = info.state === 'parked';
-    const open = Math.max(0, info.total - info.done);
-    const name = info.title && info.title !== tag ? info.title + ' (' + tag + ')' : tag;
-    confirmAct({ title: (parked ? 'Bring back ' : 'Put away ') + name + '?', sub: info.done + ' of ' + info.total + ' done',
-      body: '<p style="font-size:14px">' + (parked ? 'Its ' + plural(open, 'card') + ' not done come back to the board; agents take the ones in Ready again.' : 'Its ' + plural(open, 'card') + ' not done leave the board; no agent takes them until you bring the series back. Done cards stay done.') + '</p>',
-      yes: (parked ? 'Bring back ' : 'Put away ') + plural(open, 'card'), icon: parked ? 'bringback' : 'box',
-      run: () => doAct({ do: parked ? 'unpark' : 'park', tag }, { undo: { do: parked ? 'park' : 'unpark', tag }, text: (parked ? 'Brought back the series ' + tag + ': ' + plural(open, 'card') + ' are on the board again.' : 'Put away the series ' + tag + ': ' + plural(open, 'card') + ' left the board.'), undone: 'Undone: the series ' + tag + (parked ? ' is put away again.' : ' is back on the board.') }) });
-  },
-  closeseries: () => { const m = closeMissing(S.seriesSel); if (m.length) { toast('Closing needs: ' + m.join(', ') + '.'); return; } openCloseSeries(); },
-  reopenseries: () => {
-    const tag = S.seriesSel; const info = seriesInfo(tag);
-    confirmAct({ title: 'Reopen ' + (info.title || tag) + '?', sub: tag + ' · closed on your word',
-      body: '<p style="font-size:14px">It counts as open again. Its ' + plural(info.total, 'card') + ' keep their state, and it closes only on your word again.</p>',
-      yes: 'Reopen it · ' + plural(info.total, 'card'), icon: 'bringback',
-      run: () => doAct({ do: 'series', tag, state: 'open' }, { undo: { do: 'series', tag, state: 'closed' }, text: 'Reopened the series ' + tag + '.', undone: 'Undone: the series ' + tag + ' is closed again.' }) });
-  },
+  parkseries: () => askParkSeries(S.seriesSel),
+  closeseries: () => askCloseSeries(S.seriesSel),
+  reopenseries: () => askReopenSeries(S.seriesSel),
   replacerule: (a) => openRuleDialog(M().rules.find((r) => r.label === a)),
   rule: (a) => openRuleSheet(a),
   decided: (a) => openRuleSheet(a),
@@ -2738,7 +2741,7 @@ function ideasDo(kind) {
   confirmAct({ title: (accept ? 'Accept ' : 'Drop ') + plural(sel.length, word) + '?',
     body: '<p style="font-size:14px">' + (accept ? 'They join Ready in the order of the board, and agents take them from there:' : 'They leave the board:') + '</p><ul class="crits" style="margin-top:8px">' + sel.map((n) => '<li><span class="ct"><span class="mono">' + esc(String(n)) + '</span> ' + esc(titleOf(n)) + '</span></li>').join('') + '</ul>',
     yes: accept ? 'Accept ' + plural(sel.length, word) + ' into Ready' : 'Drop ' + plural(sel.length, word), icon: accept ? 'check' : 'drop',
-    run: () => { doAct(accept ? { do: 'accept', cards: sel } : { do: 'drop', cards: sel }, accept ? { text: 'Accepted ' + name + ' into Ready.', onOk: after } : { undo: { do: 'unpark', cards: sel }, text: 'Dropped ' + name + '.', undone: 'Undone: ' + name + ' are back.', onOk: after }); focusStage(); } });
+    run: () => { doAct(accept ? { do: 'accept', cards: sel } : { do: 'drop', cards: sel }, accept ? { text: 'Accepted ' + name + ' into Ready.', onOk: after } : { ask: () => confirmAct({ title: 'Bring back ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">' + esc(cap(name)) + ' come back to the board.</p>', yes: 'Bring back ' + plural(sel.length, word), icon: 'bringback', run: () => doAct({ do: 'unpark', cards: sel }, { text: 'Brought back ' + name + '.' }) }), text: 'Dropped ' + name + '.', onOk: after }); focusStage(); } });
 }
 function isOwnTask(no) { const c = S.card[no] && S.card[no].data; return (c && c.column === 'owner') || ((S.MS && S.MS.st.own) || []).some((t) => t.no === no); }
 function openBriefs(r) { const n = r.now || {}; return (n.batches || 0) + (n.reviews || 0); }
@@ -2830,17 +2833,18 @@ function openStop() {
 }
 DLG.stopyes = () => { const a = agentByLabel(S.liveSel); closeLayer(); if (a) doAct({ do: 'stop', agent: a.label }, { text: 'Stopped the ' + a.role + ' ' + a.label + (a.cards && a.cards.length ? ' on ' + cardsName(a.cards) : '') + '.' }); };
 
-function openCloseSeries() {
-  const tag = S.seriesSel; const info = seriesInfo(tag);
+function openCloseSeries(tag) {
+  const info = seriesInfo(tag);
+  DLG._closeTag = tag;
   const body = '<p style="font-size:14px">Every card of ' + esc(tag) + ' is done and your criteria are ticked. Closing records it as finished in your words; rules pinned until it closes end with it.</p><label class="flabel" for="cs-words">Your words <small>kept as you type them; empty uses the button’s label</small></label><textarea class="field" id="cs-words" rows="2" placeholder="Say it the way you would in chat"></textarea>';
   const foot = '<button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="closeyes" data-k="confirm-yes">' + ic('close') + 'Close it · ' + info.done + ' of ' + plural(info.total, 'card') + ' done <kbd>' + MOD + ' ↵</kbd></button>';
   openLayer(dlgShell('cs', 'Close ' + esc(info.title || tag) + '?', esc(tag) + ' · ' + info.done + ' of ' + info.total + ' done', body, foot, 'close-dlg'), { focus: '#cs-words', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.closeyes(); return true; } return false; } });
 }
 DLG.closeyes = () => {
   const words = $('#cs-words').value;
-  const tag = S.seriesSel;
+  const tag = DLG._closeTag;
   closeLayer(true);
-  doAct(Object.assign({ do: 'series', tag, state: 'closed' }, words.trim() ? { words } : {}), { undo: { do: 'series', tag, state: 'open' }, text: 'Closed the series ' + tag + ' on your word.', undone: 'Undone: the series ' + tag + ' is open again.' });
+  doAct(Object.assign({ do: 'series', tag, state: 'closed' }, words.trim() ? { words } : {}), { ask: () => askReopenSeries(tag), text: 'Closed the series ' + tag + ' on your word.' });
 };
 
 function openCardDialog(editNo) {
