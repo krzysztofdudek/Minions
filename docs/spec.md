@@ -1031,6 +1031,7 @@ Nothing runs in the background unless someone starts `serve`.
 | `GET /icon.svg` | the page's icon, `image/svg+xml` |
 | `GET /state` | the JSON of 10.2 |
 | `GET /events` | a server-sent event stream; one `change` event whenever the record's event files or a run's or agent's log change (file watching with a 2 s polling fallback), carrying the highest `n` |
+| `GET /done`, `POST /done` | what was done on the page today, kept by the board in `local/done.json` for two days, so every browser lists the same; `POST` takes the token like `/act` and either adds one entry (`{ "add": … }`) or marks one (`{ "mark": { "id", "state": "undone" or "gone" } }`), and an open page gets a `done` event |
 | `GET /log/<R or A>?tail=<n>` | the tail of a run's or an agent's output as text |
 | `GET /log/<A>?as=messages&after=<line>` | an agent's output as messages, from the line after `after`: `{ "next": <last line read>, "items": [ { "line", "kind", "title", "text", "raw", "service" } ] }` (11.2) |
 | `GET /exhibit/<card>/<file>` | an exhibit file; the JSON gives its address relative to the page, `exhibit/<card>/<file>` |

@@ -79,6 +79,7 @@ What changed between versions of Minions, for the person who runs one version an
 ### Changed
 
 - On the board page, a tap or a click on a card, a row or a tile opens it. The buttons that change something are in what opens.
+- Your turn lists what you did on the board page today, from any of your devices, with Undo while it can still be taken back.
 - Putting away, closing or reopening a series, ticking a series, accepting, putting away or dropping several ideas, ending a rule, pausing or resuming the engine and a few other acts ask first and say what they touch.
 - Ideas on Your turn start with none selected.
 - Undo stays until your next act, until you close its note or until you leave the page untouched for 20 seconds. An answer, a tick, a returned card, the acceptance of one card or taking one into consideration is sent then. If you hide or leave the page or lock the screen first, it is not recorded. The page says so when you come back to it, unless you closed or reloaded it.

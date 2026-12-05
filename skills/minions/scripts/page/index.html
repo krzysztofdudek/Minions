@@ -1312,8 +1312,9 @@ function catchUp(e) {
 }
 function connect() {
   try { source = new EventSource('events'); } catch (e) { disconnected(); return; }
-  source.addEventListener('hello', (e) => { const was = S.connected, first = !S.everConnected; S.connected = true; S.everConnected = true; S.asOf = null; if (first) catchUp(e); else loadState('event'); if (!was && S.ready) { renderRail(); renderHeader(); } });
+  source.addEventListener('hello', (e) => { const was = S.connected, first = !S.everConnected; S.connected = true; S.everConnected = true; S.asOf = null; if (first) catchUp(e); else { loadState('event'); loadDone(); } if (!was && S.ready) { renderRail(); renderHeader(); } });
   source.addEventListener('change', () => { S.connected = true; loadState('event'); });
+  source.addEventListener('done', loadDone);
   source.onerror = () => { disconnected(); };
 }
 function disconnected() {
@@ -1687,7 +1688,7 @@ function doneBlock() {
   const row = (e) => '<li data-k="done-' + esc(e.id) + '"><span class="dt">' + esc(e.text) + '</span><span class="oc">' + clock(e.at) + (e.state === 'undone' ? ' · undone' : e.state === 'gone' ? ' · can no longer be undone' : '') + '</span>' +
     ((e.undo || e.asked) && !e.state ? '<button type="button" class="btn sm" data-act="undodone" data-arg="' + esc(e.id) + '" data-k="undo-' + esc(e.id) + '" aria-label="Undo: ' + esc(e.text) + '"' + (e.asked ? ' aria-haspopup="dialog"' : '') + '>' + ic('back') + (e.asked ? 'Undo…' : 'Undo') + '</button>' : '') + '</li>';
   return '<section class="outside done-today" aria-labelledby="dt-h" data-k="done-today"><h2 class="lbl" id="dt-h">Done here today' + (list.length ? ' · ' + list.length : '') + '</h2>' +
-    (list.length ? '<ul class="olist">' + list.map(row).join('') + '</ul>' : '<p class="onote">Nothing yet. What you do on this page today shows here, with Undo while it can still be taken back.</p>') + '</section>';
+    (list.length ? '<ul class="olist">' + list.map(row).join('') + '</ul>' : '<p class="onote">Nothing yet. What you do on this board\'s page today, on any of your devices, shows here, with Undo while it can still be taken back.</p>') + '</section>';
 }
 function waitRow(w, it) {
   return '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qk">' + esc(KIND[w.kind][0]) + (isFinite(w.since) ? ' · since ' + (sameDay(w.since, now()) ? clock(w.since) : dayLabel(w.since)) : '') + '</span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>';
@@ -2620,11 +2621,11 @@ function actWhat(b) {
 function refusedText(r, what) { return 'Could not ' + what + ': ' + whyNot(r.said) + '.'; }
 function refused(r, what) { const t = refusedText(r, what || 'do that'); toast(t, null, { warn: true, long: true }); announce(t); }
 const DONE_MAX = 40;
-function doneKey() { return 'minions-done:' + (((S.M || {}).st || {}).board || {}).root; }
-function doneAll() { try { return JSON.parse(localStorage.getItem(doneKey()) || '[]').filter((e) => e && sameDay(e.at, now())); } catch (e) { return []; } }
-function doneSave(list) { try { localStorage.setItem(doneKey(), JSON.stringify(list.slice(-DONE_MAX))); } catch (e) { /* private mode keeps no list */ } }
-function doneAdd(text, undo, undone, expect, asked) { const list = doneAll(); const e = { id: now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), text, undo: undo || null, undone: undone || null, expect: expect || null, asked: asked || null, state: '' }; list.push(e); doneSave(list); return e.id; }
-function doneMark(id, state) { const list = doneAll(); const e = list.find((x) => x.id === id); if (e) { e.state = state; doneSave(list); } }
+function doneAll() { return (S.done || []).filter((e) => e && sameDay(e.at, now())); }
+function doneSend(change) { fetch('done', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Minions-Token': TOKEN }, body: JSON.stringify(change) }).catch(() => { /* the entry stays on this page */ }); }
+function doneAdd(text, undo, undone, expect, asked) { const e = { id: now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), text, undo: undo || null, undone: undone || null, expect: expect || null, asked: asked || null, state: '' }; S.done = (S.done || []).concat(e).slice(-DONE_MAX); doneSend({ add: e }); return e.id; }
+function doneMark(id, state) { const e = (S.done || []).find((x) => x.id === id); if (e) { e.state = state; doneSend({ mark: { id, state } }); } }
+function loadDone() { getJson('done').then((d) => { if (same(S.done, d.list)) return; S.done = d.list; if (S.ready && S.screen === 'turn') renderBodyKeep(); }).catch(() => { /* an older server keeps no list */ }); }
 function seriesNow(tag) { const L = S.M; const x = L.series.find((y) => y.tag === tag) || L.tags.find((y) => y.tag === tag) || {}; return x; }
 function askedAgain(u) {
   if (u.do === 'engine') return true;
@@ -3649,6 +3650,7 @@ S.mode = modeFor(app.clientWidth); app.dataset.mode = S.mode;
 skeleton();
 connect();
 loadState('first');
+loadDone();
 setInterval(() => { if (!S.ready && !loading) loadState('first'); }, 4000);
 // A session's hold goes stale by the clock alone, which writes nothing to the record, so no change event comes.
 setInterval(() => { if (S.ready && S.connected && !loading && S.M.lead.who === 'session') loadState('event'); }, 30000);

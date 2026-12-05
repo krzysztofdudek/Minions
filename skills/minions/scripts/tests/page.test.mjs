@@ -380,10 +380,10 @@ test('page: the first screen says where the work stands, lists what waits with i
   assert.equal((turn.match(/standsHtml\(L\) \+/g) || []).length, 2, 'both with and without waits');
   assert.equal((turn.match(/doneBlock\(\)/g) || []).length, 2);
   assert.match(pageCode(html, 'waitRow'), /<span class="qk">' \+ esc\(KIND\[w\.kind\]\[0\]\) \+ \(isFinite\(w\.since\) \? ' · since '/);
-  const h = new Function(`const S = { M: { st: { board: { root: '/b' } } } };
-    const store = {}; const localStorage = { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; } };
+  const h = new Function(`const S = {};
+    const doneSend = () => {};
     let t = Date.parse('2026-12-05T10:00:00Z'); const now = () => t;
-    ${['sameDay', 'DONE_MAX', 'doneKey', 'doneAll', 'doneSave', 'doneAdd', 'doneMark'].map((n) => pageCode(html, n)).join('\n')}
+    ${['sameDay', 'DONE_MAX', 'doneAll', 'doneAdd', 'doneMark'].map((n) => pageCode(html, n)).join('\n')}
     return { doneAll, doneAdd, doneMark, later: () => { t += 86400000; } };`)();
   const id = h.doneAdd('Put away card 3.', { do: 'unpark', cards: [3] }, 'Undone: card 3 is back.');
   h.doneAdd('Recorded your answer to Q1.');
@@ -618,7 +618,7 @@ test('page: the first greeting of the event stream fetches the state again only 
   h.S.data = null;
   h.catchUp(greet(6));
   assert.equal(h.asked(), 2, 'with no state at all it is read');
-  assert.match(html, /const was = S\.connected, first = !S\.everConnected;[^\n]*if \(first\) catchUp\(e\); else loadState\('event'\);/);
+  assert.match(html, /const was = S\.connected, first = !S\.everConnected;[^\n]*if \(first\) catchUp\(e\); else \{ loadState\('event'\);/);
 });
 
 test('page: the state carries the number the event stream greets with', withEnv({ git: false }, async (e) => {
@@ -700,4 +700,37 @@ test('page: dropping several ideas leaves an Undo in what was done today, which 
   h.undoAsk(sent.body).open();
   assert.equal(h.calls[2].ask.yes, 'Bring back 2 cards');
   assert.equal(h.askedAgain({ do: 'drop', cards: [1] }), false, 'one dropped card has its own one-tap undo');
+});
+
+test('page: what was done here today is kept by the board, so another browser lists it and sees it undone', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const { server, token } = makeServer(e.dir);
+  try {
+    const port = await listenFree(server, '127.0.0.1', 0);
+    const base = `http://127.0.0.1:${port}/`;
+    const list = async () => (await (await fetch(new URL('done', base))).json()).list;
+    const send = async (body, headers = { 'content-type': 'application/json', 'x-minions-token': token }) => (await fetch(new URL('done', base), { method: 'POST', headers, body: JSON.stringify(body) })).status;
+    const entry = { id: 'a1', at: Date.now(), text: 'Put away card 3.', undo: { do: 'unpark', cards: [3] } };
+    assert.equal(await send({ add: entry }, { 'content-type': 'application/json' }), 403, 'only the board page writes');
+    assert.deepEqual(await list(), []);
+    assert.equal(await send({ add: entry }), 200);
+    assert.equal(await send({ add: entry }), 200, 'a repeat adds nothing');
+    assert.deepEqual((await list()).map((x) => [x.text, x.undo, x.state]), [['Put away card 3.', { do: 'unpark', cards: [3] }, '']]);
+    assert.equal(await send({ add: { ...entry, id: 'a0', at: Date.now() - 3 * 86400000 } }), 200);
+    assert.equal((await list()).length, 1, 'an old entry is not served');
+    assert.equal(await send({ mark: { id: 'a1', state: 'undone' } }), 200);
+    assert.equal((await list())[0].state, 'undone');
+    assert.equal(await send({ mark: { id: 'nope', state: 'undone' } }), 422);
+    assert.equal(await send({ other: 1 }), 422);
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+    server.changes?.close();
+  }
+}));
+
+test('page: the list of what was done today follows the board', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.doesNotMatch(pageCode(html, 'doneAll'), /localStorage/);
+  assert.match(html, /source\.addEventListener\('done', loadDone\);/);
 });
