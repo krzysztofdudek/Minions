@@ -146,7 +146,7 @@ The session you talk to leads the board: it is the **console**. You can have oth
 - **Files with where the thing came from**: `minions add "…" --plain "…" --c "[see] …" --ref jira:ABC-12 --once`, with `--from <cards>`, `--related <cards>` and `--doc <file>` where they apply. The card waits in Ideas unless a rule of yours lets it in, or it is a defect that a failing command shows in work you asked for.
 - **Attaches to a card that exists**: `minions edit <card> --related <cards>`, `--from <cards>`, `--ref …`, `--doc <file>`, and `minions exhibit <card> <file>`. `--ref` and `--doc` replace what the card has.
 - **Takes an idea into consideration** while it looks into it: `minions consider <cards> --note "…"`. This lets nothing into work.
-- **Records its own rulings**: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`.
+- **Records its own rulings**: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. A ruling without a scope is refused. `minions owner` and the board page list them for you as decided without asking, and `minions overturn D<n> --words "…" ["<what holds instead>"]` ends one and puts your ruling in its place.
 - **Asks**: someone outside with `minions ask "…" --to outside --who "…" --default "…"`, or you with `minions ask "…" --default "…"`.
 - **Does what is owed outside** when it has the access: `minions duties`, then `minions duty done <n> --note "…"` or `minions duty skip <n> --why "…"`.
 

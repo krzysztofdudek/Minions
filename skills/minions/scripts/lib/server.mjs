@@ -125,7 +125,7 @@ function need(v, what) {
 const LABELS = {
   keep: 'Keep the default', tick: 'This is it', accept: 'Accept selected', drop: 'Drop', park: 'Put away', unpark: 'Bring back',
   move: 'Move', seen: 'I have seen these', engineOn: 'Resume', engineOff: 'Pause', stop: 'Stop', fine: 'It is fine',
-  close: 'Close series', reopen: 'Reopen series', end: 'End', edit: 'Save card',
+  close: 'Close series', reopen: 'Reopen series', end: 'End', edit: 'Save card', overturn: 'Overturn',
 };
 
 function ctx0(root) {
@@ -198,6 +198,11 @@ async function runAct(root, act) {
       const d = rootCtx(root).resolve(rule, ['decision']);
       return call('decide', B.cmdDecide, [`Ended D${d.no}: ${d.text}`, '--scope', 'once', '--replaces', `D${d.no}`, ...w(LABELS.end)]);
     }
+    case 'overturn': {
+      const rule = String(need(act.rule, 'rule'));
+      const instead = act.text != null && String(act.text).trim() ? [String(act.text)] : [];
+      return call('overturn', B.cmdOverturn, [rule, ...instead, ...w(LABELS.overturn)]);
+    }
     case 'series': {
       const tag = need(act.tag, 'tag');
       const state = need(act.state, 'state');
@@ -235,7 +240,7 @@ async function runAct(root, act) {
     case 'fine':
       return call('fine', B.cmdFine, [String(need(act.label, 'label')), ...w(LABELS.fine)]);
     default:
-      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|tick|return|accept|drop|park|unpark|move|add|edit|decide|end|series|engine|stop|fine|seen", …}');
+      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|tick|return|accept|drop|park|unpark|move|add|edit|decide|end|overturn|series|engine|stop|fine|seen", …}');
   }
 }
 
