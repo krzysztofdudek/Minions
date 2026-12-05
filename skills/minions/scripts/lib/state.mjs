@@ -1,4 +1,4 @@
-import { KINDS, KIND_BY_DO, label } from './ids.mjs';
+import { KINDS, KIND_BY_DO, label, compareNos } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
@@ -79,7 +79,10 @@ export class Board {
     if (e.via != null) obj.via = e.via;
     map.set(e.id, obj);
     const nos = this.nos[kind];
-    if (nos.has(e.no)) {
+    if (typeof e.no === 'string') {
+      obj.alias = e.no;
+      if (!nos.has(e.no)) nos.set(e.no, e.id);
+    } else if (nos.has(e.no)) {
       obj.dup = true;
       this.dups.push(obj);
     } else nos.set(e.no, e.id);
@@ -135,6 +138,21 @@ export class Board {
 
   openBatches() {
     return [...this.batches.values()].filter((b) => OPEN_BATCH.has(b.state));
+  }
+
+  batchesOn(card) {
+    return this.openBatches().filter((x) => x.active.includes(card.id)).sort((x, y) => x.n - y.n);
+  }
+
+  twinBatches() {
+    return this.m('twinBatches', () => {
+      const out = [];
+      for (const c of this.cards.values()) {
+        const on = this.batchesOn(c);
+        if (on.length > 1) out.push({ card: c, batches: on });
+      }
+      return out;
+    });
   }
 
   heldByTarget(batch) {
@@ -761,10 +779,14 @@ export class Board {
   }
 }
 
-const byNo = (a, b) => a.no - b.no;
+const byNo = compareNos;
+
+export function twinText(twin) {
+  return `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
+}
 
 export function byRank(a, b) {
-  return a.rank - b.rank || a.no - b.no;
+  return a.rank - b.rank || compareNos(a, b);
 }
 
 function redOnTarget(b, run) {
@@ -876,7 +898,7 @@ const HANDLERS = {
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no,
+      caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1),
       doc: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {},
     };
@@ -980,7 +1002,7 @@ const HANDLERS = {
     for (const id of cards) {
       const c = b.cards.get(id);
       if (c) {
-        c.batch = batch.id;
+        if (!b.inOpenBatch(c)) c.batch = batch.id;
         c.stuck = null;
       }
     }
@@ -1100,6 +1122,10 @@ const HANDLERS = {
     if (!batch) return;
     batch.cancelled = { why: e.why ?? null, n: e.n, at: e.at, by: e.by };
     batch.state = 'cancelled';
+    for (const c of b.cardsOf(batch.active)) {
+      const other = c.batch === batch.id ? b.batchesOn(c)[0] : null;
+      if (other) c.batch = other.id;
+    }
   },
   run(b, e) {
     const r = b.create('run', e, {
@@ -1206,6 +1232,17 @@ const HANDLERS = {
         b.dups = b.dups.filter((x) => x !== ent);
       }
     }
+  },
+  number(b, e) {
+    const ent = b.entity(e.target);
+    if (!ent || typeof ent.no === 'number' || typeof e.no !== 'number') return;
+    const nos = b.nos[ent.kind_];
+    ent.no = e.no;
+    ent.numbered = { n: e.n, at: e.at };
+    if (nos.has(e.no)) {
+      ent.dup = true;
+      b.dups.push(ent);
+    } else nos.set(e.no, ent.id);
   },
   seen(b, e) {
     if (e.by === 'owner' && e.via === 'board') b.seen = { n: e.n, at: e.at };

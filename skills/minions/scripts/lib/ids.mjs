@@ -22,9 +22,42 @@ export function parseLabel(text) {
   const t = String(text).trim().replace(/^#/, '');
   let m = t.match(/^(\d+)$/);
   if (m) return { kind: 'card', no: Number(m[1]) };
+  if (ALIAS_RE.test(t)) return { kind: 'card', no: t.toLowerCase() };
   m = t.match(/^([A-Za-z])(\d+)$/);
   if (m && KIND_BY_PREFIX[m[1].toUpperCase()]) return { kind: KIND_BY_PREFIX[m[1].toUpperCase()], no: Number(m[2]) };
   return null;
+}
+
+const ALIAS_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+$/i;
+
+export function aliasPrefix(machine) {
+  const slug = String(machine ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return /^[a-z]/.test(slug) ? slug : `m${slug ? '-' + slug : ''}`;
+}
+
+export function aliasSeq(alias, prefix) {
+  return typeof alias === 'string' && alias.startsWith(prefix + '-') && /^\d+$/.test(alias.slice(prefix.length + 1)) ? Number(alias.slice(prefix.length + 1)) : 0;
+}
+
+export function compareNos(a, b) {
+  const [x, y] = [a.no, b.no];
+  const nx = typeof x === 'number';
+  const ny = typeof y === 'number';
+  if (nx && ny) return x - y;
+  if (nx !== ny) return nx ? -1 : 1;
+  return String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0;
+}
+
+export function numberingWriter(events) {
+  let init = null;
+  let named = null;
+  for (const e of events) {
+    if (e.do === 'init') init = e;
+    else if (e.do === 'engine' && e.machine) named = e;
+  }
+  if (!init || init.mode !== 'shared') return null;
+  const by = named ?? init;
+  return { writer: splitId(by.id)[0], machine: by.machine ?? null };
 }
 
 export function compareEvents(a, b) {
@@ -45,10 +78,11 @@ export function maxNumbers(events) {
   const noOf = new Map();
   for (const e of events) {
     const k = KIND_BY_DO[e.do];
-    if (k && e.no != null) {
+    if (k && typeof e.no === 'number') {
       kindOf.set(e.id, k);
       noOf.set(e.id, e.no);
-    } else if (e.do === 'renumber' && noOf.has(e.target)) noOf.set(e.target, e.no);
+    } else if (k === 'card' && e.no != null) kindOf.set(e.id, k);
+    else if ((e.do === 'renumber' || e.do === 'number') && kindOf.has(e.target) && typeof e.no === 'number') noOf.set(e.target, e.no);
   }
   const max = {};
   for (const [id, no] of noOf) {

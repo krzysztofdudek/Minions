@@ -1,3 +1,4 @@
+import { compareNos } from './ids.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -19,7 +20,7 @@ const FIELD_OF = { after: 'after', caused_by: 'caused_by', from: 'from_cards', r
 const STATES = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
 
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
-const byNo = (a, b) => a.no - b.no;
+const byNo = compareNos;
 const oneLine = (s) => String(s).replace(/\s+/g, ' ').trim();
 
 export function boardName(x) {

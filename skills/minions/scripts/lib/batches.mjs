@@ -10,7 +10,7 @@ import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES
 import { parseLabel } from './ids.mjs';
 import { plainProblem } from './plain.mjs';
 import { refsOf } from './refs.mjs';
-import { fold, MARKERS_ITEM } from './state.mjs';
+import { fold, MARKERS_ITEM, twinText } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath } from './util.mjs';
 
@@ -876,6 +876,8 @@ export function land(ctx, batch, { auto = false, named = null, lockWait } = {}) 
   if (batch.state === 'landed') throw new Refusal(`B${batch.no} landed already at ${short(batch.landed.commit)}`, ctx.cmd(`show B${batch.no}`));
   if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is not reported (${batch.state})`, ctx.cmd(`report B${batch.no}`));
   if (b.needsReview(batch)) throw new Refusal(`B${batch.no} needs a review before it lands`, ctx.cmd(`review B${batch.no}`));
+  const twin = b.twinBatches().find((t) => t.batches.some((x) => x.id === batch.id));
+  if (twin) throw new Refusal(`${twinText(twin)}: neither lands until one of them is cancelled`, ctx.cmd(`cancel B${twin.batches[twin.batches.length - 1].no} --why "…"`));
   refuseOrphan(ctx, batch, 'not landed');
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   if (!repoDir) return landPlain(ctx, batch, { auto });

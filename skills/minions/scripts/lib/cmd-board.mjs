@@ -9,7 +9,7 @@ import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput
 import { registerProbe, missingProbeFiles, probeMissingText } from './probes.mjs';
 import { worktreePattern, takeoverQuestion } from './batches.mjs';
 import { probesDir } from './runs.mjs';
-import { parseLabel } from './ids.mjs';
+import { parseLabel, compareNos, numberingWriter } from './ids.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { DIFFICULTIES } from './agents.mjs';
@@ -432,7 +432,7 @@ function addToCard(ctx, card, inp) {
 
 function refuseDuplicates(ctx, inputs) {
   const b = ctx.board();
-  const open = [...b.cards.values()].filter((c) => !['done', 'dropped'].includes(b.column(c))).sort((x, y) => x.no - y.no);
+  const open = [...b.cards.values()].filter((c) => !['done', 'dropped'].includes(b.column(c))).sort(compareNos);
   const listed = new Set();
   for (const inp of inputs) {
     if (!inp.title || !String(inp.title).trim()) continue;
@@ -768,7 +768,7 @@ function overlapLines(b, d) {
 
 export function heldUnder(ctx, ids, why) {
   const b = ctx.board();
-  const batches = [...new Map(ids.flatMap((id) => b.builtUnder(id)).map((x) => [x.id, x])).values()].sort((x, y) => x.no - y.no);
+  const batches = [...new Map(ids.flatMap((id) => b.builtUnder(id)).map((x) => [x.id, x])).values()].sort(compareNos);
   const events = [];
   const lines = [];
   const cards = (x) => b.cardsOf(x.active.length ? x.active : x.cards).map((c) => c.no).join(' ');
@@ -968,14 +968,15 @@ export function cmdRenumber(ctx) {
   ctx.out(lines.length ? `renumbered: ${lines.join(', ')}` : 'no duplicate numbers');
 }
 
-export function renumber(ctx) {
+export function renumber(ctx, { cards = true } = {}) {
   const b = ctx.board();
-  if (!b.dups.length) return [];
+  const dups = b.dups.filter((x) => cards || x.kind_ !== 'card');
+  if (!dups.length) return [];
   const max = {};
-  for (const k of Object.keys(b.nos)) max[k] = Math.max(0, ...b.nos[k].keys());
+  for (const k of Object.keys(b.nos)) max[k] = Math.max(0, ...[...b.nos[k].keys()].filter((x) => typeof x === 'number'));
   const evs = [];
   const lines = [];
-  for (const ent of b.dups) {
+  for (const ent of dups) {
     const k = ent.kind_;
     max[k] += 1;
     evs.push({ do: 'renumber', target: ent.id, no: max[k] });
@@ -983,6 +984,20 @@ export function renumber(ctx) {
   }
   ctx.append(evs);
   return lines;
+}
+
+export function numbersHere(ctx) {
+  const who = numberingWriter(ctx.board().events);
+  return !who || who.writer === writerId(ctx.root);
+}
+
+export function giveNumbers(ctx) {
+  if (!numbersHere(ctx)) return [];
+  const b = ctx.board();
+  const waiting = [...b.cards.values()].filter((c) => typeof c.no === 'string');
+  if (!waiting.length) return [];
+  const evs = ctx.append(waiting.map((c) => ({ do: 'number', target: c.id, no: NEXT })));
+  return evs.map((e, i) => `${waiting[i].alias} → ${e.no}`);
 }
 
 export function cmdSeen(ctx) {

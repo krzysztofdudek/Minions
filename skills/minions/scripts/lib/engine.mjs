@@ -18,6 +18,7 @@ import { beginRound, endRound } from './rounds.mjs';
 import { isAttempt } from './state.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
+import { giveNumbers } from './cmd-board.mjs';
 import { dirLock, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal } from './util.mjs';
 
 export const TICK_SECS = 15;
@@ -489,6 +490,8 @@ export class Tick {
   }
 
   round() {
+    const given = giveNumbers(this.ctx);
+    if (given.length) this.say(`numbered: ${given.join(', ')}`);
     this.reconcile();
     this.withdrawBudgetQuestions();
     const b = this.b;

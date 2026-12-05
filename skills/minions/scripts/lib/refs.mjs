@@ -1,3 +1,4 @@
+import { compareNos } from './ids.mjs';
 import { Refusal, UsageError, cut } from './util.mjs';
 
 const SYSTEM = /^[A-Za-z][A-Za-z0-9._-]*$/;
@@ -68,7 +69,7 @@ export function refColumns(b, cards) {
 export const columnsText = (columns) => COLUMNS.filter((k) => columns[k]).map((k) => `${columns[k]} ${k}`).join(' · ');
 
 export function cardsWithRef(b, ref) {
-  return [...b.cards.values()].filter((c) => (c.refs ?? []).includes(ref)).sort((x, y) => x.no - y.no);
+  return [...b.cards.values()].filter((c) => (c.refs ?? []).includes(ref)).sort(compareNos);
 }
 
 export function refSummary(b, ref) {
@@ -118,7 +119,7 @@ export function filedForRefs(ctx, raws) {
 
 export function refuseRepeats(ctx, inputs, titleKey) {
   const b = ctx.board();
-  const cards = [...b.cards.values()].sort((x, y) => x.no - y.no);
+  const cards = [...b.cards.values()].sort(compareNos);
   const listed = [];
   for (const inp of inputs) {
     if (!inp.once || !inp.refs?.length || !inp.title || !String(inp.title).trim()) continue;

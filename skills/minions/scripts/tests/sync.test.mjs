@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { withEnv, makeRepo, git, SCRIPT } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { makeHub } from '../lib/hub.mjs';
@@ -152,41 +153,114 @@ test('sync carries the record on a line of its own and never touches the working
   assert.match(raced, /took in \d+ commits? from origin · pushed to origin$/m);
   assert.equal(remoteTip(origin, line), git(two.dir, 'rev-parse', `refs/${line}`));
   assert.equal(lineFiles(two.dir, `refs/${line}`).length, 3);
-  const writerTwo = fs.readFileSync(path.join(two.m.dir, '.minions', 'local', 'writer'), 'utf8').trim();
-  const own = [...TOPIC, '.minions', 'events', `${writerTwo}.jsonl`].join('/');
-  assert.match(raced, /^renumbered: /m);
-  const twoAfter = snapshot(two.dir);
-  assert.ok(twoAfter.files[own].startsWith(twoBefore.files[own]), 'sync only appends its renumbering to the clone\'s own event file');
-  delete twoAfter.files[own];
-  delete twoBefore.files[own];
-  assert.deepEqual(twoAfter, twoBefore);
+  assert.doesNotMatch(raced, /^(re)?numbered: /m);
+  assert.deepEqual(snapshot(two.dir), twoBefore);
 
-  assert.match(one.m.ok(['sync']), /took in \d+ commits? from origin · in step with origin$/m);
+  const ownOne = [...TOPIC, '.minions', 'events', `${writerOne}.jsonl`].join('/');
+  const back = one.m.ok(['sync']);
+  assert.match(back, /took in \d+ commits? from origin · pushed to origin$/m);
+  assert.match(back, /^numbered: .+-1 → 2, .+-1 → 3$/m);
+  const oneAfter = snapshot(one.dir);
+  assert.ok(oneAfter.files[ownOne].startsWith(before2.files[ownOne]), 'sync only appends the numbers it gives to the clone\'s own event file');
+  for (const s of [oneAfter, before2]) {
+    delete s.files[ownOne];
+    s.unstaged = git(one.dir, 'diff', '--name-only').split('\n').filter((f) => f !== ownOne);
+  }
+  assert.deepEqual(oneAfter, before2);
+  two.m.ok(['sync']);
   three.m.ok(['sync']);
-  assert.deepEqual(snapshot(one.dir), before2);
   sameBoard(one.m, two.m, three.m);
-  assert.deepEqual(one.m.json(['list', 'cards']).cards.map((c) => c.title).sort(), ['from one', 'from three', 'from two']);
+  const cards = one.m.json(['list', 'cards']).cards;
+  assert.deepEqual(cards.map((c) => c.title).sort(), ['from one', 'from three', 'from two']);
+  assert.equal(cards.find((c) => c.title === 'from one').no, 1);
+  assert.deepEqual(cards.map((c) => c.no).sort(), [1, 2, 3]);
 }));
 
-test('two clones that filed a card under one number read as one board after a sync, each card with a number of its own and the same on both', withEnv({ git: false }, (e) => {
-  const { one, two } = world(e);
-  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
-  one.m.ok(['sync']);
-  one.m.ok(['add', 'card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
-  two.m.ok(['add', 'card of two', '--c', '[run] there', '--area', 'b', '--words', 'w']);
-  assert.equal(one.m.json(['show', '1']).title, 'card of one');
-  assert.equal(two.m.json(['show', '1']).title, 'card of two');
+function onMachine(e, m, machine) {
+  const home = path.join(e.base, `home of ${machine}`);
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(path.join(home, 'settings.json'), JSON.stringify({ machine }));
+  const env = { ...ENV, MINIONS_HOME: home };
+  return {
+    dir: m.dir,
+    run: (args) => e.run(args, { cwd: m.dir, env }),
+    ok: (args) => e.ok(args, { cwd: m.dir, env }),
+    json: (args) => e.json(args, { cwd: m.dir, env }),
+  };
+}
 
-  one.m.ok(['sync']);
-  assert.match(two.m.ok(['sync']), /^renumbered: 1 → 2$/m);
-  one.m.ok(['sync']);
-  sameBoard(one.m, two.m);
-  for (const m of [one.m, two.m]) {
-    assert.deepEqual(m.json(['list', 'cards']).cards.map((c) => c.no).sort(), [1, 2]);
-    assert.doesNotMatch(m.ok(['next']), /renumber/);
+const numbered = (m) => m.json(['list', 'cards']).cards.map((c) => `${c.no} ${c.title}`).sort();
+
+test('only the clone that drives a shared board gives card numbers: another files under its machine and a sequence, the label stays valid after the number comes, and no number given ever changes', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const one = onMachine(e, w.one.m, 'Mac');
+  const two = onMachine(e, w.two.m, 'Gaia Box');
+  one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.ok(['sync']);
+  two.ok(['sync']);
+  one.ok(['add', 'card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  assert.match(two.ok(['add', 'card of two', '--c', '[run] there', '--area', 'b', '--words', 'w']), /gaia-box-1/);
+  two.ok(['add', 'second of two', '--c', '[run] there', '--area', 'b', '--words', 'w']);
+  assert.equal(one.json(['show', '1']).title, 'card of one');
+  assert.equal(two.json(['show', 'gaia-box-1']).title, 'card of two');
+  assert.equal(two.json(['show', 'gaia-box-2']).title, 'second of two');
+  assert.match(two.run(['show', '1']).all, /there is no card 1/);
+
+  assert.doesNotMatch(two.ok(['sync']), /numbered/);
+  assert.match(one.ok(['sync']), /^numbered: gaia-box-1 → 2, gaia-box-2 → 3$/m);
+  assert.doesNotMatch(two.ok(['sync']), /numbered/);
+  sameBoard(one, two);
+  for (const m of [one, two]) {
+    assert.deepEqual(numbered(m), ['1 card of one', '2 card of two', '3 second of two']);
+    assert.equal(m.json(['show', 'gaia-box-1']).title, 'card of two');
+    assert.equal(m.json(['show', 'GAIA-BOX-2']).title, 'second of two');
+    assert.doesNotMatch(m.ok(['next']), /renumber|duplicate/);
   }
-  assert.deepEqual(one.m.json(['list', 'cards']).cards.map((c) => c.title).sort(), ['card of one', 'card of two']);
-  assert.match(one.m.ok(['sync']), /^sync: nothing new in the record · nothing new from origin · in step with origin$/m);
+
+  two.ok(['runner', 'preset', 'claude', '--words', 'w']);
+  two.ok(['engine', 'on', '--words', 'drive it from gaia']);
+  two.ok(['sync']);
+  one.ok(['sync']);
+  assert.match(one.ok(['add', 'late card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']), /mac-1/);
+  assert.match(two.ok(['add', 'late card of two', '--c', '[run] there', '--area', 'b', '--words', 'w']), /\b4\b/);
+  one.ok(['sync']);
+  assert.match(two.ok(['sync']), /^numbered: mac-1 → 5$/m);
+  one.ok(['sync']);
+  for (const m of [one, two]) {
+    assert.deepEqual(numbered(m), ['1 card of one', '2 card of two', '3 second of two', '4 late card of two', '5 late card of one']);
+    assert.equal(m.json(['show', 'mac-1']).title, 'late card of one');
+    assert.equal(m.json(['show', 'gaia-box-1']).title, 'card of two');
+  }
+  assert.match(one.ok(['sync']), /^sync: nothing new in the record · nothing new from origin · in step with origin$/m);
+}));
+
+test('two batches opened on one card in two clones show as a conflict to settle on both, which clears when one of them is cancelled', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const one = onMachine(e, w.one.m, 'Mac');
+  const two = onMachine(e, w.two.m, 'Gaia');
+  one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.ok(['add', 'the card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  one.ok(['sync']);
+  two.ok(['sync']);
+  one.ok(['dispatch', '1', '--here', '--worker', 'w-one']);
+  two.ok(['dispatch', '1', '--here', '--worker', 'w-two']);
+  one.ok(['sync']);
+  two.ok(['sync']);
+  one.ok(['sync']);
+  sameBoard(one, two);
+  const twins = /card 1 is in B(\d+) and B(\d+) at once, opened in two places: neither lands until one is cancelled\s+→ .*cancel B(\d+) --why/;
+  const seen = one.ok(['next']).match(twins);
+  assert.ok(seen, 'the conflict shows on the board');
+  assert.deepEqual(two.ok(['next']).match(twins).slice(1), seen.slice(1));
+  const [first, later] = [seen[1], seen[2]];
+  assert.equal(seen[3], later);
+  one.ok(['cancel', `B${later}`, '--why', 'the other clone carries it']);
+  one.ok(['sync']);
+  two.ok(['sync']);
+  for (const m of [one, two]) {
+    assert.doesNotMatch(m.ok(['next']), /at once, opened in two places/);
+    assert.equal(m.json(['show', '1']).batch, `B${first}`);
+  }
 }));
 
 test('two clones that wrote one file differently stop the sync loudly with the file named; the digests and the page say the record stands unsynced and since when', withEnv({ git: false }, async (e) => {
@@ -232,6 +306,63 @@ test('a sync that cannot reach the remote stands unsynced until one goes through
   assert.match(one.m.ok(['sync']), /pushed to origin$/m);
   assert.doesNotMatch(one.m.ok(['next']), /unsynced/);
   assert.equal(one.m.json(['owner']).unsynced, null);
+}));
+
+test('a git failure the sync did not expect stops it as unsynced, says what git said, and the next sync goes through', withEnv({ git: false }, (e) => {
+  const { one, line } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['sync']);
+  one.m.ok(['add', 'a card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  const lock = path.join(one.dir, '.git', 'refs', ...line.split('/')) + '.lock';
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  fs.writeFileSync(lock, '');
+  const r = one.m.run(['sync']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /sync stopped: git failed: .*lock/);
+  assert.doesNotMatch(r.all, /internal error/);
+  assert.match(one.m.ok(['next']), /^record unsynced since .*git failed/m);
+  fs.rmSync(lock);
+  assert.match(one.m.ok(['sync']), /pushed to origin$/m);
+  assert.doesNotMatch(one.m.ok(['next']), /unsynced/);
+}));
+
+test('syncs of one clone started at the same moment run one after another and all go through', withEnv({ git: false }, async (e) => {
+  const { one, two } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['sync']);
+  two.m.ok(['sync']);
+  const env = e.env({});
+  delete env.MINIONS_WORKTREES;
+  const sync = (dir) => new Promise((resolve) => {
+    const c = spawn(process.execPath, [SCRIPT, 'sync'], { cwd: dir, env });
+    let all = '';
+    c.stdout.on('data', (d) => (all += d));
+    c.stderr.on('data', (d) => (all += d));
+    c.on('close', (code) => resolve({ code, all }));
+  });
+  for (let round = 0; round < 3; round++) {
+    one.m.ok(['add', `one ${round}`, '--c', '[run] there', '--area', 'a', '--words', 'w']);
+    two.m.ok(['add', `two ${round}`, '--c', '[run] there', '--area', 'b', '--words', 'w']);
+    const rs = await Promise.all([sync(one.m.dir), sync(one.m.dir), sync(two.m.dir), sync(two.m.dir)]);
+    for (const r of rs) assert.equal(r.code, 0, r.all);
+  }
+  one.m.ok(['sync']);
+  two.m.ok(['sync']);
+  one.m.ok(['sync']);
+  sameBoard(one.m, two.m);
+  assert.equal(one.m.json(['list', 'cards']).cards.length, 6);
+}));
+
+test('a sync leaves the repository\'s record of its last fetch as another session\'s fetch left it', withEnv({ git: false }, (e) => {
+  const { one, two } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['add', 'a card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  one.m.ok(['sync']);
+  git(two.dir, 'fetch', '-q', 'origin', 'main');
+  const file = path.join(two.dir, '.git', 'FETCH_HEAD');
+  const before = fs.readFileSync(file, 'utf8');
+  assert.match(two.m.ok(['sync']), /took in/);
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
 }));
 
 test('another session that stashes its own work rolls the clone\'s event file back: the board keeps every event, new events take fresh ids, and sync goes on', withEnv({ git: false }, (e) => {
