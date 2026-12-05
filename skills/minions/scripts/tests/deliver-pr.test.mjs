@@ -221,3 +221,27 @@ test('pr is refused on a board that lands locally', withEnv({}, (e) => {
   assert.match(r.all, /lands its work itself \(deliver local\)/);
   assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
 }));
+
+test('a pull request that carries commits made after the report does not land on the old check; after a report again it lands', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  const { wt, branch } = oneBatch(e);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/12']);
+  commitFile(wt, 'style.txt', 'after a review comment\n', '1: what the review asked');
+
+  forgeTakes(e, forge, branch);
+  git(forge, 'merge', '--no-ff', '-q', '-m', 'Merge pull request #12', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+
+  const merged = e.run(['land', 'B1']);
+  assert.notEqual(merged.code, 0);
+  assert.match(merged.all, /B1 not landed: the pull request carries 1 commit made after the report; the landing check never ran on what origin\/main holds/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 0);
+
+  const again = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(again, /^B1 green on origin\/main at /m);
+  const landed = e.ok(['land', 'B1']);
+  assert.match(landed, /^B1 landed at /m);
+  assert.doesNotMatch(landed, /did not land/);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));

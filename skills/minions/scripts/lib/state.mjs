@@ -281,7 +281,7 @@ export class Board {
     if (r.where === 'target') return true;
     if (r.where !== 'landing' || !r.commit) return false;
     const x = r.batch ? this.batches.get(r.batch) : null;
-    return !!x && (x.landed?.commit === r.commit || x.landed?.checked === r.commit || x.reverted?.commit === r.commit);
+    return !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit);
   }
 
   greenAt(card, pred) {
@@ -289,7 +289,7 @@ export class Board {
       const commit = card.landed.commit;
       for (const r of this.runs.values()) {
         if (!pred(r) || r.n < card.resetN) continue;
-        if (commit && (r.commit === commit || r.commit === card.landed.checked)) return r;
+        if (commit && (r.commit === commit || (card.landed.checked && r.commit === card.landed.checked))) return r;
         if (!commit && r.n > card.landed.n - 50 && (r.batch === card.landed.batch || r.where === 'target')) return r;
       }
       if (!commit) return null;

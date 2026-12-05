@@ -884,6 +884,15 @@ function namedCommit(ctx, batch, repoDir, t, named) {
   return c;
 }
 
+function beyondReport(ctx, batch, repoDir, commit, t) {
+  if (commit === batch.tip) return null;
+  const parent = commitInfo(repoDir, commit)?.parents[0];
+  if (parent && mergedTree(repoDir, parent, batch.tip) === treeOf(repoDir, commit)) return null;
+  const later = git(repoDir, ['rev-list', `${batch.tip}..refs/heads/${batch.branch}`], { allowFail: true }).out.split('\n').filter(Boolean).filter((c) => isAncestor(repoDir, c, t.tip));
+  const what = later.length ? `the pull request carries ${plural(later.length, 'commit')} made after the report` : `${short(commit)} brings more than the reported tip ${short(batch.tip)}`;
+  return new Refusal(`B${batch.no} not landed: ${what}; the landing check never ran on what ${t.name} holds`, `do: bring what the pull request holds into ${batch.branch} in ${batch.worktree}, report again so the tool checks it, then ${ctx.cmd(`land B${batch.no}`)}`);
+}
+
 function landPr(ctx, batch, { repoDir, auto, named }) {
   const b = ctx.board();
   const lines = [];
@@ -917,6 +926,8 @@ function landPr(ctx, batch, { repoDir, auto, named }) {
   } else {
     throw new Refusal(`B${batch.no} not landed: ${t.name} at ${short(t.tip)} does not hold its work yet${batch.pr ? ` (${batch.pr.url})` : ''}`, batch.pr ? `do: ${prNext(ctx, batch)}` : ctx.cmd(`pr B${batch.no} <address>`));
   }
+  const extra = beyondReport(ctx, batch, repoDir, commit, t);
+  if (extra) throw extra;
   const v = greenAtCommit(ctx, batch, green.commit) ?? { check: null, probes: { total: 0, green: 0 } };
   const prot = withMarkers(protection(repoDir, green.target, green.commit, b.config.get('land.size')), conflictMarkers(repoDir, green.target, green.commit));
   const later = afterReport(repoDir, batch);
