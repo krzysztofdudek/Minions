@@ -28,7 +28,13 @@ function twinIn(main, top, dir) {
 
 export function locateRoot({ cwd, flagRoot, env }) {
   if (flagRoot) return { root: normalize(flagRoot, cwd), how: '--root' };
-  if (env.MINIONS_ROOT) return { root: normalize(env.MINIONS_ROOT, cwd), how: 'MINIONS_ROOT' };
+  const named = env.MINIONS_ROOT ? { root: normalize(env.MINIONS_ROOT, cwd), how: 'MINIONS_ROOT' } : null;
+  // MINIONS_DIR marks a check's process: a board the check built for itself must win there, or it writes into the owner's.
+  if (named && !env.MINIONS_DIR) return named;
+  return fromDir(cwd) ?? named;
+}
+
+function fromDir(cwd) {
   const pointer = readRootPointer(cwd);
   if (pointer && isRecord(pointer)) return { root: realpath(pointer), how: 'minions-root' };
   const gd = gitDir(cwd);
