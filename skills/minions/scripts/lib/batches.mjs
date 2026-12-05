@@ -331,7 +331,7 @@ export function report(ctx, batch, data) {
     if (deliversPr(b) && batch.green) throw new Refusal(`B${batch.no} is reported already and green on ${remoteTarget(b).name}: it waits for its pull request`, batch.pr ? `do: ${prNext(ctx, batch)}` : ctx.cmd(`pr B${batch.no} <address>`));
     throw new Refusal(`B${batch.no} is reported already`, ctx.cmd(`land B${batch.no}`));
   }
-  if (waitsForCheckout(batch)) throw new Refusal(`B${batch.no} has no checkout yet: its worker's first brief takes one`, `do: run ${ctx.cmd(`brief B${batch.no}`)} in a worktree of your own on a new branch from ${b.target}, work and commit there, then report`);
+  if (waitsForCheckout(batch)) throw new Refusal(`B${batch.no} has no checkout yet: its worker's first brief takes one`, `do: run ${ctx.cmd(`brief B${batch.no}`)} in a worktree of your own on a new branch from ${targetOf(b).name}, work and commit there, then report`);
   const wt = batch.worktree;
   const inGit = !!topLevel(wt);
   const top = topLevel(ctx.cwd);

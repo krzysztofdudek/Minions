@@ -502,3 +502,12 @@ test('with deliver pr the review of a batch that merged the remote target leaves
   assert.ok(!git(e.dir, 'diff', '--name-only', v.from, v.to).split('\n').includes('other.txt'));
   assert.match(e.ok(['brief', 'V1']), /The batch merged origin\/main at /);
 }));
+
+test('with deliver pr a report of a batch with no checkout yet tells its worker to branch from the remote target', withEnv({}, (e) => {
+  prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] the landing check is green', '--area', 'pages', '--words', 'make the page']);
+  e.ok(['dispatch', '1', '--bring']);
+  const r = e.run(['report', 'B1', '--done', 'all']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /on a new branch from origin\/main, work and commit there/);
+}));
