@@ -10,6 +10,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Changed
 
+- When a session drives the board by hand, the Minions skill now has it raise each agent by a means that outlives the session's turn and gives the agent its own checkout, such as a thread in T3 Code. A subagent is left for platforms with nothing else. Your own rules on raising agents come first. What a helper hands in is read from the board, not from the message the platform shows when it ends.
 - The filters on the board page (series, area, reference) and on the hub (board, series, reference) now take several values at once, with a search field and the chosen values shown as chips. The board page and the hub keep them after a reload, in the same browser. On a phone the board's filters sit behind a `Filters` button that counts the active ones.
 
 ### Fixed
