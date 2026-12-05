@@ -1099,9 +1099,9 @@ function healthTiles(M) {
   });
 }
 function protText(s) {
-  let m = s.match(/^(B\d+): deleted test lines: (.+) \(-(\d+) \+(\d+)\)$/);
+  let m = s.match(/^(B[\w-]+): deleted test lines: (.+) \(-(\d+) \+(\d+)\)$/);
   if (m) return m[1] + ' removed ' + plural(+m[3], 'test line') + ' in ' + m[2].split('/').pop();
-  m = s.match(/^(B\d+): added skip: ([^:]+):/);
+  m = s.match(/^(B[\w-]+): added skip: ([^:]+):/);
   if (m) return m[1] + ' added a skip in ' + m[2].split('/').pop();
   m = s.match(/^(P\d+) retired/);
   if (m) return m[1] + ' was retired';

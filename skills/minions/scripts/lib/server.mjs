@@ -487,7 +487,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         const lines = text.replace(/\n$/, '').split('\n');
         return send(res, 200, (Number.isFinite(tail) && tail > 0 ? lines.slice(-tail) : lines).join('\n') + '\n');
       }
-      if (req.method === 'GET' && (m = p.match(/^\/brief\/([BbVvLl]\d+)$/))) {
+      if (req.method === 'GET' && (m = p.match(/^\/brief\/([BbVvLl][a-z0-9-]+)$/i))) {
         const ctx = rootCtx(root, 'brief');
         let ent;
         try { ent = ctx.resolve(m[1], ['batch', 'review', 'lead']); } catch (e) {

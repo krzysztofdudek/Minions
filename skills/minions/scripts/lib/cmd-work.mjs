@@ -186,7 +186,7 @@ export function cmdReport(ctx) {
     data = { cards: {} };
     for (const c of ctx.board().cardsOf(batch.active)) data.cards[c.no] = { state: 'done', proof: a.get('note') };
   } else {
-    ({ data, inbox } = readJsonInput(ctx, `B${batch.no}`));
+    ({ data, inbox } = readJsonInput(ctx, `B${batch.first}`));
   }
   const r = report(ctx, batch, data ?? {});
   removeInbox(inbox);

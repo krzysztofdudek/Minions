@@ -580,7 +580,7 @@ export function report(ctx, batch, data) {
       return { lines: [...lines, ...r.lines], batch: r.batch };
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
-      lines.push(`B${batch.no} reported, not landed: ${e.message.replace(/^B\d+ not landed: /, '')}`, /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
+      lines.push(`B${batch.no} reported, not landed: ${e.message.replace(/^B\S+ not landed: /, '')}`, /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
       return { lines, batch: ctx.board().batches.get(batch.id) };
     }
   }
@@ -802,9 +802,9 @@ export function recoverLanding(ctx, repoDir, repo = null) {
   const tip = revParse(repoDir, targetRef(b));
   const info = tip ? commitInfo(repoDir, tip) : null;
   if (!info || info.parents.length < 2 || info.trailers['Minions-Loop'] !== b.loop) return [];
-  const m = String(info.trailers['Minions-Batch'] ?? '').match(/^B(\d+)$/);
-  if (!m) return [];
-  const batch = b.find('batch', Number(m[1]));
+  const said = parseLabel(String(info.trailers['Minions-Batch'] ?? ''));
+  if (said?.kind !== 'batch') return [];
+  const batch = b.findLabel(said);
   if (!batch || batch.state !== 'reported' || [...b.batches.values()].some((x) => x.landed?.commit === info.hash)) return [];
   const v = greenAtCommit(ctx, batch, info.hash);
   if (!v) return [`${b.branchOf(repo)} is at ${short(info.hash)}, a merge of B${batch.no} with no green landing check recorded: not recorded`];
@@ -1597,7 +1597,7 @@ export function revert(ctx, batch, why, { named = null } = {}) {
 
 function revertedChange(ctx, repoDir, batch) {
   const info = commitInfo(repoDir, batch.landed.commit);
-  const own = info?.parents.length > 1 && info.trailers['Minions-Batch'] === `B${batch.no}` && info.trailers['Minions-Loop'] === ctx.board().loop;
+  const own = info?.parents.length > 1 && ctx.board().findLabel(parseLabel(info.trailers['Minions-Batch'] ?? '')) === batch && info.trailers['Minions-Loop'] === ctx.board().loop;
   if (own) return { from: info.parents[0], to: info.hash };
   const tip = batch.tip && revParse(repoDir, batch.tip);
   if (tip) {

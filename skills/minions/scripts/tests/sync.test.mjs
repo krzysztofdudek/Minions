@@ -283,8 +283,9 @@ test('two batches opened on one card in two clones show as a conflict to settle 
   one.ok(['sync']);
   two.ok(['sync']);
   one.ok(['sync']);
+  two.ok(['sync']);
   sameBoard(one, two);
-  const twins = /card 1 is in B(\d+) and B(\d+) at once, opened in two places: neither lands until one is cancelled\s+→ .*cancel B(\d+) --why/;
+  const twins = /card 1 is in B([\w-]+) and B([\w-]+) at once, opened in two places: neither lands until one is cancelled\s+→ .*cancel B([\w-]+) --why/;
   const seen = one.ok(['next']).match(twins);
   assert.ok(seen, 'the conflict shows on the board');
   assert.deepEqual(two.ok(['next']).match(twins).slice(1), seen.slice(1));
@@ -305,8 +306,8 @@ test('a worker on a clone that does not drive the board reports and shows its ca
   const gaia = onMachine(e, w.two.m, 'Gaia');
   gaia.ok(['sync']);
   assert.match(gaia.ok(['add', 'a card filed on gaia', '--c', '[see] it shows', '--area', 'a', '--words', 'w']), /\bgaia-1\b/);
-  const bno = gaia.ok(['dispatch', 'gaia-1', '--here', '--worker', 'w-gaia']).match(/\bB(\d+) open/)[1];
-  const brief = gaia.ok(['brief', `B${bno}`]);
+  const bno = gaia.ok(['dispatch', 'gaia-1', '--here', '--worker', 'w-gaia']).match(/^(B[\w-]+) open/m)[1];
+  const brief = gaia.ok(['brief', bno]);
   assert.match(brief, /\{"cards": \{"gaia-1": /);
   const example = brief.split('\n').find((l) => /"exhibits": \[/.test(l));
   assert.deepEqual(JSON.parse(`{${example.trim().replace(/,$/, '')}}`).exhibits[0].card, 'gaia-1');
@@ -314,7 +315,7 @@ test('a worker on a clone that does not drive the board reports and shows its ca
   fs.writeFileSync(shot, 'png');
   const file = path.join(e.base, 'report.json');
   fs.writeFileSync(file, JSON.stringify({ cards: { 'gaia-1': { state: 'done', proof: 'look at the card' } }, exhibits: [{ card: 'gaia-1', path: shot, caption: 'the card' }], not_covered: 'nothing' }));
-  const out = gaia.ok(['report', `B${bno}`, '--file', file]);
+  const out = gaia.ok(['report', bno, '--file', file]);
   assert.doesNotMatch(out, /ignored|missing from the report/);
   assert.match(out, /landed/);
   const card = gaia.json(['show', 'gaia-1']);
@@ -329,6 +330,46 @@ test('the owner\'s waiting list on a clone that does not drive shows a labelled 
   assert.match(gaia.ok(['add', 'an idea filed on gaia', '--kind', 'idea', '--plain', 'The owner reads this.', '--area', 'a']), /\bgaia-1\b/);
   const line = gaia.ok(['owner']).split('\n').find((l) => l.includes('The owner reads this.'));
   assert.equal(line?.trim(), 'gaia-1 an idea filed on gaia: The owner reads this.');
+}));
+
+test('what a clone that does not drive the board opens takes a label until the driving clone numbers it, so sync never renumbers anything already shown', withEnv({ git: false }, (e) => {
+  const w = world(e);
+  const mac = onMachine(e, w.one.m, 'Mac');
+  const gaia = onMachine(e, w.two.m, 'Gaia');
+  mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  for (const t of ['card one', 'card two']) mac.ok(['add', t, '--c', '[run] there', '--area', t, '--words', 'w']);
+  mac.ok(['sync']);
+  gaia.ok(['sync']);
+
+  const macBatch = mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
+  assert.match(macBatch, /\bB1 open\b/);
+  const gaiaBatch = gaia.ok(['dispatch', '2', '--here', '--worker', 'w-gaia']);
+  assert.match(gaiaBatch, /\bBgaia-b1 open\b/);
+  assert.equal(gaia.json(['show', 'Bgaia-b1']).label, 'Bgaia-b1');
+  assert.equal(gaia.json(['show', 'gaia-b1']).label, 'Bgaia-b1');
+  assert.equal(gaia.json(['show', '2']).batch, 'Bgaia-b1');
+
+  gaia.ok(['sync']);
+  const given = mac.ok(['sync']);
+  assert.doesNotMatch(given, /^renumbered/m);
+  assert.match(given, /^numbered: Bgaia-b1 → B2$/m);
+  gaia.ok(['sync']);
+  mac.ok(['sync']);
+  sameBoard(mac, gaia);
+  for (const m of [mac, gaia]) {
+    assert.equal(m.json(['show', 'B1']).cards[0], 1);
+    assert.equal(m.json(['show', 'Bgaia-b1']).label, 'B2');
+    assert.equal(m.json(['show', 'B2']).cards[0], 2);
+    assert.equal(m.json(['show', '1']).batch, 'B1');
+    assert.equal(m.json(['show', '2']).batch, 'B2');
+    assert.doesNotMatch(m.ok(['next']), /renumber|duplicate/);
+  }
+
+  const inbox = gaia.ok(['brief', 'B2']).match(/^(\S+Bgaia-b1\.json)$/m)?.[1];
+  assert.ok(inbox, 'the brief keeps the report file its worker was told first');
+  fs.writeFileSync(inbox, JSON.stringify({ cards: { 2: { state: 'done', proof: 'ran it' } }, not_covered: 'nothing' }));
+  assert.match(gaia.ok(['report', 'Bgaia-b1']), /^B2 landed/m);
+  assert.equal(gaia.json(['show', 'B2']).state, 'landed');
 }));
 
 test('a reported batch whose checkout is on another machine is not offered to land here, and land says where it lands instead of calling its work gone', withEnv({ git: false }, (e) => {
@@ -380,11 +421,11 @@ test('a batch worked in place on another machine stays that machine\'s to land, 
   mac.ok(['sync']);
   gaia.ok(['sync']);
   gaia.ok(['repo', 'add', 'api', same]);
-  gaia.ok(['dispatch', '1', '--here', '--worker', 'w-gaia']);
+  const opened = gaia.ok(['dispatch', '1', '--here', '--worker', 'w-gaia']).match(/^(B[\w-]+) open/m)[1];
   commitFile(same, 'page.txt', 'page\n', '1: page');
   const file = path.join(e.base, 'report.json');
   fs.writeFileSync(file, JSON.stringify({ cards: { 1: { state: 'done', proof: 'look at page.txt' } }, not_covered: 'nothing' }));
-  e.ok(['report', 'B1', '--file', file, '--root', gaia.dir], { cwd: same, env: { ...ENV, MINIONS_HOME: path.join(e.base, 'home of Gaia') } });
+  e.ok(['report', opened, '--file', file, '--root', gaia.dir], { cwd: same, env: { ...ENV, MINIONS_HOME: path.join(e.base, 'home of Gaia') } });
   gaia.ok(['sync']);
   mac.ok(['sync']);
   fs.renameSync(same, `${same} on gaia`);
@@ -414,7 +455,8 @@ test('two batches on one card that never saw each other stay a conflict after on
   mac.ok(['sync']);
   gaia.ok(['sync']);
   mac.ok(['sync']);
-  const twin = /card 1 is in (B\d+) and (B\d+) at once, opened in two places: (B\d+) brought it to the target already, so (B\d+) cannot land: cancel it\s+→ .*cancel (B\d+) --why/;
+  gaia.ok(['sync']);
+  const twin = /card 1 is in (B[\w-]+) and (B[\w-]+) at once, opened in two places: (B[\w-]+) brought it to the target already, so (B[\w-]+) cannot land: cancel it\s+→ .*cancel (B[\w-]+) --why/;
   const seen = gaia.ok(['next']).match(twin);
   assert.ok(seen, 'gaia shows the two batches on card 1');
   assert.deepEqual(mac.ok(['next']).match(twin)?.slice(1), seen.slice(1));
@@ -696,11 +738,11 @@ test('probe files travel with sync: a probe registered on one clone runs on the 
   one.m.ok(['sync']);
   two.m.ok(['sync']);
   assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'probes', 'x', 'has-a.mjs')));
-  two.m.ok(['dispatch', '1', '--here']);
+  const opened = two.m.ok(['dispatch', '1', '--here']).match(/^(B[\w-]+) open/m)[1];
   commit(two.dir, 'b.txt', 'b\n', '1: wrong file');
-  assert.match(two.m.ok(['report', 'B1', '--done', 'all']), /B1 back to you: P1 still fails/);
+  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} back to you: P1 still fails`));
   commit(two.dir, 'a.txt', 'a\n', '1: a');
-  assert.match(two.m.ok(['report', 'B1', '--done', 'all']), /B1 landed at .* · probes 1\/1/);
+  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} landed at .* · probes 1/1`));
   assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'probes', 'x', 'has-a.mjs')), 'sync wrote nothing into the working copy');
 }));
 

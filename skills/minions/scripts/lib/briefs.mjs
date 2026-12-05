@@ -188,7 +188,7 @@ export function workerBrief(ctx, batch) {
     ...findingLines(b, cards, known),
     '5. Stuck, or a card needs a decision that is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report that card as "stuck" with the question. Do not work around it.',
     '6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:',
-    inboxFile(ctx, `B${batch.no}`),
+    inboxFile(ctx, `B${batch.first}`),
     '',
     `{"cards": ${example},`,
     ' "not_covered": "what your proof does not show",',
