@@ -129,7 +129,8 @@ export function stopAgentTree(ctx, a) {
   try {
     child = Number(fs.readFileSync(agentPidFile(ctx, a), 'utf8').trim()) || null;
   } catch {}
-  if (a.pid && pidAlive(a.pid)) killTree(a.pid);
+  // a dead leader's pid is not given out again while its group has members, so the group holds only what its wrapper started
+  if (a.pid && (pidAlive(a.pid) || process.platform !== 'win32')) killTree(a.pid);
   if (child && pidAlive(child)) killTree(child);
 }
 
@@ -154,7 +155,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
     }
     writeJson(path.join(dir, `A${no}.json`), {
       argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: name }, bin: BIN, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
-      pidFile: path.join(dir, `A${no}.pid`), code: true,
+      pidFile: path.join(dir, `A${no}.pid`), code: true, group: true,
     }, { mode: 0o600 });
     const childEnv = withoutCode({ ...process.env, ...ctx.env, MINIONS_ROOT: ctx.root });
     if (code) childEnv.MINIONS_REVIEW_CODE = code;
