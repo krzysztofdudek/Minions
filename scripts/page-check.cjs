@@ -462,7 +462,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   if (running.length && !phone) {
     await page.evaluate((l) => { location.hash = '#/live/' + l; }, running[0]);
     await settle(page, 1500);
-    const rows = () => page.$$eval('#term details.msg', (x) => x.map((e) => ({ key: e.dataset.msg, kind: e.classList[1], word: e.querySelector('.mk2').textContent, title: (e.querySelector('.mt') || {}).textContent || '', text: e.querySelector('.mx').textContent, font: getComputedStyle(e.querySelector('.mb')).fontFamily, mark: getComputedStyle(e.querySelector('.mk2 i')).clipPath + ' ' + getComputedStyle(e.querySelector('.mk2 i')).borderRadius + ' ' + getComputedStyle(e.querySelector('.mk2 i')).height })));
+    const rows = () => page.evaluate(() => [...document.querySelectorAll('#term details.msg')].map((e) => ({ key: e.dataset.msg, kind: e.classList[1], word: e.querySelector('.mk2').textContent, title: (e.querySelector('.mt') || {}).textContent || '', text: e.querySelector('.mx').textContent, font: getComputedStyle(e.querySelector('.mb')).fontFamily, mark: getComputedStyle(e.querySelector('.mk2 i')).clipPath + ' ' + getComputedStyle(e.querySelector('.mk2 i')).borderRadius + ' ' + getComputedStyle(e.querySelector('.mk2 i')).height })));
     const svc = () => page.$eval('[data-act="svc"]', (b) => ({ text: b.textContent, pressed: b.getAttribute('aria-pressed') })).catch(() => null);
     const hidden = await rows();
     ok(hidden.length > 10 && !hidden.some((m) => m.kind === 'other'), 'service rows are hidden at first');
@@ -703,7 +703,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await settle(page, 500); await shot(page, 'series-park-confirm');
   await confirmYes(page);
   ok(!!(await until(async () => (await ask('series')).series.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the series');
-  ok(/^Put away the series clients: \d+ cards? left the board\.$/.test(await toast(page)), 'the note says what left: ' + await toast(page));
+  ok(await until(async () => /^Put away the series clients: \d+ cards? left the board\.$/.test(await toast(page)) && await undoOn(page)), 'the note says what left and offers Undo: ' + await toast(page));
   await page.click('#toast-u');
   const again = await confirmText(page);
   ok(/^Bring back \d+ cards?$/.test(again), 'Undo of putting a series away asks the counted question again: ' + again);

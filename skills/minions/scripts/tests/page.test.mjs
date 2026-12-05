@@ -209,7 +209,7 @@ test('page: an idea offers to be taken into consideration in its card sheet only
   assert.match(html, /^  eye: '<path /m);
 });
 
-const RECORD_ACTS = ['undodone', 'accept', 'consider', 'owndone', 'park', 'unpark', 'dropcard', 'totop', 'moveup', 'movedown', 'keep', 'answer', 'tickyes', 'sendback', 'ideasaccept', 'ideaspark', 'ideasdrop', 'parkseries', 'reopenseries', 'endrule', 'seenwords', 'protok', 'engine'];
+const RECORD_ACTS = ['undodone', 'accept', 'consider', 'owndone', 'park', 'unpark', 'dropcard', 'totop', 'moveup', 'movedown', 'keep', 'answer', 'tickyes', 'sendback', 'ideasaccept', 'ideasconsider', 'ideaspark', 'ideasdrop', 'parkseries', 'reopenseries', 'endrule', 'seenwords', 'protok', 'engine'];
 
 test('page: a lane, a Live row, the owner\'s tasks and every list carry no act that changes the record; a tap on them only opens', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
@@ -297,9 +297,9 @@ test('page: the Undo of a weighty act asks the same counted question again; it n
   assert.doesNotMatch(pageCode(html, 'ideasDo'), /undo: \{ do: 'unpark', cards: sel \}, text: 'Dropped ' \+ name \+ '\.', undone: 'Undone: ' \+ name \+ ' are back\.'/);
 });
 
-test('page: undo stays until the next act or until dismissed; a held decision is dropped, not sent, when the page is hidden', () => {
+test('page: undo stays until the next act or until dismissed; a held decision goes after a spell of quiet and is dropped, not sent, when the page is hidden', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.doesNotMatch(html, /HOLD_MS/, 'no timer sends a held decision');
+  assert.match(pageCode(html, 'armQuiet'), /setTimeout\(\(\) => \{ if \(document\.visibilityState !== 'visible'\) return; if \(handBusy\(\)\) armQuiet\(\); else flushPending\(\); \}, QUIET_MS\)/, 'a held decision is sent only after QUIET_MS of quiet on a page that is shown');
   assert.match(pageCode(html, 'toast'), /if \(undo\) \{ UNDO = \{ text, fn: undo, held: opts\.held \|\| null \}; showUndo\(\); return; \}/, 'an undo has no timer');
   assert.match(pageCode(html, 'holdAct'), /^  endUndo\(\);$/m, 'the next act ends the undo and sends what was held');
   assert.match(pageCode(html, 'doAct'), /^  endUndo\(\);$/m);
@@ -380,10 +380,10 @@ test('page: the first screen says where the work stands, lists what waits with i
   assert.equal((turn.match(/standsHtml\(L\) \+/g) || []).length, 2, 'both with and without waits');
   assert.equal((turn.match(/doneBlock\(\)/g) || []).length, 2);
   assert.match(pageCode(html, 'waitRow'), /<span class="qk">' \+ esc\(KIND\[w\.kind\]\[0\]\) \+ \(isFinite\(w\.since\) \? ' · since '/);
-  const h = new Function(`const S = { M: { st: { board: { root: '/b' } } } };
-    const store = {}; const localStorage = { getItem: (k) => store[k] || null, setItem: (k, v) => { store[k] = v; } };
+  const h = new Function(`const S = {};
+    const doneSend = () => {};
     let t = Date.parse('2026-12-05T10:00:00Z'); const now = () => t;
-    ${['sameDay', 'DONE_MAX', 'doneKey', 'doneAll', 'doneSave', 'doneAdd', 'doneMark'].map((n) => pageCode(html, n)).join('\n')}
+    ${['sameDay', 'DONE_MAX', 'doneAll', 'doneAdd', 'doneMark'].map((n) => pageCode(html, n)).join('\n')}
     return { doneAll, doneAdd, doneMark, later: () => { t += 86400000; } };`)();
   const id = h.doneAdd('Put away card 3.', { do: 'unpark', cards: [3] }, 'Undone: card 3 is back.');
   h.doneAdd('Recorded your answer to Q1.');
@@ -484,7 +484,8 @@ function ideasHarness(html) {
     const it = { id: 'i', kind: 'ideas', cards: [1, 2, 3, 4] };
     const curItem = () => it; const leaveItem = () => {}; const focusStage = () => {}; const hint = () => {};
     const titleOf = (n) => 'title ' + n; const cardName = (n) => 'card ' + n;
-    const holdAct = (b) => calls.push({ held: b });
+    const holdAct = (b, text, opts) => calls.push({ held: b, text, opts });
+    const M = () => ({ cards: { 4: { col: 'considering' } } }); const SENT_WHEN = 'later.';
     const doAct = (body, opts) => calls.push({ body, opts });
     const confirmAct = (o) => calls.push({ ask: o });
     ${['esc', 'plural', 'cap', 'cardsName', 'askBringBack', 'ideasDo', 'askedAgain', 'undoAsk'].map((n) => pageCode(html, n)).join('\n')}
@@ -590,4 +591,146 @@ test('page: one agent finishes, and an undone put-away names the lane it went ba
   assert.equal(backWhere({ col: 'owner' }), 'among your tasks');
   assert.equal(backWhere(undefined), 'in its place');
   assert.match(pageCode(html, 'ACT'), /^  park: [^\n]*const back = backWhere\(M\(\)\.cards\[n\]\);[^\n]*undone: 'Undone: ' \+ name \+ ' is back ' \+ back \+ '\.'/m);
+});
+
+test('page: the first greeting of the event stream fetches the state again only when the record has moved on', async () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const h = new Function(`
+    let loading = null;
+    const S = { data: null };
+    let asked = 0;
+    const loadState = () => { asked += 1; };
+    ${pageCode(html, 'catchUp')}
+    return { S, catchUp, asked: () => asked, set: (p) => { loading = p; } };`)();
+  const greet = (n) => ({ data: JSON.stringify({ n }) });
+  let done;
+  h.set(new Promise((r) => { done = r; }));
+  h.catchUp(greet(5));
+  h.S.data = { n: 5 };
+  h.set(null);
+  done();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(h.asked(), 0, 'the first load in flight is enough');
+  h.catchUp(greet(5));
+  assert.equal(h.asked(), 0);
+  h.catchUp(greet(6));
+  assert.equal(h.asked(), 1, 'a record that moved on after the state was read is read again');
+  h.S.data = null;
+  h.catchUp(greet(6));
+  assert.equal(h.asked(), 2, 'with no state at all it is read');
+  assert.match(html, /const was = S\.connected, first = !S\.everConnected;[^\n]*if \(first\) catchUp\(e\); else \{ loadState\('event'\);/);
+});
+
+test('page: the state carries the number the event stream greets with', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a card', '--words', 'w']);
+  const { server } = makeServer(e.dir);
+  try {
+    const port = await listenFree(server, '127.0.0.1', 0);
+    const base = `http://127.0.0.1:${port}`;
+    const state = await (await fetch(`${base}/state`)).json();
+    const stream = await fetch(`${base}/events`);
+    const first = await stream.body.getReader().read();
+    const hello = new TextDecoder().decode(first.value);
+    assert.equal(JSON.parse(hello.match(/data: (.*)/)[1]).n, state.n);
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+    server.changes?.close();
+  }
+}));
+
+test('page: the ideas on Your turn offer to be taken into consideration, held with an undo; a card in consideration is left out', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(pageCode(html, 'stIdeas'), /const considerBtn = cons \? '' : '<button type="button" class="btn" data-act="ideasconsider"/);
+  assert.match(pageCode(html, 'stIdeas'), /'<\/button>' \+ considerBtn \+ '<button type="button" class="btn" data-act="ideaspark"/);
+  assert.match(pageCode(html, 'ACT'), /^  ideasconsider: \(\) => ideasDo\('consider'\),$/m);
+  const h = ideasHarness(html);
+  h.pick([1, 2, 4]);
+  h.ideasDo('consider');
+  assert.equal(h.calls.length, 1, 'no question is asked');
+  assert.deepEqual(h.calls[0].held, { do: 'consider', cards: [1, 2] });
+  assert.deepEqual(h.calls[0].opts.hideCard, [1, 2]);
+  assert.match(h.calls[0].text, /into consideration\. Recorded later\.$/);
+  assert.match(h.calls[0].opts.undone, /stay in Ideas$/);
+});
+
+test('page: a held act can hide several cards at once', () => {
+  const h = pageHelpers(['cardsOfHeld']);
+  assert.deepEqual(h.cardsOfHeld({ hideCard: null }), []);
+  assert.deepEqual(h.cardsOfHeld({ hideCard: 3 }), [3]);
+  assert.deepEqual(h.cardsOfHeld({ hideCard: [3, 4] }), [3, 4]);
+});
+
+function sheetHarness(html, mode) {
+  return new Function('mode', `
+    const S = { card: {}, mode, inspTab: '', inspTech: false };
+    const M = () => ({ cards: {}, ready: [] }); const queue = () => []; const ic = () => '';
+    const critList = () => ''; const noCriterion = () => ''; const inspBatch = () => ''; const inspHistory = () => ''; const mdHtml = () => ''; const stateWords = () => ''; const viaWord = () => ''; const tc = () => '';
+    ${['esc', 'COLNAME', 'inspBody', 'inspector'].map((n) => pageCode(html, n)).join('\n')}
+    return { S, inspBody, inspector };`)(mode);
+}
+const doingCard = { class: 'standard', kind: 'task', column: 'doing', title: 't', batch: { agents: [{ label: 'A1', role: 'worker' }] } };
+
+test('page: the sheet of a card in work offers no watching on a phone, where no output opens', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  for (const [mode, offered] of [['wide', true], ['phone', false]]) {
+    const h = sheetHarness(html, mode);
+    h.S.card[1] = { data: doingCard };
+    for (const readonly of [false, true]) assert.equal(h.inspector(1, 'sheet', readonly).includes('data-act="openagent"'), offered, `${mode} ${readonly}`);
+  }
+});
+
+test('page: the sheet of the owner\'s own task does not say it is in Ready', () => {
+  const h = sheetHarness(fs.readFileSync(PAGE_FILE, 'utf8'), 'wide');
+  const card = { class: 'standard', kind: 'task', why: 'w', accepted: 'owner' };
+  assert.match(h.inspBody({ ...card, column: 'ready' }, false, ''), /In Ready by: you/);
+  assert.doesNotMatch(h.inspBody({ ...card, column: 'owner', for: 'owner' }, false, ''), /In Ready by/);
+  assert.doesNotMatch(h.inspBody({ ...card, column: 'done', for: 'owner' }, false, ''), /In Ready by/);
+});
+
+test('page: dropping several ideas leaves an Undo in what was done today, which asks before it brings them back', () => {
+  const h = ideasHarness(fs.readFileSync(PAGE_FILE, 'utf8'));
+  h.pick([1, 2]);
+  h.ideasDo('drop');
+  h.calls[0].ask.run();
+  const sent = h.calls[1];
+  assert.deepEqual(sent.body, { do: 'drop', cards: [1, 2] });
+  assert.equal(h.askedAgain(sent.body), true);
+  h.undoAsk(sent.body).open();
+  assert.equal(h.calls[2].ask.yes, 'Bring back 2 cards');
+  assert.equal(h.askedAgain({ do: 'drop', cards: [1] }), false, 'one dropped card has its own one-tap undo');
+});
+
+test('page: what was done here today is kept by the board, so another browser lists it and sees it undone', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const { server, token } = makeServer(e.dir);
+  try {
+    const port = await listenFree(server, '127.0.0.1', 0);
+    const base = `http://127.0.0.1:${port}/`;
+    const list = async () => (await (await fetch(new URL('done', base))).json()).list;
+    const send = async (body, headers = { 'content-type': 'application/json', 'x-minions-token': token }) => (await fetch(new URL('done', base), { method: 'POST', headers, body: JSON.stringify(body) })).status;
+    const entry = { id: 'a1', at: Date.now(), text: 'Put away card 3.', undo: { do: 'unpark', cards: [3] } };
+    assert.equal(await send({ add: entry }, { 'content-type': 'application/json' }), 403, 'only the board page writes');
+    assert.deepEqual(await list(), []);
+    assert.equal(await send({ add: entry }), 200);
+    assert.equal(await send({ add: entry }), 200, 'a repeat adds nothing');
+    assert.deepEqual((await list()).map((x) => [x.text, x.undo, x.state]), [['Put away card 3.', { do: 'unpark', cards: [3] }, '']]);
+    assert.equal(await send({ add: { ...entry, id: 'a0', at: Date.now() - 3 * 86400000 } }), 200);
+    assert.equal((await list()).length, 1, 'an old entry is not served');
+    assert.equal(await send({ mark: { id: 'a1', state: 'undone' } }), 200);
+    assert.equal((await list())[0].state, 'undone');
+    assert.equal(await send({ mark: { id: 'nope', state: 'undone' } }), 422);
+    assert.equal(await send({ other: 1 }), 422);
+  } finally {
+    server.closeAllConnections?.();
+    server.close();
+    server.changes?.close();
+  }
+}));
+
+test('page: the list of what was done today follows the board', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.doesNotMatch(pageCode(html, 'doneAll'), /localStorage/);
+  assert.match(html, /source\.addEventListener\('done', loadDone\);/);
 });

@@ -1161,7 +1161,7 @@ function loadState(reason) {
     const ids = new Set((st.waiting || []).map((w) => queueItem(w).id));
     S.hide.forEach((id) => { if (!ids.has(id) && !pendingHides().has(id)) S.hide.delete(id); });
     if (S.hideWords && !pendingKind('seen')) S.hideWords = false;
-    S.hideCards.forEach((n) => { if (!PENDING.some((p) => p.hideCard === n)) S.hideCards.delete(n); });
+    S.hideCards.forEach((n) => { if (!PENDING.some((p) => cardsOfHeld(p).includes(n))) S.hideCards.delete(n); });
     S.M = buildModel(st);
     const first = !S.ready;
     if (first) { S.MS = S.M; S.ready = true; route(); S.booted = true; document.documentElement.setAttribute('data-ready', '1'); return; }
@@ -1302,10 +1302,19 @@ function loadBrief(ref) {
 }
 
 let source = null, retry = null;
+function catchUp(e) {
+  let n = 0;
+  try { n = JSON.parse(e.data).n; } catch (x) { /* a greeting with no number asks for nothing */ }
+  const behind = () => { if (S.data && S.data.n < n) loadState('event'); };
+  if (loading) loading.then(behind);
+  else if (S.data) behind();
+  else loadState('first');
+}
 function connect() {
   try { source = new EventSource('events'); } catch (e) { disconnected(); return; }
-  source.addEventListener('hello', () => { const was = S.connected; S.connected = true; S.everConnected = true; S.asOf = null; loadState(was ? 'event' : 'event'); if (!was && S.ready) { renderRail(); renderHeader(); } });
+  source.addEventListener('hello', (e) => { const was = S.connected, first = !S.everConnected; S.connected = true; S.everConnected = true; S.asOf = null; if (first) catchUp(e); else { loadState('event'); loadDone(); } if (!was && S.ready) { renderRail(); renderHeader(); } });
   source.addEventListener('change', () => { S.connected = true; loadState('event'); });
+  source.addEventListener('done', loadDone);
   source.onerror = () => { disconnected(); };
 }
 function disconnected() {
@@ -1679,7 +1688,7 @@ function doneBlock() {
   const row = (e) => '<li data-k="done-' + esc(e.id) + '"><span class="dt">' + esc(e.text) + '</span><span class="oc">' + clock(e.at) + (e.state === 'undone' ? ' · undone' : e.state === 'gone' ? ' · can no longer be undone' : '') + '</span>' +
     ((e.undo || e.asked) && !e.state ? '<button type="button" class="btn sm" data-act="undodone" data-arg="' + esc(e.id) + '" data-k="undo-' + esc(e.id) + '" aria-label="Undo: ' + esc(e.text) + '"' + (e.asked ? ' aria-haspopup="dialog"' : '') + '>' + ic('back') + (e.asked ? 'Undo…' : 'Undo') + '</button>' : '') + '</li>';
   return '<section class="outside done-today" aria-labelledby="dt-h" data-k="done-today"><h2 class="lbl" id="dt-h">Done here today' + (list.length ? ' · ' + list.length : '') + '</h2>' +
-    (list.length ? '<ul class="olist">' + list.map(row).join('') + '</ul>' : '<p class="onote">Nothing yet. What you do on this page today shows here, with Undo while it can still be taken back.</p>') + '</section>';
+    (list.length ? '<ul class="olist">' + list.map(row).join('') + '</ul>' : '<p class="onote">Nothing yet. What you do on this board\'s page today, on any of your devices, shows here, with Undo while it can still be taken back.</p>') + '</section>';
 }
 function waitRow(w, it) {
   return '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qk">' + esc(KIND[w.kind][0]) + (isFinite(w.since) ? ' · since ' + (sameDay(w.since, now()) ? clock(w.since) : dayLabel(w.since)) : '') + '</span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>';
@@ -1917,10 +1926,12 @@ function stIdeas(it) {
   };
   const rows = cards.map((n) => { const c = L.cards[n] || { title: 'card ' + n, tags: [], by: '' }; const on = sel.includes(n); const why = (it.whys || {})[n]; const plain = (it.plains || {})[n]; return '<tr class="' + (on ? '' : 'off') + '"><td><label class="box"><input type="checkbox" data-act="ideasel" data-arg="' + n + '" data-k="isel-' + n + '" aria-label="Select card ' + n + '"' + (on ? ' checked' : '') + '></label></td><td><a class="no" href="#/board/' + n + '">' + n + '</a> ' + esc(c.title) + (plain ? '<span class="plain">' + esc(plain) + '</span>' : '') + (why ? '<small>' + (plain ? '<span class="agents">for agents</span>' : '') + esc(why) + '</small>' : '') + extra(n) + '</td><td class="who ideas-by">' + esc(whoText(c.by)) + '</td><td class="who ideas-se"><span class="tag">' + esc((c.tags || [])[0] || '') + '</span></td></tr>'; }).join('');
   const all = chosen.length === cards.length;
+  const takeable = chosen.filter((n) => !L.cards[n] || L.cards[n].col !== 'considering');
+  const considerBtn = cons ? '' : '<button type="button" class="btn" data-act="ideasconsider" data-k="act-consider"' + (takeable.length ? '' : ' aria-disabled="true"') + '>' + ic('eye') + 'Take into consideration (' + takeable.length + ')</button>';
   return '<article class="stage" aria-labelledby="stage-title">' + head +
     '<p class="muted" style="margin-top:8px;font-size:13px">' + (cons ? 'These are taken in to be analysed. Nobody works them until you accept them; put away or drop what the analysis rules out.' : 'Nobody works an idea until you accept it or a rule of yours lets it in.') + ' Accepted cards join Ready in the order of the board.</p>' +
     '<section class="sec"><table class="itab"><thead><tr><th><label class="box"><input type="checkbox" data-act="ideaall" data-k="isel-all" aria-label="Select all ideas"' + (all ? ' checked' : '') + '></label></th><th>Card and what it means for you</th><th class="ideas-by">Proposed by</th><th class="ideas-se">Series</th></tr></thead><tbody>' + rows + '</tbody></table></section>' +
-    '<footer class="st-acts"><button type="button" class="btn primary" data-act="ideasaccept" data-k="act-accept"' + (chosen.length ? '' : ' aria-disabled="true"') + '>' + ic('check') + 'Accept selected (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><button type="button" class="btn" data-act="ideaspark" data-k="act-park"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Put away (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><button type="button" class="btn quiet" data-act="ideasdrop" data-k="act-drop"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Drop (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><span class="hint">' + (chosen.length ? chosen.length + ' of ' + cards.length + ' selected' : 'Select the ideas to act on') + '<span class="keyhint"> · Space toggles</span></span></footer></article>';
+    '<footer class="st-acts"><button type="button" class="btn primary" data-act="ideasaccept" data-k="act-accept"' + (chosen.length ? '' : ' aria-disabled="true"') + '>' + ic('check') + 'Accept selected (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button>' + considerBtn + '<button type="button" class="btn" data-act="ideaspark" data-k="act-park"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Put away (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><button type="button" class="btn quiet" data-act="ideasdrop" data-k="act-drop"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Drop (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><span class="hint">' + (chosen.length ? chosen.length + ' of ' + cards.length + ' selected' : 'Select the ideas to act on') + '<span class="keyhint"> · Space toggles</span></span></footer></article>';
 }
 
 function filtered(list) {
@@ -2052,7 +2063,7 @@ function inspector(no, how, readonly) {
     if (col === 'checking' && queue().some((w) => w.kind === 'tick' && w.card === no)) acts.push(['tickcard', 'Open your tick', '↵', 'check']);
     if (col === 'parked' || col === 'dropped') acts.push(['unpark', 'Bring back', '', 'bringback']);
   }
-  if (col === 'doing' && c.batch) { const ag = (c.batch.agents || []).slice(-1)[0]; if (ag) acts.push(['openagent', 'Watch the ' + ag.role, readonly ? '' : 'L', 'live']); }
+  if (col === 'doing' && c.batch && S.mode !== 'phone') { const ag = (c.batch.agents || []).slice(-1)[0]; if (ag) acts.push(['openagent', 'Watch the ' + ag.role, readonly ? '' : 'L', 'live']); }
   const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>series <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + (c.repo ? '<span>repo <b>' + esc(c.repo) + '</b></span>' : '') + ((c.refs || []).length ? '<span>' + (c.refs.length > 1 ? 'references' : 'reference') + ' <b>' + c.refs.map(esc).join(', ') + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
   const series = (c.tags || []).length ? '<span class="iser">' + c.tags.map((t) => 'series ' + esc(t)).join(' · ') + '</span>' : '';
   const actBar = acts.length ? '<footer class="iacts" aria-label="What you can do with card ' + no + '">' + acts.map((a, i) => '<button type="button" class="btn sm' + (i === 0 ? '' : ' quiet') + '" data-act="' + a[0] + '" data-arg="' + no + '" data-k="ia-' + a[0] + '">' + ic(a[3]) + esc(a[1]) + (a[2] ? ' <kbd>' + a[2] + '</kbd>' : '') + '</button>').join('') + '</footer>' : '';
@@ -2150,7 +2161,7 @@ function inspBody(c, readonly, facts) {
   if (c.words) words.push('<div class="words"><q>' + esc(c.words) + '</q><small>your words when you filed it, ' + esc(viaWord(c.via)) + '</small></div>');
   (c.returns || []).forEach((r) => words.push('<div class="words"><q>' + esc(r.words) + '</q><small>you sent it back · ' + tc(r.at) + '</small></div>'));
   const why = c.plain ? '<span class="lbl">For you</span><p data-k="card-plain">' + esc(c.plain) + '</p>' + (c.why ? '<span class="lbl" style="margin-top:12px">Why, for agents</span><p class="muted" data-k="card-why">' + esc(c.why) + '</p>' : '') : '<span class="lbl">Why</span><p>' + (c.why ? esc(c.why) : '<span class="muted">No reason recorded.</span>') + '</p>';
-  let h = '<section>' + why + words.join('') + (c.accepted ? '<p class="muted" style="font-size:12px;margin-top:8px">In Ready by: ' + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + '</section>';
+  let h = '<section>' + why + words.join('') + (c.accepted && c.column !== 'owner' && c.for !== 'owner' ? '<p class="muted" style="font-size:12px;margin-top:8px">In Ready by: ' + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + '</section>';
   let t = '';
   const lk = c.linked || {};
   const far = c.far || [];
@@ -2524,6 +2535,7 @@ function healthDetail(t) {
 
 let UNDO = null, toastTimer = null, toastInfo = false;
 const PENDING = [];
+function cardsOfHeld(p) { return p.hideCard == null ? [] : [].concat(p.hideCard); }
 function pendingHides() { return new Set(PENDING.map((p) => p.hide).filter(Boolean)); }
 function pendingKind(k) { return PENDING.some((p) => p.body.do === k); }
 function paintToast(text, undo, warn) {
@@ -2608,16 +2620,16 @@ function actWhat(b) {
 function refusedText(r, what) { return 'Could not ' + what + ': ' + whyNot(r.said) + '.'; }
 function refused(r, what) { const t = refusedText(r, what || 'do that'); toast(t, null, { warn: true, long: true }); announce(t); }
 const DONE_MAX = 40;
-function doneKey() { return 'minions-done:' + (((S.M || {}).st || {}).board || {}).root; }
-function doneAll() { try { return JSON.parse(localStorage.getItem(doneKey()) || '[]').filter((e) => e && sameDay(e.at, now())); } catch (e) { return []; } }
-function doneSave(list) { try { localStorage.setItem(doneKey(), JSON.stringify(list.slice(-DONE_MAX))); } catch (e) { /* private mode keeps no list */ } }
-function doneAdd(text, undo, undone, expect, asked) { const list = doneAll(); const e = { id: now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), text, undo: undo || null, undone: undone || null, expect: expect || null, asked: asked || null, state: '' }; list.push(e); doneSave(list); return e.id; }
-function doneMark(id, state) { const list = doneAll(); const e = list.find((x) => x.id === id); if (e) { e.state = state; doneSave(list); } }
+function doneAll() { return (S.done || []).filter((e) => e && sameDay(e.at, now())); }
+function doneSend(change) { fetch('done', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Minions-Token': TOKEN }, body: JSON.stringify(change) }).catch(() => { /* the entry stays on this page */ }); }
+function doneAdd(text, undo, undone, expect, asked) { const e = { id: now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), text, undo: undo || null, undone: undone || null, expect: expect || null, asked: asked || null, state: '' }; S.done = (S.done || []).concat(e).slice(-DONE_MAX); doneSend({ add: e }); return e.id; }
+function doneMark(id, state) { const e = (S.done || []).find((x) => x.id === id); if (e) { e.state = state; doneSend({ mark: { id, state } }); } }
+function loadDone() { getJson('done').then((d) => { if (same(S.done, d.list)) return; S.done = d.list; if (S.ready && S.screen === 'turn') renderBodyKeep(); }).catch(() => { /* an older server keeps no list */ }); }
 function seriesNow(tag) { const L = S.M; const x = L.series.find((y) => y.tag === tag) || L.tags.find((y) => y.tag === tag) || {}; return x; }
 function askedAgain(u) {
   if (u.do === 'engine') return true;
   if (u.tag && (u.do === 'park' || u.do === 'unpark')) return true;
-  if (u.do === 'park' && (u.cards || []).length > 1) return true;
+  if ((u.do === 'park' || u.do === 'drop') && (u.cards || []).length > 1) return true;
   return u.do === 'series' && !!u.tag;
 }
 function undoAsk(u) {
@@ -2625,7 +2637,7 @@ function undoAsk(u) {
     const on = !!((S.M.st.board || {}).engine || {}).on;
     return on !== !!u.on ? { stale: 'the engine is ' + (on ? 'on' : 'paused') + ' again already' } : { open: toggleEngine };
   }
-  if (u.do === 'park' && u.cards) return { open: () => askBringBack(u.cards, 'card') };
+  if ((u.do === 'park' || u.do === 'drop') && u.cards) return { open: () => askBringBack(u.cards, 'card') };
   if (u.do === 'park' || u.do === 'unpark') {
     const parked = seriesNow(u.tag).state === 'parked';
     return parked !== (u.do === 'park') ? { stale: 'the series ' + u.tag + ' is ' + (parked ? 'put away' : 'on the board') + ' again already' } : { open: () => askParkSeries(u.tag) };
@@ -2679,7 +2691,7 @@ async function doAct(body, opts) {
 function unhold(p) {
   const i = PENDING.indexOf(p); if (i >= 0) PENDING.splice(i, 1);
   if (p.hide) S.hide.delete(p.hide);
-  if (p.hideCard != null) S.hideCards.delete(p.hideCard);
+  cardsOfHeld(p).forEach((n) => S.hideCards.delete(n));
 }
 const QUIET_MS = 20000;
 let quietTimer = null;
@@ -2694,7 +2706,7 @@ function holdAct(body, text, opts) {
   PENDING.push(p);
   armQuiet();
   if (p.hide) S.hide.add(p.hide);
-  if (p.hideCard != null) S.hideCards.add(p.hideCard);
+  cardsOfHeld(p).forEach((n) => S.hideCards.add(n));
   rebuild();
   if (opts.after) opts.after();
   render();
@@ -2712,7 +2724,7 @@ async function sendPending(p) {
   if (UNDO && UNDO.held === p) { UNDO = null; showUndo(); }
   const r = await post(p.body);
   const i = PENDING.indexOf(p); if (i >= 0) PENDING.splice(i, 1);
-  if (!r.ok) { if (p.hide) S.hide.delete(p.hide); if (p.hideCard != null) S.hideCards.delete(p.hideCard); rebuild(); render(); refused(r, actWhat(p.body)); }
+  if (!r.ok) { if (p.hide) S.hide.delete(p.hide); cardsOfHeld(p).forEach((n) => S.hideCards.delete(n)); rebuild(); render(); refused(r, actWhat(p.body)); }
   else { doneAdd('Recorded ' + p.what + '.'); announce('Recorded ' + p.what + '.'); }
   loadState('act');
 }
@@ -2869,6 +2881,7 @@ const ACT = {
   ideaall: (a, el) => { const it = curItem(); S.ideaSel[it.id] = el.checked ? (it.cards || []).slice() : []; render(); },
   ideasaccept: () => ideasDo('accept'),
   ideaspark: () => ideasDo('park'),
+  ideasconsider: () => ideasDo('consider'),
   ideasdrop: () => ideasDo('drop'),
   card: (a) => { if (suppressClick) return; go('board/' + a); },
   closeinsp: () => closeInspector(),
@@ -2948,6 +2961,13 @@ function ideasDo(kind) {
   const name = cardsName(sel);
   const after = () => { S.ideaSel[id] = []; if (!left.length) leaveItem(it); };
   const word = it.kind === 'considering' ? 'card' : 'idea';
+  if (kind === 'consider') {
+    const take = sel.filter((n) => (M().cards[n] || {}).col !== 'considering');
+    if (!take.length) { hint('Select an idea that is not in consideration yet.'); return; }
+    const taken = cardsName(take);
+    holdAct({ do: 'consider', cards: take }, 'Took ' + taken + ' into consideration. Recorded ' + SENT_WHEN, { hideCard: take, after: () => { S.ideaSel[id] = []; if (!(it.cards || []).some((n) => !take.includes(n) && !S.hideCards.has(n))) leaveItem(it); }, what: 'taking ' + taken + ' into consideration', undone: taken + (take.length > 1 ? ' stay' : ' stays') + ' in Ideas' });
+    focusStage(); return;
+  }
   if (kind === 'accept' && sel.length === 1) { const n = sel[0]; holdAct({ do: 'accept', cards: [n] }, 'Accepted ' + name + ': it joins Ready. Recorded ' + SENT_WHEN, { hideCard: n, after, what: 'accepting ' + name, undone: name + ' stays where it was' }); focusStage(); return; }
   if (kind === 'park' && sel.length === 1) { doAct({ do: 'park', cards: sel }, { undo: { do: 'unpark', cards: sel }, expect: { cards: sel.slice(), cols: ['parked'] }, text: 'Put away ' + name + '.', undone: 'Undone: ' + name + ' is back.', onOk: after }); focusStage(); return; }
   if (kind === 'drop' && sel.length === 1) { doAct({ do: 'drop', cards: sel }, { undo: { do: 'unpark', cards: sel }, expect: { cards: sel.slice(), cols: ['dropped'] }, text: 'Dropped ' + name + '.', undone: 'Undone: ' + name + ' is back.', onOk: after }); focusStage(); return; }
@@ -3629,6 +3649,7 @@ S.mode = modeFor(app.clientWidth); app.dataset.mode = S.mode;
 skeleton();
 connect();
 loadState('first');
+loadDone();
 setInterval(() => { if (!S.ready && !loading) loadState('first'); }, 4000);
 // A session's hold goes stale by the clock alone, which writes nothing to the record, so no change event comes.
 setInterval(() => { if (S.ready && S.connected && !loading && S.M.lead.who === 'session') loadState('event'); }, 30000);

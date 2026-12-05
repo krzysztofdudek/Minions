@@ -9,6 +9,7 @@ import { settingsFile } from './machine.mjs';
 import { asset, encodingOf, packed, sendAsset, MOVING } from './wire.mjs';
 import { parseArgs } from './args.mjs';
 import { readEvents } from './store.mjs';
+import { readDone, changeDone } from './done.mjs';
 import { boardJson } from './views.mjs';
 import { sweepOwed } from './owed.mjs';
 import { sweepShown } from './batches.mjs';
@@ -476,6 +477,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         }
       }
       if (req.method === 'GET' && p === '/events') return changes.add(res);
+      if (req.method === 'GET' && p === '/done') return sendJson(res, 200, { list: readDone(root) });
       let m;
       if (req.method === 'GET' && (m = p.match(/^\/log\/([RrAa])([a-z0-9-]+)$/i))) {
         const kind = m[1].toUpperCase();
@@ -508,6 +510,19 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         const file = v && /^[0-9a-f]{64}$/.test(v) && inside ? exhibitFile(root, { file: rel, sha: v }) : null;
         if (file) return send(res, 200, fs.readFileSync(file), typeOf(rel), EXHIBIT_HEADERS);
         return sendFileUnder(res, base, p.slice(9), EXHIBIT_HEADERS);
+      }
+      if (req.method === 'POST' && p === '/done') {
+        const why = actAllowed(req, token);
+        if (why) return sendJson(res, 403, { ok: false, said: why });
+        let body;
+        try {
+          body = JSON.parse((await readBody(req)) || '{}');
+        } catch (e) {
+          return sendJson(res, 400, { ok: false, said: `the body is not JSON: ${e.message}` });
+        }
+        if (!changeDone(root, body)) return sendJson(res, 422, { ok: false, said: 'it adds one entry or marks one' });
+        changes.broadcast('event: done\ndata: {}\n\n');
+        return sendJson(res, 200, { ok: true });
       }
       if (req.method === 'POST' && p === '/act') {
         const why = actAllowed(req, token);
