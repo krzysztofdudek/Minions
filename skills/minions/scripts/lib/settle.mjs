@@ -238,7 +238,3 @@ function considerWhy(b, c) {
   if (x.inWork) parts.push(`held there while card ${x.inWork.no} is in work`);
   return parts.join(', ');
 }
-
-export function thingsText(things) {
-  return plural(things.length, 'thing');
-}
