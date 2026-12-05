@@ -29,7 +29,7 @@ const STUCK = `${HEAD}fs.writeFileSync('work.txt', 'x\\n');
 git('add', '-A');
 git('commit', '-q', '-m', 'work');
 if (label === 'B1') {
-  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done', 2: { state: 'stuck', note: 'which database?' } } }));
+  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done', 2: { state: 'stuck', note: 'which database, postgres or sqlite?' } } }));
   m('report', 'B1');
 } else m('report', label, '--done', 'all');
 `;
