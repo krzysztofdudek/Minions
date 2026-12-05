@@ -1,4 +1,5 @@
 import { compareNos } from './ids.mjs';
+import { CONSOLE_LEADS } from './flags.mjs';
 import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
@@ -89,7 +90,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
   }
   for (const l of b.leads.values()) {
     if (l.state !== 'open' || liveAgent(b, l.id)) continue;
-    const byConsole = l.situation === 'drift' && !leadStarts(b, l.id);
+    const byConsole = CONSOLE_LEADS.has(l.situation) && !leadStarts(b, l.id);
     add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, l.cards.length ? b.cardsOf(l.cards) : refCards(b, l.id), byConsole ? 'the session' : leadWait(l.id, l.situation), byConsole ? { hand: true } : {});
   }
   if (runnerOf(b, 'lead')) {

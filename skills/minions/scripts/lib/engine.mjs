@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { CONSOLE_LEADS } from './flags.mjs';
 import path from 'node:path';
 import { Ctx } from './context.mjs';
 import { parseArgs } from './args.mjs';
@@ -7,7 +8,7 @@ import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode } from './batches.mjs';
-import { LANGS, ownerLang, budgetQuestion, cannotStartQuestion, decisionQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
+import { LANGS, ownerLang, budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
@@ -159,7 +160,7 @@ export class Tick {
     const x = budgetReached(this.b);
     if (x) {
       this.stopped = x;
-      if (leftToStart(this.ctx)) this.askOnce(budgetQuestion(ownerLang(this.b), x), { day: true, same: LANGS.map((l) => budgetQuestion(l, x).text) });
+      if (leftToStart(this.ctx)) this.askOnce(budgetQuestion(ownerLang(this.b), x), { day: true, same: budgetTexts(x) });
       return false;
     }
     return true;
@@ -183,7 +184,7 @@ export class Tick {
   }
 
   withdrawBudgetQuestions() {
-    const kinds = new Map(BUDGETS.flatMap((k) => LANGS.map((l) => [budgetQuestion(l, k).text, k])));
+    const kinds = new Map(BUDGETS.flatMap((k) => budgetTexts(k).map((t) => [t, k])));
     const today = localDay(new Date());
     for (const q of this.b.questionsOpen()) {
       if (q.by !== 'engine' || !kinds.has(q.text)) continue;
@@ -260,12 +261,12 @@ export class Tick {
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1 });
       return;
     }
-    if (settles(lead.situation) || lead.situation === 'drift') return;
+    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation)) return;
     const s = leadSituation(this.ctx, lead);
     const runner = !!runnerOf(b, 'lead');
     const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
     const blocks = lead.situation === 'stuck' ? s.cards.map((c) => c.id) : [];
-    this.askOnce(decisionQuestion(ownerLang(b), lead.situation, { runner, tries }, s.cards), { lead: lead.id, blocks, detail: `L${lead.no} needs a decision and ${why}: ${s.text}` });
+    this.askOnce(decisionQuestion(ownerLang(b), lead.situation, { runner, tries, asked: s.asked }, s.cards), { lead: lead.id, blocks, detail: `L${lead.no} needs a decision and ${why}: ${s.text}` });
   }
 
   openLeadCall(situation, ref, more) {

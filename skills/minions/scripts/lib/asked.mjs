@@ -1,5 +1,6 @@
 import { plainProblem, ownerSample } from './plain.mjs';
 import { cut } from './util.mjs';
+import { actJson, actText } from './optacts.mjs';
 
 const POLISH_LETTER = /[ąćęłńśźż]/i;
 const POLISH_WORDS = /(?<![\p{L}])(?:nie|jest|czy|jak|tak|dla|oraz|tylko|zrob)(?![\p{L}])/giu;
@@ -53,6 +54,12 @@ export function budgetQuestion(lang, kind) {
     because: 'the limit is what you chose for a day, and waiting one day loses nothing',
     meanwhile: 2,
   };
+}
+
+const BUDGET_BEFORE = (kind) => [`the daily budget of ${kind} is used: raise it or wait for tomorrow`];
+
+export function budgetTexts(kind) {
+  return [...LANGS.map((l) => budgetQuestion(l, kind).text), ...BUDGET_BEFORE(kind)];
 }
 
 const JOBS = {
@@ -134,12 +141,23 @@ const DECISIONS = {
   },
 };
 
-export function decisionQuestion(lang, situation, { runner, tries }, cards) {
+function workerAsked(lang, asked) {
+  if (asked == null || !String(asked).trim()) return '';
+  const said = cut(String(asked).replace(/\s+/g, ' ').replace(/"/g, "'").trim(), 200);
+  const end = /[.?!…]$/.test(said) ? '' : '.';
+  if (!plainProblem(said) && !/[$\\]/.test(said)) return lang === 'pl' ? ` Wykonawca pyta: „${said}”${end}` : ` The worker asks: “${said}”${end}`;
+  return lang === 'pl'
+    ? ' Wykonawca zapisał swoje pytanie technicznym językiem, więc nie jest tu powtórzone: jest zapisane przy tym pytaniu, w części dla pomocników, i każdy pomocnik na tablicy może Ci je odczytać.'
+    : ' The worker wrote its question in technical words, so it is not repeated here: it is kept with this question, in the part for helpers, and any helper on the board can read it out to you.';
+}
+
+export function decisionQuestion(lang, situation, { runner, tries, asked }, cards) {
   const why = lang === 'pl'
     ? (runner ? `pomocnik od takich decyzji kończył ${times(lang, tries)} bez decyzji` : 'nikt nie jest ustawiony, żeby zdecydować za Ciebie')
     : (runner ? `the helper for such decisions ended ${times(lang, tries)} without one` : 'nobody is set up to decide it in your place');
   const q = DECISIONS[lang][situation](why);
-  return { ...q, context: `${q.context}${about(lang, cards)}` };
+  const worker = situation === 'stuck' ? workerAsked(lang, asked) : '';
+  return { ...q, context: `${q.context}${worker}${about(lang, cards)}` };
 }
 
 export function takeoverQuestion(b, batch, lang = ownerLang(b)) {
@@ -173,7 +191,7 @@ export const PARTS_TEXT = 'five parts: the question, ending with one question ma
 export const WHOSE_HOW = 'ask him only what he can decide from knowing the product alone; what needs the code, the tool or the board to answer is yours or the lead\'s';
 
 export function splitOption(raw) {
-  if (raw && typeof raw === 'object') return { choice: String(raw.choice ?? '').trim(), leads: raw.leads == null ? null : String(raw.leads).trim() || null };
+  if (raw && typeof raw === 'object') return { choice: String(raw.choice ?? '').trim(), leads: raw.leads == null ? null : String(raw.leads).trim() || null, ...(raw.act && typeof raw.act === 'object' ? { act: raw.act } : {}) };
   const s = String(raw ?? '');
   const i = s.indexOf('=>');
   if (i < 0) return { choice: s.trim(), leads: null };
@@ -231,7 +249,7 @@ export function partsJson(b, q) {
   return {
     question: q.text,
     context: q.context,
-    options: q.options.map((choice, i) => ({ choice, leads: q.leads[i] ?? null })),
+    options: q.options.map((choice, i) => ({ choice, leads: q.leads[i] ?? null, act: actJson(b, q.acts?.[i]) })),
     recommend: q.recommend,
     because: q.because,
     waits: q.waits === 'option' ? { kind: 'meanwhile', option: q.meanwhile, choice: q.options[q.meanwhile - 1] ?? null }
@@ -244,7 +262,12 @@ export function partsJson(b, q) {
 
 export function waitsText(b, q) {
   if (q.waits === 'option') return `meanwhile the work goes on with option ${q.meanwhile}: ${q.options[q.meanwhile - 1]}`;
-  if (q.waits === 'held') return `meanwhile ${[...q.refs, ...b.heldCards(q).map((c) => c.no)].join(' ') || 'nothing'} wait${q.refs.length + b.heldCards(q).length === 1 ? 's' : ''}`;
+  if (q.waits === 'held') {
+    const cards = b.heldCards(q).map((c) => c.no);
+    const named = [cards.length ? `${cards.length === 1 ? 'card' : 'cards'} ${cards.join(' ')}` : null, q.refs.length ? q.refs.join(' ') : null].filter(Boolean);
+    if (!named.length) return 'meanwhile nothing waits';
+    return `meanwhile ${named.join(' and ')} wait${cards.length + q.refs.length === 1 ? 's' : ''}`;
+  }
   if (q.waits === 'nothing') return 'nothing waits for the answer';
   return null;
 }
@@ -252,7 +275,7 @@ export function waitsText(b, q) {
 export function partsLines(b, q) {
   const out = [];
   if (q.context) out.push(`context: ${q.context}`);
-  q.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}${q.leads[i] ? ` => ${q.leads[i]}` : ''}`));
+  q.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}${q.leads[i] ? ` => ${q.leads[i]}` : ''}${q.acts?.[i] ? ` · picking it ${actText(b, q.acts[i])}` : ''}`));
   if (q.recommend) out.push(`recommended: option ${q.recommend}${q.because ? `, because ${q.because}` : ''}`);
   const w = waitsText(b, q);
   if (w) out.push(w);
@@ -274,12 +297,13 @@ export function askCommand(ctx, p, extra = []) {
   if (p.nothing) parts.push('--nothing-waits');
   if (!waitsOf(p).length) parts.push('--meanwhile <n>|--blocks <cards or references>|--nothing-waits');
   for (const l of p.look ?? []) parts.push('--look', qt(l));
+  for (const x of p.actSpecs ?? []) parts.push('--act', qt(x));
   parts.push(...extra);
   return ctx.cmd(parts.join(' '));
 }
 
 export function partsEvent(p) {
-  const options = (p.options ?? []).map(splitOption);
+  const options = (p.options ?? []).map(splitOption).map((o, i) => (p.acts?.[i] ? { ...o, act: p.acts[i] } : o));
   const meanwhile = p.meanwhile != null && p.meanwhile !== '' ? Number(p.meanwhile) : undefined;
   const waits = meanwhile != null ? 'option' : p.held ? 'held' : p.nothing ? 'nothing' : undefined;
   return {
