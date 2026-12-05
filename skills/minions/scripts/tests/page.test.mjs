@@ -701,8 +701,13 @@ test('page: the sheet of the owner\'s own task does not say it is in Ready', () 
   const h = sheetHarness(fs.readFileSync(PAGE_FILE, 'utf8'), 'wide');
   const card = { class: 'standard', kind: 'task', why: 'w', accepted: 'owner' };
   assert.match(h.inspBody({ ...card, column: 'ready' }, false, ''), /In Ready by: you/);
-  assert.doesNotMatch(h.inspBody({ ...card, column: 'owner', for: 'owner' }, false, ''), /In Ready by/);
-  assert.doesNotMatch(h.inspBody({ ...card, column: 'done', for: 'owner' }, false, ''), /In Ready by/);
+  for (const column of ['doing', 'checking', 'done', 'parked']) {
+    const sheet = h.inspBody({ ...card, column }, false, '');
+    assert.match(sheet, /Let into Ready by: you/, column);
+    assert.doesNotMatch(sheet, /In Ready by/, column);
+  }
+  assert.doesNotMatch(h.inspBody({ ...card, column: 'owner', for: 'owner' }, false, ''), /Ready by/);
+  assert.doesNotMatch(h.inspBody({ ...card, column: 'done', for: 'owner' }, false, ''), /Ready by/);
 });
 
 test('page: dropping several ideas leaves an Undo in what was done today, which asks before it brings them back', () => {
