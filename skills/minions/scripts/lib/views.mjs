@@ -6,7 +6,7 @@ import { runLine } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural } from './util.mjs';
 import { byRank } from './state.mjs';
-import { reachText, classText } from './cmd-board.mjs';
+import { reachText, classText, askedTo } from './cmd-board.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 
@@ -39,6 +39,23 @@ export function columnCounts(b) {
 export function ownerCounts(b) {
   const qs = b.questionsOpen().filter((q) => q.to === 'owner');
   return { questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, markers: markersHeld(b).length };
+}
+
+export function outsideItems(ctx) {
+  const b = ctx.board();
+  return b.questionsOpen().filter((q) => q.to === 'outside').map((q) => {
+    const cards = b.cardsOf(q.blocks).map((c) => c.no);
+    return {
+      kind: 'outside', label: `Q${q.no}`, title: q.text, who: q.who, default: q.default, options: q.options, since: q.at, holds: q.blocks.length, ref: q.id, cards, by: q.by,
+      card: q.card ? b.cards.get(q.card)?.no ?? null : null,
+      line: `Q${q.no} to ${q.who}: ${q.text} (default since ${q.at}: ${q.default})${cards.length ? ` · holds ${cards.join(' ')}` : ''}`,
+      cmd: `${ctx.m} answer Q${q.no} "…" --who "…"`,
+    };
+  });
+}
+
+function outsideText(n) {
+  return `waiting outside: ${plural(n, 'question')}, meanwhile the work runs on ${n === 1 ? 'its default' : 'their defaults'}`;
 }
 
 export function openReviewList(b) {
@@ -82,6 +99,11 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.ideas) op.push(`${o.ideas} idea${o.ideas > 1 ? 's' : ''}`);
   if (o.markers) op.push(plural(o.markers, 'batch with conflict markers', 'batches with conflict markers'));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
+  const outside = outsideItems(ctx);
+  if (outside.length) {
+    lines.push(outsideText(outside.length));
+    for (const x of outside) lines.push(`- ${x.line}   → ${x.cmd}`);
+  }
   const h = health(ctx);
   lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}`);
   lines.push('');
@@ -101,7 +123,7 @@ export function digest(ctx, { withRules = true } = {}) {
     const { boundaries, rules } = consoleRules(b);
     if (boundaries.length || rules.length) lines.push('boundaries and rules for you:', ...boundaries, ...rules);
   }
-  return { lines, moves, counts: k, owner: o, health: h, reviews };
+  return { lines, moves, counts: k, owner: o, health: h, reviews, outside };
 }
 
 export function evidence(ctx, card) {
@@ -161,7 +183,7 @@ export function cmdNext(ctx) {
     ctx.quiet = true;
     return;
   }
-  if (ctx.json) return { lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews };
+  if (ctx.json) return { lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside };
   d.lines.forEach((l) => ctx.out(l));
 }
 
@@ -263,12 +285,12 @@ export function cmdShow(ctx) {
       json = { ...json, text: ent.text, scope: ent.scope, inForce: b.decisionInForce(ent) };
       break;
     case 'question':
-      out.push(`Q${ent.no} to the ${ent.to}: ${ent.text}`);
+      out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
       if (ent.default) out.push(`default: ${ent.default} (since ${ent.at})`);
       ent.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}`));
       if (ent.blocks.length) out.push(`holds: ${b.cardsOf(ent.blocks).map((c) => c.no).join(' ')}`);
-      if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
-      json = { ...json, text: ent.text, default: ent.default, options: ent.options, answer: ent.answer };
+      if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
+      json = { ...json, text: ent.text, default: ent.default, options: ent.options, answer: ent.answer, to: ent.to, who: ent.who };
       break;
     case 'agent':
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
@@ -354,7 +376,7 @@ export function cmdList(ctx) {
   } else if (what === 'decisions') {
     for (const d of b.decisions.values()) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}`, json: { label: `D${d.no}`, text: d.text, scope: d.scope, inForce: b.decisionInForce(d) } });
   } else if (what === 'questions') {
-    for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to the ${q.to}: ${cut(q.text, 100)}${q.answer ? ' · answered' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer } });
+    for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? ' · answered' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer } });
   } else if (what === 'agents') {
     for (const x of b.agents.values()) rows.push({ line: `A${x.no} ${x.role} ${b.label(x.ref)} · ${x.state}`, json: { label: `A${x.no}`, role: x.role, state: x.state } });
     for (const l of b.leads.values()) rows.push({ line: `L${l.no} lead ${l.situation} · ${l.state}`, json: { label: `L${l.no}`, situation: l.situation, state: l.state } });
@@ -451,13 +473,18 @@ export function cmdOwner(ctx) {
   const h = health(ctx);
   const reviews = openReviewList(b);
   const away = awayCards(ctx);
-  if (ctx.json) return { waiting: items, away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  const outside = outsideItems(ctx);
+  if (ctx.json) return { waiting: items, outside, away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
   ctx.out(`waiting on you${items.length || away.length ? '' : ': nothing'}`);
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`);
     for (const [no, plain] of Object.entries(it.plains ?? {})) if (plain) ctx.out(`   ${no} ${cut(b.find('card', Number(no))?.title ?? '', 50)}: ${plain}`);
   });
   for (const x of away) ctx.out(`card${x.cards.length > 1 ? 's' : ''} ${x.cards.map((c) => c.no).join(' ')} stay${x.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${x.repo} here   → ${ctx.m} repo add ${x.repo} <its folder>`);
+  if (outside.length) {
+    ctx.out(outsideText(outside.length));
+    for (const x of outside) ctx.out(`- ${x.line}   → ${x.cmd}`);
+  }
   if (reviews.length) {
     ctx.out('reviews open:');
     for (const r of reviews) ctx.out(`- ${openReviewText(r)}`);
@@ -617,6 +644,7 @@ export function boardJson(ctx) {
       done: { count: done.length, latest: done.slice(0, 30).map((c) => cardJson(ctx, c)) },
       parked: { count: parked.length, latest: parked.slice(-10).map((c) => cardJson(ctx, c)) },
     },
+    outside: outsideItems(ctx),
     waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys, plains, by, card, release, series, pending, where, leftovers }) => ({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys: whys ?? null, plains: plains ?? null, by, card, release: !!release, series: series ?? null, pending: pending ?? null, where: where ?? null, leftovers: leftovers ?? null })),
     agents: [...b.agents.values()].slice(-20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
@@ -647,9 +675,9 @@ export function feedLine(b, e) {
     case 'batch.fail': text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
     case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : e.exit === 0 ? 'green' : 'RED'}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.expect === 'fail' ? 'plain' : 'bad'; break;
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
-    case 'question': text = `Q${e.no} to the ${e.to}: ${cut(e.text, 60)}`; level = 'warn'; break;
+    case 'question': text = `Q${e.no} to ${askedTo(e)}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
-    case 'answer': text = `${L(e.question)} answered by ${e.by}: ${cut(e.text, 60)}`; break;
+    case 'answer': text = `${L(e.question)} answered by ${e.by}${e.who ? ` (given by ${e.who})` : ''}: ${cut(e.text, 60)}`; break;
     case 'card.accept': text = `${e.by} accepted ${(e.cards ?? []).map(L).join(' ')}`; break;
     case 'card.done': text = `${(e.cards ?? []).map(L).join(' ')} declared done by ${e.by}`; break;
     case 'card.return': text = `${L(e.card)} returned by the owner`; level = 'warn'; break;

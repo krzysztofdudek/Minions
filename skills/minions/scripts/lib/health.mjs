@@ -88,6 +88,10 @@ export function probesAtTip(ctx, tip) {
   return { standing: standing.length, green, red, unknown };
 }
 
+export function defaultsInForce(b) {
+  return b.questionsOpen().filter((q) => q.default && q.to !== 'outside');
+}
+
 export function health(ctx) {
   const b = ctx.board();
   const m = ctx.m;
@@ -96,7 +100,7 @@ export function health(ctx) {
   const li = letIn(b);
   const liTotal = Object.values(li).reduce((s, v) => s + v, 0);
   const prot = protectionChanges(b);
-  const defaults = b.questionsOpen().filter((q) => q.default);
+  const defaults = defaultsInForce(b);
   const debt = b.debt(null);
   const pt = probesAtTip(ctx, tip);
   const landings = { red: 0, probe: 0, guard: 0, conflict: 0, reverts: 0 };
@@ -260,7 +264,7 @@ export function healthDetail(ctx, key) {
   } else if (key === 'protection') {
     items = protectionItems(ctx);
   } else if (key === 'defaults') {
-    items = b.questionsOpen().filter((q) => q.default).map((q) => ({ label: `Q${q.no}`, text: q.text, default: q.default, since: q.at, to: q.to, holds: b.cardsOf(q.blocks).map((c) => c.no) }));
+    items = defaultsInForce(b).map((q) => ({ label: `Q${q.no}`, text: q.text, default: q.default, since: q.at, to: q.to, holds: b.cardsOf(q.blocks).map((c) => c.no) }));
   } else if (key === 'debt') {
     const d = b.debt(null);
     items = d.batches.map((x) => ({ label: `B${x.no}`, lines: x.landed.lines ?? 0, at: x.landed.at, commit: short(x.landed.commit), cards: b.cardsOf(x.active).map(cardRef) }));

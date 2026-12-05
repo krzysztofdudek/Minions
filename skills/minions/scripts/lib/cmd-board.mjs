@@ -616,18 +616,27 @@ export function cmdDecide(ctx) {
   ctx.out(`D${d.no} recorded: ${reachText(nb, nb.decisions.get(d.id))}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}`);
 }
 
+export function askedTo(q) {
+  return q.to === 'outside' ? `someone outside (${q.who})` : `the ${q.to}`;
+}
+
 export function cmdAsk(ctx) {
   const a = ctx.args;
   const text = a.pos.join(' ');
   if (!text) throw new UsageError('ask needs the question', `${ctx.m} ask "<question>" --default "<what happens meanwhile>"`);
   const to = a.get('to') ?? 'owner';
-  if (!['owner', 'lead'].includes(to)) throw new Refusal(`--to is owner or lead, got ${to}`, ctx.retry());
+  if (!['owner', 'lead', 'outside'].includes(to)) throw new Refusal(`--to is owner, lead or outside, got ${to}`, ctx.retry());
+  const who = a.get('who')?.trim() || undefined;
+  if (to === 'outside') {
+    if (!who) throw new Refusal('a question to someone outside names who: --who "<who>"', ctx.retry('--who "<who>"', { drop: ['who'] }));
+    if (!a.get('default')?.trim()) throw new Refusal('a question to someone outside needs a default: what happens meanwhile', ctx.retry('--default "<what happens meanwhile>"', { drop: ['default'] }));
+  } else if (a.has('who')) throw new Refusal(`--who goes with --to outside: this question is to the ${to}`, ctx.retry('', { drop: ['who'] }));
   const blocks = a.has('blocks') ? parseCards(ctx, a.all('blocks')) : [];
   const card = a.has('card') ? parseCards(ctx, [a.get('card')], { what: 'card' })[0] : null;
   const options = a.all('option').map((o) => String(o).trim()).filter(Boolean);
-  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), to, card: card?.id }]);
+  const [q] = ctx.append([{ do: 'question', no: NEXT, text, default: a.get('default'), options: options.length ? options : undefined, blocks: blocks.map((c) => c.id), to, who, card: card?.id }]);
   const hold = blocks.length ? `holds card${blocks.length > 1 ? 's' : ''} ${blocks.map((c) => c.no).join(' ')}` : a.has('default') ? `holds nothing; meanwhile: ${a.get('default')}` : 'holds nothing';
-  ctx.out(`Q${q.no} asked to the ${to}: ${hold}`);
+  ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}`);
   return q;
 }
 
@@ -639,13 +648,16 @@ export function cmdAnswer(ctx) {
   const q = ctx.resolve(qText, ['question']);
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope …`));
   if (q.to === 'owner') ctx.requireOwner(`the answer to Q${q.no}`);
+  const who = a.get('who')?.trim() || undefined;
+  if (q.to === 'outside' && !who) throw new Refusal(`Q${q.no} is asked to someone outside: say who gave the answer`, ctx.retry('--who "<who gave it>"', { drop: ['who'] }));
+  if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : ['once'];
   const [, d] = ctx.append([
-    { do: 'answer', question: q.id, text, scope },
-    { do: 'decision', no: NEXT, text: `${q.text} Answer: ${text}`, scope, answers: q.id },
+    { do: 'answer', question: q.id, text, scope, who },
+    { do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id },
   ]);
   const freed = ctx.board().cardsOf(q.blocks).map((c) => c.no);
-  ctx.out(`Q${q.no} answered: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}`);
+  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}`);
   if (q.default && !/^\s*(yes|ok|tak)\b/i.test(text)) {
     ctx.out(`the default was in force since ${q.at}: file what must be undone (${ctx.m} add … --kind defect --from Q${q.no})`);
   }
