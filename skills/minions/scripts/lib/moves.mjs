@@ -7,7 +7,7 @@ import { reviewStalled, stallText } from './engine.mjs';
 
 export function proposals(b, { every = false } = {}) {
   const max = b.config.get('batch.max');
-  const slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
+  const slots = b.dispatchSlots();
   const pr = b.deliversPr();
   const cards = b.cardsIn('ready').filter((c) => !b.dispatchBlockers(c).length && !b.unshaped(c));
   const groups = new Map();
@@ -74,6 +74,8 @@ export function leftoverMove(b, batch) {
 
 export function prText(b, batch) {
   if (batch.state !== 'reported' || b.config.get('deliver') !== 'pr') return null;
+  const joined = b.joinedUnreported(batch);
+  if (batch.pr && joined.length) return `in a pull request: ${batch.pr.url}, and card${joined.length > 1 ? 's' : ''} ${b.cardsOf(joined).map((c) => c.no).join(' ')} joined it from a remark: its worker commits the fix and reports again`;
   if (batch.pr) return `in a pull request: ${batch.pr.url}${batch.pr.base && batch.pr.base !== b.target ? ` into ${batch.pr.base}` : ''}`;
   if (batch.green && batch.green.tip === batch.tip) return `green on ${b.config.get('deliver.remote')}/${b.target}, waits for its pull request`;
   return null;
@@ -171,7 +173,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
     } else if (b.heldByTarget(x)) {
       add(`B${x.no} ${heldText(b, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
     } else if (prText(b, x)) {
-      add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: false });
+      const visited = !!b.config.get('runner.worker.cmd') && !x.here;
+      if (b.mergeWaitsOnOwner(x)) add(`B${x.no} can be merged: ${x.pr.url}; the owner merges it`, `${m} land B${x.no}`, { owner: true, engine: visited });
+      else add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: visited });
     } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
   }
   for (const x of b.batches.values()) {
@@ -209,7 +213,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const nos = p.cards.map((c) => c.no).join(' ');
     add(`card${p.cards.length > 1 ? 's' : ''} ${nos} stay${p.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${p.repo} here`, `${m} repo add ${p.repo} <its folder>`, { owner: true, engine: false });
   }
-  const slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
+  const slots = b.dispatchSlots();
   for (const p of offered.filter((x) => !ctx.noCheckout(x.repo)).slice(0, slots)) {
     const nos = p.cards.map((c) => c.no).join(' ');
     const what = `${p.cards.length} ready card${p.cards.length > 1 ? 's' : ''}${p.critical ? ' (critical)' : ''}`;

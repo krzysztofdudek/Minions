@@ -19,6 +19,7 @@ export function workerPrompt(ctx, role, lbl, dir, code) {
 }
 
 export function runnerPrompt(role, lbl, root = '') {
+  if (role === 'visit') return `You look after the pull request of a Minions batch. Run: minions visit ${lbl}${root}. Do what it prints. End with the one line the tool gives you.`;
   return `You are a Minions ${role}. Run: minions brief ${lbl}${root}. Do what it prints. End with the one line the tool gives you.`;
 }
 

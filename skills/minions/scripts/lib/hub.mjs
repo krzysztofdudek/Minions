@@ -30,7 +30,7 @@ const DEEP = 8;
 const SKIP = new Set(['.git', 'node_modules', '.minions']);
 
 export const QUEUE_OF = {
-  question: 'himself', tick: 'himself', markers: 'himself', task: 'himself',
+  question: 'himself', tick: 'himself', markers: 'himself', task: 'himself', merge: 'himself',
   ideas: 'ready', considering: 'ready', agreed: 'ready', requirement: 'ready',
 };
 
