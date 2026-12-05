@@ -18,7 +18,9 @@ function rawThings(ctx) {
     if (t.card) out.push({ kind: 'tick', key: `tick:${t.card.id}`, ref: t.card.id, cards: [t.card], about: [t.card], pending: t.pending });
     else {
       const tag = t.series.tag;
-      out.push({ kind: 'tick', key: `tick:${tag}`, ref: null, series: tag, cards: [], about: [...b.cards.values()].filter((c) => c.tags.includes(tag)), pending: t.pending });
+      const about = [...b.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped');
+      if (about.some((c) => !(c.landed || c.done))) continue;
+      out.push({ kind: 'tick', key: `tick:${tag}`, ref: null, series: tag, cards: [], about, pending: t.pending });
     }
   }
   const ideas = b.cardsIn('ideas').sort(byRank);
@@ -45,20 +47,24 @@ function matches(l, t) {
   return t.ref ? l.ref === t.ref : (l.key ?? null) === t.key;
 }
 
-function aboutIds(q) {
-  return [...(q.card ? [q.card] : []), ...q.blocks];
+// a tick is written up as a question naming its card (--card) or its series (--series); everything else as one holding its cards (--blocks)
+function writes(q, t) {
+  if (t.kind === 'tick') return t.series ? q.series === t.series : t.cards.some((c) => q.card === c.id);
+  return q.blocks.some((id) => t.about.some((c) => c.id === id));
 }
 
-function ownerQuestionsOn(b, ids) {
-  return [...b.questions.values()].filter((q) => q.to === 'owner' && aboutIds(q).some((id) => ids.includes(id)));
+function ownerQuestionsOn(b, t) {
+  return [...b.questions.values()].filter((q) => q.to === 'owner' && writes(q, t));
 }
 
-function lastAnswer(b, ids) {
-  return ownerQuestionsOn(b, ids).filter((q) => q.answer && q.answer.by === 'owner' && !q.answer.rewritten).sort((x, y) => x.answer.n - y.answer.n).pop() ?? null;
+function lastAnswer(b, t) {
+  return ownerQuestionsOn(b, t).filter((q) => q.answer && q.answer.by === 'owner' && !q.answer.rewritten).sort((x, y) => x.answer.n - y.answer.n).pop() ?? null;
 }
 
-function writtenUp(b, ids) {
-  return ownerQuestionsOn(b, ids).some((q) => !q.answer);
+function writtenUp(b, t) {
+  const open = ownerQuestionsOn(b, t).filter((q) => !q.answer);
+  if (t.kind === 'tick') return open.length > 0;
+  return t.about.length > 0 && t.about.every((c) => open.some((q) => q.blocks.includes(c.id)));
 }
 
 function exhausted(b, l) {
@@ -70,26 +76,25 @@ export function consoleThings(ctx) {
   const b = ctx.board();
   const out = [];
   for (const t of rawThings(ctx)) {
-    const since = (ids) => Math.max(t.since ?? 0, lastAnswer(b, ids)?.answer.n ?? 0);
+    const since = (thing) => Math.max(t.since ?? 0, lastAnswer(b, thing)?.answer.n ?? 0);
     const calls = [...b.leads.values()].filter((l) => matches(l, t));
     if (t.group) {
+      const one = (c) => ({ ...t, cards: [c], about: [c] });
       const live = t.cards.filter((c) => {
-        const ids = [c.id];
-        if (writtenUp(b, ids)) return false;
-        return !calls.some((l) => l.state === 'closed' && l.n > since(ids) && (l.cards ?? []).includes(c.id));
+        if (writtenUp(b, one(c))) return false;
+        return !calls.some((l) => l.state === 'closed' && l.n > since(one(c)) && (l.cards ?? []).includes(c.id));
       });
       if (!live.length) continue;
       const open = calls.filter((l) => l.state === 'open' && live.some((c) => (l.cards ?? []).includes(c.id)));
       const fresh = live.filter((c) => !open.some((l) => l.cards.includes(c.id)));
-      out.push({ ...t, cards: live, open, fresh, answer: lastAnswer(b, live.map((c) => c.id)) });
+      out.push({ ...t, cards: live, open, fresh, answer: lastAnswer(b, { ...t, cards: live, about: live }) });
       continue;
     }
-    const ids = t.about.map((c) => c.id);
-    if (writtenUp(b, ids)) continue;
-    const after = calls.filter((l) => l.n > since(ids));
+    if (writtenUp(b, t)) continue;
+    const after = calls.filter((l) => l.n > since(t));
     if (after.some((l) => l.state === 'closed')) continue;
     const open = after.filter((l) => l.state === 'open');
-    out.push({ ...t, open, fresh: open.length ? [] : t.cards, answer: lastAnswer(b, ids) });
+    out.push({ ...t, open, fresh: open.length ? [] : t.cards, answer: lastAnswer(b, t) });
   }
   for (const t of out) {
     const freshLeft = t.group ? t.fresh.length > 0 : !t.open.length;
@@ -133,7 +138,7 @@ export function askLine(ctx, waits, question = '<one question>?', extra = '') {
 
 export function thingAsk(ctx, t) {
   const first = t.cards[0]?.no;
-  if (t.kind === 'tick') return askLine(ctx, '--nothing-waits', '<one question>?', `${first ? `--card ${first} ` : ''}[--look <card>/<exhibit>]`);
+  if (t.kind === 'tick') return askLine(ctx, '--nothing-waits', '<one question>?', `${first ? `--card ${first}` : `--series ${t.series}`} [--look <card>/<exhibit>]`);
   if (t.kind === 'ideas' || t.kind === 'refs' || t.kind === 'away') return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',')}`);
   return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',') || '<cards>'}`);
 }
@@ -161,7 +166,7 @@ export function settleSituation(ctx, lead) {
       text: `${c ? `Card ${c.no} (${c.title}) is done` : `The series ${t.series} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
       moves: [
         `when his own words on the board already settle it, record them: ${ctx.cmd(`tick ${c ? c.no : t.series} --words "<his exact words>"`)}`,
-        ask('--nothing-waits', `${c ? `--card ${c.no} ` : ''}--look <card>/<exhibit>, with what he looks at and where`),
+        ask('--nothing-waits', `${c ? `--card ${c.no}` : `--series ${t.series}`} --look <card>/<exhibit>, with what he looks at and where`),
       ],
     };
   }
