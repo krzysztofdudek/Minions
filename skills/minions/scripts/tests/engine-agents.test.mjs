@@ -211,7 +211,7 @@ test('engine: what is coming next names the engine\'s own review again only whil
   assert.deepEqual(coming(e), [['reviewer', 'V1', null]]);
   tick(e);
   await settle(e);
-  assert.deepEqual(coming(e), [['lead', 'V1', 'an answer from the owner']]);
+  assert.deepEqual(coming(e), [['lead', 'V1', 'whoever leads the board']]);
   tick(e);
   assert.deepEqual(started(e), ['worker', 'reviewer', 'reviewer']);
 }));

@@ -13,6 +13,7 @@ import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
+import { consoleThings, settles } from './settle.mjs';
 import { enginePlan } from './live.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
@@ -261,7 +262,7 @@ export class Tick {
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1 });
       return;
     }
-    if (CONSOLE_LEADS.has(lead.situation)) return;
+    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation)) return;
     const s = leadSituation(this.ctx, lead);
     const runner = !!runnerOf(b, 'lead');
     const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
@@ -269,8 +270,8 @@ export class Tick {
     this.askOnce(decisionQuestion(ownerLang(b), lead.situation, { runner, tries, asked: s.asked }, s.cards), { lead: lead.id, blocks, detail: `L${lead.no} needs a decision and ${why}: ${s.text}` });
   }
 
-  openLeadCall(situation, ref) {
-    const l = openLead(this.ctx, situation, ref);
+  openLeadCall(situation, ref, more) {
+    const l = openLead(this.ctx, situation, ref, more);
     this.say(`L${l.no} ${situation}${ref ? ` on ${this.b.label(ref)}` : ''}`);
     this.raiseLead(this.b.leads.get(l.id));
   }
@@ -417,7 +418,7 @@ export class Tick {
     const b = this.b;
     if (this.away(review.repo)) return;
     if (reviewStalled(b, review)) {
-      if (!stallCalled(b, review)) this.openLeadCall('stalled', review.id);
+      if (!stallCalled(b, review) && runnerOf(b, 'lead')) this.openLeadCall('stalled', review.id);
       return;
     }
     if (!runnerOf(b, 'reviewer') || !reviewerDue(b, review)) return;
@@ -455,6 +456,22 @@ export class Tick {
 
   leads() {
     for (const l of this.b.leads.values()) if (l.state === 'open') this.raiseLead(l);
+  }
+
+  settle() {
+    const things = consoleThings(this.ctx);
+    for (const l of this.b.leads.values()) {
+      if (l.state !== 'open' || !settles(l.situation) || l.situation === 'stalled' || liveAgent(this.b, l.id)) continue;
+      if (things.some((t) => t.open.some((x) => x.id === l.id))) continue;
+      this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
+      this.say(`L${l.no} closed: what it was raised for no longer waits`);
+    }
+    if (!runnerOf(this.b, 'lead')) return;
+    for (const t of things) {
+      if (t.kind === 'stalled' || !t.raise) continue;
+      if (!this.canStart()) return;
+      this.openLeadCall(t.kind, t.ref, { key: t.ref ? undefined : t.key, cards: (t.group ? t.fresh : t.cards).map((c) => c.id) });
+    }
   }
 
   debt() {
@@ -567,6 +584,7 @@ export class Tick {
     this.backs();
     this.stuck();
     this.leads();
+    this.settle();
     this.debt();
     this.shaping();
     this.dispatches();

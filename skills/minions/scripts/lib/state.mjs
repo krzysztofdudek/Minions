@@ -806,7 +806,7 @@ export class Board {
     const c = this.cleared.get(ref);
     if (!c) return null;
     const x = this.batches.get(ref);
-    if (x && x.state === 'landed' && c.tip && c.tip !== x.tip) return null;
+    if (x && c.tip && c.tip !== x.tip) return null;
     return c;
   }
 
@@ -1868,7 +1868,7 @@ const HANDLERS = {
     if (batch) batch.remote = false;
   },
   'lead.open'(b, e) {
-    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, entry: e.entry ?? null, state: 'open', note: null, outcome: null });
+    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, entry: e.entry ?? null, key: e.key ?? null, cards: e.cards ?? [], state: 'open', note: null, outcome: null });
   },
   'lead.close'(b, e) {
     const l = b.leads.get(e.lead);
