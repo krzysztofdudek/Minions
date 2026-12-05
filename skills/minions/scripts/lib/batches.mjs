@@ -10,6 +10,7 @@ import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES
 import { parseLabel } from './ids.mjs';
 import { plainProblem } from './plain.mjs';
 import { fold, MARKERS_ITEM } from './state.mjs';
+import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
@@ -63,12 +64,6 @@ export function hashCode(code, salt) {
 
 export function refuseOwnerName(ctx, name, role, tryLine) {
   if (name === 'owner') throw new Refusal(`owner is the owner's name: a ${role} needs another`, tryLine);
-}
-
-export function modelFor(b, role, cards) {
-  const order = ['routine', 'standard', 'critical'];
-  const cls = cards.reduce((m, c) => (order.indexOf(c.class) > order.indexOf(m) ? c.class : m), 'routine');
-  return b.config.get(`models.${role}.${cls}`);
 }
 
 export function expandHome(p) {
@@ -213,10 +208,11 @@ export function adopt(ctx, batch) {
   return { batch: ctx.board().batches.get(batch.id), lines: [`B${nb.no} lives here now: ${top}, on branch ${branch}`, ...probesBefore(ctx, nb)] };
 }
 
-export function spawnLines(ctx, { head: first, model, role, lbl, dir, code, prompt }) {
+export function spawnLines(ctx, { head: first, model, cards, role, lbl, dir, code, prompt }) {
+  const choice = model ? null : chooseAgent(ctx.board(), role, cards);
   return [
     first,
-    `model: ${model ?? 'your choice; record it with --model'}`,
+    `model: ${model ?? (choice.from ? choiceText(choice) : 'your choice; record it with --model')}`,
     'Raise a fresh agent with exactly this prompt:',
     prompt ?? workerPrompt(ctx, role, lbl, dir, code),
   ];
@@ -231,7 +227,7 @@ export function dispatchLines(ctx, batch) {
   const cards = batchCardsOf(b, batch);
   return spawnLines(ctx, {
     head: `B${batch.no} open: cards ${cardsNos(cards)} · worker ${batch.worker} · ${waitsForCheckout(batch) ? "waits for its worker's checkout" : batch.worktree}`,
-    model: batch.model ?? modelFor(b, 'worker', cards), role: 'worker', lbl: `B${batch.no}`, dir: batch.worktree,
+    model: batch.model, cards, role: 'worker', lbl: `B${batch.no}`, dir: batch.worktree,
     prompt: waitsForCheckout(batch) ? bringPrompt(ctx, batch) : undefined,
   });
 }
@@ -255,9 +251,43 @@ function normReport(ctx, batch, data) {
   return out;
 }
 
+function reportRefusal(ctx, what) {
+  return new Refusal(`${what}; nothing is recorded`, `do: fix the report, then ${ctx.retry()}`);
+}
+
+function exhibitEntries(ctx, exhibits) {
+  const refuse = (what) => {
+    throw reportRefusal(ctx, what);
+  };
+  if (exhibits == null) return [];
+  if (!Array.isArray(exhibits)) refuse('exhibits is a list of entries');
+  return exhibits.map((x, i) => {
+    const at = `exhibit entry ${i + 1}`;
+    if (!x || typeof x !== 'object' || Array.isArray(x)) refuse(`${at} is not an object`);
+    const raw = typeof x.card === 'number' ? String(x.card) : x.card;
+    if (typeof raw !== 'string' || !/^#?\d+$/.test(raw)) refuse(`${at}: card is a card number`);
+    const file = x.path ?? x.file;
+    if (typeof file !== 'string' || !file.trim()) refuse(`${at}: path is one string`);
+    if (x.caption != null && typeof x.caption !== 'string') refuse(`${at}: caption is one string`);
+    return { card: Number(raw.replace(/^#/, '')), path: file, caption: x.caption ?? null };
+  });
+}
+
+function noteEntries(ctx, notes) {
+  const refuse = (what) => {
+    throw reportRefusal(ctx, what);
+  };
+  if (notes == null) return [];
+  if (typeof notes !== 'object' || Array.isArray(notes)) refuse('notes is a map from an area to one string');
+  return Object.entries(notes).map(([area, text]) => {
+    if (typeof text !== 'string') refuse(`the note for ${area} is one string`);
+    return [area, text];
+  });
+}
+
 function foundEntries(ctx, found) {
   const refuse = (what) => {
-    throw new Refusal(`${what}; nothing is recorded`, `do: fix the report, then ${ctx.retry()}`);
+    throw reportRefusal(ctx, what);
   };
   if (found == null) return [];
   if (!Array.isArray(found)) refuse('found is a list of entries');
@@ -270,6 +300,7 @@ function foundEntries(ctx, found) {
     if (problem) throw plainRefusal(`${at} ("${cut(f.title, 50)}")`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the report, then ${ctx.retry()}`);
     if (f.class && !CLASSES.includes(f.class)) refuse(`${at}: class is routine, standard or critical`);
     if (f.kind && !KINDS.includes(f.kind)) refuse(`${at}: kind is task, defect or idea`);
+    if (f.difficulty && !DIFFICULTIES.includes(f.difficulty)) refuse(`${at}: difficulty is mechanical, ordinary, hard or hardest`);
     const tags = [f.tags ?? []].flat();
     if (!tags.every((t) => typeof t === 'string')) refuse(`${at}: tags are strings`);
     const criteria = [f.criteria ?? f.c ?? []].flat();
@@ -311,13 +342,14 @@ export function report(ctx, batch, data) {
     }
   }
   const found = foundEntries(ctx, data.found);
+  const exhibits = exhibitEntries(ctx, data.exhibits);
+  const noted = noteEntries(ctx, data.notes);
   refuseNewSeries(ctx, found.flatMap((f) => f.tags), 'report again');
   const cards = normReport(ctx, batch, data);
   const notes = {};
-  for (const [area, text] of Object.entries(data.notes ?? {})) {
-    const t = String(text);
-    if (t.length > 600) ctx.out(`the note for ${area} is ${t.length} characters: cut to 600`);
-    notes[area] = t.slice(0, 600);
+  for (const [area, text] of noted) {
+    if (text.length > 600) ctx.out(`the note for ${area} is ${text.length} characters: cut to 600`);
+    notes[area] = text.slice(0, 600);
   }
   const tip = inGit ? head(wt) : null;
   const who = { by: batch.worker };
@@ -340,7 +372,7 @@ export function report(ctx, batch, data) {
     const areas = new Set(b.cardsOf(batch.cards).map((c) => c.area ?? null));
     const shared = areas.size === 1 ? [...areas][0] : null;
     const inputs = found.map((f) => ({
-      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect',
+      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect', difficulty: f.difficulty ?? null,
       area: f.area ?? shared, tags: f.tags, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from)], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
@@ -349,12 +381,16 @@ export function report(ctx, batch, data) {
     lines.push(`filed ${res.map((r) => cardLine(ctx, r.card)).join(' · ')}`);
     for (const r of res) if (r.probeNote) lines.push(r.probeNote);
   }
-  for (const x of data.exhibits ?? []) {
-    const card = ctx.board().find('card', Number(String(x.card).replace(/^#/, '')));
+  for (const x of exhibits) {
+    const card = ctx.board().find('card', x.card);
     if (!card) continue;
-    const src = path.resolve(wt, x.path ?? x.file ?? '');
+    const src = path.resolve(wt, x.path);
     if (!fs.existsSync(src)) {
       lines.push(`exhibit ${x.path} not found in ${wt}: skipped`);
+      continue;
+    }
+    if (!fs.statSync(src).isFile()) {
+      lines.push(`exhibit ${x.path} is not a file in ${wt}: skipped`);
       continue;
     }
     addExhibit(ctx, card, src, x.caption, { batch: batch.id });
@@ -915,7 +951,7 @@ export function takeover(ctx, batch, { worker, model, why }) {
   const nb = ctx.board().batches.get(batch.id);
   return spawnLines(ctx, {
     head: `B${nb.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(nb.active))} · ${waitsForCheckout(nb) ? "waits for its worker's checkout" : nb.worktree}`,
-    model: model ?? modelFor(b, 'worker', b.cardsOf(nb.active)), role: 'worker', lbl: `B${nb.no}`, dir: nb.worktree,
+    model, cards: b.cardsOf(nb.active), role: 'worker', lbl: `B${nb.no}`, dir: nb.worktree,
     prompt: waitsForCheckout(nb) ? bringPrompt(ctx, nb) : undefined,
   });
 }

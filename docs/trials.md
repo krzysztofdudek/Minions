@@ -15,7 +15,7 @@ Seven trials with real agents, all on 4 December 2026, on Linux, with Claude Cod
 ## After the trials
 
 - **macOS.** One more trial ran on macOS 27 with Claude Code: a board led from a session, then the engine with a budget of three agents. Six cards were done and the board page answered. It showed no fault of macOS and six faults of the tool, all fixed since.
-- **The tool on its own repository.** The fifth and the seventh trial ran on a board in this repository, and on the same day that board carried the fixes that followed: 76 cards done in all, the two trials included, by threads in T3 Code, each batch landed by the tool, the risky ones after a review. One batch carried five cards. Reviews sent four batches back before they landed, each time with a failing test.
+- **The tool on its own repository.** The fifth and the seventh trial ran on a board in this repository, and on the same day that board carried the fixes that followed: 81 cards done in all by the end of the day, the two trials included, by threads in T3 Code, each batch landed by the tool, the risky ones after a review. One batch carried five cards. Reviews sent four batches back before they landed, each time with a failing test.
 - **What the owner says.** A session was given seven things at once, among them a question, a duplicate and something that looked like a new line of work. It filed each where it belonged, answered the question without filing it, did not file the duplicate, and asked before it made a new series.
 
 ## What the trials did not cover

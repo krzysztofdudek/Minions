@@ -6,9 +6,33 @@ import { runLine } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural } from './util.mjs';
 import { byRank } from './state.mjs';
-import { reachText, classText } from './cmd-board.mjs';
+import { reachText, classText, askedTo } from './cmd-board.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
+import { creditOut, creditLine, clock } from './credit.mjs';
+
+export function refCards(b, ref) {
+  const batch = b.batches.get(ref);
+  if (batch) return b.cardsOf(batch.active.length ? batch.active : batch.cards);
+  const review = b.reviews.get(ref);
+  if (review) return review.batch ? refCards(b, review.batch) : review.covered.flatMap((id) => refCards(b, id));
+  const lead = b.leads.get(ref);
+  if (lead) return lead.ref ? refCards(b, lead.ref) : [];
+  const q = b.questions.get(ref);
+  if (q) return b.cardsOf(q.blocks.length ? q.blocks : q.card ? [q.card] : []);
+  return b.cards.has(ref) ? [b.cards.get(ref)] : [];
+}
+
+export function cardNos(b, ref) {
+  return refCards(b, ref).map((c) => c.no);
+}
+
+function roleNames(b) {
+  const out = {};
+  for (const x of b.batches.values()) if (x.worker) out[x.worker] = 'worker';
+  for (const r of b.reviews.values()) if (r.reviewer) out[r.reviewer] = 'reviewer';
+  return out;
+}
 
 export function decisionLine(b, d) {
   const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
@@ -39,6 +63,23 @@ export function columnCounts(b) {
 export function ownerCounts(b) {
   const qs = b.questionsOpen().filter((q) => q.to === 'owner');
   return { questions: qs.length, onDefault: qs.filter((q) => q.default).length, ticks: b.ownerTicksWaiting().length, ideas: b.cardsIn('ideas').length, considering: b.cardsIn('considering').length, markers: markersHeld(b).length };
+}
+
+export function outsideItems(ctx) {
+  const b = ctx.board();
+  return b.questionsOpen().filter((q) => q.to === 'outside').map((q) => {
+    const cards = b.cardsOf(q.blocks).map((c) => c.no);
+    return {
+      kind: 'outside', label: `Q${q.no}`, title: q.text, who: q.who, default: q.default, options: q.options, since: q.at, holds: q.blocks.length, ref: q.id, cards, by: q.by,
+      card: q.card ? b.cards.get(q.card)?.no ?? null : null,
+      line: `Q${q.no} to ${q.who}: ${q.text} (default since ${q.at}: ${q.default})${cards.length ? ` · holds ${cards.join(' ')}` : ''}`,
+      cmd: `${ctx.m} answer Q${q.no} "…" --who "…"`,
+    };
+  });
+}
+
+function outsideText(n) {
+  return `waiting outside: ${plural(n, 'question')}, meanwhile the work runs on ${n === 1 ? 'its default' : 'their defaults'}`;
 }
 
 export function openReviewList(b) {
@@ -83,7 +124,14 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.considering) op.push(`${o.considering} in consideration`);
   if (o.markers) op.push(plural(o.markers, 'batch with conflict markers', 'batches with conflict markers'));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
+  const outside = outsideItems(ctx);
+  if (outside.length) {
+    lines.push(outsideText(outside.length));
+    for (const x of outside) lines.push(`- ${x.line}   → ${x.cmd}`);
+  }
   const h = health(ctx);
+  const credit = creditOut(b);
+  if (credit) lines.push(creditLine(b, credit));
   lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}`);
   lines.push('');
   const moves = computeMoves(ctx, { engineOn: b.engine.on });
@@ -102,7 +150,7 @@ export function digest(ctx, { withRules = true } = {}) {
     const { boundaries, rules } = consoleRules(b);
     if (boundaries.length || rules.length) lines.push('boundaries and rules for you:', ...boundaries, ...rules);
   }
-  return { lines, moves, counts: k, owner: o, health: h, reviews };
+  return { lines, moves, counts: k, owner: o, health: h, reviews, outside };
 }
 
 export function evidence(ctx, card) {
@@ -197,7 +245,7 @@ function exhibitsJson(card) {
 }
 
 export function cardShort(b, c, { everyClass = false } = {}) {
-  const bits = [everyClass ? classText(c) : c.class !== 'standard' ? c.class : null, c.kind !== 'task' ? c.kind : null, c.area ? `area ${c.area}` : null, c.tags.length ? c.tags.join(' ') : null].filter(Boolean);
+  const bits = [everyClass ? classText(c) : c.class !== 'standard' ? c.class : null, c.difficulty !== 'ordinary' ? c.difficulty : null, c.kind !== 'task' ? c.kind : null, c.area ? `area ${c.area}` : null, c.tags.length ? c.tags.join(' ') : null].filter(Boolean);
   return `${c.no} · ${c.title}${bits.length ? `   [${bits.join(' · ')}]` : ''}`;
 }
 
@@ -210,7 +258,7 @@ export function cmdNext(ctx) {
     ctx.quiet = true;
     return;
   }
-  if (ctx.json) return { lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews };
+  if (ctx.json) return { lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside };
   d.lines.forEach((l) => ctx.out(l));
 }
 
@@ -244,7 +292,7 @@ export function cmdShow(ctx) {
         return;
       }
       out.push(`${c.no} · ${c.title}`);
-      out.push(`${b.column(c)} · ${c.class} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
+      out.push(`${b.column(c)} · ${c.class}${c.difficulty !== 'ordinary' ? ` · difficulty ${c.difficulty}` : ''} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
       if (c.plain) out.push(`for the owner: ${c.plain}`);
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
       const cons = consideredText(b, c);
@@ -269,7 +317,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
+      json = { ...json, ...cardJson(ctx, c), difficulty: c.difficulty, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
       break;
     }
     case 'batch': {
@@ -322,12 +370,12 @@ export function cmdShow(ctx) {
       json = { ...json, text: ent.text, scope: ent.scope, inForce: b.decisionInForce(ent) };
       break;
     case 'question':
-      out.push(`Q${ent.no} to the ${ent.to}: ${ent.text}`);
+      out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
       if (ent.default) out.push(`default: ${ent.default} (since ${ent.at})`);
       ent.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}`));
       if (ent.blocks.length) out.push(`holds: ${b.cardsOf(ent.blocks).map((c) => c.no).join(' ')}`);
-      if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
-      json = { ...json, text: ent.text, default: ent.default, options: ent.options, answer: ent.answer };
+      if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
+      json = { ...json, text: ent.text, default: ent.default, options: ent.options, answer: ent.answer, to: ent.to, who: ent.who };
       break;
     case 'agent':
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
@@ -417,7 +465,7 @@ export function cmdList(ctx) {
   } else if (what === 'decisions') {
     for (const d of b.decisions.values()) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}`, json: { label: `D${d.no}`, text: d.text, scope: d.scope, inForce: b.decisionInForce(d) } });
   } else if (what === 'questions') {
-    for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to the ${q.to}: ${cut(q.text, 100)}${q.answer ? ' · answered' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer } });
+    for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? ' · answered' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer } });
   } else if (what === 'agents') {
     for (const x of b.agents.values()) rows.push({ line: `A${x.no} ${x.role} ${b.label(x.ref)} · ${x.state}`, json: { label: `A${x.no}`, role: x.role, state: x.state } });
     for (const l of b.leads.values()) rows.push({ line: `L${l.no} lead ${l.situation} · ${l.state}`, json: { label: `L${l.no}`, situation: l.situation, state: l.state } });
@@ -505,7 +553,7 @@ export function actsText(what) {
   return [...counts].map(([x, n]) => (n === 1 ? x : plural(n, ...(COUNTED[x] ?? [`${x} act`])))).join(', ');
 }
 
-function awayCards(ctx) {
+export function awayCards(ctx) {
   const by = new Map();
   for (const c of ctx.board().cardsIn('ready')) {
     if (!ctx.noCheckout(c.repo)) continue;
@@ -525,7 +573,11 @@ export function cmdOwner(ctx) {
   const h = health(ctx);
   const reviews = openReviewList(b);
   const away = awayCards(ctx);
-  if (ctx.json) return { waiting: items, away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  const outside = outsideItems(ctx);
+  const c = creditOut(b);
+  const credit = c ? creditLine(b, c) : null;
+  if (ctx.json) return { credit, waiting: items, outside, away: away.map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no) })), reviews, words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: h };
+  if (credit) ctx.out(credit);
   ctx.out(`waiting on you${items.length || away.length ? '' : ': nothing'}`);
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`);
@@ -540,6 +592,10 @@ export function cmdOwner(ctx) {
     }
   });
   for (const x of away) ctx.out(`card${x.cards.length > 1 ? 's' : ''} ${x.cards.map((c) => c.no).join(' ')} stay${x.cards.length > 1 ? '' : 's'} in Ready: no checkout of ${x.repo} here   → ${ctx.m} repo add ${x.repo} <its folder>`);
+  if (outside.length) {
+    ctx.out(outsideText(outside.length));
+    for (const x of outside) ctx.out(`- ${x.line}   → ${x.cmd}`);
+  }
   if (reviews.length) {
     ctx.out('reviews open:');
     for (const r of reviews) ctx.out(`- ${openReviewText(r)}`);
@@ -687,6 +743,7 @@ export function boardJson(ctx) {
       goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), target: b.target, landCheck: cfg.landCheck(),
       engine: engineStatus(ctx), engineAt: b.engine.at ?? null, wip: cfg.get('wip'), attempts: cfg.get('attempts'), seen: b.seen ? b.seen.at : null,
       budget: budgetUse(b),
+      credit: creditJson(b),
     },
     series: [...b.series.values()].map((s) => {
       const p = b.seriesProgress(s.tag);
@@ -701,11 +758,12 @@ export function boardJson(ctx) {
       done: { count: done.length, latest: done.slice(0, 30).map((c) => cardJson(ctx, c)) },
       parked: { count: parked.length, latest: parked.slice(-10).map((c) => cardJson(ctx, c)) },
     },
+    outside: outsideItems(ctx),
     waiting: ownerItems(ctx).map(({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys, plains, by, card, release, series, pending, where, leftovers, considered, exhibitsOf }) => ({ kind, label, title, default: def, options, since, holds, exhibits, ref, cards, whys: whys ?? null, plains: plains ?? null, by, card, release: !!release, series: series ?? null, pending: pending ?? null, where: where ?? null, leftovers: leftovers ?? null, ...(kind === 'considering' ? { considered, exhibitsOf } : {}) })),
     agents: [...b.agents.values()].slice(-20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
-        label: `A${a.no}`, role: a.role, on: b.label(a.ref), model: a.model, secs: a.secs ?? Math.round((Date.now() - Date.parse(a.at)) / 1000),
+        label: `A${a.no}`, role: a.role, on: b.label(a.ref), name: b.batches.get(a.ref)?.worker && a.role === 'worker' ? b.batches.get(a.ref).worker : a.role === 'reviewer' ? b.reviews.get(a.ref)?.reviewer ?? null : null, cards: cardNos(b, a.ref), model: a.model, secs: a.secs ?? Math.round((Date.now() - Date.parse(a.at)) / 1000),
         tokens: a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : null, line: (alive && lastLine(ctx.local('agents', `A${a.no}.log`), cfg.get(`runner.${a.role}.output`))) || a.state, alive, state: a.state, at: a.at,
       };
     }),
@@ -713,43 +771,54 @@ export function boardJson(ctx) {
     away: awayCards(ctx).map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no), since: x.cards.map((c) => c.at).sort()[0] })),
     health: Object.fromEntries(Object.entries(h).map(([k, { cmd, ...v }]) => [k, v])),
     words,
+    titles: Object.fromEntries([...b.cards.values()].map((c) => [c.no, c.title])),
+    roles: roleNames(b),
     feed: b.events.slice(-50).reverse().map((e) => feedLine(b, e)),
     ...liveState(ctx),
   };
 }
 
+function creditJson(b) {
+  const c = creditOut(b);
+  return c ? { since: c.since, next: new Date(c.next).toISOString(), said: c.said, agent: `A${c.last.no}`, short: `no credit or usage left since ${clock(c.since)}`, line: creditLine(b, c) } : null;
+}
+
 export function feedLine(b, e) {
-  let text = `${e.by} ${e.do}`;
+  const roles = roleNames(b);
+  const who = (name) => (roles[name] ? `${roles[name]} ${name}` : name);
+  let text = `${who(e.by)} ${e.do}`;
   let level = 'plain';
   const L = (id) => b.label(id);
   switch (e.do) {
-    case 'card.add': text = `${e.by} filed ${e.no}: ${cut(e.title, 60)}`; break;
-    case 'batch.open': text = `B${e.no} open for ${e.worker}`; break;
-    case 'batch.report': text = `${L(e.batch)} reported by ${e.by}`; break;
-    case 'batch.adopt': text = `${L(e.batch)} took the checkout of ${e.by} on ${e.branch}`; break;
+    case 'card.add': text = `${who(e.by)} filed ${e.no}: ${cut(e.title, 60)}`; break;
+    case 'batch.open': text = `B${e.no} open for worker ${e.worker}`; break;
+    case 'batch.report': text = `${L(e.batch)} reported by ${who(e.by)}`; break;
+    case 'batch.adopt': text = `${L(e.batch)} took the checkout of ${who(e.by)} on ${e.branch}`; break;
     case 'batch.land': text = `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
     case 'batch.fail': text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
     case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : e.exit === 0 ? 'green' : 'RED'}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.expect === 'fail' ? 'plain' : 'bad'; break;
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
-    case 'question': text = `Q${e.no} to the ${e.to}: ${cut(e.text, 60)}`; level = 'warn'; break;
+    case 'question': text = `Q${e.no} to ${askedTo(e)}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
-    case 'answer': text = `${L(e.question)} answered by ${e.by}: ${cut(e.text, 60)}`; break;
-    case 'card.accept': text = `${e.by} accepted ${(e.cards ?? []).map(L).join(' ')}`; break;
-    case 'card.consider': text = e.back ? `${e.by} took ${(e.cards ?? []).map(L).join(' ')} out of consideration` : `${e.by} took ${(e.cards ?? []).map(L).join(' ')} into consideration${e.note ? `: ${cut(e.note, 60)}` : ''}`; break;
-    case 'card.done': text = `${(e.cards ?? []).map(L).join(' ')} declared done by ${e.by}`; break;
+    case 'answer': text = `${L(e.question)} answered by ${who(e.by)}${e.who ? ` (given by ${e.who})` : ''}: ${cut(e.text, 60)}`; break;
+    case 'card.accept': text = `${who(e.by)} accepted ${(e.cards ?? []).map(L).join(' ')}`; break;
+    case 'card.consider': text = e.back ? `${who(e.by)} took ${(e.cards ?? []).map(L).join(' ')} out of consideration` : `${who(e.by)} took ${(e.cards ?? []).map(L).join(' ')} into consideration${e.note ? `: ${cut(e.note, 60)}` : ''}`; break;
+    case 'card.done': text = `${(e.cards ?? []).map(L).join(' ')} declared done by ${who(e.by)}`; break;
     case 'card.return': text = `${L(e.card)} returned by the owner`; level = 'warn'; break;
     case 'exhibit': text = `exhibit for ${L(e.card)}: ${e.file}`; break;
     case 'tick': text = `${e.series ? e.series : L(e.card)} ticked by the owner`; level = 'ok'; break;
-    case 'review.open': text = `V${e.no} open for ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;
-    case 'agent.start': text = `A${e.no} ${e.role} started on ${L(e.ref)}`; break;
-    case 'agent.end': text = `${L(e.agent)} ended: ${e.state}`; level = e.state === 'done' ? 'plain' : 'warn'; break;
+    case 'review.open': text = `V${e.no} open for reviewer ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;
+    case 'agent.start': text = `${e.role} A${e.no} started on ${L(e.ref)}`; break;
+    case 'agent.end': text = `${b.agents.get(e.agent)?.role ?? 'agent'} ${L(e.agent)} ended: ${e.state}`; level = e.state === 'done' ? 'plain' : 'warn'; break;
     case 'lead.open': text = `L${e.no} ${e.situation}${e.ref ? ` on ${L(e.ref)}` : ''}`; level = 'warn'; break;
     case 'lead.close': text = `${L(e.lead)} closed: ${cut(e.note ?? '', 60)}`; break;
     case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;
     case 'batch.revert': text = `${L(e.batch)} reverted`; level = 'bad'; break;
     default: break;
   }
-  return { at: e.at, text, level };
+  const about = [e.batch, e.review, e.lead, e.question, e.card, e.ref, e.agent ? b.agents.get(e.agent)?.ref : null, e.id];
+  const cards = e.cards?.length ? b.cardsOf(e.cards).map((c) => c.no) : about.map((x) => (x ? cardNos(b, x) : [])).find((x) => x.length) ?? [];
+  return { at: e.at, text, level, cards };
 }
 
 export function cmdBoard(ctx) {

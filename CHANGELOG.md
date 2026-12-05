@@ -2,6 +2,16 @@
 
 What changed between versions of Minions, for the person who runs one version and thinks about the next.
 
+## Unreleased
+
+### Added
+
+- **Questions to someone outside.** `minions ask "…" --to outside --who "…" --default "…"` asks a question that someone other than you answers, such as a bank or your finance office. The work goes on with the default until the answer comes in. `minions answer Q<n> "…" --who "…"` records the answer, and anyone may record it. The questions are listed on their own in `minions next`, `minions owner`, `minions board --json` and on the board page. They never appear in what waits on you.
+
+### Fixed
+
+- A report with an exhibit or a note in the wrong form stopped with an internal error after the report had already been recorded. `minions report` now names the part that is wrong and records nothing, so the report can be sent again.
+
 ## 0.1.0 (2026-12-04)
 
 The first version. There is no earlier one to compare with, so this section lists what it brings.
