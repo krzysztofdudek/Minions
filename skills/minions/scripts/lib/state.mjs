@@ -625,13 +625,14 @@ export class Board {
     const ticked = !!card.tickedDelivered && !!card.agreed && card.tickedDelivered.n > card.agreed.n;
     const cutFinished = card.cutDone ?? null;
     const own = this.ownProof(card, cut);
-    const byProof = !!cutFinished && done.length === cut.length && own.ok;
+    const byProof = !!cutFinished && done.length === cut.length && !earlier.length && own.ok;
     const delivered = !!card.accepted && !changed && (ticked || byProof);
     return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, by: delivered ? (byProof ? 'proof' : 'tick') : null };
   }
 
   ownProof(card, cut) {
-    const since = Math.max(card.agreed?.n ?? 0, card.cutDone?.n ?? 0, ...cut.map((c) => c.landed?.n ?? c.done?.n ?? 0));
+    const since = Math.max(card.agreed?.n ?? 0, card.cutDone?.n ?? 0, card.backN ?? 0, ...cut.map((c) => c.landed?.n ?? c.done?.n ?? 0));
+    const builders = this.buildersOf(card);
     const landCheck = this.landCheckName();
     const items = card.criteria.map((c, i) => {
       if (c.by === 'run') {
@@ -645,13 +646,18 @@ export class Board {
         return { c, index: i, ok: !!run, run, check };
       }
       if (c.by === 'see') {
-        const s = card.sees.filter((x) => x.n > since).pop() ?? null;
+        const s = card.sees.filter((x) => x.n > since && !builders.includes(x.by)).pop() ?? null;
         return { c, index: i, ok: !!s, see: s };
       }
-      return { c, index: i, ok: card.ticks.has(i) || card.ticks.has('all') };
+      return { c, index: i, ok: Math.max(card.tickN?.[i] ?? 0, card.tickN?.all ?? 0) > since };
     });
     const checkable = card.criteria.some((c) => c.by === 'run' || c.by === 'see');
     return { items, checkable, since, ok: checkable && items.every((x) => x.ok) };
+  }
+
+  buildersOf(card) {
+    const cards = card.kind === 'requirement' ? this.ledTo(card).filter((c) => c.mark !== 'dropped') : [card];
+    return [...new Set(cards.flatMap((c) => [...this.workersOf(c), ...(c.done?.by ? [c.done.by] : [])]))];
   }
 
   requirementsOf(card) {
@@ -1083,6 +1089,10 @@ function markBuiltToEarlier(b, req, was, e) {
   }
 }
 
+function backInReady(b, c) {
+  if (c && !c.landed && !c.done && !b.inOpenBatch(c)) c.builtTo = null;
+}
+
 function accept(b, card, e) {
   card.accepted = acceptAtAdd(b, card, e);
   pinAgreed(card, e);
@@ -1245,12 +1255,14 @@ const HANDLERS = {
     c.landed = null;
     c.done = null;
     c.ticks = new Set();
+    c.tickN = {};
     c.resetN = e.n;
     c.backN = e.n;
     c.rank = b.minRank() - 1;
     c.mark = null;
     c.builtTo = null;
     c.tickedDelivered = null;
+    if (c.kind === 'requirement') c.cutDone = null;
   },
   tick(b, e) {
     const idx = e.index == null ? 'all' : e.index;
@@ -1258,6 +1270,7 @@ const HANDLERS = {
     else {
       const c = b.cards.get(e.card);
       c?.ticks.add(idx);
+      if (c) (c.tickN ??= {})[idx] = e.n;
       if (c?.kind === 'requirement' && idx === 'all') c.tickedDelivered = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
     }
   },
@@ -1307,6 +1320,7 @@ const HANDLERS = {
     batch.remote = false;
     touch(batch, e);
     const keep = [];
+    const was = batch.active;
     for (const id of batch.active) {
       const r = e.cards?.[id];
       const c = b.cards.get(id);
@@ -1318,6 +1332,7 @@ const HANDLERS = {
       }
     }
     batch.active = keep;
+    for (const id of was) if (!keep.includes(id)) backInReady(b, b.cards.get(id));
     for (const [area, text] of Object.entries(e.notes ?? {})) b.notes.set(area, { text, batch: batch.id, by: e.by, at: e.at, n: e.n });
   },
   'batch.fail'(b, e) {
@@ -1355,6 +1370,7 @@ const HANDLERS = {
     for (const id of late) {
       const c = b.cards.get(id);
       if (c) c.stuck = { note: 'it joined the pull request after the last report, and the pull request was merged without it', state: 'missing', batch: batch.id, n: e.n };
+      backInReady(b, c);
     }
     for (const id of batch.active) {
       const c = b.cards.get(id);
@@ -1418,6 +1434,7 @@ const HANDLERS = {
         c.landed = null;
         c.resetN = e.n;
         c.backN = e.n;
+        backInReady(b, c);
       }
     }
   },
@@ -1455,6 +1472,7 @@ const HANDLERS = {
     for (const c of b.cardsOf(batch.active)) {
       const other = c.batch === batch.id ? [...b.batches.values()].filter((x) => x !== batch && b.liveBatch(x) && x.active.includes(c.id)).sort((x, y) => x.n - y.n)[0] : null;
       if (other) c.batch = other.id;
+      backInReady(b, c);
     }
   },
   run(b, e) {
