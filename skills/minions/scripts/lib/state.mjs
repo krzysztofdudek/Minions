@@ -382,9 +382,16 @@ export class Board {
         return 'checking';
       }
       if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
-      if (!card.accepted) return 'ideas';
+      if (!card.accepted) return this.considered(card) ? 'considering' : 'ideas';
       return 'ready';
     });
+  }
+
+  considered(card) {
+    if (card.accepted) return null;
+    const inWork = this.ledTo(card).find((c) => this.inOpenBatch(c)) ?? null;
+    if (!card.considered && !inWork) return null;
+    return { ...(card.considered ?? {}), explicit: !!card.considered, inWork };
   }
 
   isDone(card) {
@@ -484,6 +491,7 @@ export class Board {
       if (k === 'class') return card.class === v;
       if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
       if (k === 'tag') return card.tags.includes(v);
+      if (k === 'ref') return card.refs.some((r) => r === v || r.startsWith(v.toLowerCase() + ':'));
       if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
       return false;
     });
@@ -576,6 +584,31 @@ export class Board {
     return out;
   }
 
+  links() {
+    return this.m('links', () => {
+      const to = new Map();
+      const back = new Map();
+      const add = (map, k, v) => (map.get(k) ?? map.set(k, []).get(k)).push(v);
+      for (const c of this.cards.values()) {
+        for (const id of new Set(c.from_cards)) if (id !== c.id) add(to, id, c.id);
+        for (const id of new Set(c.related)) if (id !== c.id) add(back, id, c.id);
+      }
+      return { to, back };
+    });
+  }
+
+  cameFrom(card) {
+    return this.cardsOf([...new Set(card.from_cards)].filter((id) => id !== card.id)).sort(byNo);
+  }
+
+  ledTo(card) {
+    return this.cardsOf(this.links().to.get(card.id) ?? []).sort(byNo);
+  }
+
+  relatedOf(card) {
+    return this.cardsOf([...new Set([...card.related, ...(this.links().back.get(card.id) ?? [])])].filter((id) => id !== card.id)).sort(byNo);
+  }
+
   minRank() {
     let m = Infinity;
     for (const c of this.cards.values()) m = Math.min(m, c.rank);
@@ -588,6 +621,8 @@ export class Board {
     return m === -Infinity ? 0 : m;
   }
 }
+
+const byNo = (a, b) => a.no - b.no;
 
 export function byRank(a, b) {
   return a.rank - b.rank || a.no - b.no;
@@ -649,14 +684,20 @@ function accept(b, card, e) {
   }
 }
 
-const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'repo', 'rank'];
+const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'repo', 'rank', 'doc'];
+const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related'];
+const CARD_LISTS = ['refs'];
 
 function setCard(card, set) {
   for (const k of CARD_FIELDS) {
     if (!(k in set)) continue;
     let v = set[k];
-    if (['tags', 'after', 'caused_by', 'criteria'].includes(k)) v = Array.isArray(v) ? v : [];
+    if (LIST_FIELDS.includes(k)) v = Array.isArray(v) ? v : [];
     card[k] = v;
+  }
+  for (const k of CARD_LISTS) {
+    card[k] ??= [];
+    if (k in set) card[k] = Array.isArray(set[k]) ? set[k].filter((x) => typeof x === 'string') : [];
   }
   card.class ??= 'standard';
   card.difficulty ??= 'ordinary';
@@ -695,8 +736,8 @@ const HANDLERS = {
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, repo: null, rank: e.rank ?? e.no,
-      accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
+      caused_by: [], from: null, from_cards: [], related: [], repo: null, rank: e.rank ?? e.no,
+      doc: null, considered: null, accepted: null, mark: null, markWhy: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], proof: null, stuck: null, resetN: 0,
     };
     setCard(card, e);
@@ -714,6 +755,12 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n };
+    }
+  },
+  'card.consider'(b, e) {
+    for (const id of e.cards ?? []) {
+      const c = b.cards.get(id);
+      if (c) c.considered = e.back ? null : { by: e.by, note: e.note ?? null, words: e.words ?? null, n: e.n, at: e.at };
     }
   },
   'card.mark'(b, e) {
@@ -965,7 +1012,7 @@ const HANDLERS = {
     }
   },
   question(b, e) {
-    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, answer: null });
+    b.create('question', e, { text: e.text, default: e.default ?? null, options: Array.isArray(e.options) ? e.options.map(String) : [], blocks: e.blocks ?? [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, lead: e.lead ?? null, review: e.review ?? null, answer: null });
   },
   answer(b, e) {
     const q = b.questions.get(e.question);

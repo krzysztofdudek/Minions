@@ -26,6 +26,24 @@ function cardHead(b, c, withTags = true) {
   return `${c.no} · ${c.title}   [${bits.join(' · ')}]`;
 }
 
+export const BRIEF_DOCS = 8000;
+const DOC_PART = 600;
+
+function docLines(ctx, c, budget) {
+  if (!c.doc) return [];
+  const ind = (t) => t.split('\n').map((l) => `   ${l}`.trimEnd());
+  if (c.doc.length <= budget.left) {
+    budget.left -= c.doc.length;
+    return ['   document:', ...ind(c.doc)];
+  }
+  let part = c.doc.slice(0, DOC_PART);
+  const nl = part.lastIndexOf('\n');
+  if (nl > DOC_PART / 2) part = part.slice(0, nl);
+  part = part.trimEnd();
+  budget.left = Math.max(0, budget.left - part.length);
+  return ['   document, its first part:', ...ind(part), `   … ${plural(c.doc.length - part.length, 'more character')}: ${ctx.cmd(`show ${c.no} --doc`)}`];
+}
+
 function decisions(b, role, cards) {
   const d = b.decisionsFor(role, cards);
   return { boundaries: d.boundaries.map((x) => `- ${decisionLine(b, x)}`), rules: d.rules.map((x) => `- ${decisionLine(b, x)}`) };
@@ -47,9 +65,11 @@ export function workerBrief(ctx, batch) {
   const dec = decisions(b, 'worker', cards);
   section(out, 'Boundaries', dec.boundaries);
   const cl = [];
+  const budget = { left: BRIEF_DOCS };
   for (const c of cards) {
     cl.push(cardHead(b, c));
     if (c.why) cl.push(`   why: ${c.why}`);
+    cl.push(...docLines(ctx, c, budget));
     const items = c.criteria.map((x) => critText(b, x));
     for (const pid of c.probes) {
       const p = b.probes.get(pid);
@@ -115,9 +135,9 @@ export function workerBrief(ctx, batch) {
   return out.join('\n');
 }
 
-function reviewCardLines(ctx, c, review, batch) {
+function reviewCardLines(ctx, c, review, batch, budget) {
   const b = ctx.board();
-  const lines = [cardHead(b, c, false)];
+  const lines = [cardHead(b, c, false), ...docLines(ctx, c, budget)];
   const items = [];
   const pad = (t) => (t.length < 30 ? t.padEnd(30) : t + '  ');
   for (const cr of c.criteria) {
@@ -173,9 +193,10 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const dec = decisions(b, 'reviewer', cards);
   section(out, 'Boundaries', dec.boundaries);
   const cl = [];
+  const budget = { left: BRIEF_DOCS };
   for (const x of batches) {
     if (debt) cl.push(`B${x.no}, landed at ${short(x.landed.commit)}:`);
-    for (const c of b.cardsOf(x.active)) cl.push(...reviewCardLines(ctx, c, review, debt ? null : x));
+    for (const c of b.cardsOf(x.active)) cl.push(...reviewCardLines(ctx, c, review, debt ? null : x, budget));
   }
   section(out, 'Cards in scope', cl);
   if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));
@@ -222,7 +243,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   let k = 6;
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one line each.`);
   const aboutNo = cards[0]?.no ?? 1;
-  how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.`);
+  how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.${debt ? ' Each drift line goes to the owner as a question: write it the same way.' : ''}`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:`,
     inboxFile(ctx, lbl),
@@ -279,7 +300,7 @@ export function leadSituation(ctx, lead) {
       text,
       moves: [
         `hand it to a fresh worker with a changed approach: ${ctx.cmd(`takeover B${batch?.no} --why "…"`)}`,
-        `propose smaller cards and ask the owner to swap them in: ${ctx.cmd(`add … --plain "…" --kind idea --from ${cards[0]?.no ?? '<card>'}`)}, then ${ctx.cmd(`ask "replace card ${cards[0]?.no ?? '<n>'} by <m>, <k>?" --default "keep card ${cards[0]?.no ?? '<n>'} as it is" --blocks ${cards[0]?.no ?? '<n>'}`)}`,
+        `propose smaller cards and ask the owner to swap them in: ${ctx.cmd(`add … --plain "…" --kind idea --from ${cards[0]?.no ?? '<card>'}`)}, then ${ctx.cmd(`ask "<the swap you propose, in plain words>?" --default "keep it as it is" --blocks ${cards[0]?.no ?? '<n>'}`)}`,
         `ask the owner: ${ctx.cmd('ask "…" --default "…"')}`,
       ],
     };
@@ -318,7 +339,7 @@ export function leadBrief(ctx, lead) {
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text]);
-  section(out, 'What you may do', [...s.moves.map((x) => `- ${x}`), `${plainHowLine(b)} (--plain). A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
+  section(out, 'What you may do', [...s.moves.map((x) => `- ${x}`), `${plainHowLine(b)} (--plain). A question to him, its default and its options are written without those names, numbers and terms too. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
   section(out, 'Rules in force for you', dec.rules);
   out.push('', '## Finish', ctx.cmd(`lead L${lead.no} --note "<what you decided and why, one line>"`), "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');

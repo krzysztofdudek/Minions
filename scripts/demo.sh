@@ -70,17 +70,17 @@ m decide "Do not change the tax rules without asking me first" --boundary --word
 
 card "Totals live in one module" --why "The preview and the PDF must agree on every total." --probe "test -f src/totals.js" --area invoices --tag invoicing --words "The totals come from one module."
 A=$NO
-card "Invoice numbers run in order" --c "[run] the second invoice gets the number after the first" --area invoices --tag invoicing --words "No gaps in the numbers."
+card "Invoice numbers run in order" --c "[run] the second invoice gets the number after the first" --area invoices --tag invoicing --ref jira:BRN-12 --words "No gaps in the numbers."
 B=$NO
 card "The preview shows the invoice header" --c "[owner] the owner signs off the layout of the header" --area preview --tag preview --words "The header is the first thing the client reads."
 C=$NO
 card "Clients can be searched by name" --c "[see] search finds a client by part of the name" --area clients --tag clients --words "Search by any part of the name."
 D=$NO
 card "Export an invoice as PDF" --c "[run] the export writes a PDF that opens" --area export --tag reports --words "A PDF the client can open."
-card "VAT numbers are checked" --c "[run] an invalid VAT number is refused" --area clients --tag clients --words "No invoice goes to a wrong VAT number."
+card "VAT numbers are checked" --c "[run] an invalid VAT number is refused" --area clients --tag clients --ref jira:BRN-14 --ref meet:2026-11-28-kickoff --words "No invoice goes to a wrong VAT number."
 card "Overdue reminders" --c "[see] the reminder reads like a plain letter" --area reminders --tag reports --words "Plain words, no threats."
 card "Currency shows next to every amount" --c "[see] each amount in the preview shows its currency code" --area preview --tag preview --words "Never a bare number."
-card "Tax rate per product" --c "[run] a product at 5 percent tax adds 5 percent to its line" --area invoices --tag invoicing --words "Each product has its own rate."
+card "Tax rate per product" --c "[run] a product at 5 percent tax adds 5 percent to its line" --area invoices --tag invoicing --ref jira:BRN-12 --words "Each product has its own rate."
 card "Onboarding asks for the company name" --c "[see] the first screen asks for the company name" --area onboarding --tag onboarding --words "The company name comes first."
 card "Send the invoice by e-mail" --c "[see] the e-mail carries the PDF" --area mail --tag reports --words "The invoice goes out from Brindle itself."
 J=$NO
@@ -90,7 +90,7 @@ card "The client summary lists unpaid invoices first" --c "[see] unpaid invoices
 
 card "Offer a dark theme for the preview" --kind idea --by w2 --why "The preview is bright at night." --plain "Late at night the invoice preview is a white glare. Without a dark version, checking invoices after hours tires the eyes."
 card "Show the tax split on the client summary" --kind idea --by r1 --why "summary.js sums gross only; the split is in invoice.js" --plain "The client summary shows only one total. When a client asks how much of it was tax, you have to open each invoice."
-card "Let the firm pick its invoice number format" --kind idea --by w2 --plain "Every invoice number looks the same in every firm. A firm that already numbers its invoices its own way cannot keep doing so."
+card "Let the firm pick its invoice number format" --kind idea --by w2 --ref jira:BRN-12 --plain "Every invoice number looks the same in every firm. A firm that already numbers its invoices its own way cannot keep doing so."
 card "Keep a log of every exported PDF" --kind idea --by r1 --plain "Nothing records which invoices were exported. If a client says they never got one, you cannot check."
 
 card "Brindle has a name and an icon" --done --note "agreed at the first meeting" --tag onboarding --words "Brindle it is."

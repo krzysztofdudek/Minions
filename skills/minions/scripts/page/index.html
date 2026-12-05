@@ -429,6 +429,20 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .insp-b section { margin-top: 14px; }
 .insp-b .lbl { display: block; margin-bottom: 8px; }
 .insp-b p { font-size: 13.5px; line-height: 1.55; }
+.md { font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.md > * + * { margin-top: 8px; }
+.md h4 { font-size: 13.5px; font-weight: 650; color: var(--bone); margin-top: 12px; }
+.md h4.md-h1 { font-size: 15px; }
+.md ul, .md ol { padding-left: 20px; }
+.md ul { list-style: disc; }
+.md ol { list-style: decimal; }
+.md li + li { margin-top: 3px; }
+.md code { font-family: var(--mono); font-size: 12px; background: rgba(255,255,255,.05); padding: 1px 4px; border-radius: 4px; }
+.md pre { overflow: auto; padding: 8px 10px; background: rgba(255,255,255,.04); border-radius: 8px; }
+.md pre code { background: none; padding: 0; white-space: pre; }
+.md blockquote { margin-left: 0; margin-right: 0; border-left: 2px solid var(--border); padding-left: 10px; color: var(--gray); }
+.md table { border-collapse: collapse; font-size: 12.5px; display: block; overflow-x: auto; }
+.md th, .md td { border: 1px solid var(--border); padding: 4px 7px; text-align: left; vertical-align: top; }
 .words { margin-top: 8px; padding: 9px 12px; border-left: 2px solid var(--gold-dim); background: rgba(248,215,148,.035); border-radius: 0 9px 9px 0; font-size: 13.5px; }
 .words q { color: var(--bone); font-style: italic; }
 .words small { display: block; color: var(--gray); font-size: 12px; margin-top: 3px; font-style: normal; }
@@ -922,7 +936,7 @@ const SCREENS = [
 const S = {
   screen: 'turn', turnId: null, sel: null, inspTab: 'overview', liveSel: null, liveTab: 'output', seriesSel: null, regFilter: 'all',
   ruleSel: null, healthSel: 'protection', mode: 'wide', connected: false, everConnected: false, asOf: null, lastUpdate: null,
-  f: { series: [], area: '', q: '', label: 'series', parked: false }, phoneCol: 'ready', phonePane: {},
+  f: { series: [], area: '', ref: '', q: '', label: 'series', parked: false }, phoneCol: 'ready', phonePane: {},
   ans: {}, nothis: {}, ideaSel: {}, fold: { turn: 'item', live: 'output', rules: 'rules' },
   held: { board: 0, queue: 0, agents: 0 }, hover: { board: false, queue: false, agents: false },
   follow: true, unread: 0, ready: false, booted: false, freshCards: new Set(), exIdx: {},
@@ -932,6 +946,7 @@ const S = {
 
 const COLS = [
   { id: 'ideas', name: 'Ideas', sub: 'waiting for your word' },
+  { id: 'considering', name: 'Considering', sub: 'taken in, not yet let in' },
   { id: 'ready', name: 'Ready', sub: 'your order, top first' },
   { id: 'doing', name: 'Doing', sub: '' },
   { id: 'checking', name: 'Checking', sub: 'each waits for one thing' },
@@ -962,10 +977,11 @@ function waitsOf(c, st) {
   return 'other';
 }
 function buildModel(st) {
-  const M = { st, cards: {}, ready: [], ideas: [], checking: [], doing: [], done: [], parked: [], doneCount: 0, parkedCount: 0, queue: [], agents: [], running: [], areas: [] };
+  const M = { st, cards: {}, ready: [], ideas: [], considering: [], checking: [], doing: [], done: [], parked: [], doneCount: 0, parkedCount: 0, queue: [], agents: [], running: [], areas: [] };
   const put = (c, col, extra) => { const x = Object.assign({}, c, { col }, extra || {}); M.cards[c.no] = x; return x; };
   const cols = st.columns || {};
   M.ideas = (cols.ideas || []).map((c) => put(c, 'ideas'));
+  M.considering = (cols.considering || []).map((c) => put(c, 'considering'));
   M.ready = (cols.ready || []).map((c, i) => put(c, 'ready', { place: i + 1 }));
   M.doing = (cols.doing || []).map((b) => Object.assign({}, b, { cards: (b.cards || []).map((c) => put(c, 'doing', { batch: b.batch })) }));
   M.checking = (cols.checking || []).map((c) => put(c, 'checking'));
@@ -975,6 +991,7 @@ function buildModel(st) {
   M.parkedCount = (cols.parked || {}).count || 0;
   M.checking.forEach((c) => { c.waits = waitsOf(c, st); });
   M.areas = Array.from(new Set(Object.values(M.cards).map((c) => c.area).filter(Boolean))).sort();
+  M.refs = Array.from(new Set(Object.values(M.cards).flatMap((c) => c.refs || []))).sort();
   const fetched = S.fetchedAt || now();
   M.agents = (st.agents || []).map((a) => Object.assign({}, a, { start: a.alive ? fetched - (a.secs || 0) * 1000 : ms(a.at) })).reverse();
   M.running = M.agents.filter((a) => a.alive);
@@ -1006,6 +1023,7 @@ function queueItem(w) {
   else if (w.kind === 'markers') id = 'markers-' + w.label;
   else if (w.kind === 'away') id = 'away-' + w.repo;
   else if (w.kind === 'tick') id = w.series ? 'S-' + w.series : 'T' + w.label;
+  else if (w.kind === 'considering') id = 'considering';
   else id = w.release ? 'B' + w.label : 'ideas';
   const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   return Object.assign({}, w, { id, held, since: ms(w.since) });
@@ -1428,10 +1446,11 @@ function renderHeader() {
   }
 }
 
-const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'] };
+const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'] };
 function itemTitle(w) {
   if (w.kind === 'ideas' && !w.release) { const n = (w.cards || []).length; return plural(n, 'idea') + ' wait' + (n === 1 ? 's' : '') + ' for your word'; }
   if (w.kind === 'ideas' && w.release) return w.title;
+  if (w.kind === 'considering') { const n = (w.cards || []).length; return plural(n, 'card') + ' in consideration'; }
   if (w.kind === 'tick' && w.series) return 'Series ' + w.series + ': ' + (w.title || w.series);
   return w.title;
 }
@@ -1444,6 +1463,7 @@ function consequence(w) {
   if (w.kind === 'question') s += w.default ? ' · on its default for ' + sinceText(w.since) : ' · no default';
   if (w.kind === 'tick') s += w.series ? ' · ' + plural((w.pending || []).length, 'criterion', 'criteria') + ' of yours' : (w.exhibits || []).length ? ' · ' + plural(w.exhibits.length, 'exhibit') + (w.by ? ' from ' + esc(whoText(w.by)) : '') : ' · no exhibit';
   if (w.kind === 'ideas') s += w.release ? ' · holds the release' : ' · ' + plural((w.cards || []).length, 'proposed card');
+  if (w.kind === 'considering') s += ' · taken in, not yet let in';
   return s;
 }
 function anyWorking(L) {
@@ -1502,12 +1522,12 @@ function colWord(c) {
   if (c.col === 'ready') return c.blocked ? 'ready · blocked' : c.unshaped ? 'ready · unshaped' : 'ready · place ' + c.place;
   if (c.col === 'doing') return 'doing · ' + c.batch;
   if (c.col === 'checking') return 'checking · ' + ({ tick: 'your tick', review: 'review', probe: 'probe', red: 'red', run: 'a run' }[c.waits] || 'waits');
-  return { done: 'done', ideas: 'idea', parked: 'put away', dropped: 'dropped' }[c.col] || c.col;
+  return { done: 'done', ideas: 'idea', considering: 'in consideration', parked: 'put away', dropped: 'dropped' }[c.col] || c.col;
 }
 function cardLink(n) { const c = M().cards[n]; return '<a class="hold" href="#/board/' + n + '" data-k="hold-' + n + '"><span class="no">' + n + '</span><span>' + (c ? esc(c.title) + '<small>' + esc(colWord(c)) + '</small>' : 'card ' + n) + '</span></a>'; }
 function ctxHtml(it) {
   const L = M();
-  const holds = it.held.length ? it.held.map(cardLink).join('') : '<p class="muted" style="font-size:13px">Nothing waits on this. ' + (it.kind === 'ideas' ? 'Ideas block no work; nobody works them until you accept them.' : it.kind === 'question' && it.default ? 'The agents work on its default meanwhile.' : '') + '</p>';
+  const holds = it.held.length ? it.held.map(cardLink).join('') : '<p class="muted" style="font-size:13px">Nothing waits on this. ' + (it.kind === 'ideas' || it.kind === 'considering' ? 'Ideas block no work; nobody works them until you accept them.' : it.kind === 'question' && it.default ? 'The agents work on its default meanwhile.' : '') + '</p>';
   let about = '';
   const card = it.card ? L.cards[it.card] : null;
   if (it.card) about += '<dt>Card</dt><dd><a href="#/board/' + it.card + '">' + it.card + '</a>' + (card ? ' <span class="muted">· ' + esc(colWord(card)) + '</span>' : '') + '</dd>';
@@ -1519,7 +1539,7 @@ function ctxHtml(it) {
     if (ag) about += '<dt>Agent</dt><dd><a href="#/live/' + ag.label + '">' + esc(ag.role) + ' ' + esc(det.batch.worker || '') + '</a> <span class="muted mono">· ' + ag.label + '</span></dd>';
   }
   if (it.kind === 'question') about += '<dt>Asked by</dt><dd>' + esc(whoText(it.by) || 'unknown') + '</dd>';
-  if (it.kind === 'ideas') about += '<dt>Ideas</dt><dd>' + (it.cards || []).map((n) => '<a href="#/board/' + n + '">' + n + '</a>').join(', ') + '</dd>';
+  if (it.kind === 'ideas' || it.kind === 'considering') about += '<dt>' + (it.kind === 'ideas' ? 'Ideas' : 'Cards') + '</dt><dd>' + (it.cards || []).map((n) => '<a href="#/board/' + n + '">' + n + '</a>').join(', ') + '</dd>';
   if (it.kind === 'stalled') about += '<dt>Review</dt><dd><span class="mono">' + esc(it.label) + '</span> <span class="muted">· ' + (it.review.kind === 'batch' ? 'of ' : 'of the debt, ') + esc(it.review.batches.join(' ')) + '</span></dd><dt>Reviewer</dt><dd>' + esc(it.review.reviewer) + '</dd>';
   if (it.kind === 'away') about += '<dt>Repository</dt><dd>' + esc(it.repo) + '</dd>';
   if (it.kind === 'markers') about += '<dt>Batch</dt><dd><span class="mono">' + esc(it.label) + '</span></dd><dt>Worker</dt><dd>' + esc(it.by) + '</dd>';
@@ -1650,14 +1670,21 @@ function stSeriesTick(it) {
 }
 function stIdeas(it) {
   const L = M();
-  const cards = (it.cards || []).filter((n) => !L.cards[n] || L.cards[n].col === 'ideas');
+  const cons = it.kind === 'considering';
+  const cards = (it.cards || []).filter((n) => !L.cards[n] || L.cards[n].col === it.kind || (it.release && L.cards[n].col === 'considering'));
   const sel = S.ideaSel[it.id] || (S.ideaSel[it.id] = cards.slice());
   const chosen = cards.filter((n) => sel.includes(n));
-  const head = stageHead(it, it.release ? '<span class="ref">card ' + it.card + '</span><span>a confirmed blocker that waits in Ideas: it holds the release</span>' : '<span>proposed by agents and testers</span><span>· oldest ' + tm(new Date(it.since).toISOString()) + '</span>');
-  const rows = cards.map((n) => { const c = L.cards[n] || { title: 'card ' + n, tags: [], by: '' }; const on = sel.includes(n); const why = (it.whys || {})[n]; const plain = (it.plains || {})[n]; return '<tr class="' + (on ? '' : 'off') + '"><td><input type="checkbox" data-act="ideasel" data-arg="' + n + '" data-k="isel-' + n + '" aria-label="Select card ' + n + '"' + (on ? ' checked' : '') + '></td><td><a class="no" href="#/board/' + n + '">' + n + '</a> ' + esc(c.title) + (plain ? '<span class="plain">' + esc(plain) + '</span>' : '') + (why ? '<small>' + (plain ? '<span class="agents">for agents</span>' : '') + esc(why) + '</small>' : '') + '</td><td class="who ideas-by">' + esc(whoText(c.by)) + '</td><td class="who ideas-se"><span class="tag">' + esc((c.tags || [])[0] || '') + '</span></td></tr>'; }).join('');
+  const head = stageHead(it, it.release ? '<span class="ref">card ' + it.card + '</span><span>a confirmed blocker that waits in Ideas: it holds the release</span>' : cons ? '<span>taken in to be analysed</span><span>· since ' + tm(new Date(it.since).toISOString()) + '</span>' : '<span>proposed by agents and testers</span><span>· oldest ' + tm(new Date(it.since).toISOString()) + '</span>');
+  const extra = (n) => {
+    if (!cons) return '';
+    const said = (it.considered || {})[n];
+    const ex = (it.exhibitsOf || {})[n] || [];
+    return (said ? '<small data-k="cons-' + n + '">' + esc(said) + '</small>' : '') + (ex.length ? '<small>' + ex.map((e) => '<a href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer">' + esc(e.caption || e.file.split('/').pop()) + '</a>').join(' · ') + '</small>' : '');
+  };
+  const rows = cards.map((n) => { const c = L.cards[n] || { title: 'card ' + n, tags: [], by: '' }; const on = sel.includes(n); const why = (it.whys || {})[n]; const plain = (it.plains || {})[n]; return '<tr class="' + (on ? '' : 'off') + '"><td><input type="checkbox" data-act="ideasel" data-arg="' + n + '" data-k="isel-' + n + '" aria-label="Select card ' + n + '"' + (on ? ' checked' : '') + '></td><td><a class="no" href="#/board/' + n + '">' + n + '</a> ' + esc(c.title) + (plain ? '<span class="plain">' + esc(plain) + '</span>' : '') + (why ? '<small>' + (plain ? '<span class="agents">for agents</span>' : '') + esc(why) + '</small>' : '') + extra(n) + '</td><td class="who ideas-by">' + esc(whoText(c.by)) + '</td><td class="who ideas-se"><span class="tag">' + esc((c.tags || [])[0] || '') + '</span></td></tr>'; }).join('');
   const all = chosen.length === cards.length;
   return '<article class="stage" aria-labelledby="stage-title">' + head +
-    '<p class="muted" style="margin-top:8px;font-size:13px">Nobody works an idea until you accept it or a rule of yours lets it in. Accepted cards join Ready in the order of the board.</p>' +
+    '<p class="muted" style="margin-top:8px;font-size:13px">' + (cons ? 'These are taken in to be analysed. Nobody works them until you accept them; put away or drop what the analysis rules out.' : 'Nobody works an idea until you accept it or a rule of yours lets it in.') + ' Accepted cards join Ready in the order of the board.</p>' +
     '<section class="sec"><table class="itab"><thead><tr><th><input type="checkbox" data-act="ideaall" data-k="isel-all" aria-label="Select all ideas"' + (all ? ' checked' : '') + '></th><th>Card and what it means for you</th><th class="ideas-by">Proposed by</th><th class="ideas-se">Series</th></tr></thead><tbody>' + rows + '</tbody></table></section>' +
     '<footer class="st-acts"><button type="button" class="btn primary" data-act="ideasaccept" data-k="act-accept"' + (chosen.length ? '' : ' aria-disabled="true"') + '>' + ic('check') + 'Accept selected (' + chosen.length + ') <kbd>↵</kbd></button><button type="button" class="btn" data-act="ideaspark" data-k="act-park"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Put away <kbd>P</kbd></button><button type="button" class="btn quiet" data-act="ideasdrop" data-k="act-drop"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Drop <kbd>D</kbd></button><span class="hint">' + chosen.length + ' of ' + cards.length + ' selected · Space toggles</span></footer></article>';
 }
@@ -1668,17 +1695,19 @@ function filtered(list) {
   return list.filter((c) => {
     if (f.series.length && !(c.tags || []).some((t) => f.series.includes(t))) return false;
     if (f.area && c.area !== f.area) return false;
-    if (q) { const words = q.split(/\s+/); const hay = (c.no + ' ' + c.title + ' ' + (c.area || '') + ' ' + (c.tags || []).join(' ') + ' ' + (c.by || '')).toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
+    if (f.ref && !(c.refs || []).includes(f.ref)) return false;
+    if (q) { const words = q.split(/\s+/); const hay = (c.no + ' ' + c.title + ' ' + (c.area || '') + ' ' + (c.tags || []).join(' ') + ' ' + (c.refs || []).join(' ') + ' ' + (c.by || '')).toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
     return true;
   });
 }
-function anyFilter() { return S.f.series.length || S.f.area || S.f.q.trim(); }
-function labelOf(c) { if (S.f.label === 'none') return ''; if (S.f.label === 'area') return c.area || ''; return (c.tags || [])[0] || ''; }
+function anyFilter() { return S.f.series.length || S.f.area || S.f.ref || S.f.q.trim(); }
+function labelOf(c) { if (S.f.label === 'none') return ''; if (S.f.label === 'area') return c.area || ''; if (S.f.label === 'ref') return (c.refs || []).join(' '); return (c.tags || [])[0] || ''; }
 function evShort(e) { const p = splitCrit(e.text); const m = String(p.rest).match(/\b(R\d+[^·:]*?(?:green|RED)[^·]*|P\d+ green[^·]*|V\d+ by \S+)/); return m ? m[1].replace(/ at [0-9a-f]{7}.*/, '').trim() : ''; }
 function cardFact(c) {
   const bits = [];
   const evs = c.evidence || [];
   if (c.col === 'ideas') bits.push('<span class="by">by ' + esc(whoText(c.by)) + '</span>');
+  if (c.col === 'considering') bits.push(ev('pending', '', 'in consideration'));
   if (c.col === 'ready') {
     if (c.class === 'critical') bits.push('<span class="crit-l">critical</span>');
     const probe = evs.find((e) => /^probe P\d+/.test(e.text));
@@ -1696,15 +1725,15 @@ function cardFact(c) {
   return bits.join('');
 }
 function cardBtn(c, drag) {
-  const cls = 'card' + (c.col === 'ideas' ? ' idea' : '') + (c.col === 'parked' ? ' parkedc' : '') + (S.freshCards.has(c.no) ? ' fresh' : '');
+  const cls = 'card' + (c.col === 'ideas' || c.col === 'considering' ? ' idea' : '') + (c.col === 'parked' ? ' parkedc' : '') + (S.freshCards.has(c.no) ? ' fresh' : '');
   return '<button type="button" class="' + cls + '" data-act="card" data-arg="' + c.no + '" data-card="' + c.no + '" data-col="' + c.col + '" data-k="c-' + c.no + '"' + (drag ? ' data-drag="1"' : '') + (S.sel === c.no ? ' aria-current="true"' : '') + ' aria-label="Card ' + c.no + ': ' + esc(c.title) + '"><span class="t"><span class="no">' + c.no + '</span>' + esc(c.title) + '</span><span class="f">' + cardFact(c) + '</span></button>';
 }
 function hovActs(c) {
-  if (c.col === 'ideas') return '<span class="hov"><button type="button" data-act="accept" data-arg="' + c.no + '" title="Accept (A)" aria-label="Accept card ' + c.no + '">' + ic('check') + '</button><button type="button" data-act="park" data-arg="' + c.no + '" title="Put away (P)" aria-label="Put away card ' + c.no + '">' + ic('box') + '</button><button type="button" data-act="dropcard" data-arg="' + c.no + '" title="Drop (D)" aria-label="Drop card ' + c.no + '">' + ic('drop') + '</button></span>';
+  if (c.col === 'ideas' || c.col === 'considering') return '<span class="hov"><button type="button" data-act="accept" data-arg="' + c.no + '" title="Accept (A)" aria-label="Accept card ' + c.no + '">' + ic('check') + '</button><button type="button" data-act="park" data-arg="' + c.no + '" title="Put away (P)" aria-label="Put away card ' + c.no + '">' + ic('box') + '</button><button type="button" data-act="dropcard" data-arg="' + c.no + '" title="Drop (D)" aria-label="Drop card ' + c.no + '">' + ic('drop') + '</button></span>';
   if (c.col === 'parked') return '<span class="hov"><button type="button" data-act="unpark" data-arg="' + c.no + '" title="Bring back (B)" aria-label="Bring back card ' + c.no + '">' + ic('bringback') + '</button></span>';
   return '';
 }
-function colCards(id) { const L = M(); return { ideas: L.ideas, ready: L.ready, checking: L.checking, done: L.done, parked: L.parked, doing: L.doing.flatMap((b) => b.cards) }[id] || []; }
+function colCards(id) { const L = M(); return { ideas: L.ideas, considering: L.considering, ready: L.ready, checking: L.checking, done: L.done, parked: L.parked, doing: L.doing.flatMap((b) => b.cards) }[id] || []; }
 function colTotal(id) { const L = M(); return id === 'done' ? L.doneCount : id === 'parked' ? L.parkedCount : colCards(id).length; }
 function colHtml(col) {
   const L = M();
@@ -1726,7 +1755,7 @@ function colHtml(col) {
   } else if (col.id === 'ready') {
     inner = '<ol class="ready" data-list="ready">' + shown.map((c) => '<li class="ci"><span class="rk" aria-hidden="true">' + c.place + '</span>' + cardBtn(c, true) + '</li>').join('') + '</ol>';
   } else {
-    inner = '<ul data-list="' + col.id + '">' + shown.map((c) => '<li class="ci">' + cardBtn(c, col.id === 'ideas') + hovActs(c) + '</li>').join('') + '</ul>';
+    inner = '<ul data-list="' + col.id + '">' + shown.map((c) => '<li class="ci">' + cardBtn(c, col.id === 'ideas' || col.id === 'considering') + hovActs(c) + '</li>').join('') + '</ul>';
   }
   if (!shown.length && col.id !== 'doing') inner = '<div class="empty">' + (anyFilter() && list.length ? '<span><b>No card here matches.</b><button type="button" class="lnk" data-act="clearf">Clear the filters</button></span>' : emptyCol(col.id, engineOn)) + '</div>';
   if (col.id === 'doing' && !L.doing.length) inner = '<div class="empty">' + emptyCol('doing', engineOn, sessionLeads(L)) + '</div>';
@@ -1738,7 +1767,7 @@ function colHtml(col) {
   return '<section class="col ' + col.id + '" data-colid="' + col.id + '" aria-labelledby="col-' + col.id + '"><div class="col-h"><h2 id="col-' + col.id + '">' + col.name + ' <span class="n">' + cnt + '</span></h2><div class="col-s">' + sub + '</div></div><div class="col-b" data-scroll="col-' + col.id + '">' + inner + '</div></section>';
 }
 function emptyCol(id, on, session) {
-  return { ideas: '<span><b>No ideas wait.</b>Agents and testers file them here.</span>', ready: '<span><b>Ready is empty.</b>Add a card or accept an idea.</span>', doing: '<span><b>Nothing in work.</b>' + (on ? 'The engine starts the next batch when a card is ready.' : session ? 'A session leads and hands out the next batch.' : 'The engine is off; nothing starts by itself.') + '</span>', checking: '<span><b>Nothing waits for a check.</b></span>', done: '<span><b>Nothing is done yet.</b></span>', parked: '<span><b>Nothing is put away.</b></span>' }[id];
+  return { ideas: '<span><b>No ideas wait.</b>Agents and testers file them here.</span>', considering: '<span><b>Nothing is in consideration.</b></span>', ready: '<span><b>Ready is empty.</b>Add a card or accept an idea.</span>', doing: '<span><b>Nothing in work.</b>' + (on ? 'The engine starts the next batch when a card is ready.' : session ? 'A session leads and hands out the next batch.' : 'The engine is off; nothing starts by itself.') + '</span>', checking: '<span><b>Nothing waits for a check.</b></span>', done: '<span><b>Nothing is done yet.</b></span>', parked: '<span><b>Nothing is put away.</b></span>' }[id];
 }
 function vBoard() {
   const L = M();
@@ -1746,13 +1775,14 @@ function vBoard() {
   const sChips = L.series.filter((s) => s.state !== 'closed').map((s) => '<button type="button" class="chip" data-act="fseries" data-arg="' + esc(s.tag) + '" data-k="fs-' + esc(s.tag) + '" aria-pressed="' + f.series.includes(s.tag) + '" title="' + esc((s.title || s.tag) + ' · ' + s.done + ' of ' + s.total) + '">' + esc(s.tag) + '<span class="cm" aria-hidden="true"><i style="width:' + (s.total ? Math.round(100 * s.done / s.total) : 0) + '%"></i></span></button>').join('');
   const tb = '<div class="toolbar" role="toolbar" aria-label="Filters"><div class="chips" role="group" aria-label="Series">' + sChips + '</div>' +
     '<span class="selw"><select data-k="f-area" id="f-area" aria-label="Area"><option value="">All areas</option>' + L.areas.map((a) => '<option value="' + esc(a) + '"' + (f.area === a ? ' selected' : '') + '>' + esc(a) + '</option>').join('') + '</select></span>' +
+    (L.refs.length || f.ref ? '<span class="selw"><select data-k="f-ref" id="f-ref" aria-label="Reference"><option value="">All references</option>' + L.refs.map((r) => '<option value="' + esc(r) + '"' + (f.ref === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></span>' : '') +
     '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
     '<span class="grow"></span>' +
-    '<span class="selw lab"><select data-k="f-label" id="f-label" aria-label="Label on cards">' + [['series', 'Label: series'], ['area', 'Label: area'], ['none', 'Label: none']].map((x) => '<option value="' + x[0] + '"' + (f.label === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></span>' +
+    '<span class="selw lab"><select data-k="f-label" id="f-label" aria-label="Label on cards">' + [['series', 'Label: series'], ['area', 'Label: area'], ['ref', 'Label: reference'], ['none', 'Label: none']].map((x) => '<option value="' + x[0] + '"' + (f.label === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></span>' +
     '<button type="button" class="tog" data-act="fparked" data-k="f-parked" aria-pressed="' + f.parked + '">' + ic('box') + 'Put away <span class="n">' + L.parkedCount + '</span></button>' +
-    '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog">Filters' + (f.series.length || f.area || f.parked ? ' <span class="badge">' + (f.series.length + (f.area ? 1 : 0) + (f.parked ? 1 : 0)) + '</span>' : '') + '</button></div>';
+    '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog">Filters' + (f.series.length || f.area || f.ref || f.parked ? ' <span class="badge">' + (f.series.length + (f.area ? 1 : 0) + (f.ref ? 1 : 0) + (f.parked ? 1 : 0)) + '</span>' : '') + '</button></div>';
   const pill = S.held.board ? '<button type="button" class="pill" data-act="applyb" data-k="pill-b">' + plural(S.held.board, 'update') + ' · show</button>' : '';
-  const cols = COLS.filter((c) => c.id !== 'parked' || f.parked);
+  const cols = COLS.filter((c) => (c.id !== 'parked' || f.parked) && (c.id !== 'considering' || colTotal('considering')));
   let colsHtml;
   if (S.mode === 'phone') {
     const cur = cols.find((c) => c.id === S.phoneCol) || cols[1];
@@ -1764,7 +1794,7 @@ function vBoard() {
   return tb + '<div class="boardmain" id="boardmain" data-hold="board">' + pill + colsHtml + insp + '</div>';
 }
 
-const COLNAME = { ideas: 'Idea', ready: 'Ready', doing: 'Doing', checking: 'Checking', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
+const COLNAME = { ideas: 'Idea', considering: 'In consideration', ready: 'Ready', doing: 'Doing', checking: 'Checking', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
 function inspector(no, how) {
   const rec = S.card[no];
   const c = rec && rec.data;
@@ -1777,20 +1807,74 @@ function inspector(no, how) {
   }
   const col = c.column;
   const acts = [];
-  if (col === 'ideas') acts.push(['accept', 'Accept', 'A', 'check'], ['park', 'Put away', 'P', 'box'], ['dropcard', 'Drop', 'D', 'drop']);
+  if (col === 'ideas' || col === 'considering') acts.push(['accept', 'Accept', 'A', 'check'], ['park', 'Put away', 'P', 'box'], ['dropcard', 'Drop', 'D', 'drop']);
   if (col === 'ready') acts.push(['totop', 'Move to top', 'T', 'up'], ['park', 'Put away', 'P', 'box'], ['edit', 'Edit', 'E', 'edit']);
   if (col === 'doing' && c.batch) { const ag = (c.batch.agents || []).slice(-1)[0]; if (ag) acts.push(['openagent', 'Watch the ' + ag.role, 'L', 'live']); }
   if (col === 'checking' && queue().some((w) => w.kind === 'tick' && w.card === no)) acts.push(['tickcard', 'Tick', '↵', 'check']);
   if (col === 'parked' || col === 'dropped') acts.push(['unpark', 'Bring back', 'B', 'bringback']);
   const place = base && base.col === 'ready' ? ' · place ' + base.place : '';
   const st = (COLNAME[col] || col) + place + (col === 'doing' && c.batch ? ' · ' + c.batch.label : '');
-  const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>series <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
+  const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>series <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + ((c.refs || []).length ? '<span>' + (c.refs.length > 1 ? 'references' : 'reference') + ' <b>' + c.refs.map(esc).join(', ') + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
   const tabs = [['overview', 'Overview'], ['history', 'History'], ['batch', 'Batch']];
   return '<aside class="insp ' + (how || '') + '" id="insp" aria-label="Card ' + no + '"><div class="insp-h"><div class="r">' + back + '<span class="no" style="font-size:12.5px;color:var(--bone)">' + no + '</span><span class="state">' + esc(st) + '</span>' + (c.class === 'critical' ? '<span class="crit-l">critical</span>' : '') + closeX + '</div>' +
     '<h2 id="insp-title" tabindex="-1">' + esc(c.title) + '</h2>' + facts +
     (acts.length ? '<div class="iacts">' + acts.map((a, i) => '<button type="button" class="btn sm' + (i === 0 ? '' : ' quiet') + '" data-act="' + a[0] + '" data-arg="' + no + '" data-k="ia-' + a[0] + '">' + ic(a[3]) + esc(a[1]) + ' <kbd>' + a[2] + '</kbd></button>').join('') + '</div>' : '<div style="height:12px"></div>') +
     '<div class="tabs" role="tablist" aria-label="Card details">' + tabs.map((t) => '<button type="button" role="tab" id="it-' + t[0] + '" data-act="itab" data-arg="' + t[0] + '" data-k="itab-' + t[0] + '" aria-selected="' + (S.inspTab === t[0]) + '" aria-controls="insp-b">' + t[1] + '</button>').join('') + '</div></div>' +
     '<div class="insp-b" id="insp-b" role="tabpanel" aria-labelledby="it-' + S.inspTab + '" data-scroll="insp-' + no + '-' + S.inspTab + '">' + inspBody(c) + '</div></aside>';
+}
+function mdInline(t) {
+  return String(t).split(/(`[^`]*`)/).map((seg, i) => {
+    if (i % 2) return '<code>' + esc(seg.slice(1, -1)) + '</code>';
+    return esc(seg)
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+      .replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\w)/g, '$1<i>$2</i>')
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  }).join('');
+}
+function mdHtml(src) {
+  const lines = String(src == null ? '' : src).split('\n');
+  const out = [];
+  const START = /^(```|#{1,6}\s|\s*[-*+]\s|\s*\d+[.)]\s|>)/;
+  const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((x) => x.trim());
+  let i = 0;
+  while (i < lines.length) {
+    const l = lines[i];
+    let m;
+    if (/^```/.test(l)) {
+      const buf = [];
+      i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      i++;
+      out.push('<pre><code>' + esc(buf.join('\n')) + '</code></pre>');
+    } else if ((m = l.match(/^(#{1,6})\s+(.*)$/))) {
+      out.push('<h4 class="md-h' + m[1].length + '">' + mdInline(m[2]) + '</h4>');
+      i++;
+    } else if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
+      const ordered = /^\s*\d/.test(l);
+      const re = ordered ? /^\s*\d+[.)]\s+/ : /^\s*[-*+]\s+/;
+      const items = [];
+      while (i < lines.length && re.test(lines[i])) items.push('<li>' + mdInline(lines[i++].replace(re, '')) + '</li>');
+      out.push((ordered ? '<ol>' : '<ul>') + items.join('') + (ordered ? '</ol>' : '</ul>'));
+    } else if (/^>/.test(l)) {
+      const buf = [];
+      while (i < lines.length && /^>/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ''));
+      out.push('<blockquote>' + mdInline(buf.join(' ')) + '</blockquote>');
+    } else if (/^\s*\|/.test(l) && /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[i + 1] || '') && /-/.test(lines[i + 1] || '')) {
+      const head = cells(l);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(cells(lines[i++]));
+      out.push('<table><thead><tr>' + head.map((x) => '<th>' + mdInline(x) + '</th>').join('') + '</tr></thead><tbody>' + rows.map((r) => '<tr>' + r.map((x) => '<td>' + mdInline(x) + '</td>').join('') + '</tr>').join('') + '</tbody></table>');
+    } else if (!l.trim()) {
+      i++;
+    } else {
+      const buf = [l];
+      i++;
+      while (i < lines.length && lines[i].trim() && !START.test(lines[i])) buf.push(lines[i++]);
+      out.push('<p>' + mdInline(buf.join(' ')) + '</p>');
+    }
+  }
+  return out.join('');
 }
 function viaWord(via) { return !via ? '' : via === 'board' ? 'from the board' : via === 'cli' || via === 'console' ? 'from the command line' : 'relayed by ' + via; }
 function inspBody(c) {
@@ -1808,7 +1892,11 @@ function inspBody(c) {
   if (c.words) words.push('<div class="words"><q>' + esc(c.words) + '</q><small>your words when you filed it, ' + esc(viaWord(c.via)) + '</small></div>');
   (c.returns || []).forEach((r) => words.push('<div class="words"><q>' + esc(r.words) + '</q><small>you sent it back · ' + tc(r.at) + '</small></div>'));
   const why = c.plain ? '<span class="lbl">For you</span><p data-k="card-plain">' + esc(c.plain) + '</p>' + (c.why ? '<span class="lbl" style="margin-top:12px">Why, for agents</span><p class="muted" data-k="card-why">' + esc(c.why) + '</p>' : '') : '<span class="lbl">Why</span><p>' + (c.why ? esc(c.why) : '<span class="muted">No reason recorded.</span>') + '</p>';
-  let h = '<section>' + why + words.join('') + (c.accepted ? '<p class="muted" style="font-size:12px;margin-top:8px">In Ready by: ' + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + '</section>';
+  let h = '<section>' + why + words.join('') + (c.accepted ? '<p class="muted" style="font-size:12px;margin-top:8px">In Ready by: ' + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + '</section>';
+  if (c.doc) h += '<section data-k="card-doc"><span class="lbl">Document</span><div class="md">' + mdHtml(c.doc) + '</div></section>';
+  const lk = c.linked || {};
+  const lkRows = [['from', 'Came from'], ['to', 'Came from it'], ['related', 'Related']].filter((x) => (lk[x[0]] || []).length);
+  if (lkRows.length) h += '<section data-k="card-links"><span class="lbl">Links</span><dl class="kv">' + lkRows.map((x) => '<dt>' + x[1] + '</dt><dd>' + lk[x[0]].map((l) => '<a class="no" href="#/board/' + l.no + '">' + l.no + '</a> ' + esc(l.title) + ' <span class="muted">' + esc(COLNAME[l.column] || l.column) + '</span>').join('<br>') + '</dd>').join('') + '</dl></section>';
   h += '<section><span class="lbl">Done when</span>' + ((c.criteria || []).length ? critList(c.criteria) : '<p class="muted">No criterion yet, so the card is unshaped. A card needs one before an agent takes it.' + (c.column === 'ready' ? ' <button type="button" class="lnk" data-act="edit" data-arg="' + c.no + '">Add one</button>' : '') + '</p>') + '</section>';
   const extra = (c.evidence || []).filter((e) => !/^\[/.test(e.text) && !/^probe /.test(e.text));
   if (extra.length) h += '<section><span class="lbl">Also needed</span><ul class="crits">' + extra.map((e) => '<li><span class="ct">' + esc(e.text) + '</span><span></span><span class="cm">' + ev(e.level, '') + '</span></li>').join('') + '</ul></section>';
@@ -2305,7 +2393,7 @@ const ACT = {
   openagent: (a) => { const d = S.card[+a] && S.card[+a].data; const ag = d && d.batch && (d.batch.agents || []).slice(-1)[0]; if (ag) go('live/' + ag.label); else go('live'); },
   fseries: (a) => { const s = S.f.series; const i = s.indexOf(a); if (i >= 0) s.splice(i, 1); else s.push(a); render(); },
   fparked: () => { S.f.parked = !S.f.parked; render(); },
-  clearf: () => { S.f.series = []; S.f.area = ''; S.f.q = ''; render(); },
+  clearf: () => { S.f.series = []; S.f.area = ''; S.f.ref = ''; S.f.q = ''; render(); },
   phonecol: (a) => { S.phoneCol = a; render(); },
   peek: (a) => { const P = $(a === 'r' ? '#peek-r' : '#peek-l'); const cols = $('#cols'); const col = cols && cols.querySelector('.col[data-colid="' + P.dataset.col + '"]'); if (col) cols.scrollTo({ left: a === 'r' ? col.offsetLeft + col.offsetWidth - cols.clientWidth : col.offsetLeft, behavior: REDUCED ? 'auto' : 'smooth' }); },
   filters: () => openFilters(),
@@ -2334,7 +2422,7 @@ const ACT = {
   protok: (a) => { holdAct({ do: 'fine', label: a }, 'Recorded in a moment: the change in ' + a + ' is fine.', {}); }
 };
 function ideasDo(kind) {
-  const it = curItem(); if (!it || it.kind !== 'ideas') return;
+  const it = curItem(); if (!it || (it.kind !== 'ideas' && it.kind !== 'considering')) return;
   const sel = (S.ideaSel[it.id] || []).filter((n) => (it.cards || []).includes(n));
   if (!sel.length) { hint('Select at least one idea.'); return; }
   const body = kind === 'accept' ? { do: 'accept', cards: sel } : kind === 'park' ? { do: 'park', cards: sel } : { do: 'drop', cards: sel };
@@ -2536,19 +2624,21 @@ function filtersHtml() {
   return '<div class="sheet-menu" role="dialog" aria-modal="true" aria-labelledby="fsh-t" style="padding:14px 16px 16px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><h2 id="fsh-t" style="font-size:16px;font-weight:650">Filters</h2><span class="grow"></span><button type="button" class="btn sm quiet" data-dlg="fclear">Clear</button><button type="button" class="btn sm" data-dlg="close">Done</button></div>' +
     '<div class="lbl" style="margin:6px 0 8px">Series</div><div style="display:flex;flex-wrap:wrap;gap:6px">' + (L.series.length ? L.series.map((x) => '<button type="button" class="chip" data-dlg="fser" data-v="' + esc(x.tag) + '" aria-pressed="' + f.series.includes(x.tag) + '">' + esc(x.tag) + '</button>').join('') : '<span class="muted" style="font-size:13px">No series declared.</span>') + '</div>' +
     '<div class="two-f" style="margin-top:14px"><label><span class="lbl" style="display:block;margin-bottom:6px">Area</span><span class="selw" style="display:block"><select class="field" id="fsh-area" style="height:38px;padding:0 30px 0 12px"><option value="">All areas</option>' + L.areas.map((a) => '<option value="' + esc(a) + '"' + (f.area === a ? ' selected' : '') + '>' + esc(a) + '</option>').join('') + '</select></span></label>' +
-    '<label><span class="lbl" style="display:block;margin-bottom:6px">Label on cards</span><span class="selw" style="display:block"><select class="field" id="fsh-label" style="height:38px;padding:0 30px 0 12px">' + [['series', 'Series'], ['area', 'Area'], ['none', 'None']].map((x) => '<option value="' + x[0] + '"' + (f.label === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></span></label></div>' +
+    (L.refs.length || f.ref ? '<label><span class="lbl" style="display:block;margin-bottom:6px">Reference</span><span class="selw" style="display:block"><select class="field" id="fsh-ref" style="height:38px;padding:0 30px 0 12px"><option value="">All references</option>' + L.refs.map((r) => '<option value="' + esc(r) + '"' + (f.ref === r ? ' selected' : '') + '>' + esc(r) + '</option>').join('') + '</select></span></label>' : '') +
+    '<label><span class="lbl" style="display:block;margin-bottom:6px">Label on cards</span><span class="selw" style="display:block"><select class="field" id="fsh-label" style="height:38px;padding:0 30px 0 12px">' + [['series', 'Series'], ['area', 'Area'], ['ref', 'Reference'], ['none', 'None']].map((x) => '<option value="' + x[0] + '"' + (f.label === x[0] ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></span></label></div>' +
     '<label class="chk"><input type="checkbox" id="fsh-parked"' + (f.parked ? ' checked' : '') + '> Show the put-away lane (' + L.parkedCount + ')</label></div>';
 }
 function openFilters() { openLayer(filtersHtml(), { bottom: true, focus: '[data-dlg="fser"], [data-dlg="fclear"]' }); bindFilters(); }
 function bindFilters() {
-  const a = $('#fsh-area'), l = $('#fsh-label'), pk = $('#fsh-parked');
+  const a = $('#fsh-area'), r = $('#fsh-ref'), l = $('#fsh-label'), pk = $('#fsh-parked');
   if (a) a.addEventListener('change', () => { S.f.area = a.value; render(); });
+  if (r) r.addEventListener('change', () => { S.f.ref = r.value; render(); });
   if (l) l.addEventListener('change', () => { S.f.label = l.value; render(); });
   if (pk) pk.addEventListener('change', () => { S.f.parked = pk.checked; if (pk.checked) S.phoneCol = 'parked'; render(); });
 }
 function refreshFilters(focusSel) { const L = $('#layer'); L.innerHTML = filtersHtml(); bindFilters(); const f = focusSel && L.querySelector(focusSel); if (f) f.focus(); }
 DLG.fser = (b) => { const v = b.dataset.v; const s = S.f.series; const i = s.indexOf(v); if (i >= 0) s.splice(i, 1); else s.push(v); render(); refreshFilters('[data-dlg="fser"][data-v="' + CSS.escape(v) + '"]'); };
-DLG.fclear = () => { S.f.series = []; S.f.area = ''; S.f.q = ''; S.f.parked = false; render(); refreshFilters('[data-dlg="fclear"]'); };
+DLG.fclear = () => { S.f.series = []; S.f.area = ''; S.f.ref = ''; S.f.q = ''; S.f.parked = false; render(); refreshFilters('[data-dlg="fclear"]'); };
 function openMore() {
   const L = S.M;
   const e = engineText(L);
@@ -2681,7 +2771,7 @@ function turnPrimary() {
   const it = curItem(); if (!it) return;
   if (it.kind === 'question') ACT.answer();
   else if (it.kind === 'tick') { if (S.nothis[it.id]) ACT.sendback(); else ACT.tickyes(); }
-  else if (it.kind === 'ideas') ACT.ideasaccept();
+  else if (it.kind === 'ideas' || it.kind === 'considering') ACT.ideasaccept();
   else ACT.opencard();
 }
 const SCREEN_KEYS = {
@@ -2697,7 +2787,7 @@ const SCREEN_KEYS = {
       if (lk === 'x' && !it.series) { ACT.nothis(); return true; }
       if (lk === 'o') { ACT.opencard(); return true; }
     }
-    if (it.kind === 'ideas') {
+    if (it.kind === 'ideas' || it.kind === 'considering') {
       if (lk === 'p') { ACT.ideaspark(); return true; }
       if (lk === 'd') { ACT.ideasdrop(); return true; }
     }
@@ -2714,9 +2804,9 @@ const SCREEN_KEYS = {
     if (c.col === 'ready' && e.shiftKey && (lk === 'j' || lk === 'k')) { moveReady(c.no, c.place - 1 + (lk === 'j' ? 1 : -1)); return true; }
     if (c.col === 'ready' && e.altKey && (k === 'ArrowDown' || k === 'ArrowUp')) { moveReady(c.no, c.place - 1 + (k === 'ArrowDown' ? 1 : -1)); return true; }
     if (e.shiftKey || e.altKey) return false;
-    if (lk === 'a' && c.col === 'ideas') { ACT.accept(String(c.no)); return true; }
-    if (lk === 'p' && (c.col === 'ideas' || c.col === 'ready')) { ACT.park(String(c.no)); return true; }
-    if (lk === 'd' && c.col === 'ideas') { ACT.dropcard(String(c.no)); return true; }
+    if (lk === 'a' && (c.col === 'ideas' || c.col === 'considering')) { ACT.accept(String(c.no)); return true; }
+    if (lk === 'p' && (c.col === 'ideas' || c.col === 'considering' || c.col === 'ready')) { ACT.park(String(c.no)); return true; }
+    if (lk === 'd' && (c.col === 'ideas' || c.col === 'considering')) { ACT.dropcard(String(c.no)); return true; }
     if (lk === 't' && c.col === 'ready') { ACT.totop(String(c.no)); return true; }
     if (lk === 'e' && c.col === 'ready') { ACT.edit(String(c.no)); return true; }
     if (lk === 'b' && (c.col === 'parked' || c.col === 'dropped')) { ACT.unpark(String(c.no)); return true; }
@@ -2808,7 +2898,7 @@ app.addEventListener('input', (e) => {
   if (t.id === 'nothis-text') { const it = curItem(); if (!it || !S.nothis[it.id]) return; S.nothis[it.id].text = t.value; const btn = $('[data-act="sendback"]'); if (btn) { if (t.value.trim()) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } }
   if (t.id === 'bsearch') { S.f.q = t.value; renderColsOnly(); }
 });
-app.addEventListener('change', (e) => { if (e.target.id === 'f-area') { S.f.area = e.target.value; render(); } if (e.target.id === 'f-label') { S.f.label = e.target.value; render(); } });
+app.addEventListener('change', (e) => { if (e.target.id === 'f-area') { S.f.area = e.target.value; render(); } if (e.target.id === 'f-ref') { S.f.ref = e.target.value; render(); } if (e.target.id === 'f-label') { S.f.label = e.target.value; render(); } });
 app.addEventListener('keydown', (e) => {
   const t = e.target;
   if (t.matches && t.matches('tr[data-act="regrow"]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACT.regrow(t.dataset.arg); }
@@ -2817,7 +2907,7 @@ function renderColsOnly() {
   if (S.screen !== 'board') return;
   const cols = $('#cols'); if (!cols) return;
   const v = snapshotView();
-  const list = COLS.filter((c) => c.id !== 'parked' || S.f.parked);
+  const list = COLS.filter((c) => (c.id !== 'parked' || S.f.parked) && (c.id !== 'considering' || colTotal('considering')));
   if (S.mode === 'phone') { const cur = list.find((c) => c.id === S.phoneCol) || list[1]; cols.innerHTML = colHtml(cur); }
   else cols.innerHTML = list.map(colHtml).join('');
   restoreView(v);
@@ -2914,7 +3004,7 @@ function endDrag() {
   const visible = cardsOfCol('ready').filter((n) => n !== d.no);
   let pos = d.target >= visible.length ? (visible.length ? readyAll.indexOf(visible[visible.length - 1]) + 1 : readyAll.length) : readyAll.indexOf(visible[d.target]);
   if (pos < 0) pos = readyAll.length;
-  if (d.from === 'ideas') {
+  if (d.from === 'ideas' || d.from === 'considering') {
     flushPending();
     post({ do: 'accept', cards: [d.no], words: 'Accept' }).then(async (r) => {
       if (!r.ok) { refused(r); return; }
