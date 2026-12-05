@@ -14,6 +14,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Added
 
+- **See what a rule of yours let in.** `minions show D<n>` lists the cards the decision let into work, each with its column, also after you took it back.
 - **A sentence for you on what waits for your decision.** An agent that files a card without your words, or reports something it found, now writes one to three sentences for you: what goes wrong or what you gain. `minions owner`, `minions show` and the board page show it. A line with file names, card numbers and the like is refused.
 - **Overturn an agent's ruling in one move.** `minions owner`, `minions next` and the board page list the rulings agents made without asking since your last visit. `minions overturn D<n> --words "…" ["<what holds instead>"]` ends one and records yours in its place, and the page has an Overturn button for each. Briefs stop carrying the old ruling.
 - **Work remembers what it was built under.** Each batch records the rulings and the question defaults in force when it starts. When you overturn a ruling or answer a question against its default, the tool lists the batches built under it: the ones that landed, so you can file what to undo, and the ones not landed yet, which go back to their worker.
@@ -43,6 +44,7 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Fixed
 
+- A board whose record held a line that cannot be read looked healthy everywhere but in `minions doctor`. `minions health`, `minions next`, `minions owner` and the board page now say how many lines are skipped, and they count the shared copy of the record too.
 - A check or a probe that built a board of its own, in its own folder, wrote the cards into your board. They now go into the board it built.
 - Questions that agents and reviews asked you could name files and card numbers. A question an agent asks you, its default, its options and the lines a review of finished work asks you about are now held to the same rule as the sentence for you. The questions the tool writes itself are unchanged.
 - A review the engine opened and no reviewer finished could not be finished by hand. `minions review` now takes it over.

@@ -536,7 +536,9 @@ export function cmdShow(ctx) {
       if (ent.ended) out.push(`ended by ${b.label(ent.ended.by)}`);
       if (ent.overturns) out.push(`overturns ${b.label(ent.overturns)}`);
       if (b.builtUnder(ent.id).length) out.push(`built under it: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
-      json = { ...json, text: ent.text, scope: ent.scope, by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
+      const letIn = [...b.cards.values()].filter((c) => c.accepted?.rule === 'decision' && c.accepted.decision === ent.id).sort(compareNos);
+      if (letIn.length) out.push(`let in ${plural(letIn.length, 'card')}:`, ...letIn.map((c) => `  ${cardShort(b, c)} (${b.column(c)})`));
+      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: ent.scope, by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
       break;
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
