@@ -339,6 +339,20 @@ test('the protection heuristic flags a deleted test and an added .skip(', withEn
   assert.match(e.ok(['health']), /protection changes: 2/);
 }));
 
+test('the protection heuristic counts only test files: a spec document quoting a skip marker is not one', withEnv({}, (e) => {
+  setup(e, { check: false });
+  commitFile(e.dir, 'docs/spec.md', '| a | b |\n| c | d |\n| e | f |\n', 'spec');
+  commitFile(e.dir, 'src/widget.spec.js', 'a()\nb()\nc()\n', 'widget spec');
+  e.ok(['add', 'loosen', '--c', '[see] ok', '--words', 'w']);
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'docs/spec.md', '| `.skip(` | quoted |\n', '1: spec');
+  commitFile(wt, 'src/widget.spec.js', 'a()\n', '1: fewer checks');
+  const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.doesNotMatch(out, /docs\/spec\.md/);
+  assert.match(out, /protection changes: deleted test lines: src\/widget\.spec\.js \(-2 \+0\)/);
+  assert.match(e.ok(['health']), /protection changes: 1/);
+}));
+
 test('takeover, cancel and revert', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
