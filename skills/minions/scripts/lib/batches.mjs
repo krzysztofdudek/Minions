@@ -8,6 +8,7 @@ import { runCommand } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewSeries, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel } from './ids.mjs';
+import { farParts } from './boards.mjs';
 import { plainProblem } from './plain.mjs';
 import { refsOf } from './refs.mjs';
 import { fold, MARKERS_ITEM } from './state.mjs';
@@ -374,7 +375,7 @@ function foundEntries(ctx, found) {
       const v = f[key];
       if (v != null && !(['string', 'number'].includes(typeof v) || (Array.isArray(v) && v.every((x) => ['string', 'number'].includes(typeof x))))) refuse(`${at}: ${key} is a list of cards`);
     }
-    const notCards = linkTokens(f.from).filter((t) => parseLabel(t)?.kind !== 'card');
+    const notCards = linkTokens(f.from).filter((t) => parseLabel(t)?.kind !== 'card' && !farParts(t));
     if (notCards.length) refuse(`${at}: from names cards, got ${notCards.join(' ')}; the entry comes from this batch already`);
     const docBad = docProblem(f.doc);
     if (docBad) refuse(`${at}: ${docBad}`);

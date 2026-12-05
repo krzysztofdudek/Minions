@@ -3,6 +3,7 @@ import { computeMoves,proposals, backReason, heldText, prText, liveAgent, checko
 import { liveState, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
 import { health, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
+import { farText } from './boards.mjs';
 import { runLine } from './runs.mjs';
 import { runProbe } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural } from './util.mjs';
@@ -332,6 +333,9 @@ export function linkLines(b, card, { tree = false } = {}) {
   }
   const rel = b.relatedOf(card);
   if (rel.length) out.push(`related: ${rel.map((c) => linkItem(b, c)).join(' · ')}`);
+  for (const [head, links] of [['came from another board', card.far_from], ['related on another board', card.far_related]]) {
+    if (links.length) out.push(`${head}: ${links.map(farText).join(' · ')}`);
+  }
   return out;
 }
 
