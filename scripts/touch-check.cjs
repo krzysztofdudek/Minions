@@ -204,6 +204,132 @@ async function laneSwipes(cdp, page, frame, off, label) {
   }
 }
 
+async function watchPicker(frame) {
+  await frame.evaluate(() => {
+    const w = window.__pk = { opens: 0, closes: 0, on: false };
+    new MutationObserver(() => {
+      const r = document.querySelector('.pk-root');
+      const on = !!r && r.classList.contains('on');
+      if (on !== w.on) { w.on = on; if (on) w.opens++; else w.closes++; }
+    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  });
+}
+const pk = (frame) => frame.evaluate(() => Object.assign({}, window.__pk));
+async function panelFits(frame) {
+  return frame.evaluate(() => {
+    const p = document.querySelector('.pk-root.on .pk-p');
+    if (!p) return 'no panel';
+    const r = p.getBoundingClientRect();
+    const l = p.querySelector('.pk-l');
+    const bad = [];
+    if (r.left < -0.5 || r.right > innerWidth + 0.5) bad.push('panel ' + Math.round(r.left) + '..' + Math.round(r.right) + ' of ' + innerWidth);
+    if (r.top < -0.5 || r.bottom > innerHeight + 0.5) bad.push('panel ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ' of ' + innerHeight);
+    for (const e of [p, l, p.querySelector('.pk-chips')]) if (e && e.scrollWidth > e.clientWidth + 1) bad.push((e.className || e.tagName) + ' scrolls sideways ' + e.scrollWidth + ' in ' + e.clientWidth);
+    return bad.join('; ');
+  });
+}
+async function barFits(frame) {
+  return frame.evaluate(() => {
+    const b = document.querySelector('.toolbar, .filters');
+    if (!b) return 'no bar';
+    const bad = [];
+    if (b.scrollWidth > b.clientWidth + 1) bad.push('the bar scrolls sideways ' + b.scrollWidth + ' in ' + b.clientWidth);
+    for (const e of b.querySelectorAll('*')) { const r = e.getBoundingClientRect(); if (r.width && (r.right > innerWidth + 0.5 || r.left < -0.5)) bad.push((e.getAttribute('data-k') || e.className) + ' at ' + Math.round(r.left) + '..' + Math.round(r.right)); }
+    return bad.slice(0, 4).join('; ');
+  });
+}
+
+async function boardPickers(cdp, page) {
+  const main = page.mainFrame();
+  await go(page, '#/board');
+  await watchPicker(main);
+  ok(!(await barFits(main)), 'filters: the bar fits the screen: ' + (await barFits(main)));
+  await shot(page, 'filter-bar');
+  if (phone) {
+    ok(await has(main, '[data-k="f-sheet"]:visible'), 'filters: a phone folds them behind a Filters button');
+    await click(main, '[data-k="f-sheet"]');
+  }
+  const trig = '[data-pk="area"]:visible';
+  await main.locator(trig).first().evaluate((e) => { e.dataset.mark = 'old'; });
+  await click(main, trig);
+  ok((await pk(main)).opens === 1 && (await pk(main)).on, 'area picker: one tap opens it once ' + JSON.stringify(await pk(main)));
+  ok(await main.evaluate((sheet) => !!document.querySelector('.pk-root.on' + (sheet ? '.sheet' : ':not(.sheet)')), phone), 'area picker: ' + (phone ? 'a phone gets a sheet from the bottom' : 'it opens next to its button'));
+  await audit(cdp, page, 'area picker');
+  await shot(page, 'picker-area');
+  for (const v of ['area-1', 'area-2']) { await click(main, '.pk-root.on [data-pkv="' + v + '"]'); }
+  for (let i = 0; i < 8; i++) { await page.evaluate(() => window.__minions.reload()); await sleep(350); }
+  await sleep(600);
+  const st = await pk(main);
+  ok(st.on && st.opens === 1 && st.closes === 0, 'area picker: choices and eight redraws of the board leave it open, never closed and opened again ' + JSON.stringify(st));
+  ok(await main.evaluate((t) => !document.querySelector(t.replace(':visible', '') + '[data-mark="old"]'), trig), 'area picker: its button was drawn anew meanwhile');
+  const chosen = await page.evaluate(() => window.__minions.S.f.areas.join(' '));
+  ok(chosen === 'area-1 area-2', 'area picker: the choice survives the redraws: ' + chosen);
+  ok(await main.evaluate(() => Array.from(document.querySelectorAll('.pk-root.on [aria-selected="true"]')).map((e) => e.dataset.pkv).join(' ')) === 'area-1 area-2', 'area picker: the list marks both');
+  ok(await has(main, '.pk-root.on [data-pkx="area-1"]') && await has(main, '.pk-root.on [data-pkx="area-2"]'), 'area picker: chips show what is chosen');
+  const fit = await panelFits(main);
+  ok(!fit, 'area picker: nothing in it scrolls sideways or leaves the screen: ' + fit);
+  await shot(page, 'picker-area-chosen');
+  await click(main, '.pk-root.on .pk-done');
+  ok(!(await pk(main)).on, 'area picker: Done closes it');
+  if (phone) {
+    ok(/2/.test(await main.locator('#layer [data-pk="area"] .pk-n').textContent()), 'filters: the area button counts two');
+    await shut(page);
+    ok(/2/.test(await main.locator('[data-k="f-sheet"] .badge').textContent()), 'filters: the Filters button counts two active filters');
+  } else {
+    ok(/2/.test(await main.locator('[data-pk="area"] .pk-n').textContent()), 'filters: the area button counts two');
+  }
+  ok(!(await barFits(main)), 'filters: with a choice the bar still fits: ' + (await barFits(main)));
+  await shot(page, 'filter-bar-chosen');
+
+  await page.reload();
+  await page.waitForSelector('html[data-ready]', { timeout: 20000 });
+  await sleep(1200);
+  ok(await page.evaluate(() => window.__minions.S.f.areas.join(' ')) === 'area-1 area-2', 'filters: the choice survives a reload');
+  await watchPicker(main);
+  if (phone) await click(main, '[data-k="f-sheet"]');
+  await click(main, '[data-pk="series"]:visible');
+  ok((await pk(main)).on, 'series picker: one tap opens it');
+  const sfit = await panelFits(main);
+  ok(!sfit, 'series picker: fourteen series fit with no sideways scroll: ' + sfit);
+  await audit(cdp, page, 'series picker');
+  await shot(page, 'picker-series');
+  const pb = await main.locator('.pk-root.on .pk-p').boundingBox();
+  const out = phone ? { x: W / 2, y: Math.max(8, pb.y - 30) } : { x: pb.x + pb.width + 30 < W ? pb.x + pb.width + 30 : 10, y: Math.min(H - 10, pb.y + pb.height + 30) };
+  await main.locator('.pk-root.on .pk-back').tap({ position: out });
+  await sleep(400);
+  ok(!(await pk(main)).on, 'series picker: a tap outside closes it ' + JSON.stringify(out));
+  ok(await page.evaluate(() => window.__minions.S.f.series.length) === 0, 'series picker: the tap outside chose nothing');
+  await click(main, '[data-pk="area"]:visible');
+  await click(main, '.pk-root.on .pk-clear');
+  await click(main, '.pk-root.on .pk-done');
+  ok(await page.evaluate(() => window.__minions.S.f.areas.length) === 0, 'area picker: Clear all clears the choice');
+  if (phone) await shut(page);
+}
+
+async function hubPickers(cdp, page) {
+  const main = page.mainFrame();
+  await page.evaluate(() => scrollTo(0, 0));
+  await watchPicker(main);
+  ok(!(await barFits(main)), 'hub filters: the bar fits the screen: ' + (await barFits(main)));
+  const before = await main.locator('.filters .count').textContent();
+  await click(main, '[data-pk="hub-board"]');
+  ok((await pk(main)).on, 'hub board picker: one tap opens it');
+  await audit(cdp, page, 'hub board picker');
+  await shot(page, 'hub-picker');
+  await click(main, '.pk-root.on [data-pkv]');
+  await sleep(300);
+  const st = await pk(main);
+  ok(st.on && st.opens === 1 && st.closes === 0, 'hub board picker: the page redraws its list and the picker stays open ' + JSON.stringify(st));
+  const fit = await panelFits(main);
+  ok(!fit, 'hub board picker: nothing scrolls sideways: ' + fit);
+  await click(main, '.pk-root.on .pk-done');
+  const after = await main.locator('.filters .count').textContent();
+  ok(after !== before, 'hub board picker: the choice filters what waits (' + before + ' to ' + after + ')');
+  await shot(page, 'hub-filtered');
+  await click(main, '[data-act="clear"]');
+  ok((await main.locator('.filters .count').textContent()) === before, 'hub: Show all clears the choice');
+}
+
 async function crowded(cdp, page) {
   const main = page.mainFrame();
   await page.goto(BASE);
@@ -215,6 +341,7 @@ async function crowded(cdp, page) {
   await audit(cdp, page, 'board');
   await shot(page, 'board');
   await laneSwipes(cdp, page, main, { x: 0, y: 0 }, 'board');
+  await boardPickers(cdp, page);
   if (phone) {
     for (const id of ['ideas', 'doing', 'checking', 'done']) {
       if (!(await has(main, '[data-k="pc-' + id + '"]'))) continue;
@@ -301,6 +428,7 @@ async function crowded(cdp, page) {
   await sleep(1200);
   await audit(cdp, page, 'hub');
   await shot(page, 'hub');
+  await hubPickers(cdp, page);
   const reach = async () => page.evaluate(() => { const e = document.scrollingElement; return { top: e.scrollTop, max: e.scrollHeight - innerHeight }; });
   await page.evaluate(() => scrollTo(0, 0));
   for (let i = 0; i < 80; i++) {

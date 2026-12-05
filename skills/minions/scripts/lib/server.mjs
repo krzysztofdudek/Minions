@@ -26,6 +26,7 @@ import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, s
 export const PAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'page');
 export const PAGE_FILE = path.join(PAGE_DIR, 'index.html');
 export const FONTS_DIR = path.join(PAGE_DIR, 'fonts');
+export const PICKER_FILE = path.join(PAGE_DIR, 'picker.js');
 export const FIRST_PORT = 4517;
 
 export const TYPES = {
@@ -469,6 +470,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
       if (req.method === 'GET' && p === '/ping') return sendJson(res, 200, { id });
       if (req.method === 'GET' && (p === '/' || p === '/index.html')) return sendAsset(res, asset(`page:${token}`, Buffer.from(pageWithToken(token))), TYPES['.html'], NO_FRAMES);
       if (req.method === 'GET' && p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
+      if (req.method === 'GET' && p === '/picker.js') return sendStill(res, null, PICKER_FILE);
       if (req.method === 'GET' && p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
       if (req.method === 'GET' && p === '/state') {
         if (!['series', 'card', 'health'].some((k) => url.searchParams.has(k))) return state.send(res);

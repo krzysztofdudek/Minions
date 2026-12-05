@@ -13,7 +13,7 @@ import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
-  PAGE_DIR, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
+  PAGE_DIR, PICKER_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
@@ -375,6 +375,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       if (p === '/ping') return sendJson(res, 200, { id, hub: true, pid: process.pid });
       if (p === '/' || p === '/index.html') return sendStill(res, null, HUB_PAGE, TYPES['.html']);
       if (p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
+      if (p === '/picker.js') return sendStill(res, null, PICKER_FILE);
       if (p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
       if (p === '/state') {
         if (url.searchParams.has('scan')) scan();
