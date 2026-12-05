@@ -1150,7 +1150,8 @@ function afterHand() {
   HAND.timer = setTimeout(() => {
     if (handBusy()) { afterHand(); return; }
     const u = HAND.update, b = HAND.body; HAND.update = null; HAND.body = false;
-    if (u) applyUpdate(u); else if (b) renderBodyKeep();
+    if (u) applyUpdate(u);
+    if (b) renderBodyKeep();
   }, 250);
 }
 app.addEventListener('touchstart', (e) => { HAND.on = e.touches.length; HAND.last = now(); HAND.swiped = false; }, { passive: true, capture: true });
