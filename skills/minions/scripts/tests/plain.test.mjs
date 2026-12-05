@@ -160,3 +160,23 @@ test('the board page shows the plain line first and the why under it, marked for
   assert.match(html, /<span class="lbl">For you<\/span><p data-k="card-plain">' \+ esc\(c\.plain\)/);
   assert.match(html, /<span class="lbl" style="margin-top:12px">Why, for agents<\/span>/);
 });
+
+test('a plural in brackets is an ordinary word; a call with an argument is still a function call', () => {
+  assert.equal(plainProblem('Every photo(s) and file(ies) you add is lost when the page reloads.'), null);
+  assert.equal(plainProblem('Po powrocie do listy tracisz wybrany plik(i) i szukasz go od nowa.'), null);
+  assert.match(plainProblem('When fileCards() runs twice it breaks.'), /^it holds a function call \("fileCards\(\)"\)/);
+  assert.match(plainProblem('Each refuse(card) call drops the list.'), /^it holds a function call \("refuse\(card\)"\)/);
+});
+
+test('a list whose plain line is not one string is refused for an agent and for the owner, and files nothing', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  fs.writeFileSync(path.join(e.dir, 'cards.json'), JSON.stringify([{ title: 'photos vanish', plain: { pl: PLAIN } }]));
+  assert.equal(plainProblem({ pl: PLAIN }), 'it is not one string');
+  const agent = e.run(['add', '--file', 'cards.json']);
+  assert.equal(agent.code, 1);
+  assert.match(agent.err, /card 1 of the list \("photos vanish"\) needs a plain line for the owner, and it is not one string/);
+  const owner = e.run(['add', '--file', 'cards.json', '--words', 'add them']);
+  assert.equal(owner.code, 1);
+  assert.match(owner.err, /card 1 of the list \("photos vanish"\) needs a plain line for the owner, and it is not one string/);
+  assert.equal(e.events().filter((x) => x.do === 'card.add').length, 0);
+}));

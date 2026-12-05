@@ -52,6 +52,16 @@ When one sentence could be a rule or a task, or an idea or a task, ask: that cho
 
 One question at a time, with your default. A question never stops the work. Never ask what the board already says.
 
+## Asking the owner
+
+- **One decision at a time.** A message to him holds at most one open question.
+- **Each comes with its options and the one you would take.**
+- **Show, when it is about how something looks or behaves:** a screenshot, a page or a running example comes with the question.
+- **Results of work in the background wait until the open question is closed.** The work goes on; telling him about it waits.
+- **Before you propose, say what exists already and from which branch you read it.**
+- **A proposal beyond what he asked is filed as an idea** (`minions add … --kind idea`) and not argued in the conversation.
+- **Small points that can be undone you decide.** Record each as your own ruling (`minions decide "<text>" --scope <who it reaches>`, without `--words`) and list them to him; do not ask.
+
 ## Shaping the board with the owner
 
 1. **File first.** Everything anybody saw or asked becomes a card before anything is touched: `minions add "<title>" --plain "…" --why "…" --c "[run] …" --c "[see] …"`. Many at once: write a JSON list to a file (each card with `"plain"`) and run `minions add --file <path>`.
@@ -78,6 +88,21 @@ With the engine off, one turn of yours is: `minions next`, make the first move, 
 ## Leaving it to the engine
 
 `minions serve --drive` runs the board without a session: it dispatches, starts agents as processes, lands, reviews by the policy and calls a lead agent for single decisions. It needs a runner, and choosing one is the owner's (`minions runner preset <platform> --words "…"`), because it decides what an unattended agent may do on the machine. The engine never invents work: when Ready is empty it waits.
+
+**It has to outlive your session.** A process started from your shell can end with the session, also behind `nohup` or `setsid`, so do not start the engine there. Take the first way you can.
+
+1. **A service of the user** (Linux with systemd). In the project folder, in this order: `minions serve --stop` (a board page already served there would take the service's place), `minions engine on --words "<his words>"`, then:
+
+   `systemd-run --user --collect --unit=minions-<project> --working-directory="$PWD" --setenv=PATH="$PATH" "$(command -v node)" "<this skill's folder>/scripts/minions.mjs" serve`
+
+   A moment later `minions serve --status` prints the board's address, `journalctl --user -u minions-<project>` shows what the engine did, and `minions serve --stop` ends it. The service gets your `PATH`, where the runner is found, and not the other variables of your shell: give each one the runner needs its own `--setenv`. It does not come back after a restart of the machine.
+2. **A terminal that stays open** is one he opens and keeps open himself. You run nothing there; you give him the line below.
+
+**Where you cannot** (no systemd, as on macOS or Windows, or `minions serve --status` still says `not running`), give him one line to run in such a terminal, with both paths written out and his words quoted for his shell:
+
+`cd "<project folder>" && node "<this skill's folder>/scripts/minions.mjs" serve --drive --words "<his words>"`
+
+Run `minions serve --stop` first, so no server of yours holds the board and nothing says the engine is on before he runs it. A service on macOS (a launchd agent) was not tried, so do not set one up on this page's word.
 
 ## What never bends
 

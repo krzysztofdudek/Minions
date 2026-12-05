@@ -135,6 +135,7 @@ test('a worker started after a conflict with a new target tip is not an attempt;
   worker();
   assert.equal(attempts(), 1);
   fail('conflict', 'a'.repeat(40));
+  assert.equal(attempts(), 0);
   worker();
   assert.equal(attempts(), 1);
   fail('conflict', 'b'.repeat(40));
@@ -148,6 +149,30 @@ test('a worker started after a conflict with a new target tip is not an attempt;
   assert.equal(attempts(), 3);
   ctx.append([{ do: 'batch.takeover', batch: batch().id, worker: 'w9', why: 'fresh' }]);
   assert.equal(attempts(), 0);
+}));
+
+test('after two reds, a conflict with a new target tip as the latest return leaves an attempt for the worker that resolves it', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['dispatch', '1']);
+  const ctx = engineCtx(e.dir, e.env());
+  const batch = () => [...ctx.board().batches.values()][0];
+  const worker = () => ctx.append([{ do: 'agent.start', no: NEXT, role: 'worker', ref: batch().id, runner: 'x', pid: 999999 }]);
+  const fail = (kind, tip) => ctx.append([{ do: 'batch.fail', batch: batch().id, kind, detail: 'x', commit: tip ? tip.repeat(40) : undefined }]);
+  const attempts = () => ctx.board().workerAttempts(batch());
+  for (let i = 0; i < 2; i++) {
+    worker();
+    fail('red');
+  }
+  worker();
+  fail('conflict', 'a');
+  assert.equal(attempts(), 2);
+  assert.doesNotMatch(e.ok(['next']), /takeover B1/);
+  worker();
+  assert.equal(attempts(), 3);
+  fail('conflict', 'a');
+  assert.equal(attempts(), 3);
+  assert.match(e.ok(['next']), /minions takeover B1 /);
 }));
 
 test('a merge that adds conflict markers goes back to its worker and the target is not touched', withEnv({}, (e) => {

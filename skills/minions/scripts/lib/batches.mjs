@@ -254,9 +254,43 @@ function normReport(ctx, batch, data) {
   return out;
 }
 
+function reportRefusal(ctx, what) {
+  return new Refusal(`${what}; nothing is recorded`, `do: fix the report, then ${ctx.retry()}`);
+}
+
+function exhibitEntries(ctx, exhibits) {
+  const refuse = (what) => {
+    throw reportRefusal(ctx, what);
+  };
+  if (exhibits == null) return [];
+  if (!Array.isArray(exhibits)) refuse('exhibits is a list of entries');
+  return exhibits.map((x, i) => {
+    const at = `exhibit entry ${i + 1}`;
+    if (!x || typeof x !== 'object' || Array.isArray(x)) refuse(`${at} is not an object`);
+    const raw = typeof x.card === 'number' ? String(x.card) : x.card;
+    if (typeof raw !== 'string' || !/^#?\d+$/.test(raw)) refuse(`${at}: card is a card number`);
+    const file = x.path ?? x.file;
+    if (typeof file !== 'string' || !file.trim()) refuse(`${at}: path is one string`);
+    if (x.caption != null && typeof x.caption !== 'string') refuse(`${at}: caption is one string`);
+    return { card: Number(raw.replace(/^#/, '')), path: file, caption: x.caption ?? null };
+  });
+}
+
+function noteEntries(ctx, notes) {
+  const refuse = (what) => {
+    throw reportRefusal(ctx, what);
+  };
+  if (notes == null) return [];
+  if (typeof notes !== 'object' || Array.isArray(notes)) refuse('notes is a map from an area to one string');
+  return Object.entries(notes).map(([area, text]) => {
+    if (typeof text !== 'string') refuse(`the note for ${area} is one string`);
+    return [area, text];
+  });
+}
+
 function foundEntries(ctx, found) {
   const refuse = (what) => {
-    throw new Refusal(`${what}; nothing is recorded`, `do: fix the report, then ${ctx.retry()}`);
+    throw reportRefusal(ctx, what);
   };
   if (found == null) return [];
   if (!Array.isArray(found)) refuse('found is a list of entries');
@@ -300,13 +334,14 @@ export function report(ctx, batch, data) {
     }
   }
   const found = foundEntries(ctx, data.found);
+  const exhibits = exhibitEntries(ctx, data.exhibits);
+  const noted = noteEntries(ctx, data.notes);
   refuseNewSeries(ctx, found.flatMap((f) => f.tags), 'report again');
   const cards = normReport(ctx, batch, data);
   const notes = {};
-  for (const [area, text] of Object.entries(data.notes ?? {})) {
-    const t = String(text);
-    if (t.length > 600) ctx.out(`the note for ${area} is ${t.length} characters: cut to 600`);
-    notes[area] = t.slice(0, 600);
+  for (const [area, text] of noted) {
+    if (text.length > 600) ctx.out(`the note for ${area} is ${text.length} characters: cut to 600`);
+    notes[area] = text.slice(0, 600);
   }
   const tip = inGit ? head(wt) : null;
   const who = { by: batch.worker };
@@ -337,12 +372,16 @@ export function report(ctx, batch, data) {
     lines.push(`filed ${res.map((r) => cardLine(ctx, r.card)).join(' · ')}`);
     for (const r of res) if (r.probeNote) lines.push(r.probeNote);
   }
-  for (const x of data.exhibits ?? []) {
-    const card = ctx.board().find('card', Number(String(x.card).replace(/^#/, '')));
+  for (const x of exhibits) {
+    const card = ctx.board().find('card', x.card);
     if (!card) continue;
-    const src = path.resolve(wt, x.path ?? x.file ?? '');
+    const src = path.resolve(wt, x.path);
     if (!fs.existsSync(src)) {
       lines.push(`exhibit ${x.path} not found in ${wt}: skipped`);
+      continue;
+    }
+    if (!fs.statSync(src).isFile()) {
+      lines.push(`exhibit ${x.path} is not a file in ${wt}: skipped`);
       continue;
     }
     addExhibit(ctx, card, src, x.caption, { batch: batch.id });
