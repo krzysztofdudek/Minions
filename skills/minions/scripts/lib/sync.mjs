@@ -13,7 +13,26 @@ const TRIES = 5;
 const LOCK_WAIT_MS = 10 * 60 * 1000;
 const PLAIN_C = { LC_ALL: 'C', LANG: 'C', LANGUAGE: undefined };
 const git = (cwd, args, opts = {}) => plainGit(cwd, args, { ...opts, env: PLAIN_C });
-const remoteGit = (b, cwd, args) => plainRemoteGit(b, cwd, args, { env: PLAIN_C });
+const WITHIN = 'MINIONS_SYNC_WITHIN';
+const BACKSTOP_MS = 15000;
+
+function remoteGit(b, cwd, args, deadline) {
+  if (!deadline) return plainRemoteGit(b, cwd, args, { env: PLAIN_C });
+  const left = deadline.at - Date.now();
+  if (left <= 0) throw new Stop(deadline.why);
+  const secs = b.config.get('remote.timeout');
+  const own = secs > 0 ? secs * 1000 : Infinity;
+  const r = plainGit(cwd, args, { env: PLAIN_C, allowFail: true, timeout: Math.min(own, left) });
+  if (r.timedOut && left < own) throw new Stop(deadline.why);
+  return r;
+}
+
+export function deadlineOf(env, start = Date.now()) {
+  const secs = Number(env[WITHIN]);
+  return secs > 0 ? { at: start + secs * 1000, why: stoppedWhy(secs) } : null;
+}
+
+const stoppedWhy = (secs) => `the sync gave no answer within ${secs} s and was stopped`;
 
 export function isSharedRecord(root) {
   try {
@@ -23,21 +42,43 @@ export function isSharedRecord(root) {
   }
 }
 
-export function syncInBackground(root, env = process.env) {
+export function syncInBackground(root, env = process.env, { limit = 0 } = {}) {
   return new Promise((resolve) => {
     let out = '';
     let child;
+    let cut = false;
+    const secs = Math.max(1, Math.round(limit / 1000));
+    const group = process.platform !== 'win32';
     try {
-      child = spawn(process.execPath, [SCRIPT, 'sync', '--root', root], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+      child = spawn(process.execPath, [SCRIPT, 'sync', '--root', root], { cwd: root, env: { ...env, GIT_TERMINAL_PROMPT: '0', ...(limit > 0 ? { [WITHIN]: String(secs) } : {}) }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: group });
     } catch (e) {
       resolve({ code: null, out: e.message });
       return;
     }
+    const timer = limit > 0 ? setTimeout(() => {
+      cut = true;
+      try {
+        if (group) process.kill(-child.pid, 'SIGKILL');
+        else child.kill('SIGKILL');
+      } catch {}
+    }, secs * 1000 + BACKSTOP_MS) : null;
+    const done = (r) => {
+      if (timer) clearTimeout(timer);
+      if (cut) markUnsynced(root, stoppedWhy(secs));
+      resolve({ ...r, cut });
+    };
     child.stdout.on('data', (d) => (out += d));
     child.stderr.on('data', (d) => (out += d));
-    child.on('error', (e) => resolve({ code: null, out: e.message }));
-    child.on('close', (code) => resolve({ code, out }));
+    child.on('error', (e) => done({ code: null, out: e.message }));
+    child.on('close', (code) => done({ code, out }));
   });
+}
+
+function markUnsynced(root, why) {
+  const file = localDir(root, 'sync.json');
+  const prev = readJson(file, {});
+  const at = nowIso();
+  writeJson(file, { at, since: prev.since ?? at, why, file: null });
 }
 
 class Stop extends Error {
@@ -68,15 +109,16 @@ export function cmdSync(ctx) {
   const remote = pickRemote(top);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd('sync')}`);
 
-  const release = dirLock(localDir(ctx.root, 'sync.lock'), { waitMs: LOCK_WAIT_MS, staleMs: null, pidCheck: true });
+  const deadline = deadlineOf(ctx.env);
+  const release = dirLock(localDir(ctx.root, 'sync.lock'), { waitMs: deadline ? Math.max(0, Math.min(LOCK_WAIT_MS, deadline.at - Date.now())) : LOCK_WAIT_MS, staleMs: null, pidCheck: true });
   try {
-    return syncLocked(ctx, top, remote, b.loop);
+    return syncLocked(ctx, top, remote, b.loop, deadline);
   } finally {
     release();
   }
 }
 
-function syncLocked(ctx, top, remote, loop) {
+function syncLocked(ctx, top, remote, loop, deadline) {
   const line = recordLine(loop);
   const mine = `refs/${line}`;
   const theirs = `refs/remotes/${remote}/${line}`;
@@ -91,11 +133,11 @@ function syncLocked(ctx, top, remote, loop) {
   let pushed = false;
   try {
     for (let tries = 1; ; tries++) {
-      const has = remoteGit(ctx.board(), top, ['ls-remote', '--exit-code', remote, `refs/heads/${line}`]);
+      const has = remoteGit(ctx.board(), top, ['ls-remote', '--exit-code', remote, `refs/heads/${line}`], deadline);
       if (has.code === 2) git(top, ['update-ref', '-d', theirs], { allowFail: true });
       else if (!has.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(has.err)}`);
       else {
-        const f = remoteGit(ctx.board(), top, ['fetch', '-q', '--no-write-fetch-head', remote, `+refs/heads/${line}:${theirs}`]);
+        const f = remoteGit(ctx.board(), top, ['fetch', '-q', '--no-write-fetch-head', remote, `+refs/heads/${line}:${theirs}`], deadline);
         if (!f.ok) throw new Stop(`fetching ${line} from ${remote} failed: ${gist(f.err)}`);
       }
       const R = revParse(top, theirs);
@@ -121,13 +163,13 @@ function syncLocked(ctx, top, remote, loop) {
         waiting = `${plural(ahead, 'record commit')} on ${line} wait${ahead === 1 ? 's' : ''} to be pushed to ${remote}: pushing the record is the owner's (${ctx.cmd('set sync.push true --words "…"')})`;
         break;
       }
-      const p = remoteGit(ctx.board(), top, ['push', '--porcelain', remote, `${mine}:refs/heads/${line}`]);
+      const p = remoteGit(ctx.board(), top, ['push', '--porcelain', remote, `${mine}:refs/heads/${line}`], deadline);
       if (p.ok) {
         git(top, ['update-ref', theirs, revParse(top, mine)]);
         pushed = true;
         break;
       }
-      const now = remoteGit(ctx.board(), top, ['ls-remote', remote, `refs/heads/${line}`]);
+      const now = remoteGit(ctx.board(), top, ['ls-remote', remote, `refs/heads/${line}`], deadline);
       const lost = now.ok && (now.out.split(/\s/)[0] || null) !== R;
       if (!lost) throw new Stop(`pushing ${line} to ${remote} failed: ${gist(p.err || p.out)}`);
       if (tries >= TRIES) throw new Stop(`another clone pushed ${line} first ${TRIES} times in a row`);

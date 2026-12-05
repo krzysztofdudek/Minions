@@ -27,6 +27,7 @@ export const COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'd
 
 const SCAN_EVERY = 5000;
 export const SYNC_EVERY = 60;
+export const SYNC_LIMIT = 300;
 
 export const QUEUE_OF = {
   question: 'himself', tick: 'himself', markers: 'himself', task: 'himself', refs: 'himself', merge: 'himself',
@@ -286,7 +287,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
   return { pass, close, begin: (u) => { url = u; }, driving: () => [...engines].filter(([, e]) => e.child).map(([root]) => root) };
 }
 
-export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000 } = {}) {
+export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000, syncLimit = SYNC_LIMIT * 1000 } = {}) {
   let roots = [];
   let byKey = new Map();
   let lastScan = 0;
@@ -330,7 +331,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     for (const root of roots) {
       if (syncing.has(root) || !isSharedRecord(root)) continue;
       syncing.add(root);
-      syncInBackground(root, env).then(() => syncing.delete(root));
+      syncInBackground(root, env, { limit: syncLimit }).then(() => syncing.delete(root));
     }
   };
   const syncs = syncEvery > 0 ? setInterval(syncAll, syncEvery) : null;
