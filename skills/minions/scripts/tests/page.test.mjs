@@ -199,6 +199,16 @@ test('page acts: replace and end a rule, close and reopen a series, edit a card,
   });
 }));
 
+test('page: an idea offers to be taken into consideration in the Ideas column and in its inspector, with the key C', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(html, /data-act="consider" data-arg="' \+ c\.no \+ '" title="Take into consideration \(C\)"/);
+  assert.match(html, /acts\.splice\(1, 0, \['consider', 'Take into consideration', 'C', 'eye'\]\)/);
+  assert.match(html, /^  consider: \(a\) => doAct\(\{ do: 'consider', cards: \[cno\(a\)\] \}\),$/m);
+  assert.match(html, /if \(lk === 'c' && c\.col === 'ideas'\) \{ ACT\.consider\(String\(c\.no\)\); return true; \}/);
+  assert.match(html, /row\('Take an idea into consideration', \['C'\]\)/);
+  assert.match(html, /^  eye: '<path /m);
+});
+
 test('page: telling the board where a repository is checked out reaches an open page, which then drops the card from what waits', withEnv({}, (e) => {
   e.ok(['init', 'two repositories', '--words', 'go']);
   const changes = new Changes(e.dir);
