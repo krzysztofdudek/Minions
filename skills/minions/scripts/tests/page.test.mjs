@@ -239,9 +239,9 @@ test('page: a lane, a Live row, the owner\'s tasks and every list carry no act t
   assert.doesNotMatch(pageCode(html, 'endDrag'), /do: 'accept'/, 'dropping an idea on Ready accepts nothing');
   const live = pageCode(html, 'vLive');
   assert.match(live, /const cardHref = \(cards\) => \(cards && cards\.length \? '#\/live\/card\/' \+ cards\[0\] : null\);/, 'a tile opens the sheet of its card over Live');
-  assert.match(live, /const handTile = \(h\) => tile\(\{ k: 'hand-' \+ h\.batch, href: cardHref\(h\.cards\)/, 'work a session handed out opens a sheet over Live');
+  assert.match(live, /const handTile = \(h\) => \{ const on = [^\n]*tile\(\{ k: 'hand-' \+ h\.batch, href: cardHref\(h\.cards\)/, 'work a session handed out opens a sheet over Live');
   assert.match(live, /const doneByHand = \(f\) => tile\(\{ k: 'fin-' \+ f\.label, fin: true, href: cardHref\(f\.cards\)/);
-  assert.match(live, /inspector\(S\.liveCard, S\.mode === 'phone' \? 'sheet' : 'over', true\)/, 'the sheet over Live is read only');
+  assert.match(live, /inspector\(S\.liveCard, compact\(\) \? 'sheet' : 'over', true\)/, 'the sheet over Live is read only');
   assert.match(pageCode(html, 'inspector'), /if \(!readonly\) \{/);
   assert.match(pageCode(html, 'closeInspector'), /if \(S\.screen === 'live'\) \{ const n = S\.liveCard; go\('live'\)/, 'Back returns to Live');
 });
@@ -415,8 +415,8 @@ test('page: the first screen says where the work stands, lists what waits with i
 
 test('page: on a phone every deciding button says what it does; This is it names what it confirms', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(html, /#app\[data-mode="phone"\] \.st-acts \.hint \{ order: -1; flex: 1 0 100%;/, 'the line that says what the buttons do shows on a phone');
-  assert.doesNotMatch(html, /#app\[data-mode="phone"\] \.st-acts \.hint \{ display: none; \}/);
+  assert.match(html, /#app\[data-page\] \.st-acts \.hint \{ order: -1; flex: 1 0 100%;/, 'the line that says what the buttons do shows on a phone');
+  assert.doesNotMatch(html, /\.st-acts \.hint \{ display: none; \}/);
   const label = pageHelpers(['plural', 'tickLabel']).tickLabel;
   assert.equal(label({ no: 7, criteria: [{ by: 'owner', text: 'the header reads like paper' }, { by: 'run', text: 'tests' }] }), 'This is it: the header reads like paper');
   assert.equal(label({ no: 7, criteria: [{ by: 'owner', text: 'a' }, { by: 'owner', text: 'b' }] }), 'This is it: 2 criteria of card 7');
@@ -427,16 +427,16 @@ test('page: Live shows tiles with a title, a plain state and since when; technic
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   const live = pageCode(html, 'vLive');
   const tiles = live.slice(live.indexOf('const tile = '), live.indexOf('const techBtn'));
-  assert.doesNotMatch(tiles, /tokens|\.model|agentTags|\.line \|\| 'started'|slot/, 'a tile shows no tokens, model, label or output');
-  assert.match(live, /if \(S\.mode === 'phone' \|\| !S\.liveTech\) \{ body\.classList\.add\('one', 'tilesonly'\); return agents \+ sheet; \}/);
-  assert.match(live, /const techBtn = S\.mode === 'phone' \? '' :/);
+  assert.doesNotMatch(tiles, /tokens|\.model|agentTags|\.line \|\| 'started'|slot/, 'a tile shows no tokens, model or label');
+  assert.match(live, /if \(compact\(\) \|\| !S\.liveTech\) \{ body\.classList\.add\('one', 'tilesonly'\); return agents \+ sheet; \}/);
+  assert.match(live, /const techBtn = compact\(\) \? '' :/);
   assert.match(html, /screen: 'turn', turnId: null/);
   assert.doesNotMatch(html, /liveTech: true/, 'closed by default');
   const live2 = pageCode(html, 'renderHeader');
   assert.doesNotMatch(live2.slice(live2.indexOf("} else if (s === 'live') {"), live2.indexOf("} else if (s === 'series') {")), /slot/, 'the Live header counts no slots');
   const insp = pageCode(html, 'inspector');
   assert.match(insp, /'<div class="insp-b" id="insp-b" data-scroll="insp-' \+ no \+ '">' \+ inspBody\(c, readonly, facts\) \+ '<\/div>' \+ actBar \+ '<\/aside>'/, 'the acts sit at the bottom, away from Close');
-  assert.match(insp, /<p class="istate" data-k="insp-state">' \+ esc\(stateWords\(c, base\)\)/);
+  assert.match(insp, /<p class="istate" data-k="insp-state">' \+ esc\(stateLine\(Object\.assign\(\{ no \}, c\)\)\.text\)/);
   const body = pageCode(html, 'inspBody');
   assert.match(body, /h \+= '<details class="tech"' \+ \(open \? ' open' : ''\) \+ '><summary data-k="insp-tech">Technical details/);
   assert.match(body, /' \+ facts \+ t \+ '<\/details>'/);
@@ -577,9 +577,9 @@ test('page: a held decision is sent once the page has been shown and untouched f
 });
 
 test('page: the owner\'s own task has a plain state everywhere and its sheet says nobody is sent to it', () => {
-  const h = pageHelpers(['COLNAME', 'colWord', 'noCriterion']);
+  const h = pageHelpers(['COLNAME', 'noCriterion']);
   assert.equal(h.COLNAME.owner, 'Your task');
-  assert.equal(h.colWord({ col: 'owner' }), 'your task');
+  assert.equal(stateHarness({}).stateLine({ no: 5, column: 'owner', accepted: 'owner' }).text, 'Your task');
   const own = h.noCriterion({ no: 5, column: 'owner' }, false);
   assert.match(own, /yours/);
   assert.doesNotMatch(own, /agent|unshaped|data-act/);
@@ -682,13 +682,14 @@ function sheetHarness(html, mode) {
   return new Function('mode', `
     const S = { card: {}, mode, inspTab: '', inspTech: false };
     const M = () => ({ cards: {}, ready: [] }); const queue = () => []; const ic = () => '';
-    const critList = () => ''; const noCriterion = () => ''; const inspBatch = () => ''; const inspHistory = () => ''; const mdHtml = () => ''; const stateWords = () => ''; const viaWord = () => ''; const tc = () => '';
-    ${['esc', 'COLNAME', 'inspBody', 'inspector'].map((n) => pageCode(html, n)).join('\n')}
+    const critList = () => ''; const noCriterion = () => ''; const inspBatch = () => ''; const inspHistory = () => ''; const mdHtml = () => ''; const stateLine = () => ({ text: '' }); const viaWord = () => ''; const tc = () => '';
+    const prLink = (url) => (url ? 'Open pull request' : '');
+    ${['esc', 'COLNAME', 'compact', 'inspBody', 'inspector'].map((n) => pageCode(html, n)).join('\n')}
     return { S, inspBody, inspector };`)(mode);
 }
 const doingCard = { class: 'standard', kind: 'task', column: 'doing', title: 't', batch: { agents: [{ label: 'A1', role: 'worker' }] } };
 
-test('page: the sheet of a card in work offers no watching on a phone, where no output opens', () => {
+test('page: the sheet of a card in work offers no watching on a phone, where the output opens from Live', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   for (const [mode, offered] of [['wide', true], ['phone', false]]) {
     const h = sheetHarness(html, mode);
@@ -779,4 +780,62 @@ test('page: the list of what was done today follows the board', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.doesNotMatch(pageCode(html, 'doneAll'), /localStorage/);
   assert.match(html, /source\.addEventListener\('done', loadDone\);/);
+});
+
+function stateHarness(model) {
+  const names = ['plural', 'cap', 'COLNAME', 'PR_PATH', 'prNo', 'prName', 'noUrl', 'webUrl', 'CHECKS', 'sessionLeads', 'batchOfCard', 'stateLine'];
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  return new Function('model', `const M = () => model;\n${names.map((n) => pageCode(html, n)).join('\n')}\nreturn { stateLine, noUrl, prName };`)(model);
+}
+
+test('page: one function words where a card stands, and a card in a pull request names its number and checks, never its address', () => {
+  const url = 'https://forge.example/acme/shop/pull/42';
+  const model = {
+    cards: { 7: { no: 7, col: 'doing', batch: 'B3' }, 8: { no: 8, col: 'ready', place: 1 } },
+    doing: [{ batch: 'B3', state: 'reported', pr: url, checks: 'pending', cards: [{ no: 7 }] }],
+    running: [], handed: [], lead: { who: 'session', sessions: [] },
+  };
+  const h = stateHarness(model);
+  assert.deepEqual(h.stateLine({ no: 7 }), { level: 'pending', text: 'In pull request #42 · checks running', pr: url });
+  assert.deepEqual(h.stateLine({ no: 7, column: 'doing', batch: { label: 'B3', pr: url } }).text, 'In pull request #42 · checks running', 'the sheet words it like the tile');
+  for (const [checks, text] of [['green', 'checks passed'], ['red', 'checks failed'], [null, 'checks not seen yet']]) {
+    model.doing[0].checks = checks;
+    assert.equal(h.stateLine({ no: 7 }).text, `In pull request #42 · ${text}`);
+  }
+  assert.equal(h.stateLine({ no: 8 }).text, 'Ready · to be handed out');
+  assert.equal(h.stateLine({ no: 9, column: 'checking' }).text, 'Landed · being checked');
+  assert.equal(h.noUrl(`B3 in a pull request: ${url}`), 'B3 in a pull request: #42');
+  assert.equal(h.noUrl('in a pull request: https://forge.example/changes/abc'), 'in a pull request');
+  assert.equal(h.noUrl('see https://example.org/page'), 'see https://example.org/page');
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  for (const name of ['cardBtn', 'inspector', 'vLive', 'vSeries', 'cardLink', 'palItems']) assert.match(pageCode(html, name), /stateLine\(|stateHtml\(|lineOf\(/, `${name} words the state with the one function`);
+  assert.doesNotMatch(html, /Nothing cut from it yet/);
+});
+
+test('page: a Live tile of a running reviewer or lead says what the agent does, not where its cards stand', () => {
+  const live = pageCode(fs.readFileSync(PAGE_FILE, 'utf8'), 'vLive');
+  assert.match(live, /const on = a\.role === 'reviewer' \|\| a\.role === 'lead' \? \{ level: 'pending', text: RUN_WORD\[a\.role\] \} : lineOf\(a\.cards, RUN_WORD\[a\.role\] \|\| 'At work'\);/);
+});
+
+test('page: the state sent to the page carries what a pull request to merge needs to be named and opened', () => {
+  const views = fs.readFileSync(new URL('../lib/views.mjs', import.meta.url), 'utf8');
+  assert.match(views, /kind === 'merge' \? \{ url, base, look, lookParts: seen \} : \{\}/);
+  assert.match(views, /const outputKey = \(role\) => `runner\.\$\{role === 'visit' \? 'worker' : role\}\.output`;/, 'a visit\'s last line is read as its worker runner\'s output');
+});
+
+test('page: below 1000 px the page is compact: the document scrolls, lanes come from the tab row and no floating lane button is left', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const { modeFor } = new Function(`${pageCode(html, 'modeFor')}\nreturn { modeFor };`)();
+  assert.deepEqual([320, 759, 760, 820, 999, 1000, 1100, 1440].map(modeFor), ['phone', 'phone', 'tablet', 'tablet', 'tablet', 'narrow', 'mid', 'wide']);
+  assert.match(html, /html\.doc, html\.doc body \{[^}]*overflow: visible/);
+  assert.doesNotMatch(html, /class="peek|\.peek/);
+});
+
+test('page: on a touch screen every size under 12 px reads one floor of 12 px', () => {
+  for (const file of ['index.html', 'hub.html', 'picker.js']) {
+    const text = fs.readFileSync(path.join(path.dirname(PAGE_FILE), file), 'utf8');
+    const small = [...text.matchAll(/\bfont(?:-size)?:\s*(?:(?:italic|normal|bold|\d00)\s+){0,2}(\d+(?:\.\d+)?)px/g)].filter((m) => Number(m[1]) < 12).map((m) => m[0]);
+    assert.deepEqual(small, [], file);
+    if (file !== 'picker.js') assert.match(text, /@media \(pointer: coarse\) \{[\s\S]*?--t-min: 12px;/, file);
+  }
 });

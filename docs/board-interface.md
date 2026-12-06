@@ -63,7 +63,7 @@ A second reader exists and matters less: an agent session asked "show me the boa
 
 The rail answers "is it working and on track?" on every screen. It is the only place for global state. Over the engine's state it says who leads the board now (`Leads now: The engine`, `A session` with its name, or `Nobody`); on a phone the same line is in `More`.
 
-Where the rail is too narrow for words (below 1100 px) and on a phone, `Where the work stands` on Your turn lists the same facts in full: who leads, the engine, the day's budget, an unsynced record and the connection. The narrow rail then keeps only the engine button, the link to what waits on the owner and, in a failure, the word `Offline` or `Unsynced`.
+Where the rail is too narrow for the engine's words (below 1100 px) and on a phone, `Where the work stands` on Your turn lists the same facts in full: who leads, the engine, the day's budget, an unsynced record and the connection. The narrow rail names every screen under its icon and keeps the engine button, the link to what waits on the owner and, in a failure, the word `Offline` or `Unsynced`.
 
 **Header**: a kicker with the screen's name, a title that states the situation in words ("3 things wait on you", "Nothing waits on you"), one line of supporting text, the screen's primary action at the right where the screen has one, then the command button and help.
 
@@ -106,7 +106,7 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 
   *Conflict markers* (a batch that came back for them and waits for the owner's word, one item per batch): the batch, its worker, since when and where the markers are. Two commands to type in a terminal: `fine` when they are meant to be there, `takeover` when they are leftovers (`cancel` once no takeover is left). Primary `Open the batch` (`Enter` or `O`).
 
-  *To merge* (a pull request that waits only on the owner's merge, one item per batch): the batch, its cards, the address as a link, and the last look with who made it and how long ago. One command to type in a terminal: `land`, for after the merge; with the engine on the board finds the merge itself. Primary `Open the batch` (`Enter`). Such a pull request is counted and shown once, as this item: the block of pull requests to merge under the queue lists only the owner's pull requests that are still in care, each with its last look.
+  *To merge* (a pull request that waits only on the owner's merge, one item per batch): titled with the pull request's number, the batch, its cards, a link, and the last look with who made it and how long ago. One command to type in a terminal: `land`, for after the merge; with the engine on the board finds the merge itself. Primary `Open pull request #<n>`, secondary `Open the batch` (`Enter`). Such a pull request is counted and shown once, as this item: the block of pull requests to merge under the queue lists only the owner's pull requests that are still in care, each with its last look.
 
   *Sent back to you by a reviewer or the lead* (a drift note, a budget reached, a protection changed): the fact, the two or three choices as buttons, the first one primary.
 - **Context** (320 px): **Holds**, the cards that wait on this item; **About**, the card, batch and agent involved; **Trace**, the related events in small mono type.
@@ -116,7 +116,7 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 ### 4.2 Board
 
 - **Header**: `BOARD` · the loop's name · "12 ready · 4 doing · 3 checking". Primary `New card` (`N`).
-- **Toolbar**: one bar that wraps onto a second line when the screen is narrow. It holds the filters `Series`, `Area` and `Reference` (the last one only when a card carries a reference), a search field (`/` focuses it), `Clear filters` while one is set, a selector for the label shown on cards (`Series`, `Area`, `Reference`, `None`), and a toggle `Put away (6)` that opens the sixth lane. Below 760 px the filters fold behind a `Filters` button that counts the active ones.
+- **Toolbar**: one bar that wraps onto a second line when the screen is narrow. It holds the filters `Series`, `Area` and `Reference` (the last one only when a card carries a reference), a search field (`/` focuses it), `Clear filters` while one is set, a selector for the label shown on cards (`Series`, `Area`, `Reference`, `None`), and a toggle `Put away (6)` that opens the sixth lane. Below 1000 px the filters fold behind a `Filters` button that counts the active ones.
 - **Filters and selectors**: every one of them, here, on the hub and in the rule sheet (`Whom it reaches`), is the same picker. A tap or click opens it once. It holds a search field, the values to tick, the chosen ones as chips that a tap removes, `Clear all` and `Done`. It stays open until a tap outside, `Esc` or `Done`; a change on the board that redraws the page leaves it open with its choice. A filter takes several values at once: a card shows when it matches any of them. A selector of one value closes when the value is picked. Below 760 px the picker opens as a sheet from the bottom. The page keeps the filters and the label after a reload, per board, in that browser.
 - **Five columns** share the width and fill the height. Each has a fixed head with its name and count, and its own scroll.
 
@@ -124,11 +124,12 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 |---|---|---|
 | Ideas | dashed outline, title, who proposed it | opens the card; `Accept`, `Take into consideration`, `Put away` and `Drop` are there |
 | Ready | its place in the order, title, one badge when blocked, unshaped, a blocker, or carrying a red probe | opens the card, with `Move up`, `Move down` and `Move to top`; a mouse can also drag a card within the column (not on a phone). The order is the owner's and the engine takes from the top |
-| Doing | grouped by batch: batch, worker, model, a ticking timer, the agent's last line; under it the batch's cards with `committed` or `in work` | the batch head opens its agent in Live; a card opens |
+| Doing | grouped by batch: batch, worker, model, a ticking timer, the agent's last line, `Open pull request #<n>` while it waits in one; under it the batch's cards | the batch head opens its agent in Live; a card opens |
 | Checking | the one thing it waits for: `your tick`, `review`, `probe still red` | opens the card; `Open your tick` goes to the item in Your turn |
 | Done | the newest thirty, each with what the tool saw | opens the card; a link under the column opens the register in Series |
 
-- **A card** is two lines of title at most, the number in mono before it, and one line under it. Critical cards carry a small red label; the label is text, not only colour.
+- **A card** is two lines of title at most, the number in mono before it, its state line, and the label chosen for cards. Critical cards carry a small red label; the label is text, not only colour.
+- **The state line** is one sentence made in one place and printed the same on the tile, in the card, on Live, in the series register and in the palette: `Ready · waits for a worker`, `Being reviewed`, `Landed · waits for your tick`. A card whose batch waits in a pull request reads `In pull request #<n> · checks running` (`passed`, `failed`, `not seen yet`) and offers `Open pull request #<n>`. The address itself is not printed.
 - **Inspector** (400 px): opens at the right when a card is selected. From 1440 px up the columns make room for it; below that it lies over the last columns. `Esc` closes it; `j` and `k` move the selection within the column while it stays open.
   - Head: number, title, state, class, series, area, and the buttons that fit the state (`Accept`, `Take into consideration`, `Put away`, `Drop`, `Move up`, `Move down`, `Move to top`, `Edit`, `Open your tick`, `Bring back`, `Watch the worker`).
   - `Overview`: `For you`, the card's plain line, first; under it `Why, for agents`, the technical why, in grey. A card without a plain line shows `Why` as before. Then the owner's words where the card came from them. Done when: each criterion with who or what proves it and the evidence. Probes: the command in mono, red before, green after, when. Exhibits as thumbnails. A card that was taken from another board, or that another board has answered about, has `Another board`: where it came from, and each board's state, proof and note with `This board did not see it.` and when it was taken.
@@ -141,6 +142,7 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 The control room. It answers "what is running right now, and what is it doing?"
 
 - **Header**: `LIVE` · "3 agents at work" · "2 of 3 slots · 1 review". No primary action: the engine is paused and resumed from the rail (on a phone, `More`) or the palette.
+- **A tile** shows the card's title, its state line, the last line its agent said and since when. A running reviewer's tile reads `Being reviewed` and a lead's `The lead decides`: their cards' own state says nothing about their work. Below 1000 px a tap on a running agent opens its output as a full page with `Output`, `Brief` and `Events`; a tile of work a session handed out opens its card, as there is no output to show.
 - **Agents** (320 px), these groups: **Running** (role and name, what it is on, model, a ticking timer, tokens so far, a lamp); **Open reviews** (each with its cards and reviewer, and `stalled:` with the reason in amber when the engine has stopped starting its reviewer); **Up next** (what the engine starts next, and what it waits for: "B9 · 2 cards in ui/fields · waits for a free slot"); **Finished today** (the last ones with their outcome: `landed`, `came back`, `escalated`, each saying whether the engine or a session started it).
 - **Work a session handed out** is in **Running** beside the engine's agents (card title, worker and batch, `led by the session <name>`, the timer), counts in the header and the rail, and is not repeated in **Up next**. It has no output to select. While a session leads, the Ready column and its cards say they wait to be handed out.
 - **Output** (the middle), for the selected agent, with three tabs: `Output` (its lines as they arrive, in mono; it follows the end until the owner scrolls up, then a pill `Jump to live` appears; rows that carry no message, such as the start of a session or a rate-limit event, are hidden, and a quiet control at the right of the tabs, `3 service rows hidden`, shows them and then reads `Hide 3 service rows`), `Brief` (the brief the agent was given), `Events` (the board-wide feed).
@@ -182,17 +184,25 @@ The register. It answers "where does this line of work stand?" and "did this hap
 |---|---|
 | 1440 px and more | full rail; three panes where a screen has three; the inspector beside the columns |
 | 1100 to 1439 px | full rail; the third pane of a screen folds into a tab of the second; the inspector lies over the last columns |
-| 760 to 1099 px | the rail narrows to icons (64 px) with the counts kept, and its state moves to Your turn; two panes at most; board columns keep a minimum of 232 px and the board pane scrolls sideways, snapping to columns |
-| below 760 px | the rail becomes a bar at the bottom with five icons (Rules and Health share "More"); one pane at a time with a back arrow; the inspector is a full sheet |
+| 1000 to 1099 px | the rail narrows (92 px), each screen named under its icon, and its state moves to Your turn; two panes at most; board columns keep a minimum of 232 px and the board pane scrolls sideways, snapping to columns |
+| 760 to 999 px | compact, as below 760 px, with the narrow named rail in place of the bottom bar |
+| below 760 px | compact; the rail becomes a bar at the bottom with five icons (Rules and Health share "More") |
 
-At every size the board's window itself does not scroll; each lane, pane, panel and dialog scrolls on its own.
+From 1000 px up the board's window itself does not scroll; each lane, pane, panel and dialog scrolls on its own. No button floats over the columns to move between them.
 
-Below 760 px the lanes stand side by side, one to a screen. A swipe sideways goes to the next lane and the tabs above follow it. The inspector scrolls as one sheet, head included.
+**Compact** (below 1000 px, a phone or a tablet held upright):
+
+- The document scrolls, so the browser's bars can shrink and the page header leaves with the page. One pane at a time.
+- The board shows one lane, picked from the tab row, which stays at the top; a swipe sideways goes to the next lane. The filters open in a sheet.
+- A card, an item of Your turn and an agent's output open as full pages: `Back` at the top, and one bar at the bottom with one main button and `More`, which lists the rest. The page header and the bottom bar of screens are not shown there.
+- An agent's output fills the screen and scrolls inside itself, so that it can follow the newest line.
+- `Back` returns the list to where it was scrolled to.
 
 **On a touch screen** (a coarse pointer, at any width):
 
 - A swipe that starts on a card scrolls. A finger does not drag cards; a Ready card is moved with the buttons of its inspector.
 - Every control is at least 44 by 44 px, except a link inside a sentence.
+- No text meant to be read is smaller than 12 px. Long words wrap or end in an ellipsis.
 - Nothing appears only on hover: the buttons that change something are in what a tap opens.
 - Keyboard hints are not shown.
 - Text fields are 16 px, so that Safari on a phone does not zoom in on them.
