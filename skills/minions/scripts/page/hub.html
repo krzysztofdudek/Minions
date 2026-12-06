@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <meta name="minions-token" content="__MINIONS_TOKEN__">
 <title>Minions · every board</title>
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
@@ -10,256 +11,238 @@
 @font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900; src: url('/fonts/inter-latin-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
 @font-face { font-family: "Inter"; font-style: normal; font-display: swap; font-weight: 100 900; src: url('/fonts/inter-latin-ext-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF; }
 @font-face { font-family: "JetBrains Mono"; font-style: normal; font-display: swap; font-weight: 100 800; src: url('/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2-variations'); unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD; }
-:root {
-  --ink: #0B0B0D; --panel: #16151A; --panel2: #1B1A1F; --border: #211F1A; --lit: #332F26;
-  --gold: #F8D794; --gold-dim: #C9A95F; --bone: #E7DECB; --gray: #8C8678; --gray2: #6B665C;
-  --proof: #45D483; --fail: #E5675C; --amber: #E6A15C;
-  --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  color-scheme: dark;
-}
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--ink); }
-body { color: var(--bone); font: 14px/1.5 var(--sans); -webkit-font-smoothing: antialiased;
-  background: radial-gradient(820px 560px at 8% -12%, rgba(248,215,148,.085), transparent 62%), radial-gradient(760px 520px at 104% 108%, rgba(248,215,148,.05), transparent 60%), var(--ink); background-attachment: fixed; }
-a { color: inherit; text-decoration: none; }
-button { font: inherit; color: inherit; }
-:focus-visible { outline: 2px solid var(--gold-dim); outline-offset: 2px; }
-h1, h2, h3, p, ul, ol { margin: 0; }
-ul, ol { padding: 0; list-style: none; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.mono { font-family: var(--mono); }
-.muted { color: var(--gray); }
-.lbl { font: 600 max(11px, var(--t-min, 0px))/1.4 var(--mono); letter-spacing: .16em; color: var(--gray); text-transform: uppercase; }
+html, body { margin: 0; background: #0B0B0D; }
+html.locked, html.locked body { overflow: hidden; }
+</style>
+<style>/*__BOARD_STYLE__*/</style>
+<style>
+:root { --app-h: 100vh; }
+#app { display: block; height: auto; min-height: var(--app-h); overflow: visible; overflow-x: clip; }
+#app .main { display: block; min-height: 0; padding-bottom: 0; }
+#app .body { display: block; overflow: visible; padding: 0 20px 48px; }
+#app .body .fwrap, #app .body .empty-turn { overflow: visible; }
+#app .hdr { max-width: 800px; margin: 0 auto; }
+#app .hdr[hidden] { display: none; }
+#app .toast, #app .layer { position: fixed; }
+#app[data-mode="phone"] .toast { bottom: 20px; }
 
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 0 24px; border-bottom: 1px solid var(--border); background: rgba(11,11,13,.92); backdrop-filter: blur(8px); }
-.brand { display: flex; align-items: center; gap: 10px; }
-.brand i { width: 9px; height: 18px; background: var(--gold); box-shadow: 0 0 18px rgba(248,215,148,.55); }
-.brand b { font: 600 13px var(--mono); letter-spacing: .22em; color: var(--gold); }
-.brand span { font: 500 12px var(--mono); color: var(--gray); letter-spacing: .08em; }
-.grow { flex: 1 1 auto; }
-.conn { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--gray); }
-.lamp { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
-.lamp.on { background: var(--gold); box-shadow: 0 0 10px rgba(248,215,148,.7); }
-.lamp.off { background: var(--amber); }
-.lamp.idle { border: 2px solid var(--gray2); }
-.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 12px; border: 1px solid var(--lit); border-radius: 9px; background: var(--panel); font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap; }
-.btn:hover { border-color: var(--gold-dim); }
-.btn.quiet { background: none; border-color: transparent; color: var(--gray); }
-.btn.quiet:hover { color: var(--bone); border-color: var(--lit); }
+.top .brand { padding: 0; }
+.brand span { font: 500 12px var(--mono); color: var(--gray); letter-spacing: .08em; white-space: nowrap; }
+.screens { display: flex; gap: 4px; }
+.screens a { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; padding: 0 11px; border-radius: 9px; color: var(--gray); font-weight: 500; font-size: 13.5px; white-space: nowrap; }
+.screens a:hover { color: var(--bone); }
+.screens a[aria-current="page"] { color: var(--bone); background: var(--panel); box-shadow: inset 0 0 0 1px var(--lit); }
+.top .conn { padding: 0; }
+.crumb { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.crumb b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-main { max-width: 1440px; margin: 0 auto; padding: 22px 24px 48px; }
-.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-bottom: 18px; min-width: 0; }
+.filters { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; max-width: 760px; margin: 0 auto 12px; min-width: 0; }
 .filters .count { font: 500 12px var(--mono); color: var(--gray); }
+.fm { display: block; min-width: 0; }
+.fb { display: block; font: 500 max(11px, var(--t-min, 0px))/1.5 var(--mono); color: var(--gold-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-board { margin: 0 0 8px !important; font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); overflow-wrap: anywhere; }
+.st-board a { color: var(--gold-dim); border-bottom: 1px solid var(--lit); }
+.st-board a:hover { color: var(--gold); }
 
-.queues { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
-.queue > header { display: flex; align-items: baseline; gap: 10px; margin: 0 2px 10px; }
-.queue.off { margin-top: 24px; }
-.queue > header h2 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
-.queue > header p { font-size: 12.5px; color: var(--gray); }
-.queue > header .n { margin-left: auto; font: 600 12px var(--mono); color: var(--ink); background: var(--gold); border-radius: 20px; padding: 0 8px; }
-.queue > header .n.zero { background: var(--lit); color: var(--gray); }
+.page { max-width: 1440px; margin: 0 auto; padding: 22px 24px 48px; }
+.page h2.sec-h { font-size: 17px; font-weight: 600; }
+.shead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0 2px 10px; }
+.shead p { font-size: 12.5px; color: var(--gray); }
+.offs { margin-top: 34px; }
 .items { display: flex; flex-direction: column; gap: 10px; }
 .item { border: 1px solid var(--border); border-radius: 14px; background: var(--panel); padding: 14px 16px 13px; }
-.item:hover { border-color: var(--lit); }
 .item .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; font-size: 12px; color: var(--gray); }
-.chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 22px; padding: 0 8px; border: 1px solid var(--lit); border-radius: 7px; font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--bone); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chip.bd { color: var(--gold); border-color: rgba(248,215,148,.25); }
+.chip { display: inline-flex; align-items: center; max-width: 100%; min-height: 22px; padding: 0 8px; border: 1px solid var(--lit); border-radius: 7px; font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.chip.bd { color: var(--gold); border-color: rgba(248,215,148,.25); }
 .chip.kind { color: var(--gray); }
-.chip.hot { color: var(--ink); background: var(--amber); border-color: var(--amber); }
-.item h3 { font-size: 14.5px; font-weight: 600; line-height: 1.4; }
-.item .plain { margin-top: 4px; color: var(--bone); opacity: .92; font-size: 13.5px; }
+.item h3 { font-size: 14.5px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .item .def { margin-top: 6px; font-size: 12.5px; color: var(--gray); }
 .item .def b { color: var(--gold-dim); font-weight: 500; }
-.cards { margin-top: 8px; display: flex; flex-direction: column; gap: 6px; border-left: 2px solid var(--lit); padding-left: 12px; }
-.cards li { font-size: 13px; }
-.cards li .no { font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--gray); margin-right: 6px; }
-.cards li .t { font-weight: 500; }
-.cards li .p { display: block; color: var(--gray); font-size: 12.5px; }
-.more { font-size: 12px; color: var(--gray); }
-.exh { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-.exh a { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 9px; border: 1px solid var(--lit); border-radius: 8px; font-size: 12px; color: var(--bone); }
-.exh a:hover { border-color: var(--gold-dim); color: var(--gold); }
 .item .acts { display: flex; align-items: center; gap: 8px; margin-top: 11px; }
-.item .tags { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 10px; min-width: 0; }
-.item .tags span { font: 500 max(11px, var(--t-min, 0px)) var(--mono); color: var(--gray2); overflow-wrap: anywhere; }
-dialog { width: min(440px, calc(100% - 24px)); padding: 18px 20px; background: var(--panel); color: var(--bone); border: 1px solid var(--lit); border-radius: 14px; }
-dialog::backdrop { background: rgba(0,0,0,.65); }
-dialog h2 { font-size: 17px; font-weight: 650; }
-dialog label { display: block; margin: 12px 0 4px; font-size: 13px; font-weight: 600; }
-dialog input, dialog textarea { display: block; width: 100%; min-height: 40px; padding: 8px 10px; background: var(--ink); color: var(--bone); border: 1px solid var(--lit); border-radius: 9px; font: inherit; font-size: 16px; }
-dialog p { margin-top: 10px; font-size: 12.5px; color: var(--gray); }
-dialog p.err { color: var(--amber); }
-dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.empty { border: 1px dashed var(--lit); border-radius: 14px; padding: 18px 16px; color: var(--gray); font-size: 13px; }
-
-.boards { margin-top: 34px; }
-.boards > header { display: flex; align-items: baseline; gap: 10px; margin: 0 2px 10px; }
-.boards > header h2 { font-size: 17px; font-weight: 600; }
-.blist { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
-.board { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); padding: 14px 16px; min-width: 0; }
-.board:hover { border-color: var(--lit); }
+.none { border: 1px dashed var(--lit); border-radius: 14px; padding: 18px 16px; color: var(--gray); font-size: 13px; }
+.boards { margin-top: 28px; }
+.blist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); gap: 10px; }
+#app .board { display: flex; flex-direction: column; gap: 8px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); padding: 14px 16px; min-width: 0; }
+#app .board:hover { border-color: var(--lit); }
 .board .h { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .board .h b { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board .h .w { margin-left: auto; font: 600 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--ink); background: var(--gold); border-radius: 20px; padding: 0 7px; white-space: nowrap; }
 .board .goal { font-size: 13px; color: var(--bone); opacity: .9; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.board .cols { display: flex; flex-wrap: wrap; gap: 4px 12px; font: 500 12px var(--mono); color: var(--gray); }
+#app .board .cols { flex: none; min-height: 0; overflow: visible; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 12px; font: 500 12px var(--mono); color: var(--gray); }
 .board .cols b { color: var(--bone); font-weight: 600; }
 .board .lead { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--gray); }
 .board .root { font: 500 max(11px, var(--t-min, 0px)) var(--mono); color: var(--gray2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board .on { font-size: 12.5px; color: var(--bone); }
 .board .on i { font-style: normal; color: var(--gray); }
-.board.bad { border-color: rgba(229,103,92,.35); }
+#app .board.bad { border-color: rgba(229,103,92,.35); }
+.board.bad .why { font-size: 12.5px; color: var(--fail); }
 .stands { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; padding: 12px 16px; border: 1px solid var(--lit); border-radius: 14px; background: var(--panel); }
 .stands .line { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
-.stands .stale { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; color: var(--amber); }
+.stands .stale { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; color: var(--amber); overflow-wrap: anywhere; }
 .stands .stale code { font: 500 12px var(--mono); color: var(--gold); }
-.board.bad .why { font-size: 12.5px; color: var(--fail); }
-.hint { margin-top: 8px; padding: 18px; border: 1px solid var(--lit); border-radius: 14px; background: var(--panel); }
-.hint code { font: 500 12.5px var(--mono); color: var(--gold); }
+.nopatterns { margin-bottom: 18px; padding: 18px; border: 1px solid var(--lit); border-radius: 14px; background: var(--panel); }
+.nopatterns code { font: 500 12.5px var(--mono); color: var(--gold); overflow-wrap: anywhere; }
 
 .frame { position: fixed; inset: 56px 0 0 0; }
 .frame iframe { width: 100%; height: 100%; border: 0; display: block; background: var(--ink); }
-.crumb { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.crumb b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 900px) {
-  .queues { grid-template-columns: minmax(0, 1fr); }
-  main { padding: 16px 14px 40px; }
+  .page { padding: 16px 14px 40px; }
   .top { padding: 0 14px; gap: 10px; }
-  .brand span, .conn span.t { display: none; }
-  .queue > header { flex-wrap: wrap; }
-  .queue > header p { order: 3; flex-basis: 100%; }
+  .brand span, .top .conn span.t { display: none; }
+  #app .body { padding: 0 10px 40px; }
 }
 @media (max-width: 480px) {
-  .crumb .muted { display: none; }
+  .crumb .muted, .top .brand b { display: none; }
 }
 @media (pointer: coarse) {
   :root { --t-min: 12px; }
-  .btn, a.brand, a.chip.bd, .exh a { min-height: 44px; min-width: 44px; justify-content: center; }
+  #app .top .btn, #app a.brand, #app a.chip.bd, #app .screens a, #app .filters .btn, #app .item .btn, #app .st-board a { min-height: 44px; min-width: 44px; justify-content: center; }
+  #app .st-board a { display: inline-flex; align-items: center; }
   .crumb .muted { white-space: nowrap; }
 }
 </style>
 </head>
 <body>
-<header class="top" id="top"></header>
-<main id="main" aria-live="polite"><p class="muted">Loading the boards…</p></main>
-<div class="frame" id="frame" hidden><iframe id="board" title="Board"></iframe></div>
-<dialog id="notyet" aria-labelledby="ny-h">
-  <h2 id="ny-h">Not yet</h2>
-  <p id="ny-what"></p>
-  <label for="ny-day">Show it again on a day</label><input type="date" id="ny-day">
-  <label for="ny-on">Or once a card number or a tag is done</label><input type="text" id="ny-on" autocomplete="off">
-  <label for="ny-words">Your words</label><textarea id="ny-words" rows="2"></textarea>
-  <p>Name nothing and it comes back tomorrow.</p>
-  <p class="err" id="ny-err" role="alert" hidden></p>
-  <div class="acts"><button type="button" class="btn quiet" data-act="ny-close">Cancel</button><button type="button" class="btn" data-act="ny-save">Not yet</button></div>
-</dialog>
+<div id="app" data-mode="wide">
+  <div id="rail" hidden></div>
+  <div class="main" id="shell">
+    <header class="top" id="top"></header>
+    <div id="view">
+      <header class="hdr" id="hdr"></header>
+      <main class="body turn one" id="body" aria-labelledby="h1"><p class="muted">Loading the boards…</p></main>
+    </div>
+    <div class="frame" id="frame" hidden><iframe id="board" title="Board"></iframe></div>
+  </div>
+  <div id="tabbar" hidden></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"><span class="tt" id="toast-t"></span><button class="btn sm" id="toast-u" type="button">Undo</button><button class="btn sm icon quiet" id="toast-x" type="button" aria-label="Dismiss" title="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="layer" id="layer"></div>
+  <div class="sr" id="announce" aria-live="polite"></div>
+</div>
 <script src="/picker.js"></script>
 <script>
 'use strict';
-const S = { data: null, err: null, connected: false, filter: { board: [], series: [], ref: [] }, opts: { board: [], series: [], ref: [] }, open: {}, refused: {}, frameSrc: '' };
-const F_KEY = 'minions:hub-filters';
-function loadFilters() {
-  let v = null;
-  try { v = JSON.parse(localStorage.getItem(F_KEY) || 'null'); } catch (e) { v = null; }
-  if (!v || typeof v !== 'object') return;
-  for (const k of ['board', 'series', 'ref']) S.filter[k] = Array.isArray(v[k]) ? v[k].filter((x) => typeof x === 'string') : [];
+const S = {
+  data: null, err: null, connected: false, ready: false, screen: 'turn', mode: 'wide', turnId: null, turnShown: null, ans: {}, hide: new Set(), hideCards: new Set(), dropped: null, card: {},
+  MS: { cards: {}, st: { titles: {}, roles: {} } }, queue: [], total: 0, boardsWaiting: [], filter: [], options: [], refused: {}, frameSrc: '',
+};
+/*__BOARD_CODE__*/
+
+function boardOf(key) { return ((S.data && S.data.boards) || []).find((b) => b.key === key) || null; }
+async function post(body) {
+  const { board, ...act } = body;
+  try {
+    const token = document.querySelector('meta[name="minions-token"]').content;
+    const res = await fetch('/b/' + encodeURIComponent(board) + '/act', { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(act) });
+    return await res.json();
+  } catch (e) {
+    return { ok: false, said: 'the hub did not answer: ' + e.message };
+  }
 }
-function setFilter(patch) {
-  Object.assign(S.filter, patch);
-  try { localStorage.setItem(F_KEY, JSON.stringify(S.filter)); } catch (e) { /* a private window keeps the choice for this visit only */ }
-  renderHome();
+function doneAdd() {}
+async function doAct(body, opts) {
+  opts = opts || {};
+  endUndo();
+  const r = await post(body);
+  if (!r.ok) refused(r, actWhat(body));
+  else {
+    const said = typeof opts.text === 'function' ? opts.text(r) : opts.text;
+    const undo = opts.ask || (opts.undo ? () => doAct({ board: body.board, ...opts.undo }, { text: opts.undone }) : null);
+    toast(said, undo);
+  }
+  await loadState();
+  return r;
 }
-const PICK = { board: ['Board', 'All boards', 'No board is found.'], series: ['Series', 'All series', 'Nothing that waits belongs to a series.'], ref: ['Reference', 'All references', 'Nothing that waits carries a reference.'] };
-for (const k of Object.keys(PICK)) Picker.define('hub-' + k, () => ({ label: PICK[k][0], all: PICK[k][1], empty: PICK[k][2], multi: true, value: S.filter[k], options: S.opts[k], onChange: (v) => setFilter({ [k]: v }) }));
-const KIND = { question: 'question', tick: 'tick', markers: 'conflict markers', refs: 'references', task: 'your task', ideas: 'ideas', considering: 'in consideration', agreed: 'agreed', requirement: 'requirement' };
-const COLS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked'];
-const $ = (id) => document.getElementById(id);
-function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-function plural(n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); }
-function ago(iso) {
-  if (!iso) return '';
-  const s = Math.max(0, (Date.now() - Date.parse(iso)) / 1000);
-  if (s < 90) return 'just now';
-  if (s < 5400) return Math.round(s / 60) + ' min ago';
-  if (s < 129600) return Math.round(s / 3600) + ' h ago';
-  return Math.round(s / 86400) + ' days ago';
+
+function inBoard(w) {
+  const local = w.kind === 'task'
+    ? ownItem({ no: w.card, title: w.title, plain: w.plain, why: w.why, proposed: w.proposed, by: w.by, holds: w.waits, since: w.since })
+    : queueItem(w);
+  return Object.assign({}, local, { id: w.board + '/' + local.id, label: w.label, board: w.board, boardName: w.boardName, boardUrl: '/b/' + encodeURIComponent(w.board) + '/', open: w.open, titles: w.titles, roles: w.roles });
 }
+function boardStops(b) {
+  const t = b.turn;
+  if (!t) return [];
+  const L = { st: { board: { engine: t.engine, engineAt: t.engineAt, holds: t.holds } }, lead: { who: t.lead }, ready: t.ready, doing: [{ cards: t.doing }] };
+  const titles = Object.fromEntries(t.ready.concat(t.doing).map((c) => [c.no, c.title]));
+  return stopItems(L).map((s) => Object.assign({}, s, { id: b.key + '/' + s.id, board: b.key, boardName: b.name, boardUrl: '/b/' + encodeURIComponent(b.key) + '/', open: '#/b/' + encodeURIComponent(b.key), titles, roles: {}, wip: t.wip, free: t.ready.filter((c) => !c.blocked && !c.unshaped).length }));
+}
+function rebuild() {
+  const d = S.data;
+  if (!d) return;
+  const all = d.items.map(inBoard).concat(d.boards.flatMap(boardStops)).filter((w) => !S.hide.has(w.id));
+  all.forEach((w) => { const t = (boardOf(w.board) || {}).turn; if (t && w.kind === 'question' && w.by === 'engine' && /^the daily budget of .+ is used$/.test(t.engine.why || '') && /budget|limit/i.test(w.title || '')) w.stop = 'budget'; });
+  all.sort(turnOrder);
+  S.boardsWaiting = [...new Set(all.map((w) => w.board))];
+  S.total = all.length;
+  const chosen = S.boardsWaiting.length > 1 ? S.filter.filter((k) => S.boardsWaiting.includes(k)) : [];
+  S.options = S.boardsWaiting.map((k) => { const n = all.filter((w) => w.board === k).length; return { value: k, label: all.find((w) => w.board === k).boardName, note: plural(n, 'thing') + ' waiting' }; })
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+  S.queue = chosen.length ? all.filter((w) => chosen.includes(w.board)) : all;
+}
+function queue() { return S.queue; }
+function curItem() {
+  const it = S.queue.find((w) => w.id === S.turnId) || S.queue[0] || null;
+  if (it) S.MS = { cards: {}, st: { titles: it.titles, roles: it.roles } };
+  return it;
+}
+function turnHash(id) { return '#/turn' + (id ? '/' + encodeURIComponent(id) : ''); }
+function select(id) { S.turnId = id; history.replaceState(null, '', turnHash(id)); }
+function leaveItem(it) {
+  const i = S.queue.findIndex((w) => w.id === it.id);
+  const rest = S.queue.filter((w) => w.id !== it.id);
+  const next = rest[Math.min(Math.max(i, 0), rest.length - 1)];
+  select(next ? next.id : null);
+}
+function restoreTurn(id) { return () => select(id); }
+
+const FILTER_KEY = 'minions:hub-boards';
+try { const v = JSON.parse(localStorage.getItem(FILTER_KEY) || '[]'); if (Array.isArray(v)) S.filter = v.filter((x) => typeof x === 'string'); } catch (e) { S.filter = []; }
+function setFilter(v) {
+  S.filter = v;
+  try { localStorage.setItem(FILTER_KEY, JSON.stringify(v)); } catch (e) { /* a private window keeps the choice for this visit only */ }
+  rebuild();
+  render();
+}
+Picker.define('hub-board', () => ({ label: 'Board', all: 'All boards', empty: 'Nothing waits.', multi: true, value: S.filter, options: S.options, onChange: setFilter }));
+
 function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/');
-  if (p[0] === 'b' && p[1]) return { board: decodeURIComponent(p[1]), rest: p.slice(2).join('/') };
-  return { board: null, rest: '' };
+  if (p[0] === 'b' && p[1]) return { screen: 'board', board: decodeURIComponent(p[1]), rest: p.slice(2).join('/') };
+  if (p[0] === 'boards') return { screen: 'boards' };
+  return { screen: 'turn', id: p[0] === 'turn' && p[1] ? decodeURIComponent(p[1]) : null };
 }
-function boardOf(key) { return ((S.data && S.data.boards) || []).find((b) => b.key === key) || null; }
-
 function renderTop() {
   const r = route();
   const conn = '<span class="conn" title="' + (S.connected ? 'Live: the page follows every board' : 'Not connected: the page shows the last state') + '"><span class="lamp ' + (S.connected ? 'on' : 'off') + '"></span><span class="t">' + (S.connected ? 'live' : 'reconnecting') + '</span></span>';
   if (r.board) {
     const b = boardOf(r.board);
-    $('top').innerHTML = '<a class="btn quiet" href="#/" data-k="back">← Every board</a><span class="crumb"><span class="lamp ' + (b && b.waiting ? 'on' : 'idle') + '"></span><b>' + esc(b ? b.name : r.board) + '</b>' + (b && b.waiting ? '<span class="muted">' + plural(b.waiting, 'thing') + ' for you</span>' : '') + '</span><span class="grow"></span>' + conn + '<a class="btn quiet" href="/b/' + encodeURIComponent(r.board) + '/" target="_blank" rel="noopener">Open alone ↗</a>';
+    $('#top').innerHTML = '<a class="btn quiet" href="#/" data-k="back">← Every board</a><span class="crumb"><span class="lamp ' + (b && b.waiting ? 'on' : 'idle') + '"></span><b>' + esc(b ? b.name : r.board) + '</b>' + (b && b.waiting ? '<span class="muted">' + plural(b.waiting, 'thing') + ' for you</span>' : '') + '</span><span class="grow"></span>' + conn + '<a class="btn quiet" href="/b/' + encodeURIComponent(r.board) + '/" target="_blank" rel="noopener">Open alone ↗</a>';
     return;
   }
   const n = S.data ? S.data.boards.length : 0;
-  $('top').innerHTML = '<a class="brand" href="#/"><i></i><b>MINIONS</b><span>' + esc(location.hostname) + ' · ' + plural(n, 'board') + '</span></a><span class="grow"></span>' + conn;
+  const tab = (screen, href, label, count) => '<a href="' + href + '" data-k="tab-' + screen + '"' + (r.screen === screen ? ' aria-current="page"' : '') + '>' + label + (count ? ' <span class="badge">' + count + '</span>' : '') + '</a>';
+  $('#top').innerHTML = '<a class="brand" href="#/"><i></i><b>MINIONS</b><span>' + esc(location.hostname) + ' · ' + plural(n, 'board') + '</span></a><nav class="screens" aria-label="Screens">' + tab('turn', '#/', 'For you', S.total) + tab('boards', '#/boards', 'Boards', 0) + '</nav><span class="grow"></span>' + conn;
+}
+function header(kicker, title) {
+  $('#hdr').innerHTML = '<div class="ht"><div class="kicker">' + kicker + '</div><h1 id="h1" tabindex="-1">' + title + '</h1></div>';
+}
+function filters() {
+  if (S.boardsWaiting.length < 2) return '';
+  return '<div class="filters" role="group" aria-label="Filters">' + Picker.trigger('hub-board') +
+    (S.filter.some((k) => S.boardsWaiting.includes(k)) ? '<button type="button" class="btn quiet" data-act="clear" data-k="clear">Show all</button>' : '') +
+    '<span class="count">' + S.queue.length + ' of ' + S.total + '</span></div>';
+}
+function turnHtml() {
+  const d = S.data;
+  if (!d) return S.err ? '<p class="none">The hub did not answer: ' + esc(S.err) + '</p>' : '<p class="muted">Loading the boards…</p>';
+  const it = curItem();
+  if (!it) return filters() + '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing needs you.</h2><a class="btn" href="#/boards" data-k="empty-boards">' + plural(d.boards.length, 'board') + '</a></div></div>';
+  const rows = S.queue.map((w) => (w === it ? '<li class="fi open" data-k="fi-open">' + (w.kind === 'question' ? stQuestion(w) : stDo(w)) + '</li>' : waitRow(w))).join('');
+  return filters() + '<div class="fwrap"><ol class="flist" data-list="queue" aria-label="What waits for your decision">' + rows + '</ol></div>';
 }
 
-function passes(it) {
-  const f = S.filter;
-  if (f.board.length && !f.board.includes(it.board)) return false;
-  if (f.series.length && !(it.series || []).some((x) => f.series.includes(x))) return false;
-  if (f.ref.length && !(it.refs || []).some((x) => f.ref.includes(x))) return false;
-  return true;
-}
-function filters(d) {
-  const items = d.queues.himself.concat(d.queues.ready);
-  const count = (pick) => { const n = {}; items.forEach((i) => pick(i).forEach((k) => { n[k] = (n[k] || 0) + 1; })); return (k) => (n[k] ? plural(n[k], 'thing') + ' waiting' : 'nothing waiting'); };
-  const perBoard = count((i) => [i.board]), perSeries = count((i) => i.series || []), perRef = count((i) => i.refs || []);
-  S.opts.board = d.boards.filter((b) => !b.error).map((b) => ({ value: b.key, label: b.name, note: perBoard(b.key) }));
-  S.opts.series = [...new Set(items.flatMap((i) => i.series || []))].sort().map((x) => ({ value: x, label: x, note: perSeries(x) }));
-  S.opts.ref = [...new Set(items.flatMap((i) => i.refs || []))].sort().map((x) => ({ value: x, label: x, note: perRef(x) }));
-  const natural = (a, b) => String(a.label).localeCompare(String(b.label), undefined, { numeric: true });
-  S.opts.board.sort(natural); S.opts.series.sort(natural); S.opts.ref.sort(natural);
-  const shown = items.filter(passes).length;
-  const on = S.filter.board.length + S.filter.series.length + S.filter.ref.length;
-  return '<div class="filters" role="group" aria-label="Filters">' +
-    Picker.trigger('hub-board') + Picker.trigger('hub-series') + Picker.trigger('hub-ref') +
-    (on ? '<button type="button" class="btn quiet" data-act="clear">Show all</button>' : '') +
-    '<span class="count">' + shown + ' of ' + items.length + '</span></div>';
-}
-function cardList(it) {
-  const cs = it.cards || [];
-  if (cs.length <= 1 && it.kind !== 'ideas' && it.kind !== 'considering') return '';
-  const key = it.board + ':' + it.kind + ':' + it.label;
-  const all = !!S.open[key];
-  const list = all ? cs : cs.slice(0, 4);
-  return '<ul class="cards">' + list.map((c) => '<li><span class="no">' + c.no + '</span><span class="t">' + esc(c.title) + '</span>' + (c.plain ? '<span class="p">' + esc(c.plain) + '</span>' : '') + '</li>').join('') +
-    (cs.length > 4 ? '<li><button type="button" class="btn quiet more" data-act="more" data-arg="' + esc(key) + '">' + (all ? 'Show fewer' : 'Show all ' + cs.length) + '</button></li>' : '') + '</ul>';
-}
-function pending(it) {
-  if (!it.pending || !it.pending.length) return '';
-  return '<ul class="cards">' + it.pending.map((p) => '<li><span class="t">' + esc(p.text) + '</span></li>').join('') + '</ul>';
-}
-function item(it) {
-  const tags = (it.series || []).map((s) => '<span>#' + esc(s) + '</span>').concat((it.refs || []).map((r) => '<span>' + esc(r) + '</span>')).join('');
-  const one = (it.cards || []).length === 1 ? it.cards[0] : null;
-  const head = it.kind === 'question' ? it.label + ' · ' + it.title : it.kind === 'tick' && one ? one.no + ' · ' + one.title : it.title;
-  const plain = it.plain && it.plain !== it.title && !(one && it.plain === one.title) ? '<p class="plain">' + esc(it.plain) + '</p>' : '';
-  return '<li class="item" data-board="' + esc(it.board) + '">' +
-    '<div class="meta"><a class="chip bd" href="#/b/' + encodeURIComponent(it.board) + '" title="Open the board">' + esc(it.boardName) + '</a><span class="chip kind' + (it.release ? ' hot' : '') + '">' + esc(it.release ? 'holds the release' : (KIND[it.kind] || it.kind)) + '</span>' + (it.holds ? '<span>' + plural(it.holds, 'card') + '</span>' : '') + (it.since ? '<span>· ' + esc(ago(it.since)) + '</span>' : '') + '</div>' +
-    '<h3>' + esc(head) + '</h3>' + plain +
-    (it.default ? '<p class="def"><b>Meanwhile:</b> ' + esc(it.default) + '</p>' : '') +
-    pending(it) + cardList(it) +
-    ((it.exhibits || []).length ? '<div class="exh">' + it.exhibits.map((x) => '<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer" title="Exhibit of card ' + x.card + '">' + esc(x.caption || x.file.split('/').pop()) + ' ↗</a>').join('') + '</div>' : '') +
-    (tags ? '<div class="tags">' + tags + '</div>' : '') +
-    '<div class="acts"><a class="btn" href="' + esc(it.open) + '">Open on its board</a><button type="button" class="btn quiet" data-act="notyet" data-board="' + esc(it.board) + '" data-arg="' + esc(it.item) + '" data-what="' + esc(head) + '">Not yet…</button></div></li>';
-}
-function queue(id, title, sub, list) {
-  const shown = list.filter(passes);
-  return '<section class="queue" aria-labelledby="q-' + id + '"><header><h2 id="q-' + id + '">' + esc(title) + '</h2><p>' + esc(sub) + '</p><span class="n' + (shown.length ? '' : ' zero') + '">' + shown.length + '</span></header>' +
-    (shown.length ? '<ol class="items">' + shown.map(item).join('') + '</ol>' : '<p class="empty">' + (list.length ? 'Nothing here under these filters.' : 'Nothing waits on you here.') + '</p>') + '</section>';
-}
 const OFF_KIND = { question: 'question', merge: 'to merge', task: 'your task' };
 function putOffItem(it) {
   const key = it.board + ':' + it.item;
@@ -270,119 +253,244 @@ function putOffItem(it) {
     (S.refused[key] ? '<p class="def" role="alert">' + esc(S.refused[key]) + '</p>' : '') +
     '<div class="acts"><button type="button" class="btn" data-act="back" data-board="' + esc(it.board) + '" data-arg="' + esc(it.item) + '">Bring back</button></div></li>';
 }
-function putOff(list) {
-  const shown = list.filter(passes);
-  if (!shown.length) return '';
-  return '<section class="queue off" aria-labelledby="q-off"><header><h2 id="q-off">Put off by you</h2><p>Each comes back by itself when its time comes</p><span class="n zero">' + shown.length + '</span></header><ol class="items">' + shown.map(putOffItem).join('') + '</ol></section>';
-}
+const COLS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked'];
 function boardCard(b) {
   if (b.error) return '<li class="board bad"><div class="h"><b>' + esc(b.name) + '</b></div><p class="why">Cannot be read: ' + esc(b.error) + '</p><p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></li>';
   const cols = COLS.map((c) => '<span>' + c + ' <b>' + (b.columns[c] || 0) + '</b></span>').join('');
   const on = b.stands ? '<p class="on" title="What the work stands on now"><i>Stands on</i> ' + esc(b.stands.line) + '</p>' : '';
-  const lead = b.lead ? '<p class="lead"><span class="lamp ' + (b.lead.who === 'engine' ? 'on' : 'idle') + '"></span><span>Led by ' + esc(b.lead.line) + (b.lead.at ? ' · ' + esc(ago(b.lead.at)) : '') + '</span></p>' : '';
+  const lead = b.lead ? '<p class="lead"><span class="lamp ' + (b.lead.who === 'engine' ? 'on' : 'idle') + '"></span><span>Led by ' + esc(b.lead.line) + (b.lead.at ? ' · ' + ago(ms(b.lead.at)) : '') + '</span></p>' : '';
   return '<li><a class="board" href="#/b/' + encodeURIComponent(b.key) + '" data-key="' + esc(b.key) + '"><div class="h"><b>' + esc(b.name) + '</b>' + (b.waiting ? '<span class="w" title="Waits on you">' + b.waiting + '</span>' : '') + '</div>' +
     (b.goal ? '<p class="goal" title="' + esc(b.goal) + '">' + esc(b.goal) + '</p>' : '') + '<p class="cols">' + cols + '</p>' + on + lead + '<p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></a></li>';
 }
-function renderHome() {
-  $('frame').hidden = true;
-  $('main').hidden = false;
+function boardsHtml() {
   const d = S.data;
-  if (!d) { $('main').innerHTML = S.err ? '<p class="empty">The hub did not answer: ' + esc(S.err) + '</p>' : '<p class="muted">Loading the boards…</p>'; return; }
+  if (!d) return S.err ? '<p class="none">The hub did not answer: ' + esc(S.err) + '</p>' : '<p class="muted">Loading the boards…</p>';
   let h = '';
   if (d.machine) {
     const m = d.machine;
     h += '<section class="stands" aria-label="What the work stands on"><p class="line"><span class="lamp ' + (m.on === 'nothing' ? 'idle' : 'on') + '"></span><span>' + esc(m.head) + '</span></p>' +
       (m.stale.length ? '<ul class="stale">' + m.stale.map((x) => '<li>' + esc(x.boardName) + ': ' + esc(x.text) + ' → <code>' + esc(x.move) + '</code></li>').join('') + '</ul>' : '') + '</section>';
   }
-  if (!d.patterns.length) h += '<div class="hint"><p>The hub looks for boards in no folder yet. Tell it where, on this machine:</p><p style="margin-top:8px"><code>minions hub find add "~/repos/*/*"</code></p></div>';
-  h += filters(d);
-  h += '<div class="queues">' + queue('himself', 'Yours to do', 'Questions, ticks and tasks only you can settle', d.queues.himself) + queue('ready', 'Yours to make ready', 'Ideas, cards in consideration and agreed requirements', d.queues.ready) + '</div>' + putOff(d.later || []);
+  if (!d.patterns.length) h += '<div class="nopatterns"><p>The hub looks for boards in no folder yet. Tell it where, on this machine:</p><p style="margin-top:8px"><code>minions hub find add "~/repos/*/*"</code></p></div>';
   const bad = d.boards.filter((b) => b.error).length;
-  h += '<section class="boards" aria-labelledby="h-boards"><header><h2 id="h-boards">Boards</h2><span class="muted">' + plural(d.boards.length, 'board') + (bad ? ' · ' + bad + ' cannot be read' : '') + '</span></header>' +
-    (d.boards.length ? '<ul class="blist">' + d.boards.map(boardCard).join('') + '</ul>' : '<p class="empty">No board was found under ' + (d.patterns.length ? esc(d.patterns.join(', ')) : 'any pattern') + '.</p>') + '</section>';
-  const y = window.scrollY;
-  $('main').innerHTML = h;
-  window.scrollTo(0, y);
-}
-function renderBoard(r) {
-  $('main').hidden = true;
-  $('frame').hidden = false;
-  const src = '/b/' + encodeURIComponent(r.board) + '/' + (r.rest ? '#/' + r.rest : '');
-  if (S.frameSrc !== src) { S.frameSrc = src; $('board').src = src; }
-}
-function render() {
-  renderTop();
-  const r = route();
-  if (r.board) renderBoard(r); else { S.frameSrc = ''; $('board').removeAttribute('src'); renderHome(); }
+  h += '<section aria-labelledby="h-boards"><div class="shead"><h2 class="sec-h" id="h-boards">Boards</h2><p>' + plural(d.boards.length, 'board') + (bad ? ' · ' + bad + ' cannot be read' : '') + '</p></div>' +
+    (d.boards.length ? '<ul class="blist">' + d.boards.map(boardCard).join('') + '</ul>' : '<p class="none">No board was found under ' + (d.patterns.length ? esc(d.patterns.join(', ')) : 'any pattern') + '.</p>') + '</section>';
+  const off = d.later || [];
+  if (off.length) h += '<section class="offs" aria-labelledby="h-off"><div class="shead"><h2 class="sec-h" id="h-off">Put off by you</h2><p>Each comes back by itself when its time comes</p></div><ol class="items">' + off.map(putOffItem).join('') + '</ol></section>';
+  return h;
 }
 
-let later = null;
-function openNotYet(t) {
-  later = { board: t.getAttribute('data-board'), item: t.getAttribute('data-arg') };
-  $('ny-what').textContent = t.getAttribute('data-what');
-  ['ny-day', 'ny-on', 'ny-words'].forEach((id) => { $(id).value = ''; });
-  $('ny-err').hidden = true;
-  $('notyet').showModal();
+function render() {
+  const r = route();
+  if (S.screen !== r.screen) { S.screen = r.screen; leftScreen(); }
+  if (r.id) S.turnId = r.id;
+  $('#view').hidden = !!r.board;
+  $('#frame').hidden = !r.board;
+  if (r.board) {
+    renderTop();
+    const src = '/b/' + encodeURIComponent(r.board) + '/' + (r.rest ? '#/' + r.rest : '');
+    if (S.frameSrc !== src) { S.frameSrc = src; $('#board').src = src; }
+    return;
+  }
+  S.frameSrc = '';
+  $('#board').removeAttribute('src');
+  const a = document.activeElement;
+  const held = a && a !== document.body ? a.getAttribute('data-k') : null;
+  const caret = held && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
+  const y = window.scrollY;
+  const turn = r.screen === 'turn';
+  const total = S.queue.length;
+  $('#hdr').hidden = !turn;
+  if (turn) header('For you', !S.data ? 'Loading the boards…' : total ? plural(total, 'decision') + ' wait' + (total === 1 ? 's' : '') : 'Nothing needs you');
+  $('#body').className = turn ? 'body turn one' : 'page';
+  $('#body').innerHTML = turn ? turnHtml() : boardsHtml();
+  renderTop();
+  window.scrollTo(0, y);
+  if (held) {
+    const f = app.querySelector('[data-k="' + CSS.escape(held) + '"]');
+    if (f) { f.focus({ preventScroll: true }); if (caret && f.setSelectionRange) f.setSelectionRange(caret[0], caret[1]); }
+  }
+  const shown = turn && S.queue.length ? curItem().id : null;
+  if (shown && S.turnShown && S.turnShown !== shown) $('.flist > .fi.open').scrollIntoView({ block: 'nearest' });
+  S.turnShown = shown;
 }
-function nyRefused(text) { $('ny-err').textContent = text; $('ny-err').hidden = false; }
-function saveNotYet() {
-  const day = $('ny-day').value, on = $('ny-on').value.trim(), words = $('ny-words').value;
-  if (day && on) { nyRefused('Give a day, or a card or a tag, not both.'); return; }
-  const body = { do: 'later', item: later.item };
+
+function actUndo(a, board) {
+  const again = (title, yes, body, done) => () => confirmAct({ title, yes, run: () => doAct(Object.assign({ board }, body), { text: done }) });
+  if (a.do === 'engine') return { ask: again('Pause the engine again?', 'Pause the engine', { do: 'engine', on: false }, 'Paused the engine: nothing new starts.'), body: { do: 'engine', on: true }, note: 'Undo offers to pause the engine again.' };
+  if (a.tag && (a.do === 'park' || a.do === 'unpark')) {
+    const park = a.do === 'park';
+    const what = (park ? 'Bring back' : 'Put away') + ' the series ' + a.tag;
+    return { ask: again(what + '?', what, { do: park ? 'unpark' : 'park', tag: a.tag }, (park ? 'Brought back' : 'Put away') + ' the series ' + a.tag + '.'), body: { do: a.do, tag: a.tag }, note: 'Undo offers to ' + (park ? 'bring the series back' : 'put the series away again') + '.' };
+  }
+  if ((a.do === 'park' || a.do === 'drop') && (a.cards || []).length > 1) {
+    const n = plural(a.cards.length, 'card');
+    return { ask: again('Bring back ' + n + '?', 'Bring back ' + n, { do: 'unpark', cards: a.cards.slice() }, 'Brought back ' + n + '.'), body: { do: a.do, cards: a.cards.slice() }, note: 'Undo offers to bring the cards back.' };
+  }
+  return { ask: null, body: null, note: '' };
+}
+
+const ACT = {
+  choose: (i) => { const it = curItem(); if (!it || !(it.options || [])[+i]) return; const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' }); st.choice = st.choice === +i ? null : +i; render(); },
+  answer: () => {
+    const it = curItem(); if (!it || it.kind !== 'question') return;
+    const st = S.ans[it.id] || {};
+    const typed = (st.text || '').trim();
+    const chosen = st.choice !== null && st.choice !== undefined ? st.choice : null;
+    const picked = chosen !== null ? it.options[chosen] : '';
+    if (!typed && !picked) { hint((it.options || []).length ? 'Pick an option or type your words first.' : 'Type your answer first.'); return; }
+    const said = typed ? st.text : picked;
+    const body = { board: it.board, do: 'answer', q: it.label, text: said, words: said };
+    if (chosen !== null) body.pick = chosen + 1;
+    const p = it.parts && it.parts.complete ? it.parts : null;
+    const oa = chosen !== null && p && p.options[chosen] ? p.options[chosen].act : null;
+    const id = it.id, name = it.label + ' of ' + it.boardName;
+    if (oa && oa.weighty) {
+      const own = actUndo(oa, it.board);
+      confirmAct({ title: 'Answer ' + name + ' with “' + picked + '”?', sub: 'Picking it ' + oa.text,
+        body: '<p style="font-size:14px">Your answer is recorded, and the board ' + esc(oa.text) + ' in your name. It touches ' + esc(oa.weighty) + '.</p>' + (own.note ? '<p class="muted" style="font-size:12.5px;margin-top:8px">' + esc(own.note) + '</p>' : ''),
+        yes: 'Answer · ' + cap(oa.text), icon: 'check',
+        run: () => { leaveItem(it); delete S.ans[id]; if (own.body) body.undoAs = own.body; doAct(body, { ask: own.ask, text: (r) => answeredText(body, oa, r) }); focusStage(); } });
+      return;
+    }
+    leaveItem(it);
+    holdAct(body, 'Answered ' + name + (oa ? ', and the board ' + oa.text : '') + ': it goes to ' + (whoText(it.by) || 'the asker') + ' in your words ' + SENT_WHEN, { hide: id, restore: restoreTurn(id), after: () => { delete S.ans[id]; }, what: 'your answer to ' + name, undone: 'your answer to ' + name + ' was not sent; the question waits again' });
+    focusStage();
+  },
+  notyet: () => openNotYet(curItem()),
+  taskdone: () => {
+    const it = curItem(); if (!it || it.kind !== 'task') return;
+    const name = cardName(it.task) + ' of ' + it.boardName;
+    leaveItem(it);
+    holdAct({ board: it.board, do: 'tick', card: it.task }, 'Marked ' + name + ' done. Recorded ' + SENT_WHEN, { hide: it.id, restore: restoreTurn(it.id), what: 'marking ' + name + ' done', undone: name + ' stays yours to do' });
+    focusStage();
+  },
+  tasknotmine: () => {
+    const it = curItem(); if (!it || it.kind !== 'task') return;
+    const n = it.task, name = cardName(n) + ' of ' + it.boardName;
+    confirmAct({ title: 'Not yours: drop card ' + n + '?', body: '<p style="font-size:14px">' + esc(it.title) + ' leaves the board ' + esc(it.boardName) + '.' + (it.held.length ? ' ' + esc(cap(cardsWord(it.held).toLowerCase())) + ' no longer wait' + (it.held.length === 1 ? 's' : '') + ' for it.' : '') + '</p>', yes: 'Drop card ' + n, icon: 'drop',
+      run: () => { leaveItem(it); doAct({ board: it.board, do: 'drop', cards: [n], words: 'Not mine' }, { undo: { do: 'unpark', cards: [n] }, text: 'Dropped ' + name + ': it is not yours.', undone: 'Undone: ' + name + ' is yours again.' }); focusStage(); } });
+  },
+  mergedone: () => {
+    const it = curItem(); if (!it || it.kind !== 'merge') return;
+    leaveItem(it);
+    S.hide.add(it.id); rebuild(); render();
+    toast('Marked ' + prName(it.url) + ' merged here. Nothing is recorded: the board lands its work once it finds it merged.', () => { S.hide.delete(it.id); rebuild(); select(it.id); render(); toast('Undone: ' + prName(it.url) + ' waits for your merge again.'); });
+    focusStage();
+  },
+  engine: () => {
+    const it = curItem(); if (!it || it.stop !== 'engine') return;
+    confirmAct({ title: 'Resume the engine of ' + it.boardName + '?', body: '<p>The engine starts agents by itself again: up to ' + plural(it.wip || 0, 'worker') + ' at once, top of Ready first. ' + (it.free ? plural(it.free, 'card') + ' in Ready can be taken now.' : 'Nothing in Ready can be taken now.') + '</p>',
+      yes: 'Resume · ' + plural(it.free, 'ready card') + ', up to ' + (it.wip || 0) + ' at once', icon: 'play',
+      run: () => doAct({ board: it.board, do: 'engine', on: true }, { ask: actUndo({ do: 'engine' }, it.board).ask, text: 'Resumed the engine of ' + it.boardName + ': it starts agents by itself again.' }) });
+  },
+  back: (item, el) => {
+    const board = el.getAttribute('data-board');
+    const key = board + ':' + item;
+    post({ board, do: 'later', item, back: true }).then((r) => {
+      if (r.ok) delete S.refused[key]; else S.refused[key] = 'Not recorded: ' + whyNot(r.said) + '.';
+      loadState();
+    });
+  },
+  clear: () => setFilter([]),
+};
+DLG.notyetsave = () => {
+  const it = DLG._later; if (!it) return;
+  const day = $('#ny-day').value;
+  const on = $('#ny-on').value.trim();
+  if (day && on) { $('#ny-err').hidden = false; return; }
+  const words = $('#ny-words').value;
+  const body = { board: it.board, do: 'later', item: it.item };
   if (day || on) body.until = day || on;
   if (words.trim()) body.words = words;
-  postAct(later.board, body)
-    .then((r) => { if (!r.ok) { nyRefused(saidWhy(r)); return; } $('notyet').close(); load(); })
-    .catch((e) => nyRefused('Not recorded: ' + e.message));
-}
+  DLG._later = null;
+  closeLayer(true);
+  leaveItem(it);
+  holdAct(body, 'Put off until ' + (day || (on ? on + ' is done' : 'tomorrow')) + ': it is recorded ' + SENT_WHEN, { hide: it.id, restore: restoreTurn(it.id), what: 'putting it off', undone: 'it was not put off; it waits for you again' });
+  focusStage();
+};
 
-function postAct(board, body) {
-  const token = document.querySelector('meta[name="minions-token"]').content;
-  return fetch('/b/' + encodeURIComponent(board) + '/act', { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(body) }).then((res) => res.json());
-}
-const saidWhy = (r) => 'Not recorded: ' + String(r.said).split('; nothing is recorded')[0] + '.';
-function bringBack(t) {
-  const board = t.getAttribute('data-board'), item = t.getAttribute('data-arg');
-  const key = board + ':' + item;
-  const say = (text) => { if (text) S.refused[key] = text; else delete S.refused[key]; load(); };
-  postAct(board, { do: 'later', item, back: true }).then((r) => say(r.ok ? null : saidWhy(r))).catch((e) => say('Not recorded: ' + e.message));
-}
+$('#toast-u').addEventListener('click', doUndo);
+$('#toast-x').addEventListener('click', dismissToast);
+$('#layer').addEventListener('mousedown', (e) => { if (e.target.id === 'layer') closeLayer(); });
+$('#layer').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-dlg]');
+  if (!b) return;
+  const k = b.getAttribute('data-dlg');
+  if (k === 'close') closeLayer();
+  else if (DLG[k]) DLG[k](b, e);
+});
+['pointerdown', 'pointermove', 'pointerup', 'keydown', 'input', 'wheel', 'touchstart', 'touchmove', 'touchend'].forEach((e) => window.addEventListener(e, stirred, { capture: true, passive: true }));
+window.addEventListener('pagehide', dropPending);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { dropPending(); return; }
+  if (S.dropped) { const d = S.dropped; S.dropped = null; toast('Not sent, because the page was hidden before it went: ' + d.join('; ') + '. It waits for you again.', null, { warn: true, long: true }); }
+});
+$('#body').addEventListener('click', (e) => {
+  const row = e.target.closest('.frow');
+  if (row) { e.preventDefault(); select(decodeURIComponent(row.getAttribute('href').slice('#/turn/'.length))); render(); focusStage(); return; }
+  const t = e.target.closest('[data-act]');
+  if (!t) return;
+  const f = ACT[t.getAttribute('data-act')];
+  if (f) f(t.getAttribute('data-arg'), t);
+});
+$('#body').addEventListener('input', (e) => {
+  if (e.target.id !== 'ans-text') return;
+  const it = curItem(); if (!it) return;
+  const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' });
+  st.text = e.target.value;
+  const b = app.querySelector('[data-act="answer"]');
+  if (b) { if (st.choice !== null || st.text.trim()) b.removeAttribute('aria-disabled'); else b.setAttribute('aria-disabled', 'true'); }
+});
+document.addEventListener('keydown', (e) => {
+  const a = document.activeElement;
+  if (layerOpen()) {
+    if (e.key === 'Escape') { e.preventDefault(); closeLayer(); return; }
+    if (e.key === 'Tab') { trapTab(e); return; }
+    if (dlgOnKey) dlgOnKey(e);
+    return;
+  }
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && (e.key === 'z' || e.key === 'Z') && !isTyping(a)) { if (doUndo()) e.preventDefault(); return; }
+  if (mod && e.key === 'Enter') { if (a && a.id === 'ans-text') { e.preventDefault(); ACT.answer(); } return; }
+  if (e.key === 'Escape') { if (isTyping(a)) a.blur(); else if (S.screen !== 'turn') location.hash = '#/'; return; }
+  if (mod || e.altKey || isTyping(a) || S.screen !== 'turn') return;
+  const it = curItem(); if (!it) return;
+  const k = e.key.toLowerCase();
+  if (k === 'j' || k === 'k') {
+    const next = S.queue[S.queue.indexOf(it) + (k === 'j' ? 1 : -1)];
+    if (next) { e.preventDefault(); select(next.id); render(); focusStage(); }
+  } else if (it.kind === 'question' && /^[1-9]$/.test(k) && optOrder(it)[+k - 1] != null) { e.preventDefault(); ACT.choose(String(optOrder(it)[+k - 1])); }
+});
 
 let loading = null, again = false;
-function load() {
-  if (loading) { again = true; return; }
+function loadState() {
+  if (loading) { again = true; return loading; }
   loading = fetch('/state', { cache: 'no-store' }).then((res) => { if (!res.ok) throw new Error('the hub answered ' + res.status); return res.json(); })
-    .then((d) => { S.data = d; S.err = null; document.documentElement.setAttribute('data-ready', '1'); })
+    .then((d) => { S.data = d; S.err = null; S.ready = true; rebuild(); document.documentElement.setAttribute('data-ready', '1'); })
     .catch((e) => { S.err = e.message; })
-    .finally(() => { loading = null; if (route().board) renderTop(); else render(); if (again) { again = false; load(); } });
+    .finally(() => { loading = null; if (route().board) renderTop(); else render(); if (again) { again = false; loadState(); } });
+  return loading;
 }
 let source = null;
 function connect() {
   try { source = new EventSource('/events'); } catch (e) { setTimeout(connect, 3000); return; }
-  source.addEventListener('hello', () => { S.connected = true; load(); });
-  source.addEventListener('change', () => { S.connected = true; load(); });
+  source.addEventListener('hello', () => { S.connected = true; loadState(); });
+  source.addEventListener('change', () => { S.connected = true; loadState(); });
   source.onerror = () => { S.connected = false; renderTop(); if (source.readyState === 2) setTimeout(connect, 3000); };
 }
-document.addEventListener('click', (e) => {
-  const t = e.target.closest('[data-act]');
-  if (!t) return;
-  const a = t.getAttribute('data-act');
-  if (a === 'notyet') openNotYet(t);
-  if (a === 'ny-close') $('notyet').close();
-  if (a === 'ny-save') saveNotYet();
-  if (a === 'back') bringBack(t);
-  if (a === 'clear') setFilter({ board: [], series: [], ref: [] });
-  if (a === 'more') { const k = t.getAttribute('data-arg'); S.open[k] = !S.open[k]; renderHome(); }
-});
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && route().board) location.hash = '#/';
-});
+function setMode() {
+  S.mode = modeFor(window.innerWidth);
+  app.dataset.mode = S.mode;
+  app.toggleAttribute('data-compact', compact());
+}
+window.addEventListener('resize', setMode);
 window.addEventListener('hashchange', render);
-loadFilters();
-setInterval(() => { if (!route().board && S.data) renderHome(); }, 60000);
+setInterval(() => { if (S.ready && !route().board && !isTyping(document.activeElement)) render(); }, 60000);
+setMode();
 render();
 connect();
-load();
+loadState();
 </script>
 </body>
 </html>
