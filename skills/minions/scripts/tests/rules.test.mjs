@@ -55,7 +55,7 @@ test('doctor names a damaged line of an event file, and the fold goes on without
   assert.equal(e.json(['show', '1']).title, 'after it');
 }));
 
-test('a damaged line shows in health, next, owner and the page data, and a whole record shows none', withEnv({ git: false }, (e) => {
+test('a damaged line shows in health, next, owner --json and the page data, and a whole record shows none', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   assert.doesNotMatch(e.ok(['health']), /damaged/);
   assert.doesNotMatch(e.ok(['next']), /damaged/);
@@ -64,7 +64,7 @@ test('a damaged line shows in health, next, owner and the page data, and a whole
   const where = `events/${writer}\\.jsonl line 2`;
   assert.match(e.ok(['health']), new RegExp(`^damaged lines: 1, skipped · ${where} .*doctor$`, 'm'));
   assert.match(e.ok(['next']), /^health: .* · damaged lines 1$/m);
-  assert.match(e.ok(['owner']), /^health: .*damaged lines 1, skipped/m);
+  assert.equal(e.json(['owner']).health.damaged.value, 1);
   assert.equal(e.json(['health']).damaged.level, 'bad');
   assert.equal(e.json(['board']).health.damaged.value, 1);
 }));

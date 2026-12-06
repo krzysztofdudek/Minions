@@ -58,6 +58,8 @@ One question at a time, with your default. A question never stops the work. Neve
 ## Asking the owner
 
 - **One decision at a time.** A message to him holds at most one open question.
+- **Relay a recorded question whole.** `minions owner` prints each in its five parts. Pass him one at a time, with all five: the question, its context, every option with what it leads to, the one recommended and why, and what happens meanwhile, plus what there is to look at. Never give him a count or a list of kinds in its place.
+- **Record his answer** with his words and the option he picked: `minions answer Q<n> "<answer>" --pick <n> --words "<his exact words>"`; without `--pick` when he picked none.
 - **Each comes with its options and the one you would take.**
 - **Only what he can decide.** Ask him only what he could answer from knowing the product alone; what needs the code, the tool or the board to answer is yours or the lead's.
 - **A recorded question has five parts.** `minions ask "<one question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>" --option "…" --recommend <n> --because "<why>"` and what happens meanwhile: `--meanwhile <n>` (the work goes on with that option), `--blocks <cards or references>` (they wait) or `--nothing-waits`. `--look <card>/<exhibit>` or `--look <address>` names something to look at. The tool refuses a question without its words that lacks a part. One asked before this rule waits for you, not him: `minions next` lists it with the `ask … --rewrites Q<n>` that replaces it.
@@ -196,7 +198,7 @@ D2 recorded: reaches the lead · replaces D1
 - **The author never judges his own work.**
 - **Pushing, releasing, spending money, anything that leaves the machine: the owner's word.**
 - **Stuck is an answer.** Report it with the question; do not work around it.
-- **To him: plain words, one thing at a time.** `minions owner` is what waits on him: questions in the five parts, his own tasks, pull requests he merges. A tick, an idea, a card in consideration, conflict markers, a missing reference or checkout and a stalled review are yours first (`minions next` lists them): settle what is technical and can be undone, and write the rest up for him as one question.
+- **To him: plain words, one thing at a time.** `minions owner` is what waits on him: questions in the five parts, his own tasks, pull requests he merges, and apart from them what is still to be written up. A tick, an idea, a card in consideration, conflict markers, a missing reference or checkout and a stalled review are yours first (`minions next` and `minions owner` list them): settle what is technical and can be undone, and write the rest up for him as one question.
 
 ## The commands
 

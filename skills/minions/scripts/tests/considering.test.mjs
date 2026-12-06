@@ -29,7 +29,7 @@ test('consider moves an idea into Considering without the owner; --back returns 
   assert.match(e.ok(['show', '1']), /^considered: by lead at .*: analysing it this week$/m);
   const next = e.ok(['next']);
   assert.match(next, /^cards: 1 ideas · 1 considering · 0 ready/m);
-  assert.doesNotMatch(next, /^on the owner:/m);
+  assert.match(next, /^on the owner: 0 questions written · 2 things to write up {5}→ minions owner$/m);
   assert.match(next, /^\d\. card 1 is in consideration: an item from the meeting: settle it, or write it up for the owner → minions ask .* --blocks 1$/m);
   assert.match(e.ok(['list', 'cards']), /^1 · an item from the meeting .* · considering$/m);
   assert.deepEqual(e.json(['list', 'cards', '--column', 'considering']).cards.map((c) => c.no), [1]);

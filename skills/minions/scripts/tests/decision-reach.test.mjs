@@ -62,11 +62,10 @@ test("the owner sees agents' rulings since his last visit and overturns one in o
   family(e);
   e.ok(['decide', 'dates stay as written', '--scope', 'card:1']);
   e.ok(['decide', 'keep it short', '--words', 'short']);
-  assert.match(e.ok(['next']), /on the owner: .*1 decided without asking/);
-  const owner = e.ok(['owner']);
-  assert.match(owner, /^decided without asking since the start:$/m);
-  assert.match(owner, /^- D1 \(lead\): dates stay as written · reaches every brief holding card 1 or a card that came from it {3}→ minions overturn D1 --words "…" \["<what holds instead>"\]$/m);
-  assert.doesNotMatch(owner, /- D2 \(/);
+  assert.doesNotMatch(e.ok(['next']), /decided without asking|on the owner/);
+  assert.doesNotMatch(e.ok(['owner']), /decided without asking|dates stay as written/);
+  assert.match(e.ok(['list', 'decisions']), /dates stay as written/);
+  assert.deepEqual(e.json(['owner']).decided.map((d) => [d.label, d.by, d.reach]), [['D1', 'lead', 'reaches every brief holding card 1 or a card that came from it']]);
   assert.deepEqual(e.json(['board']).decided.map((d) => [d.label, d.by]), [['D1', 'lead']]);
   e.ok(['dispatch', '3']);
   assert.match(e.ok(['brief', 'B1']), /D1 \(lead\): dates stay as written/);
