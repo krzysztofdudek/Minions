@@ -218,6 +218,7 @@ test('a defect with no probe and no check of its own shows in health, and the en
   assert.match(tick(e), /L1 wait on 1\b/);
   await settle(e);
   assert.match(brief(e, 'L1'), /^- show the fault with a probe that is red on the target: minions probe 1 /m);
+  assert.match(brief(e, 'L1'), /^- show the fault with a probe that is red on the target: minions probe 1 .*\. Run the code of the current directory, on a throwaway board, never the live record\. Write the command against \{dir\}: a command that names the main checkout's path is refused\.$/m);
   assert.match(brief(e, 'L1'), /^- when no command can show it, the lead decides it, and it counts in the owner's daily line: take it into work on the other evidence \(a red run, a failing CI run\): minions accept 1 --note ".*"; or put it away or drop it: minions defer 1 --why ".*", minions drop 1 --why ".*"$/m);
   assert.doesNotMatch(brief(e, 'L1'), /ask the owner/);
   const after = tick(e);

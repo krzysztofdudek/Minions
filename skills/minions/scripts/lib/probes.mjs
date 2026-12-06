@@ -80,6 +80,34 @@ export function probeMissingText(missing) {
   return `the probe names ${missing.map((f) => `{probes}/${f}`).join(', ')}, which ${missing.length > 1 ? 'do' : 'does'} not exist: a probe file must exist when the probe is registered`;
 }
 
+export function namesMainCheckout(root, cmd) {
+  const text = String(cmd).split('{probes}').join('').split('\\').join('/');
+  let real = root;
+  try {
+    real = fs.realpathSync(root);
+  } catch {}
+  return [root, real].some((dir) => namesFolder(text, dir));
+}
+
+function namesFolder(text, dir) {
+  const here = String(dir).split('\\').join('/').replace(/\/+$/, '');
+  if (!here) return false;
+  for (let at = text.indexOf(here); at !== -1; at = text.indexOf(here, at + 1)) {
+    if (!/[A-Za-z0-9_.-]/.test(text.charAt(at + here.length))) return true;
+  }
+  return false;
+}
+
+export const MAIN_CHECKOUT_WAY = 'write the command against {dir}, the checkout the probe runs in';
+
+export function mainCheckoutText(root) {
+  return `the probe names the main checkout, ${root}: it tests that checkout, which gets the change only when the batch lands, so the probe cannot pass before then`;
+}
+
+export function mainCheckoutRefusal(root) {
+  return new Refusal(mainCheckoutText(root), `do: ${MAIN_CHECKOUT_WAY}, instead of ${root}: node {dir}/<the file>`);
+}
+
 export function tamperedFile(root, probe) {
   const dir = probeRoot(root, probe);
   for (const f of probe.files ?? []) {
@@ -155,6 +183,7 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   if (card.landed?.result) throw new Refusal(`card ${card.no}'s result was ${card.landed.result === 'show' ? 'shown' : 'recorded'}, not merged: no run could ever count for a probe added now`, `do: file a card for what the probe should show, with the probe`);
   const missing = missingProbeFiles(ctx.root, cmd);
   if (missing.length) throw new Refusal(probeMissingText(missing), `do: write ${missing.map((f) => path.join(probesDir(ctx.root), ...f.split('/'))).join(', ')} first, then register the probe again`);
+  if (!card.landed && namesMainCheckout(ctx.root, cmd)) throw mainCheckoutRefusal(ctx.root);
   const dir = cwd ?? probeCheckout(ctx, card);
   const files = probeFiles(ctx.root, cmd);
   const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: dir, timeout: PROBE_TIMEOUT, expect: 'fail' });
