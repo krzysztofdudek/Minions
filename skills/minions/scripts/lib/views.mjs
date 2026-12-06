@@ -1162,10 +1162,6 @@ function planChangesJson(b, cards) {
 
 const started = (b, c) => ['doing', 'checking'].includes(b.column(c));
 
-function requestName(r) {
-  return `request ${r.tags.length ? r.tags.join(' ') : 'no tag'}${r.refs.length ? ` · ${r.refs.join(' ')}` : ''}`;
-}
-
 function planLevels(ctx, b, plan) {
   const levels = String(ctx.args.get('by') ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
   const families = plan.tags.map((t) => t.family).filter(Boolean);
@@ -1193,11 +1189,7 @@ export function cmdPlan(ctx) {
     changesText({ plan, titles, ago }, { keep }).forEach((l) => ctx.out(l));
     return;
   }
-  const requests = Object.fromEntries([...b.cards.values()].map((c) => {
-    const r = b.requestOf(c);
-    return [c.no, { key: r.key, text: requestName(r) }];
-  }));
-  planText({ plan, titles, requests, ago }, { by: planLevels(ctx, b, plan), keep, done: a.bool('done'), narrowed: !!tag }).forEach((l) => ctx.out(l));
+  planText({ plan, titles, ago }, { by: planLevels(ctx, b, plan), keep, done: a.bool('done'), narrowed: !!tag }).forEach((l) => ctx.out(l));
 }
 
 export function boardJson(ctx) {

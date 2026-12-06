@@ -47,9 +47,8 @@ test('plan takes the families the screen offers, and request and area as levels,
   assert.match(two[rel + 2], /^ {4}1 Invoices print\./);
   assert.ok(two.some((l) => /^ {2}No area · /.test(l)));
   const req = e.ok(['plan', '--by', 'request']);
-  assert.match(req, /^request release:0\.1 · /m);
-  assert.match(req, /^request epic:pay release:0\.2 · /m);
-  assert.match(req, /^request no tag · /m);
+  assert.match(req, /^jira:ABC-1 · /m);
+  assert.match(req, /^No request · /m);
   const bad = e.run(['plan', '--by', 'nothing']);
   assert.notEqual(bad.code, 0);
   assert.match(bad.all, /the families are epic, release/);

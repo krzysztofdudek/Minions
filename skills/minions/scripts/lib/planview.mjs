@@ -51,7 +51,7 @@ function marks(x) {
   });
 }
 
-function shape(entries, changes) {
+function shape(entries, changes, flat) {
   const struck = (e) => !!changes.map[e.row.no]?.struck;
   const open = entries.filter((e) => !DONE.includes(e.row.column) && (!AWAY.includes(e.row.column) || struck(e)));
   const done = entries.filter((e) => DONE.includes(e.row.column)).sort((a, b) => byNo(b.row.no, a.row.no));
@@ -67,13 +67,13 @@ function shape(entries, changes) {
     placed.add(e.row.no);
     order.push(e);
   }
-  const reqs = order.filter((e) => e.row.kind === 'requirement');
+  const reqs = flat ? [] : order.filter((e) => e.row.kind === 'requirement');
   const reqNos = new Set(reqs.map((e) => e.row.no));
   const under = new Map(reqs.map((e) => [e.row.no, []]));
   const others = [];
   for (const e of order) {
     if (reqNos.has(e.row.no)) continue;
-    const r = e.row.from.find((n) => reqNos.has(n));
+    const r = flat ? undefined : e.row.from.find((n) => reqNos.has(n));
     if (r != null) under.get(r).push(e);
     else others.push(e);
   }
@@ -91,7 +91,7 @@ function counts(g) {
 }
 
 // A level cuts a list of entries into groups, the groups with an open card first in the order work would be taken, then the idle ones, then the rest.
-function cut(level, entries, plan, requests, changes, dropEmpty) {
+function cut(level, entries, plan, changes, dropEmpty) {
   const named = new Map();
   const rest = { key: null, rest: true, entries: [] };
   const into = (key, make, e, also) => {
@@ -99,7 +99,11 @@ function cut(level, entries, plan, requests, changes, dropEmpty) {
     named.get(key).entries.push({ row: e.row, also: [...e.also, ...also] });
   };
   if (level === 'request') {
-    for (const e of entries) into(requests[e.row.no].key, () => ({ name: requests[e.row.no].text }), e, []);
+    for (const e of entries) {
+      if (!e.row.refs.length) rest.entries.push(e);
+      else for (const ref of e.row.refs) into(ref, () => ({ name: ref }), e, e.row.refs.filter((x) => x !== ref));
+    }
+    rest.name = 'No request';
   } else if (level === 'area') {
     for (const e of entries) {
       if (e.row.area == null) rest.entries.push(e);
@@ -118,17 +122,17 @@ function cut(level, entries, plan, requests, changes, dropEmpty) {
     rest.name = level ? `No ${level}` : 'Without a plain tag';
   }
   const groups = [...named.values()].filter((g) => !dropEmpty || g.entries.length);
-  groups.forEach((g) => Object.assign(g, { shaped: shape(g.entries, changes) }));
+  groups.forEach((g) => Object.assign(g, { level, shaped: shape(g.entries, changes, level === 'area') }));
   const open = groups.filter((g) => g.shaped.first != null).sort((a, b) => a.shaped.first - b.shaped.first);
   const idle = groups.filter((g) => g.shaped.first == null);
   const out = open.concat(idle);
-  if (rest.entries.length) out.push({ ...rest, shaped: shape(rest.entries, changes) });
+  if (rest.entries.length) out.push({ ...rest, level, shaped: shape(rest.entries, changes, level === 'area') });
   return out;
 }
 
 const textOf = (r) => r.plain || r.title;
 
-function rowLine(e, ctx, indent) {
+function rowLine(e, ctx, indent, flat) {
   const r = e.row;
   const bits = [];
   const x = ctx.changes.map[r.no];
@@ -138,6 +142,7 @@ function rowLine(e, ctx, indent) {
   const waits = r.waits.map((w) => (w.text ? w.text : `card ${w.card}${where(w.card, ctx)}`));
   if (waits.length) bits.push(`waits for ${waits.join(', ')}`);
   if (r.kind === 'requirement' && r.column === 'agreed' && !r.to.length) bits.push('nothing cut from it yet');
+  if (flat && r.from.length) bits.push(r.from.map((n) => `cut from requirement ${n}${ctx.rows[n] ? ` (${textOf(ctx.rows[n])})` : ''}`).join(', '));
   if (r.refs.length) bits.push(r.refs.join(' '));
   if (r.area && !ctx.levels.includes('area')) bits.push(`area ${r.area}`);
   if (r.look) bits.push(`${plural(r.look, 'thing')} to look at`);
@@ -169,13 +174,14 @@ function head(g, ctx, indent) {
 function leaf(g, ctx, indent) {
   const s = g.shaped;
   const out = [];
+  const flat = g.level === 'area';
   for (const { e, cut: under } of s.reqs) {
     out.push(rowLine(e, ctx, indent));
     for (const c of under) out.push(rowLine(c, ctx, `${indent}  `));
     const elsewhere = e.row.to.filter((n) => !under.some((c) => c.row.no === n) && !s.done.some((d) => d.row.no === n) && !s.away.some((d) => d.row.no === n)).length;
     if (elsewhere) out.push(`${indent}  ${plural(elsewhere, 'card')} cut from it ${elsewhere === 1 ? 'stands' : 'stand'} in other groups`);
   }
-  for (const e of s.others) out.push(rowLine(e, ctx, indent));
+  for (const e of s.others) out.push(rowLine(e, ctx, indent, flat));
   if (s.done.length) {
     if (ctx.done) {
       out.push(`${indent}${plural(s.done.length, 'card')} done:`);
@@ -192,7 +198,7 @@ function walk(groups, depth, ctx, out) {
     out.push(head(g, ctx, indent));
     const next = ctx.levels[depth + 1];
     if (next !== undefined && g.entries.length) {
-      const sub = cut(next, g.entries, ctx.plan, ctx.requests, ctx.changes, true);
+      const sub = cut(next, g.entries, ctx.plan, ctx.changes, true);
       walk(sub, depth + 1, ctx, out);
     } else if (!(g.info?.state === 'closed' && !ctx.narrowed && depth === ctx.levels.length - 1)) {
       out.push(...leaf(g, ctx, `${indent}  `));
@@ -213,9 +219,9 @@ function strip(ch) {
   return lines;
 }
 
-// `input`: { plan, titles, requests: { <card>: { key, text } }, ago }; `opts`: { by: [level…], keep: (row) => bool, done }
+// `input`: { plan, titles, ago }; `opts`: { by: [level…], keep: (row) => bool, done }
 export function planText(input, opts) {
-  const { plan, titles, requests } = input;
+  const { plan, titles } = input;
   const { rows, list } = rowsOf(plan, titles);
   const keep = opts.keep ?? (() => true);
   const changes = changesOf(plan, rows, keep);
@@ -225,7 +231,7 @@ export function planText(input, opts) {
   const out = [];
   const open = shown.filter((r) => !DONE.includes(r.column) && !AWAY.includes(r.column)).length;
   const done = shown.filter((r) => DONE.includes(r.column)).length;
-  const away = shown.filter((r) => AWAY.includes(r.column)).length;
+  const away = shown.filter((r) => AWAY.includes(r.column) && !changes.map[r.no]?.struck).length;
   out.push(`Plan${SEP}${open ? `${plural(open, 'card')} not done` : 'Nothing is planned'}${SEP}grouped by ${levels.map((l) => l || 'the tags with no family').join(', then ')}${SEP}${done} done${away ? `${SEP}${away} put away or dropped, not shown` : ''}`);
   out.push(...strip(changes));
   if (!shown.length) {
@@ -233,9 +239,9 @@ export function planText(input, opts) {
     return out;
   }
   const entries = shown.map((r) => ({ row: r, also: [] }));
-  const top = cut(levels[0], entries, plan, requests, changes, !!opts.narrowed);
+  const top = cut(levels[0], entries, plan, changes, !!opts.narrowed);
   const tags = Object.fromEntries((plan.tags ?? []).map((t) => [t.tag, t]));
-  const ctx = { plan, requests, changes, levels, tags, top, done: !!opts.done, narrowed: !!opts.narrowed };
+  const ctx = { plan, rows, changes, levels, tags, top, done: !!opts.done, narrowed: !!opts.narrowed };
   out.push('');
   for (const g of top) {
     ctx.here = g;
