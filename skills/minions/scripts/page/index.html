@@ -3698,7 +3698,7 @@ const SCREEN_KEYS = {
 };
 function listMove(d, e, a) {
   const s = S.screen;
-  if (s === 'turn') { if (a && a.closest && a.closest('.flist')) { const q = queue(); const i = q.findIndex((w) => 'qi-' + w.id === a.getAttribute('data-k')); const n = q[i + d]; if (n) { go('turn/' + encodeURIComponent(n.id), true); setTimeout(() => { const el = app.querySelector('[data-k="qi-' + CSS.escape(n.id) + '"]'); if (el) el.focus(); }, 0); } return true; } stepTurn(d); return true; }
+  if (s === 'turn') { const row = a && a.closest ? a.closest('[data-k^="qi-"]') : null; if (row) { const q = queue(); const i = q.findIndex((w) => 'qi-' + w.id === row.getAttribute('data-k')); const n = q[i + d]; if (n) { go('turn/' + encodeURIComponent(n.id), true); setTimeout(() => { const el = app.querySelector('[data-k="qi-' + CSS.escape(n.id) + '"]'); if (el) el.focus(); }, 0); } return true; } stepTurn(d); return true; }
   if (s === 'board') return boardMove(d, a);
   if (s === 'live') { const all = liveList(M()); const i = all.findIndex((x) => x.label === S.liveSel); const n = all[i + d]; if (n) { go('live/' + n.label, true); setTimeout(() => { const el = app.querySelector('[data-k="ag-' + n.label + '"]'); if (el && inList(a)) el.focus(); }, 0); } return true; }
   if (s === 'series') {
