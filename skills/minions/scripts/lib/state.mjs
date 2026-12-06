@@ -218,7 +218,18 @@ export class Board {
   }
 
   slotBatches() {
-    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.prWaits(x));
+    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.prWaits(x) && !this.landsByEngine(x));
+  }
+
+  landsByEngine(batch) {
+    if (batch.state !== 'reported' || !this.engine.on || !this.config.get('land.auto') || this.deliversPr() || batch.here || (batch.result ?? 'merge') !== 'merge') return false;
+    return !this.needsReview(batch) && !this.batchHold(batch) && this.greenTip(batch);
+  }
+
+  greenTip(batch) {
+    const lc = this.config.landCheck();
+    if (!lc) return true;
+    return this.m(`greenTip:${batch.id}:${batch.tip}`, () => [...this.runs.values()].some((r) => r.batch === batch.id && r.commit === batch.tip && r.check === lc && r.configured && r.state === 'done' && r.exit === 0 && !r.dirty && !r.tampered && (!r.detached || r.endCommit === r.commit)));
   }
 
   dispatchSlots() {
@@ -512,8 +523,8 @@ export class Board {
   onTarget(r) {
     if (r.where === 'target') return true;
     if (r.where !== 'landing' || !r.commit) return false;
-    const x = r.batch ? this.batches.get(r.batch) : null;
-    return !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit || (!!x.reverted?.checked && x.reverted.checked === r.commit));
+    const ids = r.batch ? [r.batch] : r.group ?? [];
+    return ids.map((id) => this.batches.get(id)).some((x) => !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit || (!!x.reverted?.checked && x.reverted.checked === r.commit)));
   }
 
   greenAt(card, pred) {
@@ -749,7 +760,7 @@ export class Board {
   }
 
   holdsArea(batch) {
-    return batch.state !== 'reported' || !this.batchHold(batch);
+    return batch.state !== 'reported' || !(this.batchHold(batch) || this.landsByEngine(batch));
   }
 
   usesRefs() {
@@ -1710,7 +1721,7 @@ const HANDLERS = {
   },
   run(b, e) {
     const r = b.create('run', e, {
-      check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, review: e.review ?? null,
+      check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, group: Array.isArray(e.group) ? e.group : null, review: e.review ?? null,
       probe: e.probe ?? null, commit: e.commit ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
       tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null,

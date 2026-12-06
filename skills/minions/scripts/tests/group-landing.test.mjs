@@ -1,0 +1,178 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, git, commitFile, SCRIPT, wtOf } from './helpers.mjs';
+import { engineCtx } from '../lib/engine.mjs';
+import { landTogether } from '../lib/batches.mjs';
+import { setup, tick, of, settle } from './engine-kit.mjs';
+
+// a live process holds the engine's lock, as a hub or a server driving the engine here does
+function drive(e) {
+  const dir = path.join(e.dir, '.minions', 'local', 'engine.lock');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'owner'), `${process.pid}\n${new Date().toISOString()}\nengine\n`);
+  fs.writeFileSync(path.join(dir, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'serve', url: null, parent: null }));
+}
+
+function holdLanding(e) {
+  const lock = path.join(path.resolve(e.dir, git(e.dir, 'rev-parse', '--git-common-dir')), 'minions-land.lock');
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n${new Date().toISOString()}\nanother landing\n`);
+  return () => fs.rmSync(lock, { recursive: true, force: true });
+}
+
+function board(e, check = 'process.exit(0)\n') {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', check)}`]);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'an idle worker']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  drive(e);
+}
+
+function handBatch(e, no, file, text = `${file}\n`, area = `a${no}`) {
+  e.ok(['add', `card ${no}`, '--c', '[run] green', '--area', area, '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(no)]));
+  commitFile(wt, file, text, `${no}: ${file}`);
+  return wt;
+}
+
+const at = (text) => new RegExp(`^\\d\\d:\\d\\d:\\d\\d ${text}$`, 'm');
+const landingChecks = (e) => of(e, 'run').filter((r) => r.check === 'fast' && r.where === 'landing');
+const firstParents = (e, n) => git(e.dir, 'log', '--first-parent', '--format=%s', `-${n}`, 'main').split('\n');
+
+test('group landing: with the engine on, workers report while another landing holds the lock, and their three batches land together after one landing check', withEnv({}, async (e) => {
+  setup(e);
+  drive(e);
+  for (const a of ['a', 'b', 'c']) e.ok(['add', `make ${a}`, '--c', '[run] green', '--area', a, '--words', 'w']);
+  const release = holdLanding(e);
+  let out;
+  try {
+    out = tick(e);
+    await settle(e);
+  } finally {
+    release();
+  }
+  assert.match(out, /B1 dispatched[\s\S]*B2 dispatched[\s\S]*B3 dispatched/);
+  for (const no of [1, 2, 3]) {
+    assert.equal(e.json(['show', `B${no}`]).state, 'reported');
+    assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', `A${no}.log`), 'utf8'), new RegExp(`B${no} reported: the engine lands it with the other batches that are ready\\. Your part is done\\.`));
+  }
+  assert.equal(of(e, 'batch.land').length, 0);
+  const landed = tick(e);
+  assert.match(landed, at('B\\d B\\d B\\d landed together at [0-9a-f]{7} · fast green in .* \\(R\\d+\\).*'));
+  const lands = of(e, 'batch.land');
+  assert.deepEqual(['B1', 'B2', 'B3'].map((x) => e.json(['show', x]).state), ['landed', 'landed', 'landed']);
+  assert.equal(landingChecks(e).length, 1);
+  const run = landingChecks(e)[0];
+  assert.deepEqual(new Set(lands.map((x) => x.run)), new Set([run.id]));
+  assert.equal(run.batch, undefined);
+  assert.equal(run.group.length, 3);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), run.commit);
+  assert.deepEqual(firstParents(e, 3).map((s) => s.match(/^Land (B\d):/)[1]).sort(), ['B1', 'B2', 'B3']);
+  assert.deepEqual(new Set(lands.map((x) => x.commit)).size, 3);
+  for (const x of lands) assert.equal(x.checked ?? x.commit, run.commit);
+  for (const no of [1, 2, 3]) assert.equal(e.json(['show', String(no)]).column, 'done');
+  for (const a of ['B1', 'B2', 'B3']) assert.ok(fs.existsSync(path.join(e.dir, `work-${a}.txt`)));
+}));
+
+test('group landing: a red group lands the good batches one at a time and sends back only the one that breaks it, with its red run named', withEnv({}, (e) => {
+  board(e, "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') ? 1 : 0);\n");
+  const wts = [handBatch(e, 1, 'one.txt'), handBatch(e, 2, 'broken.txt'), handBatch(e, 3, 'three.txt')];
+  wts.forEach((wt, i) => assert.match(e.ok(['report', `B${i + 1}`, '--done', 'all'], { cwd: wt }), new RegExp(`^B${i + 1} reported: the engine lands it`, 'm')));
+  assert.equal(landingChecks(e).length, 0);
+  const out = tick(e);
+  const [group] = landingChecks(e);
+  assert.deepEqual(group.group.length, 3);
+  assert.notEqual(group.exit, 0);
+  assert.match(out, at(`B1 B2 B3 together: landing check fast RED \\(R${group.no}\\); main was not touched; they land one at a time`));
+  assert.match(out, at('B1 landed at [0-9a-f]{7} · fast green .*'));
+  const back = of(e, 'batch.fail').filter((f) => f.kind === 'red');
+  assert.equal(back.length, 1);
+  assert.equal(back[0].batch, of(e, 'batch.open')[1].id);
+  const red = of(e, 'run').find((r) => r.id === back[0].run);
+  assert.notEqual(red.exit, 0);
+  assert.equal(red.batch, back[0].batch);
+  assert.match(out, at(`B2 back to you: landing check fast RED \\(R${red.no}\\); main was not touched`));
+  assert.match(out, at('B3 landed at [0-9a-f]{7} · fast green .*'));
+  assert.deepEqual(['B1', 'B2', 'B3'].map((x) => e.json(['show', x]).state), ['landed', 'back', 'landed']);
+  assert.ok(!fs.existsSync(path.join(e.dir, 'broken.txt')));
+  assert.deepEqual(firstParents(e, 2).map((s) => s.match(/^Land (B\d):/)[1]), ['B3', 'B1']);
+}));
+
+test('group landing: a batch that conflicts with one before it stays out of the group; the others land together and it goes back with the conflict', withEnv({}, (e) => {
+  board(e);
+  const wts = [handBatch(e, 1, 'shared.txt', 'one\n'), handBatch(e, 2, 'shared.txt', 'two\n'), handBatch(e, 3, 'three.txt')];
+  wts.forEach((wt, i) => e.ok(['report', `B${i + 1}`, '--done', 'all'], { cwd: wt }));
+  const out = tick(e);
+  assert.match(out, at('B1 B3 landed together at [0-9a-f]{7} · fast green .*'));
+  assert.match(out, at('B2 back to you: conflict with main in shared\\.txt: merge main into your branch, resolve, commit, report again'));
+  assert.deepEqual(['B1', 'B2', 'B3'].map((x) => e.json(['show', x]).state), ['landed', 'back', 'landed']);
+  assert.equal(landingChecks(e).length, 1);
+  const [l1, l3] = of(e, 'batch.land');
+  assert.equal(l1.run, l3.run);
+  assert.equal(l1.checked, l3.commit);
+  assert.equal(of(e, 'batch.fail').pop().kind, 'conflict');
+  assert.equal(fs.readFileSync(path.join(e.dir, 'shared.txt'), 'utf8'), 'one\n');
+}));
+
+test('group landing: a batch reported while the group is checked is not in the group and lands on the next round', withEnv({}, (e) => {
+  const wt3 = path.join(e.base, 'wt3.txt');
+  const done = path.join(e.base, 'reported-during-the-check');
+  board(e, `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nif (fs.existsSync(${JSON.stringify(wt3)}) && !fs.existsSync(${JSON.stringify(done)})) {\n  fs.writeFileSync(${JSON.stringify(done)}, '');\n  const r = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'report', 'B3', '--done', 'all'], { cwd: fs.readFileSync(${JSON.stringify(wt3)}, 'utf8'), encoding: 'utf8' });\n  fs.writeFileSync(${JSON.stringify(done)}, r.stdout + r.stderr);\n}\nprocess.exit(0);\n`);
+  const wts = [handBatch(e, 1, 'one.txt'), handBatch(e, 2, 'two.txt'), handBatch(e, 3, 'three.txt')];
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wts[0] });
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: wts[1] });
+  fs.writeFileSync(wt3, wts[2]);
+  const out = tick(e);
+  assert.match(fs.readFileSync(done, 'utf8'), /^B3 reported: the engine lands it/m);
+  assert.match(out, at('B1 B2 landed together at .*'));
+  assert.doesNotMatch(out, /B3 landed/);
+  assert.equal(e.json(['show', 'B3']).state, 'reported');
+  assert.equal(landingChecks(e).length, 1);
+  assert.match(tick(e), at('B3 landed at [0-9a-f]{7} · fast green .*'));
+  assert.equal(e.json(['show', 'B3']).state, 'landed');
+  assert.equal(landingChecks(e).length, 2);
+}));
+
+test('group landing: a group whose target moved but whose landings were not recorded is recorded whole at the next round', withEnv({}, (e) => {
+  board(e);
+  const wts = [handBatch(e, 1, 'one.txt'), handBatch(e, 2, 'two.txt')];
+  wts.forEach((wt, i) => e.ok(['report', `B${i + 1}`, '--done', 'all'], { cwd: wt }));
+  const ctx = engineCtx(e.dir, e.env());
+  const append = ctx.append.bind(ctx);
+  ctx.append = (evs, ...rest) => {
+    if (evs.some((x) => x?.do === 'batch.land')) throw new Error('stopped before the landings were recorded');
+    return append(evs, ...rest);
+  };
+  assert.throws(() => landTogether(ctx, [...ctx.board().batches.values()]), /stopped before the landings were recorded/);
+  const top = git(e.dir, 'rev-parse', 'main');
+  assert.equal(landingChecks(e)[0].commit, top);
+  assert.equal(of(e, 'batch.land').length, 0);
+  const out = tick(e);
+  assert.match(out, at('found a landing of B1 that was not recorded: recorded it'));
+  assert.match(out, at('found a landing of B2 that was not recorded: recorded it'));
+  const [l1, l2] = of(e, 'batch.land');
+  assert.equal(l2.commit, top);
+  assert.equal(l1.checked, top);
+  assert.equal(l1.commit, git(e.dir, 'rev-parse', 'main^1'));
+  assert.deepEqual(['1', '2'].map((x) => e.json(['show', x]).column), ['done', 'done']);
+}));
+
+test('group landing: a reported batch green at its tip frees its slot and its area while the engine lands it; one not proven green keeps them', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'more in x', '--c', '[run] green', '--area', 'x', '--words', 'w']);
+  const wt1 = handBatch(e, 2, 'one.txt', 'one\n', 'x');
+  const wt2 = handBatch(e, 3, 'two.txt', 'two\n', 'y');
+  e.ok(['add', 'more in y', '--c', '[run] green', '--area', 'y', '--words', 'w']);
+  e.ok(['run', 'fast'], { cwd: wt1 });
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
+  const b = engineCtx(e.dir, e.env()).board();
+  const [b1, b2] = [...b.batches.values()];
+  assert.deepEqual([b1.state, b2.state], ['reported', 'reported']);
+  assert.deepEqual([b.landsByEngine(b1), b.landsByEngine(b2)], [true, false]);
+  assert.deepEqual(b.slotBatches().map((x) => x.id), [b2.id]);
+  assert.deepEqual([b.holdsArea(b1), b.holdsArea(b2)], [false, true]);
+  assert.equal(b.stackFor([b.cardOf('1')]).held, undefined);
+  assert.equal(b.stackFor([b.cardOf('4')]).held.id, b2.id);
+}));
