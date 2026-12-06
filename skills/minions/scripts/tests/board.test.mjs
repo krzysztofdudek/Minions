@@ -50,8 +50,9 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   assert.equal(col(e, 15), 'done');
   e.ok(['edit', '1', '--kind', 'defect', '--caused-by', '5']);
   assert.equal(col(e, 1), 'ideas');
-  assert.equal(e.run(['accept', '1']).code, 1);
-  e.ok(['accept', '1', '2', '--words', 'take them']);
+  assert.equal(e.run(['accept', '1']).code, 2);
+  e.ok(['accept', '1', '--note', 'a defect in the card 5 the owner accepted']);
+  e.ok(['accept', '2', '--words', 'take them']);
   assert.equal(col(e, 1), 'ready');
 }));
 

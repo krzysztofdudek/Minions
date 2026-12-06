@@ -920,14 +920,20 @@ export function cmdPick(ctx) {
   }
 }
 
+function leadNote(ctx) {
+  if (!ctx.args.has('note') || !hasWords(ctx.args.get('note'))) throw new UsageError('accept by the lead needs --note: why the idea goes into Ready', ctx.retry('--note "<why it goes into Ready>"', { drop: ['note'] }));
+}
+
 export function cmdAccept(ctx) {
   const b = ctx.board();
   const cards = parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
-  ctx.requireOwner('accepting cards');
+  const intake = ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
+  if (intake) leadNote(ctx);
+  else ctx.requireOwner('accepting cards');
   const todo = cards.filter((c) => !c.accepted);
   const again = cards.filter((c) => c.accepted && changedSinceAgreed(c));
   if (!todo.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
-  ctx.append([...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id) }] : []), ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : [])]);
+  ctx.append([...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}) }] : []), ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : [])]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
   if (todo.length) {

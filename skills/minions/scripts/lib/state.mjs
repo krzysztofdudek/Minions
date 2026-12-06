@@ -655,6 +655,15 @@ export class Board {
     return { ...(card.considered ?? {}), explicit: !!card.considered, inWork };
   }
 
+  aboutCommissioned(card) {
+    if (card.kind === 'idea' || card.kind === 'requirement') return false;
+    if (this.cardsOf(card.caused_by).some((c) => c.accepted) || this.cardsOf(card.from_cards).some((c) => c.accepted)) return true;
+    const src = card.from ? this.entity(card.from) : null;
+    if (src?.kind_ === 'batch') return true;
+    const covered = src?.kind_ === 'review' ? (src.kind === 'batch' ? [src.batch] : src.covered ?? []) : [];
+    return covered.some((id) => this.cardsOf(this.batches.get(id)?.cards).some((c) => c.accepted));
+  }
+
   isDone(card) {
     if (this.folding) return !!(card.landed || card.done);
     return ['done', 'delivered'].includes(this.column(card));

@@ -24,7 +24,7 @@ function rawThings(ctx) {
       out.push({ kind: 'tick', key: `tick:${tag}`, ref: null, tag, cards: [], about, pending: t.pending });
     }
   }
-  const ideas = b.cardsIn('ideas').sort(byRank);
+  const ideas = b.cardsIn('ideas').filter((c) => !c.plain || b.aboutCommissioned(c)).sort(byRank);
   if (ideas.length) out.push({ kind: 'ideas', key: 'ideas', ref: null, group: true, cards: ideas });
   for (const c of b.cardsIn('considering').sort(byRank)) out.push({ kind: 'considering', key: `considering:${c.id}`, ref: c.id, cards: [c], about: [c] });
   for (const x of markersHeld(b)) {
@@ -186,9 +186,9 @@ export function settleSituation(ctx, lead) {
       cards,
       text: `${plural(cards.length, 'idea')} wait${cards.length > 1 ? '' : 's'} for a word: ${cards.map(plainOf).join('; ')}.${heard}`,
       moves: [
-        `take in for analysis what needs one: ${ctx.cmd(`consider <cards> --note "…"`)}`,
+        `take into Ready what is about work he commissioned, a defect in it or the finish of it: ${ctx.cmd('accept <cards> --note "…"')}`,
         `put away or drop what is not worth doing: ${ctx.cmd('defer <cards> --why "…"')}, ${ctx.cmd('drop <cards> --why "…"')}`,
-        `letting a card into Ready is the owner's: ${ask(`--blocks ${list}`)}`,
+        `an idea with no plain line gets one, so that he can read it: ${ctx.cmd('edit <card> --plain "…"')}`,
       ],
     };
   }

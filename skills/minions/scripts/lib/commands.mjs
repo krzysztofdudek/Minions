@@ -33,7 +33,7 @@ export const COMMANDS = {
   add: { usage: 'add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--remark <address> --from <B>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--out <system>:<key>] [--for owner] [--needs <name>]… [--result merge|show|record] [--on <branch>] [--once] [--top] [--done [--note "…"]] [--again]   or   add --file <path> | add -', booleans: ['top', 'done', 'again', 'once'], run: lazy(B, 'cmdAdd') },
   edit: { usage: 'edit <card> [the add flags] [--unfrom <cards>] [--unrelated <cards>] [--title "…"] [--after none]', run: lazy(B, 'cmdEdit') },
   pick: { usage: 'pick <cards> [--worker "<model> [provider=<p>] effort=<level>, because <why>"] [--reviewer "…"] --data <yyyy-mm-dd>   or   pick <cards> --clear', booleans: ['clear'], run: lazy(B, 'cmdPick') },
-  accept: { usage: 'accept <cards|all> --words "…"', run: lazy(B, 'cmdAccept') },
+  accept: { usage: 'accept <cards|all> --words "…" (the lead, on an idea about work the owner commissioned: --note "…")', run: lazy(B, 'cmdAccept') },
   consider: { usage: 'consider <cards> [--note "…"] [--back]', booleans: ['back'], run: lazy(B, 'cmdConsider') },
   mark: { usage: 'mark <cards> dropped|deferred|open --why "…"', run: lazy(B, 'cmdMark') },
   drop: { usage: 'drop <cards> --why "…"', run: lazy(B, 'cmdMark', 'dropped') },
