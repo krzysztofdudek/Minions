@@ -29,12 +29,12 @@ test('consider moves an idea into Considering without the owner; --back returns 
   assert.match(e.ok(['show', '1']), /^considered: by lead at .*: analysing it this week$/m);
   const next = e.ok(['next']);
   assert.match(next, /^cards: 1 ideas · 1 considering · 0 ready/m);
-  assert.match(next, /^on the owner: 0 questions written · 2 things to write up {5}→ minions owner$/m);
+  assert.match(next, /^on the owner: 0 questions written · 1 thing to write up · 1 idea to accept or put away {5}→ minions owner$/m);
   assert.match(next, /^\d\. card 1 is in consideration: an item from the meeting: settle it, or write it up for the owner → minions ask .* --blocks 1$/m);
   assert.match(e.ok(['list', 'cards']), /^1 · an item from the meeting .* · considering$/m);
   assert.deepEqual(e.json(['list', 'cards', '--column', 'considering']).cards.map((c) => c.no), [1]);
   assert.match(e.ok(['board']), /^IDEAS \(1\)\n {2}2 · another item {3}\[idea\]\nCONSIDERING \(1\)\n {2}1 · an item from the meeting {3}\[idea\]\nREADY \(0\)/m);
-  assert.match(e.ok(['owner']), /^waiting on you: nothing$/m);
+  assert.match(e.ok(['owner']), /^1\. idea 2 · another item: You would hear about it sooner {3}→ minions accept 2 --words "…"$/m);
   const b = e.json(['board']);
   assert.deepEqual(b.columns.ideas.map((c) => c.no), [2]);
   const c = b.columns.considering[0];
@@ -42,8 +42,8 @@ test('consider moves an idea into Considering without the owner; --back returns 
   assert.equal(c.plain, PLAIN);
   assert.deepEqual(c.exhibits.map((x) => ({ ...x, url: x.url.replace(/\?v=[0-9a-f]{64}$/, '') })), [{ file: '1/analysis.html', caption: 'the analysis', url: 'exhibit/1/analysis.html' }]);
   assert.match(c.considered, /^considered by lead/);
-  assert.deepEqual(b.waiting, []);
-  assert.deepEqual(b.settle.map((x) => [x.kind, x.cards, x.console]), [['ideas', [2], true], ['considering', [1], true]]);
+  assert.deepEqual(b.waiting.map((x) => [x.kind, x.item]), [['idea', '2']]);
+  assert.deepEqual(b.settle.map((x) => [x.kind, x.cards, x.console]), [['considering', [1], true]]);
   assert.match(e.ok(['consider', '1', '--back']), /^1 back: ideas$/m);
   assert.equal(e.json(['show', '1']).column, 'ideas');
   assert.doesNotMatch(e.ok(['next']), /considering/);

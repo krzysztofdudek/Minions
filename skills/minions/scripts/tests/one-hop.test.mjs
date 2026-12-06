@@ -78,7 +78,7 @@ test('one hop: a blocker of a debt review charged to the fix of a defect waits i
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V2/more.mjs', until('more.txt'));
   inbox(e, 'V2', { findings: [{ plain: 'The owner would lose time.', title: 'the fix breaks paging', why: 'users lose rows', blocks: true, probe, about: 2 }] });
-  assert.match(e.ok(['verdict', 'V2', '--code', codeOf(d)]), /^V2 findings: 1 batch leaves the debt · 1 card filed \(3\) · blocker 3 waits in ideas until the lead writes it up for the owner$/m);
+  assert.match(e.ok(['verdict', 'V2', '--code', codeOf(d)]), /^V2 findings: 1 batch leaves the debt · 1 card filed \(3\) · blocker 3 waits in ideas until the lead decides it$/m);
   assert.equal(col(e, 3), 'ideas');
   assert.deepEqual(e.json(['owner']).waiting, []);
   assert.deepEqual(e.json(['board']).settle.map((x) => [x.kind, x.cards]), [['ideas', [3]]]);
@@ -97,7 +97,7 @@ test('one hop: under closed intake a blocker of a debt review holds the release 
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
   inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'one misses a case', why: 'users hit it', blocks: true, probe, about: 1 }] });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 waits in ideas until the lead writes it up for the owner/);
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 waits in ideas until the lead decides it/);
   assert.match(e.run(['gate']).out, /^not ready: .*1 blocker waiting in ideas/m);
 }));
 

@@ -157,7 +157,7 @@ export function ownJson(b) {
 export function ownerCounts(b) {
   const qs = b.ownerQuestions();
   const m = merges(b);
-  return { own: ownTasks(b).length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, merges: m.count, mergeAreas: m.areas.length };
+  return { own: ownTasks(b).length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, merges: m.count, mergeAreas: m.areas.length, ideas: ownerIdeas(b).length };
 }
 
 function laterCandidates(b) {
@@ -283,9 +283,12 @@ export function digest(ctx, { withRules = true } = {}) {
   const op = [];
   const unwritten = writeUpItems(ctx).length;
   if (o.questions || unwritten) op.push(`${plural(o.questions, 'question')} written${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`, `${plural(unwritten, 'thing')} to write up`);
+  if (o.ideas) op.push(`${plural(o.ideas, 'idea')} to accept or put away`);
   if (o.own) op.push(plural(o.own, 'task of your own', 'tasks of your own'));
   if (o.merges) op.push(mergesText(merges(b)));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
+  const intake = intakeLine(ctx, b);
+  if (intake) lines.push(intake);
   const outside = outsideItems(ctx);
   if (outside.length) {
     lines.push(outsideText(outside.length));
@@ -853,6 +856,25 @@ function heldBlockers(b) {
   return [...b.cardsIn('ideas'), ...b.cardsIn('considering')].filter((c) => c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review').sort(byRank);
 }
 
+function ownerIdeas(b) {
+  return b.cardsIn('ideas').filter((c) => c.plain && !b.aboutCommissioned(c));
+}
+
+export function intakeLine(ctx, b, now = clockMs()) {
+  const day = now - 24 * 60 * 60 * 1000;
+  const got = { taken: [], put: [], dropped: [] };
+  for (const e of b.events) {
+    const kind = e.do === 'card.accept' ? 'taken' : e.do === 'card.mark' ? { deferred: 'put', dropped: 'dropped' }[e.state] : null;
+    if (!kind || e.by !== 'lead' || !(Date.parse(e.at) >= day) || !Array.isArray(e.cards)) continue;
+    got[kind].push(...e.cards.map((id) => b.cards.get(id)?.no).filter((no) => no != null));
+  }
+  const parts = [[got.taken, 'taken into Ready'], [got.put, 'put away'], [got.dropped, 'dropped']].filter(([nos]) => nos.length).map(([nos, what]) => `${plural(nos.length, 'card')} ${what} (${nos.join(' ')})`);
+  if (!parts.length) return null;
+  return `the lead's intake of the last day: ${parts.join(' · ')} · undo with ${ctx.m} reopen <card> --why "…", or for one taken in ${ctx.m} drop <card> --why "…" --words "…"`;
+}
+
+const OWNER_KIND_ORDER = { question: 0, merge: 1, idea: 2 };
+
 export function ownerItems(ctx) {
   const b = ctx.board();
   const items = [];
@@ -866,7 +888,10 @@ export function ownerItems(ctx) {
     const look = b.lastLook(x);
     items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
-  items.sort((x, y) => y.holds - x.holds || Date.parse(x.since) - Date.parse(y.since));
+  for (const c of ownerIdeas(b)) {
+    items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, title: c.title, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, line: `idea ${c.no} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
+  }
+  items.sort((x, y) => y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   return items;
 }
 
@@ -901,7 +926,7 @@ function ownWaiting(ctx, t) {
 export function writeUpItems(ctx) {
   return [
     ...rewriteMoves(ctx).map((x) => ({ kind: 'rewrite', line: x.text, cards: x.cards, lead: null, moves: [{ text: x.text, cmd: x.cmd }] })),
-    ...consoleThings(ctx).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, moves: consoleMoves(ctx, t) })),
+    ...consoleThings(ctx, { forOwner: true }).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, moves: consoleMoves(ctx, t) })),
   ];
 }
 
@@ -922,8 +947,10 @@ export function cmdOwner(ctx) {
   const held = holdLines(b);
   const owed = owedLines(ctx, { max: 20 });
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
-  if (ctx.json) return { credit, unsynced, holds: held, waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  if (ctx.json) return { credit, unsynced, intake: intakeLine(ctx, b), holds: held, waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
+  const intake = intakeLine(ctx, b);
+  if (intake) ctx.out(intake);
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
   ctx.out(`waiting on you${items.length || own.length || m.count ? '' : ': nothing'}`);
   items.forEach((it, i) => {

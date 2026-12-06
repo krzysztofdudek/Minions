@@ -110,7 +110,7 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
     const a = d.boards.find((b) => b.name === 'alpha');
     assert.equal(a.goal, 'alpha goal');
     assert.equal(a.columns.ideas, 3);
-    assert.equal(a.waiting, 1);
+    assert.equal(a.waiting, 4);
     assert.equal(a.lead.line, 'nobody');
     const bad = d.boards.find((b) => b.name === 'broken');
     assert.ok(bad.error, 'an unreadable record carries its reason');
@@ -122,8 +122,8 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
     assert.equal(q.open, `#/b/${a.key}/turn/Q1`);
     const b = d.boards.find((x) => x.name === 'beta');
     assert.equal(b.waiting, 0, 'a tick waits for whoever leads the board to write it up first');
-    assert.deepEqual(d.items.map((i) => [i.boardName, i.kind]), [['alpha', 'question']], 'ideas are no items');
-    assert.equal(a.stands.counts.owner, 1);
+    assert.deepEqual(d.items.map((i) => [i.boardName, i.kind]).sort(), [['alpha', 'idea'], ['alpha', 'idea'], ['alpha', 'idea'], ['alpha', 'question']], 'ideas with a plain line are the owner\'s to accept or put away');
+    assert.equal(a.stands.counts.owner, 4);
     assert.equal(b.stands.counts.owner, 0);
     assert.equal(b.stands.line, 'nothing on the owner: the engine is off; 1 thing waits for whoever leads the board');
     const ex = await raw(url, { path: `/b/${b.key}/exhibit/1/shot.png` });
@@ -195,7 +195,7 @@ test('hub: the first screen is the board page\'s own For you: the state carries 
   const { child, url } = await startHub(e);
   try {
     const d = await state(url);
-    assert.deepEqual(d.items.map((i) => [i.boardName, i.kind, i.label]).sort(), [['alpha', 'question', 'Q1'], ['alpha', 'task', '2']]);
+    assert.deepEqual(d.items.map((i) => [i.boardName, i.kind, i.label]).sort(), [['alpha', 'idea', '1'], ['alpha', 'question', 'Q1'], ['alpha', 'task', '2']]);
     const q = d.items.find((i) => i.kind === 'question');
     assert.deepEqual([q.parts.context, q.parts.options.map((o) => o.choice), q.parts.recommend, q.parts.because, q.parts.waits.kind], ['Offices print in grey.', ['yes', 'no'], 1, 'the brand', 'nothing']);
     assert.match(q.parts.options[0].act.text, /accepts card 1/);

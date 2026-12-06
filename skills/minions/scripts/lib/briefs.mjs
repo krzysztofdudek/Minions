@@ -4,7 +4,7 @@ import { unheldWaits } from './waits.mjs';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
-import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits } from './batches.mjs';
+import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards } from './batches.mjs';
 import { probesDir, runLine } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { replaceable, twinFolder, twinLines } from './twins.mjs';
@@ -132,12 +132,13 @@ function runningChoices(out, b, cards) {
 }
 
 function leftLines(b, batch) {
-  if (!batch.left.length) return [];
+  const gone = goneCards(b, batch);
+  if (!gone.length) return [];
   const still = batch.here || !batch.worktree ? [] : leftCommits(b, batch, batch.worktree, 'HEAD');
-  return batch.left.map((l) => {
-    const c = b.cards.get(l.card);
-    const s = still.find((x) => x.card.id === l.card);
-    const line = `- ${c.no} · ${c.title}: went to ${b.label(l.to)}${l.why ? ` after it was reported ${l.why} here` : ''}. It does not land with this batch: leave it out of your work and your report.`;
+  return gone.map((l) => {
+    const c = l.card;
+    const s = still.find((x) => x.card.id === c.id);
+    const line = `- ${c.no} · ${c.title}: ${l.to ? `went to ${b.label(l.to)}` : 'came back to Ready'}${l.why ? ` after it was reported ${l.why} here` : ''}. It does not land with this batch: leave it out of your work and your report.`;
     return s ? `${line} Its work is still on your branch: ${s.commits.map((x) => `${short(x.sha)} ${cut(x.subject, 60)}`).join(', ')}. Take it out with git revert --no-edit ${s.commits.map((x) => short(x.sha)).join(' ')}, then report again.` : line;
   });
 }
@@ -663,7 +664,7 @@ export function leadBrief(ctx, lead) {
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text, ...(s.again ? [s.again] : [])]);
   const ruling = `A decision of yours that changes what the owner sees or gets is a question to him that already runs on your choice: ask it with its five parts, give the option you chose as --meanwhile <n> and the card it is about as --card <card> (${ownerAsk(ctx, `--meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}). Your choice is in force at once, and an answer against it sends back what was built under it. Any other ruling of yours is a decision with its reach: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}.`;
-  section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(['ideas', 'considering'].includes(lead.situation) ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
+  section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
   section(out, 'Rules in force for you', dec.rules);
   const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : `lead L${lead.no} --made <D|Q|card|B|V> --note "<what you decided and why, one line>"`;
   const made = ['drift', 'doubt'].includes(lead.situation) ? [] : ['Without --made the call counts as failed.'];

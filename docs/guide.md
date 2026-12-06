@@ -8,10 +8,11 @@ Some things on a board are yours alone: its goal, its test command, how much is 
 
 - **Why.** The board then shows which decisions were yours and which an agent made, each with the sentence it came from. `minions filed --all` and the board page list what was recorded in your name since you last pressed "I have seen these".
 - **What needs them.** Starting a board, filing a card of your own, accepting or putting away a card, and changing any setting except three small ones.
-- **What happens without them.** A card filed without words is an agent's idea and waits in Ideas:
+- **What happens without them.** A card filed without words is an agent's idea and waits in Ideas. With its plain line it is listed in `minions owner` for you to accept or put away:
 
   ```
-  1 ideas (waits for the owner: minions accept 1 --words "…")
+  1. idea 1 · Export to CSV: You would share your lists   → minions accept 1 --words "…"
+     or put it away: minions drop 1 --why "…" --words "…"
   ```
 
   A setting without words is refused:

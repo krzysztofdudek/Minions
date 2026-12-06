@@ -36,8 +36,8 @@ test('owner prints the written questions whole in the order of the page, then wh
     /^ {3}context: The invoice page is plain grey today\.$/m,
     /^ {3}option 1: gold => the page matches the logo\n {3}option 2: bone => the page is easy to print\n {3}recommended: option 1, because customers know the colour from the logo\n {3}meanwhile card 1 waits$/m,
     /^2\. Q1: Which colour should the receipt use\?/m,
+    /^3\. idea 3 · search box: You would find things sooner {3}→ minions accept 3 --words "…"\n {3}or put it away: minions drop 3 --why "…" --words "…"$/m,
     /^what you do yourself:\n- 4 deploy to production/m,
-    /^to be written up for you, by whoever leads the board:\n- 1 idea waits for a word: 3: settle it, or write it up for the owner {3}→ minions ask "<one question>\?" .* --blocks 3$/m,
     /^waiting outside: 1 question/m,
   ].map(at);
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
@@ -46,11 +46,11 @@ test('owner prints the written questions whole in the order of the page, then wh
 
 test('next and the session start print one line with the written questions and the things to write up', withEnv({ git: false }, (e) => {
   setup(e);
-  const line = /^on the owner: 2 questions written · 1 thing to write up · 1 task of your own {5}→ minions owner$/m;
+  const line = /^on the owner: 2 questions written · 0 things to write up · 1 idea to accept or put away · 1 task of your own {5}→ minions owner$/m;
   assert.match(e.ok(['next']), line);
   const out = e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }) });
   const context = JSON.parse(out).hookSpecificOutput.additionalContext;
-  assert.match(context, /^on the owner: 2 questions written · 1 thing to write up · 1 task of your own {5}→ .*owner$/m);
+  assert.match(context, /^on the owner: 2 questions written · 0 things to write up · 1 idea to accept or put away · 1 task of your own {5}→ .*owner$/m);
   assert.equal(context.split('\n').filter((l) => l.startsWith('on the owner:')).length, 1);
   assert.doesNotMatch(context, /decided without asking/);
 }));
@@ -58,8 +58,7 @@ test('next and the session start print one line with the written questions and t
 test('owner --json splits what waits, what is to be written up and what is put off', withEnv({ git: false }, (e) => {
   setup(e);
   const j = e.json(['owner']);
-  assert.deepEqual(j.waiting.map((w) => [w.kind, w.label]), [['question', 'Q2'], ['question', 'Q1'], ['task', '4']]);
-  assert.deepEqual(j.to_write_up.map((w) => [w.kind, w.cards]), [['ideas', [3]]]);
-  assert.match(j.to_write_up[0].moves[0].cmd, /ask "<one question>\?" .* --blocks 3$/);
+  assert.deepEqual(j.waiting.map((w) => [w.kind, w.label]), [['question', 'Q2'], ['question', 'Q1'], ['idea', '3'], ['task', '4']]);
+  assert.deepEqual(j.to_write_up, []);
   assert.deepEqual(j.later, []);
 }));

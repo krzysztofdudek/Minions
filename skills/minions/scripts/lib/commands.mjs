@@ -34,7 +34,7 @@ export const COMMANDS = {
   edit: { usage: 'edit <card> [the add flags] [--unfrom <cards>] [--unrelated <cards>] [--title "…"] [--after none]', run: lazy(B, 'cmdEdit') },
   changelog: { usage: 'changelog <card> "<group>: <line>"   or   changelog <card> --none', booleans: ['none'], run: lazy('./changelog.mjs', 'cmdChangelog') },
   pick: { usage: 'pick <cards> [--worker "<model> [provider=<p>] effort=<level>, because <why>"] [--reviewer "…"] --data <yyyy-mm-dd>   or   pick <cards> --clear', booleans: ['clear'], run: lazy(B, 'cmdPick') },
-  accept: { usage: 'accept <cards|all> --words "…"', run: lazy(B, 'cmdAccept') },
+  accept: { usage: 'accept <cards|all> --words "…" (the lead, on an idea about work the owner commissioned: --note "…")', run: lazy(B, 'cmdAccept') },
   consider: { usage: 'consider <cards> [--note "…"] [--back]', booleans: ['back'], run: lazy(B, 'cmdConsider') },
   mark: { usage: 'mark <cards> dropped|deferred|open --why "…"', run: lazy(B, 'cmdMark') },
   drop: { usage: 'drop <cards> --why "…"', run: lazy(B, 'cmdMark', 'dropped') },

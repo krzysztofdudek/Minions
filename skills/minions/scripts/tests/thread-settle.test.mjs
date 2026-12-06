@@ -52,7 +52,8 @@ test('the thread of a lead is settled once its call is closed', withEnv({}, asyn
   setup(e, { worker: WORKER });
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', T3_LEAD), '--words', 'use the script']);
   const file = settleTo(e);
-  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  e.ok(['add', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
+  e.ok(['add', 'a defect in it', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
   assert.match(tick(e), /L1 ideas\n/);
   await settle(e);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
