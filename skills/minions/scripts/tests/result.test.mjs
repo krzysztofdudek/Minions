@@ -179,3 +179,12 @@ test('cancel of a record keeps a copy that holds uncommitted work and names it',
   assert.ok(e.ok(['cancel', 'B1', '--why', 'no']).includes(`the worktree ${wt} stays: it holds uncommitted changes in analysis.md`));
   assert.ok(fs.existsSync(path.join(wt, 'analysis.md')));
 }));
+
+test('cancel of a batch keeps a copy that holds uncommitted work and names it', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  fs.writeFileSync(path.join(wt, 'notes.md'), 'so far\n');
+  assert.match(e.ok(['cancel', 'B1', '--why', 'no']), /^the worktree .* and the branch .* stay: they hold uncommitted changes in notes\.md$/m);
+  assert.ok(fs.existsSync(path.join(wt, 'notes.md')));
+}));

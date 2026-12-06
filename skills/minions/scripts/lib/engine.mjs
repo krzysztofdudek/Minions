@@ -3,7 +3,7 @@ import { Worker } from 'node:worker_threads';
 import { CONSOLE_LEADS } from './flags.mjs';
 import path from 'node:path';
 import { Ctx } from './context.mjs';
-import { thisCopy } from './copies.mjs';
+import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
@@ -21,6 +21,7 @@ import { enginePlan } from './live.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
+import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
 import { pushBranch, pushTarget, pushRefusedQuestion, followCi } from './pushes.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { isAttempt } from './state.mjs';
@@ -439,10 +440,12 @@ export class Tick {
       repos.get(repo).push(batch);
     }
     for (const list of repos.values()) {
-      let rest = list;
-      if (list.length > 1) {
+      const first = list.filter((x) => conflicted(x).times).sort(byTurn);
+      if (!first.every(({ id }) => this.landOne(this.b.batches.get(id)))) continue;
+      let rest = list.filter((x) => !first.includes(x)).map(({ id }) => this.b.batches.get(id)).filter((x) => x.state === 'reported' && !this.waitsTurn(x));
+      if (rest.length > 1) {
         try {
-          const g = landTogether(this.ctx, list);
+          const g = landTogether(this.ctx, rest, { turn: (x) => this.turnOf(x) });
           g.lines.forEach((l) => this.say(l));
           rest = g.rest;
         } catch (e) {
@@ -463,12 +466,26 @@ export class Tick {
     return `${batch.tip}\0${revParse(this.ctx.repoDir(batch.repo ?? null, { quiet: true }), `refs/heads/${this.b.branchOf(batch.repo ?? null)}`)}`;
   }
 
+  turnOf(batch) {
+    return landsAfter(this.ctx, batch, (x) => lookedAt.get(this.landKey(x)) === this.landSeen(x));
+  }
+
+  waitsTurn(batch) {
+    const turn = this.turnOf(batch);
+    const key = `${this.ctx.root}\0turn\0${batch.id}`;
+    const text = turn && `B${batch.no} waits: ${turnText(turn)}`;
+    if (text && lookedAt.get(key) !== text) this.say(text);
+    lookedAt.set(key, text);
+    return !!turn;
+  }
+
   landOne(batch) {
-    if (batch.state !== 'reported') return true;
+    if (batch.state !== 'reported' || this.waitsTurn(batch)) return true;
     const seen = this.landSeen(batch);
     try {
-      const r = land(this.ctx, batch, { auto: true, lockWait: 0 });
+      const r = land(this.ctx, batch, { auto: true, lockWait: 0, turn: (x) => this.turnOf(x) });
       r.lines.forEach((l) => this.say(l));
+      if (r.yielded) return true;
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       if (/^the lock /.test(e.message)) return false;
@@ -834,21 +851,10 @@ export function engineLockDir(root) {
   return path.join(root, '.minions', 'local', 'engine.lock');
 }
 
-export const BEAT_MS = 2000;
-export const BEAT_LOST_MS = 20000;
-const beatFile = (dir) => path.join(dir, 'beat');
+export { BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 
 // Windows gives the number of an engine ended outright to a new process within seconds, so a live process with the lock's number
 // proves nothing: an engine that beats holds the lock only while its beat is fresh
-function beatLost(dir, pid, h = readJson(path.join(dir, 'holder.json'), null)) {
-  if (!h?.beat || h.pid !== pid) return false;
-  try {
-    return realMs() - fs.statSync(beatFile(dir)).mtimeMs > BEAT_LOST_MS;
-  } catch {
-    return true;
-  }
-}
-
 // the beat comes from a thread of its own, so a round that blocks the engine for minutes does not stop it
 function beating(dir) {
   const file = beatFile(dir);

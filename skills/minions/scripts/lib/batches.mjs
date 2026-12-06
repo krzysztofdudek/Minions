@@ -19,6 +19,7 @@ import { tagsOf } from './tags.mjs';
 import { fold, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
+import { turnText } from './turns.mjs';
 import { runnerOf, refuseWorkflowsOff } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
@@ -1275,7 +1276,7 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
     git(wt, ['merge', '--abort'], { allowFail: true });
     backToBranch(wt, batch.branch);
     if (!merging) throw new Refusal(`B${batch.no} not landed: git could not merge in ${wt}: ${cut((r.err || r.out).split('\n')[0], 200)}`, `do: look at ${wt}, then ${ctx.cmd(`land B${batch.no}`)}`);
-    ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'conflict', detail: files.join(', '), commit: tip }]);
+    ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'conflict', detail: files.join(', '), files, commit: tip }]);
     return { answer: { lines: [`B${batch.no} back to you: conflict with ${target} in ${files.join(', ')}: merge ${target} into your branch, resolve, commit, report again`], batch: ctx.board().batches.get(batch.id), back: true } };
   }
   const commit = head(wt);
@@ -1302,7 +1303,7 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
   return { commit, v, markers };
 }
 
-function landInWorktree(ctx, batch, { repoDir, auto }) {
+function landInWorktree(ctx, batch, { repoDir, auto, turn }) {
   const b = ctx.board();
   const wt = batch.worktree;
   const lines = [];
@@ -1328,6 +1329,13 @@ function landInWorktree(ctx, batch, { repoDir, auto }) {
       const m = mergeChecked(ctx, batch, { repoDir, tip, reported, target: b.branchOf(batch.repo ?? null) });
       if (m.answer) return { ...m.answer, lines: [...lines, ...m.answer.lines] };
       ({ commit, v, markers } = m);
+    }
+    // a batch whose turn is before this one's can report while this one is checked
+    ctx.invalidate();
+    const ahead = turn?.(ctx.board().batches.get(batch.id));
+    if (ahead) {
+      backToBranch(wt, batch.branch);
+      return { lines: [...lines, `B${batch.no} green, not landed: ${turnText(ahead)}`], batch: ctx.board().batches.get(batch.id), yielded: true };
     }
     const move = moveTarget(ctx, repoDir, commit, tip, batch.repo ?? null);
     if (move.ok) {
@@ -1376,7 +1384,7 @@ export function engineLands(ctx) {
   return !!b.engine.on && !!b.config.get('land.auto') && !deliversPr(b) && !!(serverRecord(ctx) || engineDriver(ctx.root)) && !drivenElsewhere(b, ctx.env);
 }
 
-export function land(ctx, batch, { auto = false, named = null, lockWait } = {}) {
+export function land(ctx, batch, { auto = false, named = null, lockWait, turn } = {}) {
   let b = ctx.board();
   if (batch.state === 'landed') throw new Refusal(`B${batch.no} landed already at ${short(batch.landed.commit)}`, ctx.cmd(`show B${batch.no}`));
   if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is not reported (${batch.state})`, ctx.cmd(`report B${batch.no}`));
@@ -1405,7 +1413,7 @@ export function land(ctx, batch, { auto = false, named = null, lockWait } = {}) 
       const back = leftBack(ctx, batch, gone);
       return { ...back, lines: [...recovered, ...back.lines] };
     }
-    const r = batch.here ? landHereBatch(ctx, batch, { repoDir, auto }) : deliversPr(b) ? landPr(ctx, batch, { repoDir, auto, named, away }) : landInWorktree(ctx, batch, { repoDir, auto });
+    const r = batch.here ? landHereBatch(ctx, batch, { repoDir, auto }) : deliversPr(b) ? landPr(ctx, batch, { repoDir, auto, named, away }) : landInWorktree(ctx, batch, { repoDir, auto, turn });
     return { ...r, lines: [...recovered, ...r.lines] };
   } finally {
     release();
@@ -1435,7 +1443,7 @@ function freshPlace(ctx, repoDir, wt) {
 }
 
 // each batch merges on the one before it, so the last merge holds them all and one check covers the group; rest keeps report order, the order a red group lands in one at a time
-export function landTogether(ctx, batches, { lockWait = 0 } = {}) {
+export function landTogether(ctx, batches, { lockWait = 0, turn } = {}) {
   let b = ctx.board();
   const repo = batches[0]?.repo ?? null;
   const all = [...batches].sort((x, y) => reportedAt(x) - reportedAt(y));
@@ -1484,6 +1492,13 @@ export function landTogether(ctx, batches, { lockWait = 0 } = {}) {
     if (v.red) {
       lines.push(`${names} together: ${v.red.text}; ${target} was not touched; they land one at a time`);
       return { lines, rest: now };
+    }
+    ctx.invalidate();
+    for (const m of members) {
+      const ahead = turn?.(ctx.board().batches.get(m.batch.id));
+      if (!ahead) continue;
+      lines.push(`${names} together: green, not landed: ${turnText(ahead)}, and B${m.batch.no} changes that file too`);
+      return { lines, rest: [] };
     }
     const move = moveTarget(ctx, repoDir, candidate, tip, repo);
     if (!move.ok) {

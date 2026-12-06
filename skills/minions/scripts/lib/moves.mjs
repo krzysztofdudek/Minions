@@ -10,6 +10,7 @@ import { pidAlive, cut, plural } from './util.mjs';
 import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText, leadStarts } from './engine.mjs';
+import { landsAfter, turnText } from './turns.mjs';
 import { unshownWaits } from './waits.mjs';
 import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
@@ -110,10 +111,13 @@ export function prText(b, batch) {
   return null;
 }
 
-export function heldText(b, batch) {
+export function heldText(ctx, batch) {
+  const b = ctx.board();
   if (!b.heldByTarget(batch)) {
     const hold = batch.state === 'reported' ? b.batchHold(batch) : null;
-    return hold ? `waits: card ${hold.card.no} is held by Q${hold.question.no}, so it is not merged` : null;
+    if (hold) return `waits: card ${hold.card.no} is held by Q${hold.question.no}, so it is not merged`;
+    const turn = landsAfter(ctx, batch);
+    return turn ? `waits: ${turnText(turn)}` : null;
   }
   return `waits: ${b.branchOf(batch.repo ?? null)} is red by itself; card ${b.targetWait(batch.repo ?? null).card.no} fixes it`;
 }
@@ -309,9 +313,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
       else if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
     } else if (b.heldByTarget(x)) {
-      add(`B${x.no} ${heldText(b, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
+      add(`B${x.no} ${heldText(ctx, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
     } else if (b.batchHold(x)) {
-      add(`B${x.no} ${heldText(b, x)}`, `${m} show Q${b.batchHold(x).question.no}`, { engine: true });
+      add(`B${x.no} ${heldText(ctx, x)}`, `${m} show Q${b.batchHold(x).question.no}`, { engine: true });
     } else if (prText(b, x)) {
       const visited = !!b.config.get('runner.worker.cmd') && !x.here && !away;
       if (b.mergeWaitsOnOwner(x)) add(`B${x.no} can be merged, ${lookWho(b.lastLook(x))}: ${x.pr.url}; the owner merges it`, `${m} land B${x.no}`, { owner: true, engine: visited });
@@ -319,6 +323,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
       const blind = blindSince(b, x);
       if (blind) add(`B${x.no}: ${blindText(blind)}; the owner looks at the command in pr.status`, `${m} pr B${x.no} --look`, { owner: true, engine: false });
     } else if (x.busy && x.busy.n > (x.reports[x.reports.length - 1]?.n ?? 0)) add(`B${x.no} waits: uncommitted changes in the checkout of ${b.branchOf(x.repo ?? null)} block its landing`, `${m} land B${x.no}`, { engine: false });
+    else if (landsAfter(ctx, x)) add(`B${x.no} ${heldText(ctx, x)}`, `${m} show B${landsAfter(ctx, x).batch.no}`, { engine: true });
     else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: b.config.get('land.auto') && !b.deliversPr() });
   }
   for (const x of b.batches.values()) {

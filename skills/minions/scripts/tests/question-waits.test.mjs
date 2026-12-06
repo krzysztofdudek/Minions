@@ -102,3 +102,12 @@ test('a defect its worker could not reproduce still leaves its batch for Ready, 
   assert.doesNotMatch(out, /waits for the answer/);
   assert.notEqual(e.json(['show', '1']).column, 'doing');
 }));
+
+test('an answer the lead gives to a question that holds a card, with no scope, reaches that card: the brief of its next batch prints the answer', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'menu', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  e.ok(['ask', 'which menu, the top or the side one?', '--to', 'lead', '--blocks', '1']);
+  e.ok(['answer', 'Q1', 'the top menu']);
+  e.ok(['dispatch', '1']);
+  assert.match(e.ok(['brief', 'B1']), /which menu, the top or the side one\? Answer: the top menu/);
+}));
