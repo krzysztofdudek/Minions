@@ -19,7 +19,7 @@ import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { keptBranch } from './batches.mjs';
 import { showRef, refRows } from './refs.mjs';
-import { tagArg, byFamily, familiesOf } from './tags.mjs';
+import { tagArg, byFamily, familiesOf, familyOf, canonTag, actName, tagEventText, tickedTag } from './tags.mjs';
 import { handoverLines, handoverJson, boardName } from './handover.mjs';
 import { owedLines, openDuties, dutyJson, momentText } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
@@ -239,7 +239,7 @@ export function digest(ctx, { withRules = true } = {}) {
   const ready = `${k.ready} ready${k.blocked || k.unshaped ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : ''].filter(Boolean).join(', ')})` : ''}`;
   lines.push(`cards: ${k.ideas} ideas${k.considering ? ` · ${k.considering} considering` : ''} · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
   const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
-  if (series.length) lines.push(`series: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`; }).join(' · ')}`);
+  if (series.length) lines.push(`tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`; }).join(' · ')}`);
   const reviews = openReviewList(b);
   for (const r of reviews) lines.push(`review open: ${openReviewText(r)}`);
   const handed = handedList(ctx);
@@ -459,6 +459,8 @@ export function cmdShow(ctx) {
     return cmdNext(ctx);
   }
   if (t === 'ref') return showRef(ctx, ctx.args.pos.slice(1).join(' '));
+  const tag = shownTag(ctx, t);
+  if (tag) return showTag(ctx, tag);
   const ent = ctx.resolve(t);
   const b = ctx.board();
   const out = [];
@@ -648,36 +650,72 @@ function columnsText(columns) {
   return COLUMNS.filter((k) => columns[k]).map((k) => `${columns[k]} ${k}`).join(' · ') || 'no cards';
 }
 
-function seriesRows(b) {
-  const cards = [...b.cards.values()];
-  const tags = b.seriesTags();
-  const inForce = b.decisionsInForce().filter((d) => !b.decisionReach(d).once);
-  return tags.map((tag) => {
-    const s = b.series.get(tag);
-    const state = s?.state ?? 'open';
-    const columns = perColumn(b, cards.filter((c) => c.tags.includes(tag)));
-    const rules = inForce.filter((d) => d.scope.includes(`tag:${tag}`));
-    const head = `${tag}${s?.title ? ` (${s.title})` : ''} · ${state === 'parked' ? 'put away' : state} · ${columnsText(columns)}`;
-    return {
-      line: [head, ...rules.map((d) => `  ${d.boundary ? 'boundary ' : ''}${cut(decisionLine(b, d).replace(/\s+/g, ' '), 200)}`)].join('\n'),
-      json: { tag, title: s?.title ?? null, state, columns, rules: rules.map((d) => ({ label: `D${d.no}`, text: d.text, boundary: !!d.boundary, by: d.by, words: d.words ?? null })) },
-    };
-  });
+function tagCriteria(s) {
+  return (s?.criteria ?? []).map((c, i) => ({ text: criterionText(c), by: c.by, ticked: s.ticks.has(i) || s.ticks.has('all') }));
 }
 
+function tagFacts(b, tag, inForce) {
+  const s = b.series.get(tag);
+  return {
+    tag, family: familyOf(tag), title: s?.title ?? null, state: s?.state ?? 'open',
+    columns: perColumn(b, [...b.cards.values()].filter((c) => c.tags.includes(tag))),
+    criteria: tagCriteria(s),
+    rules: inForce.filter((d) => d.scope.includes(`tag:${tag}`)).map((d) => ({ label: `D${d.no}`, text: d.text, boundary: !!d.boundary, by: d.by, words: d.words ?? null })),
+  };
+}
+
+const rulesInForce = (b) => b.decisionsInForce().filter((d) => !b.decisionReach(d).once);
+
+function ruleLines(b, tag, inForce) {
+  return inForce.filter((d) => d.scope.includes(`tag:${tag}`)).map((d) => `${d.boundary ? 'boundary ' : ''}${cut(decisionLine(b, d).replace(/\s+/g, ' '), 200)}`);
+}
+
+const stateText = (state) => (state === 'parked' ? 'put away' : state);
+
 function tagRows(b, only) {
-  const cards = [...b.cards.values()];
+  const inForce = rulesInForce(b);
   const want = only?.replace(/:$/, '').toLowerCase();
   return byFamily(b.seriesTags()).filter((g) => want === undefined || g.family === want).flatMap(({ family, tags }) => tags.map((tag, i) => {
-    const s = b.series.get(tag);
-    const state = s?.state ?? 'open';
-    const columns = perColumn(b, cards.filter((c) => c.tags.includes(tag)));
-    const line = `  ${tag}${s?.title ? ` (${s.title})` : ''} · ${state === 'parked' ? 'put away' : state} · ${columnsText(columns)}`;
-    return {
-      line: i ? line : `${family ? `${family}:` : 'no family:'}\n${line}`,
-      json: { tag, family, title: s?.title ?? null, state, columns },
-    };
+    const json = tagFacts(b, tag, inForce);
+    const head = `  ${tag}${json.title ? ` (${json.title})` : ''} · ${stateText(json.state)} · ${columnsText(json.columns)}`;
+    const line = [head, ...ruleLines(b, tag, inForce).map((l) => `    ${l}`)].join('\n');
+    return { line: i ? line : `${family ? `${family}:` : 'no family:'}\n${line}`, json };
   }));
+}
+
+export function showTag(ctx, tag) {
+  const b = ctx.board();
+  const s = b.series.get(tag);
+  const inForce = rulesInForce(b);
+  const facts = tagFacts(b, tag, inForce);
+  const p = b.seriesProgress(tag);
+  const cards = [...b.cards.values()].filter((c) => c.tags.includes(tag)).sort(compareNos);
+  const history = b.events.filter((e) => (actName(e.do) === 'tag' && e.tag === tag) || (e.do === 'tick' && !e.card && tickedTag(e) === tag)).map((e) => ({
+    at: e.at, by: e.by, words: e.words ?? null,
+    what: e.do === 'tick' ? (e.index == null ? 'ticked' : `ticked criterion ${e.index + 1}`) : tagEventText(e),
+  }));
+  if (ctx.json) return { ...facts, declared: !!s?.declared, done: p.done, total: p.total, by: s?.by ?? null, words: s?.words ?? null, cards: cards.map((c) => c.no), history };
+  ctx.out(`${tag}${facts.title ? ` (${facts.title})` : ''} ${p.done}/${p.total} · ${facts.state}`);
+  if (facts.criteria.length) ctx.out('criteria of its own:');
+  facts.criteria.forEach((c, i) => ctx.out(`  ${i + 1}. ${c.ticked ? 'ticked: ' : c.by === 'owner' ? "waits for the owner's tick: " : ''}${c.text}`));
+  if (s?.words) ctx.out(`the owner's words: "${s.words}"`);
+  if (cards.length) ctx.out('cards:');
+  for (const c of cards) ctx.out(`  ${cardShort(b, c)} (${b.column(c)})`);
+  for (const l of ruleLines(b, tag, inForce)) ctx.out(l);
+  if (history.length) ctx.out('history:');
+  for (const h of history) ctx.out(`  ${h.at} ${h.by}: ${h.what}${h.words ? ` ("${cut(h.words, 100)}")` : ''}`);
+}
+
+// A text that reads as a label is looked up as one; tag: in front names the tag.
+function shownTag(ctx, text) {
+  if (/^\s*tag:/i.test(text)) {
+    const tag = tagArg(ctx, text);
+    if (!ctx.board().seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
+    return tag;
+  }
+  const have = ctx.board().seriesTags();
+  const tag = have.includes(text) ? text : have.find((t) => t === canonTag(text));
+  return tag && !parseLabel(text) ? tag : null;
 }
 
 function areaRows(b) {
@@ -734,7 +772,7 @@ export function cmdList(ctx) {
     for (const x of b.agents.values()) rows.push({ line: `A${x.no} ${x.role} ${b.label(x.ref)} · ${x.state}`, json: { label: `A${x.no}`, role: x.role, state: x.state } });
     for (const l of b.leads.values()) rows.push({ line: `L${l.no} lead ${l.situation} · ${l.state}`, json: { label: `L${l.no}`, situation: l.situation, state: l.state } });
   } else if (what === 'series') {
-    rows.push(...seriesRows(b));
+    throw new Refusal('that list is gone: every line of work is in the list of tags', `do: ${ctx.cmd('list tags')}`);
   } else if (what === 'tags') {
     rows.push(...tagRows(b, a.get('family')));
   } else if (what === 'areas') {
@@ -742,7 +780,7 @@ export function cmdList(ctx) {
   } else if (what === 'refs') {
     rows.push(...refRows(b));
   } else {
-    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, series, tags, areas or refs, got ${what}`, `${ctx.m} list cards`);
+    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, tags, areas or refs, got ${what}`, `${ctx.m} list cards`);
   }
   if (ctx.json) return { [what]: rows.map((r) => r.json) };
   if (!rows.length) ctx.out(`no ${what}`);
@@ -790,12 +828,12 @@ export function ownerItems(ctx) {
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
-  series: ['series change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
+  tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
 };
 
 export function actsText(what) {
   const counts = new Map();
-  for (const x of what) counts.set(x, (counts.get(x) ?? 0) + 1);
+  for (const x of what.map(actName)) counts.set(x, (counts.get(x) ?? 0) + 1);
   return [...counts].map(([x, n]) => (n === 1 ? x : plural(n, ...(COUNTED[x] ?? [`${x} act`])))).join(', ');
 }
 
@@ -1148,7 +1186,9 @@ export function feedLine(b, e) {
     case 'card.sent': text = `${(e.cards ?? []).map(L).join(' ')} ${e.back ? 'taken back from another board' : 'sent to another board and held here'}`; break;
     case 'card.handed': text = `${L(e.card)} handed to this board by another`; break;
     case 'card.origin': text = `${L(e.card)} was sent here by ${boardName(e.origin)}`; break;
-    case 'tick': text = `${e.series ? e.series : L(e.card)} ticked by the owner`; level = 'ok'; break;
+    case 'tick': text = `${tickedTag(e) ?? L(e.card)} ticked by the owner`; level = 'ok'; break;
+    case 'tag':
+    case 'series': text = `${who(e.by)}: tag ${e.tag} ${tagEventText(e)}`; break;
     case 'review.open': text = `V${e.no} open for reviewer ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;
     case 'agent.start': text = `${e.role} A${e.no} started on ${L(e.ref)}`; break;
     case 'agent.end': text = `${b.agents.get(e.agent)?.role ?? 'agent'} ${L(e.agent)} ended: ${e.state}`; level = e.state === 'done' ? 'plain' : 'warn'; break;

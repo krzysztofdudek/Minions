@@ -1,6 +1,7 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay } from './util.mjs';
+import { tickedTag } from './tags.mjs';
 import { splitOption, partsComplete } from './asked.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
@@ -253,10 +254,10 @@ export class Board {
   }
 
   requestOf(card) {
-    const series = card.tags.filter((t) => !TOOL_TAGS.has(t)).sort();
+    const tags = card.tags.filter((t) => !TOOL_TAGS.has(t)).sort();
     const out = this.outRef(card);
     const refs = out ? [out] : [...(card.refs ?? [])].sort();
-    return { series, refs, key: JSON.stringify([series, refs]) };
+    return { tags, refs, key: JSON.stringify([tags, refs]) };
   }
 
   prBatches() {
@@ -1296,7 +1297,7 @@ const HANDLERS = {
     b.cfgHistory.push({ key: e.key, value: e.value, old: prev?.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id });
     b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id };
   },
-  series(b, e) {
+  tag(b, e) {
     const s = b.series.get(e.tag) ?? { tag: e.tag, title: null, criteria: [], state: 'open', ticks: new Set(), declared: false, n: e.n, at: e.at };
     if (e.title != null) s.title = e.title;
     if (Array.isArray(e.criteria)) s.criteria = e.criteria;
@@ -1450,7 +1451,8 @@ const HANDLERS = {
   },
   tick(b, e) {
     const idx = e.index == null ? 'all' : e.index;
-    if (e.series) b.series.get(e.series)?.ticks.add(idx);
+    const tag = tickedTag(e);
+    if (tag) b.series.get(tag)?.ticks.add(idx);
     else {
       const c = b.cards.get(e.card);
       c?.ticks.add(idx);
@@ -1767,7 +1769,7 @@ const HANDLERS = {
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(String).map((l) => (/^https?:\/\//i.test(l) ? { url: l } : { exhibit: l })) : [];
-    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof e.series === 'string' ? e.series : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) for (const x of inWork(b)) buildsUnder(b, x, e.at);
   },
@@ -1927,6 +1929,8 @@ const HANDLERS = {
     b.closed = { summary: e.summary ?? null, at: e.at, n: e.n };
   },
 };
+
+HANDLERS.series = HANDLERS.tag;
 
 function closeDuty(b, e, state, note) {
   const d = b.duties.get(e.duty);

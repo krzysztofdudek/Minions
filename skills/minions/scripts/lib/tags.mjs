@@ -67,3 +67,13 @@ export function byFamily(tags) {
 }
 
 export const familiesOf = (tags) => byFamily(tags).map((g) => g.family).filter(Boolean);
+
+// Records written by earlier versions hold the event "series", and a tick of a tag names it in the field "series".
+export const actName = (kind) => (kind === 'series' ? 'tag' : kind);
+export const tickedTag = (e) => e.tag ?? e.series ?? null;
+
+export function tagEventText(e) {
+  if (e.declare || e.title != null || e.criteria?.length) return `declared${e.title ? `: ${e.title}` : ''}`;
+  if (e.state === 'parked') return `put away${e.why ? `: ${e.why}` : ''}`;
+  return e.state ?? 'changed';
+}

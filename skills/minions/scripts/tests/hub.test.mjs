@@ -78,7 +78,7 @@ test('hub find: patterns live in the user\'s own settings, find boards by folder
 
 test('hub: one page lists every board with its goal, columns, lead and waiting; the queues hold only what waits on the owner himself, over all boards; a record made later appears; an unreadable one is listed with its reason', withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
-  e.ok(['series', 'pay', '--title', 'Pay', '--words', 'w'], { cwd: alpha });
+  e.ok(['tag', 'pay', '--title', 'Pay', '--words', 'w'], { cwd: alpha });
   e.ok(['add', 'first idea', '--plain', 'the owner reads this', '--tag', 'pay', '--ref', 'jira:AB-1', '--by', 'w9'], { cwd: alpha });
   e.ok(['add', 'second idea', '--plain', 'and this', '--by', 'w9'], { cwd: alpha });
   e.ok(['add', 'third idea', '--plain', 'a third', '--by', 'w9'], { cwd: alpha });
@@ -86,7 +86,7 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
   const shot = path.join(e.base, 'shot.png');
   fs.writeFileSync(shot, 'png');
   const beta = board(e, 'beta', 'beta goal');
-  e.ok(['series', 'pay', '--title', 'Pay', '--words', 'w'], { cwd: beta });
+  e.ok(['tag', 'pay', '--title', 'Pay', '--words', 'w'], { cwd: beta });
   e.ok(['add', 'beta card', '--plain', 'beta plain', '--c', '[owner] looks right', '--tag', 'pay', '--words', 'w'], { cwd: beta });
   e.ok(['done', '1', '--note', 'made', '--by', 'w1'], { cwd: beta });
   e.ok(['exhibit', '1', shot, '--caption', 'the screen'], { cwd: beta });

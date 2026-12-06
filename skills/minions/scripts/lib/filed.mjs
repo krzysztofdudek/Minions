@@ -3,6 +3,7 @@ import { farText } from './boards.mjs';
 import { classText } from './cmd-board.mjs';
 import { Refusal, cut } from './util.mjs';
 import { filedForRefs } from './refs.mjs';
+import { tagEventText, tickedTag } from './tags.mjs';
 
 const NOT_FILING = new Set(['seen', 'run', 'run.end', 'agent.start', 'agent.end', 'remote.down', 'remote.up', 'batch.retry']);
 
@@ -28,7 +29,7 @@ function scopeText(b, s) {
 function cardEntry(b, card) {
   const probes = card.probes.map((id) => b.probes.get(id)).filter((p) => p && !p.retired);
   return {
-    no: card.no, title: card.title, kind: card.kind, class: card.class, classGiven: card.classGiven, series: card.tags, area: card.area, column: b.column(card),
+    no: card.no, title: card.title, kind: card.kind, class: card.class, classGiven: card.classGiven, tags: card.tags, area: card.area, column: b.column(card),
     proof: [...card.criteria.map(criterionText), ...probes.map((p) => `probe P${p.no} passes: \`${p.cmd}\``)],
   };
 }
@@ -44,7 +45,7 @@ function editText(b, set) {
   const nos = (ids) => b.cardsOf(ids).map((c) => c.no).join(' ') || 'none';
   const show = {
     title: (v) => `title "${v}"`, why: (v) => `why "${v ?? ''}"`, plain: (v) => `plain line "${v ?? ''}"`, criteria: (v) => `done when ${v.map(criterionText).join('; ') || 'nothing'}`,
-    class: (v) => `class ${v}`, difficulty: (v) => `difficulty ${v}`, kind: (v) => `kind ${v}`, area: (v) => `area ${v ?? 'none'}`, tags: (v) => `series ${v.join(' ') || 'none'}`,
+    class: (v) => `class ${v}`, difficulty: (v) => `difficulty ${v}`, kind: (v) => `kind ${v}`, area: (v) => `area ${v ?? 'none'}`, tags: (v) => `tags ${v.join(' ') || 'none'}`,
     after: (v) => `after ${nos(v)}`, caused_by: (v) => `caused by ${nos(v)}`, from_cards: (v) => `from cards ${nos(v)}`, related: (v) => `related ${nos(v)}`, far_from: (v) => `from cards of other boards ${v.map(farText).join(' ')}`, far_related: (v) => `related cards of other boards ${v.map(farText).join(' ')}`, from: (v) => `from ${v ? b.label(v) : 'none'}`, repo: (v) => `repo ${v ?? 'none'}`,
   };
   return `edited: ${Object.entries(set ?? {}).map(([k, v]) => (show[k] ? show[k](v) : k)).join(' · ')}`;
@@ -64,7 +65,7 @@ function cardChanges(b, e) {
     case 'card.done': return each(`declared done${note}`);
     case 'card.see': return each(`looked at${note}`);
     case 'card.return': return one(e.card, 'sent back to Ready');
-    case 'tick': return e.series ? [] : one(e.card, e.index == null ? 'ticked' : `ticked line ${e.index + 1}`);
+    case 'tick': return tickedTag(e) ? [] : one(e.card, e.index == null ? 'ticked' : `ticked line ${e.index + 1}`);
     case 'probe.add': return one(e.card, `probe P${b.probes.get(e.id)?.no} added: \`${e.cmd}\``);
     case 'probe.retire': {
       const p = b.probes.get(e.probe);
@@ -80,8 +81,9 @@ function otherAct(b, e) {
     case 'init': return `board started: ${e.goal}`;
     case 'goal': return `goal: ${e.goal}`;
     case 'config': return `setting ${e.key} = ${e.value}`;
-    case 'series': return `series ${e.tag} ${e.declare ? `declared${e.title ? `: ${e.title}` : ''}` : e.state === 'parked' ? 'put away' : e.state}`;
-    case 'tick': return `series ${e.series} ticked`;
+    case 'tag':
+    case 'series': return `tag ${e.tag} ${tagEventText(e)}`;
+    case 'tick': return `tag ${tickedTag(e)} ticked`;
     case 'engine': return `engine ${e.on ? 'on' : 'off'}`;
     case 'question': return `Q${b.questions.get(e.id)?.no} asked: ${e.text}`;
     case 'answer': return `${b.label(e.question)} answered: ${e.text}`;
@@ -117,7 +119,7 @@ function print(ctx, s) {
   if (s.cards.length) ctx.out('cards:');
   for (const c of s.cards) {
     ctx.out(`  ${c.no} · ${c.title}`);
-    ctx.out(`     ${c.kind} · class ${classText(c)} · ${c.series.length ? `series ${c.series.join(' ')}` : 'no series'} · ${c.area ? `area ${c.area}` : 'no area'} · ${c.column}`);
+    ctx.out(`     ${c.kind} · class ${classText(c)} · ${c.tags.length ? `tags ${c.tags.join(' ')}` : 'no tag'} · ${c.area ? `area ${c.area}` : 'no area'} · ${c.column}`);
     for (const line of c.proof) ctx.out(`     ${line}`);
     if (!c.proof.length) ctx.out('     no proof line');
   }

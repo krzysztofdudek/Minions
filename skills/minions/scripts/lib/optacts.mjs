@@ -13,7 +13,7 @@ const NAMES = [
 ];
 const SPOKEN = Object.fromEntries(NAMES.map(([n, d]) => [d, n]));
 
-export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <series>, return <card>, put away <cards or tag:<series>>, bring back <cards or tag:<series>>, drop <cards>, fine <batch or probe>, overturn <decision>, engine on, or done <card of the owner\'s own task>';
+export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, overturn <decision>, engine on, or done <card of the owner\'s own task>';
 
 const nos = (b, ids) => ids.map((id) => b.cards.get(id)?.no).filter((n) => n != null);
 const cardsWord = (list) => `${list.length === 1 ? 'card' : 'cards'} ${list.join(' ')}`;
@@ -57,7 +57,7 @@ function parseOne(ctx, n, name, rest) {
       return tag ? { do: name, tag } : { do: name, cards: cards() };
     }
     case 'tick': {
-      if (!tokens.length || tokens.length > 2) throw new Refusal('it names a card, with the number of a criterion or without, or a series');
+      if (!tokens.length || tokens.length > 2) throw new Refusal('it names a card, with the number of a criterion or without, or a tag');
       const p = parseLabel(tokens[0].replace(/^#/, ''));
       if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
         const card = parseCards(ctx, [tokens[0]], { what: 'card' })[0];
@@ -67,9 +67,9 @@ function parseOne(ctx, n, name, rest) {
         if (card.criteria[i].by !== 'owner') throw new Refusal(`criterion ${tokens[1]} of card ${card.no} is not an [owner] criterion`);
         return { do: name, cards: [card.id], index: i };
       }
-      if (tokens.length > 1) throw new Refusal('a series is ticked whole: give no criterion');
+      if (tokens.length > 1) throw new Refusal('a tag is ticked whole: give no criterion');
       const tag = tagArg(ctx, tokens[0].replace(/^#?tag:/i, ''));
-      if (!b.series.has(tag)) throw new Refusal(`there is no card or series ${tokens[0]}`);
+      if (!b.series.has(tag)) throw new Refusal(`there is no card or tag ${tokens[0]}`);
       return { do: name, tag };
     }
     case 'fine': {
@@ -122,10 +122,10 @@ function phrase(b, act, form) {
   const v = (now, going, past) => ({ now, going, past })[form];
   switch (act.do) {
     case 'accept': return `${v('accepts', 'accepting', 'accepted')} ${c}`;
-    case 'tick': return `${v('ticks', 'ticking', 'ticked')} ${act.tag ? `the series ${act.tag}` : act.index != null ? `criterion ${act.index + 1} of ${c}` : c}`;
+    case 'tick': return `${v('ticks', 'ticking', 'ticked')} ${act.tag ? `the tag ${act.tag}` : act.index != null ? `criterion ${act.index + 1} of ${c}` : c}`;
     case 'return': return `${v('sends', 'sending', 'sent')} ${c} back to Ready`;
-    case 'park': return `${v('puts', 'putting', 'put')} away ${act.tag ? `the series ${act.tag}` : c}`;
-    case 'unpark': return `${v('brings', 'bringing', 'brought')} back ${act.tag ? `the series ${act.tag}` : c}`;
+    case 'park': return `${v('puts', 'putting', 'put')} away ${act.tag ? `the tag ${act.tag}` : c}`;
+    case 'unpark': return `${v('brings', 'bringing', 'brought')} back ${act.tag ? `the tag ${act.tag}` : c}`;
     case 'drop': return `${v('drops', 'dropping', 'dropped')} ${c}`;
     case 'fine': return `${v('marks', 'marking', 'marked')} the change in ${b.label(act.ref)} as fine`;
     case 'overturn': return `${v('overturns', 'overturning', 'overturned')} ${b.label(act.rule)}`;
@@ -150,7 +150,7 @@ export function actDone(b, act) {
 export function actWeight(b, act) {
   if (!act) return null;
   if (act.do === 'engine') return 'the engine';
-  if (act.tag) return `the whole series ${act.tag}`;
+  if (act.tag) return `the whole tag ${act.tag}`;
   if ((act.cards?.length ?? 0) > 1) return cardsWord(nos(b, act.cards));
   if (act.do === 'overturn') {
     const holds = b.heldIfEnded(act.rule).length;
@@ -175,7 +175,7 @@ function gone(b, act) {
     if (!c) return 'a card it names is no longer on the board';
     if (c.mark === 'dropped' && !['drop', 'unpark'].includes(act.do)) return `card ${c.no} is dropped`;
   }
-  if (act.tag && !hasSeries(b, act.tag)) return `the series ${act.tag} is no longer on the board`;
+  if (act.tag && !hasSeries(b, act.tag)) return `the tag ${act.tag} is no longer on the board`;
   if (act.rule && !b.decisions.has(act.rule)) return 'the decision it names is no longer on the board';
   return null;
 }
@@ -216,8 +216,8 @@ function argvOf(b, act, words, via) {
     case 'tick': return ['tick', 'cmdTick', [act.tag ?? c[0], ...(act.index != null ? [String(act.index + 1)] : []), ...w]];
     case 'return': return ['return', 'cmdReturn', [c[0], ...w]];
     case 'drop': return ['drop', (B, x) => B.cmdMark(x, 'dropped'), [...c, '--why', words, ...w]];
-    case 'park': return act.tag ? ['series', 'cmdSeries', [act.tag, '--park', '--why', words, ...w]] : ['defer', (B, x) => B.cmdMark(x, 'deferred'), [...c, '--why', words, ...w]];
-    case 'unpark': return act.tag ? ['series', 'cmdSeries', [act.tag, '--unpark', ...w]] : ['reopen', (B, x) => B.cmdMark(x, 'open'), [...c, '--why', words, ...w]];
+    case 'park': return act.tag ? ['tag', 'cmdTag', [act.tag, '--park', '--why', words, ...w]] : ['defer', (B, x) => B.cmdMark(x, 'deferred'), [...c, '--why', words, ...w]];
+    case 'unpark': return act.tag ? ['tag', 'cmdTag', [act.tag, '--unpark', ...w]] : ['reopen', (B, x) => B.cmdMark(x, 'open'), [...c, '--why', words, ...w]];
     case 'fine': return ['fine', 'cmdFine', [b.label(act.ref), ...w]];
     case 'overturn': return ['overturn', 'cmdOverturn', [b.label(act.rule), ...w]];
     case 'engine': return ['engine', 'cmdEngine', ['on', ...w]];

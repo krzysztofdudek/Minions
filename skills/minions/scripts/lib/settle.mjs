@@ -47,7 +47,7 @@ function matches(l, t) {
   return t.ref ? l.ref === t.ref : (l.key ?? null) === t.key;
 }
 
-// a tick is written up as a question naming its card (--card) or its series (--series); everything else as one holding its cards (--blocks)
+// a tick is written up as a question naming its card (--card) or its tag (--tag); everything else as one holding its cards (--blocks)
 function writes(q, t) {
   if (t.kind === 'tick') return t.series ? q.series === t.series : t.cards.some((c) => q.card === c.id);
   return q.blocks.some((id) => t.about.some((c) => c.id === id));
@@ -106,7 +106,7 @@ export function consoleThings(ctx) {
 }
 
 export function thingLabel(b, t) {
-  if (t.kind === 'tick') return t.series ? `the series ${t.series}` : `card ${t.cards[0].no}`;
+  if (t.kind === 'tick') return t.series ? `the tag ${t.series}` : `card ${t.cards[0].no}`;
   if (t.kind === 'considering') return `card ${t.cards[0].no}`;
   if (t.kind === 'markers') return `B${t.batch.no}`;
   if (t.kind === 'stalled') return b.label(t.review);
@@ -120,7 +120,7 @@ function nos(cards, n = 6) {
 
 function thingLine(ctx, t) {
   const b = ctx.board();
-  if (t.kind === 'tick') return t.series ? `the series ${t.series} waits for the owner's tick on ${t.pending.map((x) => `"${cut(x.c.text, 40)}"`).join(', ')}` : `card ${t.cards[0].no} waits for the owner's tick on ${plural(t.pending.length, 'criterion', 'criteria')}`;
+  if (t.kind === 'tick') return t.series ? `the tag ${t.series} waits for the owner's tick on ${t.pending.map((x) => `"${cut(x.c.text, 40)}"`).join(', ')}` : `card ${t.cards[0].no} waits for the owner's tick on ${plural(t.pending.length, 'criterion', 'criteria')}`;
   if (t.kind === 'ideas') {
     const held = t.cards.filter((c) => holdsRelease(b, c));
     return `${plural(t.cards.length, 'idea')} wait${t.cards.length > 1 ? '' : 's'} for a word: ${nos(t.cards)}${held.length ? `; ${held.map((c) => c.no).join(' ')} ${held.length > 1 ? 'hold' : 'holds'} the release` : ''}`;
@@ -138,7 +138,7 @@ export function askLine(ctx, waits, question = '<one question>?', extra = '') {
 
 export function thingAsk(ctx, t) {
   const first = t.cards[0]?.no;
-  if (t.kind === 'tick') return askLine(ctx, '--nothing-waits', '<one question>?', `${first ? `--card ${first}` : `--series ${t.series}`} [--look <card>/<exhibit>]`);
+  if (t.kind === 'tick') return askLine(ctx, '--nothing-waits', '<one question>?', `${first ? `--card ${first}` : `--tag ${t.series}`} [--look <card>/<exhibit>]`);
   if (t.kind === 'ideas' || t.kind === 'refs' || t.kind === 'away') return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',')}`);
   return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',') || '<cards>'}`);
 }
@@ -163,10 +163,10 @@ export function settleSituation(ctx, lead) {
     const shows = c ? exhibitsText(c) : '';
     return {
       cards: c ? [c] : t.about,
-      text: `${c ? `Card ${c.no} (${c.title}) is done` : `The series ${t.series} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
+      text: `${c ? `Card ${c.no} (${c.title}) is done` : `The tag ${t.series} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
       moves: [
         `when his own words on the board already settle it, record them: ${ctx.cmd(`tick ${c ? c.no : t.series} --words "<his exact words>"`)}`,
-        ask('--nothing-waits', `${c ? `--card ${c.no}` : `--series ${t.series}`} --look <card>/<exhibit>, with what he looks at and where`),
+        ask('--nothing-waits', `${c ? `--card ${c.no}` : `--tag ${t.series}`} --look <card>/<exhibit>, with what he looks at and where`),
       ],
     };
   }

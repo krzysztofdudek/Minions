@@ -35,7 +35,7 @@ test('add refuses a title that is on the board, whatever its case, spaces and pu
 test('the printed edit works for a call that carried only a title, and on an accepted card', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a "quoted" card, $5', '--c', '[owner] I like it', '--tag', 'one', '--words', 'w']);
-  e.ok(['series', 'two', '--title', 'Second', '--words', 'w']);
+  e.ok(['tag', 'two', '--title', 'Second', '--words', 'w']);
   const bare = e.run(['add', '--plain', 'The owner would lose time.', 'A quoted card $5']);
   assert.equal(bare.code, 1);
   assert.match(bare.err, /card 1 \(ready\)/);

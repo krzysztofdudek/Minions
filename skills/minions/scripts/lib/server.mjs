@@ -140,7 +140,7 @@ export function rootCtx(root, command = 'board', argv = [], stdin = '') {
   return ctx;
 }
 
-const BOOLEANS = { move: ['top', 'bottom'], series: ['close', 'reopen', 'park', 'unpark'], add: ['top', 'done'], decide: ['boundary'] };
+const BOOLEANS = { move: ['top', 'bottom'], tag: ['close', 'reopen', 'park', 'unpark'], add: ['top', 'done'], decide: ['boundary'] };
 
 const CRITERION_MARK = { test: 'run', run: 'run', see: 'see', owner: 'owner' };
 
@@ -218,7 +218,7 @@ async function runAct(root, act) {
     case 'park':
     case 'unpark': {
       const label = LABELS[act.do];
-      if (act.tag) return call('series', B.cmdSeries, [String(act.tag), act.do === 'park' ? '--park' : '--unpark', ...(act.text ? ['--why', act.text] : []), ...w(label)]);
+      if (act.tag) return call('tag', B.cmdTag, [String(act.tag), act.do === 'park' ? '--park' : '--unpark', ...(act.text ? ['--why', act.text] : []), ...w(label)]);
       return call(act.do === 'park' ? 'defer' : 'reopen', (c) => B.cmdMark(c, act.do === 'park' ? 'deferred' : 'open'), [...list(need(act.cards, 'cards')), '--why', act.text ?? label, ...w(label)]);
     }
     case 'move': {
@@ -259,12 +259,14 @@ async function runAct(root, act) {
       const instead = act.text != null && String(act.text).trim() ? [String(act.text)] : [];
       return call('overturn', B.cmdOverturn, [rule, ...instead, ...w(LABELS.overturn)]);
     }
-    case 'series': {
+    // The page sends the older name of this action.
+    case 'series':
+    case 'tag': {
       const tag = need(act.tag, 'tag');
       const state = need(act.state, 'state');
       const flag = { closed: '--close', close: '--close', open: '--reopen', reopen: '--reopen' }[state];
-      if (!flag) throw new Refusal(`a series is closed or open, got ${state}`, '{"do": "series", "tag": "…", "state": "closed"}');
-      return call('series', B.cmdSeries, [String(tag), flag, ...w(LABELS[flag === '--close' ? 'close' : 'reopen'])]);
+      if (!flag) throw new Refusal(`a tag is closed or open, got ${state}`, '{"do": "tag", "tag": "…", "state": "closed"}');
+      return call('tag', B.cmdTag, [String(tag), flag, ...w(LABELS[flag === '--close' ? 'close' : 'reopen'])]);
     }
     case 'edit': {
       const card = String(need(act.card, 'card'));
@@ -296,7 +298,7 @@ async function runAct(root, act) {
     case 'fine':
       return call('fine', B.cmdFine, [String(need(act.label, 'label')), ...w(LABELS.fine)]);
     default:
-      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|later|tick|return|accept|consider|drop|park|unpark|move|add|edit|decide|end|overturn|series|engine|stop|fine|seen", …}');
+      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|later|tick|return|accept|consider|drop|park|unpark|move|add|edit|decide|end|overturn|tag|engine|stop|fine|seen", …}');
   }
 }
 

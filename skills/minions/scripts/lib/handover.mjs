@@ -343,7 +343,7 @@ function addEvents(ctx, events, from, entries, extra = {}) {
     const tags = x.tags.filter((t) => owner || series.has(t));
     const repo = x.repo && ctx.repoDir(x.repo, { quiet: true }) ? x.repo : null;
     const lost = [];
-    if (tags.length < x.tags.length) lost.push(`series ${x.tags.filter((t) => !tags.includes(t)).join(', ')}`);
+    if (tags.length < x.tags.length) lost.push(`tags ${x.tags.filter((t) => !tags.includes(t)).join(', ')}`);
     if (x.repo && !repo) lost.push(`repository ${x.repo}`);
     const outside = [...new Set(LINKS.flatMap((k) => x[k]))].filter((id) => !entries.some((y) => y.id === id) && !here(id, x.linked[id]?.origin) && !extra.known?.has(id));
     const at = items.length;

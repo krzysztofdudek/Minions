@@ -71,15 +71,15 @@ test('an agent closing an undeclared series does not end the owner\'s decision t
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['decide', 'do not touch the public API', '--until', 'tag:v2', '--boundary', '--words', 'do not touch the public API until v2']);
   assert.match(e.ok(['next']), /D1 \(owner/);
-  e.run(['series', 'v2', '--close']);
+  e.run(['tag', 'v2', '--close']);
   assert.match(e.ok(['next']), /D1 \(owner/);
 }));
 
 test('an agent cannot reopen a closed declared series through --unpark', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['series', 'v1', '--title', 'Version one', '--c', '[owner] shipped', '--words', 'v1 is a series']);
-  e.ok(['series', 'v1', '--close', '--words', 'v1 is done']);
-  const r = e.run(['series', 'v1', '--unpark']);
+  e.ok(['tag', 'v1', '--title', 'Version one', '--c', '[owner] shipped', '--words', 'v1 is a series']);
+  e.ok(['tag', 'v1', '--close', '--words', 'v1 is done']);
+  const r = e.run(['tag', 'v1', '--unpark']);
   assert.equal(r.code, 1, r.all);
 }));
 

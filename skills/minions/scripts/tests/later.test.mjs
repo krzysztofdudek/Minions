@@ -26,24 +26,24 @@ const waiting = (e) => e.json(['owner']).waiting.map((w) => `${w.kind}:${w.item}
 const later = (e) => e.json(['owner']).later.map((x) => [x.kind, x.label, x.until, x.text]);
 const writeUp = (e) => e.json(['owner']).to_write_up.map((x) => x.line).join('\n');
 
-test("a series' own criterion of the owner comes up for nobody while a card of it is neither done nor dropped, and gate still counts it", withEnv({ git: false }, (e) => {
+test("a tag's own criterion of the owner comes up for nobody while a card of it is neither done nor dropped, and gate still counts it", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['series', 'rel', '--title', 'The release', '--c', '[owner] it can go out', '--words', 'w']);
+  e.ok(['tag', 'rel', '--title', 'The release', '--c', '[owner] it can go out', '--words', 'w']);
   e.ok(['add', 'first', '--c', '[see] ok', '--tag', 'rel', '--words', 'w']);
   e.ok(['add', 'second', '--c', '[see] ok', '--tag', 'rel', '--words', 'w']);
-  assert.doesNotMatch(writeUp(e), /series rel/);
+  assert.doesNotMatch(writeUp(e), /tag rel/);
   assert.deepEqual(waiting(e), []);
   e.ok(['defer', '2', '--why', 'later', '--words', 'w']);
   finish(e, '1');
-  assert.doesNotMatch(writeUp(e), /series rel/);
+  assert.doesNotMatch(writeUp(e), /tag rel/);
   assert.match(e.run(['gate', '--tag', 'rel']).out, /^ticks: rel$/m);
   e.ok(['drop', '2', '--why', 'not needed', '--words', 'w']);
-  assert.match(writeUp(e), /series rel waits for the owner's tick/);
+  assert.match(writeUp(e), /tag rel waits for the owner's tick/);
 }));
 
-test('a question asked --not-before a day, a card or a series is recorded and holds, and the owner is not shown it until then', withEnv({ git: false }, (e) => {
+test('a question asked --not-before a day, a card or a tag is recorded and holds, and the owner is not shown it until then', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['series', 'rel', '--title', 'The release', '--words', 'w']);
+  e.ok(['tag', 'rel', '--title', 'The release', '--words', 'w']);
   e.ok(['add', 'first', '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', 'second', '--c', '[see] ok', '--tag', 'rel', '--words', 'w']);
   e.ok(['add', 'third', '--c', '[see] ok', '--words', 'w']);
@@ -60,7 +60,7 @@ test('a question asked --not-before a day, a card or a series is recorded and ho
 
   assert.match(e.ok(['ask', 'by day?', ...parts({ blocks: 3 }), '--not-before', FUTURE]), /holds card 3 · not shown to him until 2999-01-01$/m);
   e.ok(['ask', 'by card?', ...parts(), '--not-before', '1']);
-  e.ok(['ask', 'by series?', ...parts(), '--not-before', 'rel']);
+  e.ok(['ask', 'by tag?', ...parts(), '--not-before', 'rel']);
   assert.deepEqual(waiting(e), []);
   assert.doesNotMatch(e.ok(['owner']), /by day\?|by card\?/);
   assert.doesNotMatch(e.ok(['next']), /on the owner/);

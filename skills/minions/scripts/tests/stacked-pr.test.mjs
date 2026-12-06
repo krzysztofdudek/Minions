@@ -54,7 +54,7 @@ test('with deliver pr a batch holds one request: a mix of series or references i
   e.ok(['add', 'report filter', '--c', '[run] green', '--area', 'ui', '--tag', 'reports', '--ref', 'jira:B-2', '--words', 'make the reports']);
   const r = e.run(['dispatch', '1', '2', '3', '4']);
   assert.notEqual(r.code, 0);
-  assert.match(r.all, /with deliver pr a batch is one pull request, and a pull request serves one request: these cards are of 3 \(cards 1 2: series auth, reference jira:A-1; card 3: series reports; card 4: series reports, reference jira:B-2\)/);
+  assert.match(r.all, /with deliver pr a batch is one pull request, and a pull request serves one request: these cards are of 3 \(cards 1 2: tag auth, reference jira:A-1; card 3: tag reports; card 4: tag reports, reference jira:B-2\)/);
   assert.match(r.all, /do: dispatch them apart: .*dispatch 1 2, then .*dispatch 3, then .*dispatch 4/);
   assert.equal(e.events().filter((x) => x.do === 'batch.open').length, 0);
   const moves = e.json(['next']).moves.filter((m) => / dispatch /.test(m.cmd));
