@@ -911,6 +911,10 @@ export function removeWorktree(ctx, repoDir, wt, branch) {
   return r.ok ? null : `the worktree ${wt} stays: ${r.err}`;
 }
 
+function openUserOf(b, dir, branch) {
+  return b.openBatches().find((y) => !y.here && ((dir && y.worktree && samePath(y.worktree, dir)) || (branch && y.branch === branch))) ?? null;
+}
+
 export function tidyLandedElsewhere(ctx) {
   const b = ctx.board();
   if (b.mode !== 'shared') return [];
@@ -924,6 +928,11 @@ export function tidyLandedElsewhere(ctx) {
     const repoDir = ctx.repoDir(x.repo ?? null, { quiet: true });
     const own = repoDir && commonDir(x.worktree);
     if (!own || !samePath(own, commonDir(repoDir))) continue;
+    const user = openUserOf(b, x.worktree, x.branch);
+    if (user) {
+      lines.push(`B${x.no} landed from another clone: kept ${goneText(x.worktree, x.branch)}, which B${user.no} works in now`);
+      continue;
+    }
     const dirty = dirtyFiles(x.worktree, [ctx.rec]);
     if (dirty.length) {
       lines.push(`B${x.no} landed from another clone; its checkout ${x.worktree}${x.branch ? ` and branch ${x.branch}` : ''} stay here, holding uncommitted changes (${filesShown(dirty)}): take what you need, then git -C ${quote(repoDir)} worktree remove --force ${quote(x.worktree)}${x.branch ? ` and git -C ${quote(repoDir)} branch -D ${x.branch}` : ''}`);
@@ -1021,6 +1030,12 @@ export function tidyFinished(ctx, { dry = false } = {}) {
     if (dir && samePath(dir, listed[0]?.path ?? '')) continue;
     const branch = x.branch && x.branch !== b.branchOf(x.repo ?? null) && x.branch !== x.landed?.kept && revParse(repoDir, `refs/heads/${x.branch}`) ? x.branch : null;
     if (!dir && !branch) continue;
+    const user = openUserOf(b, dir, branch);
+    if (user) {
+      stayed += 1;
+      lines.push(`B${x.no} ${x.state}: kept ${goneText(dir, branch)}, which B${user.no} works in now`);
+      continue;
+    }
     const what = goneText(dir, branch);
     const landed = x.state === 'landed';
     if (landed && (x.result ?? 'merge') !== 'merge') {

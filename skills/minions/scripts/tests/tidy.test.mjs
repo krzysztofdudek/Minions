@@ -107,3 +107,21 @@ test('cancel keeps a checkout that holds uncommitted changes, whatever its resul
   assert.ok(fs.existsSync(path.join(wt, 'scratch.txt')));
   assert.equal(branchesOf(e).length, 2);
 }));
+
+test('tidy keeps the checkout and the branch that an open batch took over from a cancelled one', withEnv({}, (e) => {
+  start(e);
+  e.ok(['dispatch', '1', '--bring']);
+  const wt = path.join(e.base, 'thread');
+  git(e.dir, 'worktree', 'add', '-q', '-b', 'thread', wt);
+  e.ok(['brief', 'B1'], { cwd: wt });
+  fs.writeFileSync(path.join(wt, 'half.txt'), 'half\n');
+  e.ok(['cancel', 'B1', '--why', 'start again']);
+  e.ok(['dispatch', '1', '--bring']);
+  assert.match(e.ok(['brief', 'B2'], { cwd: wt }), /^B2 lives here now: /m);
+  commitFile(wt, 'half.txt', 'half\nmore\n', '1: the first half');
+  const out = e.ok(['tidy']);
+  assert.match(out, /^B1 cancelled: kept the worktree and the branch thread, which B2 works in now$/m);
+  assert.match(out, /^cleared 0 finished batches · 1 checkout kept · open batches with a checkout here: 1 of 1$/m);
+  assert.ok(fs.existsSync(path.join(wt, 'half.txt')));
+  assert.deepEqual(branchesOf(e), ['main', 'thread']);
+}));
