@@ -224,7 +224,7 @@ export function workerBrief(ctx, batch) {
     '',
     `Then run: ${ctx.cmd(`report B${batch.no}`)}`,
     '',
-    '7. The tool answers: landed, back to you with the reason, or waiting for a review; if back, fix and report again. Your last message is the tool\'s last answer line and nothing else.');
+    '7. The tool answers: landed, back to you with the reason, waiting for a review, or left to the engine to land; if back, fix and report again. Your last message is the tool\'s last answer line and nothing else.');
   return out.join('\n');
 }
 
@@ -347,7 +347,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   section(out, 'Cards in scope', cl);
   if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));
   const saw = [];
-  const runs = [...b.runs.values()].filter((r) => !r.probe && r.state === 'done' && batches.some((x) => r.batch === x.id) && (debt || r.commit === review.to));
+  const runs = [...b.runs.values()].filter((r) => !r.probe && r.state === 'done' && batches.some((x) => r.batch === x.id || !!r.group?.includes(x.id)) && (debt || r.commit === review.to));
   for (const r of runs.slice(-6)) saw.push(runLine(b, r));
   for (const x of batches) {
     const nc = x.reports[x.reports.length - 1]?.not_covered;

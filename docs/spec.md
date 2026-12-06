@@ -898,7 +898,7 @@ full: <command> (heavy: do not run it)
 
 Then run: minions report B3
 
-7. The tool answers: landed, back to you with the reason, or waiting for a review; if back, fix and report again. Your last message is the tool's last answer line and nothing else.
+7. The tool answers: landed, back to you with the reason, waiting for a review, or left to the engine to land; if back, fix and report again. Your last message is the tool's last answer line and nothing else.
 ```
 
 `Known already` in a worker's brief lists what a reviewer's brief lists under that name (8.2), the open defects among them, with each card's column and area. When it is there, rule 4 gains the sentence `Do not file again what stands under Known already: to add to one of those cards, give the entry "adds_to": <its number> instead.`; when a card of the brief came from a requirement, it gains `An entry about a requirement names it: "requirement": <its number>.` Findings of agents that test the whole filed the same remark again under other titles. Both sentences stand only when they apply, so the brief's fixed text stays within its budget (8.5).

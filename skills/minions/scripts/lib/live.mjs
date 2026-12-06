@@ -431,7 +431,7 @@ export function cardState(ctx, no, { hubbed = false } = {}) {
       history: cardEvents(b, card).reverse().map((e) => feedLine(b, e)),
       batch: batch ? {
         label: `B${batch.no}`, state: batch.state, session: holderName(b, batch) ?? (byHand(b, batch) ? sessionName(batch.by, batch.via) : null), atWork: handHeld(b, batch), worker: batch.worker, model: batch.model, branch: batch.branch, worktree: batch.worktree, bring: batch.bring, checkout: checkoutWait(batch), pr: batch.pr?.url ?? null, checks: batch.pr ? b.lastLook(batch)?.gates ?? null : null,
-        runs: [...b.runs.values()].filter((r) => r.batch === batch.id).map((r) => ({ label: `R${r.no}`, text: runLine(b, r) })),
+        runs: [...b.runs.values()].filter((r) => r.batch === batch.id || !!r.group?.includes(batch.id)).map((r) => ({ label: `R${r.no}`, text: runLine(b, r) })),
         reviews: b.batchReviews(batch).map((r) => ({ label: `V${r.no}`, round: r.round, reviewer: r.reviewer, verdict: r.verdict?.verdict ?? null })),
         agents: [...b.agents.values()].filter((a) => a.ref === batch.id).map((a) => ({ label: `A${a.no}`, role: a.role, state: a.state, alive: a.state === 'running' && pidAlive(a.pid) })),
       } : null,

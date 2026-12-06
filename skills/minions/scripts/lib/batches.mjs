@@ -1109,7 +1109,7 @@ function checkApart(ctx, batch, repoDir, commit) {
   }
 }
 
-// with the engine driven on this machine, the engine lands every reported batch, together with the others that are ready; one session lands at report time
+// an engine driven on another machine lands no batch whose checkout is here, so the report lands it
 export function engineLands(ctx) {
   const b = ctx.board();
   return !!b.engine.on && !!b.config.get('land.auto') && !deliversPr(b) && !!(serverRecord(ctx) || engineDriver(ctx.root)) && !drivenElsewhere(b, ctx.env);
@@ -1173,8 +1173,7 @@ function freshPlace(ctx, repoDir, wt) {
   fs.mkdirSync(path.dirname(wt), { recursive: true });
 }
 
-// the reported batches of one repository land as one candidate: each is merged on the one before it, in report order, and the landing check and the probes run once, on the last merge
-// a batch that cannot join (a conflict with one before it, markers, anything land refuses or handles apart) and every batch of a red candidate are left in rest, in report order, to land one at a time
+// each batch merges on the one before it, so the last merge holds them all and one check covers the group; rest keeps report order, the order a red group lands in one at a time
 export function landTogether(ctx, batches, { lockWait = 0 } = {}) {
   let b = ctx.board();
   const repo = batches[0]?.repo ?? null;

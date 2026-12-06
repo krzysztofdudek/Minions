@@ -7,7 +7,7 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
-import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { LANGS, ownerLang, budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
@@ -402,25 +402,53 @@ export class Tick {
   // lockWait 0: a landing another command holds is not waited for, the batch is tried on the next round; a batch that could not land is tried again only when its batch or the target moves
   landings() {
     if (deliversPr(this.b) || !this.b.config.get('land.auto')) return;
+    const repos = new Map();
     for (const { id } of this.b.openBatches()) {
       const batch = this.b.batches.get(id);
       if (batch.state !== 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.heldByTarget(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
-      const repoDir = this.ctx.repoDir(batch.repo ?? null, { quiet: true });
-      if (!repoDir) continue;
-      const key = `${this.ctx.root}\0land\0${batch.id}`;
-      const seen = `${batch.tip}\0${revParse(repoDir, `refs/heads/${this.b.branchOf(batch.repo ?? null)}`)}`;
-      if (lookedAt.get(key) === seen) continue;
-      try {
-        const r = land(this.ctx, batch, { auto: true, lockWait: 0 });
-        r.lines.forEach((l) => this.say(l));
-        lookedAt.set(key, seen);
-      } catch (e) {
-        if (!(e instanceof Refusal)) throw e;
-        if (/^the lock /.test(e.message)) continue;
-        lookedAt.set(key, seen);
-        this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
-      }
+      if (!this.ctx.repoDir(batch.repo ?? null, { quiet: true }) || lookedAt.get(this.landKey(batch)) === this.landSeen(batch)) continue;
+      const repo = batch.repo ?? '';
+      if (!repos.has(repo)) repos.set(repo, []);
+      repos.get(repo).push(batch);
     }
+    for (const list of repos.values()) {
+      let rest = list;
+      if (list.length > 1) {
+        try {
+          const g = landTogether(this.ctx, list);
+          g.lines.forEach((l) => this.say(l));
+          rest = g.rest;
+        } catch (e) {
+          if (!(e instanceof Refusal)) throw e;
+          if (/^the lock /.test(e.message)) continue;
+          this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
+        }
+      }
+      for (const { id } of rest) if (!this.landOne(this.b.batches.get(id))) break;
+    }
+  }
+
+  landKey(batch) {
+    return `${this.ctx.root}\0land\0${batch.id}`;
+  }
+
+  landSeen(batch) {
+    return `${batch.tip}\0${revParse(this.ctx.repoDir(batch.repo ?? null, { quiet: true }), `refs/heads/${this.b.branchOf(batch.repo ?? null)}`)}`;
+  }
+
+  landOne(batch) {
+    if (batch.state !== 'reported') return true;
+    const seen = this.landSeen(batch);
+    try {
+      const r = land(this.ctx, batch, { auto: true, lockWait: 0 });
+      r.lines.forEach((l) => this.say(l));
+    } catch (e) {
+      if (!(e instanceof Refusal)) throw e;
+      if (/^the lock /.test(e.message)) return false;
+      this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
+    }
+    lookedAt.set(this.landKey(batch), seen);
+    return true;
   }
 
   looks() {
