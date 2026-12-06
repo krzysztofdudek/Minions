@@ -5,7 +5,8 @@ import path from 'node:path';
 import { withEnv, makeRepo, git, commitFile } from './helpers.mjs';
 import { rootCtx } from '../lib/server.mjs';
 import { standsOn } from '../lib/live.mjs';
-import { machineStands, boardSummary } from '../lib/hub.mjs';
+import { machineStands, boardSummary, stopCount, pagePiece } from '../lib/hub.mjs';
+import { PAGE_FILE } from '../lib/server.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { LIMITED, home, board, eventsOf, agentsDone } from './hub-drive-kit.mjs';
 
@@ -77,7 +78,7 @@ test('each board and the machine say in one line what the work stands on now, an
   const m = machineStands(boards, 'box');
   assert.equal(m.on, 'credit');
   assert.equal(m.line, 'box stands on credit · holds 1 of 8 boards · also the owner: 3 things, the gates of 1 pull request, people outside: 1 question, a place this machine cannot reach');
-  assert.match(m.head, /^(No agent|\d+ agents?) at work · 3 things wait on you · out of credit/);
+  assert.match(m.head, /^(No agent|\d+ agents?) at work · 5 things wait on you · out of credit/);
   assert.doesNotMatch(m.head, /box/, 'the head line of the hub page names no machine');
   assert.deepEqual(m.stale.map((x) => [x.boardName, x.label]), [['stale', 'B1']]);
   const undriven = board(e, 'undriven');
@@ -154,7 +155,39 @@ test('a pull request still in care is no thing waiting on the owner: the hub lis
   const summary = boardSummary(care);
   assert.equal(summary.stands.counts.gates, 1);
   assert.equal(summary.stands.counts.owner, 2);
-  assert.equal(summary.waiting, 2);
   assert.equal(summary.items.length, 2);
+  assert.equal(summary.stops, 1, 'the engine is off with work left, which the first screen lists as a stop');
+  assert.equal(summary.waiting, 3);
+  assert.match(machineStands([summary], 'box').head, /3 things wait on you/);
+}));
+
+test('what stops a board is counted by the tool as the first screen lists it: a board tile, the machine line and the first screen give one number', withEnv({ git: false }, async (e) => {
+  const source = fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n');
+  const stopItems = new Function(`${['ms', 'sessionLeads', 'stopItems'].map((n) => pagePiece(source, n)).join('\n')}\nreturn stopItems;`)();
+  const ready = [{ no: 1, title: 'a', blocked: false, unshaped: false }];
+  const doing = [{ no: 2, title: 'b' }];
+  const hold = (kind, stops) => ({ kind, stops });
+  const cases = [
+    { engine: { on: false }, lead: null, ready, doing: [], holds: [] },
+    { engine: { on: false }, lead: null, ready: [], doing, holds: [] },
+    { engine: { on: false }, lead: null, ready: [], doing: [], holds: [] },
+    { engine: { on: false }, lead: null, ready: [{ ...ready[0], blocked: true }, { ...ready[0], unshaped: true }], doing: [], holds: [] },
+    { engine: { on: false }, lead: 'session', ready, doing, holds: [] },
+    { engine: { on: true }, lead: 'engine', ready, doing, holds: [] },
+    { engine: { on: true }, lead: 'engine', ready, doing, holds: [hold('credit', true)] },
+    { engine: { on: true }, lead: 'engine', ready, doing, holds: [hold('credit', false), hold('remote', true)] },
+    { engine: { on: false }, lead: null, ready, doing, holds: [hold('credit', true)] },
+  ];
+  for (const t of cases) {
+    const L = { st: { board: { engine: t.engine, engineAt: null, holds: t.holds } }, lead: { who: t.lead }, ready: t.ready, doing: [{ cards: t.doing }] };
+    assert.equal(stopCount(t), stopItems(L).length, JSON.stringify(t));
+  }
+
+  const off = board(e, 'off', { engine: false });
+  e.ok(['add', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: off });
+  e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: off });
+  const summary = boardSummary(off);
+  assert.equal(summary.items.length, 1);
+  assert.equal(summary.waiting, 2, 'the question and the engine that is off with work left, as the first screen lists them');
   assert.match(machineStands([summary], 'box').head, /2 things wait on you/);
 }));
