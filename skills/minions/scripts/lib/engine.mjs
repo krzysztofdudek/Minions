@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { Worker } from 'node:worker_threads';
 import { CONSOLE_LEADS } from './flags.mjs';
 import path from 'node:path';
 import { Ctx } from './context.mjs';
@@ -705,6 +706,34 @@ export function engineLockDir(root) {
   return path.join(root, '.minions', 'local', 'engine.lock');
 }
 
+export const BEAT_MS = 2000;
+export const BEAT_LOST_MS = 20000;
+const beatFile = (dir) => path.join(dir, 'beat');
+
+// Windows gives the number of an engine ended outright to a new process within seconds, so a live process with the lock's number
+// proves nothing: an engine that beats holds the lock only while its beat is fresh
+function beatLost(dir, pid, h = readJson(path.join(dir, 'holder.json'), null)) {
+  if (!h?.beat || h.pid !== pid) return false;
+  try {
+    return realMs() - fs.statSync(beatFile(dir)).mtimeMs > BEAT_LOST_MS;
+  } catch {
+    return true;
+  }
+}
+
+// the beat comes from a thread of its own, so a round that blocks the engine for minutes does not stop it
+function beating(dir) {
+  const file = beatFile(dir);
+  fs.writeFileSync(file, '');
+  const code = `const fs = require('node:fs');
+const { workerData } = require('node:worker_threads');
+setInterval(() => { const t = new Date(); try { fs.utimesSync(workerData.file, t, t); } catch {} }, workerData.ms);`;
+  const w = new Worker(code, { eval: true, workerData: { file, ms: BEAT_MS } });
+  w.on('error', () => {});
+  w.unref();
+  return () => w.terminate();
+}
+
 export function engineDriver(root) {
   const dir = engineLockDir(root);
   let pid;
@@ -715,6 +744,7 @@ export function engineDriver(root) {
   }
   if (!pid || !pidAlive(pid)) return null;
   const h = readJson(path.join(dir, 'holder.json'), null);
+  if (beatLost(dir, pid, h)) return null;
   return h && h.pid === pid ? h : { pid, via: null, url: null, parent: null };
 }
 
@@ -730,7 +760,7 @@ function takeEngineLock(root, parent, log) {
   let said = null;
   for (;;) {
     try {
-      return dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
+      return dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true, lost: (dir, pid) => beatLost(dir, pid) });
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       if (parent && !pidAlive(parent)) return null;
@@ -765,7 +795,8 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     log(`another engine runs for this record${d ? `: ${driverText(d)}` : ''}`);
     return null;
   }
-  writeJson(path.join(engineLockDir(root), 'holder.json'), { pid: process.pid, via, url, parent: parent ?? null, machine: machineName(), started: nowIso() });
+  const stopBeat = beating(engineLockDir(root));
+  writeJson(path.join(engineLockDir(root), 'holder.json'), { pid: process.pid, via, url, parent: parent ?? null, machine: machineName(), started: nowIso(), beat: BEAT_MS });
   let timer = null;
   let pending = false;
   let running = false;
@@ -774,6 +805,11 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   const watchers = [];
   const tick = () => {
     if (stopped) return;
+    if (!release.held()) {
+      log(`another engine took the lock ${engineLockDir(root)}: this one stops`);
+      stop();
+      return;
+    }
     if (running) {
       pending = true;
       return;
@@ -806,8 +842,9 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   }
   const interval = setInterval(tick, TICK_SECS * 1000);
   let watch = null;
+  let stop = () => {};
   const ended = new Promise((resolve) => {
-    const stop = () => {
+    stop = () => {
       if (stopped) return;
       stopped = true;
       clearInterval(interval);
@@ -815,6 +852,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       clearTimeout(timer);
       for (const w of watchers) w.close();
       parentPipe?.destroy();
+      stopBeat();
       release();
       resolve();
     };

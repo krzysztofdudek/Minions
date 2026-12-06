@@ -283,6 +283,14 @@ function engineWanted(root, cache, env) {
   return v;
 }
 
+// a signal on Windows ends a process outright, before the engine lets go of its lock; the end of its input reaches it on every system,
+// and it stops once its round ends
+export function endEngine(child) {
+  try {
+    child.stdin.end();
+  } catch {}
+}
+
 export function makeDriver({ env = process.env, log = () => {} } = {}) {
   const engines = new Map();
   const wanted = new Map();
@@ -291,7 +299,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
 
   const stop = (root) => {
     const e = engines.get(root);
-    if (e?.child && e.child.exitCode == null && e.child.signalCode == null) e.child.kill();
+    if (e?.child && e.child.exitCode == null && e.child.signalCode == null) endEngine(e.child);
   };
 
   const start = (root) => {
@@ -335,7 +343,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
 
   const close = () => {
     const kids = [...engines.values()].map((e) => e.child).filter(Boolean);
-    for (const c of kids) c.kill();
+    for (const c of kids) endEngine(c);
     return Promise.all(kids.map((c) => (c.exitCode != null || c.signalCode != null ? null : new Promise((r) => c.once('exit', r)))));
   };
 
