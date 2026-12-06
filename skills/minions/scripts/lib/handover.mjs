@@ -86,7 +86,7 @@ function foundWhileWorking(b, sent, target) {
     if (!src) return [];
     if (src.kind_ === 'batch') return batchCards([src.id]);
     if (src.kind_ === 'run') return batchCards([src.batch]);
-    if (src.kind_ === 'review') return batchCards(src.kind === 'batch' ? [src.batch] : src.covered);
+    if (src.kind_ === 'review') return [...batchCards(src.kind === 'batch' ? [src.batch] : src.covered), ...src.looks];
     return [];
   };
   const out = [];

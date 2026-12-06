@@ -1,0 +1,97 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, commitFile, codeOf, wtOf } from './helpers.mjs';
+
+function setup(e) {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+}
+
+function verdict(e, label, opened, findings = []) {
+  const dir = path.join(e.dir, '.minions', 'local', 'inbox');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify({ findings, covered: 'all of it' }));
+  return e.ok(['verdict', label, '--code', codeOf(opened)]);
+}
+
+function land(e, no, label) {
+  const wt = wtOf(e.ok(['dispatch', String(no)]));
+  commitFile(wt, `${no}.txt`, 'x\n', `${no}: work`);
+  e.ok(['report', label, '--done', 'all'], { cwd: wt });
+}
+
+const column = (e, no) => e.json(['show', String(no)]).column;
+const opened = (e) => e.events().filter((x) => x.do === 'review.open').pop();
+
+test('the next review takes a card finished with no batch, one whose batch was cancelled, and one whose batch an earlier review covered, and gives each its look', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'covered before', '--c', '[see] reads well', '--words', 'w']);
+  land(e, 1, 'B1');
+  verdict(e, 'V1', e.ok(['review', '--debt']));
+  assert.equal(column(e, 1), 'done');
+  e.ok(['return', '1', '--words', 'not yet']);
+  e.ok(['done', '1', '--note', 'mended by hand', '--by', 'w7']);
+  e.ok(['add', 'never in a batch', '--c', '[see] the page looks right', '--words', 'w']);
+  e.ok(['done', '2', '--note', 'made by hand', '--by', 'w7']);
+  e.ok(['add', 'batch cancelled', '--c', '[see] it is there', '--words', 'w']);
+  e.ok(['dispatch', '3']);
+  e.ok(['cancel', 'B2', '--why', 'landed elsewhere']);
+  e.ok(['done', '3', '--note', 'the fix landed elsewhere', '--by', 'w7']);
+  for (const no of [1, 2, 3]) assert.equal(column(e, no), 'checking');
+  assert.match(e.ok(['next']), /nothing else moves and the debt holds 3 cards: review it so the board can finish/);
+  assert.match(e.run(['review', '--debt', '--reviewer', 'w7']).err, /w7 worked a batch in scope, finished a card in it or made a change it would judge/);
+  const out = e.ok(['review', '--debt']);
+  assert.match(out, /^V2 open: the debt of 0 batches \(0 cards, 0 lines\) and 3 cards outside them that wait for a look · reviewer r2/m);
+  const brief = e.ok(['brief', 'V2']);
+  for (const [no, title, note] of [[1, 'covered before', 'mended by hand'], [2, 'never in a batch', 'made by hand'], [3, 'batch cancelled', 'the fix landed elsewhere']]) {
+    assert.match(brief, new RegExp(`^${no} · ${title}   \\[standard\\]$`, 'm'));
+    assert.match(brief, new RegExp(`said: "${note}"`));
+    assert.match(brief, new RegExp(`^${no} · ${title}   \\[standard\\]   \\[see\\] .* · finished by w7 .*, not by a landing$`, 'm'));
+  }
+  assert.match(e.ok(['next']), /review open: V2 of the debt · cards 1 2 3 · reviewer r2/);
+  assert.match(verdict(e, 'V2', out), /^V2 findings: 0 batches leave the debt · looked at 3 cards outside them \(1 2 3\)/m);
+  for (const no of [1, 2, 3]) assert.equal(column(e, no), 'done');
+  assert.match(e.run(['review', '--debt']).err, /nothing landed is waiting for a debt review/);
+}));
+
+test('a card that waits for the fix of a blocker is left to that fix, and the next review takes it when the fix is dropped', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'page', '--c', '[see] reads well', '--words', 'w']);
+  land(e, 1, 'B1');
+  verdict(e, 'V1', e.ok(['review', '--debt']), [{ title: 'no footer', plain: 'The page ends without its footer.', why: 'seen', blocks: true, probe: script(e, 'red.mjs', 'process.exit(1)\n'), about: 1 }]);
+  assert.equal(column(e, 1), 'checking');
+  assert.equal(e.run(['review', '--debt']).code, 1);
+  e.ok(['drop', '2', '--why', 'no footer wanted', '--words', 'no footer wanted']);
+  verdict(e, 'V2', e.ok(['review', '--debt']));
+  assert.equal(column(e, 1), 'done');
+}));
+
+test('a look counts only for the work the review was opened on: a card finished again after it opened waits for the next one', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'by hand', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['done', '1', '--note', 'first', '--by', 'w7']);
+  const out = e.ok(['review', '--debt']);
+  e.ok(['return', '1', '--words', 'again']);
+  e.ok(['done', '1', '--note', 'second', '--by', 'w7']);
+  verdict(e, 'V1', out);
+  assert.equal(column(e, 1), 'checking');
+  verdict(e, 'V2', e.ok(['review', '--debt']));
+  assert.equal(column(e, 1), 'done');
+}));
+
+test('what is shown and not merged gets its look from the next review, which names the branch it is kept on; another area is left out', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'a prototype', '--result', 'show', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', 'elsewhere', '--c', '[see] ok', '--area', 'db', '--words', 'w']);
+  e.ok(['done', '2', '--note', 'by hand', '--by', 'w7']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'p.html', 'p\n', '1: p');
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, links: ['http://example.test/p'] }) });
+  const out = e.ok(['review', '--debt', '--area', 'ui']);
+  assert.equal(opened(e).looks.length, 1);
+  assert.match(e.ok(['brief', 'V1']), /^ {3}shown on the branch minions\/\S+ .* \(B1\)$/m);
+  verdict(e, 'V1', out);
+  assert.equal(column(e, 1), 'done');
+  assert.equal(column(e, 2), 'checking');
+}));

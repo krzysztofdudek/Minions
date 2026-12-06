@@ -356,8 +356,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     add(`B${x.no} stands on B${lower.no}, which was ${lower.state}, and holds its work: cancel it so its cards start again from the target`, `${m} cancel B${x.no} --why "B${lower.no}, which it stood on, was ${lower.state}"`, { engine: false });
   }
   for (const x of staleBatches(b).filter((y) => !ctx.awayBatch(y))) add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
-  const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
-  for (const repo of repos) {
+  for (const repo of b.debtRepos()) {
     const d = b.debt(repo);
     const open = [...b.reviews.values()].some((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
     const cmd = ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`);
