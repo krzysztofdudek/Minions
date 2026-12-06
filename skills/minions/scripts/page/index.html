@@ -2676,7 +2676,7 @@ function planPath(group, no) { return 'plan' + (group ? '/' + encodeURIComponent
 Picker.define('planby', () => {
   const P = planOf(M());
   const full = planBys().length >= PLAN_LEVELS;
-  return { label: 'Group by', all: 'Tags with no family', multi: true, empty: 'Nothing to group by.', value: planBys(), onChange: (v) => { S.planBy = v.slice(0, PLAN_LEVELS); savePlanPrefs(); go(planPath(), true); },
+  return { label: 'Group by', all: 'Tags with no family', multi: true, empty: 'Nothing to group by.', value: planBys(), onChange: (v) => { S.planBy = v.slice(0, PLAN_LEVELS); savePlanPrefs(); go(planPath(), true); }, onDone: closeFilterSheet,
     options: P.families.map((x) => ({ value: x, label: x, note: 'the tags of this family' + (full ? ' · up to ' + PLAN_LEVELS + ' levels' : '') })).concat([{ value: PLAN_REQ, label: 'Request', note: 'the references of the cards' + (full ? ' · up to ' + PLAN_LEVELS + ' levels' : '') }, { value: PLAN_AREA, label: 'Area', note: 'the area of the cards' + (full ? ' · up to ' + PLAN_LEVELS + ' levels' : '') }]) };
 });
 
