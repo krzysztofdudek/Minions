@@ -217,10 +217,10 @@ export function handHeldText(b, x) {
 
 export function rewriteMoves(ctx) {
   const b = ctx.board();
-  return b.questionsOpen().filter((x) => b.toRewrite(x)).map((q) => {
+  return b.questionsOpen().filter((x) => b.rewriteWhy(x)).map((q) => {
     const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
     const extra = [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`];
-    if (b.rewriteWhy(q) === 'language') return { cards: b.heldCards(q).map((c) => c.no), text: `Q${q.no} is the tool's own question, in English, and the owner's words on this board are in another language: he does not see it until it is written in his`, cmd: askCommand(ctx, rewriteParts(b, q), extra) };
+    if (b.rewriteWhy(q) === 'language') return { shown: !b.toRewrite(q), cards: b.heldCards(q).map((c) => c.no), text: `Q${q.no} is the tool's own question, in English, and the owner's words on this board are in another language: ${b.toRewrite(q) ? 'he does not see it until it is written in his' : 'nobody wrote it in his, so he sees it in English until it is'}`, cmd: askCommand(ctx, rewriteParts(b, q), extra) };
     return { cards: b.heldCards(q).map((c) => c.no), text: `Q${q.no} was asked without its five parts: the owner does not see it until it is rewritten`, cmd: askCommand(ctx, { text: q.text, options: [...(q.default && !q.options.includes(q.default) ? [{ choice: q.default, leads: null }] : []), ...q.options.map((choice, i) => ({ choice, leads: q.leads[i] }))], held }, extra) };
   });
 }

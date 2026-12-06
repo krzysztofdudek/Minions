@@ -44,10 +44,14 @@ That option is not a default: the question has none, no batch is built under it,
 A test checks that each passes the check an agent's question passes.
 The English budget question is `Today's limit on <helpers started, model use or spending> is reached: raise it, or wait for tomorrow?`.
 The repository names no language for the owner: when his latest words, the ones `His words` quotes, are not English, the question is not shown to him until it is written in the language of those words (above).
-The tool tells only English from the rest: words with a letter outside the plain Latin alphabet, or with fewer than one word in four from a short list of common English words, are another language; without words of his, English is assumed.
+The tool tells only English from the rest, by two short lists: words that are hardly ever a word of another language (`the`, `add`, `soon`), and English words that other languages also have or borrow (`to`, `on`, `it`, `fix`).
+His words are English when at least one is from the first list, at least one in four is from either, and those are at least twice as many as the words with a letter outside a to z; so one `café` changes nothing.
+What he quotes is left out when he wrote anything beside it; without words of his, English is assumed.
 With a `lead` runner the engine opens a lead call `word` on each such question and starts its lead even past a reached daily budget, since the budget question is one of them; the lead writes it with `ask … --rewrites Q<n>` and closes the call with `--made <Q>`.
 A call whose question no longer waits (answered, withdrawn or rewritten) is closed by the engine.
 Without a lead runner the move above waits for the console.
+The question is never hidden for good: he sees the English one when its `word` call ended without a rewrite (closed, or `attempts` leads ended), when the lead runner cannot start (that question too), and in any case `stale` minutes after it was asked.
+The move then stays for the console and says `nobody wrote it in his, so he sees it in English until it is`, `show` says the same, and the question counts as one on him, no longer as one to be written up.
 A budget question rewritten so is withdrawn like the one it replaced.
 Labels, card numbers and a runner's error stay out of the text: the question keeps them as `detail`, which `show Q<n>` prints as `for agents: …` and the engine's log shows.
 The engine asks once for each runner failure (its batch or review and its error) and once for each takeover limit reached, whatever the words of the question.

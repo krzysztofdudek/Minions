@@ -613,7 +613,7 @@ function wordSituation(ctx, lead) {
   const extra = [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`];
   return {
     cards,
-    text: `Q${q.no} is the tool's own question to the owner, in English, and his words on this board are in another language${said ? `: "${said}"` : ''}. He does not see it until it is written in his language.`,
+    text: `Q${q.no} is the tool's own question to the owner, in English, and his words on this board are in another language${said ? `: "${said}"` : ''}. ${b.toRewrite(q) ? 'He does not see it until it is written in his language.' : 'Nobody wrote it in his language in time, so he sees it in English until it is.'}`,
     moves: [
       `write the same question in the language of his words, part by part: the question, its context, each option and where it leads, the reason for the recommendation; keep the recommended option and what happens meanwhile as they are: ${askCommand(ctx, rewriteParts(b, q), extra)}, then ${ctx.cmd(`lead L${lead.no} --made <the new Q> --note "<one line>"`)}`,
     ],
