@@ -57,7 +57,7 @@ test("an agent's ruling with no scope is refused with the scopes to choose from;
   assert.match(e.ok(['decide', 'keep it short', '--words', 'short']), /D2 recorded: reaches the lead/);
 }));
 
-test("the owner sees agents' rulings since his last visit and overturns one in one move; briefs stop carrying it", withEnv({}, async (e) => {
+test("agents' rulings are in no digest; list decisions and the page keep them, and the owner overturns one in one move; briefs stop carrying it", withEnv({}, async (e) => {
   setup(e);
   family(e);
   e.ok(['decide', 'dates stay as written', '--scope', 'card:1']);
@@ -66,6 +66,7 @@ test("the owner sees agents' rulings since his last visit and overturns one in o
   assert.doesNotMatch(e.ok(['owner']), /decided without asking|dates stay as written/);
   assert.match(e.ok(['list', 'decisions']), /dates stay as written/);
   assert.deepEqual(e.json(['owner']).decided.map((d) => [d.label, d.by, d.reach]), [['D1', 'lead', 'reaches every brief holding card 1 or a card that came from it']]);
+  assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\): dates stay as written {3}→ minions overturn D1 --words "…" \["<what holds instead>"\]$/m);
   assert.deepEqual(e.json(['board']).decided.map((d) => [d.label, d.by]), [['D1', 'lead']]);
   e.ok(['dispatch', '3']);
   assert.match(e.ok(['brief', 'B1']), /D1 \(lead\): dates stay as written/);
@@ -80,20 +81,20 @@ test("the owner sees agents' rulings since his last visit and overturns one in o
   assert.match(e.ok(['show', 'D1']), /^ended · [^\n]*\nended by D3$/m);
   assert.match(e.ok(['show', 'D3']), /^overturns D1$/m);
   assert.match(e.ok(['show', '3']), /^ {2}D1 \(lead\): dates stay as written \(about card 1, which it came from\) · ended by D3$/m);
-  assert.deepEqual(e.json(['owner']).decided, []);
+  assert.deepEqual(e.json(['board']).decided, []);
+  assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\): dates stay as written \(ended\)$/m);
   assert.equal(e.run(['overturn', 'D1', '--words', 'again']).code, 1);
   e.ok(['decide', 'one per line', '--scope', 'area:d']);
-  assert.deepEqual(e.json(['owner']).decided.map((d) => d.label), ['D4']);
+  assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D4']);
   assert.equal((await act(e.dir, { do: 'overturn', rule: 'D4', words: 'not that' })).ok, true);
   const d5 = e.events().filter((x) => x.do === 'decision').at(-1);
   assert.deepEqual([d5.no, d5.text, d5.words, d5.scope], [5, 'D4 no longer holds: one per line', 'not that', ['area:d']]);
   e.ok(['decide', 'two per line', '--scope', 'area:d']);
   assert.equal((await act(e.dir, { do: 'seen' })).ok, true);
-  assert.deepEqual(e.json(['owner']).decided, []);
-  assert.doesNotMatch(e.ok(['next']), /decided without asking/);
+  assert.deepEqual(e.json(['board']).decided, []);
 }));
 
-test('the board page lists the rulings decided without asking and offers to overturn each', withEnv({ git: false }, async (e) => {
+test('the board page keeps the rulings decided without asking on Rules, offers to overturn each, and names none in its header', withEnv({ git: false }, async (e) => {
   const fs = await import('node:fs');
   const { PAGE_FILE } = await import('../lib/server.mjs');
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
@@ -104,7 +105,9 @@ test('the board page lists the rulings decided without asking and offers to over
   e.ok(['decide', 'keep it', '--scope', 'card:1']);
   const st = e.json(['board']);
   assert.equal(st.decided[0].label, 'D1');
-  assert.equal(st.since.decided, 1);
+  assert.equal(st.since.decided, undefined);
+  assert.doesNotMatch(html.match(/function sinceLine[^]*?\n}/)[0], /decided/);
+  assert.match(html, /const theirs = !d && x\.by !== 'owner';/);
 }));
 
 test('a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out', withEnv({}, (e) => {

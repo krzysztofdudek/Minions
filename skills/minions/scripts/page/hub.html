@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="minions-token" content="__MINIONS_TOKEN__">
 <title>Minions · every board</title>
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <style>
@@ -79,6 +80,14 @@ main { max-width: 1440px; margin: 0 auto; padding: 22px 24px 48px; }
 .exh a { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 9px; border: 1px solid var(--lit); border-radius: 8px; font-size: 12px; color: var(--bone); }
 .exh a:hover { border-color: var(--gold-dim); color: var(--gold); }
 .item .acts { display: flex; align-items: center; gap: 8px; margin-top: 11px; }
+dialog { width: min(440px, calc(100% - 24px)); padding: 18px 20px; background: var(--panel); color: var(--bone); border: 1px solid var(--lit); border-radius: 14px; }
+dialog::backdrop { background: rgba(0,0,0,.65); }
+dialog h2 { font-size: 17px; font-weight: 650; }
+dialog label { display: block; margin: 12px 0 4px; font-size: 13px; font-weight: 600; }
+dialog input, dialog textarea { display: block; width: 100%; min-height: 40px; padding: 8px 10px; background: var(--ink); color: var(--bone); border: 1px solid var(--lit); border-radius: 9px; font: inherit; font-size: 16px; }
+dialog p { margin-top: 10px; font-size: 12.5px; color: var(--gray); }
+dialog p.err { color: var(--amber); }
+dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .item .acts .tags { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
 .item .acts .tags span { font: 500 max(11px, var(--t-min, 0px)) var(--mono); color: var(--gray2); }
 .empty { border: 1px dashed var(--lit); border-radius: 14px; padding: 18px 16px; color: var(--gray); font-size: 13px; }
@@ -135,6 +144,16 @@ main { max-width: 1440px; margin: 0 auto; padding: 22px 24px 48px; }
 <header class="top" id="top"></header>
 <main id="main" aria-live="polite"><p class="muted">Loading the boards…</p></main>
 <div class="frame" id="frame" hidden><iframe id="board" title="Board"></iframe></div>
+<dialog id="notyet" aria-labelledby="ny-h">
+  <h2 id="ny-h">Not yet</h2>
+  <p id="ny-what"></p>
+  <label for="ny-day">Show it again on a day</label><input type="date" id="ny-day">
+  <label for="ny-on">Or once a card number or a tag is done</label><input type="text" id="ny-on" autocomplete="off">
+  <label for="ny-words">Your words</label><textarea id="ny-words" rows="2"></textarea>
+  <p>Name nothing and it comes back tomorrow.</p>
+  <p class="err" id="ny-err" role="alert" hidden></p>
+  <div class="acts"><button type="button" class="btn quiet" data-act="ny-close">Cancel</button><button type="button" class="btn" data-act="ny-save">Not yet</button></div>
+</dialog>
 <script src="/picker.js"></script>
 <script>
 'use strict';
@@ -232,7 +251,7 @@ function item(it) {
     (it.default ? '<p class="def"><b>Meanwhile:</b> ' + esc(it.default) + '</p>' : '') +
     pending(it) + cardList(it) +
     ((it.exhibits || []).length ? '<div class="exh">' + it.exhibits.map((x) => '<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer" title="Exhibit of card ' + x.card + '">' + esc(x.caption || x.file.split('/').pop()) + ' ↗</a>').join('') + '</div>' : '') +
-    '<div class="acts"><a class="btn" href="' + esc(it.open) + '">Open on its board</a><span class="grow"></span><span class="tags">' + tags + '</span></div></li>';
+    '<div class="acts"><a class="btn" href="' + esc(it.open) + '">Open on its board</a><button type="button" class="btn quiet" data-act="notyet" data-board="' + esc(it.board) + '" data-arg="' + esc(it.item) + '" data-what="' + esc(head) + '">Not yet…</button><span class="grow"></span><span class="tags">' + tags + '</span></div></li>';
 }
 function queue(id, title, sub, list) {
   const shown = list.filter(passes);
@@ -280,6 +299,28 @@ function render() {
   if (r.board) renderBoard(r); else { S.frameSrc = ''; $('board').removeAttribute('src'); renderHome(); }
 }
 
+let later = null;
+function openNotYet(t) {
+  later = { board: t.getAttribute('data-board'), item: t.getAttribute('data-arg') };
+  $('ny-what').textContent = t.getAttribute('data-what');
+  ['ny-day', 'ny-on', 'ny-words'].forEach((id) => { $(id).value = ''; });
+  $('ny-err').hidden = true;
+  $('notyet').showModal();
+}
+function nyRefused(text) { $('ny-err').textContent = text; $('ny-err').hidden = false; }
+function saveNotYet() {
+  const day = $('ny-day').value, on = $('ny-on').value.trim(), words = $('ny-words').value;
+  if (day && on) { nyRefused('Give a day, or a card or a tag, not both.'); return; }
+  const body = { do: 'later', item: later.item };
+  if (day || on) body.until = day || on;
+  if (words.trim()) body.words = words;
+  const token = document.querySelector('meta[name="minions-token"]').content;
+  fetch('/b/' + encodeURIComponent(later.board) + '/act', { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(body) })
+    .then((res) => res.json())
+    .then((r) => { if (!r.ok) { nyRefused('Not recorded: ' + String(r.said).split('; nothing is recorded')[0] + '.'); return; } $('notyet').close(); load(); })
+    .catch((e) => nyRefused('Not recorded: ' + e.message));
+}
+
 let loading = null, again = false;
 function load() {
   if (loading) { again = true; return; }
@@ -299,6 +340,9 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-act]');
   if (!t) return;
   const a = t.getAttribute('data-act');
+  if (a === 'notyet') openNotYet(t);
+  if (a === 'ny-close') $('notyet').close();
+  if (a === 'ny-save') saveNotYet();
   if (a === 'clear') setFilter({ board: [], series: [], ref: [] });
   if (a === 'more') { const k = t.getAttribute('data-arg'); S.open[k] = !S.open[k]; renderHome(); }
 });

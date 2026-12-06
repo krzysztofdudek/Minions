@@ -55,6 +55,7 @@ export class Board {
     this.ownerActs = [];
     this.fine = new Set();
     this.cleared = new Map();
+    this.laters = new Map();
     this.owedLines = new Map();
     this.refStates = new Map();
     this.repointed = new Map();
@@ -985,7 +986,25 @@ export class Board {
   }
 
   ownerQuestions() {
-    return this.questionsOpen().filter((q) => q.to === 'owner' && !this.toRewrite(q));
+    return this.questionsOpen().filter((q) => q.to === 'owner' && !this.toRewrite(q) && !this.laterOf(`q:${q.id}`));
+  }
+
+  laterOf(key) {
+    const l = this.laters.get(key);
+    return l && !this.laterOver(l.until) ? l : null;
+  }
+
+  laterOver(until) {
+    if (until.day) return localDay() >= until.day;
+    if (until.card) {
+      const c = this.cards.get(until.card);
+      return !c || c.mark === 'dropped' || this.isDone(c);
+    }
+    return this.series.get(until.tag)?.state === 'closed' || !this.cardsLeft(until.tag).length;
+  }
+
+  cardsLeft(tag) {
+    return [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped' && !this.isDone(c));
   }
 
   standingProbes(repo) {
@@ -1750,8 +1769,12 @@ const HANDLERS = {
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(String).map((l) => (/^https?:\/\//i.test(l) ? { url: l } : { exhibit: l })) : [];
-    b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
+    if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) for (const x of inWork(b)) buildsUnder(b, x, e.at);
+  },
+  later(b, e) {
+    for (const key of e.items ?? []) b.laters.set(key, { until: e.until, n: e.n, at: e.at, by: e.by, words: e.words ?? null });
   },
   answer(b, e) {
     const q = b.questions.get(e.question);

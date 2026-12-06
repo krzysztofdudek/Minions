@@ -10,11 +10,12 @@ import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
 import { sessionName, liveAgent } from './moves.mjs';
 import { engineDriver, driverText, drivenElsewhere, serverRecord } from './engine.mjs';
 import { readEvents, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
+import { asset, sendAsset } from './wire.mjs';
 import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
-  PAGE_DIR, PICKER_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
+  PAGE_DIR, PICKER_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
@@ -91,7 +92,7 @@ function queueItems(ctx, b, key, name) {
     const exhibits = cards.flatMap((c) => (c.exhibits ?? []).map((x) => ({ card: c.no, file: x.file, caption: x.caption ?? null, url: exhibitUrl(key, x.file, x.sha) })));
     const plain = w.kind === 'question' || w.kind === 'markers' ? w.title : cards.length === 1 ? cards[0].plain ?? cards[0].title : w.title;
     return {
-      board: key, boardName: name, queue: QUEUE_OF[w.kind] ?? 'himself', kind: w.kind, label: w.label, title: w.title, plain,
+      board: key, boardName: name, queue: QUEUE_OF[w.kind] ?? 'himself', kind: w.kind, item: w.item, label: w.label, title: w.title, plain,
       default: w.default ?? null, ...(w.kind === 'question' ? { parts: w.parts } : {}), holds: w.holds ?? cards.length, since: w.since ?? null, release: !!w.release,
       cards: cards.map((c) => ({ no: c.no, title: c.title, plain: c.plain ?? null })),
       pending: w.pending ?? null, series, refs, exhibits, open: `#/b/${key}/turn/${encodeURIComponent(itemId(w))}`,
@@ -376,7 +377,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       }
       if (req.method !== 'GET') return send(res, 404, 'not found');
       if (p === '/ping') return sendJson(res, 200, { id, hub: true, pid: process.pid });
-      if (p === '/' || p === '/index.html') return sendStill(res, null, HUB_PAGE, TYPES['.html']);
+      if (p === '/' || p === '/index.html') return sendAsset(res, asset(`hub:${token}`, Buffer.from(pageWithToken(token, HUB_PAGE))), TYPES['.html'], NO_FRAMES);
       if (p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
       if (p === '/picker.js') return sendStill(res, null, PICKER_FILE);
       if (p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
