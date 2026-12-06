@@ -881,6 +881,13 @@ export function cmdEdit(ctx) {
 
 const PICK_DATA = /^\d{4}-\d{2}-\d{2}$/;
 
+function realDay(s) {
+  if (!PICK_DATA.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+}
+
 export function cmdPick(ctx) {
   const a = ctx.args;
   const b = ctx.board();
@@ -889,7 +896,7 @@ export function cmdPick(ctx) {
   if (a.bool('clear') && given.length) throw new UsageError('--clear takes the pick away: give it alone', ctx.retry('', { drop: given }));
   if (!a.bool('clear') && !given.length) throw new UsageError('pick needs --worker, --reviewer or both', ctx.retry('--worker "<model> provider=<p> effort=<level>, because <why>" --reviewer "<model> provider=<p> effort=<level>, because <why>" --data <the day of the model data>'));
   const data = a.get('data');
-  if (given.length && !PICK_DATA.test(String(data ?? ''))) throw new UsageError('--data is the day of the model data the pick was taken from, as yyyy-mm-dd: the model-choice skill gives it under its table', ctx.retry('--data <yyyy-mm-dd>', { drop: ['data'] }));
+  if (given.length && !realDay(String(data ?? ''))) throw new UsageError('--data is the day of the model data the pick was taken from, as yyyy-mm-dd: the model-choice skill gives it under its table', ctx.retry('--data <yyyy-mm-dd>', { drop: ['data'] }));
   const picks = {};
   for (const role of given) {
     const r = parsePick(a.get(role), data);
