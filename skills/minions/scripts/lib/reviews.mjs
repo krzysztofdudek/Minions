@@ -168,7 +168,7 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   const [ev] = ctx.append([(written, nextNo) => {
     const no = nextNo('review');
     const name = reviewer ?? `r${no}`;
-    if (workers.has(name)) throw new Refusal(`${name} worked a batch in scope, finished a card in it or made a change it would judge: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
+    if (workers.has(name)) throw new Refusal(`${name} worked a batch in scope or made a change it would judge, or finished a card in scope: a reviewer judges work it did not write`, ctx.retry(`--reviewer r${no}`, { drop: ['reviewer'] }));
     let wt = ctx.root;
     const own = ownCheckoutAt(ctx, repoDir, to);
     if (own) wt = own;
