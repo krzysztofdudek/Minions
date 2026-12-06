@@ -126,6 +126,11 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
       const stuck = await page.$eval('#plan-strip', (e) => Math.round(e.getBoundingClientRect().top));
       ok(stuck >= -1 && stuck <= 2, 'the strip of changes stays at the top while the list scrolls: ' + stuck);
       await page.evaluate(() => scrollTo(0, 0));
+      await settle(page, 300);
+      const frame = await page.$eval('.plan-p', (e) => { const c = getComputedStyle(e); return { ov: c.overflow, rad: parseFloat(c.borderTopLeftRadius) }; });
+      ok(frame.rad > 0 && /clip|hidden/.test(frame.ov), 'the strip of changes does not paint over the rounded corners of the frame around it: ' + JSON.stringify(frame));
+      await shot(page, 'plan-phone-frame');
+      await page.evaluate(() => scrollTo(0, 0));
       await page.click('#plan-b .pg-l[data-group="release:0.5"]');
       await settle(page, 900);
       ok(/^#\/plan\/release(%3A|:)0\.5\?by=release$/.test(await hash(page)), 'a tap opens the group as a page with its own address: ' + (await hash(page)));

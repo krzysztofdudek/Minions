@@ -13,7 +13,8 @@ import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff } from '.
 import { byRank, builtToEarlier, blockerText, agreedText } from './state.mjs';
 
 const DIFF_LINES = 40;
-import { reachText, classText, askedTo, requirementText } from './cmd-board.mjs';
+import { reachText, classText, askedTo, requirementText, notToWorker } from './cmd-board.mjs';
+import { PICK_ROLES, pickText } from './agents.mjs';
 import { partsJson, partsLines } from './asked.mjs';
 import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
@@ -207,6 +208,10 @@ export function mergesText(m) {
   return `${plural(m.count, 'pull request')} to merge${m.areas.length ? `, holding ${plural(m.areas.length, 'area')}` : ''}`;
 }
 
+export function holdsText(refs, nos) {
+  return [...refs, nos.length ? `${nos.length > 1 ? 'cards' : 'card'} ${nos.join(' ')}` : ''].filter(Boolean).join(' ');
+}
+
 export function outsideItems(ctx) {
   const b = ctx.board();
   return b.questionsOpen().filter((q) => q.to === 'outside').map((q) => {
@@ -214,7 +219,7 @@ export function outsideItems(ctx) {
     return {
       kind: 'outside', label: `Q${q.no}`, title: q.text, who: q.who, default: q.default, options: q.options, since: q.at, holds: cards.length, ref: q.id, cards, by: q.by,
       card: q.card ? b.cards.get(q.card)?.no ?? null : null,
-      line: `Q${q.no} to ${q.who}: ${q.text} (default since ${q.at}: ${q.default})${cards.length ? ` · holds ${cards.join(' ')}` : ''}`,
+      line: `Q${q.no} to ${q.who}: ${q.text} (default since ${q.at}: ${q.default})${cards.length ? ` · holds ${holdsText([], cards)}` : ''}`,
       cmd: `${ctx.m} answer Q${q.no} "…" --who "…"`,
     };
   });
@@ -280,9 +285,9 @@ export function digest(ctx, { withRules = true } = {}) {
   if (unsynced) lines.push(`${unsynced}     → ${ctx.cmd('sync')}`);
   lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`);
   lines.push('');
-  const moves = computeMoves(ctx, { engineOn: b.engine.on });
+  const driven = b.engine.on && (serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env));
+  const moves = computeMoves(ctx, { engineOn: Boolean(driven) });
   if (b.engine.on) {
-    const driven = serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env);
     lines.push(driven ? 'the engine is on: it makes the other moves itself' : `the engine is on, but no server or hub drives it now: it makes the other moves only once one does (${ctx.m} serve, or ${ctx.m} hub)`);
   }
   if (moves.length) {
@@ -511,6 +516,7 @@ export function cmdShow(ctx) {
       if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
       if (b.column(c) === 'ready' && ctx.noCheckout(c.repo)) out.push(`no checkout of ${c.repo} here: it stays in Ready (${ctx.m} repo add ${c.repo} <its folder>)`);
       if (c.result) out.push(`result: ${c.result}${c.on ? ` from ${c.on}` : ''}${c.result === 'show' ? ` · ${(() => { const x = c.landed ? b.batches.get(c.landed.batch) : c.batch ? b.batches.get(c.batch) : null; return x?.landed?.kept ? `kept on the branch ${x.landed.kept}${x.sweep ? ', removed when its cards were done or dropped' : ''}` : x ? `kept on the branch ${keptBranch(b, x)} when it is reported` : 'kept on a branch of its own, named when it is dispatched'; })()}` : ''}`);
+      if (!notToWorker(c)) for (const r of PICK_ROLES) if (c.pick?.[r]) out.push(`${r} pick: ${pickText(c.pick[r])}`);
       if (c.needs.length) out.push(`needs: ${c.needs.map((n) => `${n}${ctx.lacks(c).includes(n) ? ' (this machine cannot reach it)' : ''}`).join(', ')}`);
       if (c.for === 'owner') out.push(`the owner's own task${c.accepted ? '' : `, proposed by ${c.by}`}: nobody is sent to it; ${c.done ? 'closed' : 'his tick or his words close it'}`);
       if (c.batch) out.push(`batch: ${batchLine(ctx, b.batches.get(c.batch))}`);
@@ -528,7 +534,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
+      json = { ...json, ...cardJson(ctx, c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
       break;
     }
     case 'batch': {
@@ -623,7 +629,7 @@ export function cmdShow(ctx) {
       if (ent.waits === 'option') out.push(`in force since ${ent.at}`);
       if (ent.review) out.push(`drift seen by ${b.label(ent.review)}`);
       if (ent.detail) out.push(`for agents: ${ent.detail}`);
-      if (ent.blocks.length || ent.refs.length) out.push(`holds: ${[...ent.refs, ...b.heldCards(ent).map((c) => c.no)].join(' ')}`);
+      if (ent.blocks.length || ent.refs.length) out.push(`holds: ${holdsText(ent.refs, b.heldCards(ent).map((c) => c.no))}`);
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
       json = { ...json, text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrite: b.toRewrite(ent), answer: ent.answer, to: ent.to, who: ent.who };
@@ -830,7 +836,7 @@ export function ownerItems(ctx) {
   for (const q of b.ownerQuestions()) {
     const held = b.heldCards(q).map((c) => c.no);
     const parts = partsJson(b, q);
-    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(b, q) : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `Q${q.no}: ${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length || q.refs.length ? ` · holds ${[...q.refs, ...held].join(' ')}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…" --words "…"`, remark: q.remark?.url ?? null });
+    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(b, q) : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `Q${q.no}: ${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length || q.refs.length ? ` · holds ${holdsText(q.refs, held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…"${q.options.length ? ' --pick <n>' : ''} --words "…"`, remark: q.remark?.url ?? null });
   }
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y) && !b.laterOf(`merge:${y.id}`))) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
@@ -1317,6 +1323,7 @@ export function feedLine(b, e) {
     case 'review.open': text = `V${e.no} open for reviewer ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;
     case 'agent.start': text = `${e.role} A${e.no} started on ${L(e.ref)}`; break;
     case 'agent.end': text = `${b.agents.get(e.agent)?.role ?? 'agent'} ${L(e.agent)} ended: ${e.state}`; level = e.state === 'done' ? 'plain' : 'warn'; break;
+    case 'agent.settle': text = `${L(e.agent)} ${e.ok ? 'thread settled' : `thread not settled${e.said ? `: ${cut(e.said, 120)}` : ''}`}`; level = e.ok ? 'plain' : 'warn'; break;
     case 'lead.open': text = `L${e.no} ${e.situation}${e.ref ? ` on ${L(e.ref)}` : ''}`; level = 'warn'; break;
     case 'lead.close': text = `${L(e.lead)} closed: ${cut(e.note ?? '', 60)}`; break;
     case 'remote.down': text = `${e.remote} cannot be reached${e.repo ? ` in ${e.repo}` : ''}: ${cut(e.said ?? '', 60)}`; level = 'warn'; break;

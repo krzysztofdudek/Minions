@@ -10,11 +10,11 @@ import { hasSeries, gone, actInPlace } from './inplace.mjs';
 const NAMES = [
   ['put away', 'park'], ['bring back', 'unpark'], ['engine on', 'engine'],
   ['accept', 'accept'], ['tick', 'tick'], ['return', 'return'], ['drop', 'drop'],
-  ['fine', 'fine'], ['overturn', 'overturn'], ['done', 'done'],
+  ['fine', 'fine'], ['restore', 'restore'], ['overturn', 'overturn'], ['done', 'done'],
 ];
 const SPOKEN = Object.fromEntries(NAMES.map(([n, d]) => [d, n]));
 
-export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, overturn <decision>, engine on, or done <card of the owner\'s own task>';
+export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, restore <batch or probe>, overturn <decision>, engine on, or done <card of the owner\'s own task>';
 
 const nos = (b, ids) => ids.map((id) => b.cards.get(id)?.no).filter((n) => n != null);
 const cardsWord = (list) => `${list.length === 1 ? 'card' : 'cards'} ${list.join(' ')}`;
@@ -71,7 +71,8 @@ function parseOne(ctx, n, name, rest) {
       if (!b.series.has(tag)) throw new Refusal(`there is no card or tag ${tokens[0]}`);
       return { do: name, tag };
     }
-    case 'fine': {
+    case 'fine':
+    case 'restore': {
       if (tokens.length !== 1) throw new Refusal('it names one batch or probe');
       const ent = ctx.resolve(tokens[0], ['batch', 'probe']);
       return { do: name, ref: ent.id };
@@ -127,6 +128,7 @@ function phrase(b, act, form) {
     case 'unpark': return `${v('brings', 'bringing', 'brought')} back ${act.tag ? `the tag ${act.tag}` : c}`;
     case 'drop': return `${v('drops', 'dropping', 'dropped')} ${c}`;
     case 'fine': return `${v('marks', 'marking', 'marked')} the change in ${b.label(act.ref)} as fine`;
+    case 'restore': return `${v('files', 'filing', 'filed')} the card that restores what ${b.label(act.ref)} removed from what protects`;
     case 'overturn': return `${v('overturns', 'overturning', 'overturned')} ${b.label(act.rule)}`;
     case 'engine': return `${v('turns', 'turning', 'turned')} the engine on`;
     case 'done': return `${v('marks', 'marking', 'marked')} ${c}, your own task, done`;
@@ -180,6 +182,23 @@ function already(b, act) {
   return null;
 }
 
+function restoreArgs(b, ref, w) {
+  const label = b.label(ref);
+  const ent = b.entity(ref);
+  const doubt = b.flagDoubts(ref).pop();
+  const items = doubt?.review.verdict.flags[doubt.lead.entry - 1]?.items ?? [];
+  const probe = ent?.kind_ === 'probe';
+  const title = probe ? `Bring back the probe ${label} that was retired` : `Restore what ${label} removed from what protects`;
+  return [
+    title,
+    '--c', probe ? `[see] resolved: the probe ${label} guards its card again` : `[see] resolved: what ${label} removed from what protects is back`,
+    '--plain', probe ? 'A check that guarded finished work was taken out. You asked for it back.' : 'Some checks that protect your work were removed along with other work. You asked for them back.',
+    '--why', `The owner answered the doubt on ${label} with the option that restores it${items.length ? `: ${items.join('; ')}` : ''}`,
+    '--kind', 'defect',
+    ...w,
+  ];
+}
+
 function argvOf(b, act, words, via) {
   const w = ['--words', words, ...(via ? ['--by', via] : [])];
   const c = (act.cards ?? []).map((id) => String(b.cards.get(id).no));
@@ -191,6 +210,7 @@ function argvOf(b, act, words, via) {
     case 'park': return act.tag ? ['tag', 'cmdTag', [act.tag, '--park', '--why', words, ...w]] : ['defer', (B, x) => B.cmdMark(x, 'deferred'), [...c, '--why', words, ...w]];
     case 'unpark': return act.tag ? ['tag', 'cmdTag', [act.tag, '--unpark', ...w]] : ['reopen', (B, x) => B.cmdMark(x, 'open'), [...c, '--why', words, ...w]];
     case 'fine': return ['fine', 'cmdFine', [b.label(act.ref), ...w]];
+    case 'restore': return ['add', 'cmdAdd', restoreArgs(b, act.ref, w)];
     case 'overturn': return ['overturn', 'cmdOverturn', [b.label(act.rule), ...w]];
     case 'engine': return ['engine', 'cmdEngine', ['on', ...w]];
     case 'done': return ['done', 'cmdDone', [c[0], '--note', words, ...w]];

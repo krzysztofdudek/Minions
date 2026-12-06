@@ -590,6 +590,10 @@ test('page: the owner\'s own task has a plain state everywhere and its sheet say
   assert.doesNotMatch(own, /agent|unshaped|data-act/);
   assert.match(h.noCriterion({ no: 5, column: 'ready' }, false), /A card needs one before an agent takes it\..*data-act="edit" data-arg="5"/);
   assert.doesNotMatch(h.noCriterion({ no: 5, column: 'ready' }, true), /data-act/);
+  assert.match(h.noCriterion({ no: 5, column: 'doing' }, false), /An agent took it without one, and a review of its batch judges the work\./);
+  assert.match(h.noCriterion({ no: 5, column: 'checking' }, true), /An agent took it without one, and a review of its batch judges the work\./);
+  assert.doesNotMatch(h.noCriterion({ no: 5, column: 'doing' }, false), /No agent takes it/);
+  assert.doesNotMatch(h.noCriterion({ no: 5, column: 'ready' }, false), /No agent takes it/);
   assert.match(pageCode(fs.readFileSync(PAGE_FILE, 'utf8'), 'inspBody'), /: noCriterion\(c, readonly\)\) \+ '<\/section>';/);
 });
 

@@ -2,9 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, git, codeOf } from './helpers.mjs';
+import { withEnv, script, commitFile, git, codeOf, wtOf } from './helpers.mjs';
 
-const wtOf = (out) => out.match(/· (\S+)$/m)[1];
 
 function approve(e, lbl, wt) {
   const opened = e.ok(['review', 'B1']);

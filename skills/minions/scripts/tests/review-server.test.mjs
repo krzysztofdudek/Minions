@@ -74,14 +74,16 @@ test('an HTML exhibit is not served as a live page on the board\'s own origin', 
 
 test('serve --stop does not kill a process that only reuses the pid of a server that is gone', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  const other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  // the process ends by itself when its input closes: a signal sent by serve --stop is pending before that and wins, so the way it ended tells who ended it
+  const other = spawn(process.execPath, ['-e', "process.stdin.on('data', () => {}).on('end', () => process.exit(7))"], { stdio: ['pipe', 'ignore', 'ignore'] });
+  const ended = new Promise((resolve) => other.once('exit', (code, signal) => resolve(signal ?? code)));
   try {
     fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: other.pid, port: 4517, url: 'http://127.0.0.1:4517/', started: '2026-12-01T08:00:00Z' }));
     const status = e.run(['serve', '--status']);
-    const ended = new Promise((resolve) => other.once('exit', (code, signal) => resolve(signal ?? code)));
     e.run(['serve', '--stop']);
-    const how = await Promise.race([ended, new Promise((resolve) => setTimeout(() => resolve(null), 1000))]);
-    assert.equal(how, null, `serve --stop killed an unrelated process with ${how} (status said: ${status.out.trim()})`);
+    other.stdin.end();
+    const how = await ended;
+    assert.equal(how, 7, `serve --stop killed an unrelated process with ${how} (status said: ${status.out.trim()})`);
   } finally {
     other.kill('SIGKILL');
   }

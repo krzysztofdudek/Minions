@@ -21,6 +21,7 @@ import { settles, settleSituation } from './settle.mjs';
 
 const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he opens the Plan where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
 const SETTLE_HOW = 'Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. The tool asks him nothing about it by itself: what you leave unsettled stays with whoever leads the board.';
+const TICK_HOW = 'The owner ticks this himself, so it is not yours to decide: write it up for him as one question in the five parts, with --card or --tag. Record his words instead only when words of his already on the board settle it. Close the call once it is written up.';
 
 const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find)';
 
@@ -453,7 +454,7 @@ function doubtSituation(ctx, lead) {
     cards,
     text: `Reviewer ${review?.reviewer ?? '?'} in ${review ? b.label(review) : '?'} doubts a change to what protects, ${label}: ${(j.items ?? []).join('; ')}. The reviewer's line for the owner: "${j.doubt ?? ''}". Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ') || 'none'}. The flag stays open until the owner answers.`,
     moves: [
-      `ask the owner one question with its five parts and two options: keep the change, or file the card that restores what protected; things stay with keeping it meanwhile: ${askCommand(ctx, parts)}, then ${ctx.cmd(`lead L${lead.no} --asked <Q> --note "<why, one line>"`)}`,
+      `ask the owner one question with its five parts and two options: keep the change, or file the card that restores what protected; things stay with keeping it meanwhile; the second option carries --act "2 restore ${label}", so that picking it files that card: ${askCommand(ctx, parts)} --act "2 restore ${label}", then ${ctx.cmd(`lead L${lead.no} --asked <Q> --note "<why, one line>"`)}`,
     ],
   };
 }
@@ -537,7 +538,7 @@ export function leadBrief(ctx, lead) {
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text]);
   const ruling = `A decision of yours that changes what the owner sees or gets is a question to him that already runs on your choice: ask it with its five parts, give the option you chose as --meanwhile <n> and the card it is about as --card <card> (${ownerAsk(ctx, `--meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}). Your choice is in force at once, and an answer against it sends back what was built under it. Any other ruling of yours is a decision with its reach: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}.`;
-  section(out, 'What you may do', [...(settles(lead.situation) ? [SETTLE_HOW] : []), ...(['ideas', 'considering'].includes(lead.situation) ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
+  section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(['ideas', 'considering'].includes(lead.situation) ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
   section(out, 'Rules in force for you', dec.rules);
   const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : `lead L${lead.no} --note "<what you decided and why, one line>"`;
   out.push('', '## Finish', ctx.cmd(finish), "Your last message is the tool's answer line and nothing else.");

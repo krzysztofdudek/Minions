@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, codeOf, commitFile, git, until } from './helpers.mjs';
+import { withEnv, script, codeOf, commitFile, git, until, midday } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { partsProblem } from '../lib/asked.mjs';
 import { Refusal } from '../lib/util.mjs';
@@ -85,7 +85,11 @@ test('engine: with no lead runner a drift entry waits as a move of the console, 
 test('engine: a lead runner takes a drift entry, and the move leaves the console', withEnv({}, async (e) => {
   await drifts(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}m('lead', label, '--left', '--note', 'nobody sees it');\n`), '--words', 'use the script']);
-  assert.doesNotMatch(e.ok(['next']), /saw drift/);
+  const server = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const driven = e.ok(['next']);
+  fs.rmSync(server);
+  assert.doesNotMatch(driven, /saw drift/);
   assert.match(tick(e), /A\d+ lead lead started on L1/);
   await settle(e);
   tick(e);
@@ -178,7 +182,11 @@ test('engine: a batch that came back to a session goes to the engine once it is 
   e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['set', 'stale', '0']);
-  assert.doesNotMatch(e.ok(['next']), /B1 came back/);
+  const server = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const driven = e.ok(['next']);
+  fs.rmSync(server);
+  assert.doesNotMatch(driven, /B1 came back/);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await settle(e);
   tick(e);
@@ -232,6 +240,21 @@ test('engine: next says the engine waits for a server or hub when nothing drives
   assert.match(driven, /^the engine is on: it makes the other moves itself$/m);
 }));
 
+test('engine: with nothing driving it, next lists the moves the engine would make; a server or hub leaves them to the engine', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const undriven = e.ok(['next']);
+  assert.match(undriven, /^1\. 1 ready card in area a .* dispatch 1$/m);
+  assert.doesNotMatch(undriven, /nothing needs a move/);
+  const server = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.mkdirSync(path.dirname(server), { recursive: true });
+  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const driven = e.ok(['next']);
+  fs.rmSync(server);
+  assert.match(driven, /^the engine is on: it makes the other moves itself$/m);
+  assert.doesNotMatch(driven, /dispatch 1$/m);
+}));
+
 test('engine: a stalled review the engine opened is taken over by hand: review gives it a new code, the verdict lands the batch, the engine starts no more reviewers on it', withEnv({}, async (e) => {
   setup(e);
   await stallReview(e);
@@ -267,7 +290,7 @@ test('engine: review refuses to take over a review whose engine reviewer is stil
   await settle(e);
 }));
 
-test('engine: the questions the tool writes itself reach a Polish owner in Polish, with no agents\' words', withEnv({}, async (e) => {
+test('engine: the questions the tool writes itself reach a Polish owner in Polish, with no agents\' words', withEnv({ env: midday() }, async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '1', '--words', 'w']);
   e.ok(['set', 'takeovers', '0', '--words', 'w']);

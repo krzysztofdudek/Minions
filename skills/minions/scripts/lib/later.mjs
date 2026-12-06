@@ -38,9 +38,30 @@ export function parseUntil(ctx, raw, flag) {
   return { tag };
 }
 
+export function waitingFor(b, until) {
+  return until.card ? [b.cards.get(until.card)] : until.tag ? b.cardsLeft(until.tag) : [];
+}
+
+export function behind(b, card, held) {
+  const seen = new Set();
+  const walk = (c) => {
+    for (const id of c.after ?? []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const a = b.cards.get(id);
+      if (!a || a.mark === 'dropped' || b.isDone(a)) continue;
+      if (held.includes(id) || walk(a)) return true;
+    }
+    return false;
+  };
+  return walk(card);
+}
+
 export function refuseSelfWait(ctx, until, held, what) {
   const b = ctx.board();
-  const waits = until.card ? [b.cards.get(until.card)] : until.tag ? b.cardsLeft(until.tag) : [];
+  const waits = waitingFor(b, until);
   const stuck = waits.find((c) => held.includes(c.id));
   if (stuck) throw new Refusal(`${what} holds card ${stuck.no}, which cannot be done until it is answered, so ${untilText(b, until)} never comes; nothing is recorded`, ctx.cmd(`show ${stuck.no}`));
+  const behindIt = waits.find((c) => behind(b, c, held));
+  if (behindIt) throw new Refusal(`${what} holds a card that card ${behindIt.no} waits for, so card ${behindIt.no} cannot be done until it is answered and ${untilText(b, until)} never comes; nothing is recorded`, ctx.cmd(`show ${behindIt.no}`));
 }

@@ -8,6 +8,7 @@ import { runCommand, whereOf, runLine } from './runs.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
 import { driftEntries } from './drift.mjs';
 import { askedTo } from './cmd-board.mjs';
+import { waitingThing, thingLabel, askLine } from './settle.mjs';
 import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
@@ -302,9 +303,15 @@ export function cmdLead(ctx) {
     if (!given.length) throw new Refusal(`L${lead.no} is a doubted protection change: it closes when the owner is asked, --asked <Q>; nothing is recorded`, ctx.retry('--asked <Q>'));
     const q = ctx.resolve(ctx.args.get('asked'), ['question']);
     if (q.to !== 'owner') throw new Refusal(`Q${q.no} is to ${askedTo(q)}, not to the owner; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
+    const flagged = ctx.board().reviews.get(lead.ref)?.verdict?.flags?.[lead.entry - 1]?.ref;
+    if (flagged && !q.acts.some((x) => x?.do === 'restore' && x.ref === flagged)) throw new Refusal(`Q${q.no} has no option that files the card restoring what ${ctx.board().label(flagged)} removed: ask again with --act "<option number> restore ${ctx.board().label(flagged)}" on that option; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
     ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { question: q.id } }]);
     ctx.out(`L${lead.no} closed: asked the owner as Q${q.no}; the flag stays open until he answers · ${cut(note, 120)}`);
     return;
+  }
+  if (lead.situation === 'tick') {
+    const t = waitingThing(ctx, lead);
+    if (t) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}, or record his words if they settle it; nothing is recorded`, askLine(ctx, '--nothing-waits', '<one question>?', t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`));
   }
   if (lead.situation !== 'drift') {
     ctx.append([{ do: 'lead.close', lead: lead.id, note }]);

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, git } from './helpers.mjs';
+import { withEnv, script, commitFile, git, wtOf } from './helpers.mjs';
 
 
 test('run <check> --cmd under the name of a configured check is not observed proof of that check', withEnv({}, (e) => {
@@ -33,7 +33,7 @@ test('a probe file that does not exist at registration is refused, so it cannot 
   fs.writeFileSync(planted, 'process.exit(1)\n');
   assert.match(e.ok(['probe', '1', 'node {probes}/V9/back-pin.mjs', '--by', 'r9']), /^P1 guards card 1: red now/m);
   const out = e.ok(['dispatch', '1']);
-  const wt = out.match(/· (\S+)$/m)[1];
+  const wt = wtOf(out);
   commitFile(wt, 'nothing.txt', 'no fix\n', '1: no fix at all');
   fs.writeFileSync(planted, 'process.exit(0)\n');
   const rep = e.run(['report', 'B1', '--done', 'all', '--note', 'fixed'], { cwd: wt });

@@ -224,3 +224,26 @@ test('a task of his own cannot wait for a tag it is in', withEnv({ git: false },
   assert.match(r.all, /card 1 itself, which is in rel, so it would never come back/);
   assert.deepEqual(waiting(e), ['task:1']);
 }));
+
+test('Not yet cannot wait for a card, or a tag, that itself waits for the item, and the same holds for a question and the cards that wait after what it holds', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'sign the paper', '--for', 'owner', '--words', 'I sign it myself']);
+  e.ok(['add', 'send it', '--c', '[see] ok', '--after', '1', '--tag', 'rel', '--words', 'w']);
+  e.ok(['add', 'file it', '--c', '[see] ok', '--after', '2', '--words', 'w']);
+  e.ok(['add', 'unrelated', '--c', '[see] ok', '--words', 'w']);
+  const before = e.events().length;
+  for (const until of ['2', '3', 'rel']) {
+    const r = e.run(['later', '1', '--until', until, '--words', 'w']);
+    assert.equal(r.code, 1, until);
+    assert.match(r.all, /waits on you about a card that card \d waits for.*so it would never come back/, until);
+  }
+  e.ok(['later', '1', '--until', '4', '--words', 'w']);
+  assert.deepEqual(waiting(e), []);
+  e.ok(['later', '1', '--back', '--words', 'w']);
+  e.ok(['ask', 'now?', ...parts({ blocks: 1 })]);
+  const q = e.run(['later', 'Q1', '--until', '3', '--words', 'w']);
+  assert.equal(q.code, 1);
+  assert.match(q.all, /Q1 holds a card that card 3 waits for, so card 3 cannot be done until it is answered/);
+  assert.equal(e.run(['ask', 'again?', ...parts({ blocks: 1 }), '--not-before', '2']).code, 1);
+  assert.equal(e.events().length, before + 3);
+}));

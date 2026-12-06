@@ -17,9 +17,9 @@ import { refsArg, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
-import { DIFFICULTIES } from './agents.mjs';
+import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { decisionLine, laterTarget, showTag } from './views.mjs';
-import { untilText, tomorrow, parseUntil, refuseSelfWait } from './later.mjs';
+import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing } from './optacts.mjs';
 import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText, byRank } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
@@ -879,6 +879,40 @@ export function cmdEdit(ctx) {
   notes.forEach((n) => ctx.out(n));
 }
 
+const PICK_DATA = /^\d{4}-\d{2}-\d{2}$/;
+
+export function cmdPick(ctx) {
+  const a = ctx.args;
+  const b = ctx.board();
+  const cards = parseCards(ctx, a.pos);
+  const given = PICK_ROLES.filter((r) => a.has(r));
+  if (a.bool('clear') && given.length) throw new UsageError('--clear takes the pick away: give it alone', ctx.retry('', { drop: given }));
+  if (!a.bool('clear') && !given.length) throw new UsageError('pick needs --worker, --reviewer or both', ctx.retry('--worker "<model> provider=<p> effort=<level>, because <why>" --reviewer "<model> provider=<p> effort=<level>, because <why>" --data <the day of the model data>'));
+  const data = a.get('data');
+  if (given.length && !PICK_DATA.test(String(data ?? ''))) throw new UsageError('--data is the day of the model data the pick was taken from, as yyyy-mm-dd: the model-choice skill gives it under its table', ctx.retry('--data <yyyy-mm-dd>', { drop: ['data'] }));
+  const picks = {};
+  for (const role of given) {
+    const r = parsePick(a.get(role), data);
+    if (r.error) throw new Refusal(`--${role}: ${r.error}; nothing is recorded`, ctx.retry());
+    picks[role] = r.pick;
+  }
+  for (const c of cards) {
+    if (notToWorker(c)) throw new Refusal(`card ${c.no} is ${c.kind === 'requirement' ? 'a requirement' : "the owner's own task"}: no agent is sent to it, so it takes no pick`, ctx.cmd(`show ${c.no}`));
+    const ob = b.inOpenBatch(c) ? b.batchOf(c) : null;
+    if (ob && ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not pick for its own cards`, `do: say it in the report of B${ob.no}`);
+  }
+  ctx.append(cards.map((c) => {
+    const pick = a.bool('clear') ? null : { ...(c.pick ?? {}), ...picks };
+    return { do: 'card.edit', card: c.id, set: { pick } };
+  }));
+  const nb = ctx.board();
+  for (const c of cards) {
+    const now = nb.cards.get(c.id);
+    const was = PICK_ROLES.filter((r) => c.pick?.[r] && (a.bool('clear') || picks[r])).map((r) => `${r} was ${pickText(c.pick[r])}`);
+    ctx.out(`${c.no} ${now.pick ? `picked: ${PICK_ROLES.filter((r) => now.pick[r]).map((r) => `${r} ${pickText(now.pick[r])}`).join(' · ')}` : 'has no pick: agents.<role>.<difficulty> chooses'}${was.length ? ` (${was.join(' · ')})` : ''}`);
+  }
+}
+
 export function cmdAccept(ctx) {
   const b = ctx.board();
   const cards = parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
@@ -1350,9 +1384,11 @@ export function cmdLater(ctx) {
   const item = laterTarget(ctx, target);
   const b = ctx.board();
   if (item.question) refuseSelfWait(ctx, until, b.heldCards(item.question).map((c) => c.id), `Q${item.question.no}`);
-  const own = until.card ? [b.cards.get(until.card)] : until.tag ? b.cardsLeft(until.tag) : [];
+  const own = waitingFor(b, until);
   const stuck = own.find((c) => item.cards.includes(c.id));
   if (stuck) throw new Refusal(`${item.name} waits on you about card ${stuck.no} itself${until.tag ? `, which is in ${until.tag}` : ''}, so it would never come back; nothing is recorded`, ctx.retry('--until <YYYY-MM-DD, another card or tag>', { drop: ['until'] }));
+  const behindIt = own.find((c) => behind(b, c, item.cards));
+  if (behindIt) throw new Refusal(`${item.name} waits on you about a card that card ${behindIt.no} waits for${until.tag ? `, and card ${behindIt.no} is in ${until.tag}` : ''}, so it would never come back; nothing is recorded`, ctx.retry('--until <YYYY-MM-DD, another card or tag>', { drop: ['until'] }));
   ctx.append([{ do: 'later', items: item.keys, until }]);
   ctx.out(`${item.name} put off ${untilText(ctx.board(), until)}: it leaves your list until then`);
 }

@@ -588,6 +588,7 @@ export class Board {
         const p = this.probes.get(pid);
         if (!p || p.retired) continue;
         const r = this.probeGreen(card, p);
+        if (!r && card.landed?.result) continue;
         items.push({ type: 'probe', probe: p, ok: !!r, detail: r ? { run: r } : null });
       }
       if (card.landed?.result === 'show') {
@@ -822,13 +823,15 @@ export class Board {
       const j = r?.verdict?.flags?.[l.entry - 1];
       if (!j || j.ref !== ref) continue;
       const q = l.outcome?.question ? this.questions.get(l.outcome.question) : null;
-      out.push({ lead: l, review: r, doubt: j.doubt, question: q });
+      out.push({ lead: l, review: r, doubt: j.doubt, items: j.items ?? [], question: q });
     }
     return out;
   }
 
-  flagAnswered(ref) {
-    return this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten).pop() ?? null;
+  flagAnswered(ref, items = null) {
+    const answered = this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten);
+    if (items && !items.every((i) => answered.some((d) => d.items.includes(i)))) return null;
+    return answered.pop() ?? null;
   }
 
   driftCalls(reviewId) {
@@ -1267,7 +1270,7 @@ function accept(b, card, e) {
   }
 }
 
-const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'far_from', 'far_related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out'];
+const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'far_from', 'far_related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out', 'pick'];
 const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'far_from', 'far_related', 'needs'];
 const CARD_LISTS = ['refs'];
 
@@ -1319,7 +1322,7 @@ const HANDLERS = {
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null,
+      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null, pick: null,
       doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, markAt: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], findings: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
@@ -1885,6 +1888,10 @@ const HANDLERS = {
     a.gap = e.gap ?? null;
     a.endAt = e.at;
     a.endN = e.n;
+  },
+  'agent.settle'(b, e) {
+    const a = b.agents.get(e.agent);
+    if (a) a.settled = { ok: !!e.ok, thread: e.thread ?? null, said: e.said ?? null, n: e.n, at: e.at };
   },
   'remote.down'(b, e) {
     const key = e.repo ?? '';

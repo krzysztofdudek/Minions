@@ -147,6 +147,11 @@ async function audit(cdp, page, label, opts = {}) {
   await sleep(500);
   const frame = opts.frame || page.mainFrame();
   const off = opts.off || { x: 0, y: 0 };
+  // A fresh row is still at opacity 0 until its entrance fade ends; measure the settled page, not the fade.
+  await frame.evaluate(() => Promise.race([
+    Promise.all(document.getAnimations().filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => {}))),
+    new Promise((r) => setTimeout(r, 1500)),
+  ]));
   const f = await frame.evaluate(findFaults, TARGET);
   ok(f.small.length === 0, label + ': controls under ' + TARGET + ' px: ' + f.small.slice(0, 8).join(' | ') + (f.small.length > 8 ? ' and ' + (f.small.length - 8) + ' more' : ''));
   ok(f.off.length === 0, label + ': controls off the side of the screen: ' + f.off.slice(0, 5).join(' | '));
