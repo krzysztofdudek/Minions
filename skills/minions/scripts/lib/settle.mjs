@@ -135,15 +135,15 @@ function thingLine(ctx, t) {
   return `${b.label(t.review)} ${t.review.kind === 'batch' ? `of ${b.label(t.review.batch)}` : 'of the debt'} is stalled`;
 }
 
-export function askLine(ctx, waits, question = '<one question>?', extra = '') {
-  return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" ${waits}${extra ? ` ${extra}` : ''}`);
+export function askLine(ctx, waits, question = '<one question>?', extra = '', acts = []) {
+  return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>"${acts.map((x) => ` --act "${x}"`).join('')} --recommend <n> --because "…" ${waits}${extra ? ` ${extra}` : ''}`);
 }
 
 // his pick does the act itself: no agent may record a tick or a return for him afterwards
 export function tickAsk(ctx, t, look = '') {
   const c = t.cards[0];
   const acts = c ? [`1 tick ${c.no}`, ...(c.kind === 'requirement' ? [] : [`2 return ${c.no}`])] : [`1 tick tag:${t.tag}`];
-  return askLine(ctx, `${acts.map((x) => `--act "${x}"`).join(' ')} --nothing-waits`, '<one question>?', `${c ? `--card ${c.no}` : `--tag ${t.tag}`}${look}`);
+  return askLine(ctx, '--nothing-waits', '<one question>?', `${c ? `--card ${c.no}` : `--tag ${t.tag}`}${look}`, acts);
 }
 
 export function thingAsk(ctx, t) {
