@@ -150,3 +150,18 @@ test("the reviewer's brief shows each card's changelog line and asks to judge it
   assert.match(rb, /^   changelog line: Fixed: Totals add up\.$/m);
   assert.match(rb, /Judge each card's changelog line by the changelog rules/);
 }));
+
+test('a batch that edited CHANGELOG.md lands once it takes the file back as the target holds it now, even when the target changed it after the batch parted', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'totals.txt', 'right\n', '1: totals');
+  commitFile(wt, 'CHANGELOG.md', `${OLD}\n- mine\n`, '1: changelog');
+  commitFile(e.dir, 'CHANGELOG.md', OLD.replace('Something old.', 'Something old, said better.'), 'release fix');
+  const input = JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt' } } });
+  assert.match(e.run(['report', 'B1', '-'], { cwd: wt, input }).err, /B1 edits CHANGELOG\.md, and a batch does not/);
+  git(wt, 'checkout', 'main', '--', 'CHANGELOG.md');
+  git(wt, 'commit', '-q', '-m', '1: no changelog');
+  assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input }), /B1 landed at/);
+  assert.match(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), /Something old, said better\./);
+}));

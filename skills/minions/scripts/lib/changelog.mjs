@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, topLevel } from './git.mjs';
+import { git, topLevel, mergeBase } from './git.mjs';
 import { parseCards } from './input.mjs';
 import { clockNow } from './clock.mjs';
 import { Refusal, UsageError, cut, hasWords, plural } from './util.mjs';
@@ -121,10 +121,18 @@ export function writeRelease(text, version, date, entries) {
   return { text: `${parts.map((p) => p.join('\n')).join('\n\n')}\n`, section, from: open >= 0 ? versionOf(sections[open].heading) : null };
 }
 
+function blobOf(dir, rev) {
+  const r = git(dir, ['rev-parse', '--verify', '-q', `${rev}:${CHANGELOG}`], { allowFail: true });
+  return r.ok ? r.out.trim() : null;
+}
+
+// A branch that took the target's file back as it stands now brings nothing to it, even when the target changed it after the branch parted.
 export function changelogTouched(dir, from, to) {
   if (!dir || !from || !to) return false;
-  const r = git(dir, ['diff', '--name-only', `${from}...${to}`, '--', CHANGELOG], { allowFail: true });
-  return r.ok && !!r.out.trim();
+  const base = mergeBase(dir, from, to);
+  if (!base) return false;
+  const mine = blobOf(dir, to);
+  return mine !== blobOf(dir, base) && mine !== blobOf(dir, from);
 }
 
 export function changelogMerged(dir, tip, commit) {
