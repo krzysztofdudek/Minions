@@ -76,6 +76,7 @@ test('on a phone the groups of Plan are folded lines that open as pages, the str
   assert.match(ph, /data-k="pg-back"/);
   assert.match(pageCode('planLink'), /planFacts\(g\)/);
   assert.match(html, /#plan-strip\s*\{[^}]*position: sticky/);
+  assert.match(html, /\.pane\.plan-p\s*\{[^}]*overflow: clip/);
   assert.match(html, /\.pg-l\s*\{[^}]*min-height: 4[4-9]px/);
   assert.match(html, /\.pg-bar \.btn[^{]*\{[^}]*min-height: 4[4-9]px/);
 });
