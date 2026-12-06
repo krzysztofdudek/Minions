@@ -1482,7 +1482,9 @@ const HANDLERS = {
     b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0], ...(e.board ? { board: e.board } : {}) });
   },
   'probe.add'(b, e) {
-    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null });
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, batch: e.batch ?? null });
+    const green = e.green ? b.runs.get(e.green) : null;
+    if (green && !green.probe) green.probe = p.id;
     const c = b.cards.get(e.card);
     if (!c) return;
     c.probes.push(p.id);
@@ -1496,7 +1498,7 @@ const HANDLERS = {
   },
   'probe.retire'(b, e) {
     const p = b.probes.get(e.probe);
-    if (p) p.retired = { why: e.why, by: e.by, words: e.words, n: e.n, at: e.at };
+    if (p) p.retired = { why: e.why, by: e.by, words: e.words, n: e.n, at: e.at, twin: e.twin ?? null };
   },
   'batch.open'(b, e) {
     const cards = e.cards ?? [];
@@ -1528,7 +1530,7 @@ const HANDLERS = {
   'batch.report'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
+    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
     if (e.on_tip) batch.onTip = e.on_tip;
