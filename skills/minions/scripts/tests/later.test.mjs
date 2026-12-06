@@ -166,6 +166,9 @@ test('Not yet hides a pull request that waits for his merge, and the work stays 
   assert.deepEqual(e.json(['owner']).merges.count, 0);
   assert.deepEqual(later(e), [['merge', 'B1', { day: FUTURE }, 'until 2999-01-01']]);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
+  assert.match(e.ok(['owner']), /^- B1 .*later B1 --back --words "…"$/m);
+  assert.match(e.ok(['later', 'B1', '--back', '--words', 'now']), /^B1 is back on your list$/m);
+  assert.deepEqual(waiting(e), ['merge:B1']);
 }));
 
 const putOff = (e) => e.json(['board']).later.map((x) => [x.label, x.text, x.words]);
