@@ -9,7 +9,8 @@ if [ -z "$cid" ]; then
   echo "no dev container runs for this checkout, so its engines and servers cannot be checked" >&2
   exit 1
 fi
-alive=$(docker top "$cid" -eo args | grep -E '[_]engine |[m]inions[.]mjs serve' || true)
+top=$(docker top "$cid" -eo pid,args) || { echo "cannot list the processes of the dev container" >&2; exit 1; }
+alive=$(printf '%s\n' "$top" | grep -E '[_]engine |[m]inions[.]mjs serve' || true)
 if [ -n "$alive" ]; then
   echo "engines or servers started by the suite are still alive in the dev container:" >&2
   echo "$alive" >&2
