@@ -65,7 +65,7 @@ async function engineSwitch(page) {
   await settle(page, 300);
 }
 
-const SCREENS = [['turn', 't'], ['board', 'b'], ['plan', 'p'], ['live', 'l'], ['series', 's'], ['rules', 'r'], ['health', 'h']];
+const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['rules', 'r'], ['health', 'h']];
 
 (async () => {
   const browser = await chromium.launch();
@@ -108,7 +108,58 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['plan', 'p'], ['live', 'l'], ['
     await goScreen(page, 'p');
     await settle(page, 900);
     ok(/^#\/plan/.test(await hash(page)), 'G then P opens Plan: ' + (await hash(page)));
-    ok(!(await page.$('#plan-b [data-act]:not([data-act="plancard"]):not([data-act="planfold"]):not([data-act="plandone"]):not([data-act="clearf"])')) && !(await page.$('#hdr .btn.primary')), 'the screen holds no act that changes the board');
+    if (phone) {
+      await page.evaluate(() => { location.hash = '#/plan?by=release'; });
+      await settle(page, 900);
+      const links = () => page.$$eval('#plan-b .pgl > li > .pg-l', (x) => x.map((a) => ({ key: a.getAttribute('data-group'), text: a.textContent })));
+      const ls = await links();
+      ok(ls.length === 13 && ls[12].key === '~none' && /No release/.test(ls[12].text), 'on a phone the groups are a list of links, the cards with no release last: ' + ls.map((g) => g.key).join(' '));
+      ok(!(await page.$('#plan-b .prow')), 'every group is folded at first: no row of a card is shown');
+      const r1 = ls.find((g) => g.key === 'release:0.1');
+      ok(r1 && /Release 0\.1: invoices on paper/.test(r1.text) && /2 of 2[78] done/.test(r1.text) && /1 in work/.test(r1.text) && /\d+ ready/.test(r1.text), 'a folded group shows its title and its cards counted by state: ' + (r1 && r1.text));
+      const r5 = ls.find((g) => g.key === 'release:0.5');
+      ok(r5 && /5 changes/.test(r5.text), 'and its number of changes: ' + (r5 && r5.text));
+      await noScroll(page, 'plan groups');
+      await shot(page, 'plan-phone');
+      await page.evaluate(() => scrollTo(0, 700));
+      await settle(page, 300);
+      const stuck = await page.$eval('#plan-strip', (e) => Math.round(e.getBoundingClientRect().top));
+      ok(stuck >= -1 && stuck <= 2, 'the strip of changes stays at the top while the list scrolls: ' + stuck);
+      await page.evaluate(() => scrollTo(0, 0));
+      await page.click('#plan-b .pg-l[data-group="release:0.5"]');
+      await settle(page, 900);
+      ok(/^#\/plan\/release(%3A|:)0\.5\?by=release$/.test(await hash(page)), 'a tap opens the group as a page with its own address: ' + (await hash(page)));
+      ok(!!(await page.$('#plan-b .pg.page [data-k="pg-back"]')) && (await page.$$('#plan-b .prow')).length >= 20, 'the page has Back and its rows');
+      ok(!!(await page.$('#plan-b [data-k="reg-release:0.5"] .scrit')), 'a tag with criteria shows its register inside the page');
+      await noScroll(page, 'plan group page');
+      await shot(page, 'plan-phone-group');
+      await page.click('#plan-b .prow');
+      await settle(page, 900);
+      ok(!!(await until(() => page.$('#insp [data-k="insp-state"]'))) && !!(await page.$('[data-k="insp-back"]')), 'a row opens the card as a page with Back');
+      await page.click('[data-k="insp-back"]');
+      await settle(page, 600);
+      ok(/^#\/plan\/release(%3A|:)0\.5\?by=release$/.test(await hash(page)), 'Back returns to the group: ' + (await hash(page)));
+      await page.click('[data-k="pg-back"]');
+      await settle(page, 600);
+      ok(/^#\/plan\?by=release$/.test(await hash(page)) && (await links()).length === 13, 'Back from the group returns to the list of groups: ' + (await hash(page)));
+      await page.click('[data-k="plan-only"]');
+      await settle(page, 900);
+      ok(/^#\/plan\/changes\?by=release$/.test(await hash(page)) && (await page.$$('#plan-b .prow')).length === 5 && !!(await page.$('[data-k="pg-back"]')), 'Show only these opens the flat list as a page with Back: ' + (await hash(page)));
+      await page.click('[data-k="pg-back"]');
+      await settle(page, 600);
+      await page.evaluate(() => { location.hash = '#/series/release:0.1'; });
+      await settle(page, 900);
+      ok(/^#\/plan\/release(%3A|:)0\.1\?by=release$/.test(await hash(page)), 'the old address of a tag opens it on Plan: ' + (await hash(page)));
+      const wide = await page.evaluate(() => [...document.querySelectorAll('#plan-b .prow, #plan-b .pg-l, #plan-strip')].filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5).length);
+      ok(wide === 0, 'no row is wider than the screen: ' + wide);
+      const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
+      ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
+      console.log(tag + ' plan: ' + pass + ' passed, ' + fail + ' failed');
+      if (fails.length) console.log(fails.map((f) => '  - ' + f).join('\n'));
+      await browser.close();
+      process.exit(fail ? 1 : 0);
+    }
+    ok(!(await page.$('#plan-b [data-act]:not([data-act="plancard"]):not([data-act="planfold"]):not([data-act="plandone"]):not([data-act="clearf"]):not([data-act="parktag"]):not([data-act="closetag"]):not([data-act="reopentag"])')) && !(await page.$('#hdr .btn.primary')), 'the screen holds no act that changes the board but the ones of a tag\'s register, and each of those asks first');
     if (compact) await page.click('[data-k="f-sheet"]');
     await pick(page, 'planby', 'release');
     if (compact && await page.$('#layer.on [data-dlg="close"]')) await page.click('#layer.on [data-dlg="close"]');
@@ -170,6 +221,23 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['plan', 'p'], ['live', 'l'], ['
     ok(i110 > i109 && i111 > i110 && /dropped/.test(five[i110].text), 'a dropped row stays at its place: ' + [i109, i110, i111].join(' '));
     ok(await page.$eval('#plan-b .pg[data-group="release:0.5"] [data-k="pr-release:0.5-110"]', (x) => getComputedStyle(x.querySelector('.ptx')).textDecorationLine === 'line-through'), 'a dropped row is struck through');
     ok(/5 changes/.test(await page.textContent('#plan-b .pg[data-group="release:0.5"] .pg-h')), 'a group says how many changes it holds');
+    const setBy = async (values) => {
+      if (compact) await page.click('[data-k="f-sheet"]');
+      await page.click('[data-pk="planby"]:visible');
+      await until(() => page.$('.pk-root.on .pk-done'), 3000);
+      const clear = await page.$('.pk-root.on .pk-clear:not([disabled])');
+      if (clear) await clear.click();
+      for (const v of values) { await page.click('.pk-root.on [data-pkv="' + v + '"]'); await sleep(120); }
+      await page.click('.pk-root.on .pk-done');
+      if (compact && await page.$('#layer.on [data-dlg="close"]')) await page.click('#layer.on [data-dlg="close"]');
+      await settle(page, 900);
+    };
+    const kids = (key) => page.$$eval('#plan-b .pg[data-group="' + key + '"] > .pkids > .pg', (x) => x.map((g) => ({ key: g.getAttribute('data-group'), open: g.querySelector('.pg-h').getAttribute('aria-expanded') === 'true', head: g.querySelector('.pg-h').textContent })));
+    await setBy(['release', 'epic']);
+    const sums = await page.$$eval('#plan-b .pg[data-group="release:0.5"] .pg-h, #plan-b .pg[data-group^="release:0.5 › "] .pg-h', (x) => x.map((h) => h.textContent));
+    ok(/5 changes/.test(sums[0]) && sums.slice(1).some((t) => /\d+ changes?/.test(t)), 'a group at every level says how many changes it holds: ' + sums.join(' | '));
+    await page.evaluate(() => { location.hash = '#/plan?by=release'; });
+    await settle(page, 900);
     await page.click('[data-k="plan-only"]');
     await settle(page, 900);
     ok(/^#\/plan\/changes\?by=release$/.test(await hash(page)), 'Show only these has its address: ' + (await hash(page)));
@@ -221,7 +289,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['plan', 'p'], ['live', 'l'], ['
     await settle(page, 400);
     if (desktop) {
       const box = await (await page.$('#plan-b')).boundingBox();
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.move(box.x + box.width / 2, Math.max(box.y + 20, Math.min(box.y + box.height / 2, H * 0.6)));
       await settle(page, 300);
       await ask('add', 'A card filed while the owner reads the plan', '--c', '[see] it shows', '--tag', 'release:0.1', '--words', 'from chat');
       ok(!!(await until(() => page.$('[data-k="pill-p"]'), 10000)), 'a change while the pointer is on the plan waits behind the updates pill');
@@ -230,6 +298,64 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['plan', 'p'], ['live', 'l'], ['
       await settle(page, 600);
       ok(await until(() => page.evaluate(() => /filed while the owner reads/.test(document.getElementById('plan-b').textContent))), 'leaving the plan shows the change');
     }
+    await page.evaluate(() => { location.hash = '#/plan'; });
+    await settle(page, 600);
+    await setBy(['release', 'epic']);
+    ok(/^#\/plan\?by=release,epic$/.test(await hash(page)), 'two levels show in the address: ' + (await hash(page)));
+    const sub = await kids('release:0.1');
+    ok(sub.length === 3 && sub[0].key === 'release:0.1 › epic:paper' && sub[1].key === 'release:0.1 › epic:mail' && sub[2].key === 'release:0.1 › ~none' && /No epic/.test(sub[2].head), 'a release holds its epics, the cards with no epic last and named for it: ' + sub.map((g) => g.key).join(' | '));
+    const inPaper = await page.$$eval('#plan-b .pg[data-group="release:0.1 › epic:paper"] .prow', (x) => x.map((r) => ({ no: +r.querySelector('.no').textContent, text: r.textContent })));
+    const inMail = await page.$$eval('#plan-b .pg[data-group="release:0.1 › epic:mail"] .prow', (x) => x.map((r) => ({ no: +r.querySelector('.no').textContent, text: r.textContent })));
+    const bothP = inPaper.find((r) => r.no === 13), bothM = inMail.find((r) => r.no === 13);
+    ok(bothP && bothM && /also under epic:mail/.test(bothP.text) && /also under epic:paper/.test(bothM.text), 'a card with two epics shows under each and says so');
+    await page.click('#plan-b .pg[data-group="release:0.1 › epic:paper"] .pg-h');
+    await settle(page, 300);
+    const foldedKid = (await kids('release:0.1'))[0];
+    ok(!foldedKid.open && /\d+ of \d+ done/.test(foldedKid.head) && /\d+ ready/.test(foldedKid.head), 'a folded group at the second level shows how many rows it holds by state: ' + foldedKid.head);
+    await page.click('#plan-b .pg[data-group="release:0.1"] > .pg-h');
+    await settle(page, 300);
+    ok(/\d+ of \d+ done/.test((await groups())[0].head) && !(await page.$('#plan-b .pg[data-group="release:0.1 › epic:mail"]')), 'a folded release holds its epics folded with it');
+    await page.click('#plan-b .pg[data-group="release:0.1"] > .pg-h');
+    await shot(page, 'plan-two-levels');
+    await setBy(['release', 'epic', '~area']);
+    await setBy(['release', 'epic', '~area', '~request']);
+    ok(/^#\/plan\?by=release,epic,~area$/.test(await hash(page)), 'a plan takes up to three levels: ' + (await hash(page)));
+    await setBy(['release', '~area']);
+    const flatRows = await page.$$eval('#plan-b .pg[data-group="release:0.1 › ~area:area-3"] .pli', (x) => x.map((r) => ({ cut: !!r.closest('.pcut'), req: r.classList.contains('req'), text: r.textContent })));
+    ok(flatRows.length > 0 && flatRows.every((r) => !r.cut && !r.req), 'where Area is the innermost level the rows are a flat list');
+    ok(flatRows.some((r) => /cut from requirement 1 \(/.test(r.text)), 'and each card names the requirement it was cut from: ' + flatRows.slice(0, 2).map((r) => r.text).join(' | '));
+    await setBy(['~request']);
+    const refGroups = await groups();
+    const jr = refGroups.find((g) => g.key === '~ref:jira:REL-1');
+    ok(jr && /REL-1/.test(jr.head) && /\d+ of \d+ done/.test(jr.head) && refGroups[refGroups.length - 1].key === '~none' && /No request/.test(refGroups[refGroups.length - 1].head), 'a request is one group per reference with where it stands, the cards with no reference last: ' + refGroups.length);
+    const twoRefs = await rowsOf('~ref:jira:REL-1');
+    ok(twoRefs.some((r) => /also under jira:REL-2/.test(r.text)), 'a card with two references shows under each and says so');
+    await setBy(['release']);
+    await page.evaluate(() => { location.hash = '#/series/release:0.1'; });
+    await settle(page, 1200);
+    ok(/^#\/plan\/release(%3A|:)0\.1\?by=release$/.test(await hash(page)), 'the old address of a tag opens it on Plan: ' + (await hash(page)));
+    const reg = '#plan-b [data-k="reg-release:0.1"]';
+    const regText = await page.textContent(reg);
+    ok(/release 0\.1 reads well/.test(regText) && /ticked by you/.test(regText) && /Release 0\.1 keeps the paper size/.test(regText), 'the register shows the criteria with their ticks and the rules pinned to the tag: ' + regText.slice(0, 160));
+    const proofs = await page.$$eval('#plan-b .pg[data-group="release:0.1"] .pli.done .pproof', (x) => x.map((e) => e.textContent));
+    ok(proofs.length >= 1 && proofs.every((t) => /landed/.test(t)), 'with its done cards shown each carries its landing: ' + proofs.slice(0, 2).join(' | '));
+    await page.click('[data-k="rg-park-release:0.1"]');
+    ok(/^Put away \d+ cards?$/.test(await confirmText(page)), 'Put away asks first and counts its cards');
+    await confirmNo(page);
+    ok(await page.$eval('[data-k="rg-close-release:0.1"]', (b) => b.getAttribute('aria-disabled') === 'true') && /not done/.test(await page.textContent('[data-k="rg-why-release:0.1"]')), 'Close tag is disabled and says what is missing');
+    await page.evaluate(() => { location.hash = '#/plan?by=release'; });
+    await settle(page, 600);
+    await page.click('#plan-b .pg[data-group="release:0.12"] > .pg-h');
+    await settle(page, 1200);
+    await page.click('[data-k="rg-reopen-release:0.12"]');
+    ok(/^Reopen it · \d+ cards?$/.test(await confirmText(page)), 'Reopen tag asks first');
+    await confirmNo(page);
+    ok((await ask('tag')).tags.find((t) => t.tag === 'release:0.12').state === 'closed', 'and sends nothing before the answer');
+    await page.evaluate(() => { location.hash = '#/series'; });
+    await settle(page, 600);
+    ok(/^#\/plan/.test(await hash(page)), 'the old address of the register opens Plan: ' + (await hash(page)));
+    await page.evaluate(() => { location.hash = '#/plan?by=release'; });
+    await settle(page, 600);
     const st = await ask('board');
     const shown = await page.evaluate(() => window.__minions.S.data);
     ok(JSON.stringify(st.plan) === JSON.stringify(shown.plan), 'board --json carries the plan the page reads');
@@ -415,6 +541,27 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['plan', 'p'], ['live', 'l'], ['
     await shot(page, s);
   }
 
+  const entries = await page.$$eval(phone ? '#tabbar > *' : '#rail .nav a', (x) => x.map((a) => a.getAttribute('data-k')));
+  ok(entries.join(' ') === (phone ? 'tb-turn tb-plan tb-board tb-live tb-more' : 'nav-turn nav-plan nav-board nav-live'), 'the ' + (phone ? 'bar' : 'rail') + ' holds For you, Plan, Board and Live' + (phone ? ' and More' : '') + ': ' + entries.join(' '));
+  ok(!(await page.$('#rail .hdot, #tabbar .hdot')), 'nothing in the navigation carries a coloured dot');
+  const counted = await page.$$eval(phone ? '#tabbar > *' : '#rail .nav a', (x) => x.filter((a) => a.querySelector('.badge, .cnt, .ind')).map((a) => a.getAttribute('data-k')));
+  ok(counted.every((k) => /turn|live/.test(k)), 'only For you and Live count: ' + counted.join(' '));
+  await goScreen(page, 'b');
+  if (phone) {
+    await page.click('[data-k="tb-more"]');
+    await settle(page, 300);
+    ok(!!(await page.$('.sheet-menu a[href="#/rules"]')) && !!(await page.$('.sheet-menu a[href="#/health"]')) && !(await page.$('.sheet-menu .hdot')), 'on a phone Rules and Health open from More, with no dot');
+    await page.click('.sheet-menu a[href="#/rules"]');
+  } else {
+    ok(!!(await page.$('[data-k="h-health"]')), 'Health opens from the Board header');
+    await page.click('[data-k="h-rules"]');
+  }
+  await settle(page, 500);
+  ok(/^#\/rules/.test(await hash(page)), 'Rules opens from Board: ' + (await hash(page)));
+  await goScreen(page, 'b');
+  await settle(page, 300);
+  await goScreen(page, 'h');
+  ok(/^#\/health/.test(await hash(page)), 'G then H still opens Health');
   await goScreen(page, 'b');
   await key(page, '?');
   ok(!!(await page.$('#layer.on [role="dialog"]')), '? opens the keys');
@@ -826,7 +973,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['plan', 'p'], ['live', 'l'], ['
   await page.fill('#nc-why', 'Mój księgowy chce, żeby korekty było widać od razu');
   await page.fill('#nc-crit input[data-ci="0"]', 'a credit note prints its total in red');
   await page.click('#nc-cls [data-v="critical"]');
-  await page.fill('#nc-series', 'invoicing');
+  await page.fill('#nc-tags', 'invoicing');
   await key(page, 'Control+Enter');
   const added = await until(async () => { const l = (await ask('list', 'cards')).cards; return l.find((c) => c.title === 'Credit notes print in red'); });
   ok(!!added && added.column === 'ready' && added.class === 'critical', 'the new card goes straight to Ready as critical: ' + JSON.stringify(added && [added.column, added.class]));
@@ -847,28 +994,31 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['plan', 'p'], ['live', 'l'], ['
     await key(page, 'Escape');
   }
 
-  await goScreen(page, 's');
+  await goScreen(page, 'p');
   await page.evaluate(() => { location.hash = '#/series/clients'; });
   await settle(page, 1200);
-  ok(/Put away/.test(await page.$eval('[data-k="h-park"]', (b) => b.innerText)), 'the Put away button shows its words');
-  await page.click('[data-k="h-park"]');
+  ok(/^#\/plan\/clients/.test(await hash(page)), 'the old address of a tag opens it on Plan: ' + (await hash(page)));
+  ok(!!(await page.$('[data-k="reg-clients"] .scrit')), 'the group of a tag with criteria shows its register: the criteria with their ticks');
+  ok(/Put away/.test(await page.$eval('[data-k="rg-park-clients"]', (b) => b.innerText)), 'the Put away button shows its words');
+  await page.click('[data-k="rg-park-clients"]');
   const park = await confirmText(page);
-  ok(/^Put away \d+ cards?$/.test(park), 'putting a series away asks first and counts its cards: ' + park);
-  await settle(page, 500); await shot(page, 'series-park-confirm');
+  ok(/^Put away \d+ cards?$/.test(park), 'putting a tag away asks first and counts its cards: ' + park);
+  await settle(page, 500); await shot(page, 'tag-park-confirm');
   await confirmYes(page);
-  ok(!!(await until(async () => (await ask('tag')).tags.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the series');
-  ok(await until(async () => /^Put away the series clients: \d+ cards? left the board\.$/.test(await toast(page)) && await undoOn(page)), 'the note says what left and offers Undo: ' + await toast(page));
+  ok(!!(await until(async () => (await ask('tag')).tags.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the tag');
+  ok(await until(async () => /^Put away the tag clients: \d+ cards? left the board\.$/.test(await toast(page)) && await undoOn(page)), 'the note says what left and offers Undo: ' + await toast(page));
   await page.click('#toast-u');
   const again = await confirmText(page);
-  ok(/^Bring back \d+ cards?$/.test(again), 'Undo of putting a series away asks the counted question again: ' + again);
+  ok(/^Bring back \d+ cards?$/.test(again), 'Undo of putting a tag away asks the counted question again: ' + again);
   await sleep(800);
   ok((await ask('tag')).tags.find((s) => s.tag === 'clients').state === 'parked', 'nothing is sent before the answer');
   await confirmYes(page);
-  ok(!!(await until(async () => (await ask('tag')).tags.find((s) => s.tag === 'clients').state === 'open')), 'confirmed, Undo brings the series back');
-  await page.evaluate(() => { location.hash = '#/series/invoicing'; });
+  ok(!!(await until(async () => (await ask('tag')).tags.find((s) => s.tag === 'clients').state === 'open')), 'confirmed, Undo brings the tag back');
+  await page.evaluate(() => { location.hash = '#/plan/invoicing'; });
   await settle(page, 1200);
-  ok(await page.$eval('[data-k="h-primary"]', (b) => b.getAttribute('aria-disabled') === 'true'), 'Close series is disabled while cards are open');
-  await shot(page, 'series-invoicing');
+  ok(await page.$eval('[data-k="rg-close-invoicing"]', (b) => b.getAttribute('aria-disabled') === 'true'), 'Close tag is disabled while cards are open');
+  ok(/not done/.test(await page.textContent('[data-k="rg-why-invoicing"]')), 'and says what is missing');
+  await shot(page, 'tag-invoicing');
 
   await goScreen(page, 'r');
   await key(page, 'Enter');

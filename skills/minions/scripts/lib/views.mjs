@@ -1229,12 +1229,12 @@ export function boardJson(ctx) {
       unsynced: b.mode === 'shared' ? syncState(ctx) : null,
       holds: holds(b).map(holdJson),
     },
-    series: [...b.series.values()].map((s) => {
-      const p = b.seriesProgress(s.tag);
-      const rules = b.decisionsInForce().filter((d) => (d.scope ?? []).includes(`tag:${s.tag}`)).length;
-      return { tag: s.tag, title: s.title, declared: !!s.declared, done: p.done, total: p.total, state: s.state, notes: rules ? [`${rules} rule${rules > 1 ? 's' : ''} pinned`] : [] };
+    tags: b.seriesTags().map((tag) => {
+      const s = b.series.get(tag);
+      const p = b.seriesProgress(tag);
+      const rules = b.decisionsInForce().filter((d) => (d.scope ?? []).includes(`tag:${tag}`)).length;
+      return { tag, family: familyOf(tag), title: s?.title ?? null, declared: !!s?.declared, done: p.done, total: p.total, state: s?.state ?? 'open', notes: rules ? [`${rules} rule${rules > 1 ? 's' : ''} pinned`] : [] };
     }),
-    tags: [...new Set([...b.cards.values()].flatMap((c) => c.tags))].filter((t) => !b.series.has(t)).sort().map((tag) => ({ tag, ...b.seriesProgress(tag) })),
     families: familiesOf(b.seriesTags()),
     plan: planJson(b),
     columns: {

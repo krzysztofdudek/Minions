@@ -320,8 +320,8 @@ function actUndo(a, board) {
   if (a.do === 'engine') return { ask: again('Pause the engine again?', 'Pause the engine', { do: 'engine', on: false }, 'Paused the engine: nothing new starts.'), body: { do: 'engine', on: true }, note: 'Undo offers to pause the engine again.' };
   if (a.tag && (a.do === 'park' || a.do === 'unpark')) {
     const park = a.do === 'park';
-    const what = (park ? 'Bring back' : 'Put away') + ' the series ' + a.tag;
-    return { ask: again(what + '?', what, { do: park ? 'unpark' : 'park', tag: a.tag }, (park ? 'Brought back' : 'Put away') + ' the series ' + a.tag + '.'), body: { do: a.do, tag: a.tag }, note: 'Undo offers to ' + (park ? 'bring the series back' : 'put the series away again') + '.' };
+    const what = (park ? 'Bring back' : 'Put away') + ' the tag ' + a.tag;
+    return { ask: again(what + '?', what, { do: park ? 'unpark' : 'park', tag: a.tag }, (park ? 'Brought back' : 'Put away') + ' the tag ' + a.tag + '.'), body: { do: a.do, tag: a.tag }, note: 'Undo offers to ' + (park ? 'bring the tag back' : 'put the tag away again') + '.' };
   }
   if ((a.do === 'park' || a.do === 'drop') && (a.cards || []).length > 1) {
     const n = plural(a.cards.length, 'card');

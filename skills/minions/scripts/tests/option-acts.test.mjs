@@ -171,7 +171,7 @@ test('page: an option shows its act; a weighty act asks first with its own Undo;
     assert.ok(at >= 0, `the page has no ${name}`);
     return lines.slice(at, lines.findIndex((l, i) => i > at && l === '}') + 1).join('\n');
   };
-  const h = new Function(`const calls = []; const toggleEngine = () => calls.push('engine'); const askParkSeries = (t) => calls.push('series ' + t); const askBringBack = (c) => calls.push('back ' + c.join(','));
+  const h = new Function(`const calls = []; const toggleEngine = () => calls.push('engine'); const askParkTag = (t) => calls.push('series ' + t); const askBringBack = (c) => calls.push('back ' + c.join(','));
     ${['plain', 'whyNot', 'actUndo', 'notDoneText', 'answeredText', 'askedAgain'].map(code).join('\n')}
     return { actUndo, notDoneText, answeredText, askedAgain, calls };`)();
   const engine = h.actUndo({ do: 'engine' });

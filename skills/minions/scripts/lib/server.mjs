@@ -167,7 +167,7 @@ function need(v, what) {
 const LABELS = {
   keep: 'Keep the default', tick: 'This is it', accept: 'Accept selected', consider: 'Take into consideration', drop: 'Drop', park: 'Put away', unpark: 'Bring back',
   move: 'Move', seen: 'I have seen these', engineOn: 'Resume', engineOff: 'Pause', stop: 'Stop', fine: 'It is fine',
-  close: 'Close series', reopen: 'Reopen series', end: 'End', edit: 'Save card', overturn: 'Overturn',
+  close: 'Close tag', reopen: 'Reopen tag', end: 'End', edit: 'Save card', overturn: 'Overturn',
 };
 
 function ctx0(root) {
@@ -483,10 +483,10 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
       if (req.method === 'GET' && p === '/picker.js') return sendStill(res, null, PICKER_FILE);
       if (req.method === 'GET' && p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
       if (req.method === 'GET' && p === '/state') {
-        if (!['series', 'card', 'health'].some((k) => url.searchParams.has(k))) return state.send(res);
+        if (!['tag', 'card', 'health'].some((k) => url.searchParams.has(k))) return state.send(res);
         const ctx = rootCtx(root);
         try {
-          if (url.searchParams.has('series')) return sendPacked(res, JSON.stringify(seriesState(ctx, url.searchParams.get('series'))));
+          if (url.searchParams.has('tag')) return sendPacked(res, JSON.stringify(seriesState(ctx, url.searchParams.get('tag'))));
           if (url.searchParams.has('card')) return sendPacked(res, JSON.stringify(cardState(ctx, url.searchParams.get('card'), { hubbed })));
           if (url.searchParams.has('health')) return sendPacked(res, JSON.stringify(healthDetail(ctx, url.searchParams.get('health'))));
         } catch (e) {

@@ -40,7 +40,7 @@ function worktreeOf(out) {
 test('page: one file holds the seven screens, the token meta and the event stream, and asks no other host; its fonts are served with their licences', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(html, /<meta name="minions-token" content="__MINIONS_TOKEN__">/);
-  for (const screen of ['For you', 'Board', 'Plan', 'Live', 'Series', 'Rules', 'Health']) assert.ok(html.includes(`'${screen}'`), `no screen ${screen}`);
+  for (const screen of ['For you', 'Plan', 'Board', 'Live', 'Rules', 'Health']) assert.ok(html.includes(`'${screen}'`), `no screen ${screen}`);
   assert.match(html, /EventSource\('events'\)/);
   const outside = html.match(/\b(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"')]*/gi) ?? [];
   assert.deepEqual(outside.filter((u) => !/^\/\/www\.w3\.org\/2000\/svg$/.test(u.replace(/^https?:/, ''))), []);
@@ -151,7 +151,7 @@ test('page data: since the last seen, today, the debt limits, the health details
   });
 }));
 
-test('page acts: replace and end a rule, close and reopen a series, edit a card, add with criteria picked by who proves them; each is the owner\'s with his words', withEnv({ git: false }, async (e) => {
+test('page acts: replace and end a rule, close and reopen a tag, edit a card, add with criteria picked by who proves them; each is the owner\'s with his words', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'act', '--words', 'go']);
   e.ok(['add', 'one', '--c', '[see] ok', '--tag', 'rel', '--words', 'w']);
   e.ok(['done', '1', '--note', 'made']);
@@ -172,14 +172,14 @@ test('page acts: replace and end a rule, close and reopen a series, edit a card,
     rules = (await json('state')).rules;
     assert.ok(!rules.some((d) => d.text === 'keep it tiny'));
     assert.ok(rules.some((d) => d.text === 'Ended D2: keep it tiny' && d.scope.includes('once')));
-    r = await act({ do: 'series', tag: 'rel', state: 'closed', words: 'ship it' });
+    r = await act({ do: 'tag', tag: 'rel', state: 'closed', words: 'ship it' });
     assert.equal(r.ok, true, r.said);
     assert.equal(last().words, 'ship it');
-    assert.equal((await json('state?series=rel')).series.state, 'closed');
-    r = await act({ do: 'series', tag: 'rel', state: 'open' });
+    assert.equal((await json('state?tag=rel')).tag.state, 'closed');
+    r = await act({ do: 'tag', tag: 'rel', state: 'open' });
     assert.equal(r.ok, true, r.said);
-    assert.equal(last().words, 'Reopen series');
-    assert.equal((await json('state?series=rel')).series.state, 'open');
+    assert.equal(last().words, 'Reopen tag');
+    assert.equal((await json('state?tag=rel')).tag.state, 'open');
     r = await act({ do: 'add', title: 'two', why: 'because', c: [{ text: 'it runs', by: 'test' }, { text: 'it reads well', by: 'see' }, { text: 'I like it', by: 'owner' }], class: 'critical', area: 'ui', tags: ['rel'], words: 'because' });
     assert.equal(r.ok, true, r.said);
     const added = last();
@@ -194,12 +194,12 @@ test('page acts: replace and end a rule, close and reopen a series, edit a card,
     assert.equal(card.area, 'ui/x');
     assert.deepEqual(card.tags, []);
     assert.equal(card.criteria.length, 4);
-    assert.equal((await act({ do: 'series', tag: 'rel', state: 'gone' })).ok, false);
+    assert.equal((await act({ do: 'tag', tag: 'rel', state: 'gone' })).ok, false);
     assert.equal((await act({ do: 'end', rule: 'D99' })).ok, false);
   });
 }));
 
-test('page acts: replacing a rule keeps what ends it, a date, a series or a card', withEnv({ git: false }, async (e) => {
+test('page acts: replacing a rule keeps what ends it, a date, a tag or a card', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'ends', '--words', 'go']);
   e.ok(['add', 'one', '--c', '[see] ok', '--tag', 'rel', '--words', 'w']);
   e.ok(['tag', 'rel', '--title', 'Release', '--words', 'track it']);
@@ -225,12 +225,12 @@ test('page: an idea offers to be taken into consideration in its card sheet only
   assert.match(html, /^  eye: '<path /m);
 });
 
-const RECORD_ACTS = ['undodone', 'accept', 'consider', 'owndone', 'park', 'unpark', 'dropcard', 'totop', 'moveup', 'movedown', 'keep', 'answer', 'tickyes', 'sendback', 'ideasaccept', 'ideasconsider', 'ideaspark', 'ideasdrop', 'parkseries', 'reopenseries', 'endrule', 'seenwords', 'protok', 'engine'];
+const RECORD_ACTS = ['undodone', 'accept', 'consider', 'owndone', 'park', 'unpark', 'dropcard', 'totop', 'moveup', 'movedown', 'keep', 'answer', 'tickyes', 'sendback', 'ideasaccept', 'ideasconsider', 'ideaspark', 'ideasdrop', 'parktag', 'reopentag', 'endrule', 'seenwords', 'protok', 'engine'];
 
 test('page: a lane, a Live row, the owner\'s tasks and every list carry no act that changes the record; a tap on them only opens', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   const acts = (code) => [...code.matchAll(/data-act="([a-z-]+)"/g)].map((m) => m[1]).filter((a) => RECORD_ACTS.includes(a));
-  for (const name of ['colHtml', 'cardBtn', 'waitRow', 'outsideBlock', 'owedBlock', 'mergesBlock', 'vLive', 'decidedHtml', 'vSeries', 'vHealth']) assert.deepEqual(acts(pageCode(html, name)), [], `${name} carries an act`);
+  for (const name of ['colHtml', 'cardBtn', 'waitRow', 'outsideBlock', 'owedBlock', 'mergesBlock', 'vLive', 'decidedHtml', 'vHealth']) assert.deepEqual(acts(pageCode(html, name)), [], `${name} carries an act`);
   const rules = pageCode(html, 'vRules');
   assert.deepEqual(acts(rules.slice(rules.indexOf('const ruleHtml'), rules.indexOf('const why'))), [], 'a rule in the list carries an act');
   assert.match(rules, /data-act="rule" data-arg="' \+ r\.label/, 'a tap on a rule opens its sheet');
@@ -265,7 +265,7 @@ test('page: on a laptop single keys and Enter only move and open; nothing that c
 test('page: the engine switch is not in the Live header, asks first and is not offered while a session leads', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   const header = pageCode(html, 'renderHeader');
-  const live = header.slice(header.indexOf("} else if (s === 'live') {"), header.indexOf("} else if (s === 'series') {"));
+  const live = header.slice(header.indexOf("} else if (s === 'live') {"), header.indexOf("} else if (s === 'rules') {"));
   assert.doesNotMatch(live, /primaryBtn|toggleEngine|Pause|Resume/);
   assert.match(live, /, ''\);$/m, 'the Live header has no tools of its own');
   const toggle = pageCode(html, 'toggleEngine');
@@ -283,9 +283,9 @@ test('page: weighty acts ask first and name what they touch in numbers on their 
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   const acts = pageCode(html, 'ACT');
   const body = (name) => { const at = acts.indexOf(`\n  ${name}: `); assert.ok(at >= 0, `no act ${name}`); const next = acts.slice(at + 1).search(/\n  [a-z'-]+: /); return acts.slice(at, next < 0 ? undefined : at + 1 + next); };
-  assert.match(pageCode(html, 'askParkSeries'), /confirmAct\([^]*yes: \(parked \? 'Bring back ' : 'Put away '\) \+ plural\(open, 'card'\)/);
-  assert.match(pageCode(html, 'askReopenSeries'), /confirmAct\([^]*yes: 'Reopen it · ' \+ plural\(info\.total, 'card'\)/);
-  assert.match(pageCode(html, 'openCloseSeries'), /'Close it · ' \+ info\.done \+ ' of ' \+ plural\(info\.total, 'card'\) \+ ' done/);
+  assert.match(pageCode(html, 'askParkTag'), /confirmAct\([^]*yes: \(parked \? 'Bring back ' : 'Put away '\) \+ plural\(open, 'card'\)/);
+  assert.match(pageCode(html, 'askReopenTag'), /confirmAct\([^]*yes: 'Reopen it · ' \+ plural\(info\.total, 'card'\)/);
+  assert.match(pageCode(html, 'openCloseTag'), /'Close it · ' \+ info\.done \+ ' of ' \+ plural\(info\.total, 'card'\) \+ ' done/);
   assert.match(body('tickyes'), /confirmAct\([^]*yes: 'Tick ' \+ plural\(n, 'criterion', 'criteria'\) \+ ' of ' \+ tag/);
   assert.match(body('endrule'), /confirmAct\([^]*yes: 'End ' \+ a \+ \(nb \? ' · out of ' \+ plural\(nb, 'open brief'\)/);
   assert.match(body('seenwords'), /confirmAct\([^]*yes: 'Mark ' \+ \[nw \? plural\(nw, 'act'\)/);
@@ -298,18 +298,18 @@ test('page: weighty acts ask first and name what they touch in numbers on their 
   const confirm = pageCode(html, 'confirmAct');
   assert.match(confirm, /\{ focus: '\[data-k="confirm-no"\]' \}/, 'Cancel takes the focus, so Enter does not confirm');
   assert.match(pageCode(html, 'stIdeas'), /const sel = S\.ideaSel\[it\.id\] \|\| \(S\.ideaSel\[it\.id\] = \[\]\);/, 'nothing is selected at first');
-  assert.doesNotMatch(html, /#app\[data-mode="phone"\] \.tools \.bl \{ display: none; \}/, 'the series buttons keep their words on a phone');
+  assert.doesNotMatch(html, /#app\[data-mode="phone"\] \.tools \.bl \{ display: none; \}/, 'the tag buttons keep their words on a phone');
 });
 
 test('page: the Undo of a weighty act asks the same counted question again; it never sends the reverse act on one tap', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(pageCode(html, 'doAct'), /const undo = opts\.ask \? opts\.ask : ub \?/);
-  assert.match(pageCode(html, 'askParkSeries'), /doAct\(\{ do: parked \? 'unpark' : 'park', tag \}, \{ ask: \(\) => askParkSeries\(tag\),/);
-  assert.match(pageCode(html, 'askReopenSeries'), /\{ ask: \(\) => askCloseSeries\(tag\),/);
-  assert.match(html, /\{ ask: \(\) => askReopenSeries\(tag\), text: 'Closed the series '/);
+  assert.match(pageCode(html, 'askParkTag'), /doAct\(\{ do: parked \? 'unpark' : 'park', tag \}, \{ ask: \(\) => askParkTag\(tag\),/);
+  assert.match(pageCode(html, 'askReopenTag'), /\{ ask: \(\) => askCloseTag\(tag\),/);
+  assert.match(html, /\{ ask: \(\) => askReopenTag\(tag\), text: 'Closed the tag '/);
   const engine = pageCode(html, 'toggleEngine');
   assert.equal((engine.match(/\{ ask: toggleEngine,/g) || []).length, 2);
-  for (const code of [pageCode(html, 'askParkSeries'), pageCode(html, 'askReopenSeries'), engine]) assert.doesNotMatch(code, /undo: \{ do: '(park|unpark|series|engine)'(?:, tag)?/, 'a weighty act keeps a one-tap undo');
+  for (const code of [pageCode(html, 'askParkTag'), pageCode(html, 'askReopenTag'), engine]) assert.doesNotMatch(code, /undo: \{ do: '(park|unpark|tag|engine)'(?:, tag)?/, 'a weighty act keeps a one-tap undo');
   assert.doesNotMatch(pageCode(html, 'ideasDo'), /undo: \{ do: 'unpark', cards: sel \}, text: 'Dropped ' \+ name \+ '\.', undone: 'Undone: ' \+ name \+ ' are back\.'/);
 });
 
@@ -390,7 +390,7 @@ test('page: refusals and answers after an act are one plain sentence for the own
 
 test('page: For you is one list, the first item open and the others folded to their question and what waits on them; what was done here today, with its undo, is under Around the board', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(pageCode(html, 'route'), /const scr = SCREENS\.some\(\(s\) => s\.id === p\[0\]\) \? p\[0\] : 'turn';/, 'the page opens on For you, also when nothing waits');
+  assert.match(pageCode(html, 'route'), /const scr = ALL_SCREENS\.some\(\(s\) => s\.id === p\[0\]\) \? p\[0\] : 'turn';/, 'the page opens on For you, also when nothing waits');
   const turn = pageCode(html, 'vTurn');
   assert.match(turn, /q\.map\(\(w\) => \(w === it \? '<li class="fi open" data-k="fi-open">' \+ stageHtml\(w\) \+ '<\/li>' : waitRow\(w\)\)\)/);
   assert.doesNotMatch(turn, /standsHtml|doneBlock|ownBlock|outsideBlock|owedBlock|mergesBlock|laterBlock|ctxHtml|sinceLine/, 'nothing but the list is on the screen');
@@ -438,7 +438,7 @@ test('page: Live shows tiles with a title, a plain state and since when; technic
   assert.match(html, /screen: 'turn', turnId: null/);
   assert.doesNotMatch(html, /liveTech: true/, 'closed by default');
   const live2 = pageCode(html, 'renderHeader');
-  assert.doesNotMatch(live2.slice(live2.indexOf("} else if (s === 'live') {"), live2.indexOf("} else if (s === 'series') {")), /slot/, 'the Live header counts no slots');
+  assert.doesNotMatch(live2.slice(live2.indexOf("} else if (s === 'live') {"), live2.indexOf("} else if (s === 'rules') {")), /slot/, 'the Live header counts no slots');
   const insp = pageCode(html, 'inspector');
   assert.match(insp, /'<div class="insp-b" id="insp-b" data-scroll="insp-' \+ no \+ '">' \+ inspBody\(c, readonly, facts\) \+ '<\/div>' \+ actBar \+ '<\/aside>'/, 'the acts sit at the bottom, away from Close');
   assert.match(insp, /<p class="istate" data-k="insp-state">' \+ esc\(stateLine\(Object\.assign\(\{ no \}, c\)\)\.text\)/);
@@ -458,15 +458,15 @@ test('page: an Undo in what was done today opens the weighty act\'s own question
     const getJson = async (u) => ({ card: { column: cols[decodeURIComponent(u.split('=')[1])] } });
     const cardName = (n) => 'card ' + n;
     const doneMark = (id, st) => calls.push(['mark', id, st]); const toast = (t) => calls.push(['toast', t]); const render = () => {};
-    const toggleEngine = () => calls.push(['ask', 'engine']); const askParkSeries = (t) => calls.push(['ask', 'park ' + t]);
-    const askCloseSeries = (t) => calls.push(['ask', 'close ' + t]); const askReopenSeries = (t) => calls.push(['ask', 'reopen ' + t]);
+    const toggleEngine = () => calls.push(['ask', 'engine']); const askParkTag = (t) => calls.push(['ask', 'park ' + t]);
+    const askCloseTag = (t) => calls.push(['ask', 'close ' + t]); const askReopenTag = (t) => calls.push(['ask', 'reopen ' + t]);
     const doAct = (b) => { calls.push(['act', b.do]); return Promise.resolve({ ok: true }); };
-    ${['seriesNow', 'undoAsk', 'undoMoved', 'runUndo'].map((n) => pageCode(html, n)).join('\n')}
+    ${['tagNow', 'undoAsk', 'undoMoved', 'runUndo'].map((n) => pageCode(html, n)).join('\n')}
     return { runUndo, calls, setCols: (c) => { cols = c; } };`)(board);
-  const board = { st: { board: { engine: { on: true } } }, series: [{ tag: 'later', state: 'open', total: 3, done: 0 }], tags: [] };
+  const board = { st: { board: { engine: { on: true } } }, tags: [{ tag: 'later', state: 'open', total: 3, done: 0 }] };
   let h = make(board);
   await h.runUndo({ id: 'a', asked: { do: 'unpark', tag: 'later' } });
-  assert.deepEqual(h.calls, [['ask', 'park later']], 'the Undo of bringing a series back opens its counted question; nothing is sent');
+  assert.deepEqual(h.calls, [['ask', 'park later']], 'the Undo of bringing a tag back opens its counted question; nothing is sent');
   h = make(board);
   await h.runUndo({ id: 'b', asked: { do: 'engine', on: true } });
   assert.deepEqual(h.calls, [['ask', 'engine']], 'the Undo of resuming the engine opens its question');
@@ -813,7 +813,7 @@ test('page: one function words where a card stands, and a card in a pull request
   assert.equal(h.noUrl('in a pull request: https://forge.example/changes/abc'), 'in a pull request');
   assert.equal(h.noUrl('see https://example.org/page'), 'see https://example.org/page');
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  for (const name of ['cardBtn', 'inspector', 'vLive', 'vSeries', 'palItems']) assert.match(pageCode(html, name), /stateLine\(|stateHtml\(|lineOf\(/, `${name} words the state with the one function`);
+  for (const name of ['cardBtn', 'inspector', 'vLive', 'palItems']) assert.match(pageCode(html, name), /stateLine\(|stateHtml\(|lineOf\(/, `${name} words the state with the one function`);
   assert.doesNotMatch(html, /Nothing cut from it yet/);
 });
 
@@ -900,7 +900,7 @@ test('page: dropping one card asks first; the first card of Ready offers no move
   assert.deepEqual(one.calls[1].opts.undo, { do: 'unpark', cards: [2] });
   assert.match(pageCode(html, 'ACT'), /^  dropcard: \(a\) => askDrop\(cno\(a\)\),$/m);
   assert.match(pageCode(html, 'askDrop'), /^  confirmAct\(/m);
-  assert.match(pageCode(html, 'inspector'), /\.filter\(\(a\) => a\[0\] === 'movedown' \|\| base\.place > 1\)/);
+  assert.match(pageCode(html, 'inspector'), /\.filter\(\(a\) => \(a\[0\] === 'movedown' \? base\.place < readyNos\(\)\.length : base\.place > 1\)\)/, 'the first card offers no move up and the last no move down');
 });
 
 test('page: a pull request put off leaves the pull requests in care at once', () => {
