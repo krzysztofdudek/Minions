@@ -29,7 +29,7 @@ Some things on a board are yours alone: its goal, its test command, how much is 
 
 `--area` names the part of the code a card touches: `--area search`, `--area billing/tax`.
 
-- Cards of one area go to one worker in one batch. No two batches that are open at the same time share an area, so two workers do not meet in the same files. A reported batch that a question holds does not keep its area closed: other cards of that area can start in a new batch while the question is open.
+- Cards of one area go to one worker in one batch. No two batches that are open at the same time share an area, so two workers do not meet in the same files. A reported batch that a question holds does not keep its area closed: other cards of that area can start in a new batch while the question is open. The same holds for a batch a question stopped, while every card still open in it waits on an answer.
 - When an agent files cards for you, it sets the area, and you can change it: `minions edit 4 --area search --words "…"`.
 - A card with no area is still worked. The tool then cannot keep it apart from the others and says so: `no area: collisions are not checked`.
 - Three batches are open at once by default: `minions set wip 2`.
