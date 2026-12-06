@@ -9,6 +9,7 @@ import { landedItems, unjudgedItems, flagSettled, doubtWaiting, settledText, dou
 import { allWaits, failedCall } from './waits.mjs';
 import { clockMs } from './clock.mjs';
 import { seatsView } from './seats.mjs';
+import { filesOf, conflicted } from './turns.mjs';
 import { pushHealth } from './pushes.mjs';
 import { median, plural, short, realpath, Refusal, processCache } from './util.mjs';
 
@@ -173,10 +174,15 @@ export function conflictFiles(b, nowMs = clockMs()) {
   for (const x of b.batches.values()) {
     for (const f of x.fails) {
       if (f.kind !== 'conflict' || Date.parse(f.at) < from) continue;
-      for (const file of (f.files ?? (f.detail ?? '').split(', ')).filter(Boolean)) count.set(file, (count.get(file) ?? 0) + 1);
+      for (const file of filesOf(f)) count.set(file, (count.get(file) ?? 0) + 1);
     }
   }
   return [...count].map(([file, n]) => ({ file, n })).sort((p, q) => q.n - p.n || p.file.localeCompare(q.file));
+}
+
+// open batches that a landing conflict sent back twice or more, the most often first
+export function conflictLoops(b) {
+  return b.openBatches().map((x) => ({ batch: x, ...conflicted(x) })).filter((x) => x.times > 1).sort((p, q) => q.times - p.times || p.batch.n - q.batch.n);
 }
 
 const COST_LANDINGS = 10;
@@ -260,6 +266,10 @@ export function health(ctx) {
       label: 'agents at once on this machine', text: `${seats.running} of ${seats.cap}${seats.waiting.length ? ` · waiting for a seat: ${seats.waiting.map((w) => w.name).join(', ')}` : ''}`, detail: '', cmd: `${m} hub agents`,
     },
   };
+  const loops = conflictLoops(b);
+  const looping = loops.length ? {
+    conflict_loops: { value: loops.length, level: 'warn', label: 'batches back for conflicts twice or more', text: loops.map((x) => `B${x.batch.no} ${plural(x.times, 'time')} in ${x.files.join(', ')}`).join(' · '), detail: '', cmd: `${m} health conflict-loops` },
+  } : {};
   const push = pushHealth(b, m);
   const out = {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
@@ -281,6 +291,7 @@ export function health(ctx) {
     ...damaged,
     ...requirements,
     ...seated,
+    ...looping,
     ...(push ? { push } : {}),
   };
   if (lag) {
@@ -480,6 +491,8 @@ export function healthDetail(ctx, key) {
     items = allWaits(ctx).map((w) => ({ label: b.label(w.ref), kind: w.kind, text: `${w.line}, since ${w.since}${w.over ? ', past wait.limit' : ''} → ${w.move}`, since: w.since, secs: Math.round(w.ms / 1000), over: w.over, move: w.move, cards: b.cardsOf(w.cards).map(cardRef) }));
   } else if (key === 'conflicts') {
     items = conflictFiles(b).map((f) => ({ label: f.file, text: plural(f.n, 'conflict'), n: f.n }));
+  } else if (key === 'conflict_loops') {
+    items = conflictLoops(b).map((x) => ({ label: `B${x.batch.no}`, text: `${plural(x.times, 'conflict')} in ${x.files.join(', ')}`, n: x.times, cards: b.cardsOf(x.batch.active).map(cardRef) }));
   } else if (key === 'lead_calls') {
     items = leadCalls(b).failed.map((l) => ({ label: `L${l.no}`, situation: l.situation, text: `${l.situation}${l.ref ? ` on ${b.label(l.ref)}` : ''}: ${l.note ?? ''}`, at: l.closedAt }));
   } else if (key === 'seats') {
