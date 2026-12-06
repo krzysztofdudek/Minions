@@ -30,10 +30,6 @@ function callerLine(ctx, b) {
 export function sessionContext(ctx) {
   const b = ctx.board();
   const lines = [];
-  if (ctx.m !== 'minions') {
-    lines.push(`minions below is: ${ctx.m}`);
-    ctx.m = 'minions';
-  }
   lines.push(
     `Minions board at ${ctx.root}. This is the state from the record, not a summary: act on it.`,
     callerLine(ctx, b),
