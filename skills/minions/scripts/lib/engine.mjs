@@ -7,7 +7,7 @@ import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
-import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode } from './batches.mjs';
+import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { LANGS, ownerLang, budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
@@ -404,7 +404,7 @@ export class Tick {
     if (deliversPr(this.b) || !this.b.config.get('land.auto')) return;
     for (const { id } of this.b.openBatches()) {
       const batch = this.b.batches.get(id);
-      if (batch.state !== 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.heldByTarget(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id)) continue;
+      if (batch.state !== 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.heldByTarget(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
       const repoDir = this.ctx.repoDir(batch.repo ?? null, { quiet: true });
       if (!repoDir) continue;
       const key = `${this.ctx.root}\0land\0${batch.id}`;
