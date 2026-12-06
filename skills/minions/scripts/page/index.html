@@ -701,6 +701,23 @@ div.ag.ltile:hover { background: transparent; }
 .pli.done .ptx, .pli.away .ptx { color: var(--gray); }
 .paway { padding: 8px 0 0; }
 .paway > .lbl { display: block; padding: 0 10px 2px 48px; }
+#plan-strip { flex: none; padding: 8px 8px 0; }
+.pstrip { margin: 0 2px 2px; padding: 10px 12px; border: 1px solid var(--lit); border-radius: 10px; background: var(--panel2); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12.5px; }
+.pstrip .pst-t { flex: 1 1 260px; min-width: 0; line-height: 1.5; }
+.pstrip .pst-t b { color: var(--bone); font-weight: 600; }
+.pstrip .sep { color: var(--gray2); padding: 0 6px; }
+.pstrip .pst-c, .pstrip .sep { display: inline-block; white-space: nowrap; }
+.pchanged .diff div { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pstrip .pst-a { display: flex; flex-wrap: wrap; gap: 6px; }
+.pstrip .pst-o { flex: 1 0 100%; color: var(--gray); }
+.pchg { display: inline-block; font: 500 max(10.5px, var(--t-min, 0px))/16px var(--mono); color: var(--gold); border: 1px solid var(--gold-dim); border-radius: 5px; padding: 0 5px; margin-right: 4px; white-space: nowrap; letter-spacing: 0; }
+.pchg.dropped { color: var(--fail); border-color: rgba(229,103,92,.5); }
+.pli.chg > .prow { box-shadow: inset 2px 0 0 var(--gold-dim); }
+.pli.struck .ptx { text-decoration: line-through; color: var(--gray); }
+.pg-f .pg-c { color: var(--gold); }
+.diff .ad { background: rgba(69,212,131,.07); }
+.diff .ad span:first-child { color: var(--proof); }
+.pchanged dl.kv { margin-top: 8px; }
 #app[data-compact] .plist { padding-left: 4px; }
 #app[data-compact] .prow .pm { padding-left: 0; }
 #app[data-compact] .pcut > ol { margin-left: 12px; }
@@ -1524,11 +1541,11 @@ function route() {
     const P = planOf(S.MS);
     const by = new URLSearchParams(query || '').get('by');
     if (by != null) S.planBy = P.families.includes(by) ? by : '';
-    else if (p[1] && P.tags[p[1]]) S.planBy = P.tags[p[1]].family || '';
+    else if (p[1] && p[1] !== PLAN_CHANGES && P.tags[p[1]]) S.planBy = P.tags[p[1]].family || '';
     savePlanPrefs();
     if (prev !== 'plan') S.planShownGroup = null;
     S.planGroup = p[1] || null;
-    if (p[1] && S.planGroup !== S.planShownGroup) { if (planFolded({ key: p[1], info: P.tags[p[1]] })) S.planFold[p[1]] = false; S.planScroll = p[1]; }
+    if (p[1] && p[1] !== PLAN_CHANGES && S.planGroup !== S.planShownGroup) { if (planFolded({ key: p[1], info: P.tags[p[1]] })) S.planFold[p[1]] = false; S.planScroll = p[1]; }
     S.planShownGroup = S.planGroup;
     if (p[2] && cno(p[2]) != null) { S.sel = cno(p[2]); loadCard(S.sel); }
     const want = '#/' + planPath(S.planGroup, S.sel);
@@ -2122,7 +2139,7 @@ function filtered(list) {
   });
 }
 function anyFilter() { return S.f.series.length || S.f.areas.length || S.f.refs.length || S.f.q.trim(); }
-function filterCount() { return S.f.series.length + S.f.areas.length + S.f.refs.length + (S.f.parked ? 1 : 0); }
+function filterCount() { return S.f.series.length + S.f.areas.length + S.f.refs.length + (S.f.parked && S.screen !== 'plan' ? 1 : 0); }
 const F_KEY = 'minions:filters:' + location.pathname;
 function loadFilters() {
   let v = null;
@@ -2282,6 +2299,7 @@ function vBoard() {
 
 const P_KEY = 'minions:plan:' + location.pathname;
 const PLAN_REST = '~none';
+const PLAN_CHANGES = 'changes';
 const PLAN_DONE = ['done', 'delivered'];
 const PLAN_AWAY = ['parked', 'dropped'];
 const PLAN_WORDS = ['changed since agreed', 'agreed', 'being considered', 'idea', 'ready', 'in work', 'checking', 'put away'];
@@ -2301,7 +2319,11 @@ function planOf(L) {
   const list = (p.cards || []).map((c, i) => (rows[c.no] = Object.assign({ tags: [], refs: [], after: [], from: [], to: [], waits: [], look: 0, kind: 'task', plain: null, area: null }, c, { title: titles[c.no] == null ? 'card ' + c.no : titles[c.no], idx: i })));
   const tags = {};
   (p.tags || []).forEach((t) => { tags[t.tag] = t; });
-  return (L.planBuilt = { list, rows, tags, families: Array.from(new Set((p.tags || []).map((t) => t.family).filter(Boolean))).sort(natural) });
+  const ch = S.hideWords ? { cards: [], counts: {}, others: {} } : p.changes || { cards: [], counts: {}, others: {}, start: true };
+  const changes = {};
+  ch.cards.forEach((x) => { changes[x.no] = x; });
+  ch.cards.forEach((x) => { const r = rows[x.no]; if (r && x.struck && x.kinds.includes('dropped') && x.before != null && rows[x.before]) r.idx = rows[x.before].idx - 0.5; });
+  return (L.planBuilt = { list, rows, tags, ch, changes, families: Array.from(new Set((p.tags || []).map((t) => t.family).filter(Boolean))).sort(natural) });
 }
 function planFamily() { const P = planOf(M()); return S.planBy && P.families.includes(S.planBy) ? S.planBy : ''; }
 function planRestName(by) { return by ? 'No ' + by : 'Without a plain tag'; }
@@ -2337,9 +2359,10 @@ function planTopo(entries) {
   return out;
 }
 function planShape(g) {
-  const open = g.entries.filter((e) => !PLAN_DONE.includes(e.row.column) && !PLAN_AWAY.includes(e.row.column));
+  const struck = (e) => { const x = planOf(M()).changes[e.row.no]; return !!(x && x.struck); };
+  const open = g.entries.filter((e) => !PLAN_DONE.includes(e.row.column) && (!PLAN_AWAY.includes(e.row.column) || struck(e)));
   g.done = g.entries.filter((e) => PLAN_DONE.includes(e.row.column)).sort((a, b) => byCardNo(b.row.no, a.row.no));
-  g.away = g.entries.filter((e) => PLAN_AWAY.includes(e.row.column));
+  g.away = g.entries.filter((e) => PLAN_AWAY.includes(e.row.column) && !struck(e));
   g.open = open;
   const order = planTopo(open);
   const pos = new Map(order.map((e, i) => [e.row.no, i]));
@@ -2360,7 +2383,7 @@ function planShape(g) {
 }
 function planCounts(g) {
   const n = {};
-  g.open.concat(g.away.filter((e) => e.row.column === 'parked')).forEach((e) => { n[e.row.word] = (n[e.row.word] || 0) + 1; });
+  g.open.concat(g.away).filter((e) => e.row.column !== 'dropped').forEach((e) => { n[e.row.word] = (n[e.row.word] || 0) + 1; });
   const words = PLAN_WORDS.filter((w) => n[w]).map((w) => n[w] + ' ' + (w === 'idea' && n[w] > 1 ? 'ideas' : w));
   const bare = g.open.filter((e) => e.row.kind === 'requirement' && e.row.column === 'agreed' && !e.row.to.length).length;
   if (bare) words.push(bare + (bare === 1 ? ' requirement' : ' requirements') + ' with nothing cut from ' + (bare === 1 ? 'it' : 'them'));
@@ -2372,9 +2395,34 @@ function planWhere(no, groups, here) {
   if (at.some((g) => g.key === here.key)) return '';
   return at.length ? ' under ' + at.map(planGroupName).join(', ') : '';
 }
+const PLAN_CHG = { new: 'new', reworded: 'reworded', moved: 'moved', state: 'state changed', dropped: 'dropped' };
+const PLAN_PART = { title: 'title', plain: 'plain line', criteria: 'criteria', doc: 'document' };
+function planWas(x) {
+  const w = x.was || {};
+  const out = [];
+  (x.moved || []).forEach((m) => {
+    if (m === 'order') out.push(w.place && w.place.after != null ? 'was after card ' + w.place.after : 'was first');
+    if (m === 'tags') out.push((w.tags || []).length ? 'tags were ' + w.tags.join(', ') : 'had no tag');
+    if (m === 'requirement') out.push((w.requirement || []).length ? 'was cut from ' + w.requirement.join(', ') : 'was cut from no requirement');
+    if (m === 'after') out.push((w.after || []).length ? 'waited for ' + w.after.join(', ') : 'waited for no card');
+  });
+  return out;
+}
+function planMarks(x) {
+  if (!x) return '';
+  return x.kinds.map((k) => {
+    let t = PLAN_CHG[k];
+    if (k === 'reworded') t += ': ' + (x.reworded || []).map((p) => PLAN_PART[p] || p).join(', ');
+    if (k === 'state') t = (x.states || []).join(', ') + (x.was && x.was.word ? ' · was ' + x.was.word : '');
+    if (k === 'moved') t += ': ' + planWas(x).join(', ');
+    return '<span class="pchg ' + k + '">' + esc(t) + '</span>';
+  }).join('');
+}
 function planLine(e, g, groups) {
   const r = e.row;
   const bits = ['<b class="pw">' + esc(r.word) + '</b>'];
+  const x = planOf(M()).changes[r.no];
+  if (x) bits.unshift(planMarks(x));
   const waits = r.waits.map((w) => (w.text ? w.text : 'card ' + w.card + planWhere(w.card, groups, g)));
   if (waits.length) bits.push('waits for ' + esc(waits.join(', ')));
   if (r.kind === 'requirement' && r.column === 'agreed' && !r.to.length) bits.push('nothing cut from it yet');
@@ -2387,7 +2435,9 @@ function planLine(e, g, groups) {
 function planRow(e, g, groups, cls) {
   const r = e.row;
   const text = r.plain || r.title;
-  return '<li class="pli' + (cls ? ' ' + cls : '') + '"><button type="button" class="prow" data-act="plancard" data-arg="' + esc(g.key) + '|' + r.no + '" data-k="pr-' + esc(g.key) + '-' + r.no + '"' + (S.sel === r.no && S.planGroup === g.key ? ' aria-current="true"' : '') + ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(r.word) + '"><span class="pt"><span class="no">' + r.no + '</span><span class="ptx">' + esc(text) + '</span></span><span class="pm">' + planLine(e, g, groups) + '</span></button></li>';
+  const x = planOf(M()).changes[r.no];
+  if (x) cls = (cls ? cls + ' ' : '') + 'chg' + (x.struck ? ' struck' : '');
+  return '<li class="pli' + (cls ? ' ' + cls : '') + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><button type="button" class="prow" data-act="plancard" data-arg="' + esc(g.key) + '|' + r.no + '" data-k="pr-' + esc(g.key) + '-' + r.no + '"' + (S.sel === r.no && S.planGroup === g.key ? ' aria-current="true"' : '') + ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(r.word) + (x ? '. Changed since you last looked: ' + esc(x.kinds.map((k) => PLAN_CHG[k]).join(', ')) : '') + '"><span class="pt"><span class="no">' + r.no + '</span><span class="ptx">' + esc(text) + '</span></span><span class="pm">' + planLine(e, g, groups) + '</span></button></li>';
 }
 function planShown(e) { return !anyFilter() || filtered([Object.assign({}, e.row, { title: e.row.title + ' ' + (e.row.plain || '') })]).length > 0; }
 function planGroupHtml(g, groups) {
@@ -2399,6 +2449,8 @@ function planGroupHtml(g, groups) {
   if (g.info && g.info.state === 'closed') facts.push('<b>closed</b>');
   if (g.info && g.info.state === 'parked') facts.push('<b>put away</b>');
   facts.push(g.done.length + ' of ' + total + ' done');
+  const nChg = g.entries.filter((e) => planOf(M()).changes[e.row.no]).length;
+  if (nChg) facts.unshift('<span class="pg-c" data-k="pg-chg-' + esc(g.key) + '">' + plural(nChg, 'change') + '</span>');
   facts.push.apply(facts, planCounts(g));
   if (g.info && g.info.criteria) facts.push(plural(g.info.hold, 'criterion', 'criteria') + ' of ' + g.info.criteria + ' hold' + (g.info.hold === 1 ? 's' : ''));
   const head = '<button type="button" class="pg-h" data-act="planfold" data-arg="' + esc(g.key) + '" data-k="pg-' + esc(g.key) + '" aria-expanded="' + !folded + '"><span class="chev" aria-hidden="true">' + ic(folded ? 'right' : 'chevd') + '</span><span class="pg-t">' + esc(name) + '</span><span class="pg-f">' + facts.join(SEP) + '</span></button>';
@@ -2420,10 +2472,35 @@ function planGroupHtml(g, groups) {
   if (!g.open.length && !g.done.length && !(S.planAway && g.away.length)) body += '<li class="pnote">' + (g.away.length ? 'Only cards put away or dropped carry it.' : 'No card carries it.') + '</li>';
   return '<section class="pg" data-group="' + esc(g.key) + '" aria-label="' + esc(name) + '">' + head + '<ol class="plist" data-list="plan">' + body + '</ol></section>';
 }
+const PLAN_COUNT = [['new', 'new', 'new'], ['reworded', 'reworded', 'reworded'], ['moved', 'moved', 'moved'], ['state', 'state changed', 'states changed'], ['dropped', 'dropped', 'dropped']];
+const PLAN_OTHER = [['rules', 'rule', 'rules'], ['settings', 'setting', 'settings'], ['engine', 'act on the engine', 'acts on the engine'], ['other', 'other act', 'other acts']];
+function planOnly() { return S.planGroup === PLAN_CHANGES; }
+function planStrip() {
+  const P = planOf(M());
+  const ch = P.ch;
+  const n = ch.cards.length;
+  const since = ch.start ? 'Since the board started (you have not marked anything seen yet)' : 'Since you last marked these seen' + (ch.since ? ', ' + ago(ms(ch.since)) : '');
+  const counts = PLAN_COUNT.filter((k) => ch.counts[k[0]]).map((k) => '<span class="pst-c"><b>' + ch.counts[k[0]] + '</b> ' + (ch.counts[k[0]] === 1 ? k[1] : k[2]) + '</span>');
+  const others = PLAN_OTHER.filter((k) => ch.others[k[0]]).map((k) => ch.others[k[0]] + ' ' + (ch.others[k[0]] === 1 ? k[1] : k[2]));
+  const can = n || others.length || M().words.length || (M().decided || []).length;
+  const txt = n ? since + ': ' + counts.join(SEP) : 'Nothing in the plan changed. ' + since + '.';
+  return '<div class="pstrip" role="region" aria-label="Changes since you last looked" data-k="plan-strip"><span class="pst-t">' + txt + '</span><span class="pst-a">' +
+    (n || planOnly() ? '<a class="btn sm' + (planOnly() ? '' : ' quiet') + '" href="#/' + planPath(planOnly() ? null : PLAN_CHANGES) + '" data-k="plan-only"' + (planOnly() ? ' aria-current="page"' : '') + '>' + (planOnly() ? 'Show the whole plan' : 'Show only these') + '</a>' : '') +
+    (can ? '<button type="button" class="btn sm" data-act="seenwords" data-k="plan-seen" aria-haspopup="dialog">' + ic('check') + 'I have seen these…</button>' : '') + '</span>' +
+    (others.length ? '<span class="pst-o" data-k="plan-others">Also in your name since then: ' + esc(others.join(', ')) + ' · <a class="lnk" href="#/rules">Open Rules</a></span>' : '') + '</div>';
+}
+function planChangedHtml(groups) {
+  const P = planOf(M());
+  const rows = P.ch.cards.map((x) => P.rows[x.no]).filter(Boolean).map((r) => ({ row: r, also: [] })).filter(planShown);
+  const g = { key: PLAN_CHANGES };
+  if (!rows.length) return '<div class="empty"><span><b>' + (P.ch.cards.length ? 'No changed card matches.' : 'Nothing in the plan changed.') + '</b>' + (P.ch.cards.length ? '<button type="button" class="lnk" data-act="clearf">Clear the filters</button>' : '') + '</span></div>';
+  return '<section class="pg" data-group="' + PLAN_CHANGES + '" aria-label="Changed since you last looked, the newest first"><ol class="plist" data-list="plan">' + rows.map((e) => planRow(e, g, groups)).join('') + '</ol></section>';
+}
 function planListHtml() {
   const groups = planGroups();
   const shown = groups.filter((g) => !anyFilter() || g.entries.some(planShown));
   if (!groups.length || !planOf(M()).list.length) return '<div class="empty"><span><b>Nothing is planned.</b>Cards you add or accept stand here, grouped by their tags.</span></div>';
+  if (planOnly()) return planChangedHtml(groups);
   if (!shown.length) return '<div class="empty"><span><b>No card matches.</b><button type="button" class="lnk" data-act="clearf">Clear the filters</button></span></div>';
   return shown.map((g) => planGroupHtml(g, groups)).join('');
 }
@@ -2441,11 +2518,12 @@ function vPlan() {
     '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog" aria-label="Grouping and filters' + (nOn ? ', ' + nOn + ' filters active' : '') + '">' + ic('filter') + 'Filters' + (nOn ? ' <span class="badge">' + nOn + '</span>' : '') + '</button></div>';
   const pill = S.held.plan ? '<button type="button" class="pill" data-act="applyb" data-k="pill-p">' + plural(S.held.plan, 'update') + ' · show</button>' : '';
   const insp = S.sel ? inspector(S.sel, S.mode === 'wide' ? '' : compact() ? 'sheet' : 'over') : '';
-  return tb + '<div class="boardmain planmain" id="planmain" data-hold="plan">' + pill + '<section class="pane plan-p" aria-label="Plan"><div class="pane-b" id="plan-b" data-scroll="plan">' + planListHtml() + '</div></section>' + insp + '</div>';
+  return tb + '<div class="boardmain planmain" id="planmain" data-hold="plan">' + pill + '<section class="pane plan-p" aria-label="Plan"><div id="plan-strip">' + planStrip() + '</div><div class="pane-b" id="plan-b" data-scroll="plan">' + planListHtml() + '</div></section>' + insp + '</div>';
 }
 function renderPlanList() {
   const b = $('#plan-b'); if (!b || S.screen !== 'plan') return;
   const v = snapshotView();
+  const st = $('#plan-strip'); if (st) st.innerHTML = planStrip();
   b.innerHTML = planListHtml();
   restoreView(v);
 }
@@ -2555,12 +2633,23 @@ function noCriterion(c, readonly) {
   if (c.column === 'owner') return '<p class="muted">No criterion. This task is yours, and it is done when you say so.</p>';
   return '<p class="muted">No criterion yet, so the card is unshaped. A card needs one before an agent takes it.' + (c.column === 'ready' && !readonly ? ' <button type="button" class="lnk" data-act="edit" data-arg="' + c.no + '">Add one</button>' : '') + '</p>';
 }
+function planChangedSection(no) {
+  const x = planOf(M()).changes[no];
+  if (!x) return '';
+  const w = x.was || {};
+  const kv = [];
+  const moves = planWas(x);
+  if (moves.length) kv.push(['Moved', esc(cap(moves.join(', ')))]);
+  if (x.states) kv.push(['State', esc(cap(x.states.join(', '))) + (w.word ? ' <span class="muted">· was ' + esc(w.word) + '</span>' : '')]);
+  const diff = (x.diff || []).length ? '<div class="diff" data-k="card-diff" aria-label="Before and after"><span class="hd">' + esc(cap((x.reworded || []).map((p) => PLAN_PART[p] || p).join(', '))) + ' · before and after</span>' + x.diff.map((l) => '<div class="' + (l[0] === '-' ? 'rm' : 'ad') + '"><span>' + (l[0] === '-' ? '−' : '+') + '</span><span>' + esc(l.slice(2)) + '</span></div>').join('') + (x.more ? '<div><span></span><span class="muted">… ' + plural(x.more, 'more changed line') + '</span></div>' : '') + '</div>' : '';
+  return '<section class="pchanged" data-k="card-changed"><span class="lbl">Changed since you last looked · ' + tc(x.at) + '</span><p>' + planMarks(x) + '</p>' + diff + (kv.length ? '<dl class="kv">' + kv.map((k) => '<dt>' + k[0] + '</dt><dd>' + k[1] + '</dd>').join('') + '</dl>' : '') + '</section>';
+}
 function inspBody(c, readonly, facts) {
   const words = [];
   if (c.words) words.push('<div class="words"><q>' + esc(c.words) + '</q><small>your words when you filed it, ' + esc(viaWord(c.via)) + '</small></div>');
   (c.returns || []).forEach((r) => words.push('<div class="words"><q>' + esc(r.words) + '</q><small>you sent it back · ' + tc(r.at) + '</small></div>'));
   const why = c.plain ? '<span class="lbl">For you</span><p data-k="card-plain">' + esc(c.plain) + '</p>' + (c.why ? '<span class="lbl" style="margin-top:12px">Why, for agents</span><p class="muted" data-k="card-why">' + esc(c.why) + '</p>' : '') : '<span class="lbl">Why</span><p>' + (c.why ? esc(c.why) : '<span class="muted">No reason recorded.</span>') + '</p>';
-  let h = '<section>' + why + words.join('') + (c.accepted && c.column !== 'owner' && c.for !== 'owner' ? '<p class="muted" style="font-size:12px;margin-top:8px">' + (c.column === 'ready' ? 'In Ready by: ' : 'Let into Ready by: ') + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + '</section>';
+  let h = (S.screen === 'plan' ? planChangedSection(c.no) : '') + '<section>' + why + words.join('') + (c.accepted && c.column !== 'owner' && c.for !== 'owner' ? '<p class="muted" style="font-size:12px;margin-top:8px">' + (c.column === 'ready' ? 'In Ready by: ' : 'Let into Ready by: ') + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + '</section>';
   let t = '';
   const lk = c.linked || {};
   const far = c.far || [];
@@ -3431,11 +3520,12 @@ const ACT = {
   },
   seenwords: () => {
     const L = M();
-    const nw = Math.max(L.words.length, (L.st.since || {}).words || 0), nd = (L.decided || []).length;
+    const nw = Math.max(L.words.length, (L.st.since || {}).words || 0), nd = (L.decided || []).length, nc = planOf(L).ch.cards.length;
     const what = [nw ? plural(nw, 'act') + ' in your name' : '', nd ? plural(nd, 'ruling') + ' decided without asking' : ''].filter(Boolean).join(' and ');
-    confirmAct({ title: 'Mark these as seen?', body: '<p style="font-size:14px">' + esc(cap(what)) + ' leave this list. The record keeps them; only the mark of what you have seen moves.</p>',
-      yes: 'Mark ' + [nw ? plural(nw, 'act') : '', nd ? plural(nd, 'ruling') : ''].filter(Boolean).join(' and ') + ' as seen', icon: 'check',
-      run: () => doAct({ do: 'seen' }, { text: 'Marked ' + what + ' as seen.' }) });
+    const marks = nc ? 'The marks of ' + plural(nc, 'change') + ' on Plan clear' + (what ? ', and ' + what + ' leave the list of what was recorded in your name' : '') + '.' : cap(what) + ' leave the list of what was recorded in your name.';
+    confirmAct({ title: 'Mark these as seen?', body: '<p style="font-size:14px">' + esc(marks) + ' The record keeps them; only the mark of what you have seen moves.</p>',
+      yes: 'Mark ' + [nw ? plural(nw, 'act') : '', nd ? plural(nd, 'ruling') : '', nc ? plural(nc, 'change') : ''].filter(Boolean).join(' and ') + ' as seen', icon: 'check',
+      run: () => doAct({ do: 'seen' }, { text: 'Marked ' + ([nc ? plural(nc, 'change') + ' on Plan' : '', what].filter(Boolean).join(' and ') || 'everything') + ' as seen.' }) });
   },
   htile: (a) => { go('health/' + a); },
   healthback: () => go('health'),
@@ -3760,7 +3850,7 @@ function bindFilters() {
   if (aw) aw.addEventListener('change', () => { S.planAway = aw.checked; savePlanPrefs(); render(); });
 }
 function refreshFilters() { const L = $('#layer'); const a = document.activeElement; const k = a && L.contains(a) ? (a.getAttribute('data-k') ? '[data-k="' + CSS.escape(a.getAttribute('data-k')) + '"]' : a.id ? '#' + a.id : a.getAttribute('data-dlg') ? '[data-dlg="' + a.getAttribute('data-dlg') + '"]' : null) : null; L.innerHTML = filtersHtml(); bindFilters(); const f = k && L.querySelector(k); if (f && !f.disabled) f.focus(); else if (k) { const d = L.querySelector('[data-dlg="close"]'); if (d) d.focus(); } }
-DLG.fclear = () => { S.f.q = ''; setF({ series: [], areas: [], refs: [], parked: false }); };
+DLG.fclear = () => { S.f.q = ''; setF(Object.assign({ series: [], areas: [], refs: [] }, S.screen === 'plan' ? {} : { parked: false })); };
 function openMore() {
   const L = S.M;
   const e = engineText(L);

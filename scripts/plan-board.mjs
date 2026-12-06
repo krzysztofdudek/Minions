@@ -1,7 +1,8 @@
 // Fills an empty board for the page check of the screen Plan: 300 cards not done under 12 tags of the family
 // release (23 the owner filed and 2 ideas in each), a requirement with cards cut from it, waits inside and across
 // groups, cards with two releases, ideas and one in consideration, a card in work, cards with no release, done
-// cards, a card put away and a dropped one.
+// cards, a card put away and a dropped one. Then the owner marks it all seen, and in release 0.5 a card is filed, one
+// reworded, one moved up, one dropped and an idea accepted, so the plan has its marks of what changed.
 // Release r holds the cards (r - 1) * 23 + 1 to r * 23 and two of the ideas filed after them.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -63,6 +64,14 @@ m('consider', String(house + 7), '--note', 'worth a look');
 m('dispatch', String(no(1, 16)), '--bring');
 m('mark', String(house + 5), 'deferred', '--why', 'later', '--words', 'later');
 m('mark', String(house + 6), 'dropped', '--why', 'not needed', '--words', 'not needed');
+const { act } = await import(path.join(path.dirname(cli), 'lib', 'server.mjs'));
+const said = await act(root, { do: 'seen' });
+if (!said.ok) { console.error(`seen: ${said.said ?? JSON.stringify(said)}`); process.exit(1); }
+m('add', 'Release 0.5 prints a summary page', '--plain', 'A summary page comes out with release 0.5.', '--c', '[see] it prints', '--tag', 'release:0.5', '--words', 'add a summary');
+m('edit', String(no(5, 8)), '--plain', 'Step 8 of release 0.5: what the owner typed stays after a reload and a restart.', '--words', 'and a restart');
+m('move', String(no(5, 20)), '--before', String(no(5, 2)));
+m('mark', String(no(5, 18)), 'dropped', '--why', 'not needed', '--words', 'not needed');
+m('accept', String(house + 6 + 9), '--words', 'take the copy');
 const st = JSON.parse(m('board', '--json'));
 const open = st.plan.cards.filter((c) => !['done', 'delivered', 'parked', 'dropped'].includes(c.column) && (c.tags ?? []).some((t) => t.startsWith('release:'))).length;
 console.log(`plan board: ${open} cards not done under ${st.plan.tags.filter((t) => t.family === 'release').length} release tags`);

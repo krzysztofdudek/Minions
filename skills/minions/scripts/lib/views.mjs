@@ -29,6 +29,7 @@ import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookText, lookParts, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
 import { clockMs } from './clock.mjs';
+import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
 
 export function refCards(b, ref) {
@@ -1139,8 +1140,25 @@ function planJson(b) {
       };
       return Object.fromEntries(Object.entries(row).filter(([k, v]) => k === 'no' || k === 'column' || k === 'word' || !(v == null || v === 0 || (Array.isArray(v) && !v.length) || (k === 'kind' && v === 'task'))));
     }),
+    changes: planChangesJson(b, cards),
   };
 }
+
+function planChangesJson(b, cards) {
+  const ch = planChanges(b);
+  const open = cards.filter((c) => !PLAN_LAST.includes(b.column(c)) && !started(b, c));
+  return {
+    ...ch,
+    cards: ch.cards.map((x) => {
+      if (!x.struck || x.kinds.indexOf('dropped') < 0) return x;
+      const c = b.find('card', x.no);
+      const next = c && open.find((y) => byRank(c, y) < 0);
+      return { ...x, before: next ? next.no : null };
+    }),
+  };
+}
+
+const started = (b, c) => ['doing', 'checking'].includes(b.column(c));
 
 export function boardJson(ctx) {
   const b = ctx.board();
