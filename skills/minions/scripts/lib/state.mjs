@@ -909,7 +909,7 @@ export class Board {
   }
 
   agentDecisionsSince(n = 0) {
-    return [...this.decisions.values()].filter((d) => d.n > n && d.by !== 'owner' && this.decisionInForce(d));
+    return [...this.decisions.values()].filter((d) => d.n > n && d.by !== 'owner' && this.decisionInForce(d) && !this.decisionReach(d).once);
   }
 
   overlaps(d1, d2) {
@@ -1782,7 +1782,7 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, answers: e.answers ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null,
+      boundary: !!e.boundary, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null,
     });
     for (const id of d.replaces) {
       const old = b.decisions.get(id);
