@@ -165,6 +165,8 @@ export class Tick {
     this.ctx = ctx;
     this.lander = lander;
     this.checking = false;
+    ctx.endsAgents = true;
+    ctx.invalidate();
     this.done = [];
     this.started = 0;
     this.stopped = null;

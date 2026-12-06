@@ -274,6 +274,11 @@ test('an English answer to an English default is still settled by its words', ()
   for (const answer of ['no, leave it', 'no, don’t change it']) assert.equal(readsDefault('leave it', answer, null, ['take it out']), 'keeps', answer);
   for (const answer of ['ok, blue', 'yes, blue', 'ok blue']) assert.equal(readsDefault('gold', answer, null, ['blue']), null, answer);
   assert.equal(keepsDefault('leave it', 'leave it, blue', null, ['blue']), false, 'an answer that names another option asks for it');
+  for (const answer of ['yes, remove it', 'ok, remove it', 'no, remove it']) assert.equal(readsDefault('remove it', answer, null, ['leave it']), 'keeps', answer);
+  assert.equal(readsDefault('keep the old price', 'no, keep the old price', null, ['use the new price']), 'keeps');
+  for (const answer of ['ok, use blue', 'ok, the blue one', 'ok, blue please', 'ok, I prefer blue']) assert.equal(readsDefault('gold', answer, null, ['blue']), null, answer);
+  assert.equal(keepsDefault('gold', 'ok, use blue', null, ['blue']), false, 'an answer that holds another option\'s words is not a keep');
+  assert.equal(readsDefault('zostawić jak jest', 'no, zostawić jak jest', null, ['zmienić']), 'keeps', 'the default repeated after no keeps it, in any language');
 });
 
 test('an open question with its five parts and a default can be written again, in another language: the old one closes as rewritten, the default stays in force, and the batches built under it hold nothing', withEnv({}, (e) => {
@@ -308,6 +313,18 @@ test('a default that names no card is built under by no batch: an answer against
   assert.match(out, /the default was in force since/);
   assert.doesNotMatch(out, /B1/);
   assert.equal(e.json(['show', 'B1']).state, 'open');
+}));
+
+test('an answer to a question about a card that holds nothing reaches the worker of that card: its brief says what was answered, and no other card reads it', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' }), '--card', '1']);
+  e.ok(['dispatch', '1']);
+  e.ok(['dispatch', '2']);
+  assert.match(e.ok(['answer', 'Q1', 'no, blue', '--words', 'no, blue']), /^B1 \(cards 1\) was built under it: held, back to its worker$/m);
+  assert.match(e.ok(['brief', 'B1']), /which colour\? Answer: no, blue/);
+  assert.doesNotMatch(e.ok(['brief', 'B2']), /no, blue/);
 }));
 
 test('a ruling or a default that comes while a batch is in work is recorded as built under; one that comes while it waits for landing is not', withEnv({}, (e) => {

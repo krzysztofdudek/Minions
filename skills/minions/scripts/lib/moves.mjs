@@ -4,7 +4,7 @@ import { byRank, twinText, twinToCancel } from './state.mjs';
 import { askCommand } from './asked.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
-import { numberingWriter } from './ids.mjs';
+import { numberingWriter, splitId } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { pickKey } from './agents.mjs';
@@ -58,8 +58,10 @@ export function boardStill(b) {
   return !b.cardsIn('ready').some((c) => !b.blocked(c) && !b.unshaped(c) && !b.needsRepro(c));
 }
 
+// an agent that ended after this board was read may have handed in work the board does not hold yet: for the engine, whose round records
+// the ends of its own agents and then reads the board again, such an agent is at work until its end is on the record, not until its process is gone
 export function liveAgent(b, ref) {
-  for (const a of b.agents.values()) if (a.ref === ref && a.state === 'running' && pidAlive(a.pid)) return a;
+  for (const a of b.agents.values()) if (a.ref === ref && a.state === 'running' && (splitId(a.id)[0] === b.ender || pidAlive(a.pid))) return a;
   return null;
 }
 

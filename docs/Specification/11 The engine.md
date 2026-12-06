@@ -18,6 +18,8 @@ Then, in order:
 1. **Reconcile.**
    Finish detached runs.
    For every agent recorded as running: when its process has ended, record `agent.end` with its exit, time and usage; when its process is gone with no result, record `lost`.
+   For the rest of the tick an agent this engine started is at work until its end is on the record, even when its process has ended since: it may have handed in after the tick read the record.
+   So no step starts it again, opens a lead call or asks the owner about it, or lands its batch before the next tick, which records the end and reads the record again.
    Finish or undo a half-made landing (7.7).
 2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), or a daily budget is reached.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
