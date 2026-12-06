@@ -20,7 +20,7 @@ import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { decisionLine, laterTarget, showTag } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
-import { parseActs, runOptionAct, actText, actDoing } from './optacts.mjs';
+import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText, byRank } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
 
@@ -1433,6 +1433,13 @@ function settlePick(ctx, q, raw) {
     return;
   }
   if (!q.acts[pick - 1]) throw new Refusal(`option ${pick} of Q${q.no} carries no act: give the option whose act his answer asks for, or none`, ctx.retry('', { drop: ['pick'] }));
+  const held = alreadyHeld(ctx.board(), q.acts[pick - 1]);
+  if (held) {
+    const text = actText(ctx.board(), q.acts[pick - 1]);
+    ctx.append([{ do: 'answer.act', question: q.id, pick }]);
+    ctx.out(`Q${q.no}: option ${pick} ${text}: ${held}`);
+    return;
+  }
   const r = tryAct(ctx, q, pick);
   if (r.refused) throw new Refusal(`${r.doing} was not done: ${r.refused}`, ctx.cmd(`show Q${q.no}`));
   ctx.append([{ do: 'answer.act', question: q.id, pick }]);

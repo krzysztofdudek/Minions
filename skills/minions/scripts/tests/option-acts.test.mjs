@@ -149,6 +149,17 @@ test('an answer in words stays listed while an act of its options does not hold,
   assert.doesNotMatch(e.ok(['next']), /Q2/);
 }));
 
+test('an answer in words whose option asks for an act that already holds is settled by its pick: the act counts as done and nothing is left to do', withEnv({ git: false }, (e) => {
+  board(e);
+  ask(e, ['--act', '1 accept 1', '--act', '2 drop 1']);
+  e.ok(['answer', 'Q1', 'drop it', '--words', 'drop it']);
+  e.ok(['drop', '1', '--why', 'not needed']);
+  assert.match(e.ok(['next']), /Q1 was answered in his own words/);
+  assert.match(e.ok(['answer', 'Q1', '--pick', '2', '--words', 'drop it']), /^Q1: option 2 drops card 1: card 1 is dropped already$/m);
+  assert.deepEqual(acts(e, 'answer.act').map((x) => [x.pick, x.refused ?? null]), [[2, null]]);
+  assert.doesNotMatch(e.ok(['next']), /Q1/);
+}));
+
 test('keep on the page picks the option the work goes on with, and its act; weighty acts are flagged for the page to ask first', withEnv({ git: false }, async (e) => {
   board(e);
   e.ok(['set', 'runner.worker.cmd', 'true {prompt}', '--words', 'w']);

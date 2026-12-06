@@ -182,6 +182,10 @@ function already(b, act) {
   return null;
 }
 
+export function alreadyHeld(b, act) {
+  return gone(b, act) ? null : already(b, act);
+}
+
 function restoreArgs(b, ref, w) {
   const label = b.label(ref);
   const ent = b.entity(ref);
