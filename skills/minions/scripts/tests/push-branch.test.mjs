@@ -139,7 +139,12 @@ test('push: without gh the CI is not followed and health says so once', withEnv(
   const empty = path.join(e.base, 'no-gh');
   fs.mkdirSync(empty);
   const node = path.dirname(process.execPath);
-  const env = { PATH: [empty, node, ...e.env().PATH.split(path.delimiter).filter((d) => !fs.existsSync(path.join(d, process.platform === 'win32' ? 'gh.exe' : 'gh')))].join(path.delimiter) };
+  const exe = (name) => (process.platform === 'win32' ? `${name}.exe` : name);
+  const dirs = e.env().PATH.split(path.delimiter);
+  const kept = dirs.filter((d) => !fs.existsSync(path.join(d, exe('gh'))));
+  const gitDir = dirs.find((d) => fs.existsSync(path.join(d, exe('git'))));
+  if (gitDir && !kept.includes(gitDir)) fs.symlinkSync(fs.realpathSync(path.join(gitDir, exe('git'))), path.join(empty, exe('git')));
+  const env = { PATH: [empty, node, ...kept].join(path.delimiter) };
   const said = await landCard(e, 'make it', env);
   assert.match(said, /pushed to origin\/next/);
   assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'));
