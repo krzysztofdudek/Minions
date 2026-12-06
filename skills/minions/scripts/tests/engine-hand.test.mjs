@@ -85,7 +85,11 @@ test('engine: with no lead runner a drift entry waits as a move of the console, 
 test('engine: a lead runner takes a drift entry, and the move leaves the console', withEnv({}, async (e) => {
   await drifts(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}m('lead', label, '--left', '--note', 'nobody sees it');\n`), '--words', 'use the script']);
-  assert.doesNotMatch(e.ok(['next']), /saw drift/);
+  const server = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const driven = e.ok(['next']);
+  fs.rmSync(server);
+  assert.doesNotMatch(driven, /saw drift/);
   assert.match(tick(e), /A\d+ lead lead started on L1/);
   await settle(e);
   tick(e);
@@ -178,7 +182,11 @@ test('engine: a batch that came back to a session goes to the engine once it is 
   e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['set', 'stale', '0']);
-  assert.doesNotMatch(e.ok(['next']), /B1 came back/);
+  const server = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const driven = e.ok(['next']);
+  fs.rmSync(server);
+  assert.doesNotMatch(driven, /B1 came back/);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await settle(e);
   tick(e);
@@ -230,6 +238,21 @@ test('engine: next says the engine waits for a server or hub when nothing drives
   const driven = e.ok(['next']);
   fs.rmSync(server);
   assert.match(driven, /^the engine is on: it makes the other moves itself$/m);
+}));
+
+test('engine: with nothing driving it, next lists the moves the engine would make; a server or hub leaves them to the engine', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const undriven = e.ok(['next']);
+  assert.match(undriven, /^1\. 1 ready card in area a .* dispatch 1$/m);
+  assert.doesNotMatch(undriven, /nothing needs a move/);
+  const server = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.mkdirSync(path.dirname(server), { recursive: true });
+  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const driven = e.ok(['next']);
+  fs.rmSync(server);
+  assert.match(driven, /^the engine is on: it makes the other moves itself$/m);
+  assert.doesNotMatch(driven, /dispatch 1$/m);
 }));
 
 test('engine: a stalled review the engine opened is taken over by hand: review gives it a new code, the verdict lands the batch, the engine starts no more reviewers on it', withEnv({}, async (e) => {
