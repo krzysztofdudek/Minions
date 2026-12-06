@@ -15,6 +15,7 @@ import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
 import { clockMs } from './clock.mjs';
+import { freeAgentSeats } from './seats.mjs';
 import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON } from './t3flow.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
@@ -352,6 +353,7 @@ export function reconcileAgents(ctx) {
     }
   }
   if (ends.length) ctx.append(ends);
+  freeAgentSeats(ctx.env, ctx.root, ends.map((end) => end.agent));
   for (const end of ends) {
     const a = ctx.board().agents.get(end.agent);
     if (a?.role === 'visit' && a.checkout) {

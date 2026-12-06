@@ -85,6 +85,14 @@ export function freeSeat(env, id) {
   });
 }
 
+// keyed by the record of the agent's end, not its process: an ended agent's process number may already belong to another process
+export function freeAgentSeats(env, root, agents) {
+  if (!agents.length) return;
+  locked(env, (t) => {
+    t.seats = t.seats.filter((s) => s.root !== root || !agents.includes(s.agent));
+  });
+}
+
 export function leaveLine(env, root) {
   if (!read(env).waiting.some((w) => w.root === root)) return;
   locked(env, (t) => {
