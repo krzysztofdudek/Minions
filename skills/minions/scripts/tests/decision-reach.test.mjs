@@ -310,6 +310,18 @@ test('a default that names no card is built under by no batch: an answer against
   assert.equal(e.json(['show', 'B1']).state, 'open');
 }));
 
+test('an answer to a question about a card that holds nothing reaches the worker of that card: its brief says what was answered, and no other card reads it', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' }), '--card', '1']);
+  e.ok(['dispatch', '1']);
+  e.ok(['dispatch', '2']);
+  assert.match(e.ok(['answer', 'Q1', 'no, blue', '--words', 'no, blue']), /^B1 \(cards 1\) was built under it: held, back to its worker$/m);
+  assert.match(e.ok(['brief', 'B1']), /which colour\? Answer: no, blue/);
+  assert.doesNotMatch(e.ok(['brief', 'B2']), /no, blue/);
+}));
+
 test('a ruling or a default that comes while a batch is in work is recorded as built under; one that comes while it waits for landing is not', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
