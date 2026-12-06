@@ -16,7 +16,7 @@ const css = `
 .pk-t .pk-l { color: var(--gray); flex: none; }
 .pk-t .pk-v { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pk-t.on .pk-v { color: var(--gold); }
-.pk-t .pk-n { flex: none; display: inline-grid; place-items: center; min-width: 18px; height: 17px; padding: 0 5px; border-radius: 20px; background: var(--gold); color: var(--ink); font: 600 10.5px var(--mono); }
+.pk-t .pk-n { flex: none; display: inline-grid; place-items: center; min-width: 18px; height: 17px; padding: 0 5px; border-radius: 20px; background: var(--gold); color: var(--ink); font: 600 max(10.5px, var(--t-min, 0px)) var(--mono); }
 .pk-c { width: 12px; height: 12px; flex: none; fill: none; stroke: var(--gray); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .pk-t.wide { display: flex; width: 100%; max-width: none; height: 40px; }
 .pk-t.wide .pk-v { flex: 1 1 auto; text-align: left; }

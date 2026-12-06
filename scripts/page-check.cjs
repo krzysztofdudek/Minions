@@ -7,6 +7,7 @@ const SHOTS = (process.env.SHOTS || '/tmp') + '/';
 const tag = W + 'x' + H;
 const phone = W < 760;
 const desktop = W >= 760;
+const compact = W < 1000;
 
 let pass = 0;
 let fail = 0;
@@ -33,7 +34,13 @@ async function until(fn, ms = 12000, step = 300) {
 const hash = (page) => page.evaluate(() => location.hash);
 async function noScroll(page, label) {
   const r = await page.evaluate(() => ({ sh: document.scrollingElement.scrollHeight, ih: innerHeight, sw: document.scrollingElement.scrollWidth, iw: innerWidth }));
-  ok(r.sh <= r.ih && r.sw <= r.iw, label + ': the window scrolls ' + JSON.stringify(r));
+  ok((compact || r.sh <= r.ih) && r.sw <= r.iw, label + ': the window scrolls ' + JSON.stringify(r));
+}
+async function tapAct(page, sel) {
+  const k = /data-k="([^"]+)"/.exec(sel)[1];
+  if (await page.isVisible(sel)) return page.click(sel);
+  await page.click('[data-k="dock-more"]');
+  await page.click('#layer.on [data-k="more-' + k + '"]');
 }
 async function shot(page, name) { await page.screenshot({ path: SHOTS + tag + '-' + name + '.png' }); }
 async function key(page, k) { await page.keyboard.press(k); await sleep(160); }
@@ -428,7 +435,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   if (ideaNos.length) {
     ok(await page.$$eval('.itab tbody input[type="checkbox"]', (x) => x.every((c) => !c.checked)) && await page.$eval('[data-k="act-accept"]', (b) => b.getAttribute('aria-disabled') === 'true'), 'no idea is selected at first');
     for (const n of ideaNos.slice(1, 3)) await page.click('[data-k="isel-' + n + '"]');
-    await page.click('[data-k="act-drop"]');
+    await tapAct(page, '[data-k="act-drop"]');
     const drop = await confirmText(page);
     ok(drop === 'Drop 2 ideas', 'dropping two ideas asks first and counts them: ' + drop);
     await settle(page, 500); await shot(page, 'turn-ideas-confirm');
@@ -610,7 +617,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   const parkNo = ready[1];
   await page.evaluate((n) => { location.hash = '#/board/' + n; }, parkNo);
   await until(() => page.$('#insp .facts'));
-  await page.click('#insp [data-k="ia-park"]');
+  await tapAct(page, '#insp [data-k="ia-park"]');
   ok(!!(await until(async () => (await ask('show', parkNo)).column === 'parked')), 'Put away puts card ' + parkNo + ' away');
   ok(!!(await until(async () => /^Put away card \d+ “/.test(await toast(page)), 5000)), 'the note names the card: ' + await toast(page));
   await key(page, 'Escape');

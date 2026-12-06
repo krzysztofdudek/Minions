@@ -7,6 +7,7 @@ const [W, H] = process.env.SIZE.split('x').map(Number);
 const SHOTS = (process.env.SHOTS || '/tmp') + '/';
 const tag = W + 'x' + H;
 const phone = W < 760;
+const compact = W < 1000;
 const TARGET = 44;
 
 let pass = 0;
@@ -164,7 +165,38 @@ const click = async (frame, sel) => { await frame.locator(sel).first().tap(); aw
 const has = async (frame, sel) => (await frame.locator(sel).count()) > 0;
 const shut = async (page) => { await page.keyboard.press('Escape'); await sleep(300); };
 
+async function compactLaneSwipes(cdp, page, frame, label) {
+  const ready = '#cols .col[data-colid="ready"]';
+  const down = () => frame.evaluate(() => document.scrollingElement.scrollTop);
+  const view = await frame.evaluate(() => ({ w: innerWidth, h: innerHeight }));
+  const at = () => frame.locator('.coltabs [aria-selected="true"]').getAttribute('data-arg');
+  await frame.evaluate(() => scrollTo(0, 0));
+  await sleep(300);
+  const cards = await frame.locator(ready + ' .card').count();
+  ok(cards >= 50, label + ': Ready holds fifty cards (' + cards + ')');
+  const frameAt = frame === page.mainFrame() ? { x: 0, y: 0 } : await page.locator('#board').boundingBox();
+  const x = frameAt.x + view.w / 2, y = frameAt.y + view.h * 0.75;
+  await swipe(cdp, x, y, 0, -220);
+  ok((await down()) > 80, label + ': a finger that starts on a card scrolls the page (' + (await down()) + ')');
+  ok(!(await has(frame, '.ghost')), label + ': the swipe picks up no card');
+  const header = await frame.locator('#hdr').evaluate((e) => e.getBoundingClientRect().bottom);
+  ok(header < 80, label + ': the page header slides away with the page (' + Math.round(header) + ')');
+  const end = () => frame.evaluate(() => { const e = document.scrollingElement; return e.scrollHeight - e.scrollTop - innerHeight < 4; });
+  for (let i = 0; i < 60 && !(await end()); i++) await swipe(cdp, x, frameAt.y + view.h * 0.8, 0, -view.h * 0.6);
+  ok(await frame.locator(ready).evaluate((e) => { const r = e.querySelector('.ci:last-child .card').getBoundingClientRect(); return r.bottom <= innerHeight + 1 && r.top >= 0; }), label + ': swiping reaches the last card of Ready');
+  ok(await frame.locator('.coltabs').evaluate((e) => { const r = e.getBoundingClientRect(); return r.top >= -1 && r.bottom < innerHeight / 2; }), label + ': the lane tabs stay at the top');
+  await shot(page, label.replace(/\W+/g, '-') + '-ready-end');
+  await frame.evaluate(() => scrollTo(0, 0));
+  await sleep(300);
+  await swipe(cdp, frameAt.x + view.w * 0.85, frameAt.y + view.h * 0.7, -view.w * 0.55, 0);
+  ok((await at()) === 'doing', label + ': a swipe across a card goes to the next lane, and the tabs follow (' + (await at()) + ')');
+  await shot(page, label.replace(/\W+/g, '-') + '-next-lane');
+  await click(frame, '[data-k="pc-ready"]');
+  ok((await at()) === 'ready' && await frame.locator(ready + ' .card').first().isVisible(), label + ': a tab brings its lane back');
+}
+
 async function laneSwipes(cdp, page, frame, off, label) {
+  if (compact) return compactLaneSwipes(cdp, page, frame, label);
   const ready = '#cols .col[data-colid="ready"] .col-b';
   await frame.locator(ready).evaluate((e) => { e.scrollTop = 0; e.scrollIntoView({ block: 'nearest', inline: 'start' }); });
   await sleep(500);
@@ -196,13 +228,6 @@ async function laneSwipes(cdp, page, frame, off, label) {
     await sleep(500);
     const after = await left();
     ok((after - before) * way > 40, label + ': a swipe across a card goes to the ' + (way > 0 ? 'next' : 'previous') + ' lane (' + before + ' to ' + after + ')');
-  }
-  if (phone) {
-    const at = await frame.locator('.coltabs [aria-selected="true"]').getAttribute('data-arg');
-    ok(at === 'doing', label + ': the tabs follow the swipe (' + at + ')');
-    await shot(page, label.replace(/\W+/g, '-') + '-next-lane');
-    await click(frame, '[data-k="pc-ready"]');
-    ok(Math.abs((await left()) - before) < 4, label + ': a tab brings its lane back');
   }
 }
 
@@ -247,8 +272,8 @@ async function boardPickers(cdp, page) {
   await watchPicker(main);
   ok(!(await barFits(main)), 'filters: the bar fits the screen: ' + (await barFits(main)));
   await shot(page, 'filter-bar');
-  if (phone) {
-    ok(await has(main, '[data-k="f-sheet"]:visible'), 'filters: a phone folds them behind a Filters button');
+  if (compact) {
+    ok(await has(main, '[data-k="f-sheet"]:visible'), 'filters: a compact screen folds them behind a Filters button');
     await click(main, '[data-k="f-sheet"]');
   }
   const trig = '[data-pk="area"]:visible';
@@ -273,7 +298,7 @@ async function boardPickers(cdp, page) {
   await shot(page, 'picker-area-chosen');
   await click(main, '.pk-root.on .pk-done');
   ok(!(await pk(main)).on, 'area picker: Done closes it');
-  if (phone) {
+  if (compact) {
     ok(/2/.test(await main.locator('#layer [data-pk="area"] .pk-n').textContent()), 'filters: the area button counts two');
     await shut(page);
     ok(/2/.test(await main.locator('[data-k="f-sheet"] .badge').textContent()), 'filters: the Filters button counts two active filters');
@@ -288,7 +313,7 @@ async function boardPickers(cdp, page) {
   await sleep(1200);
   ok(await page.evaluate(() => window.__minions.S.f.areas.join(' ')) === 'area-1 area-2', 'filters: the choice survives a reload');
   await watchPicker(main);
-  if (phone) await click(main, '[data-k="f-sheet"]');
+  if (compact) await click(main, '[data-k="f-sheet"]');
   await click(main, '[data-pk="series"]:visible');
   ok((await pk(main)).on, 'series picker: one tap opens it');
   const sfit = await panelFits(main);
@@ -305,7 +330,7 @@ async function boardPickers(cdp, page) {
   await click(main, '.pk-root.on .pk-clear');
   await click(main, '.pk-root.on .pk-done');
   ok(await page.evaluate(() => window.__minions.S.f.areas.length) === 0, 'area picker: Clear all clears the choice');
-  if (phone) await shut(page);
+  if (compact) await shut(page);
 }
 
 async function hubPickers(cdp, page) {
@@ -339,12 +364,12 @@ async function crowded(cdp, page) {
   await sleep(1500);
 
   await go(page, '#/board');
-  if (phone) await click(main, '[data-k="pc-ready"]');
+  if (compact) await click(main, '[data-k="pc-ready"]');
   await audit(cdp, page, 'board');
   await shot(page, 'board');
   await laneSwipes(cdp, page, main, { x: 0, y: 0 }, 'board');
   await boardPickers(cdp, page);
-  if (phone) {
+  if (compact) {
     for (const id of ['ideas', 'doing', 'checking', 'done']) {
       if (!(await has(main, '[data-k="pc-' + id + '"]'))) continue;
       await click(main, '[data-k="pc-' + id + '"]');
@@ -364,11 +389,13 @@ async function crowded(cdp, page) {
   await audit(cdp, page, 'card panel with its technical details');
   await go(page, '#/board');
 
-  if (phone) {
+  if (compact) {
     await click(main, '[data-k="f-sheet"]');
     await audit(cdp, page, 'filters');
     await shot(page, 'filters');
     await shut(page);
+  }
+  if (phone) {
     await click(main, '[data-k="tb-more"]');
     await audit(cdp, page, 'more');
     await shut(page);
@@ -384,7 +411,7 @@ async function crowded(cdp, page) {
   await go(page, '#/turn');
   await audit(cdp, page, 'your turn');
   await shot(page, 'turn');
-  if (phone) {
+  if (compact) {
     await go(page, '#/turn/ideas');
     await click(main, '[data-k="ph-queue"]');
     await audit(cdp, page, 'queue');
@@ -454,7 +481,7 @@ async function crowded(cdp, page) {
   ok(box.y + box.height <= H + 1, 'hub: the board fits under the bar of the hub ' + JSON.stringify(box));
   await frame.evaluate(() => { location.hash = '#/board'; });
   await sleep(900);
-  if (W < 760) await click(frame, '[data-k="pc-ready"]');
+  if (compact) await click(frame, '[data-k="pc-ready"]');
   await audit(cdp, page, 'hub bar');
   await audit(cdp, page, 'board in the hub', { frame, off });
   await laneSwipes(cdp, page, frame, off, 'board in the hub');
@@ -487,7 +514,7 @@ async function demo(cdp, page) {
       await main.locator('.exh-v iframe').evaluate((e) => e.scrollIntoView({ block: 'center' }));
       await sleep(500);
       const inner = await (await page.$('.exh-v iframe')).contentFrame();
-      const where = async () => (await main.locator('.stage-wrap').evaluate((e) => e.scrollTop)) + (await inner.evaluate(() => document.scrollingElement.scrollTop));
+      const where = async () => (await main.locator('.stage-wrap').evaluate((e) => e.scrollTop)) + (await page.evaluate(() => document.scrollingElement.scrollTop)) + (await inner.evaluate(() => document.scrollingElement.scrollTop));
       const from = await where();
       const b = await main.locator('.exh-v iframe').boundingBox();
       await swipe(cdp, b.x + b.width / 2, b.y + b.height * 0.7, 0, -Math.min(160, b.height * 0.5));
@@ -497,11 +524,12 @@ async function demo(cdp, page) {
   }
   await go(page, '#/board');
   await sleep(800);
-  if (W < 760) await click(main, '[data-k="pc-ready"]');
+  if (compact) await click(main, '[data-k="pc-ready"]');
   const lane = main.locator('#cols .col[data-colid="ready"] .col-b');
   const lb = await lane.boundingBox();
   await lane.evaluate((e) => { e.scrollTop = 0; e.dataset.mark = 'kept'; });
-  const x = lb.x + lb.width / 2, y = lb.y + lb.height * 0.7;
+  const x = lb.x + lb.width / 2, y = compact ? H * 0.7 : lb.y + lb.height * 0.7;
+  const where = () => page.evaluate((c) => { const e = c ? document.scrollingElement : document.querySelector('#cols .col[data-colid="ready"] .col-b'); return { top: e.scrollTop, room: e.scrollHeight - (c ? innerHeight : e.clientHeight) }; }, compact);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
   for (let i = 1; i <= 4; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 20 * i }] }); await sleep(30); }
   await page.evaluate(() => window.__minions.reload());
@@ -510,12 +538,11 @@ async function demo(cdp, page) {
   ok(held, 'a change that comes while a finger is on a lane does not redraw the lane under it');
   for (let i = 5; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 20 * i }] }); await sleep(30); }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  const scrolled = await lane.evaluate((e) => e.scrollTop);
-  const room = await lane.evaluate((e) => e.scrollHeight - e.clientHeight);
+  const { top: scrolled, room } = await where();
   ok(room < 60 || scrolled > 40, 'the lane followed the whole swipe: ' + scrolled + ' of ' + room);
   const redrawn = await until(() => page.evaluate(() => { const e = document.querySelector('#cols .col[data-colid="ready"] .col-b'); return !!e && e.dataset.mark !== 'kept'; }), 5000);
   ok(!!redrawn, 'once the finger is off and the lane at rest, the change shows');
-  const after = await page.evaluate(() => document.querySelector('#cols .col[data-colid="ready"] .col-b').scrollTop);
+  const after = (await where()).top;
   ok(after >= scrolled - 4, 'and the lane keeps where it was scrolled to, or where it coasted on to: ' + scrolled + ' then ' + after);
   await go(page, '#/series/invoicing');
   await audit(cdp, page, 'register of the demo');
