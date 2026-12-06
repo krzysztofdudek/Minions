@@ -1,0 +1,150 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, git } from './helpers.mjs';
+import { setup, settle, of } from './engine-kit.mjs';
+
+const FAKE_GH = `import fs from 'node:fs';
+import path from 'node:path';
+const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\\/([A-Za-z]:)/, '$1'));
+const args = process.argv.slice(2);
+fs.appendFileSync(path.join(here, 'calls.txt'), args.join(' ') + '\\n');
+const state = fs.existsSync(path.join(here, 'state.txt')) ? fs.readFileSync(path.join(here, 'state.txt'), 'utf8').trim() : 'none';
+if (args[0] === 'run' && args[1] === 'list') {
+  const runs = state === 'none' ? [] : [{ databaseId: 7, name: 'ci', workflowName: 'CI', status: state === 'pending' ? 'in_progress' : 'completed', conclusion: state === 'pending' ? '' : state, url: 'https://github.com/o/r/actions/runs/7' }];
+  process.stdout.write(JSON.stringify(runs));
+} else if (args[0] === 'run' && args[1] === 'view' && args.includes('--json')) {
+  process.stdout.write(JSON.stringify({ jobs: [{ name: 'test (windows-latest)', conclusion: 'failure' }, { name: 'test (ubuntu-latest)', conclusion: 'success' }] }));
+} else if (args[0] === 'run' && args[1] === 'view' && args.includes('--log-failed')) {
+  process.stdout.write('test (windows-latest)\\tRun tests\\t2026-12-06T10:00:00.1234567Z ✖ landing keeps the tip (12.3ms)\\n');
+  process.stdout.write('test (windows-latest)\\tRun tests\\t2026-12-06T10:00:01.1234567Z not ok 3 - hub restarts on a new plugin\\n');
+  process.stdout.write('test (windows-latest)\\tRun tests\\t2026-12-06T10:00:02.1234567Z ✖ failing tests:\\n');
+} else process.exit(1);
+`;
+
+function fakeGh(e, state) {
+  const dir = path.join(e.base, 'fake-bin');
+  fs.mkdirSync(dir, { recursive: true });
+  const js = path.join(dir, 'gh.mjs');
+  fs.writeFileSync(js, FAKE_GH);
+  if (process.platform === 'win32') fs.writeFileSync(path.join(dir, 'gh.cmd'), `@node "${js}" %*\r\n`);
+  else fs.writeFileSync(path.join(dir, 'gh'), `#!/bin/sh\nexec node "${js}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, 'state.txt'), state);
+  return {
+    env: { PATH: [dir, e.env().PATH].join(path.delimiter) },
+    set: (s) => fs.writeFileSync(path.join(dir, 'state.txt'), s),
+    lists: () => (fs.existsSync(path.join(dir, 'calls.txt')) ? fs.readFileSync(path.join(dir, 'calls.txt'), 'utf8').split('\n').filter((l) => l.startsWith('run list')).length : 0),
+  };
+}
+
+function bareRemote(e) {
+  const bare = path.join(e.base, 'remote.git');
+  git(e.base, 'init', '-q', '--bare', bare);
+  git(e.dir, 'remote', 'add', 'origin', bare);
+  return { at: (branch) => { try { return git(bare, 'rev-parse', '--verify', '-q', `refs/heads/${branch}`); } catch { return null; } } };
+}
+
+async function landCard(e, title, env) {
+  e.ok(['add', title, '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const out = e.ok(['_engine', '--once'], { env });
+  assert.match(out, /dispatched/);
+  await settle(e);
+  return e.ok(['_engine', '--once'], { env });
+}
+
+test('push: after a landing the target\'s tip is on the branch push.branch names, and with push.branch none nothing is pushed', withEnv({}, async (e) => {
+  setup(e);
+  const remote = bareRemote(e);
+  const gh = fakeGh(e, 'none');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  const said = await landCard(e, 'make it', gh.env);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  assert.match(said, new RegExp(`at ${tip.slice(0, 7)} pushed to origin/next`));
+  assert.equal(remote.at('next'), tip);
+  assert.equal(remote.at('main'), null, 'only push.branch is pushed');
+  assert.match(e.ok(['health']), new RegExp(`push after landing: ${tip.slice(0, 7)} pushed to origin/next`));
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /pushed/, 'a tip already pushed is not pushed again');
+  const pushes = of(e, 'push').length;
+  assert.equal(of(e, 'push').at(-1).commit, tip);
+
+  e.ok(['set', 'push.branch', 'none', '--words', 'push nothing']);
+  const later = await landCard(e, 'make more', gh.env);
+  assert.equal(e.json(['show', 'B2']).state, 'landed');
+  assert.doesNotMatch(later, /pushed/);
+  assert.notEqual(git(e.dir, 'rev-parse', 'HEAD'), tip);
+  assert.equal(remote.at('next'), tip, 'nothing pushed with push.branch none');
+  assert.equal(of(e, 'push').length, pushes);
+  assert.doesNotMatch(e.ok(['health']), /push after landing/);
+}));
+
+test('push: a branch on the remote that holds commits the target lacks is not overwritten, and the owner is asked once', withEnv({}, async (e) => {
+  setup(e);
+  const remote = bareRemote(e);
+  const gh = fakeGh(e, 'none');
+  const other = path.join(e.base, 'other');
+  git(e.base, 'clone', '-q', path.join(e.base, 'remote.git'), other);
+  git(other, 'commit', '-q', '--allow-empty', '-m', 'someone else');
+  git(other, 'push', '-q', 'origin', 'HEAD:refs/heads/next');
+  const theirs = remote.at('next');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  const said = await landCard(e, 'make it', gh.env);
+  assert.match(said, /not pushed: origin\/next at \w+ holds commits \S+ lacks, and the engine never forces a push/);
+  assert.equal(remote.at('next'), theirs);
+  assert.deepEqual(of(e, 'push').map((p) => p.state), ['refused', 'refused']);
+  const asked = of(e, 'question').filter((q) => q.about === 'push:');
+  assert.equal(asked.length, 1);
+  assert.match(asked[0].text, /set it straight by hand, or stop pushing\?$/);
+  e.ok(['_engine', '--once'], { env: gh.env });
+  assert.equal(of(e, 'question').filter((q) => q.about === 'push:').length, 1, 'asked once');
+  assert.match(e.ok(['health']), /push after landing: not pushed: origin\/next at \w+ holds commits/);
+}));
+
+test('push: a failed CI run of the pushed commit files one defect naming its failing jobs and tests, and a second poll files nothing again', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const gh = fakeGh(e, 'pending');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  const said = await landCard(e, 'make it', gh.env);
+  assert.match(said, /pushed to origin\/next/);
+  assert.doesNotMatch(said, /CI of/, 'a run in progress is waited for');
+  assert.equal(of(e, 'ci').length, 0);
+  gh.set('failure');
+  const red = e.ok(['_engine', '--once'], { env: gh.env });
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  assert.match(red, new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is red: filed card 2: CI fails on next: test \\(windows-latest\\)`));
+  const [ci] = of(e, 'ci');
+  assert.equal(ci.state, 'red');
+  assert.deepEqual(ci.jobs, ['test (windows-latest)']);
+  assert.deepEqual(ci.tests, ['landing keeps the tip', 'hub restarts on a new plugin']);
+  const card = e.json(['show', '2']);
+  assert.equal(card.kind, 'defect');
+  assert.equal(card.column, 'ideas', 'the lead decides it, as any idea an agent files about commissioned work');
+  assert.match(card.title, /^CI fails on next: test \(windows-latest\)$/);
+  assert.match(card.why, /failing tests: landing keeps the tip; hub restarts on a new plugin/);
+  assert.match(card.why, /https:\/\/github\.com\/o\/r\/actions\/runs\/7/);
+  const lists = gh.lists();
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /CI of/);
+  assert.equal(of(e, 'ci').length, 1);
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'filed once');
+  assert.equal(gh.lists(), lists, 'a concluded run is not asked about again');
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI red, card 2/);
+}));
+
+test('push: without gh the CI is not followed and health says so once', withEnv({}, async (e) => {
+  setup(e);
+  const remote = bareRemote(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  const empty = path.join(e.base, 'no-gh');
+  fs.mkdirSync(empty);
+  const node = path.dirname(process.execPath);
+  const env = { PATH: [empty, node, ...e.env().PATH.split(path.delimiter).filter((d) => !fs.existsSync(path.join(d, process.platform === 'win32' ? 'gh.exe' : 'gh')))].join(path.delimiter) };
+  const said = await landCard(e, 'make it', env);
+  assert.match(said, /pushed to origin\/next/);
+  assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'));
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env }), /CI of/);
+  assert.equal(of(e, 'ci').length, 1, 'said once');
+  assert.equal(of(e, 'ci')[0].said, 'gh is not installed on this machine');
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI not followed: gh is not installed on this machine/);
+}));
