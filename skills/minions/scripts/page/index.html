@@ -250,9 +250,9 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .fi.open .st-acts .hint:empty { display: none; }
 .fi.open .choice.rec { border-color: rgba(248,215,148,.45); }
 .fi.open .choice .qwhy { margin-top: 4px; }
-#app[data-compact] .fi.open .choice { grid-template-columns: auto minmax(0, 1fr); }
-#app[data-compact] .fi.open .choice > span:empty { display: none; }
-#app[data-compact] .fi.open .choice .dtag { grid-column: 2; justify-self: start; white-space: normal; }
+#app[data-compact] .fi.open .choice { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+#app[data-compact] .fi.open .choice > :is(kbd, span:empty) { display: none; }
+#app[data-compact] .fi.open .choice .dtag { justify-self: start; white-space: normal; }
 .ifnot { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.5; color: var(--gray); }
 .addr { overflow-wrap: anywhere; color: var(--gold); }
 .around { max-width: 760px; width: 100%; margin: 0 auto; }
