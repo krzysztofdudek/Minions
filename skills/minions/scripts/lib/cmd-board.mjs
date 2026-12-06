@@ -1195,6 +1195,7 @@ export function cmdDecide(ctx) {
     ctx.requireOwner('a rule that lets cards into Ready');
     accepts = accepts.split(/\s+/).map((p) => (p.startsWith('tag:') ? 'tag:' + tagArg(ctx, p.slice(4)) : p)).join(' ');
   }
+  accepts ??= ctx.keptAccepts;
   if (a.bool('boundary')) ctx.requireOwner('a boundary');
   if (!a.has('scope') && !ctx.isOwner) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes: ${scopeChoices(b)}; nothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
   const scope = parseScopes(ctx, a.all('scope'));
