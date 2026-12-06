@@ -10,7 +10,7 @@ minions <command> [arguments] [--root <dir>] [--record <id>] [--by <name>] [--wo
   Inside a check or a probe (`MINIONS_DIR` is set) `MINIONS_ROOT` moves to the end: a record found from the current directory wins, so a board the check builds for itself is the one it writes to, and `MINIONS_ROOT` serves only where nothing else is found.
   When none is found and records exist below the current directory (searched four levels deep), the refusal lists them.
 - **Who.**
-  `--words` with at least one letter or digit marks the act as the owner's (`by: "owner"`, `via` the caller).
+  `--words` with at least one letter or digit marks the act as the owner's (`by: "owner"`, `via` the caller); from an agent of the board it is refused (4.1).
   Otherwise `--by`, else `MINIONS_BY`, else the worker of the batch whose worktree the call runs in, else `lead`; the name `owner` is refused there.
   `verdict` is by the reviewer named in the review and needs the review's code (7.6).
 - **Structured input.**

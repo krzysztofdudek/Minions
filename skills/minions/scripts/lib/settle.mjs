@@ -143,13 +143,19 @@ function thingLine(ctx, t) {
   return `${b.label(t.review)} ${t.review.kind === 'batch' ? `of ${b.label(t.review.batch)}` : 'of the debt'} is stalled`;
 }
 
-export function askLine(ctx, waits, question = '<one question>?', extra = '') {
-  return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" ${waits}${extra ? ` ${extra}` : ''}`);
+export function askLine(ctx, waits, question = '<one question>?', extra = '', acts = []) {
+  return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>"${acts.map((x) => ` --act "${x}"`).join('')} --recommend <n> --because "…" ${waits}${extra ? ` ${extra}` : ''}`);
+}
+
+// his pick does the act itself: no agent may record a tick or a return for him afterwards
+export function tickAsk(ctx, t, look = '') {
+  const c = t.cards[0];
+  const acts = c ? [`1 tick ${c.no}`, ...(c.kind === 'requirement' ? [] : [`2 return ${c.no}`])] : [`1 tick tag:${t.tag}`];
+  return askLine(ctx, '--nothing-waits', '<one question>?', `${c ? `--card ${c.no}` : `--tag ${t.tag}`}${look}`, acts);
 }
 
 export function thingAsk(ctx, t) {
-  const first = t.cards[0]?.no;
-  if (t.kind === 'tick') return askLine(ctx, '--nothing-waits', '<one question>?', `${first ? `--card ${first}` : `--tag ${t.tag}`} [--look <card>/<exhibit>]`);
+  if (t.kind === 'tick') return tickAsk(ctx, t, ' [--look <card>/<exhibit>]');
   if (t.kind === 'ideas' || t.kind === 'refs' || t.kind === 'away') return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',')}`);
   return askLine(ctx, `--blocks ${t.cards.map((c) => c.no).join(',') || '<cards>'}`);
 }
@@ -175,7 +181,7 @@ export function settleSituation(ctx, lead) {
   if (!t) return { cards, text: `What this call was raised for no longer waits on the board.`, moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const plainOf = (c) => `${c.no} ${c.title}${holdsRelease(b, c) ? ` (a confirmed blocker of ${b.label(c.from)}: it holds the release)` : ''}${c.plain ? `: ${c.plain.replace(/[.!?]+$/, '')}` : ''}`;
   const heard = t.answer ? ` The owner answered Q${t.answer.no} about it: "${cut(t.answer.answer.text, 300)}"; act on what he said.` : '';
-  const ask = (waits, extra) => `write it up for the owner, one question in the five parts: ${askLine(ctx, waits, '<one question>?', extra)}`;
+  const ask = (waits) => `write it up for the owner, one question in the five parts: ${askLine(ctx, waits)}`;
   const list = cards.map((c) => c.no).join(',');
   if (t.kind === 'tick') {
     const c = t.cards[0];
@@ -187,9 +193,8 @@ export function settleSituation(ctx, lead) {
       cards: c ? [c] : t.about,
       text: `${c ? `Card ${c.no} (${c.title}) is done` : `The tag ${t.tag} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
       moves: [
-        `when his own words on the board already settle it, record them: ${ctx.cmd(`tick ${c ? c.no : t.tag} --words "<his exact words>"`)}`,
         ...filed,
-        ask('--nothing-waits', `${c ? `--card ${c.no}` : `--tag ${t.tag}`} --look <card>/<exhibit>, with what he looks at and where`),
+        `write it up for the owner, one question in the five parts: ${tickAsk(ctx, t, ' --look <card>/<exhibit>')}, with what he looks at and where`,
       ],
     };
   }

@@ -102,8 +102,8 @@ function itemId(w) {
 function boardItems(ctx, b, key, name) {
   const byNo = cardIndex(b);
   const roles = roleNames(b);
-  const asked = ownerItems(ctx).map(({ kind, item, label, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts }) => (
-    { kind, item, label, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts }), since, holds: held, cards, by, card }
+  const asked = ownerItems(ctx).map(({ kind, item, label, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts, why }) => (
+    { kind, item, label, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts }), ...(kind === 'idea' ? { why } : {}), since, holds: held, cards, by, card }
   ));
   const own = ownJson(b).map((t) => ({
     kind: 'task', item: String(t.no), label: String(t.no), title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, since: t.since,

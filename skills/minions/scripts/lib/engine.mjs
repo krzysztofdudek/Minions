@@ -257,7 +257,7 @@ export class Tick {
     const choice = chooseAgent(b, role === 'visit' ? 'worker' : role, cards);
     let a;
     try {
-      const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : '');
+      const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, `${remote ? ' --raised' : ''}${bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : ''}`);
       a = startAgent(this.ctx, {
         role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
         choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b, repoOfRef(b, ref)).name : ''), title: agentTitle(lbl, role, name), key,
