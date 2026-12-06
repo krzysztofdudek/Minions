@@ -367,7 +367,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
     process.exit(fail ? 1 : 0);
   }
   if (process.env.WAITS) {
-    const said = '1 question, 1 tick, 2 ideas';
+    const said = '1 question';
     const railLink = '#rail .eng.you a[href="#/turn"]';
     for (const [s, k] of SCREENS) {
       await goScreen(page, k);
@@ -385,7 +385,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
     await settle(page, 900);
     ok(await page.isVisible('.engwait'), 'Live shows the waiting state where the running agents would be');
     const empty = await page.textContent('.engwait');
-    ok(empty.includes('The engine waits on you.') && empty.includes(said + ' hold the work.'), 'the Live empty state says what waits: ' + empty);
+    ok(empty.includes('The engine waits on you.') && empty.includes(said + ' holds the work.'), 'the Live empty state says what waits: ' + empty);
     ok((await page.$$('.engwait a, .engwait button')).length === 1, 'the Live empty state has one button');
     await page.click('.engwait a');
     await settle(page, 600);
@@ -429,45 +429,14 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
     process.exit(fail ? 1 : 0);
   }
   if (process.env.STALLED) {
-    ok(!!(await until(() => page.evaluate(() => window.__minions.queue().some((w) => w.id === 'V1')), 30000)), 'the stalled review waits in For you');
+    await settle(page, 1500);
     const ids = await queueIds(page);
-    ok(ids.includes('away-shop-app'), 'so does the card with no checkout here: ' + ids.join(' '));
-    ok(ids.includes('markers-B2'), 'and the batch held for its conflict markers: ' + ids.join(' '));
+    ok(ids.length === 0, 'the stalled review, the card with no checkout and the batch held for its markers are for whoever leads the board: For you holds ' + (ids.join(' ') || 'nothing'));
     await goScreen(page, 't');
     await settle(page, 400);
-    ok((await page.$$('.flist > .fi.open')).length === 1, 'For you opens its first item and folds the others');
-    const list = await page.textContent('.flist');
-    ok(list.includes('V1, the review of B1, is stalled') && list.includes('No checkout of shop-app here: card 2 stays in Ready'), 'the queue names both: ' + list);
-    ok((await page.textContent('#hdr h1')).startsWith(ids.length + ' decision'), 'the header counts them');
+    ok((await page.textContent('#hdr h1')) === 'Nothing needs you', 'For you says nothing needs the owner: ' + (await page.textContent('#hdr h1')));
     await noScroll(page, 'stalled queue');
     await shot(page, 'stalled-queue');
-    const item = async (id, name) => {
-      await page.evaluate((h) => { location.hash = h; }, '#/turn/' + id);
-      await settle(page, 700);
-      await noScroll(page, name);
-      ok(await page.evaluate(() => [...document.querySelectorAll('.stage, .stage .cmdl')].every((e) => e.scrollWidth <= e.clientWidth)), name + ': nothing scrolls sideways');
-      await shot(page, name);
-      return page.textContent('.stage');
-    };
-    const rv = await item('V1', 'stalled-turn');
-    ok(rv.includes('Its reviewer ended 1 time without a verdict') && rv.includes('B1 does not land without a verdict') && rv.includes('minions set attempts <n>'), 'the item says what happened and what to type: ' + rv);
-    await page.evaluate(() => document.activeElement && document.activeElement.blur());
-    await key(page, 'Enter');
-    await settle(page, 600);
-    ok(/#\/board\/1\/batch$/.test(await hash(page)), 'Enter opens the batch (' + (await hash(page)) + ')');
-    const away = await item('away-shop-app', 'away-turn');
-    ok(away.includes('no checkout of shop-app') && away.includes('minions repo add shop-app <its folder>'), 'the item says which repository and what to type: ' + away);
-    await page.click('[data-k="act-opencard"]');
-    await settle(page, 600);
-    ok(/#\/board\/2$/.test(await hash(page)), 'its button opens the card (' + (await hash(page)) + ')');
-    await key(page, 'Escape');
-    await goScreen(page, 't');
-    const held = await item('markers-B2', 'markers-turn');
-    ok(held.includes('B2 came back for conflict markers') && held.includes('sample.txt:1') && held.includes('minions fine B2 --words') && held.includes('minions takeover B2 --worker <name>'), 'the item says where the markers are and what to type for either answer: ' + held);
-    await page.click('[data-k="act-opencard"]');
-    await settle(page, 600);
-    ok(/#\/board\/3\/batch$/.test(await hash(page)), 'its button opens the batch (' + (await hash(page)) + ')');
-    await key(page, 'Escape');
     await goScreen(page, 'l');
     await settle(page, 900);
     ok((await page.textContent('#body')).includes('stalled: its reviewer ended 1 time without a verdict'), 'Live marks the open review as stalled');
@@ -587,7 +556,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   ok(/references jira:BRN-14, meet:2026-11-28-kickoff/.test(facts), 'the inspector lists the references of card 6: ' + facts);
   await key(page, 'Escape');
   await settle(page, 300);
-  const carriers = (await ask('show', 'ref', 'jira:BRN-12')).cards.filter((c) => !['parked', 'dropped'].includes(c.column)).map((c) => c.no).sort((x, y) => x - y);
+  const carriers = (await ask('show', 'ref', 'jira:BRN-12')).cards.filter((c) => ['ready', 'doing', 'checking', 'done'].includes(c.column)).map((c) => c.no).sort((x, y) => x - y);
   if (phone) {
     await page.click('[data-act="filters"]');
     await until(() => page.$('#layer [data-pk="ref"]'));
@@ -621,7 +590,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
 
   await goScreen(page, 't');
   const ids = await queueIds(page);
-  ok(ids.length >= 4, 'the queue holds the demo items: ' + ids.join(' '));
+  ok(ids.length === 3 && ids.every((id) => /^Q\d+$/.test(id)), 'the queue holds the three demo questions and nothing else: ' + ids.join(' '));
   if (ids.length > 1) {
     await page.evaluate(() => document.activeElement.blur());
     await key(page, 'j');
@@ -635,7 +604,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   await shot(page, 'turn-question');
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
   await key(page, '2');
-  ok(await page.$eval('[data-k="choice-1"]', (e) => e.getAttribute('aria-checked')) === 'true', '2 picks the second option');
+  ok(await page.$eval('[data-k="choice-0"]', (e) => e.getAttribute('aria-checked')) === 'true', '2 picks the second option as listed, the recommended one first');
   await key(page, 'Enter');
   await key(page, 'Control+Enter');
   await settle(page, 400);
@@ -685,66 +654,17 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   await page.focus('#ans-text');
   await key(page, 'Control+Enter');
 
-  await page.evaluate(() => { location.hash = '#/turn/T3'; });
-  await settle(page, 1200);
-  ok(!!(await page.$('.exh-v iframe[sandbox="allow-scripts"]')), 'the exhibit shows in a sandboxed frame');
-  ok(!(await page.$eval('.exh-v iframe', (f) => f.getAttribute('sandbox').includes('allow-same-origin'))), 'the frame has no same-origin');
-  await shot(page, 'turn-tick');
-  await key(page, 'x');
-  ok(!!(await page.$('#nothis-text')), 'X opens the field for what is wrong');
-  const back = 'The header must show our VAT number under the name';
-  await page.fill('#nothis-text', back);
-  await key(page, 'Control+Enter');
+  await page.evaluate(() => { location.hash = '#/turn/Q3'; });
+  await settle(page, 600);
+  ok(!(await page.$('.exh-v iframe')), 'a question without a look shows no exhibit frame');
+  await page.click('[data-k="choice-1"]');
+  await page.click('[data-k="act-answer"]');
   const q1 = await until(async () => { const q = await ask('show', 'Q1'); return q.answer ? q : null; }, 15000);
   ok(q1 && q1.answer && q1.answer.text === typed, 'the next act sends the held answer, as typed');
   await page.click('#toast-x');
-  const c3 = await until(async () => { const c = await ask('show', '3'); return c.column === 'ready' ? c : null; }, 15000);
-  ok(!!c3, 'Not this sends card 3 back to Ready');
-  const w2 = await ask('owner');
-  ok(w2.words.some((w) => w.words === back), 'the words of Not this are recorded as typed');
-
-  await page.evaluate(() => { location.hash = '#/turn/ideas'; });
-  await settle(page);
-  await shot(page, 'turn-ideas');
-  const plainRows = await page.$$eval('.itab tbody tr', (rs) => rs.map((r) => ({ plain: !!r.querySelector('.plain'), agents: !!r.querySelector('small .agents') })));
-  ok(plainRows.length === 4 && plainRows.every((r) => r.plain), 'every idea shows its plain line: ' + JSON.stringify(plainRows));
-  ok(plainRows.filter((r) => r.agents).length === 2, 'the why of an idea with a plain line is marked for agents: ' + JSON.stringify(plainRows));
-  const firstIdea = await page.evaluate(() => ((window.__minions.queue().find((w) => w.id === 'ideas') || {}).cards || [])[0]);
-  await page.evaluate((n) => { location.hash = '#/board/' + n; }, firstIdea);
-  await settle(page);
-  await until(() => page.$('#insp [data-k="card-plain"]'));
-  const panel = await page.evaluate(() => { const l = [...document.querySelectorAll('#insp-b section:first-child .lbl')].map((x) => x.textContent); return { labels: l, plain: (document.querySelector('[data-k="card-plain"]') || {}).textContent || '' }; });
-  ok(panel.labels[0] === 'For you' && panel.labels[1] === 'Why, for agents' && /white glare/.test(panel.plain), 'the card panel shows the plain line first and the why for agents under it: ' + JSON.stringify(panel));
-  await shot(page, 'idea-panel');
-  await page.evaluate(() => { location.hash = '#/turn/ideas'; });
-  await settle(page);
-  const ideaNos = await page.evaluate(() => (window.__minions.queue().find((w) => w.id === 'ideas') || {}).cards || []);
-  ok(ideaNos.length === 4, 'four ideas wait: ' + ideaNos.join(' '));
-  if (ideaNos.length) {
-    ok(await page.$$eval('.itab tbody input[type="checkbox"]', (x) => x.every((c) => !c.checked)) && await page.$eval('[data-k="act-accept"]', (b) => b.getAttribute('aria-disabled') === 'true'), 'no idea is selected at first');
-    for (const n of ideaNos.slice(1, 3)) await page.click('[data-k="isel-' + n + '"]');
-    await tapAct(page, '[data-k="act-drop"]');
-    const drop = await confirmText(page);
-    ok(drop === 'Drop 2 ideas', 'dropping two ideas asks first and counts them: ' + drop);
-    await settle(page, 500); await shot(page, 'turn-ideas-confirm');
-    await confirmNo(page);
-    ok((await ask('show', ideaNos[1])).column === 'ideas', 'Cancel drops nothing');
-    for (const n of ideaNos.slice(1, 3)) await page.click('[data-k="isel-' + n + '"]');
-    await page.click('[data-k="isel-' + ideaNos[0] + '"]');
-    await page.evaluate(() => document.activeElement.blur());
-    await key(page, 'Enter');
-    await key(page, 'p');
-    await key(page, 'd');
-    await settle(page, 400);
-    ok((await ask('show', ideaNos[0])).column === 'ideas', 'Enter, P and D do nothing to the selected idea');
-    await page.click('[data-k="act-accept"]');
-    await settle(page, 300);
-    ok(/^Accepted card \d+ “/.test(await toast(page)) && await undoOn(page), 'accepting one idea is light: no question, an Undo that names the card: ' + await toast(page));
-    await page.click('#toast-x');
-    const acc = await until(async () => { const c = await ask('show', ideaNos[0]); return c.column === 'ready' ? c : null; });
-    ok(!!acc, 'Accept puts idea ' + ideaNos[0] + ' into Ready');
-    ok((await ask('show', ideaNos[1])).column === 'ideas', 'the unselected ideas stay ideas');
-  }
+  const q3 = await until(async () => { const q = await ask('show', 'Q3'); return q.answer ? q : null; }, 15000);
+  ok(!!q3, 'dismissing the note sends the answer to Q3');
+  ok(!(await queueIds(page)).length, 'with the three answered, For you holds nothing: ' + (await queueIds(page)).join(' '));
 
   await goScreen(page, 'l');
   await settle(page, 1200);
@@ -890,6 +810,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   for (const k of ['t', 'p', 'Alt+ArrowUp']) await key(page, k);
   await settle(page, 600);
   ok((await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no).indexOf(third) === 2 && (await ask('show', third)).column === 'ready', 'T, P and Alt Up change nothing');
+  const orderBefore = (await ask('board')).order;
   await page.click('#insp [data-k="ia-totop"]');
   const top = await until(async () => { const r = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no); return r[0] === third ? r : null; });
   ok(!!top, 'Move to top moves card ' + third + ' to the top of Ready');
@@ -900,6 +821,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   await page.click('#toast-u');
   const undone = await until(async () => { const r = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no); return r.indexOf(third) === 2 ? r : null; });
   ok(!!undone, 'Undo puts card ' + third + ' back at place 3');
+  ok(JSON.stringify((await ask('board')).order) === JSON.stringify(orderBefore), 'and every card of every column stands where it did: ' + JSON.stringify((await ask('board')).order) + ' against ' + JSON.stringify(orderBefore));
   ok(await until(async () => /^Undone: card \d+ “[^”]+” is back at place 3\.$/.test(await toast(page))), 'and says so: ' + await toast(page));
 
   const parkNo = ready[1];
@@ -929,22 +851,6 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
       await page.mouse.up();
       ok(!!(await until(async () => (await ask('list', 'cards', '--column', 'ready')).cards[0].no === mover)), 'dragging card ' + mover + ' to the top of Ready reorders the record');
     } else ok(false, 'the card to drag is on the page');
-    const idea = ideaNos[1];
-    await settle(page, 800);
-    await page.$eval('#cols .col[data-colid="ready"] .col-b', (b) => { b.scrollTop = 0; });
-    const isrc = idea && await page.$('#cols [data-card="' + idea + '"]');
-    const idst = await page.$('#cols .col[data-colid="ready"] li.ci');
-    if (isrc && idst) {
-      const a = await isrc.boundingBox();
-      const b = await idst.boundingBox();
-      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(a.x + a.width / 2 + 20, a.y + a.height / 2, { steps: 4 });
-      await page.mouse.move(b.x + b.width / 2, b.y + 6, { steps: 12 });
-      await page.mouse.up();
-      await settle(page, 1500);
-      ok((await ask('show', idea)).column === 'ideas', 'dragging idea ' + idea + ' to Ready accepts nothing');
-    } else ok(false, 'the idea to drag is on the page');
   }
 
   await goScreen(page, 'b');
@@ -1024,13 +930,32 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   await key(page, 'Enter');
   await until(() => page.$('#nr-text'));
   await page.fill('#nr-text', 'Every amount on a PDF uses the firm\'s locale');
-  await pick(page, 'reach', 'worker', false);
+  await pick(page, 'reach', 'worker');
   await page.fill('#nr-words', 'liczby po polsku na PDF-ach');
   await key(page, 'Control+Enter');
-  const dec = await until(async () => (await ask('list', 'decisions')).decisions.find((d) => d.text === 'Every amount on a PDF uses the firm\'s locale'));
+  let dec = await until(async () => (await ask('list', 'decisions')).decisions.find((d) => d.text === 'Every amount on a PDF uses the firm\'s locale'));
   ok(!!dec, 'New rule records the decision');
   const w4 = await ask('owner');
   ok(w4.words.some((w) => w.words === 'liczby po polsku na PDF-ach'), 'the rule carries the owner\'s words as typed');
+  if (dec) {
+    const reach = (text) => page.evaluate((t) => { const r = window.__minions.M().rules.find((x) => x.text === t); return r ? r.scope.slice().sort() : null; }, text);
+    ok(JSON.stringify(await reach('Every amount on a PDF uses the firm\'s locale')) === '["worker"]', 'the new rule reaches workers only: ' + JSON.stringify(await reach('Every amount on a PDF uses the firm\'s locale')));
+    await settle(page, 600);
+    await page.click('[data-k="rule-' + dec.label + '"]');
+    await until(() => page.$('#layer.on [data-k="rs-rsreplace"]'), 4000);
+    await page.click('#layer.on [data-k="rs-rsreplace"]');
+    await until(() => page.$('#nr-text'));
+    ok(/Workers/.test(await page.textContent('[data-pk="reach"]')), 'Replace opens on what the rule reaches: ' + await page.textContent('[data-pk="reach"]'));
+    await pick(page, 'reach', 'reviewer');
+    const both = await page.getAttribute('[data-pk="reach"]', 'aria-label');
+    ok(/Workers/.test(both) && /Reviewers/.test(both), 'a rule can reach several things at once: ' + both);
+    await page.fill('#nr-text', 'Every amount on a PDF uses the firm\'s locale, always');
+    await key(page, 'Control+Enter');
+    ok(!!(await until(async () => (await reach('Every amount on a PDF uses the firm\'s locale, always')) !== null)), 'the replaced rule is in force');
+    ok(JSON.stringify(await reach('Every amount on a PDF uses the firm\'s locale, always')) === '["reviewer","worker"]', 'the replacing rule keeps every thing it reaches: ' + JSON.stringify(await reach('Every amount on a PDF uses the firm\'s locale, always')));
+    dec = await until(async () => (await ask('list', 'decisions')).decisions.find((d) => d.inForce && d.text === 'Every amount on a PDF uses the firm\'s locale, always'));
+    ok(!!dec, 'the replacing rule is on the list');
+  }
   if (dec) {
     await settle(page, 800);
     ok(!(await page.$('[data-k="rule-' + dec.label + '"] button')), 'a rule in the list carries no button');
@@ -1055,7 +980,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   if (seenBtn) {
     await seenBtn.click();
     const seen = await confirmText(page);
-    ok(/^Mark \d+ acts?( and \d+ rulings?)? as seen$/.test(seen), 'I have seen these asks first and counts: ' + seen);
+    ok(/^Mark \d+ acts?( and \d+ changes?)? as seen$/.test(seen), 'I have seen these asks first and counts: ' + seen);
     await confirmYes(page);
     ok(!!(await until(async () => (await ask('owner')).words.length === 0, 15000)), 'I have seen these records seen');
   }

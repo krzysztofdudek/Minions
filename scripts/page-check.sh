@@ -6,6 +6,7 @@ shots=${SHOTS:-${TMPDIR:-/tmp}/minions-page-shots}
 box=/tmp/minions-page-shots
 mkdir -p "$shots"
 work=$(mktemp -d)
+for name in empty waits bring stalled plan touch touch-demo; do : > "$work/$name.log"; done
 devcontainer up --workspace-folder . >/dev/null
 cid=$(docker ps -q --filter "label=devcontainer.local_folder=$PWD")
 in_dev() { devcontainer exec --workspace-folder . "$@"; }
