@@ -7,15 +7,20 @@ export function landedItems(x) {
   return x.state === 'landed' ? (x.landed.protect ?? []).filter((p) => !p.startsWith(MARKERS_ITEM)) : [];
 }
 
+export function unjudgedItems(b, ref, items) {
+  const asked = b.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten).flatMap((d) => d.items);
+  return items.filter((i) => !asked.includes(i));
+}
+
 export function reviewersClear(b) {
   return !!b.config.get('review.clears');
 }
 
-export function flagSettled(b, ref) {
+export function flagSettled(b, ref, items = null) {
   if (b.fine.has(ref)) return { fine: true };
   const cleared = b.flagCleared(ref);
   if (cleared) return { cleared };
-  const answered = b.flagAnswered(ref);
+  const answered = b.flagAnswered(ref, items);
   if (answered) return { answered };
   return null;
 }
@@ -37,7 +42,7 @@ export function debtFlags(b, repo, area) {
   for (const x of b.batches.values()) {
     if (x.state !== 'landed' || (x.repo ?? null) !== (repo ?? null) || (area != null && x.area !== area)) continue;
     const items = landedItems(x);
-    if (!items.length || flagSettled(b, x.id) || doubtWaiting(b, x.id)) continue;
+    if (!items.length || flagSettled(b, x.id, items) || doubtWaiting(b, x.id)) continue;
     out.push({ ref: x.id, items });
   }
   for (const p of b.probes.values()) {
