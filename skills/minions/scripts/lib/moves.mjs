@@ -290,7 +290,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
       else add(`B${x.no} is ${prText(b, x)}`, x.pr ? `${m} land B${x.no}` : `${m} pr B${x.no} <address>`, { engine: visited });
       const blind = blindSince(b, x);
       if (blind) add(`B${x.no}: ${blindText(blind)}; the owner looks at the command in pr.status`, `${m} pr B${x.no} --look`, { owner: true, engine: false });
-    } else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: false });
+    } else if (x.busy && x.busy.n > (x.reports[x.reports.length - 1]?.n ?? 0)) add(`B${x.no} waits: uncommitted changes in the checkout of ${b.branchOf(x.repo ?? null)} block its landing`, `${m} land B${x.no}`, { engine: false });
+    else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: b.config.get('land.auto') && !b.deliversPr() });
   }
   for (const x of b.batches.values()) {
     if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });

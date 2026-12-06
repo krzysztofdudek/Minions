@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NEXT, readEvents, writerId } from './store.mjs';
+import { NEXT, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
@@ -21,7 +21,7 @@ import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { runnerOf, refuseWorkflowsOff } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
-import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords } from './util.mjs';
+import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
@@ -469,7 +469,30 @@ function refuseOrphan(ctx, batch, what) {
   if (o) throw new Refusal(`B${batch.no} ${what}: ${o.text}; cancel it, and its cards go back to Ready to start again from ${targetOf(ctx.board(), batch.repo ?? null).name}`, o.move);
 }
 
+// a report marks its batch while it runs, so the engine lands nothing a report is still making; a report that ends without landing leaves the batch to the engine
 export function report(ctx, batch, data) {
+  let release = () => {};
+  try {
+    release = dirLock(localDir(ctx.root, 'reports', batch.id), { waitMs: 0, staleMs: null, pidCheck: true });
+  } catch {}
+  try {
+    return reportBatch(ctx, batch, data);
+  } finally {
+    release();
+  }
+}
+
+export function reportInFlight(root, batchId) {
+  let owner;
+  try {
+    owner = fs.readFileSync(path.join(localDir(root, 'reports', batchId), 'owner'), 'utf8');
+  } catch {
+    return false;
+  }
+  return pidAlive(Number(owner.split('\n')[0]));
+}
+
+function reportBatch(ctx, batch, data) {
   let b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to report`, ctx.cmd(`show B${batch.no}`));
   refuseOrphan(ctx, batch, 'not taken');
