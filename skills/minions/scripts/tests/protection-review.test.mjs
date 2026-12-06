@@ -101,7 +101,7 @@ test('a doubt goes to the lead, who asks the owner; the flag stays open until he
   assert.match(lb, /^minions lead L1 --asked <Q> --note /m);
   assert.match(e.run(['lead', 'L1', '--note', 'x']).err, /closes when the owner is asked/);
   assert.match(e.run(['lead', 'L1', '--left', '--note', 'x']).err, /closes only with the owner's question/);
-  e.ok(['ask', 'Three checks of the import were removed without a reason: keep that?', '--context', 'Some checks that guard the import were taken out while other work was done.', '--option', 'keep the change => the checks stay out', '--option', 'restore them => a card puts the checks back', '--recommend', '2', '--because', 'nothing asked for their removal', '--meanwhile', '1']);
+  e.ok(['ask', 'Three checks of the import were removed without a reason: keep that?', '--context', 'Some checks that guard the import were taken out while other work was done.', '--option', 'keep the change => the checks stay out', '--option', 'restore them => a card puts the checks back', '--recommend', '2', '--because', 'nothing asked for their removal', '--meanwhile', '1', '--act', '2 restore B1']);
   assert.match(e.ok(['lead', 'L1', '--asked', 'Q1', '--note', 'his checks']), /^L1 closed: asked the owner as Q1; the flag stays open until he answers · his checks$/m);
   assert.equal(health(e).value, 1);
   assert.equal(e.json(['health', 'protection']).items[0].doubt.question, 'Q1');
@@ -114,6 +114,60 @@ test('a doubt goes to the lead, who asks the owner; the flag stays open until he
   assert.match(h.looked[0], /^B1 looked at: the owner answered Q1: restore them$/);
 }));
 
+const ASK = ['Three checks of the import were removed without a reason: keep that?', '--context', 'Some checks that guard the import were taken out while other work was done.', '--option', 'keep the change => the checks stay out', '--option', 'restore them => a card puts the checks back', '--recommend', '2', '--because', 'nothing asked for their removal', '--meanwhile', '1'];
+const DOUBT = 'Three checks of the import were removed, and nothing in the work asked for it.';
+
+test('the owner\'s pick of the option that restores files the card that puts the removed checks back; a question without that option does not close the lead call', withEnv({}, (e) => {
+  setup(e);
+  landTrimmed(e, 1);
+  const d = e.ok(['review', '--debt']);
+  inbox(e, 'V1', { findings: [], flags: [{ flag: 'B1', doubt: DOUBT }] });
+  e.ok(['verdict', 'V1', '--code', codeOf(d)]);
+  assert.match(e.ok(['brief', 'L1']), /--act "2 restore B1"/);
+  e.ok(['ask', ...ASK]);
+  const refused = e.run(['lead', 'L1', '--asked', 'Q1', '--note', 'his checks']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /Q1 has no option that files the card restoring what B1 removed: ask again with --act "<option number> restore B1"/);
+  assert.equal(e.json(['show', 'L1']).state, 'open');
+  e.ok(['ask', ...ASK, '--act', '2 restore B1']);
+  e.ok(['lead', 'L1', '--asked', 'Q2', '--note', 'his checks']);
+  assert.match(e.ok(['owner']), /option 2: restore them => a card puts the checks back · picking it files the card that restores what B1 removed from what protects/);
+  const before = e.json(['list', 'cards']).cards.length;
+  const said = e.ok(['answer', 'Q2', '--pick', '2', '--words', 'restore them']);
+  assert.match(said, /option 2 files the card that restores what B1 removed from what protects/);
+  const cards = e.json(['list', 'cards']).cards;
+  assert.equal(cards.length, before + 1);
+  const filed = cards.at(-1);
+  assert.equal(filed.title, 'Restore what B1 removed from what protects');
+  assert.equal(filed.column, 'ready');
+  assert.match(e.ok(['show', String(filed.no)]), /deleted test lines: tests\/a\.test\.mjs \(-3 \+0\)/);
+  assert.equal(health(e).value, 0);
+}));
+
+test('the owner\'s keep on a doubted change covers what he was asked about: more removed by the same open batch is judged again', withEnv({}, (e) => {
+  setup(e);
+  commitFile(e.dir, 'tests/b.test.mjs', 'one\ntwo\nthree\nfour\n', 'more tests');
+  e.ok(['add', 'trim', '--c', 'works', '--class', 'critical', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'tests/a.test.mjs', 'one\n', '1: trim the test');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const r1 = e.ok(['review', 'B1']);
+  inbox(e, 'V1', { findings: [{ title: 'the parser drops the last line', plain: 'The last line of an import is lost.', why: 'a user loses data', about: 1, blocks: true }], flags: [{ flag: 'B1', doubt: DOUBT }] });
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(r1)], { cwd: wt }), /^V1 changes/m);
+  e.ok(['ask', ...ASK, '--act', '2 restore B1']);
+  e.ok(['lead', 'L1', '--asked', 'Q1', '--note', 'his checks']);
+  e.ok(['answer', 'Q1', '--pick', '1', '--words', 'keep the change']);
+  commitFile(wt, 'tests/b.test.mjs', 'one\n', '1: trim another test');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const r2 = e.ok(['review', 'B1']);
+  const brief = e.ok(['brief', 'V2']);
+  assert.match(brief, /^- B1: deleted test lines: tests\/b\.test\.mjs \(-3 \+0\)$/m);
+  assert.doesNotMatch(brief, /tests\/a\.test\.mjs \(-3 \+0\)/);
+  inbox(e, 'V2', { findings: [], flags: [{ flag: 'B1', doubt: 'Three more checks were removed.' }] });
+  assert.match(e.ok(['verdict', 'V2', '--code', codeOf(r2)], { cwd: wt }), /doubts B1 to the lead/);
+  assert.match(e.ok(['next']), /V2 doubts the change to what protects in B1/);
+}));
+
 test('the owner\'s fine on a doubted change closes the doubt: the lead call ends, and a question it asked leaves his list', withEnv({}, (e) => {
   setup(e);
   commitFile(e.dir, 'tests/b.test.mjs', 'one\ntwo\nthree\nfour\n', 'more tests');
@@ -123,7 +177,7 @@ test('the owner\'s fine on a doubted change closes the doubt: the lead call ends
   const doubt = 'Some checks of the import were removed, and nothing in the work asked for it.';
   inbox(e, 'V1', { findings: [], flags: [{ flag: 'B1', doubt }, { flag: 'B2', doubt }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /· doubts B1 B2 to the lead \(L1 L2\)$/m);
-  e.ok(['ask', 'Some checks of the import were removed without a reason: keep that?', '--context', 'Checks that guard the import were taken out while other work was done.', '--option', 'keep the change => the checks stay out', '--option', 'restore them => a card puts the checks back', '--recommend', '2', '--because', 'nothing asked for their removal', '--meanwhile', '1']);
+  e.ok(['ask', 'Some checks of the import were removed without a reason: keep that?', '--context', 'Checks that guard the import were taken out while other work was done.', '--option', 'keep the change => the checks stay out', '--option', 'restore them => a card puts the checks back', '--recommend', '2', '--because', 'nothing asked for their removal', '--meanwhile', '1', '--act', '2 restore B2']);
   e.ok(['lead', 'L2', '--asked', 'Q1', '--note', 'his checks']);
   e.ok(['fine', 'B1', '--words', 'those checks went with the old import, it is fine']);
   e.ok(['fine', 'B2', '--words', 'these too']);

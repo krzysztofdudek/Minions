@@ -12,7 +12,7 @@ import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName, tar
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
 import { boardFolder } from './health.mjs';
-import { reviewersClear, debtFlags, flagAuthors, flagSettled } from './flags.mjs';
+import { reviewersClear, debtFlags, flagAuthors, flagSettled, unjudgedItems } from './flags.mjs';
 import { protection } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 
@@ -123,11 +123,12 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
 
 function batchFlags(ctx, batch, dir) {
   const b = ctx.board();
-  if (flagSettled(b, batch.id)) return [];
   const whole = batch.base && batch.tip ? scopeFrom(dir, batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null) : null;
   const items = whole ? protection(dir, whole.from, batch.tip, b.config.get('land.size')).items : [];
   if (b.markersWaiting(batch)) items.push(`conflict markers in ${batch.lastBack.detail}, which sent it back`);
-  return items.length ? [{ ref: batch.id, items }] : [];
+  if (flagSettled(b, batch.id, items)) return [];
+  const rest = unjudgedItems(b, batch.id, items);
+  return rest.length ? [{ ref: batch.id, items: rest }] : [];
 }
 
 function debtPaths(ctx, repoDir, batches) {
