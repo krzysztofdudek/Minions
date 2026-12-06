@@ -1,0 +1,253 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, git, PATIENCE } from './helpers.mjs';
+import { S, setup, of, settle } from './engine-kit.mjs';
+import { PRESETS } from '../lib/presets.mjs';
+import { buildArgv, promptInput } from '../lib/runners.mjs';
+import { WORKFLOW_SOURCE } from '../lib/t3flow.mjs';
+import { readMessages } from '../lib/agentlog.mjs';
+
+const OFF = 'Workflows are off on this server. Turn them on in its Settings → Labs → Workflows, or without a desktop, set "workflowsEnabled": true in userdata/settings.json in its T3 home (~/.t3 by default).';
+
+// a stand-in for T3's command line: its workflow subcommands answer as T3 0.1.13 does, and an agent step does the work of a Minions agent in a worktree of its own
+const FAKE = (state) => `import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+const state = ${JSON.stringify(state)};
+const args = process.argv.slice(2);
+const flag = (k) => args[args.indexOf(k) + 1];
+fs.appendFileSync(path.join(state, 'calls.jsonl'), JSON.stringify(args) + '\\n');
+const said = (text) => { process.stderr.write(text + '\\n'); process.exit(1); };
+if (fs.existsSync(path.join(state, 'off'))) said(${JSON.stringify(OFF)});
+const modes = fs.existsSync(path.join(state, 'mode')) ? fs.readFileSync(path.join(state, 'mode'), 'utf8').trim().split(' ') : ['work'];
+const file = (id) => path.join(state, id + '.json');
+const run = (id, more) => ({ runId: id, workflow: 'minions-agent', version: 1, status: 'running', detail: null, result: null, ...more });
+const [, sub] = args;
+if (sub === 'list') {
+  process.stdout.write('[]\\n');
+} else if (sub === 'start') {
+  if (!fs.existsSync(path.join(process.env.T3CODE_WORKFLOWS, args[2] + '.ts'))) said('No workflow named ' + args[2] + ' is registered.');
+  const id = 'run-' + flag('--key');
+  const n = fs.readdirSync(state).filter((f) => f.startsWith('run-')).length;
+  const mode = modes[Math.min(n, modes.length - 1)];
+  const p = JSON.parse(flag('--input'));
+  let end = { status: 'running' };
+  if (mode === 'work') {
+    const label = p.prompt.match(/brief ([BVL]\\d+)/)[1];
+    const dir = path.join(state, 'worktrees', id);
+    spawnSync('git', ['-C', p.project, 'worktree', 'add', '-q', '-b', 't3/' + id, dir, p.ref]);
+    const m = (...a) => spawnSync(process.execPath, [${S}, ...a], { cwd: dir, encoding: 'utf8' });
+    m('brief', label);
+    if (label.startsWith('B')) {
+      fs.writeFileSync(path.join(dir, 'work-' + label + '.txt'), 'x\\n');
+      spawnSync('git', ['-C', dir, 'add', '-A']);
+      spawnSync('git', ['-C', dir, 'commit', '-q', '-m', 'work ' + label]);
+      m('report', label, '--done', 'all', '--note', 'see the file');
+    } else if (label.startsWith('V')) {
+      fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [], covered: 'everything' }));
+      m('verdict', label);
+    } else m('lead', label, '--note', 'nothing to decide');
+    end = { status: 'completed', result: { reply: 'reported ' + label, threadId: 'workflow:' + id } };
+  }
+  if (mode === 'fail-then-off') fs.writeFileSync(path.join(state, 'off'), '');
+  if (mode === 'fail' || mode === 'fail-then-off') end = { status: 'paused', detail: 'work: the provider refused the model' };
+  if (mode === 'cancelled') end = { status: 'cancelled', detail: 'the owner cancelled it' };
+  if (mode === 'limit') end = { status: 'paused', detail: 'work: Claude API rate limit reached. Try again later.' };
+  fs.writeFileSync(file(id), JSON.stringify(run(id, end)));
+  process.stdout.write(JSON.stringify({ run: run(id), steps: [] }) + '\\n');
+} else if (sub === 'show') {
+  if (!fs.existsSync(file(args[2]))) said('Workflow run ' + args[2] + ' was not found.');
+  process.stdout.write(JSON.stringify({ run: JSON.parse(fs.readFileSync(file(args[2]), 'utf8')), steps: [] }) + '\\n');
+} else if (sub === 'cancel') {
+  const r = JSON.parse(fs.readFileSync(file(args[2]), 'utf8'));
+  fs.writeFileSync(file(args[2]), JSON.stringify({ ...r, status: 'cancelled', detail: flag('--reason') }));
+  process.stdout.write(JSON.stringify({ run: r, steps: [] }) + '\\n');
+} else said('the stand-in does not know ' + args.join(' '));
+`;
+
+function fakeT3(e) {
+  const state = path.join(e.base, 't3');
+  const bin = path.join(e.base, 't3bin');
+  fs.mkdirSync(state, { recursive: true });
+  fs.mkdirSync(bin, { recursive: true });
+  const main = path.join(bin, 't3.mjs');
+  fs.writeFileSync(main, FAKE(state));
+  fs.writeFileSync(path.join(bin, 't3'), `#!/bin/sh\nexec "${process.execPath}" "${main}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 't3.cmd'), `@"${process.execPath}" "${main}" %*\n`);
+  const workflows = path.join(e.base, 'workflows');
+  e.fixed = { ...e.fixed, PATH: [e.env().PATH.split(path.delimiter)[0], bin, process.env.PATH].join(path.delimiter), T3CODE_WORKFLOWS: workflows };
+  const t = {
+    state, workflows,
+    off: (on = true) => (on ? fs.writeFileSync(path.join(state, 'off'), '') : fs.rmSync(path.join(state, 'off'), { force: true })),
+    mode: (m) => fs.writeFileSync(path.join(state, 'mode'), m),
+    calls: () => (fs.existsSync(path.join(state, 'calls.jsonl')) ? fs.readFileSync(path.join(state, 'calls.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []),
+  };
+  t.starts = () => t.calls().filter((c) => c[1] === 'start').map((c) => ({ key: c[c.indexOf('--key') + 1], payload: JSON.parse(c[c.indexOf('--input') + 1]) }));
+  return t;
+}
+
+async function drive(e, until, what) {
+  const deadline = Date.now() + PATIENCE;
+  while (!until()) {
+    if (Date.now() > deadline) throw new Error(`${what} did not happen: ${e.ok(['next'])}`);
+    e.ok(['_engine', '--once']);
+    await settle(e);
+  }
+}
+
+const agentLog = (e, no) => fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', `A${no}.log`), 'utf8');
+
+test('t3-workflow: the preset writes the waiter, the workflow file and the templates; the waiter gets the prompt on standard input', withEnv({}, (e) => {
+  const t = fakeT3(e);
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const out = e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  assert.match(out, /^the workflow .*minions-agent\.ts starts each agent as a step, so its thread stays off T3's thread list/m);
+  assert.match(out, /runner t3-workflow set for worker, reviewer, lead: .* · usage none · output t3-json · session remote · dispatch\.bring on$/m);
+  assert.equal(fs.readFileSync(path.join(t.workflows, 'minions-agent.ts'), 'utf8'), WORKFLOW_SOURCE);
+  assert.match(WORKFLOW_SOURCE, /yield\* agent\("work", \{/);
+  const config = e.json(['config']);
+  for (const r of ['worker', 'reviewer', 'lead']) {
+    assert.equal(config[`runner.${r}.cmd`], PRESETS['t3-workflow'].cmd);
+    assert.equal(config[`runner.${r}.stop`], 't3 workflow cancel {run} --reason "stopped by Minions"');
+  }
+  assert.equal(config['dispatch.bring'], true);
+  assert.equal(PRESETS.t3.cmd, 't3 thread start {repo} - --provider {provider:claudeAgent} --model {model} --option {options} --worktree {ref} --title {title} --wait --json', 'the t3 preset stays as it is');
+  const argv = buildArgv(PRESETS['t3-workflow'].cmd, { repo: '/r', ref: 'main', title: 'B3 - worker w3', model: 'claude-haiku-5-5', provider: 'claudeAgent', options: ['effort=low'], agent: 'abcd1234-A7' });
+  assert.deepEqual(argv, ['minions', '_t3-workflow', '/r', '--provider', 'claudeAgent', '--model', 'claude-haiku-5-5', '--option', 'effort=low', '--ref', 'main', '--title', 'B3 - worker w3', '--key', 'minions-abcd1234-A7']);
+  assert.equal(promptInput(PRESETS['t3-workflow'].cmd, 'You are a Minions worker.'), 'You are a Minions worker.');
+  e.ok(['runner', 'preset', 'claude', '--words', 'back to claude']);
+  assert.ok(!e.json(['config'])['runner.worker.stop'], 'a preset that stops nothing clears the stop command');
+}));
+
+test('t3-workflow: the engine raises a worker as a workflow step, gets its reply, and lands its work', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
+  const writer = fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim();
+  const [start] = t.starts();
+  assert.equal(start.key, `minions-${writer}-A1`);
+  assert.equal(start.payload.project, e.dir);
+  assert.equal(start.payload.ref, 'main');
+  assert.equal(start.payload.title, 'B1 - worker w1');
+  assert.equal(start.payload.provider, 'claudeAgent');
+  assert.match(start.payload.model, /^claude-/);
+  assert.deepEqual(start.payload.options.map((o) => o.id), ['effort']);
+  assert.match(start.payload.prompt, /^You are a Minions worker\. In your own checkout of .*, run: minions brief B1\./);
+  assert.ok(!t.calls().some((c) => c[0] === 'thread'), 'no thread is started outside a workflow');
+  assert.equal(of(e, 'agent.end')[0].state, 'done');
+  const end = readMessages('t3-json', agentLog(e, 1)).items.filter((m) => m.kind === 'ends');
+  assert.equal(end.length, 1);
+  assert.equal(end[0].text, 'reported B1');
+  assert.match(end[0].title, /^completed · thread workflow:run-minions-/);
+  const [ad] = of(e, 'batch.adopt');
+  assert.match(ad.branch, /^t3\/run-minions-/);
+  assert.ok(!fs.existsSync(ad.worktree), 'the adopted worktree goes with the landing');
+  assert.equal(git(e.dir, 'branch', '--list', ad.branch), '');
+}));
+
+test('t3-workflow: a failed or cancelled run is a failed attempt with T3\'s reason; a paused one is cancelled so T3 does not run it again', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  e.ok(['set', 'attempts', '2', '--words', 'w']);
+  t.mode('fail cancelled');
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  await drive(e, () => of(e, 'agent.end').length >= 2, 'the second end');
+  assert.deepEqual(of(e, 'agent.end').slice(0, 2).map((x) => x.state), ['failed', 'failed']);
+  const [first, second] = [1, 2].map((no) => readMessages('t3-json', agentLog(e, no)).items.filter((m) => m.kind === 'ends').pop());
+  assert.equal(first.text, 'work: the provider refused the model');
+  assert.match(first.title, /^paused/);
+  assert.equal(second.text, 'the owner cancelled it');
+  const cancels = t.calls().filter((c) => c[1] === 'cancel');
+  assert.equal(cancels.length, 1, 'only the paused run is cancelled');
+  assert.equal(cancels[0][2], `run-${t.starts()[0].key}`);
+  assert.equal(new Set(t.starts().slice(0, 2).map((s) => s.key)).size, 2, 'each attempt is a run of its own');
+  assert.deepEqual(of(e, 'agent.start').slice(0, 2).map((a) => a.attempt), [1, 2]);
+}));
+
+test('t3-workflow: a usage limit in T3\'s reason is no attempt', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  t.mode('limit');
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  await drive(e, () => of(e, 'agent.end').length >= 1, 'the end');
+  const [end] = of(e, 'agent.end');
+  assert.equal(end.state, 'limit');
+  assert.match(end.limit, /^Claude API rate limit reached/);
+}));
+
+test('t3-workflow: stopping an agent cancels its run in T3', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  t.mode('hang');
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['_engine', '--once']);
+  const deadline = Date.now() + PATIENCE;
+  while (!/"runId"/.test(fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log')) ? agentLog(e, 1) : '')) {
+    if (Date.now() > deadline) throw new Error('the run never started');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  e.ok(['stop', 'A1', '--words', 'stop it']);
+  const cancels = t.calls().filter((c) => c[1] === 'cancel');
+  assert.deepEqual(cancels.map((c) => c.slice(0, 5)), [['workflow', 'cancel', `run-${t.starts()[0].key}`, '--reason', 'stopped by Minions']]);
+  assert.equal(of(e, 'agent.end')[0].state, 'lost');
+  const end = readMessages('t3-json', agentLog(e, 1)).items.filter((m) => m.kind === 'ends').pop();
+  assert.match(end.title, /^cancelled/);
+  e.ok(['_engine', '--once']);
+  assert.equal(t.calls().filter((c) => c[1] === 'cancel').length, 1, 'a run is cancelled once');
+}));
+
+test('t3-workflow: with workflows off the preset says which setting to turn on and sets nothing', withEnv({}, (e) => {
+  const t = fakeT3(e);
+  t.off();
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const r = e.run(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /^minions: the t3-workflow runner starts agents as T3 workflows, and they are off on the T3 server: nothing is set: T3 says "Workflows are off on this server\./m);
+  assert.match(r.err, /^do: turn on Settings → Labs → Workflows in T3, or without a desktop set "workflowsEnabled": true in userdata\/settings\.json of its T3 home/m);
+  assert.ok(!e.json(['config'])['runner.worker.cmd']);
+  assert.ok(!fs.existsSync(path.join(t.workflows, 'minions-agent.ts')));
+}));
+
+test('t3-workflow: with workflows off a dispatch says which setting to turn on, and neither it nor the engine starts anything', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  t.off();
+  const r = e.run(['dispatch', '1']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /^minions: the worker runner starts agents as T3 workflows, and they are off: card 1 stays in Ready: T3 says "Workflows are off/m);
+  assert.match(r.err, /"workflowsEnabled": true/);
+  assert.deepEqual(of(e, 'batch.open'), []);
+  assert.equal(e.json(['show', '1']).column, 'ready');
+  e.ok(['engine', 'on', '--words', 'drive']);
+  assert.match(e.ok(['_engine', '--once']), /could not dispatch 1: the worker runner starts agents as T3 workflows, and they are off/);
+  assert.deepEqual(of(e, 'batch.open'), []);
+  assert.match(e.run(['runner', 'test', 'worker']).err, /^minions: the worker runner starts agents as T3 workflows, and they are off: T3 says/m);
+  assert.ok(!t.calls().some((c) => c[1] === 'start'));
+}));
+
+test('t3-workflow: a batch whose workflows went off after its first attempt gets no new agent; the owner is asked once', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  e.ok(['set', 'attempts', '3', '--words', 'w']);
+  t.mode('fail-then-off');
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  await drive(e, () => of(e, 'agent.end').length >= 1, 'the first end');
+  e.ok(['_engine', '--once']);
+  e.ok(['_engine', '--once']);
+  assert.equal(of(e, 'agent.start').length, 1);
+  assert.equal(t.starts().length, 1);
+  const asked = of(e, 'question');
+  assert.equal(asked.length, 1);
+  assert.match(asked[0].detail, /the worker runner starts agents as T3 workflows, and they are off: T3 says "Workflows are off/);
+}));

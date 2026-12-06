@@ -76,6 +76,7 @@ function copilot(o) {
 
 function t3(o) {
   if (!['threadId', 'runId', 'status', 'reply', 'error'].some((k) => k in o)) return [['other', '', '']];
+  if (str(o.runId) && ['running', 'waiting'].includes(str(o.status)) && !str(o.reply) && !o.error) return [['other', `run ${o.runId} · ${o.status}`, '']];
   const error = str(o.error) || str(o.error?.message);
   const title = [str(o.status), str(o.threadId) ? `thread ${o.threadId}` : ''].filter(Boolean).join(' · ');
   return [['ends', title, str(o.reply) || error]];

@@ -23,6 +23,8 @@ What changed between versions of Minions, for the person who runs one version an
 
 ### Added
 
+- `minions runner preset t3-workflow` starts each agent as a step of a T3 workflow, so worker, reviewer and lead threads no longer fill your T3 thread list: T3 shows them under the run on its Workflows page. It needs T3's workflows on (Settings → Labs → Workflows); while they are off, the preset and `minions dispatch` say so and start nothing. `minions runner preset t3` stays as it was.
+- `runner.<role>.stop` names a command that stops an agent living in another program when Minions stops it, times it out or loses it. The `t3-workflow` preset sets it to cancel the agent's run in T3.
 - A tag can have a family before a colon, such as `release:0.3.0`, `epic:plan` or `client:jb`, and a card can carry several tags of one family. The family is stored in lower case. A tag with an empty family or name is refused. In `--scope`, `--accepts` and `--blocks`, write it with `tag:` in front (`tag:release:0.3.0`).
 - Any tag can have a title and closing criteria of its own, and you close it with `minions tag <tag> --close --words "…"`. A release is a tag such as `release:0.3.0` with criteria.
 - `minions show <tag>` shows a tag's progress, its criteria with your ticks, your words, its cards, its rules and its history.

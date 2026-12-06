@@ -18,6 +18,7 @@ import { tagsOf } from './tags.mjs';
 import { fold, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
+import { runnerOf, refuseWorkflowsOff } from './runners.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
@@ -150,6 +151,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   if (worker != null) refuseOwnerName(ctx, worker, 'worker', ctx.retry('--worker w<n>', { drop: ['worker'] }));
   const repoDir = ctx.repoDir(repo, { quiet: true });
   if (!here && !repoDir) throw new Refusal(`a batch ${bring ? 'in a checkout the platform made' : 'on its own branch'} needs a git repository; this record is in a plain folder`, ctx.retry('--here', { drop: ['bring'] }));
+  if (!here) refuseWorkflowsOff(ctx, runnerOf(b, 'worker')?.cmd, `the worker runner starts agents as T3 workflows, and they are off: card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} stay${cards.length > 1 ? '' : 's'} in Ready`);
   let base = null;
   let worktree;
   let branch = null;
