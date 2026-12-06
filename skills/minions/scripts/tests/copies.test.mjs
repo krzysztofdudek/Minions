@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { withEnv, SCRIPT } from './helpers.mjs';
 import { engineLoop } from '../lib/engine.mjs';
 import { engineTool } from '../lib/batches.mjs';
+import { toolCommand } from '../lib/copies.mjs';
 import { Refusal } from '../lib/util.mjs';
 
 const SCRIPTS = path.dirname(SCRIPT);
@@ -48,7 +49,7 @@ test('while an engine runs, a write from a copy of minions whose code differs is
     const r = runFrom(e, other, ['add', 'two', '--c', 'works', '--words', 'w']);
     assert.equal(r.code, 1);
     assert.equal(e.events().length, before);
-    assert.equal(r.err, `minions: an engine runs this board from another copy of minions (${shown(SCRIPT)}), whose code differs from this one (${shown(other)}): nothing is recorded\ntry: node ${SCRIPT} add two --c works --words w\n`);
+    assert.equal(r.err, `minions: an engine runs this board from another copy of minions (${shown(SCRIPT)}), whose code differs from this one (${shown(other)}): nothing is recorded\ntry: ${toolCommand(SCRIPT)} add two --c works --words w\n`);
     const fromSame = runFrom(e, same, ['add', 'three', '--c', 'works', '--words', 'w']);
     assert.equal(fromSame.code, 0, fromSame.err);
     assert.equal(fromSame.err, '');
