@@ -284,9 +284,9 @@ export function digest(ctx, { withRules = true } = {}) {
   if (unsynced) lines.push(`${unsynced}     → ${ctx.cmd('sync')}`);
   lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`);
   lines.push('');
-  const moves = computeMoves(ctx, { engineOn: b.engine.on });
+  const driven = b.engine.on && (serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env));
+  const moves = computeMoves(ctx, { engineOn: Boolean(driven) });
   if (b.engine.on) {
-    const driven = serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env);
     lines.push(driven ? 'the engine is on: it makes the other moves itself' : `the engine is on, but no server or hub drives it now: it makes the other moves only once one does (${ctx.m} serve, or ${ctx.m} hub)`);
   }
   if (moves.length) {
