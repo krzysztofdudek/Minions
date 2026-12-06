@@ -18,7 +18,7 @@ import { healthDetail } from './health.mjs';
 import { brief } from './briefs.mjs';
 import { exhibitFile, runLogFile } from './carried.mjs';
 import { runnerOf } from './runners.mjs';
-import { engineDriver, driverText } from './engine.mjs';
+import { engineDriver, driverText, orphaned } from './engine.mjs';
 import { readMessages, LIMIT } from './agentlog.mjs';
 import { parseLabel } from './ids.mjs';
 import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync, randomBase36 } from './util.mjs';
@@ -715,7 +715,7 @@ export async function cmdServe(ctx) {
     return { url: running.url, pid: running.pid, port: running.port, started: running.started };
   }
   const driver = engineDriver(ctx.root);
-  if (driver) {
+  if (driver && !orphaned(driver)) {
     ctx.out(`${driverText(driver)} drives this board; nothing more is started${driven}`);
     return { url: driver.url, driver };
   }
