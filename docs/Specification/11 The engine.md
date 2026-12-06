@@ -21,6 +21,7 @@ Then, in order:
    Every tick, the engine on or off, first withdraws that question when a new day has begun, when the budget it names is no longer used up (the owner raised or removed the limit), or when nothing is left that the engine would start: an `answer` by `engine` whose text begins `withdrawn:`.
    Work that appears later the same day brings the question back.
    `stats` does not count a withdrawn question as answered.
+   A withdrawal is nobody's answer: it is not read against the question's default, raises no `keeps` call, and `answer --read` on it is refused.
    2a.
    **Merged pull requests.**
    With `deliver pr` and the engine on: find the work of each batch in an open pull request in the fetched target and land it (7.7.1, item 9).
@@ -99,7 +100,7 @@ Then, in order:
     Only what holds work in his queue counts there (questions that hold cards, his own tasks that hold cards, pull requests he merges); when nothing does and things wait for whoever leads the board, `why` says `nothing to start: 2 things wait for whoever leads the board`.
 
 A lead call starts a `lead` runner.
-Without a `lead` runner, a situation `stuck`, `escalated` or `shape` becomes a question to the owner, once; a `drift` or `doubt` call (opened by a verdict, 7.6) does not, and waits for the console (8.4); a `word` call is opened only with a `lead` runner and never becomes one (6.1), nor does a `keeps` call, opened only with a `lead` runner for an answer whose words the tool does not read against its default, which stays in force meanwhile (7.2); the situations of what waits for whoever leads the board (step 6a, and `stalled`) never become one either.
+Without a `lead` runner, a situation `stuck`, `escalated` or `shape` becomes a question to the owner, once; a `drift` or `doubt` call (opened by a verdict, 7.6) does not, and waits for the console (8.4); a `word` call is opened only with a `lead` runner and never becomes one (6.1), a `plain` call waits for a `lead` runner and never becomes one (6.1), nor does a `keeps` call, opened only with a `lead` runner for an answer whose words the tool does not read against its default, which stays in force meanwhile (7.2); the situations of what waits for whoever leads the board (step 6a, and `stalled`) never become one either.
 
 The engine starts at most one agent per batch, review or lead call at a time, and never more than `wip` workers.
 

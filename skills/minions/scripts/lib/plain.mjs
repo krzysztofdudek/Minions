@@ -1,5 +1,6 @@
 import { hasWords, cut } from './util.mjs';
 import { KINDS } from './ids.mjs';
+import { NEXT } from './store.mjs';
 
 export const PLAIN_HOW = '1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool';
 
@@ -41,18 +42,41 @@ export function ownerSample(b) {
 }
 
 // The tool writes its own questions in English; it only tells English from anything else, so that every other language goes to whoever writes in his.
-const ENGLISH = new Set(['the', 'is', 'are', 'and', 'of', 'it', 'that', 'this', 'for', 'with', 'not', 'be', 'should', 'what', 'we', 'you', 'my', 'can', 'have', 'has', 'at', 'from', 'by', 'or', 'but', 'if', 'when', 'there', 'all', 'yes', 'please', 'make', 'let', 'just', 'would', 'could', 'must', 'need', 'want', 'they', 'them', 'our', 'your', 'how', 'why', 'which', 'one', 'it\'s', 'don\'t']);
+// ENGLISH holds words that are rarely a word of another language. SHARED holds English words that are also words elsewhere, or are borrowed there: they count only beside one of ENGLISH.
+const ENGLISH = new Set(`the and that this these those with you your our they them their what when where which who why how if from there here then than
+  should would could does did been being were had said yes please make makes made let's want wants need needs
+  add adds change changes remove delete keep use uses using look looks good better ahead soon first next now today tomorrow yesterday later again always never
+  before after about into through without because only more less some every each other same both while until new old slow slower faster wrong broken missing
+  works working doesn't don't it's i'm give take get move send try think know like done thanks thank right everything something nothing anything`.split(/\s+/));
+const SHARED = new Set(`a an i to in on as do no go so me we my by it is are be of or for has have at all one can let must not but just up out off over under
+  will was see set put run any too open show fix ship start stop still update card cards`.split(/\s+/));
+
+const QUOTED = /"[^"]*"|“[^”]*”|„[^”“"]*[”“"]|«[^»]*»|`[^`]*`/g;
+
+export function readsEnglish(said) {
+  const wordsOf = (text) => text.normalize('NFC').toLowerCase().replace(/’/g, '\'').match(/\p{L}[\p{L}\p{M}']*/gu) ?? [];
+  const own = wordsOf(said.replace(QUOTED, ' '));
+  const words = own.length ? own : wordsOf(said);
+  if (!words.length) return true;
+  const sure = words.filter((w) => ENGLISH.has(w) || /[a-z](?:n't|'re|'ll|'ve)$/.test(w)).length;
+  const hits = sure + words.filter((w) => SHARED.has(w)).length;
+  const foreign = words.filter((w) => /[^a-z']/.test(w)).length;
+  return sure > 0 && hits * 4 >= words.length && hits >= foreign * 2;
+}
 
 export function ownerReadsEnglish(b) {
   const said = ownerSample(b);
-  if (!said) return true;
-  const words = said.toLowerCase().match(/[\p{L}']+/gu) ?? [];
-  if (!words.length) return true;
-  if (words.some((w) => /[^a-z']/.test(w))) return false;
-  return words.filter((w) => ENGLISH.has(w)).length * 4 >= words.length;
+  return !said || readsEnglish(said);
 }
 
 export function plainHowLine(b, what = 'A card you file') {
   const s = ownerSample(b);
   return `${what} carries "plain": ${PLAIN_HOW}.${s ? ` His words: "${s}".` : ''}`;
+}
+
+export function openPlainCall(ctx, cardId) {
+  const b = ctx.board();
+  const card = b.cards.get(cardId);
+  if (!card || card.plain || b.column(card) === 'ideas') return;
+  ctx.append([{ do: 'lead.open', no: NEXT, situation: 'plain', ref: card.id }]);
 }
