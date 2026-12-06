@@ -925,7 +925,7 @@ function ownWaiting(ctx, t) {
 export function writeUpItems(ctx) {
   return [
     ...rewriteMoves(ctx).map((x) => ({ kind: 'rewrite', line: x.text, cards: x.cards, lead: null, moves: [{ text: x.text, cmd: x.cmd }] })),
-    ...consoleThings(ctx).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, moves: consoleMoves(ctx, t) })),
+    ...consoleThings(ctx, { forOwner: true }).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, moves: consoleMoves(ctx, t) })),
   ];
 }
 

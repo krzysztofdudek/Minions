@@ -73,7 +73,7 @@ function exhausted(b, l) {
 }
 
 // a thing is settled once a lead call on it closed, or a question to the owner about it is open; an answer of his that came after reopens it, so that what he said is acted on
-export function consoleThings(ctx) {
+export function consoleThings(ctx, { forOwner = false } = {}) {
   const b = ctx.board();
   const out = [];
   for (const t of rawThings(ctx)) {
@@ -82,6 +82,7 @@ export function consoleThings(ctx) {
     if (t.group) {
       const one = (c) => ({ ...t, cards: [c], about: [c] });
       const live = t.cards.filter((c) => {
+        if (forOwner && c.plain && b.aboutCommissioned(c)) return false;
         if (writtenUp(b, one(c))) return false;
         return !calls.some((l) => l.state === 'closed' && l.n > since(one(c)) && (l.cards ?? []).includes(c.id) && !(failedCall(l) && changedSince(b, [c.id], l.closedN)));
       });
