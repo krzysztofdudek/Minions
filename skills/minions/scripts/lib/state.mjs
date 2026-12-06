@@ -5,6 +5,7 @@ import { tickedTag } from './tags.mjs';
 import { splitOption, partsComplete } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
+import { ownerReadsEnglish } from './plain.mjs';
 import { clockMs } from './clock.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
@@ -1056,7 +1057,33 @@ export class Board {
   }
 
   toRewrite(q) {
-    return !q.answer && q.to === 'owner' && q.by !== 'owner' && !partsComplete(q);
+    return !!this.rewriteWhy(q);
+  }
+
+  rewriteWhy(q) {
+    if (q.answer || q.to !== 'owner' || q.by === 'owner') return null;
+    if (!partsComplete(q)) return 'parts';
+    if (q.by === 'engine' && !ownerReadsEnglish(this)) return 'language';
+    return null;
+  }
+
+  originOf(q) {
+    let at = q;
+    while (at?.rewrites && this.questions.get(at.rewrites)) at = this.questions.get(at.rewrites);
+    return at;
+  }
+
+  lastOf(q) {
+    let at = q;
+    while (at?.answer?.rewritten && this.questions.get(at.answer.rewritten)) at = this.questions.get(at.answer.rewritten);
+    return at;
+  }
+
+  defaultRead(q) {
+    if (!q?.default || !q.answer || q.answer.rewritten) return null;
+    if (q.answer.ruled) return q.answer.ruled.keeps ? 'keeps' : 'against';
+    const choice = q.answer.pick ? q.options[q.answer.pick - 1] : null;
+    return readsDefault(q.default, q.answer.text, choice, q.options.filter((c) => c !== q.default)) ?? 'unread';
   }
 
   ownerQuestions() {
@@ -1277,19 +1304,20 @@ function inWork(b) {
   return [...b.batches.values()].filter((x) => x.state === 'open' || x.state === 'back');
 }
 
-const KEEP_WORDS = /(?<!\p{L})(?:(?:po)?zostaw\p{L}*|(?:po)?zosta[n\u0144j]\p{L}*|(?:tak )?jak jest|tak ma (?:by\u0107|zosta\u0107)|bez zmian\p{L}*|nie (?:zmieniaj|ruszaj)\p{L}*|niech b[e\u0119]dzie|(?:do not|don'?t|should not|must not|not|never|no) (?:change|touch)\p{L}*|(?:not|un)changed|without changes?|leave\p{L}*|keep\p{L}*|stay\p{L}*|let it be|as (?:it is|they are|is))(?!\p{L})/giu;
-const ASKS_OTHER = /(?<!\p{L})(?:but|except|instead|only|however|though|although|rather|not|no|don'?t|switch|swap|pick|choose|revert\p{L}*|restore\p{L}*|undo|back|again|was|were|before|earlier|old|original|former|previous\p{L}*|change\p{L}*|remove\p{L}*|delete\p{L}*|add|fix\p{L}*|rename\p{L}*|rewrite\p{L}*|move\p{L}*|drop\p{L}*|put|make|replace\p{L}*|update\p{L}*|edit\p{L}*|correct\p{L}*|redo|ale|tylko|lecz|jednak|zamiast|opr\u00f3cz|poza|inaczej|natomiast|zmie[n\u0144]\p{L}*|usu[n\u0144]\p{L}*|dodaj\p{L}*|popraw\p{L}*|napraw\p{L}*|wstaw\p{L}*|przenie\p{L}*|zamie[n\u0144]\p{L}*|napisz\p{L}*|przywr\p{L}*|cofn\p{L}*|zr[\u00f3o]b\p{L}*|przer\p{L}*|dopisz\p{L}*|by[\u0142l]\p{L}*|wcze[s\u015b]niej|dawn\p{L}*|poprzedn\p{L}*|pierwotn\p{L}*|star[yae\u0105o]\p{L}*)(?!\p{L})/iu;
+const KEEP_WORDS = /(?<!\p{L})(?:(?:do not|don'?t|should not|must not|not|never|no) (?:change|touch)\p{L}*|(?:not|un)changed|without changes?|leave\p{L}*|keep\p{L}*|stay\p{L}*|let it be|as (?:it is|they are|is))(?!\p{L})/giu;
+const ASKS_OTHER = /(?<!\p{L})(?:but|except|instead|only|however|though|although|rather|not|no|don'?t|switch|swap|pick|choose|revert\p{L}*|restore\p{L}*|undo|back|again|was|were|before|earlier|old|original|former|previous\p{L}*|change\p{L}*|remove\p{L}*|delete\p{L}*|add|fix\p{L}*|rename\p{L}*|rewrite\p{L}*|move\p{L}*|drop\p{L}*|put|make|replace\p{L}*|update\p{L}*|edit\p{L}*|correct\p{L}*|redo)(?!\p{L})/iu;
 
 function saysKeep(s) {
   const left = s.replace(KEEP_WORDS, ' ');
   return left !== s && !ASKS_OTHER.test(left);
 }
 
-export function keepsDefault(fallback, answer) {
+export function keepsDefault(fallback, answer, choice = null) {
   const plain = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
+  if (choice != null) return plain(choice) === plain(fallback);
   const text = plain(answer);
   const said = plain(fallback);
-  const yes = /^(yes|ok|tak)\b(.*)$/.exec(text);
+  const yes = /^(yes|ok)\b(.*)$/.exec(text);
   if (yes) return !ASKS_OTHER.test(yes[2]);
   if (said && text.startsWith(said)) {
     const rest = text.slice(said.length);
@@ -1299,6 +1327,17 @@ export function keepsDefault(fallback, answer) {
   const [head, ...more] = text.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
   const [saidHead] = said.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
   return saysKeep(head) && saysKeep(saidHead) && !ASKS_OTHER.test(more.join(' '));
+}
+
+const KEEP_WORD = new RegExp(KEEP_WORDS.source, 'iu');
+
+export function readsDefault(fallback, answer, choice = null, others = []) {
+  const plain = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
+  if (keepsDefault(fallback, answer, choice)) return 'keeps';
+  if (choice != null) return 'against';
+  const text = plain(answer);
+  if (others.some((o) => plain(o) === text) || /^(yes|ok)\b/.test(text) || ASKS_OTHER.test(text) || KEEP_WORD.test(text)) return 'against';
+  return null;
 }
 
 export function builtToEarlier(card, requirement) {
@@ -1887,6 +1926,11 @@ const HANDLERS = {
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
     q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}) };
+    const next = e.rewritten ? b.questions.get(e.rewritten) : null;
+    if (next) {
+      next.rewrites = q.id;
+      for (const x of b.batches.values()) if (x.built?.defaults.includes(q.id) && !x.built.defaults.includes(next.id)) x.built.defaults.push(next.id);
+    }
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;
     if (l && l.state === 'open') {
       l.state = 'closed';
@@ -1894,6 +1938,18 @@ const HANDLERS = {
       l.closedAt = e.at;
       const orig = l.situation === 'stuck' ? b.questions.get(l.ref) : null;
       if (orig && !orig.answer) orig.answer = { ...q.answer, via: q.answer.via, relayed: q.id };
+    }
+  },
+  'answer.read'(b, e) {
+    const q = b.questions.get(e.question);
+    if (!q?.answer || q.answer.ruled) return;
+    q.answer.ruled = { keeps: !!e.keeps, by: e.by, words: e.words, note: e.note ?? null, n: e.n, at: e.at };
+    for (const l of b.leads.values()) {
+      if (l.state !== 'open' || l.situation !== 'keeps' || l.ref !== q.id) continue;
+      l.state = 'closed';
+      l.note = e.note ?? `Q${q.no}'s answer ${e.keeps ? 'keeps' : 'goes against'} its default`;
+      l.closedAt = e.at;
+      l.closedN = e.n;
     }
   },
   'answer.act'(b, e) {

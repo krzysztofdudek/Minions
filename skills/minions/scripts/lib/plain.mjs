@@ -40,6 +40,18 @@ export function ownerSample(b) {
   return e ? cut(e.words.replace(/\s+/g, ' ').trim(), 140) : null;
 }
 
+// The tool writes its own questions in English; it only tells English from anything else, so that every other language goes to whoever writes in his.
+const ENGLISH = new Set(['the', 'is', 'are', 'and', 'of', 'it', 'that', 'this', 'for', 'with', 'not', 'be', 'should', 'what', 'we', 'you', 'my', 'can', 'have', 'has', 'at', 'from', 'by', 'or', 'but', 'if', 'when', 'there', 'all', 'yes', 'please', 'make', 'let', 'just', 'would', 'could', 'must', 'need', 'want', 'they', 'them', 'our', 'your', 'how', 'why', 'which', 'one', 'it\'s', 'don\'t']);
+
+export function ownerReadsEnglish(b) {
+  const said = ownerSample(b);
+  if (!said) return true;
+  const words = said.toLowerCase().match(/[\p{L}']+/gu) ?? [];
+  if (!words.length) return true;
+  if (words.some((w) => /[^a-z']/.test(w))) return false;
+  return words.filter((w) => ENGLISH.has(w)).length * 4 >= words.length;
+}
+
 export function plainHowLine(b, what = 'A card you file') {
   const s = ownerSample(b);
   return `${what} carries "plain": ${PLAIN_HOW}.${s ? ` His words: "${s}".` : ''}`;

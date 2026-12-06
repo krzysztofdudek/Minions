@@ -306,28 +306,87 @@ test('engine: review refuses to take over a review whose engine reviewer is stil
   await settle(e);
 }));
 
-test('engine: the questions the tool writes itself reach a Polish owner in Polish, with no agents\' words', withEnv({ env: midday() }, async (e) => {
+const WORDS = `${HEAD}const brief = m('brief', label).stdout;
+fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), brief);
+const q = brief.match(/--rewrites (Q\\d+)/)[1];
+const waits = brief.match(/ (--meanwhile \\d+|--blocks \\S+|--nothing-waits)/)[1].split(' ');
+const r = m('ask', 'Soll die Arbeit so weitergehen?', '--context', 'Die Arbeit steht gerade still.', '--option', 'aufgeben => niemand arbeitet mehr daran', '--option', 'warten => die Arbeit geht später weiter', '--recommend', '2', '--because', 'so geht nichts verloren', ...waits, '--rewrites', q);
+m('lead', label, '--made', r.stdout.match(/^(Q\\d+) asked/m)[1], '--note', 'written in his language');
+`;
+
+test('engine: the tool\'s own questions reach an owner who writes in another language in his language, written by the lead, also past the daily budget', withEnv({ env: midday() }, async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '1', '--words', 'w']);
   e.ok(['set', 'takeovers', '0', '--words', 'w']);
-  e.ok(['add', 'make it', '--plain', 'Strona z fakturami będzie działać.', '--c', 'it works', '--area', 'a', '--words', 'Zróbcie to jak najszybciej proszę']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'words.mjs', WORDS), '--words', 'use the script']);
+  e.ok(['add', 'make it', '--plain', 'Die Rechnungsseite wird funktionieren.', '--c', 'it works', '--area', 'a', '--words', 'Bitte macht die Rechnungsseite schneller']);
   tick(e);
   await settle(e);
-  tick(e);
+  assert.match(tick(e), /L1 word on Q1/);
+  await settle(e);
   tick(e);
   e.ok(['set', 'budget.agents.day', '1', '--words', 'w']);
-  e.ok(['add', 'another', '--c', 'it works', '--area', 'b', '--words', 'Zróbcie też to drugie proszę']);
+  e.ok(['add', 'another', '--c', 'it works', '--area', 'b', '--words', 'Bitte macht auch das zweite']);
+  const t = tick(e);
+  assert.match(t, /Q3 to the owner: Today's limit on helpers started is reached/);
+  assert.match(t, /L2 word on Q3\n.*lead lead started on L2/);
+  await settle(e);
   tick(e);
-  tick(e);
-  const asked = of(e, 'question').map((q) => q.text);
-  assert.deepEqual(asked, [
-    'Praca wróciła, a przekazanie jej nowemu wykonawcy nie jest dozwolone: porzucić ją czy pozwolić na więcej prób i przekazać ją jeszcze raz?',
-    'Dzisiejszy limit uruchomień pomocników jest wyczerpany: podnieść go czy poczekać do jutra?',
-  ]);
-  assert.match(of(e, 'question')[0].context, / Chodzi o: „Strona z fakturami będzie działać\.”$/);
-  for (const q of of(e, 'question')) assert.equal(partsProblem({ ...q, held: q.waits === 'held', nothing: q.waits === 'nothing' }), null, q.text);
+  const asked = of(e, 'question');
+  assert.deepEqual(asked.map((q) => [q.no, q.by]), [[1, 'engine'], [2, 'lead'], [3, 'engine'], [4, 'lead']]);
+  assert.deepEqual([asked[0].text, asked[2].text], [
+    'Work came back, and handing it to a new worker is not allowed: drop it, or allow more tries and hand it over again?',
+    'Today\'s limit on helpers started is reached: raise it, or wait for tomorrow?',
+  ], 'the tool writes its own questions in one fixed English text');
+  assert.match(fs.readFileSync(path.join(e.dir, '..', 'brief-L2.txt'), 'utf8'), /his words on this board are in another language: "Bitte macht auch das zweite"/);
+  const waiting = e.json(['owner']).waiting;
+  assert.deepEqual(waiting.map((w) => w.label).sort(), ['Q2', 'Q4'], 'he sees only what the lead wrote');
+  assert.deepEqual(waiting.map((w) => w.title ?? w.text ?? w.parts.question), waiting.map(() => 'Soll die Arbeit so weitergehen?'));
+  assert.deepEqual([asked[1].waits, asked[3].waits, asked[3].meanwhile], ['held', 'option', 2], 'what happens meanwhile is kept');
+  assert.deepEqual(['L1', 'L2'].map((l) => e.json(['show', l]).state), ['closed', 'closed']);
   e.ok(['set', 'budget.agents.day', '9', '--words', 'w']);
-  assert.match(tick(e), /withdrawn: the daily budget of agents is no longer used up/);
+  assert.match(tick(e), /Q4 withdrawn: the daily budget of agents is no longer used up/);
+}));
+
+test('engine: the tool\'s own question for an owner who writes in English needs no lead, and one in another language waits for the console when there is no lead runner', withEnv({ env: midday() }, async (e) => {
+  setup(e);
+  e.ok(['set', 'budget.agents.day', '0', '--words', 'please make it run all day for the team']);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  tick(e);
+  assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label), ['Q1']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'Bitte macht das schneller fertig']);
+  tick(e);
+  assert.deepEqual(e.json(['owner']).waiting, []);
+  assert.equal(of(e, 'lead.open').length, 0);
+  const move = e.json(['next']).moves.find((m) => m.rewrite);
+  assert.equal(move.text, 'Q1 is the tool\'s own question, in English, and the owner\'s words on this board are in another language: he does not see it until it is written in his');
+  assert.match(move.cmd, /^minions ask "Today's limit on helpers started is reached: raise it, or wait for tomorrow\?" --context "While the limit holds, .*" --option "raise the limit => helpers start again today, and the day costs more" --option "wait for tomorrow => .*" --recommend 2 --because ".*" --meanwhile 2 --rewrites Q1$/);
+  assert.match(e.ok(['list', 'questions']), /^Q1 to the owner: .* · to rewrite: the tool's own question, in English, while the owner writes in another language$/m);
+}));
+
+const READS = `${HEAD}const brief = m('brief', label).stdout;
+fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), brief);
+const q = brief.match(/answer (Q\\d+) --read keeps/)[1];
+m('answer', q, '--read', 'keeps', '--note', 'he says to leave it as it is');
+`;
+
+test('engine: an answer in words the tool does not read keeps the default in force and sends nothing back until a lead reads it', withEnv({ env: midday() }, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'reads.mjs', READS), '--words', 'use the script']);
+  e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
+  e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
+  assert.doesNotMatch(e.ok(['next']), /answered against its default/);
+  assert.match(tick(e), /L1 keeps on Q1\n.*lead lead started on L1/);
+  await settle(e);
+  tick(e);
+  const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8');
+  assert.match(brief, /The answer is "niech tak zostanie"\. The tool reads only English words/);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.deepEqual(e.json(['show', 'Q1']).answer.ruled.keeps, true);
+  const next = e.ok(['next']);
+  assert.doesNotMatch(next, /answered against its default|does not read against its default/);
+  tick(e);
+  assert.equal(of(e, 'lead.open').length, 1);
 }));
 
 test('engine: a runner that cannot start asks the owner in plain words once, and keeps the cause for the agents', withEnv({}, (e) => {

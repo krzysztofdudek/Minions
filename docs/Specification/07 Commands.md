@@ -100,7 +100,7 @@
   A question holds exactly the cards in `--blocks` and the cards that carry a reference in `--blocks` (6.7): they are neither started nor merged.
   A token with a colon in `--blocks` is a reference, except `tag:<t>`, which is a card list as everywhere else: the cards of that tag.
   A tag with a family is written with the prefix there (`--blocks tag:release:0.3.0`); `release:0.3.0` without it is a reference.
-  `--rewrites Q<n>` replaces a question to the owner that was asked without its five parts (6.1).
+  `--rewrites Q<n>` replaces an open question to the owner that an agent or the tool asked: one without its five parts, or one written again, for instance in the owner's language (6.1).
   `--not-before <a date, a card or a tag>` is for a question to the owner that he cannot answer yet.
   It is recorded and holds what it holds at once, its default is in force, and it is not shown to him until that day, until that card is done (or dropped), or until every card of that tag is done or dropped (or the tag is closed).
   A date is later than today and in the calendar; a card is not done yet; a tag has a card left to do.
@@ -132,7 +132,13 @@
   Anyone may record the answer to a question to someone outside; `--who` says who gave it, is required there and is refused for any other question.
   The decision reads `<question> Answer from <who>: <text>`.
   When the question had a default and the answer does not keep it, the tool prints: `the default was in force since <time>: file what must be undone (minions add … --kind defect --from <Q>)`, then lists and holds the batches built under that default as `overturn` does.
-  An answer keeps the default when it starts with yes, ok or tak, when it is the default word for word, alone or followed by its reason after a colon, a comma, a semicolon or a dash, or when the default leaves things as they are (leave it, keep it, as is) and the answer says the same in other words (zostaw, bez zmian); what follows such a start may not change it (but, except, only, instead, ale, tylko, lecz, zamiast).
+  An answer with `--pick` (and every pick on the page) keeps the default exactly when the option picked is the default, in any language.
+  Without a pick, an answer keeps the default when it starts with yes or ok, when it is the default word for word, alone or followed by its reason after a colon, a comma, a semicolon or a dash, or when the default leaves things as they are (leave it, keep it, as is) and the answer says the same in other English words; what follows such a start may not change it (but, except, only, instead).
+  Without a pick, an answer goes against the default when it is another option word for word, when it starts with yes or ok and does not keep it, or when it holds English words that keep things or ask for something else (leave, keep, but, instead, change, no) and does not keep it.
+  Any other answer, such as one in another language, is read by whoever leads the board: the tool prints `whether these words keep the default ("<default>") is for whoever leads the board to read: until then the default stays in force and nothing is sent back (minions answer <Q> --read keeps|against --note "<how his words say it>")`, holds nothing, and `next` lists it as a move of the console: `<Q> was answered in words the tool does not read against its default ("<answer>" to "<default>"): read whether they keep it; until then it stays in force`.
+  `answer <Q> --read keeps|against --note "<how his words say it>"` on such an answer records the reading (`answer.read`), by the lead or with the owner's words, never by a worker or a reviewer; an answer read already is refused.
+  Read as keeping, nothing is sent back; read against, the tool prints the line to file what must be undone and holds the batches built under the default, as above.
+  With the engine on and a lead runner set, the engine raises a lead call `keeps` on each such question (11), whose brief quotes the question, its options, its default, the answer and what was built under it, and gives the two readings.
   A batch is built under the default of every open question with a default that names one of its cards or a card they came from (`--card`, `--blocks`, or a reference in `--blocks` that one of its cards carries).
   A question that names no card, such as one the lead asks about a drift entry, is built under by no batch: no brief carries its default, so an answer against it sends no work back and only prints the line to file what must be undone.
 

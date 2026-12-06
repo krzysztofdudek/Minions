@@ -117,7 +117,7 @@ test('questions: a default holds nothing, blocks holds exactly those cards, an a
   assert.equal(e.run(['answer', 'Q2', 'large']).code, 1);
   assert.match(e.ok(['answer', 'Q2', 'large', '--words', 'large']), /Q2 answered: recorded as D1 · cards 1 2 free/);
   assert.equal(e.json(['show', '1']).blocked, false);
-  const r = e.ok(['answer', 'Q1', 'red', '--words', 'red']);
+  const r = e.ok(['answer', 'Q1', 'change course', '--words', 'change course']);
   assert.match(r, /the default was in force since .*: file what must be undone \(minions add … --kind defect --from Q1\)/);
   assert.equal(e.run(['answer', 'Q1', 'again', '--words', 'x']).code, 1);
   e.ok(['ask', 'is the api frozen?', '--to', 'lead', '--blocks', '3']);

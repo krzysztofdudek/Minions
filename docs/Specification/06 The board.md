@@ -29,19 +29,26 @@ The refusal names the part, records nothing, and prints the `ask` command to com
 Each `drift` entry of a verdict carries the same parts and is checked the same way (7.6).
 A question to the lead or to someone outside is not checked; one the owner asks with his words is recorded with whatever parts he gives.
 
-An open question to the owner that an agent or the tool asked without the five parts (one asked before this rule) is not shown to him: the page, the hub, the count of questions on the `on the owner` line and what waits on him in `owner` leave it out; `owner` and that line count it among what is still to be written up.
-`next` lists it for the console as a move, `Q<n> was asked without its five parts: the owner does not see it until it is rewritten`, with the `ask … --rewrites Q<n>` command filled in with its text, its default as the first option and what it holds.
-`ask --rewrites Q<n>` asks the new question and closes the old one with the answer `rewritten as Q<m>`; the new question keeps the old one's card, lead call, cause and review.
-Only such a question is rewritten: one with its five parts, one the owner asked, or one to the lead or outside is refused.
-`list questions` marks it `to rewrite: asked without its five parts`, and `show` says that the owner does not see it.
+An open question to the owner that an agent or the tool asked without the five parts (one asked before this rule), or one the tool asked itself while the owner writes in a language other than English (below), is not shown to him: the page, the hub, the count of questions on the `on the owner` line and what waits on him in `owner` leave it out; `owner` and that line count it among what is still to be written up.
+`next` lists it for the console as a move: `Q<n> was asked without its five parts: the owner does not see it until it is rewritten`, with the `ask … --rewrites Q<n>` command filled in with its text, its default as the first option and what it holds; or `Q<n> is the tool's own question, in English, and the owner's words on this board are in another language: he does not see it until it is written in his`, with the command filled in with all five parts, to be written in his language.
+`ask --rewrites Q<n>` asks the new question and closes the old one with the answer `rewritten as Q<m>`; the new question keeps the old one's card, lead call, cause and review, and `show` names the question it rewrites.
+Any open question to the owner that an agent or the tool asked may be rewritten, also one with its five parts, for instance into the owner's language: a default in force keeps running, the batches built under the old question count as built under the new one, and an answer against the new one's default prints the time the first of them was asked; so a rewrite holds nothing and sends nothing back, and an answer recorded as `rewritten` never counts as an answer against a default.
+One the owner asked himself, and one to the lead or outside, is refused.
+`list questions` marks such a question `to rewrite: asked without its five parts` or `to rewrite: the tool's own question, in English, while the owner writes in another language`, and `show` says that the owner does not see it.
 
 The tool's own questions to the owner have the same five parts: a reached daily budget, a runner that cannot start, a lead call that no lead decides (no lead runner, or `attempts` leads ended without a decision; never one on a drift entry, 8.4), and the takeover limit (the engine asks it, and `takeover` prints the whole `ask` command for it).
-Each is fixed wording in Polish or in English: the question says what he decides, the context says why it comes to him and quotes the plain line of one of its cards (its title when it has none and the title passes the check; nothing when neither passes), each option says where it leads, and one is recommended with its reason.
+Each is fixed wording in English, the tool's own language: the question says what he decides, the context says why it comes to him and quotes the plain line of one of its cards (its title when it has none and the title passes the check; nothing when neither passes), each option says where it leads, and one is recommended with its reason.
 A takeover question and a lead call on a stuck worker hold their cards.
 The others hold no card, but work waits on them all the same, so each names the option that stands meanwhile: waiting for tomorrow, leaving the work of the helper that cannot start where it is, leaving work that failed as it is, leaving finished work unchecked, or leaving work without criteria unstarted (a third option of the last two).
 That option is not a default: the question has none, no batch is built under it, and an answer against it sends no work back.
 A test checks that each passes the check an agent's question passes.
-It is Polish when the owner's latest words, the ones `His words` quotes, hold a Polish letter or two common Polish words, and English otherwise; the English budget question is `Today's limit on <helpers started, model use or spending> is reached: raise it, or wait for tomorrow?`.
+The English budget question is `Today's limit on <helpers started, model use or spending> is reached: raise it, or wait for tomorrow?`.
+The repository names no language for the owner: when his latest words, the ones `His words` quotes, are not English, the question is not shown to him until it is written in the language of those words (above).
+The tool tells only English from the rest: words with a letter outside the plain Latin alphabet, or with fewer than one word in four from a short list of common English words, are another language; without words of his, English is assumed.
+With a `lead` runner the engine opens a lead call `word` on each such question and starts its lead even past a reached daily budget, since the budget question is one of them; the lead writes it with `ask … --rewrites Q<n>` and closes the call with `--made <Q>`.
+A call whose question no longer waits (answered, withdrawn or rewritten) is closed by the engine.
+Without a lead runner the move above waits for the console.
+A budget question rewritten so is withdrawn like the one it replaced.
 Labels, card numbers and a runner's error stay out of the text: the question keeps them as `detail`, which `show Q<n>` prints as `for agents: …` and the engine's log shows.
 The engine asks once for each runner failure (its batch or review and its error) and once for each takeover limit reached, whatever the words of the question.
 

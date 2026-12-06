@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, parts } from './helpers.mjs';
-import { partsProblem, budgetQuestion, cannotStartQuestion, decisionQuestion, takeoverQuestion, LANGS } from '../lib/asked.mjs';
+import { partsProblem, budgetQuestion, cannotStartQuestion, decisionQuestion, takeoverQuestion } from '../lib/asked.mjs';
 
 const FULL = [
   'Which colour should the invoice page use?',
@@ -100,31 +100,28 @@ test('an agent\'s question to the owner that lacks a part, or has one that does 
   e.ok(['ask', 'Which colour?', '--words', 'I ask myself this']);
 }));
 
-test('the tool\'s own questions to the owner have the five parts in English and in Polish, and pass the check an agent\'s question passes', () => {
+test('the tool\'s own questions to the owner have the five parts, in one fixed English text, and pass the check an agent\'s question passes', () => {
   const cards = [{ no: 4, plain: 'The invoice page will work.', title: 'invoices' }];
   const b = { cardsOf: () => cards, ownerActs: [] };
   const own = [];
-  for (const lang of LANGS) {
-    for (const kind of ['agents', 'tokens', 'usd']) own.push([`budget ${kind} ${lang}`, budgetQuestion(lang, kind), 'option']);
-    for (const role of ['worker', 'reviewer', 'lead', 'visit']) own.push([`cannot start ${role} ${lang}`, cannotStartQuestion(lang, role, cards), 'option']);
-    for (const situation of ['stuck', 'escalated', 'shape']) {
-      for (const runner of [true, false]) own.push([`lead call ${situation} ${runner} ${lang}`, decisionQuestion(lang, situation, { runner, tries: 2 }, cards), situation === 'stuck' ? 'held' : 'option']);
-    }
-    for (const asked of ['which database, postgres or sqlite?', 'keep the cache in `views.mjs` or drop it', 'x'.repeat(600)]) own.push([`lead call stuck asked ${asked.length} ${lang}`, decisionQuestion(lang, 'stuck', { runner: false, tries: 0, asked }, cards), 'held']);
-    for (const takeovers of [[], ['x', 'y']]) own.push([`takeover ${takeovers.length} ${lang}`, takeoverQuestion(b, { takeovers, active: [] }, lang), 'held']);
+  for (const kind of ['agents', 'tokens', 'usd']) own.push([`budget ${kind}`, budgetQuestion(kind), 'option']);
+  for (const role of ['worker', 'reviewer', 'lead', 'visit']) own.push([`cannot start ${role}`, cannotStartQuestion(role, cards), 'option']);
+  for (const situation of ['stuck', 'escalated', 'shape']) {
+    for (const runner of [true, false]) own.push([`lead call ${situation} ${runner}`, decisionQuestion(situation, { runner, tries: 2 }, cards), situation === 'stuck' ? 'held' : 'option']);
   }
+  for (const asked of ['which database, postgres or sqlite?', 'keep the cache in `views.mjs` or drop it', 'x'.repeat(600)]) own.push([`lead call stuck asked ${asked.length}`, decisionQuestion('stuck', { runner: false, tries: 0, asked }, cards), 'held']);
+  for (const takeovers of [[], ['x', 'y']]) own.push([`takeover ${takeovers.length}`, takeoverQuestion(b, { takeovers, active: [] }), 'held']);
   for (const [what, q, waits] of own) {
     assert.equal(partsProblem({ ...q, held: waits === 'held' }), null, what);
     assert.equal(q.meanwhile != null, waits === 'option', `${what}: the work waits on something, so the question says what goes on meanwhile`);
     assert.ok(q.options.length >= 2 && q.options.length <= 4, what);
+    const text = [q.text, q.context, q.because, ...q.options.flatMap((o) => [o.choice, o.leads])].join(' ');
+    assert.doesNotMatch(text.replace(/“[^”]*”/g, ''), /[^\x00-\x7f’“”…]/, `${what}: one fixed text in plain letters, with no other language beside it`);
   }
-  const pl = own.filter(([what]) => what.endsWith(' pl')).map(([, q]) => q.text);
-  const en = own.filter(([what]) => what.endsWith(' en')).map(([, q]) => q.text);
-  assert.ok(pl.every((t) => /[ąćęłńśźż]|czy/.test(t)), 'the Polish ones are in Polish');
-  assert.ok(en.every((t) => !/[ąćęłńśźż]/.test(t)), 'the English ones are in English');
-  assert.match(takeoverQuestion(b, { takeovers: ['x'], active: [] }, 'en').context, /This is about: “The invoice page will work\.”$/);
-  assert.match(decisionQuestion('en', 'stuck', { runner: false, tries: 0, asked: 'which database, postgres or sqlite?' }, cards).context, /The worker asks: “which database, postgres or sqlite\?” This is about/);
-  const technical = decisionQuestion('en', 'stuck', { runner: false, tries: 0, asked: 'keep the cache in `views.mjs` or drop it' }, cards).context;
+  assert.equal(budgetQuestion('agents').text, 'Today\'s limit on helpers started is reached: raise it, or wait for tomorrow?');
+  assert.match(takeoverQuestion(b, { takeovers: ['x'], active: [] }).context, /This is about: “The invoice page will work\.”$/);
+  assert.match(decisionQuestion('stuck', { runner: false, tries: 0, asked: 'which database, postgres or sqlite?' }, cards).context, /The worker asks: “which database, postgres or sqlite\?” This is about/);
+  const technical = decisionQuestion('stuck', { runner: false, tries: 0, asked: 'keep the cache in `views.mjs` or drop it' }, cards).context;
   assert.doesNotMatch(technical, /views/);
   assert.match(technical, /in technical words, so it is not repeated here: it is kept with this question/);
 });
@@ -166,9 +163,11 @@ test('show, list questions, owner, board json carry the five parts; an older que
   assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label).sort(), ['Q1', 'Q3']);
   assert.match(e.ok(['list', 'questions']), /^Q2 to the owner: Should the page wait for the logo · rewritten as Q3$/m);
   assert.equal(e.json(['next']).moves.filter((m) => m.rewrite).length, 0);
-  const again = e.run(['ask', 'Which one?', ...parts(), '--rewrites', 'Q1']);
-  assert.equal(again.code, 1);
-  assert.match(again.err, /Q1 is not a question to rewrite: it has its five parts/);
+  assert.match(e.ok(['ask', 'Which one?', ...parts(), '--rewrites', 'Q1']), /^Q4 asked to the owner: .* · rewrites Q1, which is closed$/m, 'a question with its five parts may be written again');
+  e.ok(['ask', 'Which colour, gold or bone?', '--words', 'I ask myself this']);
+  const own = e.run(['ask', 'Which one?', ...parts(), '--rewrites', 'Q5']);
+  assert.equal(own.code, 1);
+  assert.match(own.err, /Q5 is not a question to rewrite: the owner asked it himself/);
 }));
 
 test('a question may name things to look at: an exhibit of a card or a web address', withEnv({ git: false }, (e) => {
