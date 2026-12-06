@@ -21,7 +21,7 @@ import {
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
-import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive } from './util.mjs';
+import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath } from './util.mjs';
 import { commonDir } from './git.mjs';
 import { clockNow, realMs } from './clock.mjs';
 
@@ -506,6 +506,8 @@ function driveText(b) {
 export const CODE_DIR = path.dirname(SCRIPT);
 const CODE_EVERY = 2000;
 const RESTART = 75;
+const PLUGIN = 'minions@minions-marketplace';
+const PLUGIN_ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 
 export function codeSignature(dir = CODE_DIR) {
   const files = [path.join(dir, 'minions.mjs')];
@@ -544,24 +546,59 @@ export function restartWaits(roots, dir = CODE_DIR) {
   return null;
 }
 
-// a new file is restarted on only once it has stayed the same for one look, so a checkout that writes many files is not caught halfway
-function watchCode(roots, say, restart) {
+function versionOf(dir) {
+  return readJson(path.join(dir, 'plugin.json'), {}).version ?? null;
+}
+
+// a version that does not read as x.y.z is never newer; a release is newer than its own prerelease
+export function newerVersion(a, b) {
+  const read = (v) => {
+    const m = /^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(String(v ?? ''));
+    return m ? { core: m.slice(1, 4).map(Number), pre: m[4] ?? null } : null;
+  };
+  const x = read(a);
+  const y = read(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] > y.core[i];
+  if (x.pre === y.pre) return false;
+  if (x.pre == null || y.pre == null) return x.pre == null;
+  return x.pre.localeCompare(y.pre, undefined, { numeric: true }) > 0;
+}
+
+// the copy of the plugin the owner installed, when it lies in the same folder of the cache as the copy this hub runs from:
+// a hub run from a checkout keeps its own code
+export function installedCopy(env = process.env, own = PLUGIN_ROOT) {
+  const claude = env.CLAUDE_CONFIG_DIR || path.join(env.HOME || env.USERPROFILE || os.homedir(), '.claude');
+  const dir = readJson(path.join(claude, 'plugins', 'installed_plugins.json'), {})?.plugins?.[PLUGIN]?.[0]?.installPath;
+  if (!dir || samePath(dir, own) || !samePath(path.dirname(dir), path.dirname(own))) return null;
+  const script = path.join(dir, 'skills', 'minions', 'scripts', 'minions.mjs');
+  return fs.existsSync(script) ? { dir, script, version: versionOf(dir) } : null;
+}
+
+export function newerInstalled(env = process.env, own = PLUGIN_ROOT) {
+  const copy = installedCopy(env, own);
+  return copy && newerVersion(copy.version, versionOf(own)) ? copy : null;
+}
+
+// a new file is restarted on only once it has stayed the same for one look, so a checkout that writes many files is not caught halfway;
+// a newer installed copy of the plugin is restarted on at once
+function watchCode(roots, say, restart, env) {
   const code = codeSignature();
   let seen = code;
   let told = null;
   return setInterval(() => {
     const now = codeSignature();
-    if (now === code) return;
     const steady = now === seen;
     seen = now;
-    if (!steady) return;
+    const newer = newerInstalled(env);
+    if (!newer && (now === code || !steady)) return;
     const waits = restartWaits(roots());
     if (waits) {
-      if (told !== waits) say(`the hub's code changed: it restarts once nothing runs (${waits})`);
+      if (told !== waits) say(newer ? `the plugin is now ${newer.version}: the hub restarts once nothing runs (${waits})` : `the hub's code changed: it restarts once nothing runs (${waits})`);
       told = waits;
       return;
     }
-    say(`the hub's code changed: the hub restarts on it`);
+    say(newer ? `the plugin is now ${newer.version}: the hub restarts on it` : `the hub's code changed: the hub restarts on it`);
     restart();
   }, CODE_EVERY);
 }
@@ -587,7 +624,7 @@ async function runRestarts(ctx, port) {
   process.on('SIGTERM', pass);
   if (process.platform === 'win32') process.on('SIGBREAK', pass);
   for (;;) {
-    child = spawn(process.execPath, [...process.execArgv, SCRIPT, ...argsWithPort(port)], { stdio: 'inherit', env, windowsHide: true });
+    child = spawn(process.execPath, [...process.execArgv, newerInstalled(env)?.script ?? SCRIPT, ...argsWithPort(port)], { stdio: 'inherit', env, windowsHide: true });
     const code = await new Promise((r) => {
       child.once('error', () => r(1));
       child.once('exit', (c, sig) => r(c ?? (sig ? 1 : 0)));
@@ -752,7 +789,7 @@ export async function cmdHub(ctx) {
       // a restart listens on the same port, so it waits until the port is free
       if (why !== 'restart') setTimeout(() => resolve(why), 5000).unref();
     };
-    const code = watchCode(hub.boards, say, () => stop('restart'));
+    const code = watchCode(hub.boards, say, () => stop('restart'), env);
     for (const sig of ['SIGINT', 'SIGTERM', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])]) process.once(sig, () => stop('stop'));
   });
   if (ended !== 'restart') return null;

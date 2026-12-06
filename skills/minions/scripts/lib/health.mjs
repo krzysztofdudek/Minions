@@ -1,13 +1,15 @@
-import { git, revParse, commitInfo, firstParents } from './git.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import { git, revParse, commitInfo, firstParents, worktreeList, dirtyFiles } from './git.mjs';
 import { damagedLines } from './store.mjs';
 import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
 import { MARKERS_REVIEWED } from './state.mjs';
 import { landedItems, unjudgedItems, flagSettled, doubtWaiting, settledText, doubtText } from './flags.mjs';
-import { unheldWaits, failedCall } from './waits.mjs';
+import { allWaits, failedCall } from './waits.mjs';
 import { clockMs } from './clock.mjs';
 import { seatsView } from './seats.mjs';
-import { median, plural, short, Refusal, processCache } from './util.mjs';
+import { median, plural, short, realpath, Refusal, processCache } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
   const b = ctx.board();
@@ -197,6 +199,17 @@ export function defaultsInForce(b) {
   return b.questionsOpen().filter((q) => q.default && q.to !== 'outside');
 }
 
+// T3 names the checkouts it makes t3-<id>-<id>, and a thread leaves its checkout behind when it is done.
+const T3_CHECKOUT = /^t3-[0-9a-f]+-[0-9a-f]+$/;
+
+export function t3Checkouts(ctx) {
+  const b = ctx.board();
+  const dir = ctx.repoDir(null, { quiet: true });
+  if (!dir) return [];
+  const named = new Set([...b.batches.values(), ...b.reviews.values()].filter((x) => x.worktree).map((x) => realpath(x.worktree)));
+  return worktreeList(dir).slice(1).filter((w) => T3_CHECKOUT.test(path.basename(w.path)) && !named.has(w.path) && fs.existsSync(w.path));
+}
+
 export function health(ctx) {
   const b = ctx.board();
   const m = ctx.m;
@@ -222,6 +235,7 @@ export function health(ctx) {
   const reqs = [...b.cardsIn('agreed'), ...b.cardsIn('delivered')].map((c) => ({ card: c, ...b.requirementState(c) }));
   const rk = { nothingCut: reqs.filter((x) => !x.cut.length), inWork: reqs.filter((x) => x.cut.length && !x.delivered), delivered: reqs.filter((x) => x.delivered) };
   const broken = damagedLines(ctx.root);
+  const t3 = t3Checkouts(ctx);
   const damaged = broken.length ? {
     damaged: { value: broken.length, level: 'bad', detail: broken.slice(0, 10).map((d) => `${d.file} line ${d.line}`).join(', '), label: 'damaged lines', text: `${broken.length}, skipped`, cmd: `${m} doctor` },
   } : {};
@@ -233,7 +247,7 @@ export function health(ctx) {
     },
   } : {};
   const lag = targetLag(ctx);
-  const waits = unheldWaits(ctx);
+  const waits = allWaits(ctx);
   const longest = waits[0];
   const conflicts = conflictFiles(b);
   const cost = probeCost(b);
@@ -260,6 +274,7 @@ export function health(ctx) {
     conflicts: { value: conflicts.reduce((s, f) => s + f.n, 0), level: 'plain', label: `files in landing conflicts over ${CONFLICT_DAYS} days`, text: conflicts.length ? conflicts.slice(0, 5).map((f) => `${f.file} ${f.n}`).join(', ') : 'none', detail: '', cmd: `${m} health conflicts` },
     lead_calls: { value: calls.failed.length, closed: calls.closed, level: calls.failed.length ? 'warn' : 'ok', label: 'lead calls that recorded nothing', text: `${calls.failed.length} of ${calls.closed}`, detail: calls.failed.slice(-10).map((l) => `L${l.no} ${l.situation}`).join(', '), cmd: `${m} health lead-calls` },
     stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => b.label(x)).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
+    checkouts: { value: t3.length, level: t3.length ? 'plain' : 'ok', label: 'T3 checkouts with no batch', text: String(t3.length), detail: '', cmd: `${m} health checkouts` },
     words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the last seen`, cmd: `${m} owner` },
     ...damaged,
     ...requirements,
@@ -459,13 +474,22 @@ export function healthDetail(ctx, key) {
       items.push({ label: b.label(r), reviewer: r.reviewer, since: r.at, cards: batches.flatMap((x) => b.cardsOf(x.active)).map(cardRef) });
     }
   } else if (key === 'waits') {
-    items = unheldWaits(ctx).map((w) => ({ label: b.label(w.ref), kind: w.kind, text: `${w.line}, since ${w.since}${w.over ? ', past wait.limit' : ''} → ${w.move}`, since: w.since, secs: Math.round(w.ms / 1000), over: w.over, move: w.move, cards: b.cardsOf(w.cards).map(cardRef) }));
+    items = allWaits(ctx).map((w) => ({ label: b.label(w.ref), kind: w.kind, text: `${w.line}, since ${w.since}${w.over ? ', past wait.limit' : ''} → ${w.move}`, since: w.since, secs: Math.round(w.ms / 1000), over: w.over, move: w.move, cards: b.cardsOf(w.cards).map(cardRef) }));
   } else if (key === 'conflicts') {
     items = conflictFiles(b).map((f) => ({ label: f.file, text: plural(f.n, 'conflict'), n: f.n }));
   } else if (key === 'lead_calls') {
     items = leadCalls(b).failed.map((l) => ({ label: `L${l.no}`, situation: l.situation, text: `${l.situation}${l.ref ? ` on ${b.label(l.ref)}` : ''}: ${l.note ?? ''}`, at: l.closedAt }));
   } else if (key === 'seats') {
     items = seatsView(ctx.env).waiting.map((w) => ({ label: w.name, root: w.root, since: w.since, here: w.root === ctx.root }));
+  } else if (key === 'checkouts') {
+    items = t3Checkouts(ctx).map((w) => {
+      const files = dirtyFiles(w.path, [ctx.rec]).length;
+      // --all would count this checkout's own HEAD, so the refs are named with a glob.
+      const r = git(w.path, ['rev-list', '--count', 'HEAD', '--not', '--glob=refs/*'], { allowFail: true });
+      const commits = r.ok ? Number(r.out) : 0;
+      const held = [files && plural(files, 'changed file'), commits && plural(commits, 'commit')].filter(Boolean).join(' and ');
+      return { label: w.path, branch: w.branch ?? null, changedFiles: files, commits, text: `${w.branch ? `branch ${w.branch}` : 'no branch'} · ${held ? `holds changes that exist nowhere else: ${held}` : 'holds no changes that exist nowhere else'}` };
+    });
   } else if (key === 'words') {
     items = b.ownerWords(b.seen?.n ?? 0).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
   }
