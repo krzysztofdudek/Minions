@@ -1987,7 +1987,8 @@ function lookItem(l, it, exUrl) {
   const name = l.plan ? 'The Plan of ' + (l.title ? l.title + ' (' + l.plan + ')' : l.plan) : 'What changed in the Plan';
   const facts = l.plan ? plural(cards.length, 'card') + ' · ' + l.accepted + ' already accepted' : cards.length ? plural(cards.length, 'card') + ' changed ' + (l.start ? 'since the board started' : 'since you last marked the changes seen') : 'nothing changed since you last marked the changes seen';
   const rows = cards.map((c) => '<li class="qpr" data-k="look-card-' + c.no + '"><span class="ref">card ' + c.no + '</span><span class="qpt">' + esc(c.title) + (c.plain ? '<small>' + esc(c.plain) + '</small>' : '') + '</span><span class="qpw">' + esc(l.changes ? (c.kinds || []).join(', ') : c.word) + '</span></li>').join('');
-  const to = (it.boardUrl || '') + '#/plan' + (l.plan ? '/' + encodeURIComponent(l.plan) : l.changes ? '/changes' : '');
+  const at = it.boardUrl ? '#' + it.boardUrl : '#/';
+  const to = at + 'plan' + (l.plan ? '/' + encodeURIComponent(l.plan) : l.changes ? '/changes' : '');
   return '<li class="qplan" data-k="look-plan"><details open><summary><b>' + esc(name) + '</b><span class="muted"> · ' + esc(facts) + '</span></summary>' + (rows ? '<ol class="qplist">' + rows + '</ol>' : '') + '<p class="qpo"><a href="' + esc(to) + '" data-k="look-plan-open">Open it on Plan</a></p></details></li>';
 }
 function ifNot(it) {
