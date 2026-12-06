@@ -94,9 +94,13 @@ export function proveTwins(ctx, batch, entries, wt) {
   return out;
 }
 
-export function runTwin(ctx, batch, twin, cwd, where) {
+export function twinKey(batch, twin) {
+  return `${batch.id} ${twin.probe}`;
+}
+
+export function runTwin(ctx, batch, twin, cwd, where, of = { batch: batch.id }) {
   const t = tamperedFile(ctx.root, { id: `twin-${batch.id}`, files: twin.files });
-  const common = { check: 'probe', cmd: twin.cmd, repo: batch.repo ?? null, where, batch: batch.id, expect: 'pass' };
+  const common = { check: 'probe', cmd: twin.cmd, repo: batch.repo ?? null, where, ...of, expect: 'pass' };
   if (t) {
     const [ev] = ctx.append([{ do: 'run', no: NEXT, ...common, commit: null, dirty: false, state: 'done', exit: null, secs: 0, tail: `${t} changed since the report`, tampered: t }]);
     return ev;
@@ -110,7 +114,7 @@ export function settleTwins(ctx, batch, commit, runs) {
     const b = ctx.board();
     const old = b.probes.get(t.probe);
     if (!old) continue;
-    const green = runs?.get(t.probe) ?? b.lastRun((r) => r.batch === batch.id && r.check === 'probe' && !r.probe && r.cmd === t.cmd && r.state === 'done' && r.exit === 0 && !r.tampered && (commit == null || r.commit === commit));
+    const green = runs?.get(twinKey(batch, t)) ?? b.lastRun((r) => r.batch === batch.id && r.check === 'probe' && !r.probe && r.cmd === t.cmd && r.state === 'done' && r.exit === 0 && !r.tampered && (commit == null || r.commit === commit));
     const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: old.card, cmd: t.cmd, files: t.files, run: t.red, at: t.at, green: green?.id ?? undefined, replaces: old.id, batch: batch.id, by: batch.worker }]);
     if (!old.retired) ctx.append([{ do: 'probe.retire', probe: old.id, why: cut(`replaced by its twin P${p.no} in B${batch.no}: ${t.why}`, 600), twin: p.id, by: batch.worker }]);
     lines.push(`P${old.no} ${old.retired ? 'was retired already' : 'retired'}: its twin P${p.no} guards card ${b.cards.get(old.card)?.no} now`);

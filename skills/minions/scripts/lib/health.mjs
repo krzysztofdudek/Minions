@@ -4,6 +4,8 @@ import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
 import { MARKERS_REVIEWED } from './state.mjs';
 import { landedItems, unjudgedItems, flagSettled, doubtWaiting, settledText, doubtText } from './flags.mjs';
+import { unheldWaits, failedCall } from './waits.mjs';
+import { clockMs } from './clock.mjs';
 import { median, plural, short, Refusal, processCache } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
@@ -158,6 +160,38 @@ export function probesAtTip(ctx, tip) {
   return { standing: standing.length, green, red, unknown };
 }
 
+const CONFLICT_DAYS = 7;
+
+// files named by landing conflicts over the last days, the most often first
+export function conflictFiles(b, nowMs = clockMs()) {
+  const from = nowMs - CONFLICT_DAYS * 86400000;
+  const count = new Map();
+  for (const x of b.batches.values()) {
+    for (const f of x.fails) {
+      if (f.kind !== 'conflict' || Date.parse(f.at) < from) continue;
+      for (const file of (f.files ?? (f.detail ?? '').split(', ')).filter(Boolean)) count.set(file, (count.get(file) ?? 0) + 1);
+    }
+  }
+  return [...count].map(([file, n]) => ({ file, n })).sort((p, q) => q.n - p.n || p.file.localeCompare(q.file));
+}
+
+const COST_LANDINGS = 10;
+
+// the seconds the standing probes took at each of the last landings
+export function probeCost(b) {
+  const landed = [...b.batches.values()].filter((x) => x.landed).sort((p, q) => q.landed.n - p.landed.n).slice(0, COST_LANDINGS);
+  const per = landed.map((x) => {
+    const runs = [...b.runs.values()].filter((r) => r.probe && r.batch === x.id && (r.where === 'target' || r.where === 'landing') && r.secs != null && r.n <= x.landed.n);
+    return runs.length ? runs.reduce((s, r) => s + r.secs, 0) : null;
+  }).filter((v) => v != null);
+  return per.length ? Math.round(median(per)) : null;
+}
+
+export function leadCalls(b) {
+  const closed = [...b.leads.values()].filter((l) => l.state === 'closed');
+  return { closed: closed.length, failed: closed.filter(failedCall) };
+}
+
 export function defaultsInForce(b) {
   return b.questionsOpen().filter((q) => q.default && q.to !== 'outside');
 }
@@ -198,14 +232,25 @@ export function health(ctx) {
     },
   } : {};
   const lag = targetLag(ctx);
+  const waits = unheldWaits(ctx);
+  const longest = waits[0];
+  const conflicts = conflictFiles(b);
+  const cost = probeCost(b);
+  const calls = leadCalls(b);
   const out = {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
     protection: { value: prot.length, level: prot.length ? 'bad' : 'ok', detail: prot.map((p) => p.text).join('; '), looked: looked.map((p) => p.text), label: 'protection changes', text: `${prot.length}${looked.length ? ` · ${plural(looked.length, 'more')} looked at` : ''}`, cmd: `${m} health` },
     defaults: { value: defaults.length, level: defaults.length ? 'warn' : 'ok', detail: defaults.map((q) => `Q${q.no} since ${q.at}`).join(', '), label: 'defaults in force', text: `${defaults.length}`, cmd: `${m} owner` },
     debt: { value: debt.cards, lines: debt.lines, limit: { cards: b.config.get('checkpoint.cards'), lines: b.config.get('checkpoint.lines') }, level: ov ? 'bad' : debt.cards ? 'warn' : 'ok', detail: plural(debt.batches.length, 'batch', 'batches'), label: 'debt', text: `${plural(debt.cards, 'card')}, ${plural(debt.lines, 'line')}`, cmd: `${m} review --debt` },
-    probes: { value: pt.standing, green: pt.green, level: pt.red.length ? 'bad' : pt.unknown.length ? 'warn' : 'ok', detail: pt.red.map((p) => `P${p.no} red`).join(', '), label: 'probes', text: `${pt.standing} standing${pt.standing ? `, ${pt.green} green at the tip` : ''}`, cmd: `${m} probes` },
+    probes: { value: pt.standing, green: pt.green, secs: cost, level: pt.red.length ? 'bad' : pt.unknown.length ? 'warn' : 'ok', detail: pt.red.map((p) => `P${p.no} red`).join(', '), label: 'probes', text: `${pt.standing} standing${pt.standing ? `, ${pt.green} green at the tip` : ''}${cost != null ? `, ${cost} s per landing` : ''}`, cmd: `${m} probes` },
     landings: { value: landings.red + landings.probe + landings.guard, conflicts: landings.conflict, reverts: landings.reverts, level: landings.red + landings.probe + landings.guard ? 'warn' : 'ok', detail: `red ${landings.red}, probe ${landings.probe}, guard ${landings.guard}, conflicts ${landings.conflict}, reverts ${landings.reverts}`, label: 'red landings', text: `${landings.red + landings.probe + landings.guard}`, cmd: `${m} list batches` },
+    waits: {
+      value: waits.length, level: waits.some((w) => w.over) ? 'bad' : waits.length ? 'warn' : 'ok', label: 'longest wait without a holder',
+      text: longest ? `${longest.what} since ${longest.since} (${longest.long}) → ${longest.move}` : '0', detail: waits.slice(1).map((w) => w.line).join('; '), cmd: `${m} health waits`,
+    },
+    conflicts: { value: conflicts.reduce((s, f) => s + f.n, 0), level: 'plain', label: `files in landing conflicts over ${CONFLICT_DAYS} days`, text: conflicts.length ? conflicts.slice(0, 5).map((f) => `${f.file} ${f.n}`).join(', ') : 'none', detail: '', cmd: `${m} health conflicts` },
+    lead_calls: { value: calls.failed.length, closed: calls.closed, level: calls.failed.length ? 'warn' : 'ok', label: 'lead calls that recorded nothing', text: `${calls.failed.length} of ${calls.closed}`, detail: calls.failed.slice(-10).map((l) => `L${l.no} ${l.situation}`).join(', '), cmd: `${m} health lead-calls` },
     stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => b.label(x)).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
     words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the last seen`, cmd: `${m} owner` },
     ...damaged,
@@ -404,6 +449,12 @@ export function healthDetail(ctx, key) {
       const batches = (r.kind === 'batch' ? [r.batch] : r.covered).map((id) => b.batches.get(id)).filter(Boolean);
       items.push({ label: b.label(r), reviewer: r.reviewer, since: r.at, cards: batches.flatMap((x) => b.cardsOf(x.active)).map(cardRef) });
     }
+  } else if (key === 'waits') {
+    items = unheldWaits(ctx).map((w) => ({ label: b.label(w.ref), kind: w.kind, text: `${w.line}, since ${w.since}${w.over ? ', past wait.limit' : ''} → ${w.move}`, since: w.since, secs: Math.round(w.ms / 1000), over: w.over, move: w.move, cards: b.cardsOf(w.cards).map(cardRef) }));
+  } else if (key === 'conflicts') {
+    items = conflictFiles(b).map((f) => ({ label: f.file, text: plural(f.n, 'conflict'), n: f.n }));
+  } else if (key === 'lead_calls') {
+    items = leadCalls(b).failed.map((l) => ({ label: `L${l.no}`, situation: l.situation, text: `${l.situation}${l.ref ? ` on ${b.label(l.ref)}` : ''}: ${l.note ?? ''}`, at: l.closedAt }));
   } else if (key === 'words') {
     items = b.ownerWords(b.seen?.n ?? 0).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
   }

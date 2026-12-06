@@ -29,8 +29,9 @@ test('engine: a ready card is dispatched, worked, reported and landed by the run
   assert.equal(of(e, 'batch.open')[0].by, 'engine');
   assert.equal(of(e, 'batch.report')[0].by, 'w1');
   assert.equal(of(e, 'batch.land').length, 1);
+  assert.equal(of(e, 'batch.land')[0].by, 'engine');
   assert.equal(of(e, 'agent.end')[0].state, 'done');
-  assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log'), 'utf8'), /B1 landed at/);
+  assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log'), 'utf8'), /B1 reported: the engine lands it with the other batches that are ready\. Your part is done\./);
 }));
 
 test('engine: a reported batch that nothing lands is landed on the next round, once its worker has ended', withEnv({}, async (e) => {

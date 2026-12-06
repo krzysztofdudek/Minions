@@ -90,10 +90,10 @@ export function tamperedFile(root, probe) {
   return null;
 }
 
-export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, review } = {}) {
+export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, group, review } = {}) {
   const t = tamperedFile(ctx.root, probe);
   const card = ctx.board().cards.get(probe.card);
-  const common = { check: 'probe', cmd: probe.cmd, repo: card?.repo ?? null, where: where ?? 'other', batch, review, probe: probe.id, expect };
+  const common = { check: 'probe', cmd: probe.cmd, repo: card?.repo ?? null, where: where ?? 'other', batch, group, review, probe: probe.id, expect };
   if (t) {
     const [ev] = ctx.append([{ do: 'run', no: NEXT, ...common, commit: null, dirty: false, state: 'done', exit: null, secs: 0, tail: `${t} changed since the probe was registered`, tampered: t }]);
     return ev;

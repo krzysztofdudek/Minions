@@ -15,6 +15,7 @@ import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
+import { mentions } from './waits.mjs';
 import { stopAgentTree, reconcileAgents } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
@@ -293,6 +294,7 @@ export function cmdLead(ctx) {
   const lead = ctx.resolve(ctx.args.pos[0] ?? '', ['lead']);
   if (lead.state !== 'open') throw new Refusal(`L${lead.no} is closed already`, ctx.cmd(`show L${lead.no}`));
   const note = ctx.args.get('note');
+  if (ctx.args.has('made') && ['drift', 'doubt'].includes(lead.situation)) throw new Refusal(`L${lead.no} is a lead call on a ${lead.situation === 'drift' ? 'drift entry' : 'doubted protection change'}: it names what became of it with ${lead.situation === 'drift' ? '--left, --card <n> or --asked <Q>' : '--asked <Q>'}, not --made; nothing is recorded`, ctx.retry('', { drop: ['made'] }));
   const given = ['left', 'card', 'asked'].filter((k) => ctx.args.has(k));
   if (lead.situation === 'doubt' && given.some((k) => k !== 'asked')) throw new Refusal(`a lead call on a doubted protection change closes only with the owner's question: --asked <Q>; nothing is recorded`, ctx.retry('--asked <Q>', { drop: given }));
   if (!['drift', 'doubt'].includes(lead.situation) && given.length) throw new Refusal(`--${given[0]} goes with a lead call on a drift entry; L${lead.no} is ${lead.situation}`, ctx.retry('', { drop: given }));
@@ -312,8 +314,10 @@ export function cmdLead(ctx) {
     if (t) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}, or record his words if they settle it; nothing is recorded`, askLine(ctx, '--nothing-waits', '<one question>?', t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`));
   }
   if (lead.situation !== 'drift') {
-    ctx.append([{ do: 'lead.close', lead: lead.id, note }]);
-    ctx.out(`L${lead.no} closed: ${cut(note, 120)}`);
+    const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;
+    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: made ? { made: made.id } : { failed: true } }]);
+    if (made) ctx.out(`L${lead.no} closed: made ${made.kind_ === 'card' ? `a change to card ${made.no}` : ctx.board().label(made)} · ${cut(note, 120)}`);
+    else ctx.out(`L${lead.no} closed: no record named, a failed call; no lead is raised on the same thing until it changes · ${cut(note, 120)}`);
     return;
   }
   if (given.length !== 1) throw new Refusal(`a lead call on a drift entry closes with what became of it: give one of --left, --card <n> or --asked <Q>; nothing is recorded`, ctx.retry('--left|--card <n>|--asked <Q>', { drop: given }));
@@ -324,7 +328,7 @@ export function cmdLead(ctx) {
   let became;
   if (given[0] === 'left') {
     const [d] = ctx.append([
-      { do: 'decision', no: NEXT, text: `Drift seen by ${b.label(review)}, left as it is: ${entry.question} Why: ${note}`, scope: ['once'] },
+      { do: 'decision', no: NEXT, text: `Drift seen by ${b.label(review)}, left as it is: ${entry.question} Why: ${note}`, scope: ['once'], about: review.id },
       (written) => close({ left: written[0].id }),
     ]);
     became = `left as it is, recorded as D${d.no}`;
@@ -339,6 +343,18 @@ export function cmdLead(ctx) {
     became = `asked the owner as Q${q.no}`;
   }
   ctx.out(`L${lead.no} closed: ${became} · ${cut(note, 120)}`);
+}
+
+const MADE_KINDS = ['decision', 'question', 'card', 'batch'];
+
+// what a lead's hand-in names must have been written or changed after its call opened: a decision, a question, a card change or a batch it landed or cancelled
+function madeRecord(ctx, lead, token) {
+  const ent = ctx.resolve(String(token ?? ''), MADE_KINDS);
+  const b = ctx.board();
+  if (!b.events.some((e) => e.n > lead.n && e.do !== 'lead.close' && mentions(e, ent.id))) {
+    throw new Refusal(`${b.label(ent)} was not written or changed since L${lead.no} opened: --made names the record this call made, a decision, a question, a card change or a landing; nothing is recorded`, ctx.retry('--made <D|Q|card|B>', { drop: ['made'] }));
+  }
+  return ent;
 }
 
 export function cmdClose(ctx) {
