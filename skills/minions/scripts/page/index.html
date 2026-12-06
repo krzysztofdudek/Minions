@@ -2122,7 +2122,7 @@ function filtered(list) {
   });
 }
 function anyFilter() { return S.f.series.length || S.f.areas.length || S.f.refs.length || S.f.q.trim(); }
-function filterCount() { return S.f.series.length + S.f.areas.length + S.f.refs.length + (S.f.parked ? 1 : 0); }
+function filterCount() { return S.f.series.length + S.f.areas.length + S.f.refs.length + (S.f.parked && S.screen !== 'plan' ? 1 : 0); }
 const F_KEY = 'minions:filters:' + location.pathname;
 function loadFilters() {
   let v = null;
@@ -3760,7 +3760,7 @@ function bindFilters() {
   if (aw) aw.addEventListener('change', () => { S.planAway = aw.checked; savePlanPrefs(); render(); });
 }
 function refreshFilters() { const L = $('#layer'); const a = document.activeElement; const k = a && L.contains(a) ? (a.getAttribute('data-k') ? '[data-k="' + CSS.escape(a.getAttribute('data-k')) + '"]' : a.id ? '#' + a.id : a.getAttribute('data-dlg') ? '[data-dlg="' + a.getAttribute('data-dlg') + '"]' : null) : null; L.innerHTML = filtersHtml(); bindFilters(); const f = k && L.querySelector(k); if (f && !f.disabled) f.focus(); else if (k) { const d = L.querySelector('[data-dlg="close"]'); if (d) d.focus(); } }
-DLG.fclear = () => { S.f.q = ''; setF({ series: [], areas: [], refs: [], parked: false }); };
+DLG.fclear = () => { S.f.q = ''; setF(Object.assign({ series: [], areas: [], refs: [] }, S.screen === 'plan' ? {} : { parked: false })); };
 function openMore() {
   const L = S.M;
   const e = engineText(L);
