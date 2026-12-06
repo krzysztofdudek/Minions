@@ -1340,31 +1340,37 @@ const plainWords = (s) => String(s ?? '').toLowerCase().replace(/’/g, '\'').re
 const CLAUSE = /\s*[,;:–—]\s*|\.\s+|\s+-\s+/;
 
 // one clause in another language may hold the change he asks for
-function addsNothing(rest, said) {
-  return !ASKS_OTHER.test(rest) && rest.split(CLAUSE).every((c) => !c.trim() || c.trim() === said || inEnglish(c, true));
+function addsNothing(rest, said, others) {
+  return !ASKS_OTHER.test(rest) && !namesOther(rest, others) && rest.split(CLAUSE).every((c) => !c.trim() || c.trim() === said || inEnglish(c, true));
 }
 
-export function keepsDefault(fallback, answer, choice = null) {
+function namesOther(s, others) {
+  const named = others.map(plainWords).filter(Boolean);
+  return s.split(CLAUSE).some((c) => named.includes(c.trim()));
+}
+
+export function keepsDefault(fallback, answer, choice = null, others = []) {
   if (choice != null) return plainWords(choice) === plainWords(fallback);
   const text = plainWords(answer);
   const said = plainWords(fallback);
   if (said && text === said) return true;
   const yes = /^(yes|ok)(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
-  if (yes) return addsNothing(yes[2], said) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said));
+  if (yes) return !namesOther(yes[2], others) && (addsNothing(yes[2], said, others) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said, others)));
   if (said && text.startsWith(said)) {
     const rest = text.slice(said.length);
-    if (/^\s*[,;:–—-]/.test(rest) || /^\.\s/.test(rest)) return addsNothing(rest.replace(/^[\s.-]+/, ''), said);
+    if (/^\s*[,;:–—-]/.test(rest) || /^\.\s/.test(rest)) return addsNothing(rest.replace(/^[\s.-]+/, ''), said, others);
   }
-  const [head, ...more] = text.split(CLAUSE);
+  const clauses = text.split(CLAUSE);
+  const [head, ...more] = clauses[0] === 'no' && clauses.length > 1 ? clauses.slice(1) : clauses;
   const [saidHead] = said.split(CLAUSE);
-  return saysKeep(head) && inEnglish(head, true) && saysKeep(saidHead) && addsNothing(more.join(', '), said);
+  return saysKeep(head) && inEnglish(head, true) && saysKeep(saidHead) && addsNothing(more.join(', '), said, others);
 }
 
 const KEEP_WORD = new RegExp(KEEP_WORDS.source, 'iu');
 
 // words are weighed only when both the answer and the default are in English: "leave it" may be just what a default in another language says
 export function readsDefault(fallback, answer, choice = null, others = []) {
-  if (keepsDefault(fallback, answer, choice)) return 'keeps';
+  if (keepsDefault(fallback, answer, choice, others)) return 'keeps';
   if (choice != null) return 'against';
   const text = plainWords(answer);
   if (others.some((o) => plainWords(o) === text)) return 'against';
