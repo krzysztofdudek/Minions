@@ -785,7 +785,16 @@ export class Board {
   }
 
   holdsArea(batch) {
+    if (this.waitsOnAnswers(batch)) return false;
     return batch.state !== 'reported' || !(this.batchHold(batch) || this.landsByEngine(batch));
+  }
+
+  // only a batch its worker has left gives up its area on a question: one a worker still works in keeps it
+  waitsOnAnswers(batch) {
+    if (batch.state !== 'back' || !this.answerWait(batch)) return false;
+    const reported = batch.reports.at(-1)?.cards ?? {};
+    const open = this.cardsOf(batch.active).filter((c) => reported[c.id]?.state !== 'done');
+    return open.length > 0 && open.every((c) => this.holdsOn(c).length > 0);
   }
 
   usesRefs() {
