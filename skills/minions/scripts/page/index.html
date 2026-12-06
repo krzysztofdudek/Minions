@@ -1247,7 +1247,7 @@ function queueItem(w) {
   else id = w.release ? 'B' + w.label : 'ideas';
   const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || w.kind === 'merge' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   const assumed = w.kind === 'question' && !!(w.default || (w.parts && w.parts.complete && w.parts.waits && w.parts.waits.kind === 'meanwhile'));
-  return Object.assign({}, w, { id, held, assumed, since: ms(w.since) });
+  return Object.assign({}, w, { id, held, assumed, since: ms(w.since), ...(w.kind === 'idea' ? { whys: { [w.cards[0]]: w.why } } : {}) });
 }
 function ownItem(t) { return { kind: 'task', id: 'task-' + t.no, item: String(t.no), task: t.no, card: t.no, cards: [t.no], title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, by: t.by, held: t.holds || [], since: ms(t.since) }; }
 function stopItems(L) {

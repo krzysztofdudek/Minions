@@ -162,6 +162,21 @@ test('the board page shows the plain line first and the why under it, marked for
   assert.match(html, /<span class="lbl" style="margin-top:12px">Why, for agents<\/span>/);
 });
 
+test('an idea on For you carries the reason its agent gave, from the owner list to the row and to the hub', () => {
+  const root = path.join(import.meta.dirname, '..');
+  const views = fs.readFileSync(path.join(root, 'lib', 'views.mjs'), 'utf8');
+  const hub = fs.readFileSync(path.join(root, 'lib', 'hub.mjs'), 'utf8');
+  const page = fs.readFileSync(path.join(root, 'page', 'index.html'), 'utf8');
+  const hubPage = fs.readFileSync(path.join(root, 'page', 'hub.html'), 'utf8');
+  assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, title: c\.title, why: c\.why \?\? null,/);
+  assert.match(views, /lookParts: seen, why \}\) => \(\{/);
+  assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why \} : \{\}\)/);
+  assert.match(hub, /lookParts, why \}\) => \(/);
+  assert.match(hub, /\.\.\.\(kind === 'idea' \? \{ why \} : \{\}\)/);
+  assert.match(page, /\.\.\.\(w\.kind === 'idea' \? \{ whys: \{ \[w\.cards\[0\]\]: w\.why \} \} : \{\}\)/);
+  assert.match(hubPage, /'<section class="sec"><h3 class="lbl">Why, for agents<\/h3><p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/);
+});
+
 test('a plural in brackets is an ordinary word; a call with an argument is still a function call', () => {
   assert.equal(plainProblem('Every photo(s) and file(ies) you add is lost when the page reloads.'), null);
   assert.equal(plainProblem('Po powrocie do listy tracisz wybrany plik(i) i szukasz go od nowa.'), null);
