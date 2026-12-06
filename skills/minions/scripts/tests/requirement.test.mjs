@@ -58,7 +58,7 @@ test('every card cut from a requirement done does not deliver it: its line count
   assert.match(e.ok(['board']), /^REQUIREMENTS \(1\)\n {2}1 · invoices show the tax {3}\[requirement\] · delivered: its own criteria proven on the target · 2 cards came from it, all done\n {4}2 · the tax line \(done\)\n {4}3 · the tax total \(done\)$/m);
 }));
 
-test('gate and health count requirements: agreed with nothing cut, in work, delivered; the board state gives the lane with the cards of each, and the page draws it', withEnv({ git: false }, (e) => {
+test('gate and health count requirements: agreed with nothing cut, in work, delivered; the board state gives the cards of each, and the page leaves them to Plan', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'nothing cut yet', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['add', 'in work', '--kind', 'requirement', '--words', 'agreed']);
@@ -76,9 +76,9 @@ test('gate and health count requirements: agreed with nothing cut, in work, deli
   assert.match(state.requirements[1].line, /^1 card came from it: 0 done, 0 with a proof the tool saw · /);
   assert.deepEqual(state.columns.ideas.map((c) => c.no), [4]);
   const page = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(page, /\{ id: 'requirements', name: 'Requirements'/);
-  assert.match(page, /M\.requirements = \(st\.requirements \|\| \[\]\)\.map/);
-  assert.match(page, /aria-label="Cards that came from requirement ' \+ c\.no/);
+  assert.doesNotMatch(page, /\{ id: 'requirements', name: 'Requirements'/);
+  assert.doesNotMatch(page, /\{ id: '(ideas|considering)', name: /);
+  assert.match(page, /function planHolds\(no\)/);
 }));
 
 test('a worker\'s brief carries the title, the document and the rules of the requirements its cards came from, once each, and over the budget names the command', withEnv({ git: false }, (e) => {
