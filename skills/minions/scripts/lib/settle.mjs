@@ -95,9 +95,17 @@ export function consoleThings(ctx, { forOwner = false } = {}) {
     if (writtenUp(b, t)) continue;
     const after = calls.filter((l) => l.n > since(t));
     const ids = [...new Set([...(t.ref ? [t.ref] : []), ...t.about.map((c) => c.id)])];
-    if (after.some((l) => l.state === 'closed' && !(failedCall(l) && changedSince(b, ids, l.closedN)))) continue;
+    // a tick whose call filed a card for his answer waits for that card, and comes back once the card is done
+    const closedSettles = (l) => {
+      if (l.state !== 'closed') return false;
+      const filed = t.kind === 'tick' ? b.cards.get(l.outcome?.made) : null;
+      if (filed) return !(filed.landed || filed.done || filed.mark === 'dropped');
+      return !(failedCall(l) && changedSince(b, ids, l.closedN));
+    };
+    if (after.some(closedSettles)) continue;
     const open = after.filter((l) => l.state === 'open');
-    out.push({ ...t, open, fresh: open.length ? [] : t.cards, answer: lastAnswer(b, t) });
+    const answer = t.kind === 'tick' && after.some((l) => l.state === 'closed') ? null : lastAnswer(b, t);
+    out.push({ ...t, open, fresh: open.length ? [] : t.cards, answer });
   }
   for (const t of out) {
     const freshLeft = t.group ? t.fresh.length > 0 : !t.open.length;
@@ -179,10 +187,13 @@ export function settleSituation(ctx, lead) {
     const c = t.cards[0];
     const what = t.pending.map((x) => `"${x.c.text}"`).join('; ');
     const shows = c ? exhibitsText(c) : '';
+    const cause = c ? c.no : t.about[0]?.no ?? '<a card of the tag>';
+    const filed = t.answer ? [`file a card for what he says is missing: ${ctx.cmd(`add "<what is missing>" --c "<what he can check>"${t.tag ? ` --tag ${t.tag}` : ''} --caused-by ${cause} --plain "<what goes wrong for him, and what he loses>"`)}; take it into Ready as the finish of work he commissioned: ${ctx.cmd('accept <card> --note "…"')}; then close this call with it: ${ctx.cmd(`lead L${lead.no} --note "…" --made <card>`)}`] : [];
     return {
       cards: c ? [c] : t.about,
       text: `${c ? `Card ${c.no} (${c.title}) is done` : `The tag ${t.tag} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
       moves: [
+        ...filed,
         `write it up for the owner, one question in the five parts: ${tickAsk(ctx, t, ' --look <card>/<exhibit>')}, with what he looks at and where`,
       ],
     };
