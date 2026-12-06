@@ -27,6 +27,7 @@ import { driftOf } from './drift.mjs';
 import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
+import { lookWords } from './lookplan.mjs';
 import { lookText, lookParts, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
 import { clockMs } from './clock.mjs';
 import { planChanges } from './planchanges.mjs';
@@ -616,7 +617,7 @@ export function cmdShow(ctx) {
       else {
         if (ent.context) out.push(`context: ${ent.context}`);
         ent.options.forEach((o, i) => out.push(`option ${i + 1}: ${o}${ent.leads[i] ? ` => ${ent.leads[i]}` : ''}`));
-        if (ent.look.length) out.push(`to look at: ${ent.look.map((l) => l.url ?? `exhibit ${l.exhibit}`).join(' · ')}`);
+        if (ent.look.length) out.push(`to look at: ${ent.look.map(lookWords).join(' · ')}`);
       }
       if (ent.waits === 'option') out.push(`in force since ${ent.at}`);
       if (ent.review) out.push(`drift seen by ${b.label(ent.review)}`);

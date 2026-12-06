@@ -1,5 +1,6 @@
 import { plainProblem, ownerSample } from './plain.mjs';
 import { cut } from './util.mjs';
+import { lookWords, lookJson } from './lookplan.mjs';
 import { actJson, actText } from './optacts.mjs';
 
 const POLISH_LETTER = /[ąćęłńśźż]/i;
@@ -255,7 +256,7 @@ export function partsJson(b, q) {
     waits: q.waits === 'option' ? { kind: 'meanwhile', option: q.meanwhile, choice: q.options[q.meanwhile - 1] ?? null }
       : q.waits === 'held' ? { kind: 'held', refs: q.refs, cards: b.heldCards(q).map((c) => c.no) }
       : q.waits === 'nothing' ? { kind: 'nothing' } : null,
-    look: q.look,
+    look: q.look.map((l) => lookJson(b, l)),
     complete: partsComplete(q),
   };
 }
@@ -279,7 +280,7 @@ export function partsLines(b, q) {
   if (q.recommend) out.push(`recommended: option ${q.recommend}${q.because ? `, because ${q.because}` : ''}`);
   const w = waitsText(b, q);
   if (w) out.push(w);
-  if (q.look.length) out.push(`to look at: ${q.look.map((l) => l.url ?? `exhibit ${l.exhibit}`).join(' · ')}`);
+  if (q.look.length) out.push(`to look at: ${q.look.map(lookWords).join(' · ')}`);
   return out;
 }
 

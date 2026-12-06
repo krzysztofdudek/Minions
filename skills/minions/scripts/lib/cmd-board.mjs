@@ -15,6 +15,8 @@ import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs'
 import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily } from './tags.mjs';
+import { hasSeries } from './inplace.mjs';
+import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine, laterTarget, showTag } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait } from './later.mjs';
@@ -1238,6 +1240,14 @@ function lookArg(ctx, list) {
   for (const raw of list) {
     const t = String(raw).trim();
     if (/^https?:\/\/\S+$/i.test(t)) { out.push(t); continue; }
+    if (t === PLAN_CHANGES_LOOK) { out.push(t); continue; }
+    const plan = t.match(PLAN_LOOK);
+    if (plan) {
+      const tag = tagArg(ctx, plan[1]);
+      if (!hasSeries(ctx.board(), tag)) throw new Refusal(`there is no tag ${plan[1]} with a plan to look at: --look plan:<tag> names a tag on the board; nothing is recorded`, ctx.cmd('list tags'));
+      out.push(`plan:${tag}`);
+      continue;
+    }
     const slash = t.indexOf('/');
     if (slash > 0 && /^#?[\w-]+$/.test(t.slice(0, slash))) {
       const [card] = parseCards(ctx, [t.slice(0, slash)], { what: 'card' });
@@ -1245,7 +1255,7 @@ function lookArg(ctx, list) {
       if (card.exhibits.some((e) => e.file === file)) { out.push(file); continue; }
       throw new Refusal(`card ${card.no} has no exhibit ${t.slice(slash + 1)}${card.exhibits.length ? `: it has ${card.exhibits.map((e) => e.file).join(', ')}` : ''}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
     }
-    throw new Refusal(`--look takes an exhibit of a card (<card>/<file>, as show lists it) or an http or https address, not ${t}; nothing is recorded`, ctx.retry('', { drop: ['look'] }));
+    throw new Refusal(`--look takes an exhibit of a card (<card>/<file>, as show lists it), an http or https address, plan:<tag> (the Plan of a tag) or plan-changes (the changes of the Plan), not ${t}; nothing is recorded`, ctx.retry('', { drop: ['look'] }));
   }
   return out;
 }
@@ -1366,9 +1376,10 @@ function tryAct(ctx, q, pick) {
   if (!act) return { act: null };
   const b = ctx.board();
   const doing = actDoing(b, act);
-  const done = actText(b, act);
+  const named = act.do === 'accept' ? act.cards.filter((id) => !b.cards.get(id)?.accepted).length : null;
   try {
-    return { act, lines: runOptionAct(ctx, act, ctx.who.words), done, doing };
+    const lines = runOptionAct(ctx, act, ctx.who.words);
+    return { act, lines, done: named == null ? actText(b, act) : `${actText(b, act)}: ${named} of the ${act.cards.length} it named let in${named < act.cards.length ? `, ${act.cards.length - named} accepted already` : ''}`, doing };
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;
     return { act, refused: cut(e.message, 200), doing };
