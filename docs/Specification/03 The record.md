@@ -105,6 +105,8 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `card.mark` | `cards[]`, `state` (`dropped`, `deferred`, `open`), `why` |
 | `card.rank` | `card`, `rank` |
 | `card.done` | `cards[]`, `note` (declared done, for work with no commits) |
+| `card.changelog` | `card`, `entry` (`{group, line}`, or null: the card carries no line; 7.2) |
+| `release` | `version`, `date`, `cards[]` (whose lines it wrote), `batch` (the batch whose checkout it was written in), `repo` (7.2) |
 | `card.see` | `cards[]`, `note` (someone other than the author accepts the `see` criteria) |
 | `card.return` | `card`, `why` (the owner says "not this": the card goes back to Ready with his words) |
 | `tick` | `card` or `tag`, `index` (criterion index, or null for all `owner` criteria). A record written by an earlier version names the tag in the field `series` |
@@ -118,7 +120,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `probe.files` | `probe`, `files[]` (`{path, sha256}`) (the files of a probe registered without them, added by `sync`) |
 | `probe.retire` | `probe`, `why` (owner only) |
 | `batch.open` | `no`, `cards[]`, `prior` (for each card the batch the opener knew it in, or null, 3.3), `worker`, `model`, `repo`, `branch`, `base`, `worktree`, `here`, `bring` (the batch waits for its worker's checkout, 7.4.1), `built` (`decisions[]`: the decisions in force in its worker's brief; `defaults[]`: the open questions whose default it was built under; the fold adds to both each decision and each question with a default that comes while the batch is open or back and reaches it, and those in force when it goes back), `result` (`show`, `record`; absent is `merge`), `copy_of` (the branch a record's copy is made from, the card's `on`), `on` (the batch whose pull request it stands on, 7.7.1) |
-| `batch.report` | `batch`, `tip`, `cards{<card id>: {state, note, proof}}`, `not_covered`, `test_rewrites[]` (`{test, file, old, new}`: the repository tests a card changed on purpose, 8.1), `ruling` (why the work it was sent back with by a ruling holds as it is), `notes{<area>: text}`, `links[]` (addresses to look at) |
+| `batch.report` | `batch`, `tip`, `cards{<card id>: {state, note, proof, changelog}}` (`changelog` only when the report gave it: `{group, line}` or null), `not_covered`, `test_rewrites[]` (`{test, file, old, new}`: the repository tests a card changed on purpose, 8.1), `ruling` (why the work it was sent back with by a ruling holds as it is), `notes{<area>: text}`, `links[]` (addresses to look at) |
 | `batch.green` | `batch`, `commit` (the checked merge `M`), `target` (the remote target's tip it was merged into), `tip` (the reported tip), `run` (7.7.1) |
 | `batch.pr` | `batch`, `url` (the address of the batch's pull request, as given, 7.7.1), `base` |
 | `pr.seen` | `batch`, `gates` (`green`, `red`, `pending`), `remarks[]` (the addresses of the remarks not resolved), `mergeable` (the forge lets it be merged now), `note`, `tool` (`true` when the tool ran `pr.status` and read the answer; otherwise it is what the agent `by` said) (7.7.1 item 10) |
@@ -126,7 +128,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `visit.checkout` | `agent`, `batch`, `path`, `branch` (the checkout a platform made for a visit, removed when the visit ends, 7.7.1 item 10) |
 | `pr.wake` | `batch`, `why` (a platform says something changed on the batch's pull request, 7.7.1 item 10) |
 | `batch.join` | `batch`, `cards[]` (cards filed from a remark on its pull request that join it, 7.7.1 item 12) |
-| `batch.fail` | `batch`, `kind` (`conflict`, `markers`, `red`, `busy`, `waits`, `probe`, `guard`, `closed`, `ruling`: a decision it was built under was overturned, or a question was answered against the default it was built under, `left`: a card that left it for another batch still has commits on its branch, 7.7), `detail`, `run`, `commit` (the kept merge commit for `busy`; the target's tip for `conflict` and `waits`; the work it was sent back with for `ruling`), `card` (the defect a `waits` holds landings for), `files` (every file with markers, for `markers`) |
+| `batch.fail` | `batch`, `kind` (`conflict`, `markers`, `red`, `busy`, `waits`, `probe`, `guard`, `closed`, `ruling`: a decision it was built under was overturned, or a question was answered against the default it was built under, `left`: a card that left it for another batch still has commits on its branch, `changelog`: it edits `CHANGELOG.md`, 7.7), `detail`, `run`, `commit` (the kept merge commit for `busy`; the target's tip for `conflict` and `waits`; the work it was sent back with for `ruling`), `card` (the defect a `waits` holds landings for), `files` (every file with markers, for `markers`) |
 | `batch.land` | `batch`, `commit`, `checked` (with `deliver pr`: the merge `M` the landing check ran on, whose runs count as proof), `run`, `auto`, `protect[]`, `lines`, `result` and `kept` (a batch whose result is `show` or `record`: no commit, the kept branch of a show) and `tip` |
 | `batch.keep` | `batch` (owner only: the kept branch of a show stays when its cards are done or dropped) |
 | `batch.sweep` | `batch`, `branch` (the kept branch of a show was removed because its cards are done or dropped) |

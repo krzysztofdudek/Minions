@@ -60,6 +60,7 @@ full: <command> (heavy: do not run it)
    Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}.
    Any other test that is wrong stays as it is, and the report says so.
 3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. For something a person sees, attach an exhibit: a screenshot or an HTML page.
+   Never edit CHANGELOG.md: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (upgrade, added, changed, fixed, removed, deprecated, security) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.      (only for a merging batch whose checkout has a CHANGELOG.md; the example's first card then carries "changelog")
 4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner's word.
    Each found entry carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool. His words: "<the owner's latest words>". Give each found entry a difficulty, how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find).
    Do not file again what stands under Known already: to add to one of those cards, give the entry "adds_to": <its number> instead. An entry about a requirement names it: "requirement": <its number>.      (only when there is something under Known already, or a card came from a requirement; each sentence only then)
@@ -67,7 +68,7 @@ full: <command> (heavy: do not run it)
 6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:
 <inbox path>/B3.json
 
-{"cards": {"21": {"state": "done", "proof": "…"}, "22": "done"},
+{"cards": {"21": {"state": "done", "proof": "…", "changelog": {"group": "fixed", "line": "…"}}, "22": "done"},
  "not_covered": "what your proof does not show",
  "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],
  "exhibits": [{"card": 21, "path": "…", "caption": "…"}],
@@ -128,7 +129,7 @@ Changes to what protects, not cleared (1); you judge each one:   (only with revi
 ## Choices that run until the owner answers   (only when there is one; as in 8.1)
 ## How you review
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
-2. Look first at what was only said: the proof lines and the [see] criteria.
+2. Look first at what was only said: the proof lines and the [see] criteria. Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.      (the second and third sentences only when a card carries a line or the checkout has a CHANGELOG.md; each card with a line has `   changelog line: <Group>: <line>` after its criteria under Cards in scope)
 3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under <probes path>/V2-k3f9a0qz/ and name them in the command as {probes}/V2-k3f9a0qz/<file>, so the fix is checked by running them again on any machine.
 4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. The tool runs your probe; if it passes, the finding becomes an ordinary card.
 5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. With a probe that fails now it goes straight to Ready; without one it waits for the owner's word.
