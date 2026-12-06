@@ -95,7 +95,7 @@ test('the debt review does not wait on a card that cannot be dispatched', withEn
   assert.match(e.ok(['_engine', '--once']), /V1 opened on the debt/);
 }));
 
-test('an idle engine says what waits on the owner: questions that hold cards; ticks and ideas wait for whoever leads the board', withEnv({}, (e) => {
+test('an idle engine says what waits on the owner: questions that hold cards; ticks and ideas wait on the owner too', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
   e.ok(['add', 'asked about', '--c', '[see] ok', '--words', 'w']);
