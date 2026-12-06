@@ -271,6 +271,9 @@ test('an English answer to an English default is still settled by its words', ()
   for (const answer of ['as is', 'don’t change it', 'leave the footer as it is', 'yes, go ahead', 'ok, do it']) assert.equal(readsDefault('leave it', answer, null, ['take it out']), 'keeps', answer);
   for (const answer of ['no', 'change it', 'leave it, fix the footer']) assert.equal(readsDefault('leave it', answer, null, ['take it out']), 'against', answer);
   for (const answer of ['no, blue', 'make it blue', 'yes, but in blue']) assert.equal(readsDefault('gold', answer, null, ['change course']), 'against', answer);
+  for (const answer of ['no, leave it', 'no, don’t change it']) assert.equal(readsDefault('leave it', answer, null, ['take it out']), 'keeps', answer);
+  for (const answer of ['ok, blue', 'yes, blue', 'ok blue']) assert.equal(readsDefault('gold', answer, null, ['blue']), null, answer);
+  assert.equal(keepsDefault('leave it', 'leave it, blue', null, ['blue']), false, 'an answer that names another option asks for it');
 });
 
 test('an open question with its five parts and a default can be written again, in another language: the old one closes as rewritten, the default stays in force, and the batches built under it hold nothing', withEnv({}, (e) => {
