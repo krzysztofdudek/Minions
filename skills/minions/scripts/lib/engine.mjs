@@ -756,7 +756,7 @@ function takeEngineLock(root, parent, log) {
   }
 }
 
-export async function engineLoop(root, { once = false, log = () => {}, signal, parent, via = null, url = null } = {}) {
+export async function engineLoop(root, { once = false, log = () => {}, signal, parent, parentPipe = null, via = null, url = null } = {}) {
   if (once) {
     const r = engineTick(engineCtx(root));
     r.done.forEach((l) => log(l));
@@ -824,10 +824,15 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       clearInterval(watch);
       clearTimeout(timer);
       for (const w of watchers) w.close();
+      parentPipe?.destroy();
       release();
       resolve();
     };
     if (signal) signal.addEventListener('abort', stop, { once: true });
+    if (parentPipe) {
+      for (const ev of ['end', 'close', 'error']) parentPipe.once(ev, stop);
+      parentPipe.resume();
+    }
     if (parent) {
       watch = setInterval(() => {
         if (!pidAlive(parent)) stop();
@@ -848,7 +853,7 @@ export async function cmdEngineLoop(ctx) {
   const root = ctx.root;
   const once = ctx.args.bool('once');
   const parent = ctx.args.has('parent') ? Number(ctx.args.get('parent')) : null;
-  const r = await engineLoop(root, { once, parent, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log: (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`) });
+  const r = await engineLoop(root, { once, parent, parentPipe: ctx.args.bool('parent-pipe') ? process.stdin : null, via: ctx.args.get('via') ?? null, url: ctx.args.get('url') ?? null, log: (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`) });
   ctx.quiet = true;
   return r;
 }
