@@ -32,7 +32,7 @@ test('revert does not sweep the owner\'s staged changes in the target checkout i
   assert.deepEqual(files, ['banner.txt']);
 }));
 
-test('a batch whose cards all stopped on questions keeps its area, its wip slot and its cards while it waits, and after the answers its worker goes on in it', withEnv({}, (e) => {
+test('a batch whose cards all stopped on questions keeps its area and its cards while it waits, gives up its wip slot, and after the answers its worker goes on in it', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
@@ -45,6 +45,9 @@ test('a batch whose cards all stopped on questions keeps its area, its wip slot 
   assert.match(e.ok(['next']), /^\d+\. B1 waits: card 1 waits on the answer to Q1; its worker continues in the same checkout after the answer/m);
   e.ok(['add', 'header', '--c', '[run] green', '--area', 'ui', '--words', 'header']);
   assert.match(e.run(['dispatch', '3']).err, /area ui is held by B1/);
+  e.ok(['set', 'wip', '1', '--words', 'one at a time']);
+  e.ok(['add', 'dock', '--c', '[run] green', '--area', 'api', '--words', 'dock']);
+  assert.match(e.ok(['dispatch', '4']), /^B2 open: /m);
   e.ok(['answer', 'Q1', 'the top menu']);
   e.ok(['answer', 'Q2', 'the short footer']);
   assert.match(e.run(['dispatch', '1', '2']).err, /card 1 is doing, not ready/);

@@ -224,7 +224,7 @@ export class Board {
   }
 
   slotBatches() {
-    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.prWaits(x) && !this.landsByEngine(x));
+    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.prWaits(x) && !this.landsByEngine(x) && !this.answerWait(x));
   }
 
   landsByEngine(batch) {
