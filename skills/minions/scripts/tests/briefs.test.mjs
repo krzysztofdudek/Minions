@@ -125,7 +125,7 @@ test('hook session-start: nothing without a record, a valid envelope per platfor
   assert.equal(broken.code, 0);
   setup(e);
   e.ok(['decide', 'never push', '--boundary', '--words', 'nie']);
-  e.ok(['series', 'rel', '--title', 'R', '--words', 'w']);
+  e.ok(['tag', 'rel', '--title', 'R', '--words', 'w']);
   const paths = { claude: ['hookSpecificOutput', 'additionalContext'], codex: ['hookSpecificOutput', 'additionalContext'], copilot: ['additionalContext'], cursor: ['additional_context'] };
   for (const [platform, keys] of Object.entries(paths)) {
     const r = e.run(['hook', 'session-start', '--platform', platform], { input: JSON.stringify({ cwd: e.dir }), cwd: e.base });
@@ -133,7 +133,7 @@ test('hook session-start: nothing without a record, a valid envelope per platfor
     const j = JSON.parse(r.out);
     const text = keys.reduce((o, k) => o[k], j);
     assert.match(text, /^Minions board at .*\. This is the state from the record, not a summary: act on it\.\nYou are this board's console/);
-    assert.match(text, /\nGoal: the goal of the board\nSeries: rel 0\/0\nBoundaries:\n- D1 \(owner: "nie"\): never push\ncards: /);
+    assert.match(text, /\nGoal: the goal of the board\nTags: rel 0\/0\nBoundaries:\n- D1 \(owner: "nie"\): never push\ncards: /);
     assert.match(text, /Use the minions skill for how to work the board\. Never work a card that is not in Ready\. Never change the goal, the intake or a protection without the owner's words\.\nThe tool: minions$/);
     assert.ok(text.length <= 6000);
   }

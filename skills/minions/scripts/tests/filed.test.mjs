@@ -18,7 +18,7 @@ test('filed prints everything recorded under the owner\'s most recent sentence',
   board(e);
   const out = e.ok(['filed']);
   assert.match(out, /^"and fix the crash" · via lead · /);
-  assert.match(out, /^ {2}4 · second\n {5}defect · class standard \(default\) · no series · no area · ready\n {5}probe P1 passes: `node /m);
+  assert.match(out, /^ {2}4 · second\n {5}defect · class standard \(default\) · no tag · no area · ready\n {5}probe P1 passes: `node /m);
   assert.match(out, /^ {2}D2: new rule\n {5}scope area:views · replaces D1$/m);
   assert.match(out, /^ {2}1 · old card: accepted\n {2}1 · old card: edited: why "it hurts"$/m);
   assert.doesNotMatch(out, /first|meanwhile|probe P1 added/);
@@ -26,7 +26,7 @@ test('filed prints everything recorded under the owner\'s most recent sentence',
   const [s, ...more] = e.json(['filed']).sentences;
   assert.equal(more.length, 0);
   assert.equal(s.words, 'and fix the crash');
-  assert.deepEqual(s.cards.map((c) => [c.no, c.title, c.kind, c.class, c.series, c.area, c.column, c.proof.length]), [[4, 'second', 'defect', 'standard', [], null, 'ready', 1]]);
+  assert.deepEqual(s.cards.map((c) => [c.no, c.title, c.kind, c.class, c.tags, c.area, c.column, c.proof.length]), [[4, 'second', 'defect', 'standard', [], null, 'ready', 1]]);
   assert.deepEqual(s.rules.map((d) => [d.label, d.text, d.scope, d.replaces]), [['D2', 'new rule', ['area:views'], ['D1']]]);
   assert.deepEqual(s.changes.map((c) => c.no), [1, 1]);
 }));
@@ -35,7 +35,7 @@ test('filed picks an earlier sentence by its start, and --all prints those since
   board(e);
   const earlier = e.ok(['filed', '--words', 'views MUST']);
   assert.match(earlier, /^"Views must read well, in release one"/);
-  assert.match(earlier, /^ {2}2 · first\n {5}task · class critical · series rel · area views · ready\n {5}\[see\] reads well$/m);
+  assert.match(earlier, /^ {2}2 · first\n {5}task · class critical · tags rel · area views · ready\n {5}\[see\] reads well$/m);
   assert.doesNotMatch(earlier, /second|new rule/);
 
   const none = e.run(['filed', '--words', 'never said']);

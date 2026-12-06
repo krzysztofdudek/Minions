@@ -116,17 +116,17 @@ test('without a lead runner the engine raises no call: next lists each thing as 
   assert.doesNotMatch(e.run(['gate']).out, /tick waiting/);
 }));
 
-test('a series waits for the owner\'s tick only once its cards are done; written up with --series it is no move, his answer brings it back, his tick ends it', withEnv({}, (e) => {
+test('a tag waits for the owner\'s tick only once its cards are done; written up with --tag it is no move, his answer brings it back, his tick ends it', withEnv({}, (e) => {
   setup(e, null);
-  e.ok(['series', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
+  e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
   e.ok(['add', 'one', '--c', 'it works', '--tag', 'rel', '--words', 'w']);
   const ticks = () => moves(e).filter((x) => x.settle === 'tick');
   assert.deepEqual(ticks(), [], 'its card is not finished yet');
   e.ok(['done', '1', '--words', 'w']);
   const [move] = ticks();
-  assert.match(move.cmd, /--nothing-waits --series rel /);
-  assert.match(e.run(['ask', 'Does it ship?', ...parts(), '--series', 'nope']).all, /there is no series nope/);
-  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts(), '--series', 'rel']);
+  assert.match(move.cmd, /--nothing-waits --tag rel /);
+  assert.match(e.run(['ask', 'Does it ship?', ...parts(), '--tag', 'nope']).all, /there is no tag nope/);
+  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts(), '--tag', 'rel']);
   assert.deepEqual(ticks(), [], 'written up for the owner');
   e.ok(['answer', 'Q1', 'yes, it ships', '--words', 'yes, it ships']);
   assert.deepEqual(ticks().map((x) => x.text), [move.text], 'his answer is acted on');

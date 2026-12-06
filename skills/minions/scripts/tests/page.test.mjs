@@ -156,7 +156,7 @@ test('page acts: replace and end a rule, close and reopen a series, edit a card,
   e.ok(['add', 'one', '--c', '[see] ok', '--tag', 'rel', '--words', 'w']);
   e.ok(['done', '1', '--note', 'made']);
   e.ok(['see', '1', '--note', 'looked', '--by', 'r1']);
-  e.ok(['series', 'rel', '--title', 'Release', '--words', 'track it']);
+  e.ok(['tag', 'rel', '--title', 'Release', '--words', 'track it']);
   e.ok(['decide', 'keep it small', '--scope', 'worker', '--words', 'small']);
   await serve(e, async ({ json, act }) => {
     const last = () => e.events().at(-1);
@@ -202,7 +202,7 @@ test('page acts: replace and end a rule, close and reopen a series, edit a card,
 test('page acts: replacing a rule keeps what ends it, a date, a series or a card', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'ends', '--words', 'go']);
   e.ok(['add', 'one', '--c', '[see] ok', '--tag', 'rel', '--words', 'w']);
-  e.ok(['series', 'rel', '--title', 'Release', '--words', 'track it']);
+  e.ok(['tag', 'rel', '--title', 'Release', '--words', 'track it']);
   await serve(e, async ({ act }) => {
     for (const until of ['2999-01-01', 'tag:rel', '1']) {
       e.ok(['decide', `until ${until}`, '--scope', 'lead', '--until', until, '--words', 'w']);
@@ -372,7 +372,7 @@ test('page: refusals and answers after an act are one plain sentence for the own
     ['the probe passes already: it shows nothing (R7); nothing of the edit is recorded', 'the probe passes already: it shows nothing'],
     ['the board files no probe: a probe is registered from the command line', 'the board files no probe: a probe is registered from the command line'],
     ['card 4 has this title already: "Login". Add to it, or file a second card with --again', 'card 4 has this title already'],
-    ['there is no series ux2, and a new series is the owner\'s; run node "/x/minions.mjs" series ux2 --title "…"', 'there is no series ux2, and a new series is the owner\'s'],
+    ['there is no tag ux2, and a new tag is the owner\'s; run node "/x/minions.mjs" tag ux2 --title "…"', 'there is no tag ux2, and a new tag is the owner\'s'],
     ['internal error: Cannot read properties of undefined', 'the board server hit an error it did not expect'],
     ['the server cannot be reached: Failed to fetch', 'the page cannot reach the board server; check that it still runs'],
   ];

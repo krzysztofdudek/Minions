@@ -59,11 +59,11 @@ commit "$repo" "Add tests for the totals"
 
 m init "Brindle is an invoicing desktop app for small firms. It has to send its first invoice to a paying client this quarter." --words "Brindle has to send its first invoice to a paying client this quarter." --check "fast=node -e 0" --mode balanced >/dev/null
 
-m series invoicing --title "Invoice numbers and totals" --c "[run] a two-line invoice adds up with its tax" --words "The totals come first: a wrong total costs a client." >/dev/null
-m series preview --title "The invoice preview" --c "[see] the preview reads like a paper invoice" --words "The preview is what the client sees." >/dev/null
-m series clients --title "Client records" --c "[see] a client can be found in under ten seconds" --words "Clients are the firm's whole book." >/dev/null
-m series ux-later --title "Later: export polish" --c "[see] an exported spreadsheet opens with clean columns" --words "Not before the first paying client." >/dev/null
-m series ux-later --park --why "after the first paying client" --words "Park it until the first paying client." >/dev/null
+m tag invoicing --title "Invoice numbers and totals" --c "[run] a two-line invoice adds up with its tax" --words "The totals come first: a wrong total costs a client." >/dev/null
+m tag preview --title "The invoice preview" --c "[see] the preview reads like a paper invoice" --words "The preview is what the client sees." >/dev/null
+m tag clients --title "Client records" --c "[see] a client can be found in under ten seconds" --words "Clients are the firm's whole book." >/dev/null
+m tag ux-later --title "Later: export polish" --c "[see] an exported spreadsheet opens with clean columns" --words "Not before the first paying client." >/dev/null
+m tag ux-later --park --why "after the first paying client" --words "Park it until the first paying client." >/dev/null
 
 m decide "Amounts show two decimals and the currency code, never a bare sign" --scope worker --words "Two decimals, and the code next to every amount." >/dev/null
 m decide "Do not change the tax rules without asking me first" --boundary --words "Ask me before any change to the tax rules." >/dev/null

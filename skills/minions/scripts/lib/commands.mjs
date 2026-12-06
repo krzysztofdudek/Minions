@@ -16,13 +16,17 @@ const B = './cmd-board.mjs';
 const V = './views.mjs';
 const W = './cmd-work.mjs';
 
+const TAG_USAGE = 'tag [<tag>] [--title "…"] [--c "<criterion>"]… [--close|--reopen|--park [--why "…"]|--unpark] [--words "…"]';
+const TAG_BOOLEANS = ['close', 'reopen', 'park', 'unpark'];
+
 export const COMMANDS = {
   init: { usage: 'init "<goal>" --words "…" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…', booleans: ['shared'], root: false, run: lazy(B, 'cmdInit') },
   set: { usage: 'set <key> <value>', run: lazy(B, 'cmdSet') },
   mode: { usage: 'mode <fast|balanced|strict>', run: lazy(B, 'cmdMode') },
   config: { usage: 'config', read: true, run: lazy(B, 'cmdConfig') },
   goal: { usage: 'goal "<goal>" --words "…"', run: lazy(B, 'cmdGoal') },
-  series: { usage: 'series <tag> [--title "…"] [--c "<criterion>"]… [--close|--reopen|--park [--why "…"]|--unpark] [--words "…"]', booleans: ['close', 'reopen', 'park', 'unpark'], run: lazy(B, 'cmdSeries') },
+  tag: { usage: TAG_USAGE, booleans: TAG_BOOLEANS, run: lazy(B, 'cmdTag') },
+  series: { usage: TAG_USAGE, booleans: TAG_BOOLEANS, hidden: true, root: false, run: lazy(B, 'cmdOldTag') },
   repo: { usage: 'repo add <name> <path>', run: lazy(B, 'cmdRepo') },
   reach: { usage: 'reach [<name>…] [--drop <name>]', run: lazy(B, 'cmdReach') },
   engine: { usage: 'engine on|off [--words "…"]', run: lazy(B, 'cmdEngine') },
@@ -41,7 +45,7 @@ export const COMMANDS = {
   import: { usage: 'import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"', booleans: ['dry'], run: lazy('./import.mjs', 'cmdImport') },
   decide: { usage: 'decide "<text>" [--scope <s>]… [--replaces <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]', booleans: ['boundary'], run: lazy(B, 'cmdDecide') },
   overturn: { usage: 'overturn <D> --words "…" ["<what holds instead>"]', run: lazy(B, 'cmdOverturn') },
-  ask: { usage: 'ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--meanwhile <n> | --blocks <cards or references> | --nothing-waits) [--look <card>/<exhibit>|<http address>]… [--act "<option> <act> <what it acts on>"]… [--card <card> | --series <tag>] [--rewrites <Q>] [--remark <address> --from <B>]   or   ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>"] [--option "<a choice>"]… [--blocks <cards or references>]', booleans: ['nothing-waits'], run: lazy(B, 'cmdAsk') },
+  ask: { usage: 'ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--meanwhile <n> | --blocks <cards or references> | --nothing-waits) [--look <card>/<exhibit>|<http address>]… [--act "<option> <act> <what it acts on>"]… [--card <card> | --tag <tag>] [--rewrites <Q>] [--remark <address> --from <B>]   or   ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>"] [--option "<a choice>"]… [--blocks <cards or references>]', booleans: ['nothing-waits'], run: lazy(B, 'cmdAsk') },
   answer: { usage: 'answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>]   or, on an answer that left an act open, answer <Q> --pick <n>|none --words "…"', run: lazy(B, 'cmdAnswer') },
   done: { usage: 'done <cards> --note "…"', run: lazy(B, 'cmdDone') },
   see: { usage: 'see <cards> --note "<what you looked at>"', run: lazy(B, 'cmdSee') },
@@ -59,8 +63,8 @@ export const COMMANDS = {
   send: { usage: 'send <cards> --to <file>   or   send --results <cards|all> --to <file>   or   send --back <cards>', booleans: ['results', 'back'], run: lazy('./handover.mjs', 'cmdSend') },
   take: { usage: 'take <file>', run: lazy('./handover.mjs', 'cmdTake') },
   next: { usage: 'next [--check]', booleans: ['check'], read: true, run: lazy(V, 'cmdNext') },
-  show: { usage: 'show <label> [--tree] [--doc]   or   show ref <system>:<key>', booleans: ['tree', 'doc'], read: true, run: lazy(V, 'cmdShow') },
-  list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents|series|tags|areas|refs] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>]', read: true, run: lazy(V, 'cmdList') },
+  show: { usage: 'show <label or tag> [--tree] [--doc]   or   show ref <system>:<key>', booleans: ['tree', 'doc'], read: true, run: lazy(V, 'cmdShow') },
+  list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents|tags|areas|refs] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>]', read: true, run: lazy(V, 'cmdList') },
   owner: { usage: 'owner', read: true, run: lazy(V, 'cmdOwner') },
   filed: { usage: 'filed [--words "<start of a sentence>" | --all | --ref <system>:<key>…]', booleans: ['all'], wordsFilter: true, read: true, run: lazy('./filed.mjs', 'cmdFiled') },
   health: { usage: 'health [<indicator>]', read: true, run: lazy(V, 'cmdHealth') },
