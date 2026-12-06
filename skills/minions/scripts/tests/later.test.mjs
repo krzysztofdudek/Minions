@@ -194,7 +194,7 @@ test('what he put off is listed to him, and he can bring any of it back at once'
   assert.deepEqual(putOff(e), [['Q1', `until ${tomorrow()}`, 'w'], ['1', 'until 2999-01-01', 'next century']]);
   assert.match(e.ok(['owner']), /^put off by you:\n- Q1 which way\? · until .*later Q1 --back --words "…"\n- 1 sign the paper · until 2999-01-01 .*later 1 --back --words "…"$/m);
   const hub = hubState([e.dir]);
-  assert.deepEqual(hub.later.map((x) => [x.item, x.kind, x.text, x.series]), [['Q1', 'question', `until ${tomorrow()}`, []], ['1', 'task', 'until 2999-01-01', ['rel']]]);
+  assert.deepEqual(hub.later.map((x) => [x.item, x.kind, x.text, x.tags]), [['Q1', 'question', `until ${tomorrow()}`, []], ['1', 'task', 'until 2999-01-01', ['rel']]]);
   assert.ok(hub.boards.every((b) => !('later' in b)));
 
   const agent = e.run(['later', 'Q1', '--back']);

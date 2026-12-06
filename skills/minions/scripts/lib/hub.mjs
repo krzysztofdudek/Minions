@@ -131,7 +131,7 @@ function laterRows(b, key, name) {
     const cards = x.cards.map((n) => byNo.get(n)).filter(Boolean);
     return {
       board: key, boardName: name, kind: x.kind, item: x.label, title: x.title, text: x.text, words: x.words, since: x.since,
-      series: [...new Set(cards.flatMap((c) => c.tags ?? []))].sort(), refs: [...new Set(cards.flatMap((c) => c.refs ?? []))].sort(),
+      tags: [...new Set(cards.flatMap((c) => c.tags ?? []))].sort(), refs: [...new Set(cards.flatMap((c) => c.refs ?? []))].sort(),
     };
   });
 }
@@ -147,15 +147,15 @@ export function boardSummary(root, hubPid = process.pid) {
     const columns = Object.fromEntries(COLUMNS.map((c) => [c, b.cardsIn(c).length]));
     const items = boardItems(ctx, b, key, name);
     const later = laterRows(b, key, name);
-    const series = [...new Set([...b.series.keys(), ...[...b.cards.values()].flatMap((c) => c.tags ?? [])])].sort();
+    const tags = [...new Set([...b.series.keys(), ...[...b.cards.values()].flatMap((c) => c.tags ?? [])])].sort();
     const d = engineDriver(root);
     const driver = d ? { via: d.via, url: d.url, pid: d.parent ?? d.pid, here: d.parent === hubPid, text: driverText(d) } : null;
     return {
       ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), waiting: items.length, turn: turnOf(ctx, b),
-      engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), series, items, later, error: null,
+      engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), tags, items, later, error: null,
     };
   } catch (e) {
-    return { ...base, goal: null, columns: null, lead: null, waiting: 0, turn: null, engine: null, stands: null, series: [], items: [], later: [], error: e.message || String(e) };
+    return { ...base, goal: null, columns: null, lead: null, waiting: 0, turn: null, engine: null, stands: null, tags: [], items: [], later: [], error: e.message || String(e) };
   }
 }
 

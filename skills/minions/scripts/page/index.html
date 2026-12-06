@@ -85,9 +85,6 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .cnt { font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--bone); display: inline-flex; align-items: center; gap: 6px; }
 .pulse { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 8px rgba(248,215,148,.75); animation: pulse 2.4s ease-in-out infinite; flex: none; }
 @keyframes pulse { 50% { opacity: .35; } }
-.hdot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
-.hdot.warn { background: var(--amber); box-shadow: 0 0 8px rgba(230,161,92,.6); }
-.hdot.bad { background: var(--fail); box-shadow: 0 0 8px rgba(229,103,92,.6); }
 .railfoot { margin-top: auto; padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
 .eng { padding: 11px 12px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
 .eng-row { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 13px; }
@@ -144,11 +141,12 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .tabbar { display: none; }
 #app[data-mode="phone"] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
 #app[data-mode="phone"] .rail { display: none; }
+#app[data-mode="phone"] .tools .nav-rh { display: none; }
 #app[data-mode="phone"] .tabbar { display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--border); background: rgba(16,15,19,.96); padding: 4px 4px 6px; }
 .tabbar a, .tabbar button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; border-radius: 10px; color: var(--gray); font-size: max(11px, var(--t-min, 0px)); font-weight: 500; text-align: center; }
 .tabbar [aria-current="page"] { color: var(--bone); }
 .tabbar [aria-current="page"] svg { color: var(--gold); }
-.tabbar .badge, .tabbar .cnt, .tabbar .hdot { position: absolute; top: 3px; left: calc(50% + 6px); }
+.tabbar .badge, .tabbar .cnt { position: absolute; top: 3px; left: calc(50% + 6px); }
 .tabbar .badge { min-width: 17px; height: 16px; font-size: max(10px, var(--t-min, 0px)); padding: 0 4px; }
 .tabbar .cnt { font-size: max(10px, var(--t-min, 0px)); }
 
@@ -631,19 +629,6 @@ div.ag.ltile:hover { background: transparent; }
 .lands .ev { justify-content: center; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
-.body.series { grid-template-columns: 300px minmax(0, 1fr); }
-.body.series.one { grid-template-columns: minmax(0, 1fr); }
-.sel-list { padding: 0 8px 10px; display: flex; flex-direction: column; gap: 2px; }
-.se { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; padding: 10px 11px; border-radius: 10px; align-items: center; }
-.se:hover { background: rgba(255,255,255,.022); }
-.se[aria-current="true"] { background: var(--panel2); box-shadow: inset 0 0 0 1px var(--lit); }
-.se b { font: 600 12.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0; }
-.se .sst { font-size: max(11.5px, var(--t-min, 0px)); color: var(--gray); white-space: nowrap; }
-.se .meter { grid-column: 1 / -1; margin-top: 2px; }
-.se .ssub { grid-column: 1 / -1; display: flex; gap: 10px; font-size: 12px; color: var(--gray); }
-.se .ssub .mono { color: var(--bone); font-size: max(11.5px, var(--t-min, 0px)); }
-.se .pin { color: var(--gold-dim); }
-.se.parked .meter i { background: var(--gray2); }
 .reg .pane-b { display: flex; flex-direction: column; }
 .reg-top { padding: 6px 18px 4px; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; }
 .reg-top p { font-size: 13.5px; line-height: 1.55; }
@@ -651,24 +636,7 @@ div.ag.ltile:hover { background: transparent; }
 .scrit li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; }
 .scrit li:first-child { border-top: 0; padding-top: 0; }
 .pinned { margin-top: 12px; }
-.tblbar { display: flex; align-items: center; gap: 10px; padding: 14px 18px 8px; }
-.rtab { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
-.rtab thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); text-align: left; font: 600 max(10.5px, var(--t-min, 0px)) var(--mono); letter-spacing: .14em; color: var(--gray); text-transform: uppercase; padding: 8px 12px; border-bottom: 1px solid var(--lit); white-space: nowrap; }
-.rtab td { padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
-.rtab tbody tr { cursor: pointer; }
-.rtab tbody tr:hover td { background: rgba(255,255,255,.02); }
-.rtab tbody tr[aria-selected="true"] td { background: var(--panel2); }
-.rtab tbody tr[aria-selected="true"] td:first-child { box-shadow: inset 2px 0 0 var(--gold); }
-.rtab tbody tr:focus-visible { outline: 2px solid var(--gold-dim); outline-offset: -2px; }
-.rtab td.mono { font-size: max(11.5px, var(--t-min, 0px)); color: var(--gray); white-space: nowrap; }
-.rtab .ct2 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.rtab td.stc { font-size: 12.5px; }
-.rtab .rst { display: none; margin-top: 3px; font-size: 12px; color: var(--gray); }
-.rtab .ct2 { overflow-wrap: anywhere; }
-.rtab tr.rest td { cursor: default; color: var(--gray); font-size: 12.5px; }
 .regwrap { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 6px 6px; }
-.sbody { position: relative; min-height: 0; min-width: 0; display: flex; }
-.sbody > .pane { flex: 1 1 auto; }
 .body.plan { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
 .planmain > .plan-p { flex: 1 1 auto; }
 .plan-p .pane-b { padding: 4px 8px 14px; }
@@ -723,6 +691,25 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-compact] .pcut > ol { margin-left: 12px; }
 #app[data-compact] .pnote, #app[data-compact] .paway > .lbl { padding-left: 10px; }
 #app[data-compact] .pdone-b { margin-left: 10px; }
+.pkids { margin: 0 0 4px 14px; padding-left: 8px; border-left: 1px solid var(--border); }
+.pkids .pg { border-bottom: 0; padding: 2px 0 4px; }
+.pg .reg { margin: 0 6px 6px 28px; padding: 4px 0 8px; border-bottom: 1px solid var(--border); }
+.pg .reg-top { padding: 4px 8px; }
+.reg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 8px 2px; }
+.reg-tools .close-why { text-align: left; max-width: none; }
+.pproof { display: block; padding-left: 38px; font-size: 12px; color: var(--gray); line-height: 1.5; overflow-wrap: anywhere; }
+.pproof .pev .ev { margin-right: 6px; }
+.pgl { list-style: none; margin: 0; padding: 0 2px; display: flex; flex-direction: column; gap: 6px; }
+.pg-l { display: grid; grid-template-columns: minmax(0, 1fr) 18px; gap: 3px 8px; align-items: center; padding: 10px 12px; min-height: 44px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); }
+.pg-l .pg-t, .pg-l .pg-f { grid-column: 1; }
+.pg-l .chev { grid-column: 2; grid-row: 1 / span 2; color: var(--gray); display: grid; place-items: center; }
+.pg-l .chev svg { width: 14px; height: 14px; }
+.pg-bar { display: flex; align-items: center; gap: 8px; padding: 2px 0 6px; }
+.pg-bar .pg-t { min-width: 0; flex: 1 1 auto; font-size: 14px; }
+.pg-sum { display: block; padding: 0 6px 8px; }
+#app[data-compact] .pg.page .reg { margin-left: 6px; }
+#app[data-compact] .reg-tools .btn { min-height: 44px; }
+#app[data-compact] #plan-strip { position: sticky; top: 0; z-index: 5; background: var(--ink); padding-bottom: 6px; }
 .close-why { font-size: 12px; color: var(--gray); max-width: 260px; text-align: right; line-height: 1.35; }
 
 .body.rules { grid-template-columns: minmax(0, 1fr) 360px; }
@@ -882,9 +869,6 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-compact] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(128px, auto); gap: 8px; }
 #app[data-compact] .tile .tv { font-size: 24px; }
 #app[data-compact] .reg-top { grid-template-columns: minmax(0, 1fr); padding: 6px 14px 4px; }
-#app[data-compact] .rtab .ph-hide, #app[data-compact] .rtab .stc { display: none; }
-#app[data-compact] .rtab .rst { display: block; }
-#app[data-compact] .tblbar { flex-wrap: wrap; }
 #app[data-compact] .itab th { white-space: normal; }
 #app[data-compact] .layer { padding: 16px 10px 10px; }
 #app[data-compact] .clsc, #app[data-compact] .two-f, #app[data-compact] .keys { grid-template-columns: minmax(0, 1fr); }
@@ -910,9 +894,9 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-mode="tablet"] .rail { position: sticky; top: 0; height: var(--app-h); align-self: start; }
 #app[data-mode="phone"] .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
 #app[data-mode="phone"] .main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-#app[data-compact]:not([data-page="output"]) :is(.pane, .col, .pane-b, .col-b, .stage-col, .stage-wrap, .boardmain, .sbody, .regwrap, .insp, .insp-b, .empty-turn, .fwrap, .around) { overflow: visible; min-height: 0; flex: none; }
+#app[data-compact]:not([data-page="output"]) :is(.pane, .col, .pane-b, .col-b, .stage-col, .stage-wrap, .boardmain, .regwrap, .insp, .insp-b, .empty-turn, .fwrap, .around) { overflow: visible; min-height: 0; flex: none; }
 #app[data-compact] .col-b { padding-bottom: 4px; }
-#app[data-compact] .boardmain, #app[data-compact] .sbody { display: block; position: static; }
+#app[data-compact] .boardmain { display: block; position: static; }
 #app[data-compact] .lanes { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 #app[data-compact] .coltabs { position: sticky; top: 0; z-index: 5; background: var(--ink); padding: 4px 0; }
 #app[data-compact] .cols { display: block; overflow: visible; touch-action: pan-y pinch-zoom; min-height: 55vh; }
@@ -923,7 +907,7 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-page] .hdr, #app[data-page] .tabbar { display: none; }
 #app[data-mode="phone"][data-page] .main { padding-bottom: 0; }
 #app[data-page] .body { padding: 0 0 calc(96px + env(safe-area-inset-bottom)); }
-#app[data-page="card"] .body > .toolbar, #app[data-page="card"] .boardmain > :not(.insp), #app[data-page="card"] .body.series > .pane, #app[data-page="card"] .sbody > .pane, #app[data-page="card"] .body.live > .pane { display: none; }
+#app[data-page="card"] .body > .toolbar, #app[data-page="card"] .boardmain > :not(.insp), #app[data-page="card"] .body.live > .pane { display: none; }
 #app[data-page="card"] .insp.sheet { position: static; display: block; width: auto; border: 0; border-radius: 0; animation: none; background: transparent; }
 #app[data-page="card"] .insp-h { display: contents; }
 #app[data-page="card"] .insp-h > * { margin-left: 16px; margin-right: 16px; overflow-wrap: anywhere; }
@@ -946,7 +930,6 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-mode="narrow"] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #app[data-mode="mid"] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #app[data-mode="narrow"] .reg-top { grid-template-columns: minmax(0, 1fr); }
-#app[data-mode="narrow"] .rtab .nw-hide { display: none; }
 #app[data-mode="narrow"] .toolbar .seg, #app[data-compact] .toolbar .seg { display: none; }
 .coltabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: none; }
 .coltabs::-webkit-scrollbar { display: none; }
@@ -999,9 +982,8 @@ div.ag.ltile:hover { background: transparent; }
   #app input.field, #app select.field, #app .pal-in input { min-height: 44px; }
   /* Safari on iPhone zooms the page when a field under 16px takes focus, and this page cannot be scrolled back. */
   #app input, #app textarea, #app select, #app .srch input, #app input.field, #app textarea.field { font-size: 16px; }
-  #app .chk, #app .pal-o, #app .msg summary, #app .prow, #app .pg-h { min-height: 44px; }
+  #app .chk, #app .pal-o, #app .msg summary, #app .prow, #app .pg-h, #app .pg-l, #app .pg-bar .btn { min-height: 44px; }
   #app .pdone-b { display: inline-flex; align-items: center; min-height: 44px; }
-  #app .rtab tbody tr { height: 44px; }
   #app .nav a, #app[data-slim] .eng-wait { min-height: 44px; min-width: 44px; }
   #app[data-slim] .nav a { min-height: 54px; }
   #app .stands .srow { min-height: 44px; padding: 0; }
@@ -1046,7 +1028,6 @@ const IC = {
   turn: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/>',
   board: '<rect x="3.5" y="4" width="4.5" height="16" rx="1.5"/><rect x="9.75" y="4" width="4.5" height="11" rx="1.5"/><rect x="16" y="4" width="4.5" height="7" rx="1.5"/>',
   live: '<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>',
-  series: '<path d="M5 6.5h14M5 12h14M5 17.5h8"/><circle cx="17.5" cy="17.5" r="1.6"/>',
   plan: '<path d="M4 5.5h16M8.5 10.5h11.5M8.5 15.5h11.5M4 20h16"/><path d="M5 9.5v7"/>',
   rules: '<path d="M7 3.5h7.5L18 7v13.5H7z"/><path d="M10 11h5M10 15h3.5"/>',
   health: '<path d="M12 3.5l7 2.8v5.2c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.3z"/>',
@@ -1134,23 +1115,25 @@ function prLink(url, cls, k) { return webUrl(url) ? '<a class="' + cls + '" href
 
 const SCREENS = [
   { id: 'turn', label: 'For you', key: 't' },
-  { id: 'board', label: 'Board', key: 'b' },
   { id: 'plan', label: 'Plan', key: 'p' },
-  { id: 'live', label: 'Live', key: 'l' },
-  { id: 'series', label: 'Series', key: 's' },
+  { id: 'board', label: 'Board', key: 'b' },
+  { id: 'live', label: 'Live', key: 'l' }
+];
+const OPENED_FROM_BOARD = [
   { id: 'rules', label: 'Rules', key: 'r' },
   { id: 'health', label: 'Health', key: 'h' }
 ];
+const ALL_SCREENS = SCREENS.concat(OPENED_FROM_BOARD);
 const S = {
-  screen: 'turn', turnId: null, sel: null, inspTab: 'overview', liveSel: null, liveTab: 'output', seriesSel: null, regFilter: 'all',
+  screen: 'turn', turnId: null, sel: null, inspTab: 'overview', liveSel: null, liveTab: 'output',
   ruleSel: null, healthSel: 'protection', mode: 'wide', connected: false, everConnected: false, asOf: null, lastUpdate: null,
-  f: { series: [], areas: [], refs: [], q: '', label: 'series', parked: false }, phoneCol: 'ready', phonePane: {},
+  f: { tags: [], areas: [], refs: [], q: '', label: 'tag', parked: false }, phoneCol: 'ready', phonePane: {},
   ans: {}, nothis: {}, ideaSel: {}, fold: { turn: 'item', live: 'output', rules: 'rules' },
   held: { board: 0, queue: 0, agents: 0, plan: 0 }, hover: { board: false, queue: false, agents: false, plan: false },
-  planBy: '', planAway: false, planFold: {}, planDone: {}, planGroup: null, planScroll: null,
+  planBy: [], planAway: false, planFold: {}, planDone: {}, planGroup: null, planScroll: null,
   follow: true, unread: 0, viewKey: null, scrolls: {}, liveOpen: null, ready: false, booted: false, freshCards: new Set(), exIdx: {},
   data: null, shown: null, M: null, MS: null, hide: new Set(), hideCards: new Set(), dropped: null, liveCard: null, hideWords: false, loadErr: null,
-  card: {}, series: {}, health: {}, logs: {}, briefs: {}, openRows: new Set(), service: false
+  card: {}, tagData: {}, health: {}, logs: {}, briefs: {}, openRows: new Set(), service: false
 };
 
 const COLS = [
@@ -1217,8 +1200,8 @@ function buildModel(raw) {
   M.finished = (st.finished || []).map((a) => Object.assign({}, a, { end: ms(a.at) }));
   M.handed = (st.handed || []).map((h) => Object.assign({}, h, { start: ms(h.at) }));
   M.lead = (st.board || {}).lead || { who: 'nobody', sessions: [] };
-  M.series = (st.series || []).filter((s) => s.declared || s.title);
-  M.tags = (st.tags || []).concat((st.series || []).filter((s) => !(s.declared || s.title)).map((s) => ({ tag: s.tag, done: s.done, total: s.total, state: s.state })));
+  M.tags = st.tags || [];
+  M.declared = M.tags.filter((t) => t.declared || t.title);
   M.queue = waitingOf(st).map(queueItem).concat((st.own || []).filter((t) => !S.hideCards.has(t.no)).map(ownItem), stopItems(M)).filter((w) => !S.hide.has(w.id));
   const budget = /^the daily budget of .+ is used$/.test(((st.board || {}).engine || {}).why || '');
   M.queue.forEach((w) => { if (budget && w.kind === 'question' && w.by === 'engine' && /budget|limit/i.test(w.title || '')) w.stop = 'budget'; });
@@ -1243,7 +1226,7 @@ function queueItem(w) {
   else if (w.kind === 'markers') id = 'markers-' + w.label;
   else if (w.kind === 'merge') id = 'merge-' + w.label;
   else if (w.kind === 'away') id = 'away-' + w.repo;
-  else if (w.kind === 'tick') id = w.series ? 'S-' + w.series : 'T' + w.label;
+  else if (w.kind === 'tick') id = w.tag ? 'S-' + w.tag : 'T' + w.label;
   else if (w.kind === 'considering') id = 'considering';
   else if (w.kind === 'refs') id = 'refs';
   else id = w.release ? 'B' + w.label : 'ideas';
@@ -1299,7 +1282,6 @@ function protText(s) {
   if (m) return m[1] + ' was retired';
   return s;
 }
-function healthLevel(M) { const t = healthTiles(M); if (t.some((x) => x.level === 'bad')) return 'bad'; if (t.some((x) => x.level === 'warn')) return 'warn'; return ''; }
 function healthLook(M) { return healthTiles(M).filter((x) => x.level === 'warn' || x.level === 'bad').length; }
 function loopName(st) { const r = (st.board && st.board.root) || ''; const parts = r.split(/[\\/]/).filter(Boolean); return parts[parts.length - 1] || 'Minions'; }
 function shortPath(p) { p = String(p || ''); if (p.length <= 34) return p; return p.slice(0, 14) + '…' + p.slice(-18); }
@@ -1399,7 +1381,7 @@ function refreshDetails() {
   if (S.liveCard != null) loadCard(S.liveCard, true);
   const it = S.screen === 'turn' ? curItem() : null;
   if (it && it.card && it.card !== S.sel) loadCard(it.card, true);
-  if (S.screen === 'series' && S.seriesSel) loadSeries(S.seriesSel, true);
+  if (S.screen === 'plan') Object.keys(S.tagData).forEach((t) => loadTag(t, true));
   if (S.screen === 'health') loadHealth(S.healthSel, true);
   if (S.screen === 'live' && S.liveSel) { loadLog(S.liveSel, true); }
 }
@@ -1413,15 +1395,15 @@ function loadCard(no, again) {
     .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
     .finally(() => { rec.busy = false; rec.changed = rec.changed || changed; if (rec.again) { rec.again = false; loadCard(no, true); } else if (rec.changed) { rec.changed = false; renderBodyKeep(); } });
 }
-function loadSeries(tag, again) {
-  const c = S.series[tag];
+function loadTag(tag, again) {
+  const c = S.tagData[tag];
   if (c && c.busy) { c.again = true; return; }
   if (c && c.data && !again) return;
-  const rec = S.series[tag] = Object.assign(c || {}, { busy: true });
+  const rec = S.tagData[tag] = Object.assign(c || {}, { busy: true });
   let changed = false;
-  getJson('state?series=' + encodeURIComponent(tag)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
+  getJson('state?tag=' + encodeURIComponent(tag)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
     .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
-    .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadSeries(tag, true); } else if (changed && S.screen === 'series') { renderHeader(); renderBodyKeep(); } });
+    .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadTag(tag, true); } else if (changed && S.screen === 'plan') renderPlanList(); });
 }
 function loadHealth(id, again) {
   const d = HEALTH.find((x) => x.id === id); if (!d) return;
@@ -1496,14 +1478,15 @@ function M() { return S.MS; }
 function queue() { return S.MS ? S.MS.queue : []; }
 function curItem() { const q = queue(); return q.find((w) => w.id === S.turnId) || q[0] || null; }
 function fixTurn() { const q = queue(); if (!q.some((w) => w.id === S.turnId)) { S.turnId = q[0] ? q[0].id : null; if (S.screen === 'turn') history.replaceState(null, '', '#/turn' + (S.turnId ? '/' + encodeURIComponent(S.turnId) : '')); } }
-function allSeriesTags() { return S.MS.series.map((s) => s.tag).concat(S.MS.tags.map((t) => t.tag)); }
 function agentByLabel(l) { return S.MS.agents.find((a) => a.label === l) || null; }
 function route() {
   if (!S.ready) return;
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?');
   const p = path.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
-  const scr = SCREENS.some((s) => s.id === p[0]) ? p[0] : 'turn';
-  if (!SCREENS.some((s) => s.id === p[0])) history.replaceState(null, '', '#/' + scr);
+  const old = p[0] === 'series';
+  if (old) p[0] = 'plan';
+  const scr = ALL_SCREENS.some((s) => s.id === p[0]) ? p[0] : 'turn';
+  if (!ALL_SCREENS.some((s) => s.id === p[0])) history.replaceState(null, '', '#/' + scr);
   const prev = S.screen;
   S.screen = scr;
   S.sel = null;
@@ -1513,7 +1496,7 @@ function route() {
     else { S.turnId = q[0] ? q[0].id : null; if (p[1]) history.replaceState(null, '', '#/turn' + (S.turnId ? '/' + encodeURIComponent(S.turnId) : '')); }
     const it = curItem(); if (it && it.card) loadCard(it.card);
   }
-  const opened = scr === 'live' ? (p[1] === 'card' ? cno(p[2]) : null) : scr === 'board' ? cno(p[1]) : scr === 'series' || scr === 'plan' ? cno(p[2]) : null;
+  const opened = scr === 'live' ? (p[1] === 'card' ? cno(p[2]) : null) : scr === 'board' ? cno(p[1]) : scr === 'plan' ? cno(p[2]) : null;
   if (opened !== S.techFor) { S.inspTech = false; S.techFor = opened; }
   S.around = scr === 'board' && p[1] === 'around';
   if (scr === 'board') { if (p[1] && cno(p[1]) != null) { S.sel = cno(p[1]); S.inspTab = ['overview', 'history', 'batch'].includes(p[2]) ? p[2] : 'overview'; loadCard(S.sel); } }
@@ -1529,23 +1512,20 @@ function route() {
     if (p[1]) S.follow = true;
     if (S.liveSel) loadLog(S.liveSel);
   }
-  if (scr === 'series') {
-    const tags = allSeriesTags();
-    if (p[1] && tags.includes(p[1])) S.seriesSel = p[1];
-    if (!tags.includes(S.seriesSel)) S.seriesSel = tags[0] || null;
-    if (p[2] && cno(p[2]) != null) { S.sel = cno(p[2]); loadCard(S.sel); }
-    S.phonePane.series = p[1] ? 'detail' : 'list';
-    if (S.seriesSel) loadSeries(S.seriesSel);
-  }
   if (scr === 'plan') {
     const P = planOf(S.MS);
     const by = new URLSearchParams(query || '').get('by');
-    if (by != null) S.planBy = P.families.includes(by) ? by : '';
-    else if (p[1] && p[1] !== PLAN_CHANGES && P.tags[p[1]]) S.planBy = P.tags[p[1]].family || '';
+    if (by != null) S.planBy = by.split(',').filter(Boolean);
+    else if (p[1] && p[1] !== PLAN_CHANGES && P.tags[p[1]]) S.planBy = P.tags[p[1]].family ? [P.tags[p[1]].family] : [];
     savePlanPrefs();
     if (prev !== 'plan') S.planShownGroup = null;
     S.planGroup = p[1] || null;
-    if (p[1] && p[1] !== PLAN_CHANGES && S.planGroup !== S.planShownGroup) { if (planFolded({ key: p[1], info: P.tags[p[1]] })) S.planFold[p[1]] = false; S.planScroll = p[1]; }
+    if (p[1] && p[1] !== PLAN_CHANGES && S.planGroup !== S.planShownGroup) {
+      const g = planFind(planGroups(), p[1]);
+      for (let x = g; x; x = x.parent) S.planFold[x.key] = false;
+      if (g && g.kind === 'tag' && old) S.planDone[g.key] = true;
+      S.planScroll = p[1];
+    }
     S.planShownGroup = S.planGroup;
     if (p[2] && cno(p[2]) != null) { S.sel = cno(p[2]); loadCard(S.sel); }
     const want = '#/' + planPath(S.planGroup, S.sel);
@@ -1612,7 +1592,6 @@ function navInd(id) {
   const L = S.M;
   if (id === 'turn') { const n = thingsOnYou(L); return n ? '<span class="ind"><span class="badge">' + n + '</span><span class="sr"> waiting</span></span>' : ''; }
   if (id === 'live') { const n = atWork(L); return n ? '<span class="ind"><span class="cnt"><i class="pulse" aria-hidden="true"></i>' + n + '</span><span class="sr"> running</span></span>' : ''; }
-  if (id === 'health') { const l = healthLevel(L); return l ? '<span class="ind"><i class="hdot ' + l + '" aria-hidden="true"></i><span class="sr">' + (l === 'bad' ? 'red right now' : 'needs a look') + '</span></span>' : ''; }
   return '';
 }
 function ownerWait(st) {
@@ -1736,9 +1715,9 @@ function renderTabbar() {
   if (S.mode !== 'phone') { $('#tabbar').innerHTML = ''; return; }
   const L = S.M;
   const item = (id, label, extra) => '<a href="#/' + id + '"' + (S.screen === id ? ' aria-current="page"' : '') + ' data-k="tb-' + id + '">' + ic(id) + label + (extra || '') + '</a>';
-  const n = thingsOnYou(L), r = atWork(L), hl = healthLevel(L);
-  $('#tabbar').innerHTML = item('turn', 'For you', n ? '<span class="badge">' + n + '</span>' : '') + item('board', 'Board') + item('live', 'Live', r ? '<span class="cnt"><i class="pulse"></i>' + r + '</span>' : '') + item('series', 'Series') +
-    '<button type="button" data-act="more" data-k="tb-more"' + (S.screen === 'plan' || S.screen === 'rules' || S.screen === 'health' ? ' aria-current="page"' : '') + ' aria-haspopup="dialog">' + ic('more') + 'More' + (hl ? '<i class="hdot ' + hl + '"></i>' : '') + '</button>';
+  const n = thingsOnYou(L), r = atWork(L);
+  $('#tabbar').innerHTML = item('turn', 'For you', n ? '<span class="badge">' + n + '</span>' : '') + item('plan', 'Plan') + item('board', 'Board') + item('live', 'Live', r ? '<span class="cnt"><i class="pulse"></i>' + r + '</span>' : '') +
+    '<button type="button" data-act="more" data-k="tb-more"' + (S.screen === 'rules' || S.screen === 'health' ? ' aria-current="page"' : '') + ' aria-haspopup="dialog">' + ic('more') + 'More</button>';
 }
 
 function hdr(kicker, title, sub, tools) {
@@ -1765,32 +1744,17 @@ function renderHeader() {
   } else if (s === 'board') {
     const doing = L.doing.reduce((k, x) => k + x.cards.length, 0);
     const n = aroundCount(L);
-    hdr('Board', '<span title="' + esc(b.goal || '') + '">' + esc(loopName(st)) + '</span>', L.ready.length + ' ready' + SEP + doing + ' doing' + SEP + L.checking.length + ' checking' + SEP + L.doneCount + ' done' + ((st.reviews || []).length ? SEP + plural(st.reviews.length, 'review') + ' open' : ''), '<a class="btn" href="#/board/around" data-k="h-around">' + ic('note') + '<span class="bl">Around the board</span>' + (n ? ' <span class="badge">' + n + '</span>' : '') + '</a>' + primaryBtn('New card', 'newcard', 'N', { icon: 'plus' }));
+    hdr('Board', '<span title="' + esc(b.goal || '') + '">' + esc(loopName(st)) + '</span>', L.ready.length + ' ready' + SEP + doing + ' doing' + SEP + L.checking.length + ' checking' + SEP + L.doneCount + ' done' + ((st.reviews || []).length ? SEP + plural(st.reviews.length, 'review') + ' open' : ''), '<a class="btn quiet nav-rh" href="#/rules" data-k="h-rules">' + ic('rules') + '<span class="bl">Rules</span></a><a class="btn quiet nav-rh" href="#/health" data-k="h-health">' + ic('health') + '<span class="bl">Health</span></a><a class="btn" href="#/board/around" data-k="h-around">' + ic('note') + '<span class="bl">Around the board</span>' + (n ? ' <span class="badge">' + n + '</span>' : '') + '</a>' + primaryBtn('New card', 'newcard', 'N', { icon: 'plus' }));
   } else if (s === 'plan') {
     const P = planOf(L);
     const open = P.list.filter((r) => !PLAN_DONE.includes(r.column) && !PLAN_AWAY.includes(r.column)).length;
     const done = P.list.filter((r) => PLAN_DONE.includes(r.column)).length;
-    const fam = planFamily();
-    hdr('Plan', open ? plural(open, 'card') + ' not done' : 'Nothing is planned', 'grouped by ' + (fam ? esc(fam) : 'the tags with no family') + SEP + done + ' done' + SEP + 'what agents and you change shows here at once', '');
+    hdr('Plan', open ? plural(open, 'card') + ' not done' : 'Nothing is planned', 'grouped by ' + esc(planLevels().map(planLevelName).join(', then ')) + SEP + done + ' done' + SEP + 'what agents and you change shows here at once', '');
   } else if (s === 'live') {
     const r = L.running;
     const rv = r.filter((a) => a.role === 'reviewer').length;
     const n = atWork(L);
     hdr('Live', n ? plural(n, 'agent') + ' at work' : 'Nobody is at work', esc(standsText(L)[0]) + (rv ? SEP + plural(rv, 'review') + ' running' : ''), '');
-  } else if (s === 'series') {
-    const tag = S.seriesSel;
-    if (!tag) { hdr('Series', 'No series yet', 'Cards carry tags; a series is a tag you declared with a title and criteria.', ''); return; }
-    const info = seriesInfo(tag);
-    const missing = closeMissing(tag);
-    let tools = '';
-    if (info.declared) {
-      const parked = info.state === 'parked';
-      tools = '<button type="button" class="btn" data-act="parkseries" data-k="h-park" aria-haspopup="dialog"' + (info.state === 'closed' ? ' disabled' : '') + '>' + ic(parked ? 'bringback' : 'box') + '<span class="bl">' + (parked ? 'Bring back…' : 'Put away…') + '</span></button>' +
-        (missing.length && info.state !== 'closed' ? '<span class="close-why hide-ph" id="close-why">' + esc(missing.join(' · ')) + '</span>' : '') +
-        (info.state === 'closed' ? primaryBtn('Reopen series…', 'reopenseries', '↵', { icon: 'bringback' }) : primaryBtn('Close series…', 'closeseries', '↵', { icon: 'close', disabled: !!missing.length, title: missing.length ? 'Closing needs: ' + missing.join(', ') : 'Close the series on your word' }));
-    } else if (info.state === 'parked') tools = '<button type="button" class="btn" data-act="parkseries" data-k="h-park" aria-haspopup="dialog">' + ic('bringback') + '<span class="bl">Bring back…</span></button>';
-    const stateWord = { open: 'open', parked: 'put away', closed: 'closed' }[info.state] || info.state;
-    hdr('Series', esc(info.title || tag), (info.declared ? esc(tag) + SEP + stateWord + SEP + (info.state === 'closed' ? 'closed on your word' : 'closes on your word') : 'a plain tag' + (info.state === 'parked' ? SEP + 'put away' : '')) + SEP + info.done + ' of ' + info.total + ' done', tools);
   } else if (s === 'rules') {
     const live = L.rules.filter((r) => !isOnce(r));
     hdr('Rules', 'What you decided', plural(live.filter((r) => !r.boundary).length, 'rule') + ' in force' + SEP + plural(live.filter((r) => r.boundary).length, 'boundary', 'boundaries'), primaryBtn('New rule', 'newrule', '↵', { icon: 'plus' }));
@@ -1807,7 +1771,7 @@ function itemTitle(w) {
   if (w.kind === 'ideas' && !w.release) { const n = (w.cards || []).length; return plural(n, 'idea') + ' wait' + (n === 1 ? 's' : '') + ' for your word'; }
   if (w.kind === 'ideas' && w.release) return w.title;
   if (w.kind === 'considering') { const n = (w.cards || []).length; return plural(n, 'card') + ' in consideration'; }
-  if (w.kind === 'tick' && w.series) return 'Series ' + w.series + ': ' + (w.title || w.series);
+  if (w.kind === 'tick' && w.tag) return 'Tag ' + w.tag + ': ' + (w.title || w.tag);
   return w.title;
 }
 function consequence(w) {
@@ -1819,7 +1783,7 @@ function consequence(w) {
   if (w.kind === 'merge') s += ' · you merge it';
   if (w.kind === 'openpr') s = '<span>' + esc(cardsTag(w.cards)) + '</span> · you merge it when it is ready';
   if (w.kind === 'question') s += w.default ? ' · on its default for ' + sinceText(w.since) : w.parts && w.parts.waits && w.parts.waits.kind === 'meanwhile' ? ' · meanwhile: ' + esc(w.parts.waits.choice) : ' · no default';
-  if (w.kind === 'tick') s += w.series ? ' · ' + plural((w.pending || []).length, 'criterion', 'criteria') + ' of yours' : (w.exhibits || []).length ? ' · ' + plural(w.exhibits.length, 'exhibit') + (w.by ? ' from ' + esc(whoText(w.by)) : '') : ' · no exhibit';
+  if (w.kind === 'tick') s += w.tag ? ' · ' + plural((w.pending || []).length, 'criterion', 'criteria') + ' of yours' : (w.exhibits || []).length ? ' · ' + plural(w.exhibits.length, 'exhibit') + (w.by ? ' from ' + esc(whoText(w.by)) : '') : ' · no exhibit';
   if (w.kind === 'ideas') s += w.release ? ' · holds the release' : ' · ' + plural((w.cards || []).length, 'proposed card');
   if (w.kind === 'considering') s += ' · taken in, not yet let in';
   if (w.kind === 'refs') s = '<span>' + plural((w.cards || []).length, 'card') + '</span> · nothing is stopped';
@@ -1913,7 +1877,7 @@ function stageHead(it, meta) {
 function stageHtml(it) {
   if (it.kind === 'question') return stQuestion(it);
   if (it.kind === 'task' || it.kind === 'stop' || it.kind === 'merge') return stDo(it);
-  if (it.kind === 'tick') return it.series ? stSeriesTick(it) : stTick(it);
+  if (it.kind === 'tick') return it.tag ? stTagTick(it) : stTick(it);
   if (it.kind === 'stalled') return stStalled(it);
   if (it.kind === 'away') return stAway(it);
   if (it.kind === 'markers') return stMarkers(it);
@@ -2097,12 +2061,12 @@ function tickLabel(c) {
   return 'This is it: ' + (own.length === 1 ? cut(own[0].text) : own.length ? plural(own.length, 'criterion', 'criteria') + ' of card ' + c.no : 'card ' + c.no + ' is right');
 }
 function tickIsLast(c) { return (c.evidence || []).filter((e) => e.level === 'pending' || e.level === 'failed').every((e) => /^\[owner\]/.test(e.text)); }
-function stSeriesTick(it) {
-  const head = stageHead(it, '<span class="ref">series ' + esc(it.series) + '</span><span>· ' + tm(new Date(it.since).toISOString()) + '</span>');
+function stTagTick(it) {
+  const head = stageHead(it, '<span class="ref">tag ' + esc(it.tag) + '</span><span>· ' + tm(new Date(it.since).toISOString()) + '</span>');
   const crit = '<ul class="crits">' + (it.pending || []).map((p) => '<li><span class="ct">' + esc(p.text) + '</span><span class="mk">owner</span><span class="cm">' + ev('you', '', 'your tick') + '</span></li>').join('') + '</ul>';
-  return '<article class="stage" aria-labelledby="stage-title">' + head + '<p class="muted" style="margin-top:8px;font-size:13px">The series ' + esc(it.series) + ' has criteria that only you tick. Open the series to see its cards and their evidence.</p>' +
+  return '<article class="stage" aria-labelledby="stage-title">' + head + '<p class="muted" style="margin-top:8px;font-size:13px">The tag ' + esc(it.tag) + ' has criteria that only you tick. Open the tag to see its cards and their evidence.</p>' +
     '<section class="sec"><h3 class="lbl">Yours to tick</h3>' + crit + '</section>' +
-    '<footer class="st-acts"><button type="button" class="btn primary" data-act="tickyes" data-k="act-yes" aria-haspopup="dialog">' + ic('check') + 'Tick ' + plural((it.pending || []).length, 'criterion', 'criteria') + '…</button><a class="btn quiet" href="#/series/' + encodeURIComponent(it.series) + '" data-k="act-open">Open the series <kbd>O</kbd></a><span class="hint">Ticks every criterion of yours in ' + esc(it.series) + '</span></footer></article>';
+    '<footer class="st-acts"><button type="button" class="btn primary" data-act="tickyes" data-k="act-yes" aria-haspopup="dialog">' + ic('check') + 'Tick ' + plural((it.pending || []).length, 'criterion', 'criteria') + '…</button><a class="btn quiet" href="#/plan/' + encodeURIComponent(it.tag) + '" data-k="act-open">Open the tag <kbd>O</kbd></a><span class="hint">Ticks every criterion of yours in ' + esc(it.tag) + '</span></footer></article>';
 }
 function stIdeas(it) {
   const L = M();
@@ -2123,7 +2087,7 @@ function stIdeas(it) {
   const considerBtn = cons ? '' : '<button type="button" class="btn" data-act="ideasconsider" data-k="act-consider"' + (takeable.length ? '' : ' aria-disabled="true"') + '>' + ic('eye') + 'Take into consideration (' + takeable.length + ')</button>';
   return '<article class="stage" aria-labelledby="stage-title">' + head +
     '<p class="muted" style="margin-top:8px;font-size:13px">' + (cons ? 'These are taken in to be analysed. Nobody works them until you accept them; put away or drop what the analysis rules out.' : 'Nobody works an idea until you accept it or a rule of yours lets it in.') + ' Accepted cards join Ready in the order of the board.</p>' +
-    '<section class="sec"><table class="itab"><thead><tr><th><label class="box"><input type="checkbox" data-act="ideaall" data-k="isel-all" aria-label="Select all ideas"' + (all ? ' checked' : '') + '></label></th><th>Card and what it means for you</th><th class="ideas-by">Proposed by</th><th class="ideas-se">Series</th></tr></thead><tbody>' + rows + '</tbody></table></section>' +
+    '<section class="sec"><table class="itab"><thead><tr><th><label class="box"><input type="checkbox" data-act="ideaall" data-k="isel-all" aria-label="Select all ideas"' + (all ? ' checked' : '') + '></label></th><th>Card and what it means for you</th><th class="ideas-by">Proposed by</th><th class="ideas-se">Tags</th></tr></thead><tbody>' + rows + '</tbody></table></section>' +
     '<footer class="st-acts"><button type="button" class="btn primary" data-act="ideasaccept" data-k="act-accept"' + (chosen.length ? '' : ' aria-disabled="true"') + '>' + ic('check') + 'Accept selected (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button>' + considerBtn + '<button type="button" class="btn" data-act="ideaspark" data-k="act-park"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Put away (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><button type="button" class="btn quiet" data-act="ideasdrop" data-k="act-drop"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Drop (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><span class="hint">' + (chosen.length ? chosen.length + ' of ' + cards.length + ' selected' : 'Select the ideas to act on') + '<span class="keyhint"> · Space toggles</span></span></footer></article>';
 }
 
@@ -2131,26 +2095,26 @@ function filtered(list) {
   const f = S.f;
   const q = f.q.trim().toLowerCase();
   return list.filter((c) => {
-    if (f.series.length && !(c.tags || []).some((t) => f.series.includes(t))) return false;
+    if (f.tags.length && !(c.tags || []).some((t) => f.tags.some((v) => (v.endsWith(':') ? t.indexOf(v) === 0 : t === v)))) return false;
     if (f.areas.length && !f.areas.includes(c.area)) return false;
     if (f.refs.length && !(c.refs || []).some((r) => f.refs.includes(r))) return false;
     if (q) { const words = q.split(/\s+/); const hay = (c.no + ' ' + c.title + ' ' + (c.area || '') + ' ' + (c.tags || []).join(' ') + ' ' + (c.refs || []).join(' ') + ' ' + (c.by || '')).toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
     return true;
   });
 }
-function anyFilter() { return S.f.series.length || S.f.areas.length || S.f.refs.length || S.f.q.trim(); }
-function filterCount() { return S.f.series.length + S.f.areas.length + S.f.refs.length + (S.f.parked && S.screen !== 'plan' ? 1 : 0); }
+function anyFilter() { return S.f.tags.length || S.f.areas.length || S.f.refs.length || S.f.q.trim(); }
+function filterCount() { return S.f.tags.length + S.f.areas.length + S.f.refs.length + (S.f.parked && S.screen !== 'plan' ? 1 : 0); }
 const F_KEY = 'minions:filters:' + location.pathname;
 function loadFilters() {
   let v = null;
   try { v = JSON.parse(localStorage.getItem(F_KEY) || 'null'); } catch (e) { v = null; }
   if (!v || typeof v !== 'object') return;
   const strs = (x) => (Array.isArray(x) ? x.filter((y) => typeof y === 'string') : []);
-  S.f.series = strs(v.series); S.f.areas = strs(v.areas); S.f.refs = strs(v.refs);
-  if (['series', 'area', 'ref', 'none'].includes(v.label)) S.f.label = v.label;
+  S.f.tags = strs(v.tags); S.f.areas = strs(v.areas); S.f.refs = strs(v.refs);
+  if (['tag', 'area', 'ref', 'none'].includes(v.label)) S.f.label = v.label;
   S.f.parked = v.parked === true;
 }
-function saveFilters() { try { localStorage.setItem(F_KEY, JSON.stringify({ series: S.f.series, areas: S.f.areas, refs: S.f.refs, label: S.f.label, parked: S.f.parked })); } catch (e) { /* a private window keeps the choice for this visit only */ } }
+function saveFilters() { try { localStorage.setItem(F_KEY, JSON.stringify({ tags: S.f.tags, areas: S.f.areas, refs: S.f.refs, label: S.f.label, parked: S.f.parked })); } catch (e) { /* a private window keeps the choice for this visit only */ } }
 function setF(patch) {
   Object.assign(S.f, patch);
   saveFilters();
@@ -2159,11 +2123,18 @@ function setF(patch) {
 }
 function openCount(pick) { const n = {}; ['requirements', 'ideas', 'considering', 'ready', 'doing', 'checking'].forEach((id) => colCards(id).forEach((c) => pick(c).forEach((k) => { n[k] = (n[k] || 0) + 1; }))); return (k) => (n[k] ? plural(n[k], 'open card') : 'no open card'); }
 const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
-const LABELS = [['series', 'Series'], ['area', 'Area'], ['ref', 'Reference'], ['none', 'None']];
-Picker.define('series', () => { const L = M(); return { label: 'Series', all: 'All series', multi: true, empty: 'No series is declared.', value: S.f.series, onChange: (v) => setF({ series: v }), options: L.series.filter((x) => x.state !== 'closed').slice().sort((a, b) => natural(a.tag, b.tag)).map((x) => ({ value: x.tag, label: x.tag, note: (x.title && x.title !== x.tag ? x.title + ' · ' : '') + x.done + ' of ' + x.total + ' done', meter: x.total ? x.done / x.total : 0 })) }; });
+const LABELS = [['tag', 'Tag'], ['area', 'Area'], ['ref', 'Reference'], ['none', 'None']];
+Picker.define('tag', () => {
+  const L = M();
+  const fam = {};
+  L.tags.forEach((x) => { if (x.family) { const f = fam[x.family] || (fam[x.family] = { n: 0, done: 0, total: 0 }); f.n += 1; f.done += x.done; f.total += x.total; } });
+  const families = Object.keys(fam).sort(natural).map((k) => ({ value: k + ':', label: k + ' · every tag of it', note: plural(fam[k].n, 'tag') + ' · ' + fam[k].done + ' of ' + fam[k].total + ' done', meter: fam[k].total ? fam[k].done / fam[k].total : 0 }));
+  const tags = L.tags.slice().sort((a, b) => natural(a.tag, b.tag)).map((x) => ({ value: x.tag, label: x.tag, note: (x.title && x.title !== x.tag ? x.title + ' · ' : '') + x.done + ' of ' + x.total + ' done' + (x.state === 'closed' ? ' · closed' : x.state === 'parked' ? ' · put away' : ''), meter: x.total ? x.done / x.total : 0 }));
+  return { label: 'Tag', all: 'All tags', multi: true, empty: 'No card carries a tag.', value: S.f.tags, onChange: (v) => setF({ tags: v }), options: families.concat(tags) };
+});
 Picker.define('area', () => { const L = M(); const n = openCount((c) => (c.area ? [c.area] : [])); return { label: 'Area', all: 'All areas', multi: true, empty: 'No card names an area.', value: S.f.areas, onChange: (v) => setF({ areas: v }), options: L.areas.slice().sort(natural).map((a) => ({ value: a, label: a, note: n(a) })) }; });
 Picker.define('ref', () => { const L = M(); const n = openCount((c) => c.refs || []); return { label: 'Reference', all: 'All references', multi: true, empty: 'No card carries a reference.', value: S.f.refs, onChange: (v) => setF({ refs: v }), options: L.refs.slice().sort(natural).map((r) => ({ value: r, label: r, note: n(r) })) }; });
-Picker.define('label', () => ({ label: 'Label on cards', all: 'Series', multi: false, value: S.f.label, onChange: (v) => setF({ label: v }), options: LABELS.map((x) => ({ value: x[0], label: x[1] })) }));
+Picker.define('label', () => ({ label: 'Label on cards', all: 'Tag', multi: false, value: S.f.label, onChange: (v) => setF({ label: v }), options: LABELS.map((x) => ({ value: x[0], label: x[1] })) }));
 function labelOf(c) { if (S.f.label === 'none') return ''; if (S.f.label === 'area') return c.area || ''; if (S.f.label === 'ref') return (c.refs || []).join(' '); return (c.tags || [])[0] || ''; }
 function batchOfCard(c) {
   const L = M() || {};
@@ -2253,7 +2224,7 @@ function colHtml(col) {
   if (!shown.length && col.id !== 'doing') inner = '<div class="empty">' + (anyFilter() && list.length ? '<span><b>No card here matches.</b><button type="button" class="lnk" data-act="clearf">Clear the filters</button></span>' : emptyCol(col.id, engineOn)) + '</div>';
   if (col.id === 'doing' && !L.doing.length) inner = '<div class="empty">' + emptyCol('doing', engineOn, sessionLeads(L)) + '</div>';
   if (col.id === 'doing' && L.doing.length && anyFilter() && !shown.length) inner = '<div class="empty"><span><b>No card here matches.</b><button type="button" class="lnk" data-act="clearf">Clear the filters</button></span></div>';
-  if (col.id === 'done' && total > list.length) inner += '<a class="more lnk" style="border:0" href="#/series" data-k="reglink">The newest ' + list.length + ' of ' + total + ' · open the register</a>';
+  if (col.id === 'done' && total > list.length) inner += '<a class="more lnk" style="border:0" href="#/plan" data-k="reglink">The newest ' + list.length + ' of ' + total + ' · open the plan</a>';
   if (col.id === 'parked' && total > list.length) inner += '<span class="more">The latest ' + list.length + ' of ' + total + '</span>';
   const sub = col.id === 'doing' ? plural(L.doing.length, 'batch', 'batches') + ' in work' : col.id === 'ready' && sessionLeads(L) ? 'waiting to be handed out, top first' : col.sub;
   const cnt = anyFilter() && !['done', 'parked'].includes(col.id) ? shown.length + ' of ' + total : String(total);
@@ -2276,7 +2247,7 @@ function vBoard() {
   const f = S.f;
   const nOn = filterCount();
   const tb = '<div class="toolbar" role="toolbar" aria-label="Filters">' +
-    Picker.trigger('series') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
+    Picker.trigger('tag') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
     '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
     (anyFilter() ? '<button type="button" class="btn sm quiet ph-hide" data-act="clearf" data-k="f-clear">Clear filters</button>' : '') +
     '<span class="grow"></span>' +
@@ -2299,6 +2270,10 @@ function vBoard() {
 
 const P_KEY = 'minions:plan:' + location.pathname;
 const PLAN_REST = '~none';
+const PLAN_REQ = '~request';
+const PLAN_AREA = '~area';
+const PLAN_JOIN = ' › ';
+const PLAN_LEVELS = 3;
 const PLAN_CHANGES = 'changes';
 const PLAN_DONE = ['done', 'delivered'];
 const PLAN_AWAY = ['parked', 'dropped'];
@@ -2307,7 +2282,8 @@ function loadPlanPrefs() {
   let v = null;
   try { v = JSON.parse(localStorage.getItem(P_KEY) || 'null'); } catch (e) { v = null; }
   if (!v || typeof v !== 'object') return;
-  if (typeof v.by === 'string') S.planBy = v.by;
+  if (Array.isArray(v.by)) S.planBy = v.by.filter((x) => typeof x === 'string');
+  else if (typeof v.by === 'string') S.planBy = v.by ? [v.by] : [];
   S.planAway = v.away === true;
 }
 function savePlanPrefs() { try { localStorage.setItem(P_KEY, JSON.stringify({ by: S.planBy, away: S.planAway })); } catch (e) { /* a private window keeps the choice for this visit only */ } }
@@ -2323,28 +2299,68 @@ function planOf(L) {
   const changes = {};
   ch.cards.forEach((x) => { changes[x.no] = x; });
   ch.cards.forEach((x) => { const r = rows[x.no]; if (r && x.struck && x.kinds.includes('dropped') && x.before != null && rows[x.before]) r.idx = rows[x.before].idx - 0.5; });
-  return (L.planBuilt = { list, rows, tags, ch, changes, families: Array.from(new Set((p.tags || []).map((t) => t.family).filter(Boolean))).sort(natural) });
+  return (L.planBuilt = { list, rows, tags, tagList: p.tags || [], ch, changes, families: Array.from(new Set((p.tags || []).map((t) => t.family).filter(Boolean))).sort(natural) });
 }
-function planFamily() { const P = planOf(M()); return S.planBy && P.families.includes(S.planBy) ? S.planBy : ''; }
-function planRestName(by) { return by ? 'No ' + by : 'Without a plain tag'; }
-function planGroupName(g) { return g.rest ? planRestName(g.by) : (g.info && g.info.title) || g.tag; }
-function planGroups() {
+function planBys() {
   const P = planOf(M());
-  const by = planFamily();
+  const out = [];
+  (S.planBy || []).forEach((t) => { if ((t === PLAN_REQ || t === PLAN_AREA || P.families.includes(t)) && !out.includes(t)) out.push(t); });
+  return out.slice(0, PLAN_LEVELS);
+}
+function planLevels() { const b = planBys(); return b.length ? b : ['']; }
+function planLevelName(t) { return t === '' ? 'the tags with no family' : t === PLAN_REQ ? 'request' : t === PLAN_AREA ? 'area' : t; }
+function planRestName(t) { return t === '' ? 'Without a plain tag' : t === PLAN_REQ ? 'No request' : t === PLAN_AREA ? 'No area' : 'No ' + t; }
+function planParam() { const b = planBys(); return b.length ? '?by=' + b.map(encodeURIComponent).join(',') : ''; }
+function planKeys(level, r, P) {
+  if (level === PLAN_REQ) return r.refs.map((x) => ({ key: '~ref:' + x, name: x, kind: 'ref' }));
+  if (level === PLAN_AREA) return r.area ? [{ key: '~area:' + r.area, name: r.area, kind: 'area' }] : [];
+  return r.tags.filter((t) => P.tags[t] && (P.tags[t].family || '') === level).map((t) => ({ key: t, name: (P.tags[t].title) || t, kind: 'tag', tag: t, info: P.tags[t] }));
+}
+function planBuild(entries, levels, depth, parent, P) {
+  const level = levels[depth];
   const groups = new Map();
-  (M().st.plan ? M().st.plan.tags : []).filter((t) => (t.family || '') === by).map((t) => t.tag).sort(natural).forEach((t) => groups.set(t, { key: t, tag: t, by, info: P.tags[t], entries: [] }));
-  const rest = { key: PLAN_REST, rest: true, by, entries: [] };
-  P.list.forEach((r) => {
-    const ts = r.tags.filter((t) => groups.has(t));
-    if (!ts.length) rest.entries.push({ row: r, also: [] });
-    else ts.forEach((t) => groups.get(t).entries.push({ row: r, also: ts.filter((x) => x !== t) }));
+  const at = (key) => (parent ? parent.key + PLAN_JOIN : '') + key;
+  const node = (k) => ({ key: at(k.key), name: k.name, path: (parent ? parent.path : []).concat(k.name), kind: k.kind, tag: k.tag, info: k.info || null, level, depth, parent, entries: [], regTag: k.kind === 'tag' ? k.tag : parent ? parent.regTag : null });
+  if (!parent && level !== PLAN_REQ && level !== PLAN_AREA) P.tagList.filter((t) => (t.family || '') === level).map((t) => t.tag).sort(natural).forEach((t) => groups.set(t, node({ key: t, name: P.tags[t].title || t, kind: 'tag', tag: t, info: P.tags[t] })));
+  let rest = null;
+  entries.forEach((e) => {
+    const ks = planKeys(level, e.row, P);
+    if (!ks.length) {
+      if (!rest) rest = Object.assign(node({ key: PLAN_REST, name: planRestName(level), kind: 'rest' }), { rest: true });
+      rest.entries.push(e);
+      return;
+    }
+    ks.forEach((k) => {
+      if (!groups.has(k.key)) groups.set(k.key, node(k));
+      groups.get(k.key).entries.push({ row: e.row, also: e.also.concat(ks.filter((x) => x !== k).map((x) => x.name)) });
+    });
   });
-  const all = Array.from(groups.values()).concat([rest]);
-  all.forEach((g) => planShape(g));
+  const all = Array.from(groups.values()).concat(rest ? [rest] : []);
+  all.forEach((g) => {
+    g.leaf = depth >= levels.length - 1;
+    g.children = g.leaf ? [] : planBuild(g.entries, levels, depth + 1, g, P);
+    planShape(g);
+  });
   const open = all.filter((g) => !g.rest && g.first != null).sort((a, b) => a.first - b.first);
   const idle = all.filter((g) => !g.rest && g.first == null);
-  return open.concat(idle, rest.entries.length ? [rest] : []);
+  return open.concat(idle, rest ? [rest] : []);
 }
+function planGroups() {
+  const P = planOf(M());
+  const entries = P.list.map((r) => ({ row: r, also: [] }));
+  return planBuild(entries, planLevels(), 0, null, P).filter((g) => !(g.rest && !g.entries.length));
+}
+function planLeaves(groups, out) {
+  out = out || [];
+  groups.forEach((g) => { if (g.leaf) out.push(g); else planLeaves(g.children, out); });
+  return out;
+}
+function planAll(groups, out) {
+  out = out || [];
+  groups.forEach((g) => { out.push(g); planAll(g.children, out); });
+  return out;
+}
+function planFind(groups, key) { return planAll(groups).find((g) => g.key === key) || null; }
 function planTopo(entries) {
   const nos = new Set(entries.map((e) => e.row.no));
   const wait = new Map(entries.map((e) => [e.row.no, e.row.after.filter((n) => nos.has(n) && n !== e.row.no)]));
@@ -2364,15 +2380,22 @@ function planShape(g) {
   g.done = g.entries.filter((e) => PLAN_DONE.includes(e.row.column)).sort((a, b) => byCardNo(b.row.no, a.row.no));
   g.away = g.entries.filter((e) => PLAN_AWAY.includes(e.row.column) && !struck(e));
   g.open = open;
+  if (!g.leaf) {
+    const firsts = g.children.map((c) => c.first).filter((x) => x != null);
+    g.first = firsts.length ? Math.min.apply(null, firsts) : null;
+    g.reqs = []; g.others = []; g.pos = new Map();
+    return;
+  }
   const order = planTopo(open);
   const pos = new Map(order.map((e, i) => [e.row.no, i]));
-  const reqs = order.filter((e) => e.row.kind === 'requirement');
+  const flat = g.level === PLAN_AREA;
+  const reqs = flat ? [] : order.filter((e) => e.row.kind === 'requirement');
   const reqNos = new Set(reqs.map((e) => e.row.no));
   const under = new Map(reqs.map((e) => [e.row.no, []]));
   const others = [];
   order.forEach((e) => {
     if (reqNos.has(e.row.no)) return;
-    const r = e.row.from.find((n) => reqNos.has(n));
+    const r = flat ? undefined : e.row.from.find((n) => reqNos.has(n));
     if (r != null) under.get(r).push(e); else others.push(e);
   });
   g.reqs = reqs.map((e) => ({ e, cut: under.get(e.row.no) }));
@@ -2390,10 +2413,10 @@ function planCounts(g) {
   return words;
 }
 function planFolded(g) { const v = S.planFold[g.key]; return v == null ? !!(g.info && g.info.state === 'closed') : v; }
-function planWhere(no, groups, here) {
-  const at = groups.filter((g) => g.entries.some((e) => e.row.no === no));
+function planWhere(no, leaves, here) {
+  const at = leaves.filter((g) => g.entries.some((e) => e.row.no === no));
   if (at.some((g) => g.key === here.key)) return '';
-  return at.length ? ' under ' + at.map(planGroupName).join(', ') : '';
+  return at.length ? ' under ' + at.map((g) => g.path.join(PLAN_JOIN)).join(', ') : '';
 }
 const PLAN_CHG = { new: 'new', reworded: 'reworded', moved: 'moved', state: 'state changed', dropped: 'dropped' };
 const PLAN_PART = { title: 'title', plain: 'plain line', criteria: 'criteria', doc: 'document' };
@@ -2418,34 +2441,48 @@ function planMarks(x) {
     return '<span class="pchg ' + k + '">' + esc(t) + '</span>';
   }).join('');
 }
-function planLine(e, g, groups) {
+function planCut(r) {
+  const P = planOf(M());
+  return r.from.map((n) => 'cut from requirement ' + n + (P.rows[n] ? ' (' + (P.rows[n].plain || P.rows[n].title) + ')' : '')).join(', ');
+}
+function planLine(e, g, leaves) {
   const r = e.row;
   const bits = ['<b class="pw">' + esc(r.word) + '</b>'];
   const x = planOf(M()).changes[r.no];
   if (x) bits.unshift(planMarks(x));
-  const waits = r.waits.map((w) => (w.text ? w.text : 'card ' + w.card + planWhere(w.card, groups, g)));
+  const waits = r.waits.map((w) => (w.text ? w.text : 'card ' + w.card + planWhere(w.card, leaves, g)));
   if (waits.length) bits.push('waits for ' + esc(waits.join(', ')));
   if (r.kind === 'requirement' && r.column === 'agreed' && !r.to.length) bits.push('nothing cut from it yet');
+  if (g.leaf && g.level === PLAN_AREA && r.from.length) bits.push(esc(planCut(r)));
   if (r.refs.length) bits.push('<span class="mono">' + esc(r.refs.join(' ')) + '</span>');
-  if (r.area) bits.push('area ' + esc(r.area));
+  if (r.area && g.level !== PLAN_AREA) bits.push('area ' + esc(r.area));
   if (r.look) bits.push(plural(r.look, 'thing') + ' to look at');
-  if (e.also.length) bits.push('also under ' + esc(e.also.map((t) => planGroupName({ tag: t, info: planOf(M()).tags[t] })).join(', ')));
+  if (e.also.length) bits.push('also under ' + esc(e.also.join(', ')));
   return bits.join(SEP);
 }
-function planRow(e, g, groups, cls) {
+function planProof(r, g) {
+  const rec = g.regTag && S.tagData[g.regTag];
+  const d = rec && rec.data && rec.data.rows.find((x) => x.no === r.no);
+  if (!d) return '';
+  const lv = (d.evidence || []).map((x) => x.level);
+  const evs = ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => ev(l, '', lv.filter((x) => x === l).length + ' ' + l)).join(' ');
+  const landed = d.landed ? (d.landed.commit ? d.landed.commit + ' · ' : 'declared · ') + (sameDay(ms(d.landed.at), now()) ? clock(ms(d.landed.at)) : dayLabel(ms(d.landed.at))) : '';
+  const bits = [evs ? '<span class="pev">' + evs + '</span>' : '', landed ? '<span class="mono">landed ' + esc(landed) + '</span>' : '', d.proof ? '<span class="mono" title="' + esc(d.proof.text) + '">proof ' + esc(d.proof.run) + '</span>' : ''].filter(Boolean);
+  return bits.length ? '<span class="pm pproof" data-k="pp-' + r.no + '">' + bits.join(SEP) + '</span>' : '';
+}
+function planRow(e, g, leaves, cls) {
   const r = e.row;
   const text = r.plain || r.title;
   const x = planOf(M()).changes[r.no];
   if (x) cls = (cls ? cls + ' ' : '') + 'chg' + (x.struck ? ' struck' : '');
-  return '<li class="pli' + (cls ? ' ' + cls : '') + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><button type="button" class="prow" data-act="plancard" data-arg="' + esc(g.key) + '|' + r.no + '" data-k="pr-' + esc(g.key) + '-' + r.no + '"' + (S.sel === r.no && S.planGroup === g.key ? ' aria-current="true"' : '') + ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(r.word) + (x ? '. Changed since you last looked: ' + esc(x.kinds.map((k) => PLAN_CHG[k]).join(', ')) : '') + '"><span class="pt"><span class="no">' + r.no + '</span><span class="ptx">' + esc(text) + '</span></span><span class="pm">' + planLine(e, g, groups) + '</span></button></li>';
+  return '<li class="pli' + (cls ? ' ' + cls : '') + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><button type="button" class="prow" data-act="plancard" data-arg="' + esc(g.key) + '|' + r.no + '" data-k="pr-' + esc(g.key) + '-' + r.no + '"' + (S.sel === r.no && S.planGroup === g.key ? ' aria-current="true"' : '') + ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(r.word) + (x ? '. Changed since you last looked: ' + esc(x.kinds.map((k) => PLAN_CHG[k]).join(', ')) : '') + '"><span class="pt"><span class="no">' + r.no + '</span><span class="ptx">' + esc(text) + '</span></span><span class="pm">' + planLine(e, g, leaves) + '</span>' + (cls && /\bdone\b/.test(cls) ? planProof(r, g) : '') + '</button></li>';
 }
 function planShown(e) { return !anyFilter() || filtered([Object.assign({}, e.row, { title: e.row.title + ' ' + (e.row.plain || '') })]).length > 0; }
-function planGroupHtml(g, groups) {
-  const folded = planFolded(g);
-  const name = planGroupName(g);
+function planVisible(g) { return !anyFilter() || g.entries.some(planShown); }
+function planFacts(g) {
   const total = g.entries.filter((e) => e.row.column !== 'dropped').length;
   const facts = [];
-  if (!g.rest && g.info && g.info.title) facts.push('<span class="mono">' + esc(g.tag) + '</span>');
+  if (g.kind === 'tag' && g.info && g.info.title) facts.push('<span class="mono">' + esc(g.tag) + '</span>');
   if (g.info && g.info.state === 'closed') facts.push('<b>closed</b>');
   if (g.info && g.info.state === 'parked') facts.push('<b>put away</b>');
   facts.push(g.done.length + ' of ' + total + ' done');
@@ -2453,24 +2490,78 @@ function planGroupHtml(g, groups) {
   if (nChg) facts.unshift('<span class="pg-c" data-k="pg-chg-' + esc(g.key) + '">' + plural(nChg, 'change') + '</span>');
   facts.push.apply(facts, planCounts(g));
   if (g.info && g.info.criteria) facts.push(plural(g.info.hold, 'criterion', 'criteria') + ' of ' + g.info.criteria + ' hold' + (g.info.hold === 1 ? 's' : ''));
-  const head = '<button type="button" class="pg-h" data-act="planfold" data-arg="' + esc(g.key) + '" data-k="pg-' + esc(g.key) + '" aria-expanded="' + !folded + '"><span class="chev" aria-hidden="true">' + ic(folded ? 'right' : 'chevd') + '</span><span class="pg-t">' + esc(name) + '</span><span class="pg-f">' + facts.join(SEP) + '</span></button>';
-  if (folded) return '<section class="pg folded" data-group="' + esc(g.key) + '" aria-label="' + esc(name) + '">' + head + '</section>';
+  return facts;
+}
+function planCritHtml(ser) {
+  return (ser.criteria || []).length ? '<ul class="scrit">' + ser.criteria.map((k) => { const p = splitCrit(k.text); return '<li><span>' + esc(p.rest) + ' <span class="mk">' + esc(MARK_WORD(p.mark || k.by)) + '</span></span>' + (k.by === 'owner' ? (k.ok ? ev('said', '', 'ticked by you') : ev('you', '', 'your tick')) : ev('pending', 'checked when you close it', ' ')) + '</li>'; }).join('') + '</ul>' : '<p class="muted">None declared. It closes when its cards are done.</p>';
+}
+function planRegister(g) {
+  if (g.kind !== 'tag') return '';
+  const tag = g.tag;
+  const info = tagInfo(tag);
+  const parked = info.state === 'parked';
+  if (!info.declared && !parked) return '';
+  const missing = closeMissing(tag);
+  let tools = '';
+  if (info.declared) {
+    tools = '<button type="button" class="btn" data-act="parktag" data-arg="' + esc(tag) + '" data-k="rg-park-' + esc(tag) + '" aria-haspopup="dialog"' + (info.state === 'closed' ? ' disabled' : '') + '>' + ic(parked ? 'bringback' : 'box') + '<span class="bl">' + (parked ? 'Bring back…' : 'Put away…') + '</span></button>' +
+      (info.state === 'closed' ? '<button type="button" class="btn primary" data-act="reopentag" data-arg="' + esc(tag) + '" data-k="rg-reopen-' + esc(tag) + '" aria-haspopup="dialog">' + ic('bringback') + 'Reopen tag…</button>'
+        : '<button type="button" class="btn primary" data-act="closetag" data-arg="' + esc(tag) + '" data-k="rg-close-' + esc(tag) + '" aria-haspopup="dialog"' + (missing.length ? ' aria-disabled="true"' : '') + ' title="' + esc(missing.length ? 'Closing needs: ' + missing.join(', ') : 'Close the tag on your word') + '">' + ic('close') + 'Close tag…</button>') +
+      (missing.length && info.state !== 'closed' ? '<span class="close-why" data-k="rg-why-' + esc(tag) + '">' + esc(missing.join(' · ')) + '</span>' : '');
+  } else tools = '<button type="button" class="btn" data-act="parktag" data-arg="' + esc(tag) + '" data-k="rg-park-' + esc(tag) + '" aria-haspopup="dialog">' + ic('bringback') + '<span class="bl">Bring back…</span></button>';
+  const d = info.data;
+  let top = '';
+  if (info.declared) {
+    if (!d) {
+      const rec = S.tagData[tag];
+      top = rec && rec.err ? '<p class="err-line">' + esc(rec.err) + '</p>' : '<div class="loadline"><span class="skel" style="width:60%"></span><span class="skel" style="width:45%"></span></div>';
+    } else {
+      const ser = d.tag;
+      const pins = (ser.rules || []).length ? '<div class="pinned"><span class="lbl">Rules pinned to it</span>' + ser.rules.map((r) => '<div class="words"><b>' + esc(r.label) + '</b> ' + esc(r.text) + (r.words ? '<br><q>' + esc(r.words) + '</q><small>your words, ' + esc(viaWord(r.via)) + ' · ' + dayLabel(ms(r.at)) + '</small>' : '') + '</div>').join('') + '</div>' : '';
+      top = '<div class="reg-top"><div><span class="lbl">' + (info.state === 'closed' ? 'Closed on your word' : 'Closes on your word') + '</span>' + (ser.words ? '<div class="words"><q>' + esc(ser.words) + '</q><small>your words when it was declared</small></div>' : '') + pins + '</div><div><span class="lbl">Criteria of the tag</span>' + planCritHtml(ser) + '</div></div>';
+    }
+  }
+  return '<div class="reg" data-k="reg-' + esc(tag) + '" aria-label="Register of ' + esc(tag) + '">' + top + '<div class="reg-tools">' + tools + '</div></div>';
+}
+function planHead(g, folded) {
+  return '<button type="button" class="pg-h" data-act="planfold" data-arg="' + esc(g.key) + '" data-k="pg-' + esc(g.key) + '" aria-expanded="' + !folded + '"><span class="chev" aria-hidden="true">' + ic(folded ? 'right' : 'chevd') + '</span><span class="pg-t">' + esc(g.name) + '</span><span class="pg-f">' + planFacts(g).join(SEP) + '</span></button>';
+}
+function planLeafBody(g, leaves) {
   let body = '';
   g.reqs.forEach((x) => {
     if (!planShown(x.e) && !x.cut.some(planShown)) return;
-    const cut = x.cut.filter(planShown).map((e) => planRow(e, g, groups, 'cut')).join('');
+    const cut = x.cut.filter(planShown).map((e) => planRow(e, g, leaves, 'cut')).join('');
     const elsewhere = x.e.row.to.filter((n) => !x.cut.some((e) => e.row.no === n) && !g.done.some((e) => e.row.no === n) && !g.away.some((e) => e.row.no === n)).length;
-    body += planRow(x.e, g, groups, 'req') + (cut ? '<li class="pcut"><ol>' + cut + '</ol></li>' : '') + (elsewhere ? '<li class="pnote">' + plural(elsewhere, 'card') + ' cut from it ' + (elsewhere === 1 ? 'stands' : 'stand') + ' in other groups</li>' : '');
+    body += planRow(x.e, g, leaves, 'req') + (cut ? '<li class="pcut"><ol>' + cut + '</ol></li>' : '') + (elsewhere ? '<li class="pnote">' + plural(elsewhere, 'card') + ' cut from it ' + (elsewhere === 1 ? 'stands' : 'stand') + ' in other groups</li>' : '');
   });
-  body += g.others.filter(planShown).map((e) => planRow(e, g, groups)).join('');
+  body += g.others.filter(planShown).map((e) => planRow(e, g, leaves)).join('');
   const doneShown = g.done.filter(planShown);
   if (g.done.length) {
     const opened = !!S.planDone[g.key];
-    body += '<li class="pdone"><button type="button" class="lnk pdone-b" data-act="plandone" data-arg="' + esc(g.key) + '" data-k="pd-' + esc(g.key) + '" aria-expanded="' + opened + '">' + plural(g.done.length, 'card') + ' done' + (opened ? ' · hide' : ' · show') + '</button>' + (opened ? '<ol>' + doneShown.map((e) => planRow(e, g, groups, 'done')).join('') + '</ol>' : '') + '</li>';
+    body += '<li class="pdone"><button type="button" class="lnk pdone-b" data-act="plandone" data-arg="' + esc(g.key) + '" data-k="pd-' + esc(g.key) + '" aria-expanded="' + opened + '">' + plural(g.done.length, 'card') + ' done' + (opened ? ' · hide' : ' · show') + '</button>' + (opened ? '<ol>' + doneShown.map((e) => planRow(e, g, leaves, 'done')).join('') + '</ol>' : '') + '</li>';
   }
-  if (S.planAway && g.away.length) body += '<li class="paway"><span class="lbl">Put away and dropped</span><ol>' + g.away.filter(planShown).map((e) => planRow(e, g, groups, 'away')).join('') + '</ol></li>';
+  if (S.planAway && g.away.length) body += '<li class="paway"><span class="lbl">Put away and dropped</span><ol>' + g.away.filter(planShown).map((e) => planRow(e, g, leaves, 'away')).join('') + '</ol></li>';
   if (!g.open.length && !g.done.length && !(S.planAway && g.away.length)) body += '<li class="pnote">' + (g.away.length ? 'Only cards put away or dropped carry it.' : 'No card carries it.') + '</li>';
-  return '<section class="pg" data-group="' + esc(g.key) + '" aria-label="' + esc(name) + '">' + head + '<ol class="plist" data-list="plan">' + body + '</ol></section>';
+  return '<ol class="plist" data-list="plan">' + body + '</ol>';
+}
+function planBody(g, leaves) {
+  return planRegister(g) + (g.leaf ? planLeafBody(g, leaves) : '<div class="pkids">' + g.children.filter(planVisible).map((c) => planGroupHtml(c, leaves)).join('') + '</div>');
+}
+function planGroupHtml(g, leaves) {
+  const folded = planFolded(g);
+  const head = planHead(g, folded);
+  if (folded) return '<section class="pg folded" data-group="' + esc(g.key) + '" data-depth="' + g.depth + '" aria-label="' + esc(g.name) + '">' + head + '</section>';
+  return '<section class="pg" data-group="' + esc(g.key) + '" data-depth="' + g.depth + '" aria-label="' + esc(g.name) + '">' + head + planBody(g, leaves) + '</section>';
+}
+function planLink(g) {
+  return '<li><a class="pg-l" href="#/' + planPath(g.key) + '" data-k="pl-' + esc(g.key) + '" data-group="' + esc(g.key) + '"><span class="pg-t">' + esc(g.name) + '</span><span class="pg-f">' + planFacts(g).join(SEP) + '</span><span class="chev" aria-hidden="true">' + ic('right') + '</span></a></li>';
+}
+function planPhoneHtml(groups, leaves) {
+  const g = S.planGroup && S.planGroup !== PLAN_CHANGES ? planFind(groups, S.planGroup) : null;
+  if (!g) return '<ol class="pgl" data-list="plan-groups">' + groups.filter(planVisible).map(planLink).join('') + '</ol>';
+  const back = '<div class="pg-bar"><a class="btn quiet" href="#/' + planPath(g.parent ? g.parent.key : null) + '" data-k="pg-back">' + ic('back') + 'Back</a><span class="pg-t">' + esc(g.path.join(PLAN_JOIN)) + '</span></div>';
+  return '<section class="pg page" data-group="' + esc(g.key) + '" aria-label="' + esc(g.name) + '">' + back + '<div class="pg-f pg-sum">' + planFacts(g).join(SEP) + '</div>' + planRegister(g) +
+    (g.leaf ? planLeafBody(g, leaves) : '<ol class="pgl" data-list="plan-groups">' + g.children.filter(planVisible).map(planLink).join('') + '</ol>') + '</section>';
 }
 const PLAN_COUNT = [['new', 'new', 'new'], ['reworded', 'reworded', 'reworded'], ['moved', 'moved', 'moved'], ['state', 'state changed', 'states changed'], ['dropped', 'dropped', 'dropped']];
 const PLAN_OTHER = [['rules', 'rule', 'rules'], ['settings', 'setting', 'settings'], ['engine', 'act on the engine', 'acts on the engine'], ['other', 'other act', 'other acts']];
@@ -2489,28 +2580,37 @@ function planStrip() {
     (can ? '<button type="button" class="btn sm" data-act="seenwords" data-k="plan-seen" aria-haspopup="dialog">' + ic('check') + 'I have seen these…</button>' : '') + '</span>' +
     (others.length ? '<span class="pst-o" data-k="plan-others">Also in your name since then: ' + esc(others.join(', ')) + ' · <a class="lnk" href="#/rules">Open Rules</a></span>' : '') + '</div>';
 }
-function planChangedHtml(groups) {
+function planChangedHtml(leaves) {
   const P = planOf(M());
   const rows = P.ch.cards.map((x) => P.rows[x.no]).filter(Boolean).map((r) => ({ row: r, also: [] })).filter(planShown);
-  const g = { key: PLAN_CHANGES };
-  if (!rows.length) return '<div class="empty"><span><b>' + (P.ch.cards.length ? 'No changed card matches.' : 'Nothing in the plan changed.') + '</b>' + (P.ch.cards.length ? '<button type="button" class="lnk" data-act="clearf">Clear the filters</button>' : '') + '</span></div>';
-  return '<section class="pg" data-group="' + PLAN_CHANGES + '" aria-label="Changed since you last looked, the newest first"><ol class="plist" data-list="plan">' + rows.map((e) => planRow(e, g, groups)).join('') + '</ol></section>';
+  const g = { key: PLAN_CHANGES, leaf: true, level: null };
+  const back = compact() ? '<div class="pg-bar"><a class="btn quiet" href="#/' + planPath(null) + '" data-k="pg-back">' + ic('back') + 'Back</a><span class="pg-t">Changed since you last looked</span></div>' : '';
+  if (!rows.length) return back + '<div class="empty"><span><b>' + (P.ch.cards.length ? 'No changed card matches.' : 'Nothing in the plan changed.') + '</b>' + (P.ch.cards.length ? '<button type="button" class="lnk" data-act="clearf">Clear the filters</button>' : '') + '</span></div>';
+  return '<section class="pg' + (compact() ? ' page' : '') + '" data-group="' + PLAN_CHANGES + '" aria-label="Changed since you last looked, the newest first">' + back + '<ol class="plist" data-list="plan">' + rows.map((e) => planRow(e, g, leaves)).join('') + '</ol></section>';
 }
 function planListHtml() {
   const groups = planGroups();
-  const shown = groups.filter((g) => !anyFilter() || g.entries.some(planShown));
+  const leaves = planLeaves(groups);
+  const shown = groups.filter(planVisible);
   if (!groups.length || !planOf(M()).list.length) return '<div class="empty"><span><b>Nothing is planned.</b>Cards you add or accept stand here, grouped by their tags.</span></div>';
-  if (planOnly()) return planChangedHtml(groups);
+  if (planOnly()) return planChangedHtml(leaves);
   if (!shown.length) return '<div class="empty"><span><b>No card matches.</b><button type="button" class="lnk" data-act="clearf">Clear the filters</button></span></div>';
-  return shown.map((g) => planGroupHtml(g, groups)).join('');
+  if (compact()) return planPhoneHtml(groups, leaves);
+  return shown.map((g) => planGroupHtml(g, leaves)).join('');
 }
 function planAwayCount() { return planOf(M()).list.filter((r) => PLAN_AWAY.includes(r.column)).length; }
+function planLoadRegs() {
+  if (S.screen !== 'plan') return;
+  const groups = planGroups();
+  const want = compact() ? [S.planGroup && S.planGroup !== PLAN_CHANGES ? planFind(groups, S.planGroup) : null] : planAll(groups).filter((g) => !planFolded(g));
+  want.forEach((g) => { if (g && g.kind === 'tag') { const i = tagInfo(g.tag); if (i.declared) loadTag(g.tag); } });
+}
 function vPlan() {
   const L = M();
   const f = S.f;
   const nOn = filterCount();
   const tb = '<div class="toolbar" role="toolbar" aria-label="Grouping and filters">' + Picker.trigger('planby') +
-    Picker.trigger('series') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
+    Picker.trigger('tag') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
     '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
     (anyFilter() ? '<button type="button" class="btn sm quiet ph-hide" data-act="clearf" data-k="f-clear">Clear filters</button>' : '') +
     '<span class="grow"></span>' +
@@ -2518,6 +2618,7 @@ function vPlan() {
     '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog" aria-label="Grouping and filters' + (nOn ? ', ' + nOn + ' filters active' : '') + '">' + ic('filter') + 'Filters' + (nOn ? ' <span class="badge">' + nOn + '</span>' : '') + '</button></div>';
   const pill = S.held.plan ? '<button type="button" class="pill" data-act="applyb" data-k="pill-p">' + plural(S.held.plan, 'update') + ' · show</button>' : '';
   const insp = S.sel ? inspector(S.sel, S.mode === 'wide' ? '' : compact() ? 'sheet' : 'over') : '';
+  setTimeout(planLoadRegs, 0);
   return tb + '<div class="boardmain planmain" id="planmain" data-hold="plan">' + pill + '<section class="pane plan-p" aria-label="Plan"><div id="plan-strip">' + planStrip() + '</div><div class="pane-b" id="plan-b" data-scroll="plan">' + planListHtml() + '</div></section>' + insp + '</div>';
 }
 function renderPlanList() {
@@ -2526,9 +2627,15 @@ function renderPlanList() {
   const st = $('#plan-strip'); if (st) st.innerHTML = planStrip();
   b.innerHTML = planListHtml();
   restoreView(v);
+  planLoadRegs();
 }
-function planPath(group, no) { return 'plan' + (group ? '/' + encodeURIComponent(group) : '') + (no != null ? '/' + no : '') + (planFamily() ? '?by=' + encodeURIComponent(planFamily()) : ''); }
-Picker.define('planby', () => { const P = planOf(M()); return { label: 'Group by', all: 'Tags with no family', multi: false, value: planFamily() || '-', onChange: (v) => { S.planBy = v && v !== '-' ? v : ''; savePlanPrefs(); go(planPath(), true); }, options: [{ value: '-', label: 'Tags with no family' }].concat(P.families.map((x) => ({ value: x, label: x }))) }; });
+function planPath(group, no) { return 'plan' + (group ? '/' + encodeURIComponent(group) : '') + (no != null ? '/' + no : '') + planParam(); }
+Picker.define('planby', () => {
+  const P = planOf(M());
+  const full = planBys().length >= PLAN_LEVELS;
+  return { label: 'Group by', all: 'Tags with no family', multi: true, empty: 'Nothing to group by.', value: planBys(), onChange: (v) => { S.planBy = v.slice(0, PLAN_LEVELS); savePlanPrefs(); go(planPath(), true); },
+    options: P.families.map((x) => ({ value: x, label: x, note: 'the tags of this family' + (full ? ' · up to ' + PLAN_LEVELS + ' levels' : '') })).concat([{ value: PLAN_REQ, label: 'Request', note: 'the references of the cards' + (full ? ' · up to ' + PLAN_LEVELS + ' levels' : '') }, { value: PLAN_AREA, label: 'Area', note: 'the area of the cards' + (full ? ' · up to ' + PLAN_LEVELS + ' levels' : '') }]) };
+});
 
 const COLNAME = { agreed: 'Agreed', delivered: 'Delivered', ideas: 'Idea', considering: 'In consideration', owner: 'Your task', ready: 'Ready', doing: 'Doing', checking: 'Checking', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
 function inspector(no, how, readonly) {
@@ -2547,18 +2654,18 @@ function inspector(no, how, readonly) {
     if (col === 'ideas' || col === 'considering') acts.push(['accept', 'Accept', '', 'check'], ['park', 'Put away', '', 'box'], ['dropcard', 'Drop', '', 'drop']);
     if (col === 'ideas') acts.splice(1, 0, ['consider', 'Take into consideration', '', 'eye']);
     if (col === 'owner') { if (c.accepted) acts.push(['owndone', 'Done', '', 'check']); else acts.push(['accept', 'Take it', '', 'check'], ['dropcard', 'Not mine', '', 'drop']); }
-    if (col === 'ready' && base && base.col === 'ready') acts.push(...[['moveup', 'Move up', '', 'up'], ['movedown', 'Move down', '', 'down'], ['totop', 'Move to top', '', 'up']].filter((a) => a[0] === 'movedown' || base.place > 1));
+    if (col === 'ready' && base && base.col === 'ready') acts.push(...[['moveup', 'Move up', '', 'up'], ['movedown', 'Move down', '', 'down'], ['totop', 'Move to top', '', 'up']].filter((a) => (a[0] === 'movedown' ? base.place < readyNos().length : base.place > 1)));
     if (col === 'ready') acts.push(['park', 'Put away', '', 'box'], ['edit', 'Edit', 'E', 'edit']);
     if (col === 'checking' && queue().some((w) => w.kind === 'tick' && w.card === no)) acts.push(['tickcard', 'Open your tick', '↵', 'check']);
     if (col === 'parked' || col === 'dropped') acts.push(['unpark', 'Bring back', '', 'bringback']);
   }
   if (col === 'doing' && c.batch && !compact()) { const ag = (c.batch.agents || []).slice(-1)[0]; if (ag) acts.push(['openagent', 'Watch the ' + ag.role, readonly ? '' : 'L', 'live']); }
-  const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>series <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + (c.repo ? '<span>repo <b>' + esc(c.repo) + '</b></span>' : '') + ((c.refs || []).length ? '<span>' + (c.refs.length > 1 ? 'references' : 'reference') + ' <b>' + c.refs.map(esc).join(', ') + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
-  const series = (c.tags || []).length ? '<span class="iser">' + c.tags.map((t) => 'series ' + esc(t)).join(' · ') + '</span>' : '';
+  const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>' + ((c.tags || []).length > 1 ? 'tags' : 'tag') + ' <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + (c.repo ? '<span>repo <b>' + esc(c.repo) + '</b></span>' : '') + ((c.refs || []).length ? '<span>' + (c.refs.length > 1 ? 'references' : 'reference') + ' <b>' + c.refs.map(esc).join(', ') + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
+  const tagLine = (c.tags || []).length ? '<span class="iser">' + c.tags.map((t) => 'tag ' + esc(t)).join(' · ') + '</span>' : '';
   const openPr = col === 'doing' && c.batch ? prLink(c.batch.pr, 'btn sm primary', 'ia-openpr') : '';
   const actBar = acts.length || openPr ? '<footer class="iacts" aria-label="What you can do with card ' + no + '">' + openPr + acts.map((a, i) => '<button type="button" class="btn sm' + (i === 0 && !openPr ? '' : ' quiet') + '" data-act="' + a[0] + '" data-arg="' + no + '" data-k="ia-' + a[0] + '">' + ic(a[3]) + esc(a[1]) + (a[2] ? ' <kbd>' + a[2] + '</kbd>' : '') + '</button>').join('') + '</footer>' : '';
   return '<aside class="insp ' + (how || '') + '" id="insp" aria-label="Card ' + no + '" data-scroll="sheet-' + no + '"><div class="insp-h"><div class="r">' + back + '<span class="no" style="font-size:12.5px;color:var(--bone)">' + no + '</span>' + (c.class === 'critical' ? '<span class="crit-l">critical</span>' : '') + closeX + '</div>' +
-    '<h2 id="insp-title" tabindex="-1">' + esc(c.title) + '</h2><p class="istate" data-k="insp-state">' + esc(stateLine(Object.assign({ no }, c)).text) + '</p>' + series +
+    '<h2 id="insp-title" tabindex="-1">' + esc(c.title) + '</h2><p class="istate" data-k="insp-state">' + esc(stateLine(Object.assign({ no }, c)).text) + '</p>' + tagLine +
     (readonly ? '<p class="muted ro" data-k="insp-ro" style="font-size:12.5px;margin-top:8px">Read only here. <a class="lnk" href="#/board/' + no + '" data-k="insp-board">Open it on the Board</a> to act on it.</p>' : '') + '<div style="height:12px"></div></div>' +
     '<div class="insp-b" id="insp-b" data-scroll="insp-' + no + '">' + inspBody(c, readonly, facts) + '</div>' + actBar + '</aside>';
 }
@@ -2849,61 +2956,24 @@ function briefHtml(text) {
   }).join('\n');
 }
 
-function seriesInfo(tag) {
+function tagInfo(tag) {
   const L = M();
-  const s = L.series.find((x) => x.tag === tag) || L.tags.find((x) => x.tag === tag) || {};
-  const d = S.series[tag] && S.series[tag].data;
-  const ds = d ? d.series : {};
+  const s = L.tags.find((x) => x.tag === tag) || {};
+  const d = S.tagData[tag] && S.tagData[tag].data;
+  const ds = d ? d.tag : {};
   return { tag, title: ds.title || s.title || null, declared: d ? !!ds.declared : !!(s.declared || s.title), state: ds.state || s.state || 'open', done: d ? ds.done : s.done || 0, total: d ? ds.total : s.total || 0, data: d };
 }
 function closeMissing(tag) {
-  const info = seriesInfo(tag);
-  if (!info.declared) return ['only a declared series can be closed'];
-  if (!info.data) return ['loading the series'];
+  const info = tagInfo(tag);
+  if (!info.declared) return ['only a tag with criteria can be closed'];
+  if (!info.data) return ['loading the tag'];
   const m = [];
   const open = info.data.rows.filter((r) => r.column !== 'done' && r.column !== 'dropped').length;
   if (open) m.push(plural(open, 'card') + ' not done');
-  const mine = (info.data.series.criteria || []).filter((c) => c.by === 'owner' && !c.ok).length;
+  const mine = (info.data.tag.criteria || []).filter((c) => c.by === 'owner' && !c.ok).length;
   if (mine) m.push(plural(mine, 'criterion', 'criteria') + ' not ticked by you');
   if (info.state === 'parked') m.push('it is put away');
   return m;
-}
-function vSeries() {
-  const L = M();
-  const body = $('#body');
-  if (!S.seriesSel) { body.classList.add('one'); return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('series') + '</div><h2>No series and no tags yet.</h2><p>Give cards a tag and they form a line of work here. Declare a series from the command line to give it a title, criteria and a close on your word.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>'; }
-  const tag = S.seriesSel;
-  const row = (s, declared) => {
-    const pins = (L.rules || []).filter((r) => (r.scope || []).includes('tag:' + s.tag)).length;
-    const state = { open: 'open', parked: 'put away', closed: 'closed' }[s.state] || 'open';
-    return '<li><a class="se' + (s.state === 'parked' ? ' parked' : '') + '" href="#/series/' + encodeURIComponent(s.tag) + '" data-k="se-' + esc(s.tag) + '"' + (s.tag === tag ? ' aria-current="true"' : '') + '><b>' + esc(s.tag) + '</b><span class="sst">' + (declared ? state : s.state === 'parked' ? 'tag · put away' : 'tag') + '</span><span class="meter" aria-hidden="true"><i style="width:' + (s.total ? Math.round(100 * s.done / s.total) : 0) + '%"></i></span><span class="ssub"><span class="mono">' + s.done + ' of ' + s.total + '</span>' + (pins ? '<span class="pin">' + plural(pins, 'rule') + '</span>' : '') + '</span></a></li>';
-  };
-  const list = '<section class="pane" aria-label="Series"><div class="pane-b" data-scroll="slist" data-list="series"><div class="pane-h"><h2 class="lbl">Declared series</h2></div>' + (L.series.length ? '<ul class="sel-list">' + L.series.map((s) => row(s, true)).join('') + '</ul>' : '<p class="muted" style="padding:0 18px 8px;font-size:13px">None declared yet.</p>') + '<div class="pane-h"><h2 class="lbl">Plain tags</h2></div>' + (L.tags.length ? '<ul class="sel-list">' + L.tags.map((s) => row(s, false)).join('') + '</ul>' : '<p class="muted" style="padding:0 18px 12px;font-size:13px">No other tags on cards.</p>') + '</div></section>';
-  const info = seriesInfo(tag);
-  const d = info.data;
-  let reg;
-  if (!d) {
-    const rec = S.series[tag];
-    reg = '<section class="pane reg" aria-label="Register of ' + esc(tag) + '"><div class="pane-b loadline">' + (rec && rec.err ? '<p class="err-line">' + esc(rec.err) + '</p>' : '<span class="skel" style="width:60%"></span><span class="skel" style="width:80%"></span><span class="skel" style="width:45%"></span>') + '</div></section>';
-  } else {
-    const ser = d.series;
-    let rows = d.rows.slice().sort((a, b) => (a.column === 'done') - (b.column === 'done') || ms((b.landed || {}).at || 0) - ms((a.landed || {}).at || 0) || byCardNo(a.no, b.no));
-    if (S.regFilter === 'open') rows = rows.filter((c) => c.column !== 'done');
-    if (S.regFilter === 'done') rows = rows.filter((c) => c.column === 'done');
-    const crit = (ser.criteria || []).length ? '<ul class="scrit">' + ser.criteria.map((k) => { const p = splitCrit(k.text); return '<li><span>' + esc(p.rest) + ' <span class="mk">' + esc(MARK_WORD(p.mark || k.by)) + '</span></span>' + (k.by === 'owner' ? (k.ok ? ev('said', '', 'ticked by you') : ev('you', '', 'your tick')) : ev('pending', 'checked when you close it', ' ')) + '</li>'; }).join('') + '</ul>' : '<p class="muted">' + (ser.declared ? 'None declared. It closes when its cards are done.' : 'A plain tag has no criteria of its own.') + '</p>';
-    const pins = (ser.rules || []).length ? '<div class="pinned"><span class="lbl">Rules pinned to it</span>' + ser.rules.map((r) => '<div class="words"><b>' + esc(r.label) + '</b> ' + esc(r.text) + (r.words ? '<br><q>' + esc(r.words) + '</q><small>your words, ' + esc(viaWord(r.via)) + ' · ' + dayLabel(ms(r.at)) + '</small>' : '') + '</div>').join('') + '</div>' : '';
-    const top = '<div class="reg-top"><div><span class="lbl">About</span><p>' + (ser.declared ? esc(ser.title || tag) + (ser.words ? '' : '') : 'A plain tag: cards carry it, but it has no title or criteria and nobody closes it. Declare it as a series from the command line to give it both.') + '</p>' + (ser.words ? '<div class="words"><q>' + esc(ser.words) + '</q><small>your words when it was declared</small></div>' : '') + pins + '</div>' +
-      '<div><span class="lbl">Criteria of the series</span>' + crit + '</div></div>';
-    const evSum = (c) => { const lv = (c.evidence || []).map((e) => e.level); return ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => ev(l, '', lv.filter((x) => x === l).length + ' ' + l)).join(' '); };
-    const body2 = rows.map((c) => '<tr tabindex="0" data-act="regrow" data-arg="' + c.no + '" data-k="rr-' + c.no + '"' + (S.sel === c.no ? ' aria-selected="true"' : '') + '><td class="mono">' + c.no + '</td><td><span class="ct2">' + esc(c.title) + '</span><span class="rst">' + esc(stateLine(c).text) + '</span></td><td class="stc">' + esc(stateLine(c).text) + '</td><td class="nw-hide ph-hide" style="white-space:nowrap">' + (evSum(c) || '<span class="muted">—</span>') + '</td><td class="mono ph-hide">' + (c.landed ? esc((c.landed.commit ? c.landed.commit + ' · ' : 'declared · ') + (sameDay(ms(c.landed.at), now()) ? clock(ms(c.landed.at)) : dayLabel(ms(c.landed.at)))) : '—') + '</td><td class="mono nw-hide ph-hide" title="' + esc(c.proof ? c.proof.text : '') + '">' + (c.proof ? esc(c.proof.run) : '—') + '</td></tr>').join('');
-    reg = '<section class="pane reg" aria-label="Register of ' + esc(tag) + '"><div class="pane-b" data-scroll="reg-' + esc(tag) + '">' +
-      (compact() ? '<div class="pane-h"><button type="button" class="btn sm quiet" data-act="seriesback" data-k="se-back">' + ic('back') + 'All series</button></div>' : '') + top +
-      '<div class="tblbar"><span class="lbl">Register</span><span class="nm">' + d.rows.length + ' cards</span><span class="grow"></span><div class="seg" role="radiogroup" aria-label="Show">' + [['all', 'All'], ['open', 'Open'], ['done', 'Done']].map((x) => '<button type="button" role="radio" data-act="regf" data-arg="' + x[0] + '" data-k="rf-' + x[0] + '" aria-checked="' + (S.regFilter === x[0]) + '">' + x[1] + '</button>').join('') + '</div></div>' +
-      '<div style="padding:0 6px 6px"><table class="rtab"><thead><tr><th>#</th><th>Card</th><th class="stc">State</th><th class="nw-hide ph-hide">Evidence</th><th class="ph-hide">Landed</th><th class="nw-hide ph-hide">Proof</th></tr></thead><tbody data-list="reg">' + (body2 || '<tr class="rest"><td></td><td colspan="5">No card in this view.</td></tr>') + '</tbody></table></div></div></section>';
-  }
-  const insp = S.sel ? inspector(S.sel, compact() ? 'sheet' : 'over') : '';
-  if (compact()) { body.classList.add('one'); return S.phonePane.series === 'detail' ? '<div class="sbody">' + reg + insp + '</div>' : list; }
-  return list + '<div class="sbody">' + reg + insp + '</div>';
 }
 
 function isOnce(r) { return (r.scope || []).includes('once'); }
@@ -2912,7 +2982,7 @@ function ruleGroup(r) {
   if (isOnce(r)) return 'Recorded once';
   const sc = r.scope || [];
   const f = sc.find((s) => /^(tag|card|area):/.test(s));
-  if (f) { const i = f.indexOf(':'); const k = f.slice(0, i), v = f.slice(i + 1); return k === 'tag' ? 'Series ' + v : k === 'card' ? 'Card ' + v.split(',').join(', ') : 'Area ' + v; }
+  if (f) { const i = f.indexOf(':'); const k = f.slice(0, i), v = f.slice(i + 1); return k === 'tag' ? 'Tag ' + v : k === 'card' ? 'Card ' + v.split(',').join(', ') : 'Area ' + v; }
   if (sc.includes('all')) return 'Everyone';
   if (sc.includes('worker')) return 'Workers';
   if (sc.includes('reviewer')) return 'Reviewers';
@@ -2971,7 +3041,7 @@ function vRules() {
   const why = { Boundaries: 'what no agent ever does', 'Recorded once': 'answers and notes that reach no brief' };
   const main = '<section class="pane" aria-label="Rules in force"><div class="pane-b rules-b" data-scroll="rules" data-list="rules">' + (rules.length ? names.map((g) => { const rs = rules.filter((r) => ruleGroup(r) === g); return '<div class="rgroup"><h2 class="lbl">' + esc(g) + ' <span class="n">' + rs.length + (why[g] ? ' · ' + why[g] : '') + '</span></h2><ul>' + rs.map(ruleHtml).join('') + '</ul></div>'; }).join('') : '<div class="empty" style="padding:40px 18px"><span><b>No rule is in force.</b>A rule you add here reaches the next brief of everyone it names.</span></div>') + '</div></section>';
   const fresh = L.words;
-  const WHAT = { 'card.add': 'filed a card', 'card.accept': 'accepted cards', 'card.mark': 'marked cards', 'card.rank': 'moved a card', 'card.edit': 'edited a card', 'card.return': 'sent a card back', decision: 'a rule', answer: 'an answer', tick: 'a tick', series: 'a series', tag: 'a series', engine: 'the engine', config: 'a setting', goal: 'the goal', fine: 'a protection change is fine', 'probe.retire': 'retired a probe', init: 'started the board', close: 'closed the board', 'card.done': 'declared cards done', 'card.see': 'looked at cards', stop: 'stopped an agent', 'agent.end': 'stopped an agent', seen: 'marked as seen' };
+  const WHAT = { 'card.add': 'filed a card', 'card.accept': 'accepted cards', 'card.mark': 'marked cards', 'card.rank': 'moved a card', 'card.edit': 'edited a card', 'card.return': 'sent a card back', decision: 'a rule', answer: 'an answer', tick: 'a tick', series: 'a tag', tag: 'a tag', engine: 'the engine', config: 'a setting', goal: 'the goal', fine: 'a protection change is fine', 'probe.retire': 'retired a probe', init: 'started the board', close: 'closed the board', 'card.done': 'declared cards done', 'card.see': 'looked at cards', stop: 'stopped an agent', 'agent.end': 'stopped an agent', seen: 'marked as seen' };
   const what = (w) => String(w.what || '').split(', ').map((x) => WHAT[x] || x).join(', ');
   const wl = '<ul class="wl">' + fresh.map((w) => '<li>' + (w.words ? '<q>' + esc(w.words) + '</q>' : '<span class="muted">no words recorded</span>') + '<div class="what">' + esc(cap(what(w))) + '</div><div class="how"><b>' + esc(viaWord(w.via) || 'from the command line') + '</b> · ' + tm(w.at) + '</div></li>').join('') + '</ul>';
   const seenAt = (L.st.board || {}).seen;
@@ -3119,20 +3189,20 @@ function actWhat(b) {
     case 'later': return b.back ? 'bring ' + b.item + ' back' : 'put it off';
     case 'answer': return 'send your answer to ' + b.q;
     case 'keep': return 'keep the default of ' + b.q;
-    case 'tick': return list.length ? 'record your tick on ' + nm : 'tick the series ' + b.card;
+    case 'tick': return list.length ? 'record your tick on ' + nm : 'tick the tag ' + b.card;
     case 'return': return 'send ' + nm + ' back to Ready';
     case 'accept': return 'accept ' + nm;
     case 'consider': return 'take ' + nm + ' into consideration';
     case 'drop': return 'drop ' + nm;
-    case 'park': return b.tag ? 'put away the series ' + b.tag : 'put away ' + nm;
-    case 'unpark': return b.tag ? 'bring back the series ' + b.tag : 'bring back ' + nm;
+    case 'park': return b.tag ? 'put away the tag ' + b.tag : 'put away ' + nm;
+    case 'unpark': return b.tag ? 'bring back the tag ' + b.tag : 'bring back ' + nm;
     case 'move': return 'move ' + nm;
     case 'add': return 'file the new card';
     case 'edit': return 'save ' + nm;
     case 'decide': return 'record the rule';
     case 'end': return 'end rule ' + b.rule;
     case 'overturn': return 'overturn ' + b.rule;
-    case 'series': return (b.state === 'closed' ? 'close' : 'reopen') + ' the series ' + b.tag;
+    case 'tag': return (b.state === 'closed' ? 'close' : 'reopen') + ' the tag ' + b.tag;
     case 'engine': return b.on ? 'resume the engine' : 'pause the engine';
     case 'stop': return 'stop ' + b.agent;
     case 'fine': return 'record that the change in ' + b.label + ' is fine';
@@ -3148,13 +3218,13 @@ function doneSend(change) { fetch('done', { method: 'POST', headers: { 'Content-
 function doneAdd(text, undo, undone, expect, asked) { const e = { id: now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), text, undo: undo || null, undone: undone || null, expect: expect || null, asked: asked || null, state: '' }; S.done = (S.done || []).concat(e).slice(-DONE_MAX); doneSend({ add: e }); return e.id; }
 function doneMark(id, state) { const e = (S.done || []).find((x) => x.id === id); if (e) { e.state = state; doneSend({ mark: { id, state } }); } }
 function loadDone() { getJson('done').then((d) => { if (same(S.done, d.list)) return; S.done = d.list; if (S.ready && S.screen === 'turn') renderBodyKeep(); }).catch(() => { /* an older server keeps no list */ }); }
-function seriesNow(tag) { const L = S.M; const x = L.series.find((y) => y.tag === tag) || L.tags.find((y) => y.tag === tag) || {}; return x; }
+function tagNow(tag) { const L = S.M; return L.tags.find((y) => y.tag === tag) || {}; }
 function askedAgain(u) {
   if (u.undoAs) u = u.undoAs;
   if (u.do === 'engine') return true;
   if (u.tag && (u.do === 'park' || u.do === 'unpark')) return true;
   if ((u.do === 'park' || u.do === 'drop') && (u.cards || []).length > 1) return true;
-  return u.do === 'series' && !!u.tag;
+  return u.do === 'tag' && !!u.tag;
 }
 function undoAsk(u) {
   if (u.undoAs) u = u.undoAs;
@@ -3164,11 +3234,11 @@ function undoAsk(u) {
   }
   if ((u.do === 'park' || u.do === 'drop') && u.cards) return { open: () => askBringBack(u.cards, 'card'), expect: { cards: u.cards.slice(), cols: [u.do === 'park' ? 'parked' : 'dropped'] } };
   if (u.do === 'park' || u.do === 'unpark') {
-    const parked = seriesNow(u.tag).state === 'parked';
-    return parked !== (u.do === 'park') ? { stale: 'the series ' + u.tag + ' is ' + (parked ? 'put away' : 'on the board') + ' again already' } : { open: () => askParkSeries(u.tag) };
+    const parked = tagNow(u.tag).state === 'parked';
+    return parked !== (u.do === 'park') ? { stale: 'the tag ' + u.tag + ' is ' + (parked ? 'put away' : 'on the board') + ' again already' } : { open: () => askParkTag(u.tag) };
   }
-  const closed = seriesNow(u.tag).state === 'closed';
-  return closed !== (u.state === 'closed') ? { stale: 'the series ' + u.tag + ' is ' + (closed ? 'closed' : 'open') + ' again already' } : { open: () => (closed ? askReopenSeries(u.tag) : askCloseSeries(u.tag)) };
+  const closed = tagNow(u.tag).state === 'closed';
+  return closed !== (u.state === 'closed') ? { stale: 'the tag ' + u.tag + ' is ' + (closed ? 'closed' : 'open') + ' again already' } : { open: () => (closed ? askReopenTag(u.tag) : askCloseTag(u.tag)) };
 }
 function askedUndoable(u) {
   if (u.undoAs) u = u.undoAs;
@@ -3218,7 +3288,7 @@ async function doAct(body, opts) {
   const asked = opts.ask && askedAgain(body) ? body : null;
   const id = opts.quiet ? null : doneAdd(said, ub, opts.undone, expect, asked);
   const undo = opts.ask ? opts.ask : ub ? () => runUndo({ id, undo: ub, undone: opts.undone, expect }) : null;
-  // Only cards are checked from the note: the engine and series checks read the board's state, which is not loaded again yet.
+  // Only cards are checked from the note: the engine and tag checks read the board's state, which is not loaded again yet.
   const noted = asked && asked.cards ? () => runUndo({ id, asked }) : undo;
   if (!opts.quiet) { toast(said, noted); if (UNDO && undo && !opts.ask) UNDO.id = id; }
   await loadState('act');
@@ -3299,7 +3369,7 @@ function cardsName(list) { return list.length === 1 ? cardName(list[0]) : plural
 function leaveCard(no) {
   if (S.sel !== no) return;
   S.sel = null;
-  history.replaceState(null, '', S.screen === 'series' ? '#/series/' + encodeURIComponent(S.seriesSel) : S.screen === 'plan' ? '#/' + planPath(S.planGroup) : '#/board');
+  history.replaceState(null, '', S.screen === 'plan' ? '#/' + planPath(S.planGroup) : '#/board');
 }
 function askDrop(n) {
   confirmAct({ title: 'Drop card ' + n + '?', body: '<p style="font-size:14px">' + esc(titleOf(n)) + ' leaves the board.</p>', yes: 'Drop card ' + n, icon: 'drop', run: () => {
@@ -3324,23 +3394,23 @@ function moveReady(no, to) {
   const undo = from === 0 ? { do: 'move', card: no, top: true } : { do: 'move', card: no, after: orig[from - 1] };
   doAct(moveBody(no, to), { undo, expect: { card: no, cols: ['ready'] }, text: 'Moved ' + cardName(no) + ' to place ' + (to + 1) + ' in Ready.', undone: 'Undone: ' + cardName(no) + ' is back at place ' + (from + 1) + '.' }).then(() => { setTimeout(() => { const el = app.querySelector('[data-k="c-' + no + '"]'); if (el && S.screen === 'board' && document.activeElement !== el) el.focus({ preventScroll: false }); }, 0); });
 }
-function askParkSeries(tag) {
-  const info = seriesInfo(tag);
+function askParkTag(tag) {
+  const info = tagInfo(tag);
   const parked = info.state === 'parked';
   const open = Math.max(0, info.total - info.done);
   const name = info.title && info.title !== tag ? info.title + ' (' + tag + ')' : tag;
   confirmAct({ title: (parked ? 'Bring back ' : 'Put away ') + name + '?', sub: info.done + ' of ' + info.total + ' done',
-    body: '<p style="font-size:14px">' + (parked ? 'Its ' + plural(open, 'card') + ' not done come back to the board; agents take the ones in Ready again.' : 'Its ' + plural(open, 'card') + ' not done leave the board; no agent takes them until you bring the series back. Done cards stay done.') + '</p>',
+    body: '<p style="font-size:14px">' + (parked ? 'Its ' + plural(open, 'card') + ' not done come back to the board; agents take the ones in Ready again.' : 'Its ' + plural(open, 'card') + ' not done leave the board; no agent takes them until you bring the tag back. Done cards stay done.') + '</p>',
     yes: (parked ? 'Bring back ' : 'Put away ') + plural(open, 'card'), icon: parked ? 'bringback' : 'box',
-    run: () => doAct({ do: parked ? 'unpark' : 'park', tag }, { ask: () => askParkSeries(tag), text: (parked ? 'Brought back the series ' + tag + ': ' + plural(open, 'card') + ' are on the board again.' : 'Put away the series ' + tag + ': ' + plural(open, 'card') + ' left the board.') }) });
+    run: () => doAct({ do: parked ? 'unpark' : 'park', tag }, { ask: () => askParkTag(tag), text: (parked ? 'Brought back the tag ' + tag + ': ' + plural(open, 'card') + ' are on the board again.' : 'Put away the tag ' + tag + ': ' + plural(open, 'card') + ' left the board.') }) });
 }
-function askCloseSeries(tag) { const m = closeMissing(tag); if (m.length) { toast('Closing needs: ' + m.join(', ') + '.'); return; } openCloseSeries(tag); }
-function askReopenSeries(tag) {
-  const info = seriesInfo(tag);
+function askCloseTag(tag) { const m = closeMissing(tag); if (m.length) { toast('Closing needs: ' + m.join(', ') + '.'); return; } openCloseTag(tag); }
+function askReopenTag(tag) {
+  const info = tagInfo(tag);
   confirmAct({ title: 'Reopen ' + (info.title || tag) + '?', sub: tag + ' · closed on your word',
     body: '<p style="font-size:14px">It counts as open again. Its ' + plural(info.total, 'card') + ' keep their state, and it closes only on your word again.</p>',
     yes: 'Reopen it · ' + plural(info.total, 'card'), icon: 'bringback',
-    run: () => doAct({ do: 'series', tag, state: 'open' }, { ask: () => askCloseSeries(tag), text: 'Reopened the series ' + tag + '.' }) });
+    run: () => doAct({ do: 'tag', tag, state: 'open' }, { ask: () => askCloseTag(tag), text: 'Reopened the tag ' + tag + '.' }) });
 }
 function engineOffered(L) { return !sessionLeads(L); }
 function toggleEngine() {
@@ -3436,16 +3506,16 @@ const ACT = {
   },
   laterback: (a) => doAct({ do: 'later', item: a, back: true }, { text: 'Brought ' + a + ' back.' }),
   notyettask: (a) => { const t = ((M().st || {}).own || []).find((x) => String(x.no) === String(a)); if (t) openNotYet({ item: String(t.no), title: t.title, task: t.no }); },
-  opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || it.kind === 'merge' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
+  opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || it.kind === 'merge' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.tag) go('plan/' + encodeURIComponent(it.tag)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
   extab: (a) => { const it = curItem(); S.exIdx[it.id] = +a; render(); },
   tickyes: () => {
     const it = curItem(); if (!it || it.kind !== 'tick') return;
     const id = it.id;
-    if (it.series) {
+    if (it.tag) {
       const n = (it.pending || []).length;
-      const tag = it.series;
-      confirmAct({ title: 'Tick the series ' + tag + '?', body: '<p>Your tick covers every criterion of yours in ' + esc(tag) + ':</p><ul class="crits" style="margin-top:8px">' + (it.pending || []).map((p) => '<li><span class="ct">' + esc(p.text) + '</span></li>').join('') + '</ul>', yes: 'Tick ' + plural(n, 'criterion', 'criteria') + ' of ' + tag, icon: 'check',
-        run: () => { leaveItem(it); doAct({ do: 'tick', card: tag }, { text: 'Ticked ' + plural(n, 'criterion', 'criteria') + ' of the series ' + tag + '.' }); focusStage(); } });
+      const tag = it.tag;
+      confirmAct({ title: 'Tick the tag ' + tag + '?', body: '<p>Your tick covers every criterion of yours in ' + esc(tag) + ':</p><ul class="crits" style="margin-top:8px">' + (it.pending || []).map((p) => '<li><span class="ct">' + esc(p.text) + '</span></li>').join('') + '</ul>', yes: 'Tick ' + plural(n, 'criterion', 'criteria') + ' of ' + tag, icon: 'check',
+        run: () => { leaveItem(it); doAct({ do: 'tick', card: tag }, { text: 'Ticked ' + plural(n, 'criterion', 'criteria') + ' of the tag ' + tag + '.' }); focusStage(); } });
       return;
     }
     leaveItem(it);
@@ -3453,7 +3523,7 @@ const ACT = {
     focusStage();
   },
   tickcard: (a) => { const w = queue().find((x) => x.kind === 'tick' && x.card === cno(a)); if (w) go('turn/' + encodeURIComponent(w.id)); },
-  nothis: () => { const it = curItem(); if (!it || it.kind !== 'tick' || it.series) return; S.nothis[it.id] = { text: '' }; render(); setTimeout(() => { const f = $('#nothis-text'); if (f) f.focus(); }, 0); },
+  nothis: () => { const it = curItem(); if (!it || it.kind !== 'tick' || it.tag) return; S.nothis[it.id] = { text: '' }; render(); setTimeout(() => { const f = $('#nothis-text'); if (f) f.focus(); }, 0); },
   'nothis-x': () => { const it = curItem(); if (it) delete S.nothis[it.id]; render(); focusStage(); },
   sendback: () => {
     const it = curItem(); if (!it) return;
@@ -3472,7 +3542,7 @@ const ACT = {
   ideasdrop: () => ideasDo('drop'),
   card: (a) => { if (suppressClick) return; go('board/' + a); },
   plancard: (a) => { const i = a.lastIndexOf('|'); S.planShownGroup = a.slice(0, i); go(planPath(a.slice(0, i), a.slice(i + 1))); },
-  planfold: (a) => { const P = planOf(M()); S.planFold[a] = !planFolded({ key: a, info: P.tags[a] }); renderPlanList(); },
+  planfold: (a) => { const g = planFind(planGroups(), a); if (g) { S.planFold[a] = !planFolded(g); renderPlanList(); } },
   plandone: (a) => { S.planDone[a] = !S.planDone[a]; renderPlanList(); },
   planaway: () => { S.planAway = !S.planAway; savePlanPrefs(); render(); if ($('#fsh-t')) refreshFilters(); },
   closeinsp: () => closeInspector(),
@@ -3488,7 +3558,7 @@ const ACT = {
   edit: (a) => openCardDialog(cno(a)),
   openagent: (a) => { const d = S.card[cno(a)] && S.card[cno(a)].data; const ag = d && d.batch && (d.batch.agents || []).slice(-1)[0]; if (ag) go('live/' + ag.label); else go('live'); },
   fparked: () => setF({ parked: !S.f.parked }),
-  clearf: () => { S.f.q = ''; setF({ series: [], areas: [], refs: [] }); },
+  clearf: () => { S.f.q = ''; setF({ tags: [], areas: [], refs: [] }); },
   phonecol: (a) => { S.phoneCol = a; render(); const top = ($('.lanes', app) || app).getBoundingClientRect().top; if (compact() && top < 0) window.scrollTo(0, window.scrollY + top); },
   dockmore: () => openDockMore(),
   filters: () => openFilters(),
@@ -3501,11 +3571,9 @@ const ACT = {
   liveback: () => go('live'),
   livetech: () => { S.liveTech = !S.liveTech; if (!S.liveTech) S.liveOpen = null; if (!S.liveTech && S.liveCard == null) history.replaceState(null, '', '#/live'); render(); },
   regf: (a) => { S.regFilter = a; render(); },
-  regrow: (a) => { go('series/' + encodeURIComponent(S.seriesSel) + '/' + a); },
-  seriesback: () => go('series'),
-  parkseries: () => askParkSeries(S.seriesSel),
-  closeseries: () => askCloseSeries(S.seriesSel),
-  reopenseries: () => askReopenSeries(S.seriesSel),
+  parktag: (a) => askParkTag(a),
+  closetag: (a) => askCloseTag(a),
+  reopentag: (a) => askReopenTag(a),
   replacerule: (a) => openRuleDialog(M().rules.find((r) => r.label === a)),
   rule: (a) => openRuleSheet(a),
   decided: (a) => openRuleSheet(a),
@@ -3541,7 +3609,7 @@ const ACT = {
 };
 function actUndo(a) {
   if (a.do === 'engine') return { ask: toggleEngine, body: { do: 'engine', on: true }, note: 'Undo offers to pause the engine again.' };
-  if (a.tag && (a.do === 'park' || a.do === 'unpark')) return { ask: () => askParkSeries(a.tag), body: { do: a.do, tag: a.tag }, note: 'Undo offers to ' + (a.do === 'park' ? 'bring the series back' : 'put the series away again') + '.' };
+  if (a.tag && (a.do === 'park' || a.do === 'unpark')) return { ask: () => askParkTag(a.tag), body: { do: a.do, tag: a.tag }, note: 'Undo offers to ' + (a.do === 'park' ? 'bring the tag back' : 'put the tag away again') + '.' };
   if ((a.do === 'park' || a.do === 'drop') && (a.cards || []).length > 1) return { ask: () => askBringBack(a.cards, 'card'), body: { do: a.do, cards: a.cards.slice() }, note: 'Undo offers to bring the cards back.' };
   return { ask: null, body: null, note: '' };
 }
@@ -3594,8 +3662,7 @@ function closeInspector() {
   if (S.screen === 'live') { const n = S.liveCard; go('live'); setTimeout(() => { const el = n != null && app.querySelector('[href="#/live/card/' + n + '"]'); if (el) el.focus({ preventScroll: true }); }, 0); return; }
   const n = S.sel;
   const g = S.planGroup;
-  if (S.screen === 'series') go('series/' + encodeURIComponent(S.seriesSel));
-  else if (S.screen === 'plan') go(planPath(g));
+  if (S.screen === 'plan') go(planPath(g));
   else go('board');
   setTimeout(() => { const el = n && app.querySelector('[data-k="c-' + n + '"], [data-k="rr-' + n + '"]' + (g ? ', [data-k="pr-' + CSS.escape(g) + '-' + n + '"]' : '') + ', .prow[data-arg$="|' + n + '"]'); if (el) el.focus({ preventScroll: true }); }, 0);
 }
@@ -3694,7 +3761,7 @@ DLG.notyetsave = () => {
 function openKeys() {
   const row = (label, keys) => '<div><span>' + label + '</span><span>' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</span></div>';
   const body = '<div class="keys">' +
-    '<h3 class="lbl">Everywhere</h3>' + row('Find and run', [MOD + ' K']) + row('Find and run (not on Board or Plan)', ['/']) + row('Go to For you, Board, Plan, Live', ['G', 'T · B · P · L']) + row('Go to Series, Rules, Health', ['G', 'S · R · H']) + row('New card', ['N']) + row('Move in the focused list', ['J', 'K']) + row('Open what is focused', ['↵']) + row('Close what is open', ['Esc']) + row('Undo the last act', [MOD + ' Z']) + row('All keys', ['?']) +
+    '<h3 class="lbl">Everywhere</h3>' + row('Find and run', [MOD + ' K']) + row('Find and run (not on Board or Plan)', ['/']) + row('Go to For you, Plan, Board, Live', ['G', 'T · P · B · L']) + row('Go to Rules, Health', ['G', 'R · H']) + row('New card', ['N']) + row('Move in the focused list', ['J', 'K']) + row('Open what is focused', ['↵']) + row('Close what is open', ['Esc']) + row('Undo the last act', [MOD + ' Z']) + row('All keys', ['?']) +
     '<h3 class="lbl">For you</h3>' + row('Open the next or the previous item', ['J', 'K']) + row('Pick an option', ['1', '2', '…']) + row('Answer, from your words', [MOD + ' ↵']) +
     '<h3 class="lbl">Board</h3>' + row('Search', ['/']) + row('Next column, previous column', ['→', '←']) + row('Edit the card', ['E']) + row('Watch its agent', ['L']) +
     '<h3 class="lbl">Live, Rules, Health</h3>' + row('Stop the agent (asks first)', ['S']) + row('Jump to the live end', ['End']) + row('Replace a rule', ['R']) + row('Open the card', ['O']) +
@@ -3712,8 +3779,8 @@ function openStop() {
 }
 DLG.stopyes = () => { const a = agentByLabel(S.liveSel); closeLayer(); if (a) doAct({ do: 'stop', agent: a.label }, { text: 'Stopped the ' + a.role + ' ' + a.label + (a.cards && a.cards.length ? ' on ' + cardsName(a.cards) : '') + '.' }); };
 
-function openCloseSeries(tag) {
-  const info = seriesInfo(tag);
+function openCloseTag(tag) {
+  const info = tagInfo(tag);
   DLG._closeTag = tag;
   const body = '<p style="font-size:14px">Every card of ' + esc(tag) + ' is done and your criteria are ticked. Closing records it as finished in your words; rules pinned until it closes end with it.</p><label class="flabel" for="cs-words">Your words <small>kept as you type them; empty uses the button’s label</small></label><textarea class="field" id="cs-words" rows="2" placeholder="Say it the way you would in chat"></textarea>';
   const foot = '<button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="closeyes" data-k="confirm-yes">' + ic('close') + 'Close it · ' + info.done + ' of ' + plural(info.total, 'card') + ' done <kbd>' + MOD + ' ↵</kbd></button>';
@@ -3723,7 +3790,7 @@ DLG.closeyes = () => {
   const words = $('#cs-words').value;
   const tag = DLG._closeTag;
   closeLayer(true);
-  doAct(Object.assign({ do: 'series', tag, state: 'closed' }, words.trim() ? { words } : {}), { ask: () => askReopenSeries(tag), text: 'Closed the series ' + tag + ' on your word.' });
+  doAct(Object.assign({ do: 'tag', tag, state: 'closed' }, words.trim() ? { words } : {}), { ask: () => askReopenTag(tag), text: 'Closed the tag ' + tag + ' on your word.' });
 };
 
 function openCardDialog(editNo) {
@@ -3735,19 +3802,19 @@ function openCardDialog(editNo) {
   if (!crit.length) crit.push(['', 'test']);
   const st = { crit, cls: c ? c.class : 'standard' };
   DLG._card = { st, edit: c };
-  const seriesSugg = L.series.filter((s) => s.state === 'open').map((s) => s.tag);
+  const tagSugg = L.declared.filter((s) => s.state === 'open').map((s) => s.tag);
   const body = '<form id="cardform" novalidate autocomplete="off">' +
     '<label class="flabel" for="nc-title" style="margin-top:4px">Title</label><input class="field" id="nc-title" value="' + esc(c ? c.title : '') + '" placeholder="What a person will notice when it is done"><div class="err" id="nc-err" hidden>A card needs a title.</div>' +
     '<label class="flabel" for="nc-why">Why <small>in your words; kept as you type them</small></label><textarea class="field" id="nc-why" rows="2" placeholder="What made you file it">' + esc(c ? c.why || '' : '') + '</textarea>' +
     '<div class="flabel" id="nc-crit-l">Done when <small>one line per criterion, and who proves it</small></div><div id="nc-crit" role="group" aria-labelledby="nc-crit-l"></div><button type="button" class="btn sm quiet" data-dlg="critadd" style="margin-top:6px">' + ic('plus') + 'Add a criterion</button>' +
     '<div class="flabel" id="nc-cls-l">Class</div><div class="clsc" role="radiogroup" aria-labelledby="nc-cls-l" id="nc-cls"></div>' +
-    '<div class="two-f"><div><label class="flabel" for="nc-series">Series</label><input class="field" id="nc-series" value="' + esc(c ? (c.tags || []).join(' ') : '') + '" placeholder="' + esc(seriesSugg[0] || 'a tag') + '"><div class="sugg" id="nc-sugg">' + seriesSugg.map((t) => '<button type="button" data-dlg="sugg" data-v="' + esc(t) + '" aria-pressed="false">' + esc(t) + '</button>').join('') + '</div></div>' +
+    '<div class="two-f"><div><label class="flabel" for="nc-tags">Tags</label><input class="field" id="nc-tags" value="' + esc(c ? (c.tags || []).join(' ') : '') + '" placeholder="' + esc(tagSugg[0] || 'a tag') + '"><div class="sugg" id="nc-sugg">' + tagSugg.map((t) => '<button type="button" data-dlg="sugg" data-v="' + esc(t) + '" aria-pressed="false">' + esc(t) + '</button>').join('') + '</div></div>' +
     '<div><label class="flabel" for="nc-area">Area</label><input class="field" id="nc-area" list="nc-areas" value="' + esc(c ? c.area || '' : '') + '" placeholder="' + esc(L.areas[0] || 'ui/invoices') + '"><datalist id="nc-areas">' + L.areas.map((a) => '<option value="' + esc(a) + '">').join('') + '</datalist></div></div>' +
     (c ? '' : '<label class="chk"><input type="checkbox" id="nc-top"> Add to the top of Ready</label>') + '</form>';
   const foot = '<span class="note">' + (c ? 'Your changes are recorded as yours.' : 'Filed by you: it goes straight to Ready.') + '</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="cardsave">' + (c ? 'Save card' : 'Add card') + ' <kbd>' + MOD + ' ↵</kbd></button>';
   openLayer(dlgShell('nc', c ? 'Edit card ' + c.no : 'New card', '', body, foot), { focus: '#nc-title', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.cardsave(); return true; } return false; } });
   renderCrit(); renderCls(); syncSugg();
-  $('#nc-series').addEventListener('input', syncSugg);
+  $('#nc-tags').addEventListener('input', syncSugg);
 }
 function renderCrit() {
   const st = DLG._card.st;
@@ -3762,19 +3829,19 @@ function renderCls() {
   const C3 = [['routine', 'Routine', 'Lands on its checks; nobody reviews it.'], ['standard', 'Standard', 'Reviewed at the next checkpoint.'], ['critical', 'Critical', 'Reviewed before it lands.']];
   $('#nc-cls').innerHTML = C3.map((x) => '<button type="button" class="choice" role="radio" aria-checked="' + (st.cls === x[0]) + '" data-dlg="cls" data-v="' + x[0] + '"><span class="rd" aria-hidden="true"></span><span><b>' + x[1] + '</b><small>' + x[2] + '</small></span></button>').join('');
 }
-function syncSugg() { const v = ($('#nc-series').value || '').split(/[\s,]+/).filter(Boolean); $$('#nc-sugg button').forEach((b) => b.setAttribute('aria-pressed', String(v.includes(b.dataset.v)))); }
+function syncSugg() { const v = ($('#nc-tags').value || '').split(/[\s,]+/).filter(Boolean); $$('#nc-sugg button').forEach((b) => b.setAttribute('aria-pressed', String(v.includes(b.dataset.v)))); }
 DLG.critadd = () => { DLG._card.st.crit.push(['', 'test']); renderCrit(); const ins = $$('#nc-crit input'); ins[ins.length - 1].focus(); };
 DLG.critdel = (b) => { const st = DLG._card.st; if (st.crit.length > 1) { st.crit.splice(+b.dataset.i, 1); renderCrit(); const f = $('#nc-crit input'); if (f) f.focus(); } };
 DLG.critby = (b) => { DLG._card.st.crit[+b.dataset.i][1] = b.dataset.v; renderCrit(); const nb = $('#nc-crit [data-dlg="critby"][data-i="' + b.dataset.i + '"][data-v="' + b.dataset.v + '"]'); if (nb) nb.focus(); };
 DLG.cls = (b) => { DLG._card.st.cls = b.dataset.v; renderCls(); const nb = $('#nc-cls [data-v="' + b.dataset.v + '"]'); if (nb) nb.focus(); };
-DLG.sugg = (b) => { const inp = $('#nc-series'); const v = inp.value.split(/[\s,]+/).filter(Boolean); const i = v.indexOf(b.dataset.v); if (i >= 0) v.splice(i, 1); else v.push(b.dataset.v); inp.value = v.join(' '); syncSugg(); };
+DLG.sugg = (b) => { const inp = $('#nc-tags'); const v = inp.value.split(/[\s,]+/).filter(Boolean); const i = v.indexOf(b.dataset.v); if (i >= 0) v.splice(i, 1); else v.push(b.dataset.v); inp.value = v.join(' '); syncSugg(); };
 DLG.cardsave = () => {
   const title = $('#nc-title').value;
   if (!title.trim()) { $('#nc-err').hidden = false; $('#nc-title').setAttribute('aria-invalid', 'true'); $('#nc-title').focus(); return; }
   const why = $('#nc-why').value;
   const st = DLG._card.st;
   const c = st.crit.filter((k) => k[0].trim()).map((k) => ({ text: k[0], by: k[1] }));
-  const tags = $('#nc-series').value.split(/[\s,]+/).filter(Boolean);
+  const tags = $('#nc-tags').value.split(/[\s,]+/).filter(Boolean);
   const area = $('#nc-area').value.trim();
   const edit = DLG._card.edit;
   if (edit) {
@@ -3799,7 +3866,7 @@ Picker.define('reach', () => ({ label: 'Whom it reaches', all: 'Everyone', multi
 function openRuleDialog(replace) {
   const r = replace || null;
   const L = M();
-  const opts = REACH.concat(L.series.map((s) => ['tag:' + s.tag, 'Series ' + s.tag])).concat(L.areas.map((a) => ['area:' + a, 'Area ' + a]));
+  const opts = REACH.concat(L.tags.map((s) => ['tag:' + s.tag, 'Tag ' + s.tag])).concat(L.areas.map((a) => ['area:' + a, 'Area ' + a]));
   const cur = r ? ((r.scope || []).find((s) => /^(tag|area|card):/.test(s)) || (r.scope || []).find((s) => ['all', 'lead', 'worker', 'reviewer'].includes(s)) || 'lead') : 'all';
   if (r && !opts.some((o) => o[0] === cur)) opts.push([cur, cur.replace(':', ' ')]);
   RULE_REACH.opts = opts; RULE_REACH.cur = cur;
@@ -3839,10 +3906,10 @@ DLG.rulesave = (b) => {
 function filtersHtml() {
   const f = S.f; const L = M(); const n = filterCount();
   return '<div class="sheet-menu fsheet" role="dialog" aria-modal="true" aria-labelledby="fsh-t"><div class="fsh-h"><h2 id="fsh-t">Filters' + (n ? ' <span class="badge">' + n + '</span>' : '') + '</h2><span class="grow"></span><button type="button" class="btn sm quiet" data-dlg="fclear"' + (n ? '' : ' disabled') + '>Clear all</button><button type="button" class="btn sm" data-dlg="close">Done</button></div>' +
-    '<div class="fsh-b">' + (S.screen === 'plan' ? Picker.trigger('planby', 'wide') : '') + Picker.trigger('series', 'wide') + Picker.trigger('area', 'wide') + (L.refs.length || f.refs.length ? Picker.trigger('ref', 'wide') : '') + (S.screen === 'plan' ? '' : Picker.trigger('label', 'wide')) + '</div>' +
+    '<div class="fsh-b">' + (S.screen === 'plan' ? Picker.trigger('planby', 'wide') : '') + Picker.trigger('tag', 'wide') + Picker.trigger('area', 'wide') + (L.refs.length || f.refs.length ? Picker.trigger('ref', 'wide') : '') + (S.screen === 'plan' ? '' : Picker.trigger('label', 'wide')) + '</div>' +
     (S.screen === 'plan' ? '<label class="chk"><input type="checkbox" id="fsh-away"' + (S.planAway ? ' checked' : '') + '> Show the cards put away and dropped (' + planAwayCount() + ')</label></div>' : '<label class="chk"><input type="checkbox" id="fsh-parked"' + (f.parked ? ' checked' : '') + '> Show the put-away lane (' + L.parkedCount + ')</label></div>');
 }
-function openFilters() { openLayer(filtersHtml(), { bottom: true, focus: '[data-pk="series"]' }); bindFilters(); }
+function openFilters() { openLayer(filtersHtml(), { bottom: true, focus: '[data-pk="tag"]' }); bindFilters(); }
 function bindFilters() {
   const pk = $('#fsh-parked');
   if (pk) pk.addEventListener('change', () => { if (pk.checked) S.phoneCol = 'parked'; setF({ parked: pk.checked }); });
@@ -3850,13 +3917,12 @@ function bindFilters() {
   if (aw) aw.addEventListener('change', () => { S.planAway = aw.checked; savePlanPrefs(); render(); });
 }
 function refreshFilters() { const L = $('#layer'); const a = document.activeElement; const k = a && L.contains(a) ? (a.getAttribute('data-k') ? '[data-k="' + CSS.escape(a.getAttribute('data-k')) + '"]' : a.id ? '#' + a.id : a.getAttribute('data-dlg') ? '[data-dlg="' + a.getAttribute('data-dlg') + '"]' : null) : null; L.innerHTML = filtersHtml(); bindFilters(); const f = k && L.querySelector(k); if (f && !f.disabled) f.focus(); else if (k) { const d = L.querySelector('[data-dlg="close"]'); if (d) d.focus(); } }
-DLG.fclear = () => { S.f.q = ''; setF(Object.assign({ series: [], areas: [], refs: [] }, S.screen === 'plan' ? {} : { parked: false })); };
+DLG.fclear = () => { S.f.q = ''; setF(Object.assign({ tags: [], areas: [], refs: [] }, S.screen === 'plan' ? {} : { parked: false })); };
 function openMore() {
   const L = S.M;
   const e = engineText(L);
   const on = !!((L.st.board || {}).engine || {}).on;
-  const hl = healthLevel(L);
-  const html = '<div class="sheet-menu" role="dialog" aria-modal="true" aria-label="More"><a href="#/plan" data-dlg="close">' + ic('plan') + 'Plan</a><a href="#/rules" data-dlg="close">' + ic('rules') + 'Rules</a><a href="#/health" data-dlg="close">' + ic('health') + 'Health' + (hl ? '<i class="hdot ' + hl + '" style="margin-left:auto"></i>' : '') + '</a>' +
+  const html = '<div class="sheet-menu" role="dialog" aria-modal="true" aria-label="More"><a href="#/rules" data-dlg="close">' + ic('rules') + 'Rules</a><a href="#/health" data-dlg="close">' + ic('health') + 'Health</a>' +
     '<div class="st2">' + leadHtml(L) + '<div style="display:flex;align-items:center;gap:10px"><span class="lamp ' + e[0] + '"></span><b>' + e[1] + '</b><span class="grow"></span>' + (engineOffered(L) ? '<button type="button" class="btn sm" data-dlg="eng" aria-haspopup="dialog">' + (on ? 'Pause…' : 'Resume…') + '</button>' : '') + '</div>' + (ownerWait(L.st) ? '<a class="eng-go" href="#/turn" data-dlg="close">' + esc(e[2]) + ' · Open For you</a>' : '<div class="muted">' + esc(e[2]) + '</div>') + budgetLine(L).replace('class="budget"', 'class="budget" style="padding:0"') + '<div class="muted">' + connWords() + '</div></div></div>';
   openLayer(html, { bottom: true, focus: '.sheet-menu a' });
 }
@@ -3874,7 +3940,7 @@ function palItems(q) {
     ['New rule', [], 'rules', () => { go('rules'); setTimeout(() => openRuleDialog(), 0); }],
     ['Show all keys', ['?'], 'help', () => openKeys()]
   ];
-  SCREENS.forEach((s) => actions.push(['Go to ' + s.label, ['G', s.key.toUpperCase()], s.id, () => go(s.id)]));
+  ALL_SCREENS.forEach((s) => actions.push(['Go to ' + s.label, ['G', s.key.toUpperCase()], s.id, () => go(s.id)]));
   const match = (s) => !q || q.split(/\s+/).every((w) => String(s).toLowerCase().includes(w));
   actions.filter((a) => a && match(a[0])).forEach((a) => out.push({ group: 'Actions', label: esc(a[0]), keys: a[1], icon: a[2], run: a[3] }));
   if (q) {
@@ -3882,14 +3948,14 @@ function palItems(q) {
     const cards = Object.values(L.cards).filter((c) => String(c.no).startsWith(num) || match(c.no + ' ' + c.title + ' ' + (c.area || '')));
     cards.sort((a, b) => (String(b.no).startsWith(num) - String(a.no).startsWith(num)) || byCardNo(b.no, a.no)).slice(0, 8).forEach((c) => out.push({ group: 'Cards', label: '<span class="no">' + c.no + '</span> ' + esc(c.title), sub: stateLine(c).text, icon: 'card', run: () => go('board/' + c.no) }));
     if (cno(num) != null && !L.cards[cno(num)]) out.push({ group: 'Cards', label: 'Open card <span class="no">' + num + '</span>', sub: 'not in the columns shown', icon: 'card', run: () => go('board/' + num) });
-    L.series.concat(L.tags).filter((s) => match(s.tag + ' ' + (s.title || ''))).forEach((s) => out.push({ group: 'Series', label: esc(s.tag), sub: s.done + ' of ' + s.total, icon: 'series', run: () => go('series/' + encodeURIComponent(s.tag)) }));
+    L.tags.filter((s) => match(s.tag + ' ' + (s.title || ''))).forEach((s) => out.push({ group: 'Tags', label: esc(s.tag), sub: s.done + ' of ' + s.total, icon: 'plan', run: () => go('plan/' + encodeURIComponent(s.tag)) }));
     L.agents.filter((a) => match(a.role + ' ' + a.label + ' ' + (a.on || '') + ' ' + agentAbout(a))).forEach((a) => out.push({ group: 'Agents', label: esc(agentAbout(a)) + ' <span class="no">' + esc(agentTags(a)) + '</span>', sub: a.alive ? 'running' : a.state, icon: 'agent', run: () => go('live/' + a.label) }));
     L.rules.filter((r) => match(r.label + ' ' + r.text + ' ' + (r.words || ''))).forEach((r) => out.push({ group: 'Rules', label: '<span class="no">' + r.label + '</span> ' + esc(r.text), icon: 'rules', run: () => go('rules/' + r.label) }));
   }
   return out;
 }
 function openPalette() {
-  const html = '<div class="dlg pal" role="dialog" aria-modal="true" aria-label="Find and run"><div class="pal-in">' + ic('search') + '<input id="pal-q" role="combobox" aria-expanded="true" aria-controls="pal-l" aria-autocomplete="list" placeholder="Find a card, series, agent or rule, or run an action" autocomplete="off"><kbd>Esc</kbd></div><div class="pal-l" id="pal-l" role="listbox" aria-label="Results"></div><div class="pal-f"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> run</span><span><kbd>Esc</kbd> close</span></div></div>';
+  const html = '<div class="dlg pal" role="dialog" aria-modal="true" aria-label="Find and run"><div class="pal-in">' + ic('search') + '<input id="pal-q" role="combobox" aria-expanded="true" aria-controls="pal-l" aria-autocomplete="list" placeholder="Find a card, tag, agent or rule, or run an action" autocomplete="off"><kbd>Esc</kbd></div><div class="pal-l" id="pal-l" role="listbox" aria-label="Results"></div><div class="pal-f"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>↵</kbd> run</span><span><kbd>Esc</kbd> close</span></div></div>';
   openLayer(html, { focus: '#pal-q', onKey: palKey });
   PAL.idx = 0;
   renderPal();
@@ -3914,7 +3980,7 @@ function palKey(e) {
 let gPending = false, gTimer = null;
 function showG(on) {
   const g = $('#gseq');
-  if (on) { g.innerHTML = '<b>Go to</b>' + SCREENS.map((s) => '<span><kbd>' + s.key.toUpperCase() + '</kbd> ' + s.label + '</span>').join(''); g.classList.add('on'); }
+  if (on) { g.innerHTML = '<b>Go to</b>' + ALL_SCREENS.map((s) => '<span><kbd>' + s.key.toUpperCase() + '</kbd> ' + s.label + '</span>').join(''); g.classList.add('on'); }
   else g.classList.remove('on');
 }
 function isTyping(el) { return el && (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button'].includes(el.type) || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable); }
@@ -3941,7 +4007,7 @@ document.addEventListener('keydown', (e) => {
       a.blur(); return;
     }
     if (gPending) { gPending = false; showG(false); return; }
-    if (((S.screen === 'board' || S.screen === 'series' || S.screen === 'plan') && S.sel) || (S.screen === 'live' && S.liveCard != null)) { e.preventDefault(); closeInspector(); return; }
+    if (((S.screen === 'board' || S.screen === 'plan') && S.sel) || (S.screen === 'live' && S.liveCard != null)) { e.preventDefault(); closeInspector(); return; }
     if (S.screen === 'turn') { const it = curItem(); if (it && S.nothis[it.id]) { ACT['nothis-x'](); return; } }
     if (toastInfo) { showUndo(); return; }
     return;
@@ -3951,7 +4017,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key;
   if (gPending) {
     gPending = false; showG(false); clearTimeout(gTimer);
-    const s = SCREENS.find((x) => x.key === k.toLowerCase());
+    const s = ALL_SCREENS.find((x) => x.key === k.toLowerCase());
     if (s) { e.preventDefault(); go(s.id); }
     return;
   }
@@ -3973,7 +4039,6 @@ function primary() {
   const s = S.screen;
   if (s === 'turn') { if (!queue().length) { go('live'); return; } turnPrimary(); }
   else if (s === 'board') openCardDialog();
-  else if (s === 'series') { const info = S.seriesSel && seriesInfo(S.seriesSel); if (info && info.state === 'closed') ACT.reopenseries(); else if (info) ACT.closeseries(); }
   else if (s === 'rules') openRuleDialog();
 }
 function turnPrimary() {
@@ -3991,8 +4056,8 @@ const SCREEN_KEYS = {
       if (/^[1-9]$/.test(k) && order[+k - 1] != null) { ACT.choose(String(order[+k - 1])); return true; }
     }
     if (it.kind === 'tick') {
-      if (lk === 'x' && !it.series) { ACT.nothis(); return true; }
-      if (lk === 'o') { if (it.series) go('series/' + encodeURIComponent(it.series)); else ACT.opencard(); return true; }
+      if (lk === 'x' && !it.tag) { ACT.nothis(); return true; }
+      if (lk === 'o') { if (it.tag) go('plan/' + encodeURIComponent(it.tag)); else ACT.opencard(); return true; }
     }
     if ((it.kind === 'stalled' || it.kind === 'away' || it.kind === 'markers' || it.kind === 'refs') && lk === 'o') { ACT.opencard(); return true; }
     return false;
@@ -4015,7 +4080,6 @@ const SCREEN_KEYS = {
     if (k === 'End') { ACT.jump(); return true; }
     return false;
   },
-  series: () => false,
   rules: (e, k, a) => {
     const li = a && a.closest && a.closest('[data-rule]');
     if (!li) return false;
@@ -4038,10 +4102,6 @@ function listMove(d, e, a) {
   if (s === 'board') return boardMove(d, a);
   if (s === 'plan') return planMove(d, a);
   if (s === 'live') { const all = liveList(M()); const i = all.findIndex((x) => x.label === S.liveSel); const n = all[i + d]; if (n) { go('live/' + n.label, true); setTimeout(() => { const el = app.querySelector('[data-k="ag-' + n.label + '"]'); if (el && inList(a)) el.focus(); }, 0); } return true; }
-  if (s === 'series') {
-    if (a && a.closest && a.closest('[data-list="reg"]')) { const rows = $$('[data-list="reg"] tr[tabindex]'); const i = rows.indexOf(a.closest('tr')); const n = rows[i + d]; if (n) n.focus(); return true; }
-    const items = allSeriesTags(); const i = items.indexOf(S.seriesSel); const n = items[i + d]; if (n) { go('series/' + encodeURIComponent(n), true); setTimeout(() => { const el = app.querySelector('[data-k="se-' + CSS.escape(n) + '"]'); if (el && inList(a)) el.focus(); }, 0); } return true;
-  }
   if (s === 'rules') { const lis = $$('[data-rule]'); const i = lis.indexOf(a && a.closest ? a.closest('[data-rule]') : null); const n = lis[i < 0 ? 0 : i + d]; if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } return true; }
   if (s === 'health') { const t = healthTiles(M()); const i = t.findIndex((x) => x.id === S.healthSel); const n = t[i + d]; if (n) { go('health/' + n.id, true); setTimeout(() => { const el = app.querySelector('[data-k="ht-' + n.id + '"]'); if (el) el.focus(); }, 0); } return true; }
   return false;
@@ -4097,7 +4157,7 @@ let suppressClick = false;
 app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || !app.contains(b) || b.closest('#layer')) return;
-  if (b.getAttribute('aria-disabled') === 'true') { e.preventDefault(); if (b.dataset.act === 'closeseries') ACT.closeseries(); else if (S.screen === 'turn') turnPrimary(); return; }
+  if (b.getAttribute('aria-disabled') === 'true') { e.preventDefault(); if (b.dataset.act === 'closetag') ACT.closetag(); else if (S.screen === 'turn') turnPrimary(); return; }
   if (b.tagName === 'INPUT' && b.type === 'checkbox') { ACT[b.dataset.act](b.dataset.arg, b, e); return; }
   e.preventDefault();
   const fn = ACT[b.dataset.act];
@@ -4249,7 +4309,7 @@ function afterBody() {
 }
 function renderBody() {
   const b = $('#body');
-  const fn = { turn: vTurn, board: vBoard, plan: vPlan, live: vLive, series: vSeries, rules: vRules, health: vHealth }[S.screen];
+  const fn = { turn: vTurn, board: vBoard, plan: vPlan, live: vLive, rules: vRules, health: vHealth }[S.screen];
   b.className = 'body ' + S.screen;
   b.innerHTML = fn(b);
   const page = pageKind();
@@ -4270,13 +4330,13 @@ function setMode(m) {
 }
 function pageKind() {
   if (!compact() || !S.ready) return '';
-  if (S.screen === 'board' || S.screen === 'series' || S.screen === 'plan') return S.sel ? 'card' : '';
+  if (S.screen === 'board' || S.screen === 'plan') return S.sel ? 'card' : '';
   if (S.screen === 'live') return S.liveCard != null ? 'card' : S.liveOpen && agentByLabel(S.liveOpen) ? 'output' : '';
   return '';
 }
 function viewKey() {
   const s = S.screen;
-  const part = s === 'turn' ? '' : s === 'board' ? (S.around ? 'around' : S.sel) : s === 'series' ? [S.phonePane.series === 'detail' ? S.seriesSel : '', S.sel].join(',') : s === 'plan' ? S.sel : s === 'live' ? [S.liveCard, S.liveOpen].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
+  const part = s === 'turn' ? '' : s === 'board' ? (S.around ? 'around' : S.sel) : s === 'plan' ? S.sel : s === 'live' ? [S.liveCard, S.liveOpen].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
   return s + '|' + (part == null ? '' : part);
 }
 function dockBar() { return $('#body .stage .st-acts, #body #insp .iacts, #body .odock'); }

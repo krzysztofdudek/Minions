@@ -77,7 +77,7 @@ test('a record written before card links, consideration and documents reads as b
   const board = e.json(['board']);
   holds(board.columns, JSON_BEFORE.columns, 'columns');
   holds(board.waiting, JSON_BEFORE.waiting, 'waiting');
-  holds(board.series, JSON_BEFORE.series, 'series');
+  holds(board.tags, JSON_BEFORE.series, 'tags');
   holds(e.json(['show', '1']), JSON_BEFORE['show 1'], 'show 1');
   holds(e.json(['list', 'cards']), JSON_BEFORE['list cards'], 'list cards');
 }));
