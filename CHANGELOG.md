@@ -34,6 +34,7 @@ What changed between versions of Minions, for the person who runs one version an
 - Worker and reviewer briefs now list the questions about their cards that run on a default while you have not answered.
 - The board page has a screen `Plan` (`G` then `P`; on a phone under `More`): every card that is not done, grouped by the tag family you pick, such as `release`, or by your tags with no family. Each group shows its requirements with the cards cut from them, then its other cards in the order work would be taken, and a line of the done ones. A tap opens the card. The family you pick is kept for that board in your browser and shows in the address, `#/plan?by=release`.
 - `minions board --json` lists every card and every tag under `plan`, with each card's state in one word and what it waits for.
+- `minions plan` prints the same outline as text, so an agent and you speak of the same groups and cards while you shape the plan in a chat. `--by release,area` groups by one tag family, then the next; `request` and `area` count as levels too. `--tag` narrows it and `--done` adds the done cards. `minions plan --changes` lists what the strip at the top of the screen counts, each changed card with its kind of change and, for a reworded one, the lines before and after. It records nothing and does not mark anything seen. `minions plan --json` gives the data the page reads.
 
 ### Changed
 
