@@ -7,6 +7,7 @@ import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
+import { twinEntries, proveTwins, twinsOf, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
 import { farParts, boardKey } from './boards.mjs';
@@ -547,6 +548,9 @@ function reportBatch(ctx, batch, data) {
   const cards = normReport(ctx, batch, data, docs);
   const links = linkEntries(ctx, data.links);
   const rewrites = testRewriteEntries(ctx, data.test_rewrites);
+  const twinsGiven = twinEntries(ctx, batch, data.probe_twins, wt, (what) => {
+    throw reportRefusal(ctx, what);
+  });
   if (result === 'show' && !links.length && !exhibits.some((x) => fs.existsSync(path.resolve(wt, x.path)) && fs.statSync(path.resolve(wt, x.path)).isFile())) {
     throw reportRefusal(ctx, `B${batch.no} is shown, not merged, and its report gives nothing to look at: hand in an exhibit (a file in ${wt}) or a link in "links"`);
   }
@@ -564,6 +568,7 @@ function reportBatch(ctx, batch, data) {
   if (ruled?.commit && ruled.commit === tip && ruled.n > (batch.reports.at(-1)?.n ?? 0) && !ruling) {
     throw reportRefusal(ctx, `B${batch.no} came back because ${ruled.detail}, and ${short(tip)} is the work it came back with: read ${ctx.cmd(`brief B${batch.no}`)}, change what you built under the old ruling and commit; if nothing you built depends on it, say why under "ruling" in the report`);
   }
+  const twins = proveTwins(ctx, batch, twinsGiven, wt);
   const stack = inGit ? stackOnReport(ctx, batch, wt, tip) : {};
   const who = { by: batch.worker };
   const stuckEvents = [];
@@ -574,7 +579,7 @@ function reportBatch(ctx, batch, data) {
     }
   }
   const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);
@@ -690,7 +695,9 @@ function verifyLanding(ctx, batch, dir, { where = 'landing', skipOwn = false, gr
     const p = nb.probes.get(pid);
     if (p && !p.retired && !own.includes(p)) own.push(p);
   }
-  const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(repo).filter((p) => !own.includes(p)) : [];
+  const twins = skipOwn ? [] : members.flatMap((x) => twinsOf(x).map((t) => ({ x, t })));
+  const replaced = new Set(twins.map(({ t }) => t.probe));
+  const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(repo).filter((p) => !own.includes(p) && !replaced.has(p.id) && !(skipOwn && members.some((x) => p.batch === x.id))) : [];
   const list = skipOwn ? standing : [...own, ...standing];
   out.probes.total = list.length;
   for (const p of list) {
@@ -703,6 +710,18 @@ function verifyLanding(ctx, batch, dir, { where = 'landing', skipOwn = false, gr
         : { kind: 'guard', run: r, text: `P${p.no} (card ${card.no}: ${card.title}) fails after this change`, detail: `P${p.no}` };
       return out;
     }
+    out.probes.green++;
+  }
+  out.twins = new Map();
+  for (const { x, t } of twins) {
+    const r = runTwin(ctx, x, t, dir, where, of);
+    out.probes.total++;
+    if (r.exit !== 0 || r.tampered) {
+      const old = nb.probes.get(t.probe);
+      out.red = { kind: 'probe', run: r, text: `the twin of P${old?.no} fails after the merge`, detail: `the twin of P${old?.no}` };
+      return out;
+    }
+    out.twins.set(twinKey(x, t), r);
     out.probes.green++;
   }
   return out;
@@ -867,7 +886,7 @@ function uncommitted(ctx, batch) {
 
 function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, keep = false, dirty = [], away = null }) {
   ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect: prot.items, lines: prot.lines }]);
-  const lines = [];
+  const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(ctx.board(), batch)], { allowFail: true });
   dropScopeRefs(ctx.board(), batch, repoDir);
   if (away) lines.push(`its checkout ${batch.worktree}${batch.branch ? ' and its branch stay' : ' stays'} on ${away}`);
