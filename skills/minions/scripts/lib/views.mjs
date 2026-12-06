@@ -665,7 +665,9 @@ export function cmdShow(ctx) {
     case 'lead':
       out.push(`L${ent.no} ${ent.situation}${ent.ref ? ` on ${b.label(ent.ref)}` : ''} · ${ent.state}${ent.note ? `: ${ent.note}` : ''}`);
       if (ent.situation === 'drift') for (const d of driftOf(b, b.reviews.get(ent.ref)).filter((x) => x.call === ent.id)) out.push(`drift: ${d.question} → ${d.became}`);
-      json = { ...json, situation: ent.situation, state: ent.state, note: ent.note };
+      if (ent.outcome?.made) out.push(`made: ${b.entity(ent.outcome.made)?.kind_ === 'card' ? `a change to card ${b.entity(ent.outcome.made).no}` : b.label(ent.outcome.made)}`);
+      if (ent.outcome?.failed) out.push('made: nothing named, a failed call');
+      json = { ...json, situation: ent.situation, state: ent.state, note: ent.note, made: ent.outcome?.made ? b.label(ent.outcome.made) : null, failed: !!ent.outcome?.failed };
       break;
   }
   if (ctx.json) return json;

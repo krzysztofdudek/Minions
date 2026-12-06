@@ -49,7 +49,7 @@ process.exit(out.exit ?? 0);
 
 const LEAD_PART = `const answer = after(words(line(out.brief, /yours to decide: (.*)$/m))).map((w) => (w === '…' ? 'use sqlite' : w));
 out.answer = run(answer);
-const finish = after(words(line(out.brief, /^((?:node "[^"]*"|minions) lead L\\d+ .*)$/m))).map((w) => (w.startsWith('<') ? 'answered' : w));
+const finish = after(words(line(out.brief, /^((?:node "[^"]*"|minions) lead L\\d+ .*)$/m))).map((w) => (w.startsWith('<D|') ? 'Q1' : w.startsWith('<') ? 'answered' : w));
 const done = run(finish);
 out.finish = done.stdout + done.stderr;
 out.exit = done.status;`;
@@ -125,7 +125,7 @@ test('remote: a lead in another session, on a board that is not the top of the m
   const root = fs.realpathSync.native(dir).split(path.sep).join('/');
   assert.equal(out.prompt, `You are a Minions lead. Run: ${TOOL} brief L1 --root ${root}. Do what it prints. End with the one line the tool gives you.`);
   assert.match(out.brief, new RegExp(`answer Q1 "…" --root ${root}$`, 'm'));
-  assert.match(out.brief, new RegExp(`lead L1 --note "<what you decided and why, one line>" --root ${root}$`, 'm'));
+  assert.match(out.brief, new RegExp(`lead L1 --made <D\\|Q\\|card\\|B> --note "<what you decided and why, one line>" --root ${root}$`, 'm'));
   assert.equal(out.exit, 0, out.finish);
   assert.equal(b.json(['show', 'L1']).state, 'closed');
   assert.match(b.ok(['show', 'Q1']), /answered by lead: use sqlite/);

@@ -3,6 +3,7 @@ import { markersHeld, leftoverMove, noOneRefText, liveAgent } from './moves.mjs'
 import { reviewStalled, reviewerRuns, leadStarts } from './engine.mjs';
 import { runnerOf } from './runners.mjs';
 import { awayCards } from './views.mjs';
+import { failedCall, changedSince } from './waits.mjs';
 import { cut, plural } from './util.mjs';
 
 export const SETTLE = ['tick', 'ideas', 'considering', 'markers', 'refs', 'away', 'stalled'];
@@ -82,7 +83,7 @@ export function consoleThings(ctx) {
       const one = (c) => ({ ...t, cards: [c], about: [c] });
       const live = t.cards.filter((c) => {
         if (writtenUp(b, one(c))) return false;
-        return !calls.some((l) => l.state === 'closed' && l.n > since(one(c)) && (l.cards ?? []).includes(c.id));
+        return !calls.some((l) => l.state === 'closed' && l.n > since(one(c)) && (l.cards ?? []).includes(c.id) && !(failedCall(l) && changedSince(b, [c.id], l.closedN)));
       });
       if (!live.length) continue;
       const open = calls.filter((l) => l.state === 'open' && live.some((c) => (l.cards ?? []).includes(c.id)));
@@ -92,7 +93,8 @@ export function consoleThings(ctx) {
     }
     if (writtenUp(b, t)) continue;
     const after = calls.filter((l) => l.n > since(t));
-    if (after.some((l) => l.state === 'closed')) continue;
+    const ids = [...new Set([...(t.ref ? [t.ref] : []), ...t.about.map((c) => c.id)])];
+    if (after.some((l) => l.state === 'closed' && !(failedCall(l) && changedSince(b, ids, l.closedN)))) continue;
     const open = after.filter((l) => l.state === 'open');
     out.push({ ...t, open, fresh: open.length ? [] : t.cards, answer: lastAnswer(b, t) });
   }

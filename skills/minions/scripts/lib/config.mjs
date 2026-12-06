@@ -44,6 +44,8 @@ const FIXED = {
   'batch.max': { def: 8, type: 'int' },
   wip: { def: 3, type: 'int' },
   stale: { def: 30, type: 'int' },
+  'wait.limit': { def: 30, type: 'int' },
+  'agent.silent': { def: 60, type: 'int' },
   worktrees: { def: '{repo}.minions/{name}' },
   'dispatch.bring': { def: false, type: 'bool' },
   shell: { def: null },
