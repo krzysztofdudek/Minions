@@ -124,7 +124,7 @@
   A question `--to outside` names who is asked (`--who`) and has a default: both are required, and `--who` goes with `outside` only.
   The work goes on with the default.
   Such a question is never counted as waiting on the owner (7.3).
-- `answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>]`: closes the question and records the answer as a decision (scope `once` unless given).
+- `answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>]`: closes the question and records the answer as a decision. Without `--scope` the decision reaches the cards the question holds, so the next brief of each of them prints it; a question that holds no card records it `once`.
   `--pick <n>` is the owner's pick of option `<n>`, the same as picking it on the page: the text may then be left out, and is the option's choice.
   When that option carries an act (`ask --act`), the tool records the answer, then does the act with the owner's words and says so on the answer's line (`Q3 answered with option 1: recorded as D7 · option 1 accepts cards 12 13: 2 of the 2 it named let in`; an `accept` says how many of the cards it named were let in, and how many were accepted already).
   An act refused then (its card is gone, or accepted already) still leaves the answer recorded: the line says in plain words what was not done (`· not done: accepting card 12, because card 12 is accepted already`), `answer.act` records why, and `next` offers it to the console until what it asked for holds.
