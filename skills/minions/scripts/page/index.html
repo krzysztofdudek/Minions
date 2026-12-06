@@ -3668,7 +3668,7 @@ app.addEventListener('click', (e) => {
 }, false);
 app.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.id === 'ans-text') { const it = curItem(); if (!it) return; const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' }); st.text = t.value; const can = st.choice !== null || t.value.trim(); const btn = $('[data-act="answer"]'); if (btn) { if (can) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } const h = $('#st-hint'); if (h) { h.classList.remove('warn'); h.textContent = can ? 'Goes to ' + (it.by || 'the asker') + ' in your words' : 'Pick an option, or type your words'; } }
+  if (t.id === 'ans-text') { const it = curItem(); if (!it) return; const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' }); st.text = t.value; const can = st.choice !== null || t.value.trim(); const btn = $('[data-act="answer"]'); if (btn) { if (can) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } const h = $('#st-hint'); if (h) { h.classList.remove('warn'); const p = it.parts && it.parts.complete ? it.parts : null; const oa = st.choice !== null && p && p.options[st.choice] ? p.options[st.choice].act : null; h.textContent = can ? 'Goes to ' + (it.by || 'the asker') + ' in your words' + (oa ? ', and the board ' + oa.text : '') : 'Pick an option, or type your words'; } }
   if (t.id === 'nothis-text') { const it = curItem(); if (!it || !S.nothis[it.id]) return; S.nothis[it.id].text = t.value; const btn = $('[data-act="sendback"]'); if (btn) { if (t.value.trim()) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } }
   if (t.id === 'bsearch') { S.f.q = t.value; renderColsOnly(); }
 });
