@@ -14,7 +14,6 @@ export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
 export const TOOL = `node ${SCRIPT.split(path.sep).join('/')}`;
 export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 
-// how long a test waits for an event before it calls it missing: a busy machine runs a whole agent round in tens of seconds
 export function readSpec() {
   const docs = path.resolve(HERE, '..', '..', '..', '..', 'docs');
   const index = fs.readFileSync(path.join(docs, 'spec.md'), 'utf8');
@@ -22,6 +21,7 @@ export function readSpec() {
   return [index, ...parts].join('\n');
 }
 
+// how long a test waits for an event before it calls it missing: a busy machine runs a whole agent round in tens of seconds
 export const PATIENCE = 180000;
 
 // MINIONS_TEST_PROCESSES=1 starts the tool as a process for every command: the check full and CI set it
