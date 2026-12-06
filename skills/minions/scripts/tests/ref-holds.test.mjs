@@ -158,3 +158,24 @@ test('a batch still at work keeps its area closed while a question holds it', wi
   assert.match(e.run(['dispatch', '2']).err, /area a is held by B1/);
   assert.ok(!e.json(['next']).moves.some((m) => /dispatch 2( |$)/.test(m.cmd)));
 }));
+
+test('a batch a question stopped gives up its area while every card still open in it waits on an answer: a ready card of the area starts beside a batch paused on the owner and one paused on the lead, a batch at work keeps the area, and the paused batch lands after its answer', withEnv({}, (e) => {
+  board(e);
+  for (const t of ['one', 'two', 'three', 'four']) e.ok(['add', t, '--c', '[run] green', '--area', 'a', '--words', 'w']);
+  const b1 = worked(e, '1', 'a.txt');
+  assert.match(e.run(['dispatch', '2']).err, /area a is held by B1/);
+  assert.match(e.ok(['report', 'B1', '-'], { cwd: b1.worktree, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'which menu, the top or the side one?' } } }) }), /^card 1 waits in B1 on a question to the lead/m);
+  const b2 = worked(e, '2', 'b.txt');
+  assert.match(e.run(['dispatch', '3']).err, /area a is held by B2/);
+  assert.match(e.ok(['report', 'B2', '-'], { cwd: b2.worktree, input: JSON.stringify({ cards: { 2: { state: 'stuck', note: 'which footer, the short or the long one?' } } }) }), /^card 2 waits in B2 on a question to the lead/m);
+  e.ok(['ask', 'Should the menu wait for the bank?', ...parts({ blocks: '1' })]);
+  e.ok(['answer', 'Q1', 'asked the owner: Q3']);
+  assert.match(e.ok(['next']), /B1 waits: card 1 waits on the answer to Q3/);
+  e.ok(['dispatch', '3']);
+  assert.match(e.run(['dispatch', '4']).err, /area a is held by B3/);
+  e.ok(['answer', 'Q3', 'go', '--words', 'go']);
+  assert.doesNotMatch(e.ok(['next']), /B1 waits/);
+  commitFile(b1.worktree, 'menu.txt', 'menu\n', '1: menu');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.worktree }), /B1 landed at/);
+  assert.equal(git(e.dir, 'show', 'main:menu.txt'), 'menu');
+}));

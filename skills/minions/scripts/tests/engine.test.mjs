@@ -7,7 +7,7 @@ import { withEnv, script, SCRIPT, TOOL, stopServer, commitFile, git, PATIENCE, m
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { computeMoves } from '../lib/moves.mjs';
 import { partsProblem } from '../lib/asked.mjs';
-import { S, HEAD, go, DIES, STUCK, STUCK_THEN_HELD, REVIEWER, APPROVE, SEEN, REMOTE, LEAD, runner, setup, tick, of, settle, started, openQuestions } from './engine-kit.mjs';
+import { S, HEAD, go, DIES, STUCK, STUCK_THEN_HELD, REVIEWER, APPROVE, SEEN, REMOTE, LEAD, runner, setup, tick, of, settle, started, coming, openQuestions } from './engine-kit.mjs';
 
 test('engine: a ready card is dispatched, worked, reported and landed by the running server with no other command', withEnv({}, async (e) => {
   setup(e);
@@ -318,6 +318,56 @@ test('engine: a stuck call whose question was answered before its lead starts is
   assert.doesNotMatch(t, /lead lead started on L1/);
   assert.equal(of(e, 'agent.start').filter((a) => a.role === 'lead').length, 0);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
+}));
+
+const POINTS_AT_OWNER = `${HEAD}const asked = m('ask', 'Which database should the app use, postgres or sqlite?', '--context', 'The card does not say which one the owner wants.', '--option', 'postgres => the server database', '--option', 'sqlite => a file next to the app', '--recommend', '2', '--because', 'the app runs on one machine', '--meanwhile', '1');
+const no = asked.stdout.match(/^Q(\\d+) asked/m)[1];
+m('answer', 'Q1', 'asked the owner: Q' + no);
+m('lead', label, '--made', 'Q' + no, '--note', 'only the owner knows which database');
+`;
+
+const STUCK_THEN_SEES = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
+fs.writeFileSync(fs.existsSync(once) ? 'answered.txt' : 'work.txt', 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work');
+if (!fs.existsSync(once)) {
+  fs.writeFileSync(once, '');
+  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done', 2: { state: 'stuck', note: 'which database, postgres or sqlite?' } } }));
+  m('report', 'B1');
+} else {
+  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'seen-' + label + '.json'), JSON.stringify({ cwd: process.cwd() }));
+  m('report', label, '--done', 'all');
+}
+`;
+
+test('engine: a lead that answers its stuck question by asking the owner makes the card wait on his question, whatever the lead asked with: no worker starts until he answers, then one goes on in the same checkout with his answer', withEnv({}, async (e) => {
+  setup(e, { worker: STUCK_THEN_SEES });
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', POINTS_AT_OWNER), '--words', 'use the script']);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  const wt = e.json(['show', 'B1']).worktree;
+  assert.match(tick(e), /L1 stuck on Q1/);
+  await settle(e);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.match(e.ok(['show', 'Q1']), /answered by lead: asked the owner: Q2/);
+  assert.match(e.ok(['show', 'Q2']), /^meanwhile card 2 waits$/m);
+  assert.doesNotMatch(tick(e), /worker w1 started on B1/);
+  assert.deepEqual(coming(e).filter((x) => x[0] === 'worker'), [['worker', 'B1', 'the answer to Q2']]);
+  assert.equal(e.json(['show', '2']).column, 'doing');
+  assert.equal(of(e, 'agent.start').filter((a) => a.role === 'worker').length, 1);
+  e.ok(['answer', 'Q2', 'sqlite', '--words', 'sqlite']);
+  assert.match(e.ok(['brief', 'B1']), /- card 2 stopped on Q1: "which database, postgres or sqlite\?" Answer: "sqlite"/);
+  assert.match(tick(e), /A3 worker w1 started on B1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', '2']).column, 'done');
+  assert.equal(e.json(['show', '1']).column, 'done');
+  const seen = JSON.parse(fs.readFileSync(path.join(e.base, 'seen-B1.json'), 'utf8'));
+  assert.equal(path.resolve(seen.cwd), path.resolve(wt));
+  assert.deepEqual(started(e), ['worker', 'lead', 'worker']);
+  assert.equal(of(e, 'batch.open').length, 1);
 }));
 
 test('engine: a reached daily budget stops new agents and asks the owner once', withEnv({ env: midday() }, async (e) => {

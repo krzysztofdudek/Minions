@@ -24,6 +24,7 @@ import { remoteDown, remoteTryDue } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
 import { pushBranch, pushTarget, pushRefusedQuestion, followCi } from './pushes.mjs';
 import { beginRound, endRound } from './rounds.mjs';
+import { Lander } from './lander.mjs';
 import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
@@ -160,8 +161,12 @@ function agentLog(ctx, a) {
 const SETTLES_A_ROUND = 10;
 
 export class Tick {
-  constructor(ctx) {
+  constructor(ctx, lander = null) {
     this.ctx = ctx;
+    this.lander = lander;
+    this.checking = false;
+    ctx.endsAgents = true;
+    ctx.invalidate();
     this.done = [];
     this.started = 0;
     this.stopped = null;
@@ -356,6 +361,8 @@ export class Tick {
     reconcileRuns(ctx);
     sweepOwed(ctx);
     for (const e of reconcileAgents(ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+    // the landing that runs finishes a half-made one itself
+    if (this.lander?.busy) return;
     const b = this.b;
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
     for (const repo of repos) {
@@ -544,7 +551,8 @@ export class Tick {
 
   *visits() {
     const b = this.b;
-    if (!deliversPr(b)) return;
+    // a pull request merged on the forge is found between two checks: until then a visit to it would be for nothing
+    if (!deliversPr(b) || this.checking) return;
     for (const batch of b.openBatches()) {
       if (batch.here || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch) || !batch.worktree) continue;
       if (liveAgent(b, batch.id)) continue;
@@ -610,6 +618,8 @@ export class Tick {
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
       if (batch.state === 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch)) continue;
+      // it works in the target's own checkout, where the check may run
+      if (batch.here && this.checking) continue;
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
       if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
@@ -717,6 +727,8 @@ export class Tick {
     }
     if (!runnerOf(this.b, 'lead')) return;
     for (const w of unheld) {
+      // it may be the one being checked, or next in line behind it
+      if (w.kind === 'unlanded' && this.checking) continue;
       if (!w.over || waitCalled(this.b, w)) continue;
       yield;
       if (!this.canStart()) return;
@@ -744,6 +756,8 @@ export class Tick {
       if (!b.debtDue(d) && !(d.cards && boardStill(b))) continue;
       if (!runnerOf(b, 'reviewer')) continue;
       if (!this.canStart()) return;
+      // the review covers what is written down as landed, up to the target's tip: both must tell of the same landings
+      if (this.lander) yield* this.landingQuiet();
       const opened = openDebtReview(this.ctx, { repo: repo ?? undefined, engine: true });
       const r = this.b.reviews.get(opened.review.id);
       this.say(`V${r.no} opened on the debt`);
@@ -828,7 +842,7 @@ export class Tick {
     try {
       return yield* this.round();
     } finally {
-      endRound(this.ctx);
+      endRound(this.ctx, this.lander?.busy);
       if (!this.full) leaveLine(this.ctx.env, this.ctx.root);
     }
   }
@@ -841,6 +855,30 @@ export class Tick {
     this.say(`the engine of this shared board is driven on ${machine}: the record named no machine`);
   }
 
+  *lands() {
+    yield* this.remotes();
+    yield* this.merged();
+    yield* this.landings();
+    yield* this.pushes();
+    yield* this.looks();
+  }
+
+  *landingQuiet() {
+    yield this.lander.quiet();
+    this.ctx.invalidate();
+  }
+
+  // the round goes on once the landings are done or one of them is in its check; the rest of that pass runs beside this round and the next ones
+  *landsBeside() {
+    yield* this.landingQuiet();
+    if (this.lander.busy) this.lander.again = true;
+    else {
+      this.lander.start();
+      yield* this.landingQuiet();
+    }
+    this.checking = this.lander.busy;
+  }
+
   *round() {
     const handed = handNumbers(this.ctx);
     if (handed) this.say(handedText(handed));
@@ -849,14 +887,10 @@ export class Tick {
     this.reconcile();
     yield* this.threads();
     this.withdrawBudgetQuestions();
-    const b = this.b;
-    if (!b.engine.on) return this.result('off');
-    yield* this.remotes();
-    yield* this.merged();
-    yield* this.landings();
-    yield* this.pushes();
-    yield* this.looks();
-    if (!runnerOf(b, 'worker')) return this.result('no worker runner');
+    if (!this.b.engine.on) return this.result('off');
+    if (this.lander) yield* this.landsBeside();
+    else yield* this.lands();
+    if (!runnerOf(this.b, 'worker')) return this.result('no worker runner');
     if (!this.canStart()) {
       yield* this.words();
       return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
@@ -895,13 +929,14 @@ export function engineTick(ctx) {
 // a signal and the end of the input reach a process only when its event loop turns
 const turn = () => new Promise((r) => setImmediate(() => setImmediate(r)));
 
-async function engineRound(ctx, ends, log) {
-  const t = new Tick(ctx);
+async function engineRound(ctx, lander, ends, log) {
+  const t = new Tick(ctx, lander);
   const steps = t.run();
   try {
     for (;;) {
       const s = steps.next();
       if (s.done) return s.value;
+      await s.value;
       await turn();
       if (ends()) {
         steps.return();
@@ -1023,7 +1058,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     }
     running = true;
     try {
-      const r = await engineRound(engineCtx(root), () => {
+      const r = await engineRound(engineCtx(root), lander, () => {
         if (parent && !pidAlive(parent)) stop();
         return stopped;
       }, log);
@@ -1035,7 +1070,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     }
     running = false;
     if (stopped) {
-      leave();
+      if (!lander.busy) leave();
       return;
     }
     if (pending) {
@@ -1047,6 +1082,22 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     clearTimeout(timer);
     timer = setTimeout(tick, 300);
   };
+  const lander = new Lander(root, {
+    log,
+    ended: () => {
+      if (running) {
+        pending ||= lander.again;
+        return;
+      }
+      try {
+        endRound(engineCtx(root));
+      } catch (e) {
+        log(`engine: ${e.message}`);
+      }
+      if (stopped) leave();
+      else if (lander.again) soon();
+    },
+  });
   for (const d of [path.join(root, '.minions', 'events'), path.join(root, '.minions', 'local', 'shared', 'events'), path.join(root, '.minions', 'local', 'agents')]) {
     try {
       fs.mkdirSync(d, { recursive: true });
@@ -1060,6 +1111,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   const ended = new Promise((resolve) => {
     leave = () => {
       stopBeat();
+      lander.close();
       release();
       resolve();
     };
@@ -1071,8 +1123,9 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       clearTimeout(timer);
       for (const w of watchers) w.close();
       parentPipe?.destroy();
-      // a round that runs ends at its next step and then lets go of the lock
-      if (!running) leave();
+      lander.stop();
+      // a round that runs ends at its next step, a pass of landings after the landing it is in; the last of them lets go of the lock
+      if (!running && !lander.busy) leave();
     };
     if (signal) signal.addEventListener('abort', stop, { once: true });
     if (parentPipe) {

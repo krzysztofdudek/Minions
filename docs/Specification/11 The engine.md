@@ -7,12 +7,19 @@ It keeps no state of its own: every tick reads the record.
 A tick runs when the record changes, when a process it started ends, and every 15 s.
 A tick goes in steps: one landing (of one batch, or of a group together), one push, one look, one dispatch or one agent started is a step.
 Between two steps the engine looks whether it was told to stop (10.1), and then ends the tick there; the next engine goes on from the record.
+The running engine makes its landings, pushes and looks (from the remotes that are due to step 2c) in a thread of its own, one pass at a time, so it never lands two batches at once.
+A tick waits for that pass only until it ends or a landing of it is in its check; then the tick goes on, and the ticks after it start reviews, workers, leads and ready cards while the check runs.
+While it runs, no visit starts (step 2d), no worker starts on a `--here` batch, whose folder may be the one being checked, and no lead call is raised for a reported batch that has not landed.
+An engine told to stop during a landing starts nothing more and ends after that landing.
+`_engine --once` makes the same steps one after another.
 Each tick first writes down that a round was made and whether a gap came before it (11.4).
 Then, in order:
 
 1. **Reconcile.**
    Finish detached runs.
    For every agent recorded as running: when its process has ended, record `agent.end` with its exit, time and usage; when its process is gone with no result, record `lost`.
+   For the rest of the tick an agent this engine started is at work until its end is on the record, even when its process has ended since: it may have handed in after the tick read the record.
+   So no step starts it again, opens a lead call or asks the owner about it, or lands its batch before the next tick, which records the end and reads the record again.
    Finish or undo a half-made landing (7.7).
 2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), or a daily budget is reached.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).

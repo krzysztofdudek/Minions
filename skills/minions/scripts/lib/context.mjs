@@ -42,6 +42,7 @@ export class Ctx {
     this.json = args.bool('json');
     this.lines = [];
     this.m = ownName(env);
+    this.endsAgents = false;
     this._board = null;
     this._root = null;
     this._who = null;
@@ -71,6 +72,7 @@ export class Ctx {
         const dir = this.repoDir(repo, { quiet: true });
         return dir ? isAncestor(dir, a, c) : false;
       };
+      b.ender = this.endsAgents ? writerId(this.root) : null;
       this._board = b;
     }
     return this._board;

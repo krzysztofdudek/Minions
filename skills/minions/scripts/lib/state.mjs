@@ -788,7 +788,16 @@ export class Board {
   }
 
   holdsArea(batch) {
+    if (this.waitsOnAnswers(batch)) return false;
     return batch.state !== 'reported' || !(this.batchHold(batch) || this.landsByEngine(batch));
+  }
+
+  // only a batch its worker has left gives up its area on a question: one a worker still works in keeps it
+  waitsOnAnswers(batch) {
+    if (batch.state !== 'back' || !this.answerWait(batch)) return false;
+    const reported = batch.reports.at(-1)?.cards ?? {};
+    const open = this.cardsOf(batch.active).filter((c) => reported[c.id]?.state !== 'done');
+    return open.length > 0 && open.every((c) => this.holdsOn(c).length > 0);
   }
 
   usesRefs() {
@@ -1372,14 +1381,18 @@ function saysKeep(s) {
 const plainWords = (s) => String(s ?? '').toLowerCase().replace(/’/g, '\'').replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
 const CLAUSE = /\s*[,;:–—]\s*|\.\s+|\s+-\s+/;
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const sayingRe = (s, flags) => new RegExp(`(?<!\\p{L})${escapeRe(s)}(?!\\p{L})`, flags);
+const withoutSaid = (s, said) => (said ? s.replace(sayingRe(said, 'giu'), ' ') : s);
+
 // one clause in another language may hold the change he asks for
 function addsNothing(rest, said, others) {
-  return !ASKS_OTHER.test(rest) && !namesOther(rest, others) && rest.split(CLAUSE).every((c) => !c.trim() || c.trim() === said || inEnglish(c, true));
+  const left = withoutSaid(rest, said);
+  return !ASKS_OTHER.test(left) && !namesOther(left, others) && left.split(CLAUSE).every((c) => !c.trim() || inEnglish(c, true));
 }
 
 function namesOther(s, others) {
-  const named = others.map(plainWords).filter(Boolean);
-  return s.split(CLAUSE).some((c) => named.includes(c.trim()));
+  return others.map(plainWords).some((o) => !!o && sayingRe(o, 'iu').test(s));
 }
 
 export function keepsDefault(fallback, answer, choice = null, others = []) {
@@ -1388,7 +1401,9 @@ export function keepsDefault(fallback, answer, choice = null, others = []) {
   const said = plainWords(fallback);
   if (said && text === said) return true;
   const yes = /^(yes|ok)(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
-  if (yes) return !namesOther(yes[2], others) && (addsNothing(yes[2], said, others) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said, others)));
+  if (yes) return addsNothing(yes[2], said, others) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said, others));
+  const no = /^no(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
+  if (no && said && withoutSaid(no[1], said) !== no[1] && addsNothing(no[1], said, others)) return true;
   if (said && text.startsWith(said)) {
     const rest = text.slice(said.length);
     if (/^\s*[,;:–—-]/.test(rest) || /^\.\s/.test(rest)) return addsNothing(rest.replace(/^[\s.-]+/, ''), said, others);
@@ -1467,6 +1482,15 @@ function setCard(card, set) {
   card.class ??= 'standard';
   card.difficulty ??= 'ordinary';
   card.kind ??= 'task';
+}
+
+function holdFor(from, to) {
+  const add = from.blocks.filter((id) => !to.blocks.includes(id));
+  if (!add.length) return;
+  to.blocks = [...to.blocks, ...add];
+  to.waits = 'held';
+  to.meanwhile = null;
+  to.default = null;
 }
 
 const HANDLERS = {
@@ -1997,11 +2021,20 @@ const HANDLERS = {
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}) };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
     const next = e.rewritten ? b.questions.get(e.rewritten) : null;
     if (next) {
       next.rewrites = q.id;
       for (const x of b.batches.values()) if (x.built?.defaults.includes(q.id) && !x.built.defaults.includes(next.id)) x.built.defaults.push(next.id);
+    }
+    const aimed = e.points ? b.questions.get(e.points) : null;
+    if (aimed && !aimed.answer) holdFor(q, aimed);
+    for (const x of b.questions.values()) {
+      if (x.answer?.points !== q.id) continue;
+      if (e.rewritten) {
+        x.answer = { ...x.answer, points: e.rewritten };
+        if (next && !next.answer) holdFor(x, next);
+      } else x.answer = { ...q.answer, relayed: q.id };
     }
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;
     if (l && l.state === 'open') {

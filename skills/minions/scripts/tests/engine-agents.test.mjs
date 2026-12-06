@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, until, midday } from './helpers.mjs';
+import { engineCtx, Tick } from '../lib/engine.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { HEAD, GO, SLOW, go, DIES, APPROVE, runner, setup, tick, of, settle, budgetOfOne, openQuestions, coming, started } from './engine-kit.mjs';
 
@@ -281,4 +282,67 @@ test('engine: a worker that cancels its own batch is not stopped by its own canc
   } finally {
     if (pidAlive(first)) process.kill(first, 'SIGKILL');
   }
+}));
+
+// the engine reads the board, its agent hands in and ends, and only then the round asks whether that agent still runs
+async function endsDuringRound(e, label) {
+  const round = new Tick(engineCtx(e.dir, e.env()));
+  const visits = round.visits.bind(round);
+  round.visits = function* () {
+    yield 'read';
+    yield* visits();
+  };
+  const steps = round.run();
+  for (let s = steps.next(); s.value !== 'read'; s = steps.next()) assert.equal(s.done, false, 'the round ended before its visits');
+  go(e, label);
+  await settle(e);
+  while (!steps.next().done);
+  return round.done.join('\n');
+}
+
+for (const attempts of ['3', '1']) {
+  test(`engine: a worker that reports and ends while a round runs is not started again by that round and its batch does not escalate, with attempts ${attempts}`, withEnv({}, async (e) => {
+    setup(e, { worker: SLOW });
+    e.ok(['set', 'attempts', attempts, '--words', 'w']);
+    e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+    tick(e);
+    assert.equal(await endsDuringRound(e, 'B1'), '');
+    assert.deepEqual(started(e), ['worker']);
+    assert.deepEqual(of(e, 'lead.open'), []);
+    assert.match(tick(e), /A1 ended: done/);
+    assert.equal(e.json(['show', 'B1']).state, 'landed');
+    assert.deepEqual(started(e), ['worker']);
+  }));
+
+  test(`engine: a reviewer that gives its verdict and ends while a round runs is not started again by that round and its review is not stalled, with attempts ${attempts}`, withEnv({}, async (e) => {
+    setup(e);
+    e.ok(['set', 'attempts', attempts, '--words', 'w']);
+    e.ok(['set', 'runner.reviewer.cmd', runner(e, 'reviewer.mjs', `${HEAD}${GO}${APPROVE.slice(HEAD.length)}`), '--words', 'use the script']);
+    e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', DIES), '--words', 'use the script']);
+    e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+    tick(e);
+    await settle(e);
+    assert.match(tick(e), /A2 reviewer r1 started on V1/);
+    assert.equal(await endsDuringRound(e, 'V1'), '');
+    assert.deepEqual(started(e), ['worker', 'reviewer']);
+    assert.deepEqual(of(e, 'lead.open'), []);
+    assert.match(tick(e), /A2 ended: done/);
+    assert.equal(e.json(['show', 'B1']).state, 'landed');
+    assert.deepEqual(started(e), ['worker', 'reviewer']);
+  }));
+}
+
+test('engine: a lead that closes its call and ends while a round runs is not started again by that round', withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['set', 'attempts', '2', '--words', 'w']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}${GO}m('lead', label, '--note', 'left as it is');\n`), '--words', 'use the script']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  for (let i = 0; i < 2; i++) {
+    tick(e);
+    await settle(e);
+  }
+  assert.match(tick(e), /L1 escalated on B1\n.*A3 lead lead started on L1/);
+  assert.equal(await endsDuringRound(e, 'L1'), '');
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.deepEqual(started(e), ['worker', 'worker', 'lead']);
 }));
