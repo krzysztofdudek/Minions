@@ -186,7 +186,7 @@ test('t3-workflow: stopping an agent cancels its run in T3', withEnv({}, async (
   const t = fakeT3(e);
   setup(e);
   e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
-  t.mode('hang');
+  t.mode('hang cancelled');
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['_engine', '--once']);
   const deadline = Date.now() + PATIENCE;
@@ -202,6 +202,7 @@ test('t3-workflow: stopping an agent cancels its run in T3', withEnv({}, async (
   assert.match(end.title, /^cancelled/);
   e.ok(['_engine', '--once']);
   assert.equal(t.calls().filter((c) => c[1] === 'cancel').length, 1, 'a run is cancelled once');
+  await settle(e);
 }));
 
 test('t3-workflow: with workflows off the preset says which setting to turn on and sets nothing', withEnv({}, (e) => {
