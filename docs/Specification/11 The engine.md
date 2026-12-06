@@ -82,6 +82,7 @@ Then, in order:
    **Waits nobody holds** (9).
    First close each open lead call `wait` on which no lead runs and whose wait has ended (note `what it was raised for no longer waits`).
    Then, with a `lead` runner set, open a lead call `wait` (`ref` the batch, card or agent, `key` the kind and that ref, `cards`) for each wait that has waited `wait.limit` minutes, once for each wait: a call opened after the wait began holds it, whatever became of that call.
+   A ready defect that no run shows red on the target (it has no probe and no check of its own, or its probe or check passes there) gets one such call at once, without `wait.limit`: the lead shows its fault with a probe, or asks the owner one question that blocks the card (`--blocks`). The call holds the defect until something about the card, or a question that blocks it, is written after the call closed; a question that blocks the card holds it out of the wait until he answers.
    A lead that ends `attempts` times without closing the call leaves the move with the console; the owner is asked nothing about it.
 8. **Shaping.**
    Accepted, unshaped cards and no open `shape` call: open one.

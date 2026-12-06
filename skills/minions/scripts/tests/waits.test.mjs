@@ -23,6 +23,14 @@ const lead = (e, code = LEAD_NOTHING) => e.ok(['set', 'runner.lead.cmd', runner(
 const brief = (e, label) => fs.readFileSync(path.join(e.dir, '..', `brief-${label}.txt`), 'utf8');
 const waitCalls = (e) => of(e, 'lead.open').filter((l) => l.situation === 'wait');
 const waits = (e) => e.json(['health', 'waits']).items;
+const LEAD_SHOWS = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
+m('probe', '1', 'node -e "process.exit(1)"');
+m('lead', label, '--made', '1', '--note', 'the fault shows red on the target');
+`;
+const LEAD_ASKS = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
+const asked = m('ask', 'Does the search box jump on a phone?', '--context', 'No command shows the jump.', '--option', 'yes => the card is worked', '--option', 'no => the card is dropped', '--recommend', '1', '--because', 'phone users report it', '--blocks', '1');
+m('lead', label, '--made', 'Q' + asked.stdout.match(/^Q(\\d+) asked/m)[1], '--note', 'no command shows the fault: asked the owner');
+`;
 
 test('a lead that hands in without naming a record is a failed call: health counts it, and the engine raises no lead on the same thing until something about it changes', withEnv({}, async (e) => {
   setup(e);
@@ -192,3 +200,64 @@ test('health counts the files of landing conflicts over the last 7 days, the mos
   assert.equal(probeCost({ batches, runs }), 15);
   assert.equal(probeCost({ batches: new Map(), runs: new Map() }), null);
 });
+
+test('a defect with no probe and no check of its own shows in health, and the engine raises one lead on it at once to show its fault; the probe that lead records puts it on the next dispatch', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SHOWS), '--words', 'use the script']);
+  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  assert.match(e.ok(['health', 'waits']), /card 1 has nothing a command can run to show its fault/);
+  assert.match(tick(e), /L1 wait on 1\b/);
+  await settle(e);
+  assert.match(brief(e, 'L1'), /^- show the fault with a probe that is red on the target: minions probe 1 /m);
+  assert.match(brief(e, 'L1'), /^- when no command can show it, ask the owner one question about the card, which holds the card until he answers: minions ask .* --blocks 1$/m);
+  const after = tick(e);
+  assert.doesNotMatch(after, /L\d+ wait/);
+  assert.match(after, /B1 dispatched: 1 card/);
+  assert.equal(waitCalls(e).length, 1, 'one lead for the fault');
+  await settle(e);
+}));
+
+test('a defect whose check is green on the target gets one lead to show its fault, and no second one while that call stands', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SHOWS), '--words', 'use the script']);
+  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[run] the search box stays on its row', '--words', 'w']);
+  assert.match(tick(e), /L1 wait on 1\b/);
+  await settle(e);
+  assert.match(tick(e), /B1 dispatched: 1 card/);
+  await settle(e);
+  assert.equal(waitCalls(e).length, 1, 'one lead for one fault');
+}));
+
+test('a lead that ends without showing the fault leaves its defect alone until the card changes: no second call on later rounds', withEnv({}, async (e) => {
+  setup(e);
+  lead(e);
+  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  assert.match(tick(e), /L1 wait on 1\b/);
+  await settle(e);
+  assert.equal(e.json(['show', 'L1']).failed, true);
+  assert.doesNotMatch(tick(e), /L\d+ wait/);
+  assert.doesNotMatch(tick(e), /L\d+ wait/);
+  assert.equal(waitCalls(e).length, 1, 'nothing about card 1 changed: no second call');
+  e.ok(['edit', '1', '--c', '[see] the search box stays on its row and on a phone', '--words', 'add the phone']);
+  assert.match(tick(e), /L2 wait on 1\b/, 'the card changed after the failed call: a new call');
+  await settle(e);
+  assert.equal(waitCalls(e).length, 2);
+}));
+
+test('a defect the lead cannot show is held by one question to the owner until he answers, and his answer lets the engine raise one more call', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_ASKS), '--words', 'use the script']);
+  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  assert.match(tick(e), /L1 wait on 1\b/);
+  await settle(e);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  const refused = e.run(['dispatch', '1']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /card 1 is blocked by Q1/);
+  assert.doesNotMatch(tick(e), /L\d+ wait/, 'the question holds the card: no second call');
+  assert.equal(waitCalls(e).length, 1);
+  e.ok(['answer', 'Q1', 'it jumps on phones too', '--words', 'it jumps on phones too']);
+  assert.match(tick(e), /L2 wait on 1\b/, 'his answer changed the card: one more call');
+  await settle(e);
+  assert.equal(waitCalls(e).length, 2);
+}));

@@ -125,14 +125,15 @@ function faultWaits(ctx, b) {
   const tips = new Map();
   const out = [];
   for (const c of b.cardsIn('ready')) {
-    if (c.kind !== 'defect' || b.dispatchBlockers(c).length || b.unshaped(c) || b.needsRepro(c)) continue;
+    if (c.kind !== 'defect' || b.dispatchBlockers(c).length || b.unshaped(c)) continue;
     const start = reproStart(ctx, c, tips);
     if (!start) continue;
+    const bare = b.needsRepro(c);
     const why = faultUnshown(ctx, c, start);
-    if (!why) continue;
+    if (!bare && !why) continue;
     out.push({
       kind: 'unshown', key: `unshown:${c.id}`, ref: c.id, cards: [c.id], since: c.at,
-      what: `card ${c.no} waits for its fault to be shown${why === 'unreproduced' ? ', and its worker could not reproduce it' : ''}`,
+      what: bare ? `card ${c.no} has nothing a command can run to show its fault` : `card ${c.no} waits for its fault to be shown${why === 'unreproduced' ? ', and its worker could not reproduce it' : ''}`,
       move: ctx.cmd(`probe ${c.no} "<a command that fails on ${b.branchOf(c.repo ?? null)} now>"`),
     });
   }
@@ -155,4 +156,10 @@ export function changedSince(b, ids, n) {
 
 export function waitCalled(b, w) {
   return [...b.leads.values()].some((l) => l.situation === 'wait' && l.key === w.key && Date.parse(l.at) >= Date.parse(w.since));
+}
+
+// from the close, not the opening: what a call writes while it is open is not a change to wait for
+export function faultCalled(b, w) {
+  const ids = [w.ref, ...[...b.questions.values()].filter((q) => q.blocks.includes(w.ref)).map((q) => q.id)];
+  return [...b.leads.values()].some((l) => l.situation === 'wait' && l.key === w.key && (l.state === 'open' || !changedSince(b, ids, l.closedN)));
 }
