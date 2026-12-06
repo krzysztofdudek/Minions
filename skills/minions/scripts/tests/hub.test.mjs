@@ -241,3 +241,23 @@ test('every function the assembled hub page calls is defined in it', () => {
   const missing = [...called].filter((n) => !KEYWORDS.has(n) && !BROWSER.has(n) && !declared.has(n) && !params.has(n) && !(n in globalThis));
   assert.deepEqual(missing, []);
 });
+
+test('hub: an act made on the hub is written to the Done here today list of its own board', () => {
+  const source = fs.readFileSync(path.join(path.dirname(PAGE_FILE), 'hub.html'), 'utf8');
+  const sent = [];
+  const make = new Function('document', 'fetch', 'now', `${pagePiece(source, 'doneAdd')}\nreturn doneAdd;`);
+  const doneAdd = make({ querySelector: () => ({ content: 'tok' }) }, (url, init) => { sent.push({ url, init }); return Promise.resolve(); }, () => Date.parse('2026-12-06T10:00:00Z'));
+  assert.equal(doneAdd('Answered Q3.', { do: 'unpark', cards: [4] }, 'Undone.', null, null, null), null, 'an act with no board is written nowhere');
+  assert.equal(sent.length, 0);
+  const id = doneAdd('Answered Q3.', { do: 'unpark', cards: [4] }, 'Undone.', null, null, 'a b');
+  assert.equal(typeof id, 'string');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].url, '/b/a%20b/done');
+  assert.equal(sent[0].init.method, 'POST');
+  assert.equal(sent[0].init.headers['x-minions-token'], 'tok');
+  const { add } = JSON.parse(sent[0].init.body);
+  assert.deepEqual({ id: add.id, text: add.text, undo: add.undo, undone: add.undone }, { id, text: 'Answered Q3.', undo: { do: 'unpark', cards: [4] }, undone: 'Undone.' });
+  const page = hubPage('t');
+  assert.match(pagePiece(page, 'sendPending'), /doneAdd\('Recorded ' \+ p\.what \+ '\.', null, null, null, null, p\.body\.board\)/, 'an answer sent from a held note reaches its board');
+  assert.match(pagePiece(source, 'doAct'), /doneAdd\(said, opts\.undo, opts\.undone, null, null, body\.board\)/);
+});

@@ -3349,8 +3349,8 @@ async function sendPending(p) {
   const r = await post(p.body);
   const i = PENDING.indexOf(p); if (i >= 0) PENDING.splice(i, 1);
   if (!r.ok) { if (p.hide) S.hide.delete(p.hide); cardsOfHeld(p).forEach((n) => S.hideCards.delete(n)); rebuild(); render(); refused(r, actWhat(p.body)); }
-  else if (notDoneText(p.body, r)) { const t = notDoneText(p.body, r); doneAdd(t); toast(t, null, { warn: true, long: true }); announce(t); }
-  else { doneAdd('Recorded ' + p.what + '.'); announce('Recorded ' + p.what + '.'); }
+  else if (notDoneText(p.body, r)) { const t = notDoneText(p.body, r); doneAdd(t, null, null, null, null, p.body.board); toast(t, null, { warn: true, long: true }); announce(t); }
+  else { doneAdd('Recorded ' + p.what + '.', null, null, null, null, p.body.board); announce('Recorded ' + p.what + '.'); }
   loadState('act');
 }
 function flushPending() { PENDING.filter((p) => !p.sending).forEach((p) => sendPending(p)); }
