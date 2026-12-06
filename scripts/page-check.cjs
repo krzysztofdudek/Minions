@@ -949,6 +949,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
     await pick(page, 'reach', 'reviewer');
     const both = await page.getAttribute('[data-pk="reach"]', 'aria-label');
     ok(/Workers/.test(both) && /Reviewers/.test(both), 'a rule can reach several things at once: ' + both);
+    await shot(page, 'rule-replace-reach');
     await page.fill('#nr-text', 'Every amount on a PDF uses the firm\'s locale, always');
     await key(page, 'Control+Enter');
     ok(!!(await until(async () => (await reach('Every amount on a PDF uses the firm\'s locale, always')) !== null)), 'the replaced rule is in force');
