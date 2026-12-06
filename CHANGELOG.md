@@ -51,6 +51,12 @@ What changed between versions of Minions, for the person who runs one version an
 - What you tick for a whole tag is written up for you only once every card of the tag that is not dropped has landed or been declared done.
 - A decision of the lead that changes what you see or get now reaches you as a question that already runs on the lead's choice. Answer against it and the work built under it goes back.
 - The header of the board page no longer counts rulings made without asking. They stay on Rules, and `minions list decisions` now prints the command that overturns each.
+- The note with `Undo` on the board page now hides after 10 seconds or when you leave the screen. You can still take the act back under `Done here today` on Your turn. The note of an answer or another decision that is not recorded yet stays until it is, and comes back when you return to its screen.
+- `Drop` on the board page now asks first, also for one card.
+- The first card of Ready no longer offers `Move up` and `Move to top`.
+- A pull request that is not ready to merge is now an item of Your turn like the others, instead of a block under the list.
+- The first line of the hub's page now reads like `8 agents at work · 39 things wait on you`, without the machine's name. `minions hub --status` prints what it printed before.
+- On the hub, an item's tags sit on a line of their own.
 
 ### Fixed
 
@@ -61,6 +67,8 @@ What changed between versions of Minions, for the person who runs one version an
 - While an agent looked after a pull request, the board page could show its raw output as the last thing it said. It now shows the words.
 - `minions serve --stop` and `minions hub --stop` printed `not running` for a server started with `--host` on another address of the machine. They removed its record and left it running. Both now ask at that address. When the recorded process runs and does not answer, `--stop` fails and keeps the record, and `--status` prints `no answer from <url>` instead of `not running`.
 - With the engine on and no server or hub running, `minions next` said the engine makes the other moves itself. Nothing was driving it, so the moves waited. It now says that no server or hub drives the engine, and names `minions serve` or `minions hub` as the way to start one.
+- On a phone, the row of column tabs on the board page jumped back to the chosen column whenever the board changed.
+- On Your turn, the heading could count more things than the list and `1 of N` did.
 
 ## 0.2.0 (2026-12-05)
 

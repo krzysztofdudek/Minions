@@ -81,6 +81,8 @@ main { max-width: 1440px; margin: 0 auto; padding: 22px 24px 48px; }
 .exh a { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 9px; border: 1px solid var(--lit); border-radius: 8px; font-size: 12px; color: var(--bone); }
 .exh a:hover { border-color: var(--gold-dim); color: var(--gold); }
 .item .acts { display: flex; align-items: center; gap: 8px; margin-top: 11px; }
+.item .tags { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 10px; min-width: 0; }
+.item .tags span { font: 500 max(11px, var(--t-min, 0px)) var(--mono); color: var(--gray2); overflow-wrap: anywhere; }
 dialog { width: min(440px, calc(100% - 24px)); padding: 18px 20px; background: var(--panel); color: var(--bone); border: 1px solid var(--lit); border-radius: 14px; }
 dialog::backdrop { background: rgba(0,0,0,.65); }
 dialog h2 { font-size: 17px; font-weight: 650; }
@@ -89,8 +91,6 @@ dialog input, dialog textarea { display: block; width: 100%; min-height: 40px; p
 dialog p { margin-top: 10px; font-size: 12.5px; color: var(--gray); }
 dialog p.err { color: var(--amber); }
 dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
-.item .acts .tags { display: flex; flex-wrap: wrap; gap: 5px; min-width: 0; }
-.item .acts .tags span { font: 500 max(11px, var(--t-min, 0px)) var(--mono); color: var(--gray2); }
 .empty { border: 1px dashed var(--lit); border-radius: 14px; padding: 18px 16px; color: var(--gray); font-size: 13px; }
 
 .boards { margin-top: 34px; }
@@ -252,7 +252,8 @@ function item(it) {
     (it.default ? '<p class="def"><b>Meanwhile:</b> ' + esc(it.default) + '</p>' : '') +
     pending(it) + cardList(it) +
     ((it.exhibits || []).length ? '<div class="exh">' + it.exhibits.map((x) => '<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer" title="Exhibit of card ' + x.card + '">' + esc(x.caption || x.file.split('/').pop()) + ' ↗</a>').join('') + '</div>' : '') +
-    '<div class="acts"><a class="btn" href="' + esc(it.open) + '">Open on its board</a><button type="button" class="btn quiet" data-act="notyet" data-board="' + esc(it.board) + '" data-arg="' + esc(it.item) + '" data-what="' + esc(head) + '">Not yet…</button><span class="grow"></span><span class="tags">' + tags + '</span></div></li>';
+    (tags ? '<div class="tags">' + tags + '</div>' : '') +
+    '<div class="acts"><a class="btn" href="' + esc(it.open) + '">Open on its board</a><button type="button" class="btn quiet" data-act="notyet" data-board="' + esc(it.board) + '" data-arg="' + esc(it.item) + '" data-what="' + esc(head) + '">Not yet…</button></div></li>';
 }
 function queue(id, title, sub, list) {
   const shown = list.filter(passes);
@@ -290,7 +291,7 @@ function renderHome() {
   let h = '';
   if (d.machine) {
     const m = d.machine;
-    h += '<section class="stands" aria-label="What the work stands on"><p class="line"><span class="lamp ' + (m.on === 'nothing' ? 'idle' : 'on') + '"></span><span>' + esc(m.line) + '</span></p>' +
+    h += '<section class="stands" aria-label="What the work stands on"><p class="line"><span class="lamp ' + (m.on === 'nothing' ? 'idle' : 'on') + '"></span><span>' + esc(m.head) + '</span></p>' +
       (m.stale.length ? '<ul class="stale">' + m.stale.map((x) => '<li>' + esc(x.boardName) + ': ' + esc(x.text) + ' → <code>' + esc(x.move) + '</code></li>').join('') + '</ul>' : '') + '</section>';
   }
   if (!d.patterns.length) h += '<div class="hint"><p>The hub looks for boards in no folder yet. Tell it where, on this machine:</p><p style="margin-top:8px"><code>minions hub find add "~/repos/*/*"</code></p></div>';

@@ -161,6 +161,11 @@ test('Not yet hides a pull request that waits for his merge, and the work stays 
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
   e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--mergeable', 'yes']);
   assert.deepEqual(waiting(e), ['merge:B1']);
+  e.ok(['pr', 'B1', '--seen', '--gates', 'red', '--mergeable', 'no']);
+  e.ok(['later', 'B1', '--words', 'not now']);
+  assert.match(e.json(['owner']).later[0].title, /^Pull request #1 waits to be merged \(B1\)$/);
+  e.ok(['later', 'B1', '--back', '--words', 'now']);
+  e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--mergeable', 'yes']);
   assert.match(e.ok(['later', 'B1', '--until', FUTURE, '--words', 'after the demo']), /^B1 put off until 2999-01-01: /m);
   assert.deepEqual(waiting(e), []);
   assert.deepEqual(e.json(['owner']).merges.count, 0);

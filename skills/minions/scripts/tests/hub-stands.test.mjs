@@ -77,6 +77,8 @@ test('each board and the machine say in one line what the work stands on now, an
   const m = machineStands(boards, 'box');
   assert.equal(m.on, 'credit');
   assert.equal(m.line, 'box stands on credit · holds 1 of 8 boards · also the owner: 3 things, the gates of 1 pull request, people outside: 1 question, a place this machine cannot reach');
+  assert.match(m.head, /^(No agent|\d+ agents?) at work · 3 things wait on you · out of credit/);
+  assert.doesNotMatch(m.head, /box/, 'the head line of the hub page names no machine');
   assert.deepEqual(m.stale.map((x) => [x.boardName, x.label]), [['stale', 'B1']]);
   const undriven = board(e, 'undriven');
   e.ok(['add', 'waits for a driver', '--c', 'works', '--area', 'u', '--words', 'w'], { cwd: undriven });

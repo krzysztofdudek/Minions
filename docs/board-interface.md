@@ -24,7 +24,7 @@ A second reader exists and matters less: an agent session asked "show me the boa
 3. **Overview first, detail on demand.** A card on the board shows its number, its title and the one fact that matters now. Everything else is one click away in the inspector, which opens beside the list and never hides it on a wide screen.
 4. **Colour carries meaning, never decoration.** Green and red appear only on what the tool observed: a run, a probe, a landing. Gold marks what a person said and what waits on the owner. Everything else is bone and warm gray. No fact is told by colour alone: each state also has a shape (filled dot seen, ring pending, cross failed, quote mark said).
 5. **Live and calm.** The board updates by itself. Nothing moves under the pointer: while the owner hovers or has something selected in a list, new items wait behind a small "2 updates" pill, and no change redraws a lane while a finger is on it or its scroll still coasts. Timers tick. Nothing flashes.
-6. **A tap opens, a button acts.** A tap or a click on a card, a row or a tile only opens it; the buttons that change something are in what opens. A weighty act (one that touches many cards, the engine, a series or a rule, or cannot be taken back) asks first and says what it touches. Undo has no countdown (section 3).
+6. **A tap opens, a button acts.** A tap or a click on a card, a row or a tile only opens it; the buttons that change something are in what opens. A weighty act (one that touches many cards, the engine, a series or a rule, or cannot be taken back) asks first and says what it touches. Undo shows no countdown (section 3).
 7. **Keys move and open, buttons change.** Keys go between screens, lists and cards and open what is there. A key shown next to a button does what the button says. Everything also works with the pointer alone.
 8. **His words, as he typed them.** Wherever the owner decides something, he types or picks his own words, and the board shows them back verbatim, in whatever language he used.
 9. **No estimates.** The board says what is happening and since when. It never says how long something will take.
@@ -73,10 +73,10 @@ Where the rail is too narrow for the engine's words (below 1100 px) and on a pho
 
 **Addresses**: every screen and every selection has a hash address (`#/turn/2`, `#/board/176`, `#/live/A12`, `#/series/ux-fixes`, `#/health/protection`), so a link opens the same view and Back works.
 
-**Toasts** appear at the bottom centre: what happened, and `Undo` where it applies. A note with `Undo` stays until the owner's next act or until he closes it, and never covers a button. The note of a held act also goes when its act is sent by itself.
+**Toasts** appear at the bottom centre: what happened, and `Undo` where it applies. A note with `Undo` never covers a button. It hides 10 seconds after it appears (not while the pointer or the focus is on it) and when the owner leaves its screen; the Undo itself stays until his next act, under `Done here today` and on `⌘ Z`. The note of a held act is the one place its Undo can be tapped, so it stays until the act is sent or the note is closed; it hides on another screen and is back when he returns.
 
 - **Held, then sent.** An answer, a kept default, a tick, a returned card, the acceptance of one card, taking one into consideration and `Done` on his own task are not sent at once: the page sends the act at his next act, when he closes the note, or once the page has been shown and untouched for 20 seconds, and `Undo` before that records nothing. Any tap, key, scroll or pointer move starts the 20 seconds again. If the page is hidden or left first (another tab, a locked screen), the act is not sent, and the page says so when he returns.
-- **Sent at once, with Undo.** Putting away one card, dropping one card, bringing a card back, a move in Ready and a new card are recorded at once; `Undo` posts the act that takes it back.
+- **Sent at once, with Undo.** Putting away one card, dropping one card (after a question), bringing a card back, a move in Ready and a new card are recorded at once; `Undo` posts the act that takes it back.
 - **Sent after a question.** Where `Undo` follows a weighty act (pausing or resuming the engine; putting away, bringing back, closing or reopening a series; putting away or dropping several cards), it asks the counted question of the opposite act instead of reversing it on one tap.
 
 ## 4. Screens
@@ -85,7 +85,7 @@ Where the rail is too narrow for the engine's words (below 1100 px) and on a pho
 
 The home screen whenever something waits. One thing in the middle, the queue on the left, its context on the right.
 
-- **Header**: `YOUR TURN` · "3 things wait on you" · "Since your last visit 2 h ago: 9 cards landed · 1 landing came back red and was fixed · 3 acts were recorded in your name (review)". At the right: `1 of 3` with previous and next.
+- **Header**: `YOUR TURN` · "3 things wait on you" · "Since your last visit 2 h ago: 9 cards landed · 1 landing came back red and was fixed · 3 acts were recorded in your name (review)". At the right: `1 of 3` with previous and next. The heading, the count over the queue and the `of` of this pager are one number.
 - **Queue** (280 px): ordered by how many cards each item holds, then by age. Each item: an icon for its kind, the title in two lines, and one line of consequence: `holds 2 cards` in gold, or `holds nothing` in gray, and `on its default for 40 min` where a default is in force.
 - **Not yet…** stands beside the kind of every item, and on every task under `What you do yourself`. It opens a sheet with a day, or a card number or a tag, and the owner's words. The item leaves the queue until that day, until that card is done, or until that tag's cards are done; with nothing named it is back the next day. It is held with Undo like an answer. The hub offers the same on every item of its two queues.
 - **Waiting outside** (under the queue, read-only; not in the queue, its count or the header, and shown under the empty state too): the questions to someone outside, each with who it waits on, its default and since when, and the command that records the answer. The owner answers nothing here.
@@ -96,7 +96,7 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 
   *Tick*: the exhibit first and large, with tabs when there are several and `Open in a new tab`. Then "Done when": the card's criteria, each with its evidence. Primary `This is it`. Secondary `Not this` (`X`), which opens a field "What is wrong, in your words" and sends the card back to Ready with them.
 
-  *Ideas*: a table of the proposed cards, each with a checkbox, its title, who proposed it, its series, its plain line for the owner under the title, and under that its why in small grey, marked `for agents`. A card without a plain line shows its title and its why as before. None is selected at the start. Primary `Accept selected`, with the number. Secondary `Put away` and `Drop`. Accepting, putting away or dropping more than one asks first and lists them.
+  *Ideas*: a table of the proposed cards, each with a checkbox, its title, who proposed it, its series, its plain line for the owner under the title, and under that its why in small grey, marked `for agents`. A card without a plain line shows its title and its why as before. None is selected at the start. Primary `Accept selected`, with the number. Secondary `Put away` and `Drop`. Dropping asks first, also one idea; accepting or putting away more than one asks first. The question lists them.
 
   *Stalled review* (the engine's reviewer ended as often as `attempts` allows without a verdict): who reviews and since when. What happened, and which batch cannot land without a verdict. The commands to type in a terminal; the page cannot restart a reviewer. Primary `Open the batch` (`Enter` or `O`), `Open the card` for a debt review.
 
@@ -106,7 +106,9 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 
   *Conflict markers* (a batch that came back for them and waits for the owner's word, one item per batch): the batch, its worker, since when and where the markers are. Two commands to type in a terminal: `fine` when they are meant to be there, `takeover` when they are leftovers (`cancel` once no takeover is left). Primary `Open the batch` (`Enter` or `O`).
 
-  *To merge* (a pull request that waits only on the owner's merge, one item per batch): titled with the pull request's number, the batch, its cards, a link, and the last look with who made it and how long ago. One command to type in a terminal: `land`, for after the merge; with the engine on the board finds the merge itself. Primary `Open pull request #<n>`, secondary `Open the batch` (`Enter`). Such a pull request is counted and shown once, as this item: the block of pull requests to merge under the queue lists only the owner's pull requests that are still in care, each with its last look.
+  *To merge* (a pull request that waits only on the owner's merge, one item per batch): titled with the pull request's number, the batch, its cards, a link, and the last look with who made it and how long ago. One command to type in a terminal: `land`, for after the merge; with the engine on the board finds the merge itself. Primary `Open pull request #<n>`, secondary `Open the batch` (`Enter`). Such a pull request is counted and shown once, as this item.
+
+  *Pull request* (one of the owner's that is still in care, one item per batch, after everything that waits): titled with its number, the batch, its cards, a link, and the last look with who made it and how long ago. Primary `Open the batch` (`Enter`). When nothing else waits, these are not items: the screen says how many pull requests wait for the owner's merge and lists them in one block.
 
   *Sent back to you by a reviewer or the lead* (a drift note, a budget reached, a protection changed): the fact, the two or three choices as buttons, the first one primary.
 - **Context** (320 px): **Holds**, the cards that wait on this item; **About**, the card, batch and agent involved; **Trace**, the related events in small mono type.
@@ -123,7 +125,7 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 | Column | What a card shows | What a tap or click does |
 |---|---|---|
 | Ideas | dashed outline, title, who proposed it | opens the card; `Accept`, `Take into consideration`, `Put away` and `Drop` are there |
-| Ready | its place in the order, title, one badge when blocked, unshaped, a blocker, or carrying a red probe | opens the card, with `Move up`, `Move down` and `Move to top`; a mouse can also drag a card within the column (not on a phone). The order is the owner's and the engine takes from the top |
+| Ready | its place in the order, title, one badge when blocked, unshaped, a blocker, or carrying a red probe | opens the card, with `Move up`, `Move down` and `Move to top` (the first card has only `Move down`); a mouse can also drag a card within the column (not on a phone). The order is the owner's and the engine takes from the top |
 | Doing | grouped by batch: batch, worker, model, a ticking timer, the agent's last line, `Open pull request #<n>` while it waits in one; under it the batch's cards | the batch head opens its agent in Live; a card opens |
 | Checking | the one thing it waits for: `your tick`, `review`, `probe still red` | opens the card; `Open your tick` goes to the item in Your turn |
 | Done | the newest thirty, each with what the tool saw | opens the card; a link under the column opens the register in Series |

@@ -201,7 +201,15 @@ export function machineStands(boards, name = machineName()) {
   else line = read.length ? 'nothing: nothing is left to do' : 'nothing: no board yet';
   const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => (k === 'owner' ? `the owner: ${plural(counts.owner, 'thing')}` : say[k]()));
   const driven = read.filter((b) => b.engine?.driver?.here).length;
-  return { name, on, line: `${name} stands on ${line}${also.length ? ` · also ${also.join(', ')}` : ''}`, counts, agents, driven, stale };
+  const head = [
+    agents ? `${plural(agents, 'agent')} at work` : 'no agent at work',
+    counts.owner ? `${plural(counts.owner, 'thing')} ${counts.owner === 1 ? 'waits' : 'wait'} on you` : 'nothing waits on you',
+    counts.credit ? 'out of credit' : null,
+    off ? `engine off on ${plural(off, 'board')} with work left` : null,
+    heldBy('undriven') ? `nothing drives ${plural(heldBy('undriven'), 'board')}` : null,
+    counts.away ? 'a place this machine cannot reach' : null,
+  ].filter(Boolean).join(' · ').replace(/^n/, 'N');
+  return { name, on, line: `${name} stands on ${line}${also.length ? ` · also ${also.join(', ')}` : ''}`, head, counts, agents, driven, stale };
 }
 
 function framed(headers) {
