@@ -332,3 +332,26 @@ test('the helper that stops a server fails when it had to kill it', withEnv({ gi
     stays.kill('SIGKILL');
   }
 }));
+
+test('serve --stop keeps the record of a living server while another server answers at its address', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const mine = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const http = await import('node:http');
+  const stranger = http.createServer((req, res) => res.end(JSON.stringify({ id: 'another-server' })));
+  const port = await new Promise((r) => stranger.listen(0, '127.0.0.1', () => r(stranger.address().port)));
+  const url = `http://127.0.0.1:${port}/`;
+  const file = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.writeFileSync(file, JSON.stringify({ pid: mine.pid, engine: null, port, url, started: new Date().toISOString(), id: 'recorded-server' }));
+  try {
+    assert.equal(e.ok(['serve', '--status']).trim(), `no answer from ${url}; its process ${mine.pid} still runs`);
+    const stop = e.run(['serve', '--stop']);
+    assert.notEqual(stop.code, 0);
+    assert.match(stop.all, /was not stopped/);
+    assert.ok(fs.existsSync(file), 'the record is gone');
+    assert.ok(pidAlive(mine.pid), 'the process was killed');
+  } finally {
+    mine.kill('SIGKILL');
+    stranger.closeAllConnections?.();
+    await new Promise((r) => stranger.close(r));
+  }
+}));
