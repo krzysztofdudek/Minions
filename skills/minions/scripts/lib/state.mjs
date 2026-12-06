@@ -1490,7 +1490,6 @@ function holdFor(from, to) {
   to.blocks = [...to.blocks, ...add];
   to.waits = 'held';
   to.meanwhile = null;
-  to.default = null;
 }
 
 const HANDLERS = {
