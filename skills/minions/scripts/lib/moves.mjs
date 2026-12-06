@@ -14,7 +14,7 @@ import { landsAfter, turnText } from './turns.mjs';
 import { unshownWaits } from './waits.mjs';
 import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
-import { consoleThings, thingMove } from './settle.mjs';
+import { consoleThings, missingMove, thingMove } from './settle.mjs';
 import { clockMs } from './clock.mjs';
 
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
@@ -245,7 +245,7 @@ export function consoleMoves(ctx, t) {
     const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
     return [{ text: `${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, cmd: l ? `${m} show L${l.no}` : `${m} ${again}` }];
   }
-  const moves = [thingMove(ctx, t)];
+  const moves = [missingMove(ctx, t), thingMove(ctx, t)].filter(Boolean);
   if (t.kind === 'markers') {
     const out = leftoverMove(b, t.batch);
     moves.push({ text: `B${t.batch.no}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}`, cmd: `${m} ${out.args}` });
