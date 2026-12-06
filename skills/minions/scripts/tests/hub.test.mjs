@@ -259,5 +259,5 @@ test('hub: an act made on the hub is written to the Done here today list of its 
   assert.deepEqual({ id: add.id, text: add.text, undo: add.undo, undone: add.undone }, { id, text: 'Answered Q3.', undo: { do: 'unpark', cards: [4] }, undone: 'Undone.' });
   const page = hubPage('t');
   assert.match(pagePiece(page, 'sendPending'), /doneAdd\('Recorded ' \+ p\.what \+ '\.', null, null, null, null, p\.body\.board\)/, 'an answer sent from a held note reaches its board');
-  assert.match(pagePiece(source, 'doAct'), /doneAdd\(said, opts\.undo, opts\.undone, null, null, body\.board\)/);
+  assert.match(pagePiece(source, 'doAct'), /doneAdd\(said, opts\.undo, opts\.undone, opts\.expect, null, body\.board\)/);
 });
