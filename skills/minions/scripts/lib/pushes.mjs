@@ -9,6 +9,7 @@ const triedAt = processCache();
 const polledAt = processCache();
 const POLL_MS = 60 * 1000;
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
+const PASSED = new Set(['success', 'neutral', 'skipped']);
 const MOST_TESTS = 20;
 
 const keyOf = (repo) => repo ?? '';
@@ -172,6 +173,7 @@ export function followCi(ctx, repo) {
   });
   const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
   if (!failed.length) {
+    if (!runs.every((r) => PASSED.has(r.conclusion))) return null;
     record({ state: 'green', runs: shown });
     return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green: ${plural(runs.length, 'run')}`;
   }
