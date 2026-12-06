@@ -396,6 +396,8 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .toolbar .srch { flex: 1 1 180px; max-width: 260px; }
 /* On narrow and mid screens, three filter summaries at 260px push the search box onto the second row; 200px keeps it in the first. */
 #app[data-mode="narrow"] .board-filters .pk-t, #app[data-mode="mid"] .board-filters .pk-t { max-width: 200px; }
+/* The Plan has four filter summaries: at 1000 and 1100 pixels its search box starts at the 120-pixel minimum, so it stays in the first row and grows into what is left. */
+#app[data-mode="narrow"] .plan-filters .srch, #app[data-mode="mid"] .plan-filters .srch { flex-basis: 120px; }
 .fsheet { padding: 14px 16px 16px; }
 .fsh-h { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .fsh-h h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 650; }
@@ -2652,7 +2654,7 @@ function vPlan() {
   const L = M();
   const f = S.f;
   const nOn = filterCount();
-  const tb = '<div class="toolbar board-filters" role="toolbar" aria-label="Grouping and filters">' + Picker.trigger('planby') +
+  const tb = '<div class="toolbar board-filters plan-filters" role="toolbar" aria-label="Grouping and filters">' + Picker.trigger('planby') +
     Picker.trigger('tag') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
     '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
     (anyFilter() ? '<button type="button" class="btn sm quiet ph-hide" data-act="clearf" data-k="f-clear">Clear filters</button>' : '') +
