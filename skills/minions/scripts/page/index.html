@@ -1307,6 +1307,7 @@ function loadState(reason) {
   if (loading) { loadAgain = true; return loading; }
   loading = getJson('state').then((st) => {
     S.fetchedAt = now();
+    if (S.ready && reason !== 'act' && S.loadErr == null && !S.stale && S.connected && timeless(S.data) === timeless(st)) { S.lastUpdate = now(); refreshDetails(); return; }
     S.data = st; S.loadErr = null; S.lastUpdate = now();
     const ids = new Set((st.waiting || []).map((w) => queueItem(w).id));
     S.hide.forEach((id) => { if (!ids.has(id) && !pendingHides().has(id)) S.hide.delete(id); });
@@ -1382,6 +1383,8 @@ function sig(st, which) {
   return JSON.stringify([handed, lead, (st.finished || []).map((a) => a.label), (st.reviews || []).map((r) => [r.label, r.stalled]), (st.agents || []).map((a) => [a.label, a.alive, a.state]), (st.next || []).map((x) => [x.kind, x.label, x.waits, (x.cards || []).join(',')])]);
 }
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// The server stamps every state with the moment it was made and the seconds each running piece has lasted: those alone make no change on the board.
+const timeless = (st) => JSON.stringify(Object.assign({}, st, { at: 0 }), (k, v) => (k === 'secs' ? 0 : v));
 function refreshDetails() {
   if (S.sel) loadCard(S.sel, true);
   if (S.liveCard != null) loadCard(S.liveCard, true);
