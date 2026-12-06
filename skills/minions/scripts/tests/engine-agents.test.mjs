@@ -335,7 +335,8 @@ for (const attempts of ['3', '1']) {
 test('engine: a lead that closes its call and ends while a round runs is not started again by that round', withEnv({}, async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '2', '--words', 'w']);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}${GO}m('lead', label, '--note', 'left as it is');\n`), '--words', 'use the script']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}${GO}m('ask', 'Is it still wanted?', '--context', 'Two workers ended without a result.', '--option', 'yes => another worker tries', '--option', 'no => it is dropped', '--recommend', '1', '--because', 'it is small', '--blocks', '1');
+m('lead', label, '--note', 'asked the owner', '--made', 'Q1');\n`), '--words', 'use the script']);
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   for (let i = 0; i < 2; i++) {
     tick(e);
