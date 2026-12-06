@@ -99,6 +99,7 @@ export function cli(argv, { cwd, env, stdin }) {
         if (awaitsFirstSync(root)) throw unsyncedClone(root);
       }
       copyWarning = copyCheck(ctx, command, spec);
+      if (args.has('words') && !spec.read) ctx.refuseAgent();
       loadedModule('./runs.mjs').reconcileRuns(ctx);
       loadedModule('./owed.mjs').sweepOwed(ctx);
       warning = loadedModule('./moves.mjs').dupWarning(ctx.board(), ctx.m);

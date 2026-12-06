@@ -26,7 +26,7 @@ fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ spec, token: process.
   assert.equal(got.path.split(path.delimiter)[0], BIN);
   assert.ok(!got.spec.includes(TOKEN), 'the file does not hold the inherited environment');
   const spec = JSON.parse(got.spec);
-  assert.deepEqual(Object.keys(spec.set).sort(), ['MINIONS_BY', 'MINIONS_ROOT']);
+  assert.deepEqual(Object.keys(spec.set).sort(), ['MINIONS_AGENT', 'MINIONS_BY', 'MINIONS_ROOT']);
   assert.equal(spec.env, undefined);
   if (process.platform !== 'win32') {
     assert.equal(got.fileMode, 0o600);
