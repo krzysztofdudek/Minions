@@ -590,8 +590,9 @@ test('page: the owner\'s own task has a plain state everywhere and its sheet say
   assert.doesNotMatch(own, /agent|unshaped|data-act/);
   assert.match(h.noCriterion({ no: 5, column: 'ready' }, false), /A card needs one before an agent takes it\..*data-act="edit" data-arg="5"/);
   assert.doesNotMatch(h.noCriterion({ no: 5, column: 'ready' }, true), /data-act/);
-  assert.match(h.noCriterion({ no: 5, column: 'doing' }, false), /An agent took it without one\./);
-  assert.match(h.noCriterion({ no: 5, column: 'checking' }, true), /An agent took it without one\./);
+  assert.match(h.noCriterion({ no: 5, column: 'doing' }, false), /An agent took it without one, and a review of its batch judges the work\./);
+  assert.match(h.noCriterion({ no: 5, column: 'checking' }, true), /An agent took it without one, and a review of its batch judges the work\./);
+  assert.doesNotMatch(h.noCriterion({ no: 5, column: 'doing' }, false), /No agent takes it/);
   assert.doesNotMatch(h.noCriterion({ no: 5, column: 'ready' }, false), /No agent takes it/);
   assert.match(pageCode(fs.readFileSync(PAGE_FILE, 'utf8'), 'inspBody'), /: noCriterion\(c, readonly\)\) \+ '<\/section>';/);
 });
@@ -697,7 +698,7 @@ function sheetHarness(html, mode) {
 }
 const doingCard = { class: 'standard', kind: 'task', column: 'doing', title: 't', batch: { agents: [{ label: 'A1', role: 'worker' }] } };
 
-test('page: the sheet of a card in work offers Watch the worker on a phone too', () => {
+test('page: the sheet of a card in work offers watching its worker on every screen size', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   for (const [mode, offered] of [['wide', true], ['phone', true]]) {
     const h = sheetHarness(html, mode);

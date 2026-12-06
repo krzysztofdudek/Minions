@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
@@ -214,7 +215,22 @@ export class Env {
       const r = runInside(args, { cwd, env: this.env(env), input });
       if (r) return r;
     }
-    const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', input, env: this.env(env) });
+    // input over the size of the socket buffer that Node passes it through hung a whole test file on macOS with Node 20:
+    // the command reads it from a file, as from a shell's redirect
+    const file = input == null ? null : path.join(own, `input-${randomUUID()}`);
+    let fd = null;
+    if (file) {
+      fs.writeFileSync(file, input);
+      fd = fs.openSync(file, 'r');
+    }
+    let r;
+    try {
+      r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', stdio: [fd ?? 'pipe', 'pipe', 'pipe'], env: this.env(env), timeout: PATIENCE, killSignal: 'SIGKILL' });
+    } finally {
+      if (fd != null) fs.closeSync(fd);
+      if (file) fs.rmSync(file, { force: true });
+    }
+    if (r.error?.code === 'ETIMEDOUT') throw new Error(`minions ${args.join(' ')} did not end within ${PATIENCE / 1000} s and was killed\n${r.stdout ?? ''}${r.stderr ?? ''}`);
     const res = { code: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
     res.all = res.out + res.err;
     return res;

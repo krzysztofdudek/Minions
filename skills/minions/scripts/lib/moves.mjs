@@ -7,6 +7,7 @@ import { actInPlace } from './inplace.mjs';
 import { numberingWriter } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
+import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText, leadStarts } from './engine.mjs';
 import { driftEntries } from './drift.mjs';
@@ -24,7 +25,7 @@ export function proposals(b, { every = false, lacks = () => [] } = {}) {
     const area = c.area ?? null;
     const st = b.stackFor([c]);
     if (st.held || st.deep || st.two) continue;
-    const key = `${c.repo ?? ''}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}\0${[...(c.needs ?? [])].sort().join(',')}\0${c.result ?? 'merge'}\0${c.on ?? ''}${pr ? `\0${b.requestOf(c).key}\0${st.on?.id ?? ''}` : ''}`;
+    const key = `${c.repo ?? ''}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}\0${[...(c.needs ?? [])].sort().join(',')}\0${c.result ?? 'merge'}\0${c.on ?? ''}\0${pickKey(c)}${pr ? `\0${b.requestOf(c).key}\0${st.on?.id ?? ''}` : ''}`;
     if (area && b.debtOver(b.debt(c.repo ?? null, area), 2)) continue;
     let list = groups.get(key);
     if (!list) groups.set(key, (list = []));
