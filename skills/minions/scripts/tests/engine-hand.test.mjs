@@ -52,19 +52,18 @@ test('engine: a review whose reviewer never hands in a verdict opens a lead call
   const t = tick(e);
   assert.match(t, /L1 stalled on V1\n.*A4 lead lead started on L1/);
   await settle(e);
-  tick(e);
-  assert.equal(e.json(['show', 'L1']).state, 'closed');
   const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8');
   assert.match(brief, /Review V1 of batch B1 \(cards 1\) is stalled: its reviewer ended 2 times without a verdict/);
   assert.match(brief, /read what the last reviewer printed: minions log A3/);
-  assert.equal(of(e, 'question').length, 0);
-  assert.equal(of(e, 'lead.open').length, 1);
-  const next = e.ok(['next']);
-  assert.match(next, /^review open: V1 of B1 · .* · stalled: /m);
-  assert.doesNotMatch(next, /V1 of B1 is stalled/, 'the lead settled it: it is no move of the console again');
-  assert.equal(e.json(['health']).stalled.value, 1);
+  assert.equal(e.json(['show', 'L1']).state, 'open', 'a note alone moves nothing: the call does not close');
   tick(e);
-  assert.equal(of(e, 'lead.open').length, 1);
+  await settle(e);
+  assert.match(tick(e), /Q1 to the owner/, 'two leads, as attempts allows, left the review where it was');
+  tick(e);
+  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [1, 1]);
+  assert.equal(e.json(['health']).stalled.value, 1);
+  e.ok(['review', 'B1']);
+  assert.match(tick(e), /Q1 withdrawn: what it was about no longer waits/);
 }));
 
 test('a lead on a stalled review that gives it a fresh reviewer names that review as what it made', withEnv({}, async (e) => {

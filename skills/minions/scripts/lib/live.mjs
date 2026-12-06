@@ -9,6 +9,7 @@ import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, 
 import { cardJson, changelogJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, consideredText, onceRulingsAbout } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { consoleThings, settles, thingLabel } from './settle.mjs';
+import { stuckDue } from './calls.mjs';
 import { criterionText } from './input.mjs';
 import { farCards } from './boards.mjs';
 import { runLine } from './runs.mjs';
@@ -89,7 +90,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
     else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, down ?? (workerSlots-- > 0 ? null : 'a free slot'));
   }
   for (const q of b.questionsOpen()) {
-    if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), leadWait(q.id));
+    if (stuckDue(b, q)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), leadWait(q.id));
   }
   for (const l of b.leads.values()) {
     if (l.state !== 'open' || liveAgent(b, l.id)) continue;
@@ -135,7 +136,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
 
 export function heldByOwner(ctx) {
   const b = ctx.board();
-  const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.heldCards(q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
+  const holds = (q) => b.leads.has(q.lead) || b.heldCards(q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
   const parts = [
     [b.ownerQuestions().filter(holds).length, 'question'],
     [b.cardsIn('owner').filter((c) => !b.laterOf(`task:${c.id}`) && [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],

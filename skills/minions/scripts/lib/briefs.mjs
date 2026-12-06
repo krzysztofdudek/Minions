@@ -21,9 +21,10 @@ import { flagLines } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { settles, settleSituation } from './settle.mjs';
+import { saidAbout } from './calls.mjs';
 
 const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he opens the Plan where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
-const SETTLE_HOW = 'Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. The tool asks him nothing about it by itself: what you leave unsettled stays with whoever leads the board.';
+const SETTLE_HOW = 'Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. What you leave unsettled comes back to a lead, and to him once the tries are used up.';
 const TICK_HOW = 'The owner ticks this himself, so it is not yours to decide: write it up for him as one question in the five parts, with --card or --tag. Option 1 is his yes and option 2 his no; each carries its act (--act) as the command shows, so that his pick records it. When words of his already on the board settle it, quote them in its context: the tick stays his. When his answer does not tick it, file a card for what he says is missing and close the call with it. Close the call once it is written up.';
 
 const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find)';
@@ -662,7 +663,7 @@ function waitSituation(ctx, lead) {
   const cards = b.cardsOf(w?.cards ?? lead.cards ?? []);
   if (!w) return { cards, text: 'What this call was raised for no longer waits on the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const cardNo = b.cards.get(w.ref)?.no ?? '<card>';
-  const answer = w.kind === 'unshown' ? [...b.questions.values()].filter((q) => q.answer && q.blocks.includes(w.ref)).pop() : null;
+  const answer = w.kind === 'unshown' ? [...b.questions.values()].filter((q) => q.answer && q.answer.by !== 'engine' && (q.blocks.includes(w.ref) || (q.card === w.ref && b.leads.has(q.lead)))).pop() : null;
   const own = {
     unlanded: [`land it: ${w.move}; when it cannot land, the tool says why, and that reason is what you settle`, `cancel it when its work is no longer wanted: ${ctx.cmd(`cancel ${b.label(w.ref)} --why "…"`)}`],
     stopped: [`read the questions it stopped on: ${ctx.cmd(`show ${cardNo}`)}`, `when the answer is technical, record it as a rule the next worker follows, so it does not stop again: ${w.move}`],
@@ -679,18 +680,29 @@ function waitSituation(ctx, lead) {
   };
 }
 
+const CLOSES_MOVED = new Set(['escalated', 'wait', 'ideas', 'considering', 'markers', 'refs', 'away', 'stalled']);
+const CLOSES_HOW = 'It closes once its thing moved, or --made names an open Q, B or other card that holds it.';
+
+// his answer to what the engine asked once earlier calls on the same thing were used up; a settling call and a defect nothing shows say it in their own text
+function heardBefore(b, lead, cards) {
+  if (!['escalated', 'shape', 'stalled', 'wait'].includes(lead.situation) || lead.key?.startsWith('unshown:')) return [];
+  const calls = [...b.leads.values()].filter((l) => l.situation === lead.situation && l.ref === lead.ref && l.key === lead.key && l.n < lead.n);
+  const q = saidAbout(b, calls, cards.map((c) => c.id));
+  return q ? [`The owner answered Q${q.no} about it: "${cut(q.answer.text, 300)}"; act on what he said.`] : [];
+}
+
 export function leadBrief(ctx, lead) {
   const b = ctx.board();
   const s = leadSituation(ctx, lead);
   const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`];
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
-  section(out, 'Situation', [s.text, ...(s.again ? [s.again] : [])]);
+  section(out, 'Situation', [s.text, ...heardBefore(b, lead, s.cards), ...(s.again ? [s.again] : [])]);
   const ruling = `A decision of yours that changes what the owner sees or gets is a question to him that already runs on your choice: ask it with its five parts, give the option you chose as --meanwhile <n> and the card it is about as --card <card> (${ownerAsk(ctx, `--meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}). Your choice is in force at once, and an answer against it sends back what was built under it. Any other ruling of yours is a decision with its reach: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}.`;
   section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "The owner's, never the lead's: the goal, a protection, the intake (not commissioned ideas), anything leaving the machine, money."]);
   section(out, 'Rules in force for you', dec.rules);
   const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : `lead L${lead.no} --made <D|Q|card|B|V> --note "<what you decided and why, one line>"`;
-  const made = ['drift', 'doubt'].includes(lead.situation) ? [] : ['Without --made the call counts as failed.'];
+  const made = ['drift', 'doubt'].includes(lead.situation) ? [] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];
   out.push('', '## Finish', ctx.cmd(finish), ...made, "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');
 }

@@ -13,6 +13,7 @@ m('lead', label, '--note', 'settled it');
 // a lead that writes the owner's tick up for him before it closes its call: a tick is closed only once it is written up
 const LEAD_ASKS = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
 if (label === 'L1') m('ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--recommend', '1', '--because', 'only you can see it', '--nothing-waits', '--card', '4');
+if (label === 'L2') m('defer', '3', '--why', 'not now');
 m('lead', label, '--note', 'settled it');
 `;
 const DIES = `${HEAD}process.exit(1);\n`;
@@ -73,7 +74,7 @@ test('with a lead runner the engine raises one lead call per thing and none for 
   assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['question', 'Q1'], ['idea', '1'], ['idea', '2'], ['idea', '5']]);
 }));
 
-test('a lead that ends as often as attempts allows without settling leaves the move with the console: next lists it, the owner is asked nothing; once it no longer waits the engine closes the call', withEnv({}, async (e) => {
+test('a lead that ends as often as attempts allows without settling an idea brings the owner one question about it, which goes once the idea no longer waits', withEnv({}, async (e) => {
   setup(e, DIES);
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['add', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
@@ -87,18 +88,15 @@ test('a lead that ends as often as attempts allows without settling leaves the m
   await settle(e);
   assert.match(tick(e), /A2 lead lead started on L1/);
   await settle(e);
-  assert.doesNotMatch(tick(e), /started|Q\d/);
-  assert.equal(of(e, 'lead.open').length, 1);
-  assert.equal(of(e, 'question').length, 0, 'the tool asks the owner nothing by itself');
-  assert.deepEqual(e.json(['owner']).waiting, []);
-  const st = e.json(['board']);
-  assert.equal(st.board.engine.waitsOnOwner, 0);
-  assert.deepEqual(st.next.filter((x) => x.kind === 'lead').map((x) => [x.label, x.waits]), [['L1', 'whoever leads the board']]);
-  assert.deepEqual(st.settle.map((x) => [x.kind, x.cards, x.lead, x.console]), [['ideas', [2], 'L1', true]]);
-  assert.match(e.ok(['next']), /^1\. 1 idea waits for a word: 2: settle it, or write it up for the owner → minions ask .* --blocks 2$/m);
+  assert.match(tick(e), /Q1 to the owner/);
+  tick(e);
+  tick(e);
+  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [1, 1], 'one call and one question, however many rounds pass');
+  assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['question', 'Q1']]);
   e.ok(['drop', '2', '--why', 'not worth doing']);
-  assert.match(tick(e), /L1 closed: what it was raised for no longer waits/);
+  assert.match(tick(e), /Q1 withdrawn: what it was about no longer waits/);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.deepEqual(e.json(['owner']).waiting, []);
   assert.deepEqual(moves(e).filter((x) => x.settle), []);
 }));
 

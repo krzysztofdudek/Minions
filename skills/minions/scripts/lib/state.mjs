@@ -1975,6 +1975,8 @@ const HANDLERS = {
       l.state = 'closed';
       l.note = `the owner answered Q${q.no}: ${e.text}`;
       l.closedAt = e.at;
+    }
+    if (l && e.by !== 'engine') {
       const orig = l.situation === 'stuck' ? b.questions.get(l.ref) : null;
       if (orig && !orig.answer) orig.answer = { ...q.answer, via: q.answer.via, relayed: q.id };
     }

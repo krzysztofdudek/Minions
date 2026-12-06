@@ -1,9 +1,9 @@
 import { byRank } from './state.mjs';
-import { markersHeld, leftoverMove, noOneRefText, liveAgent } from './moves.mjs';
-import { reviewStalled, reviewerRuns, leadStarts } from './engine.mjs';
+import { markersHeld, leftoverMove, noOneRefText } from './moves.mjs';
+import { reviewStalled, reviewerRuns } from './engine.mjs';
 import { runnerOf } from './runners.mjs';
 import { awayCards } from './views.mjs';
-import { failedCall, changedSince } from './waits.mjs';
+import { askedBy, callState, holds } from './calls.mjs';
 import { cut, plural } from './util.mjs';
 
 export const SETTLE = ['tick', 'ideas', 'considering', 'markers', 'refs', 'away', 'stalled'];
@@ -54,8 +54,17 @@ function writes(q, t) {
   return q.blocks.some((id) => t.about.some((c) => c.id === id));
 }
 
+function callsOn(b, t) {
+  return [...b.leads.values()].filter((l) => matches(l, t) && (!t.group || t.cards.some((c) => (l.cards ?? []).includes(c.id))));
+}
+
+function thingIds(t) {
+  return [...new Set([...(t.ref ? [t.ref] : []), ...t.about.map((c) => c.id)])];
+}
+
 function ownerQuestionsOn(b, t) {
-  return [...b.questions.values()].filter((q) => q.to === 'owner' && writes(q, t));
+  const asked = new Set(askedBy(b, callsOn(b, t), (t.about ?? t.cards).map((c) => c.id)));
+  return [...b.questions.values()].filter((q) => q.to === 'owner' && (writes(q, t) || asked.has(q)));
 }
 
 function lastAnswer(b, t) {
@@ -63,57 +72,64 @@ function lastAnswer(b, t) {
 }
 
 function writtenUp(b, t) {
-  const open = ownerQuestionsOn(b, t).filter((q) => !q.answer);
+  const open = [...b.questions.values()].filter((q) => q.to === 'owner' && !q.answer && writes(q, t));
   if (t.kind === 'tick') return open.length > 0;
   return t.about.length > 0 && t.about.every((c) => open.some((q) => q.blocks.includes(c.id)));
 }
 
-function exhausted(b, l) {
-  return l.state === 'open' && !liveAgent(b, l.id) && !leadStarts(b, l.id);
+// a card in consideration while a card that came from it is in work waits for that card
+function inWork(b, t) {
+  return t.kind === 'considering' && !!b.considered(t.cards[0])?.inWork;
 }
 
-// a thing is settled once a lead call on it closed, or a question to the owner about it is open; an answer of his that came after reopens it, so that what he said is acted on
+function stateOf(b, t) {
+  const st = callState(b, callsOn(b, t), thingIds(t), Math.max(t.since ?? 0, lastAnswer(b, t)?.answer.n ?? 0));
+  return st.closed.length && inWork(b, t) ? { ...st, held: true, raise: false, spent: false } : st;
+}
+
+// a thing waits until it moved, a question to the owner about it is open, or what its last call named holds it; that a call was raised for it settles nothing
 export function consoleThings(ctx, { forOwner = false } = {}) {
   const b = ctx.board();
   const out = [];
   for (const t of rawThings(ctx)) {
-    const since = (thing) => Math.max(t.since ?? 0, lastAnswer(b, thing)?.answer.n ?? 0);
-    const calls = [...b.leads.values()].filter((l) => matches(l, t));
     if (t.group) {
-      const one = (c) => ({ ...t, cards: [c], about: [c] });
-      const live = t.cards.filter((c) => {
-        if (forOwner && c.plain && b.aboutCommissioned(c)) return false;
-        if (writtenUp(b, one(c))) return false;
-        return !calls.some((l) => l.state === 'closed' && l.n > since(one(c)) && (l.cards ?? []).includes(c.id) && !(failedCall(l) && changedSince(b, [c.id], l.closedN)));
-      });
-      if (!live.length) continue;
-      const open = calls.filter((l) => l.state === 'open' && live.some((c) => (l.cards ?? []).includes(c.id)));
-      const fresh = live.filter((c) => !open.some((l) => l.cards.includes(c.id)));
-      out.push({ ...t, cards: live, open, fresh, answer: lastAnswer(b, { ...t, cards: live, about: live }) });
+      const each = t.cards.map((c) => ({ ...t, cards: [c], about: [c] })).filter((one) => !(forOwner && one.cards[0].plain && b.aboutCommissioned(one.cards[0])) && !writtenUp(b, one)).map((one) => ({ c: one.cards[0], st: stateOf(b, one) })).filter((x) => !x.st.held);
+      if (!each.length) continue;
+      const live = each.map((x) => x.c);
+      const open = [...new Set(each.flatMap((x) => x.st.open))].sort((x, y) => x.n - y.n);
+      out.push({ ...t, cards: live, open, fresh: each.filter((x) => x.st.raise).map((x) => x.c), spent: each.filter((x) => x.st.spent).map((x) => ({ card: x.c, lead: x.st.last })), answer: lastAnswer(b, { ...t, cards: live, about: live }) });
       continue;
     }
     if (writtenUp(b, t)) continue;
-    const after = calls.filter((l) => l.n > since(t));
-    const ids = [...new Set([...(t.ref ? [t.ref] : []), ...t.about.map((c) => c.id)])];
-    // a tick whose call filed a card for his answer waits for that card, and comes back once the card is done
-    const closedSettles = (l) => {
-      if (l.state !== 'closed') return false;
-      const filed = t.kind === 'tick' ? b.cards.get(l.outcome?.made) : null;
-      if (filed) return !(filed.landed || filed.done || filed.mark === 'dropped');
-      return !(failedCall(l) && changedSince(b, ids, l.closedN));
-    };
-    if (after.some(closedSettles)) continue;
-    const open = after.filter((l) => l.state === 'open');
-    const answer = t.kind === 'tick' && after.some((l) => l.state === 'closed') ? null : lastAnswer(b, t);
-    out.push({ ...t, open, fresh: open.length ? [] : t.cards, answer });
+    const st = stateOf(b, t);
+    if (st.held) continue;
+    const filed = t.kind === 'tick' && st.closed.some((l) => b.cards.has(l.outcome?.made));
+    out.push({ ...t, open: st.open, fresh: st.raise ? t.cards : [], first: st.raise, spent: st.spent ? [{ card: t.ref === t.cards[0]?.id ? t.cards[0] : null, lead: st.last }] : [], answer: filed ? null : lastAnswer(b, t) });
   }
   for (const t of out) {
-    const freshLeft = t.group ? t.fresh.length > 0 : !t.open.length;
-    t.raise = freshLeft;
-    t.console = !runnerOf(b, 'lead') || t.open.some((l) => exhausted(b, l));
+    t.raise = t.group ? t.fresh.length > 0 : t.first;
+    t.console = !runnerOf(b, 'lead') || t.spent.length > 0;
     t.line = thingLine(ctx, t);
   }
   return out;
+}
+
+// whether what a call was raised for still stands on the board, whoever holds it
+export function thingStands(ctx, lead, card = null) {
+  const t = rawThings(ctx).find((x) => matches(lead, x));
+  if (!t) return false;
+  return !t.group || t.cards.some((c) => (card ? c.id === card : (lead.cards ?? []).includes(c.id)));
+}
+
+// why a call may not close yet: its thing, or the cards of it that still wait
+export function unsettled(ctx, lead, made) {
+  const b = ctx.board();
+  const t = waitingThing(ctx, lead);
+  if (!t) return null;
+  if (!t.group) return inWork(b, t) || holds(b, made, thingIds(t)) ? null : t;
+  const cards = t.cards.filter((c) => !lead.cards?.length || lead.cards.includes(c.id));
+  if (!cards.length || (cards.length === 1 && holds(b, made, [cards[0].id]))) return null;
+  return { ...t, cards, line: thingLine(ctx, { ...t, cards }) };
 }
 
 export function thingLabel(b, t) {
