@@ -21,7 +21,8 @@ import {
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
-import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural } from './util.mjs';
+import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive } from './util.mjs';
+import { commonDir } from './git.mjs';
 import { clockNow, realMs } from './clock.mjs';
 
 export { userDir, patternsOf, expandPattern, matchDirs, findBoards, boardKey };
@@ -285,6 +286,14 @@ function engineWanted(root, cache, env) {
   return v;
 }
 
+// a signal on Windows ends a process outright, before the engine lets go of its lock; the end of its input reaches it on every system,
+// and it stops once its round ends
+export function endEngine(child) {
+  try {
+    child.stdin.end();
+  } catch {}
+}
+
 export function makeDriver({ env = process.env, log = () => {} } = {}) {
   const engines = new Map();
   const wanted = new Map();
@@ -293,7 +302,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
 
   const stop = (root) => {
     const e = engines.get(root);
-    if (e?.child && e.child.exitCode == null && e.child.signalCode == null) e.child.kill();
+    if (e?.child && e.child.exitCode == null && e.child.signalCode == null) endEngine(e.child);
   };
 
   const start = (root) => {
@@ -337,7 +346,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
 
   const close = () => {
     const kids = [...engines.values()].map((e) => e.child).filter(Boolean);
-    for (const c of kids) c.kill();
+    for (const c of kids) endEngine(c);
     return Promise.all(kids.map((c) => (c.exitCode != null || c.signalCode != null ? null : new Promise((r) => c.once('exit', r)))));
   };
 
@@ -494,6 +503,103 @@ function driveText(b) {
   return e.driver.here ? 'driven by this hub' : `driven by ${e.driver.text}`;
 }
 
+export const CODE_DIR = path.dirname(SCRIPT);
+const CODE_EVERY = 2000;
+const RESTART = 75;
+
+export function codeSignature(dir = CODE_DIR) {
+  const files = [path.join(dir, 'minions.mjs')];
+  try {
+    for (const f of fs.readdirSync(path.join(dir, 'lib'), { recursive: true })) if (String(f).endsWith('.mjs')) files.push(path.join(dir, 'lib', String(f)));
+  } catch {}
+  return files.sort().map((f) => {
+    try {
+      const st = fs.statSync(f);
+      return `${f}:${st.size}:${st.mtimeMs}`;
+    } catch {
+      return `${f}:-`;
+    }
+  }).join('\n');
+}
+
+function lockPid(dir) {
+  try {
+    return Number(fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0]) || null;
+  } catch {
+    return null;
+  }
+}
+
+// a landing into the repository the code runs from writes the new code file by file, and a round cut by the restart ends halfway:
+// the hub restarts only between them
+export function restartWaits(roots, dir = CODE_DIR) {
+  for (const root of roots) {
+    const r = readJson(localDir(root, 'engine.round.json'), null);
+    if (r?.busy && pidAlive(r.busy)) return `a round runs on ${path.basename(root)}`;
+  }
+  for (const c of new Set([...roots, dir].map((d) => commonDir(d)).filter(Boolean))) {
+    const pid = lockPid(path.join(c, 'minions-land.lock'));
+    if (pid && pidAlive(pid)) return `a landing runs in ${path.basename(path.dirname(c))}`;
+  }
+  return null;
+}
+
+// a new file is restarted on only once it has stayed the same for one look, so a checkout that writes many files is not caught halfway
+function watchCode(roots, say, restart) {
+  const code = codeSignature();
+  let seen = code;
+  let told = null;
+  return setInterval(() => {
+    const now = codeSignature();
+    if (now === code) return;
+    const steady = now === seen;
+    seen = now;
+    if (!steady) return;
+    const waits = restartWaits(roots());
+    if (waits) {
+      if (told !== waits) say(`the hub's code changed: it restarts once nothing runs (${waits})`);
+      told = waits;
+      return;
+    }
+    say(`the hub's code changed: the hub restarts on it`);
+    restart();
+  }, CODE_EVERY);
+}
+
+function argsWithPort(port) {
+  const argv = process.argv.slice(2);
+  const kept = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--port') i++;
+    else if (!argv[i].startsWith('--port=')) kept.push(argv[i]);
+  }
+  return [...kept, '--port', String(port)];
+}
+
+// the first hub process stays and runs each new one, so the terminal, its signals and whoever waits for the hub keep the same process
+async function runRestarts(ctx, port) {
+  const env = { ...process.env, MINIONS_HUB_RESTART: String(process.pid) };
+  let child = null;
+  const pass = () => {
+    try { child?.kill('SIGTERM'); } catch {}
+  };
+  process.on('SIGINT', pass);
+  process.on('SIGTERM', pass);
+  if (process.platform === 'win32') process.on('SIGBREAK', pass);
+  for (;;) {
+    child = spawn(process.execPath, [...process.execArgv, SCRIPT, ...argsWithPort(port)], { stdio: 'inherit', env, windowsHide: true });
+    const code = await new Promise((r) => {
+      child.once('error', () => r(1));
+      child.once('exit', (c, sig) => r(c ?? (sig ? 1 : 0)));
+    });
+    if (code !== RESTART) {
+      ctx.exitCode = code;
+      setTimeout(() => process.exit(code), 2000).unref();
+      return null;
+    }
+  }
+}
+
 export async function runningHub(env = process.env) {
   return runningServer(hubFile(env));
 }
@@ -611,7 +717,8 @@ export async function cmdHub(ctx) {
     syncEvery = Number(a.get('sync-every'));
     if (!Number.isFinite(syncEvery) || syncEvery < 0) throw new UsageError(`--sync-every is a number of seconds, got ${a.get('sync-every')}`, ctx.retry(`--sync-every ${SYNC_EVERY}`, { drop: ['sync-every'] }));
   }
-  const driver = makeDriver({ env, log: (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`) });
+  const say = (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`);
+  const driver = makeDriver({ env, log: say });
   const hub = makeHub({ env, allowHosts, driver, syncEvery: syncEvery * 1000 });
   const { server, id } = hub;
   try {
@@ -630,19 +737,30 @@ export async function cmdHub(ctx) {
   driver.begin(url);
   driver.pass(hub.boards());
   ctx.quiet = true;
-  await new Promise((resolve) => {
-    const stop = () => {
+  const ended = await new Promise((resolve) => {
+    let stopping = false;
+    const stop = (why) => {
+      if (stopping) return;
+      stopping = true;
+      clearInterval(code);
       const cur = readJson(file, null);
       if (cur?.pid === process.pid) fs.rmSync(file, { force: true });
       server.closeAllConnections?.();
       const closed = new Promise((r) => server.close(r));
-      Promise.all([closed, driver.close()]).then(() => resolve());
-      setTimeout(resolve, 5000).unref();
+      const engines = Promise.race([driver.close(), new Promise((r) => setTimeout(r, 5000).unref())]);
+      Promise.all([closed, engines]).then(() => resolve(why));
+      // a restart listens on the same port, so it waits until the port is free
+      if (why !== 'restart') setTimeout(() => resolve(why), 5000).unref();
     };
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
-    if (process.platform === 'win32') process.once('SIGBREAK', stop);
+    const code = watchCode(hub.boards, say, () => stop('restart'));
+    for (const sig of ['SIGINT', 'SIGTERM', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])]) process.once(sig, () => stop('stop'));
   });
-  return null;
+  if (ended !== 'restart') return null;
+  if (env.MINIONS_HUB_RESTART === String(process.ppid)) {
+    ctx.exitCode = RESTART;
+    setTimeout(() => process.exit(RESTART), 2000).unref();
+    return null;
+  }
+  return runRestarts(ctx, port);
 }
 
