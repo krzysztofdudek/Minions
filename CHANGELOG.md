@@ -75,8 +75,7 @@ What changed between versions of Minions, for the person who runs one version an
 - The boards, the stale work and what you put off are on a second screen of the hub, `Boards`. Its first line reads like `8 agents at work · 39 things wait on you`, without the machine's name. `minions hub --status` prints what it printed before.
 - The hub filters by board, and shows the filter only while items of more than one board wait. Its tag and reference filters are gone.
 - When a question about replacing, retiring or rewriting a probe comes to the lead, and the lead already ruled one like it, the lead sees that earlier ruling. It then records a rule when the matter is technical, or asks you once, with the rule as option 1, when the matter is yours.
-- A worker whose card deliberately changes behaviour that a test of the repository asserts rewrites that test in its batch and lists it in its report under `test_rewrites`: the test, its file, the old expectation and the new one. Any other test that is wrong stays as it is, and the report says so.
-- The reviewer's brief lists each of those rewrites and asks the reviewer to judge whether the new expectation guards the same act as the old one. A rewrite that loosens a check the card does not change sends the batch back when a probe shows the loss.
+- A worker whose card changes behaviour that a test of the project checks updates that test in the same batch, instead of stopping to ask you, and lists the update in the report with the old and the new expectation. The reviewer checks each update. A weakened check that the card does not change sends the batch back once a probe shows the loss.
 
 ### Fixed
 
