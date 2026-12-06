@@ -5,6 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { withEnv, makeRepo, script, git } from './helpers.mjs';
 import { engineDriver, engineLockDir } from '../lib/engine.mjs';
+import { pidAlive } from '../lib/util.mjs';
 import { S, WORKER, WAITS, state, rescanned, startHub, stopHub, until, home, board, column, eventsOf, agentsDone } from './hub-drive-kit.mjs';
 
 test('hub drives every board whose engine is on, each in an engine process of its own; a serve or a second hub refuses and names it; a stop leaves the engines on and a restart goes on', withEnv({ git: false }, async (e) => {
@@ -68,7 +69,17 @@ test('hub drives every board whose engine is on, each in an engine process of it
     fs.writeFileSync(path.join(e.base, 'boards', 'release-alpha'), '');
     await until('alpha lands', () => column(e, alpha, 1) === 'done');
     assert.match(await stopHub(e, h1, hub.child), /^stopped the hub at \S+; every engine stays on in its record$/m);
-    await until('the engines end with the hub and let go of their locks', () => [alpha, beta].every((d) => engineDriver(d) === null && !fs.existsSync(engineLockDir(d))));
+    const stoppedHub = hub.child.pid;
+    await until(() => {
+      const lock = (d) => {
+        const dir = engineLockDir(d);
+        if (!fs.existsSync(dir)) return 'no lock';
+        const files = fs.readdirSync(dir).map((f) => `${f}: ${(() => { try { return fs.readFileSync(path.join(dir, f), 'utf8').trim().replace(/\n/g, ' / '); } catch (x) { return x.code; } })()}`);
+        return `lock [${files.join('; ')}]`;
+      };
+      const each = [alpha, beta].map((d) => `${path.basename(d)}: engine ${JSON.stringify(engineDriver(d))} · ${lock(d)}`).join('\n');
+      return `the engines end with the hub and let go of their locks\n${each}\nthe stopped hub's process number ${stoppedHub} ${pidAlive(stoppedHub) ? 'is taken by a living process' : 'is free'}\nthe hub said:\n${hub.out()}`;
+    }, () => [alpha, beta].every((d) => engineDriver(d) === null && !fs.existsSync(engineLockDir(d))));
     assert.equal(e.json(['board'], { cwd: alpha }).board.engine.on, true);
     assert.equal(e.json(['board'], { cwd: beta }).board.engine.on, true);
     assert.equal(e.json(['board'], { cwd: off }).board.engine.on, false);
