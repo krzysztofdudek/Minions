@@ -725,10 +725,7 @@ function beatLost(dir, pid, h = readJson(path.join(dir, 'holder.json'), null)) {
 function beating(dir) {
   const file = beatFile(dir);
   fs.writeFileSync(file, '');
-  const code = `const fs = require('node:fs');
-const { workerData } = require('node:worker_threads');
-setInterval(() => { const t = new Date(); try { fs.utimesSync(workerData.file, t, t); } catch {} }, workerData.ms);`;
-  const w = new Worker(code, { eval: true, workerData: { file, ms: BEAT_MS } });
+  const w = new Worker(new URL('./beat.mjs', import.meta.url), { workerData: { file, ms: BEAT_MS } });
   w.on('error', () => {});
   w.unref();
   return () => w.terminate();
