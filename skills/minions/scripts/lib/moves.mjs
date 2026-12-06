@@ -19,7 +19,7 @@ export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
   const slots = b.dispatchSlots();
   const pr = b.deliversPr();
-  const cards = b.cardsIn('ready').filter((c) => !b.dispatchBlockers(c).length && !b.unshaped(c));
+  const cards = b.cardsIn('ready').filter((c) => !b.dispatchBlockers(c).length && !b.unshaped(c) && !b.needsRepro(c));
   const groups = new Map();
   for (const c of cards.sort(byRank)) {
     const area = c.area ?? null;
@@ -47,7 +47,7 @@ export function proposals(b, { every = false, lacks = () => [] } = {}) {
 
 export function boardStill(b) {
   if (b.openBatches().length) return false;
-  return !b.cardsIn('ready').some((c) => !b.blocked(c) && !b.unshaped(c));
+  return !b.cardsIn('ready').some((c) => !b.blocked(c) && !b.unshaped(c) && !b.needsRepro(c));
 }
 
 export function liveAgent(b, ref) {
@@ -338,6 +338,8 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });
+  const bare = b.cardsIn('ready').filter((c) => b.needsRepro(c));
+  if (bare.length) add(`${bare.length} ready defect card${bare.length > 1 ? 's have' : ' has'} nothing a command can run to show its fault: ${bare.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} probe ${bare[0].no} "<a command that fails now>"`);
   const offered = proposals(b, { every: true, lacks: (cs) => ctx.lacks(cs) });
   for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && ctx.lacks(x.cards).length)) {
     const nos = p.cards.map((c) => c.no).join(' ');

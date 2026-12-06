@@ -786,6 +786,25 @@ export class Board {
     return card.criteria.length === 0 && card.probes.filter((p) => !this.probes.get(p)?.retired).length === 0;
   }
 
+  liveProbes(card) {
+    return card.probes.map((id) => this.probes.get(id)).filter((p) => p && !p.retired);
+  }
+
+  needsRepro(card) {
+    return card.kind === 'defect' && !card.criteria.some((c) => c.by === 'run') && this.liveProbes(card).length === 0;
+  }
+
+  unreproduced(card) {
+    let found = null;
+    for (const batch of this.batches.values()) {
+      for (const r of batch.reports) {
+        if (r.cards?.[card.id]?.reproduced === false && (!found || r.n > found.report.n)) found = { batch, report: r };
+      }
+    }
+    if (!found) return null;
+    return this.liveProbes(card).some((p) => p.n > found.report.n) ? null : found;
+  }
+
   cardsIn(column) {
     return [...this.cards.values()].filter((c) => this.column(c) === column).sort(byRank);
   }
