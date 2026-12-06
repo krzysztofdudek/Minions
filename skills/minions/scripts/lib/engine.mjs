@@ -738,6 +738,8 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
 }
 
 export async function cmdEngineLoop(ctx) {
+  // the hub or server that reads this output may be gone: the engine still ends its round and lets go of its lock
+  for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
   const root = ctx.root;
   const once = ctx.args.bool('once');
   const parent = ctx.args.has('parent') ? Number(ctx.args.get('parent')) : null;
