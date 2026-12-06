@@ -81,6 +81,7 @@ What changed between versions of Minions, for the person who runs one version an
 - On a phone, the row of column tabs on the board page jumped back to the chosen column whenever the board changed.
 - On Your turn, the heading could count more things than the list and `1 of N` did.
 - A card left stuck on a question you had already answered still got a lead, which only closed the call with a note that nothing was new. The engine now closes that call itself, and no agent runs for it.
+- A card reported stuck and given to a new batch stayed listed in its old batch, and the old batch's landing still carried that card's earlier work, so it came back with a conflict. The old batch now drops the card, and its landing goes back to its worker until the card's commits are reverted on its branch.
 
 ## 0.2.0 (2026-12-05)
 

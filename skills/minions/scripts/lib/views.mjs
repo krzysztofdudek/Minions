@@ -547,6 +547,7 @@ export function cmdShow(ctx) {
         const c = b.cards.get(id);
         out.push(`  ${cardShort(b, c)} (${b.column(c)})`);
       }
+      for (const l of x.left) out.push(`left: card ${b.cards.get(l.card)?.no} went to ${b.label(l.to)} at ${l.at}`);
       for (const f of x.fails) out.push(`${f.at} ${f.kind}${f.detail ? `: ${cut(f.detail, 200)}` : ''}${f.run ? ` (${b.label(f.run)})` : ''}`);
       if (x.lastBack?.run) {
         const r = b.runs.get(x.lastBack.run);
@@ -572,7 +573,7 @@ export function cmdShow(ctx) {
       }
       if (x.result !== 'merge') out.push(`result: ${x.result}${x.copyOf ? ` from ${x.copyOf}` : ''}${x.links?.length ? ` · to look at: ${x.links.join(' ')}` : ''}`);
       if (x.landed && !x.landed.result) out.push(`landed ${x.landed.at} at ${short(x.landed.commit)} · ${plural(x.landed.lines, 'line')}${x.landed.protect.length ? ` · protection: ${x.landed.protect.join('; ')}` : ''}`);
-      json = { ...json, state: x.state, mergeBy: b.config.mergeBy(x.repo ?? null), looks: x.looks, blind: blindSince(b, x), joined: x.joined.map((j) => ({ card: b.cards.get(j.card)?.no, at: j.at })), cards: x.cards.map((id) => b.cards.get(id)?.no), built: x.built ? { decisions: x.built.decisions.map((id) => b.label(id)), defaults: x.built.defaults.map((id) => b.label(id)) } : null, worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, on: x.on ? b.label(x.on) : null, onTip: x.onTip ?? null, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed };
+      json = { ...json, state: x.state, mergeBy: b.config.mergeBy(x.repo ?? null), looks: x.looks, blind: blindSince(b, x), joined: x.joined.map((j) => ({ card: b.cards.get(j.card)?.no, at: j.at })), cards: x.cards.map((id) => b.cards.get(id)?.no), left: x.left.map((l) => ({ card: b.cards.get(l.card)?.no, to: b.label(l.to), why: l.why, at: l.at })), built: x.built ? { decisions: x.built.decisions.map((id) => b.label(id)), defaults: x.built.defaults.map((id) => b.label(id)) } : null, worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, on: x.on ? b.label(x.on) : null, onTip: x.onTip ?? null, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed };
       break;
     }
     case 'run': {

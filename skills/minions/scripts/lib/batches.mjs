@@ -537,6 +537,11 @@ export function report(ctx, batch, data) {
   for (const x of exhibits) {
     const card = ctx.board().cardOf(x.card);
     if (!card) continue;
+    const gone = batch.left.find((l) => l.card === card.id);
+    if (gone) {
+      lines.push(`exhibit ${x.path} skipped: card ${card.no} left B${batch.no} for ${b.label(gone.to)}`);
+      continue;
+    }
     const src = path.resolve(wt, x.path);
     if (!fs.existsSync(src)) {
       lines.push(`exhibit ${x.path} not found in ${wt}: skipped`);
@@ -1069,11 +1074,51 @@ export function land(ctx, batch, { auto = false, named = null, lockWait } = {}) 
     if (batch.state !== 'reported') return { lines: recovered, batch };
     const wait = b.targetWait(batch.repo ?? null);
     if (wait && !batch.active.includes(wait.card.id)) throw waitRefusal(ctx, batch, wait);
+    const gone = batch.here ? [] : leftCommits(b, batch, repoDir, batch.tip ?? batch.branch);
+    if (gone.length) {
+      const back = leftBack(ctx, batch, gone);
+      return { ...back, lines: [...recovered, ...back.lines] };
+    }
     const r = batch.here ? landHereBatch(ctx, batch, { repoDir, auto }) : deliversPr(b) ? landPr(ctx, batch, { repoDir, auto, named, away }) : landInWorktree(ctx, batch, { repoDir, auto });
     return { ...r, lines: [...recovered, ...r.lines] };
   } finally {
     release();
   }
+}
+
+function subjectCards(subject) {
+  const i = subject.indexOf(':');
+  if (i < 1) return [];
+  const words = subject.slice(0, i).split(/[\s,&+/]+/).filter(Boolean);
+  return words.every((w) => /^(\d+|[a-z][a-z0-9-]*-\d+)$/i.test(w)) ? words.map((w) => w.toLowerCase()) : [];
+}
+
+export function leftCommits(b, batch, dir, tip) {
+  const left = (batch.left ?? []).map((l) => ({ ...l, card: b.cards.get(l.card) })).filter((l) => l.card);
+  if (!left.length || !dir || !tip || !revParse(dir, tip)) return [];
+  const t = targetOf(b, batch.repo ?? null);
+  const from = revParse(dir, t.ref) ? t.ref : batch.base;
+  if (!from) return [];
+  const r = git(dir, ['log', '--no-merges', '--format=%H%x1f%s%x1f%b%x1e', `${from}..${tip}`], { allowFail: true });
+  if (!r.ok) return [];
+  const commits = r.out.split('\x1e').map((x) => x.replace(/^\n+/, '')).filter((x) => x.trim()).map((x) => {
+    const [sha, subject, body = ''] = x.split('\x1f');
+    return { sha, subject, body };
+  });
+  const reverted = commits.flatMap((c) => [...c.body.matchAll(/This reverts commit ([0-9a-f]{7,40})/g)].map((m) => m[1]));
+  const standing = commits.filter((c) => !reverted.some((r) => c.sha.startsWith(r)));
+  return left.map((l) => ({ ...l, commits: standing.filter((c) => subjectCards(c.subject).includes(String(l.card.no).toLowerCase())) })).filter((l) => l.commits.length);
+}
+
+export function leftText(b, l) {
+  return `card ${l.card.no} went to ${b.label(l.to)}, and its work is still on this branch: ${l.commits.map((c) => `${short(c.sha)} ${cut(c.subject, 60)}`).join(', ')}; take it out (git revert --no-edit ${l.commits.map((c) => short(c.sha)).join(' ')}), commit, report again`;
+}
+
+function leftBack(ctx, batch, gone) {
+  const b = ctx.board();
+  const detail = gone.map((l) => leftText(b, l)).join('; ');
+  ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'left', detail, commit: batch.tip ?? undefined }]);
+  return { lines: [`B${batch.no} back to you: ${detail}; ${b.branchOf(batch.repo ?? null)} was not touched`], batch: ctx.board().batches.get(batch.id), back: true };
 }
 
 function priorOf(cards) {

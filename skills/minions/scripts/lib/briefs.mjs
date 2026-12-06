@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
-import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom } from './batches.mjs';
+import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits } from './batches.mjs';
 import { probesDir, runLine } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { backReason } from './moves.mjs';
@@ -119,6 +119,17 @@ function runningChoices(out, b, cards) {
   section(out, 'Choices that run until the owner answers', b.defaultsFor(cards).map((q) => `- Q${q.no}: ${cut(q.text, 200)} → ${q.default}`));
 }
 
+function leftLines(b, batch) {
+  if (!batch.left.length) return [];
+  const still = batch.here || !batch.worktree ? [] : leftCommits(b, batch, batch.worktree, 'HEAD');
+  return batch.left.map((l) => {
+    const c = b.cards.get(l.card);
+    const s = still.find((x) => x.card.id === l.card);
+    const line = `- ${c.no} · ${c.title}: went to ${b.label(l.to)}${l.why ? ` after it was reported ${l.why} here` : ''}. It does not land with this batch: leave it out of your work and your report.`;
+    return s ? `${line} Its work is still on your branch: ${s.commits.map((x) => `${short(x.sha)} ${cut(x.subject, 60)}`).join(', ')}. Take it out with git revert --no-edit ${s.commits.map((x) => short(x.sha)).join(' ')}, then report again.` : line;
+  });
+}
+
 export function workerBrief(ctx, batch) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
@@ -177,6 +188,7 @@ export function workerBrief(ctx, batch) {
     }
     section(out, 'What came back', back);
   }
+  section(out, 'Cards that left this batch', leftLines(b, batch));
   section(out, 'What it stands on', standsOnLines(ctx, batch));
   section(out, 'Rules in force for you', dec.rules);
   runningChoices(out, b, cards);
