@@ -40,7 +40,7 @@ function worktreeOf(out) {
 test('page: one file holds the six screens, the token meta and the event stream, and asks no other host; its fonts are served with their licences', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(html, /<meta name="minions-token" content="__MINIONS_TOKEN__">/);
-  for (const screen of ['Your turn', 'Board', 'Live', 'Series', 'Rules', 'Health']) assert.ok(html.includes(`'${screen}'`), `no screen ${screen}`);
+  for (const screen of ['For you', 'Board', 'Live', 'Series', 'Rules', 'Health']) assert.ok(html.includes(`'${screen}'`), `no screen ${screen}`);
   assert.match(html, /EventSource\('events'\)/);
   const outside = html.match(/\b(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"')]*/gi) ?? [];
   assert.deepEqual(outside.filter((u) => !/^\/\/www\.w3\.org\/2000\/svg$/.test(u.replace(/^https?:/, ''))), []);
@@ -63,22 +63,22 @@ function pageHelpers(names) {
   return new Function(`${body}\nreturn { ${names.join(', ')} };`)();
 }
 
-test('page: pull requests to merge count among the things that wait on the owner: Your turn lists and counts them, the rail names them unless the engine already does', () => {
+test('page: For you counts only its own items; a pull request still in care is listed under Around the board, and the rail names it there unless the engine already does', () => {
   const h = pageHelpers(['esc', 'plural', 'cardsTag', 'mergesOf', 'thingsOnYou', 'mergesBlock', 'mergesRail', 'lookHtml']);
   const merges = { count: 2, areas: ['ui'], batches: [
     { batch: 'B12', url: 'https://forge.example/pull/12', base: 'main', area: 'ui', repo: null, on: null, cards: [118, 174] },
     { batch: 'B13', url: 'https://forge.example/pull/13', base: 'b12', area: 'ui', repo: null, on: 'B12', cards: [179] },
   ] };
   const L = { queue: [{}], st: { merges } };
-  assert.equal(h.thingsOnYou(L), 3);
+  assert.equal(h.thingsOnYou(L), 1, 'a pull request in care is no decision of his');
   assert.equal(h.thingsOnYou({ queue: [], st: {} }), 0);
   assert.equal(h.mergesBlock({ st: {} }), '');
   assert.equal(h.mergesRail({ st: {} }, null), '');
   const block = h.mergesBlock(L);
-  assert.match(block, /Pull requests to merge · 2/);
+  assert.match(block, /Pull requests in care · 2/);
   assert.match(block, /<b>B12<\/b> cards 118 174/);
   assert.match(block, /<b>B13<\/b> card 179<span class="oc">area ui · stands on B12 · <a href="https:\/\/forge\.example\/pull\/13"/);
-  assert.match(h.mergesRail(L, null), /2 pull requests to merge/);
+  assert.match(h.mergesRail(L, null), /href="#\/board\/around"[^]*2 pull requests to merge, in care/);
   assert.equal(h.mergesRail(L, { text: '2 pull requests to merge, holding 1 area' }), '');
   assert.match(h.mergesRail(L, { text: '1 question holds the work' }), /2 pull requests to merge/);
   const can = { count: 2, areas: ['ui'], batches: [
@@ -86,9 +86,9 @@ test('page: pull requests to merge count among the things that wait on the owner
     { ...merges.batches[1], can: false, look: { line: 'said by w13 just now: gates red · no remark · cannot be merged yet' } },
   ] };
   const one = { queue: [{ kind: 'merge', label: 'B12' }], st: { merges: can } };
-  assert.equal(h.thingsOnYou(one), 2, 'a pull request that can be merged is counted once, as its item in the queue');
+  assert.equal(h.thingsOnYou(one), 1, 'a pull request that can be merged is counted once, as its item');
   const left = h.mergesBlock(one);
-  assert.match(left, /Pull requests to merge · 1/);
+  assert.match(left, /Pull requests in care · 1/);
   assert.doesNotMatch(left, /<b>B12<\/b>/);
   assert.match(left, /<b>B13<\/b> card 179<span class="oc">area ui · stands on B12 · in care: said by w13 just now: gates red/);
 });
@@ -230,7 +230,7 @@ const RECORD_ACTS = ['undodone', 'accept', 'consider', 'owndone', 'park', 'unpar
 test('page: a lane, a Live row, the owner\'s tasks and every list carry no act that changes the record; a tap on them only opens', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   const acts = (code) => [...code.matchAll(/data-act="([a-z-]+)"/g)].map((m) => m[1]).filter((a) => RECORD_ACTS.includes(a));
-  for (const name of ['colHtml', 'cardBtn', 'ownBlock', 'outsideBlock', 'owedBlock', 'mergesBlock', 'vLive', 'decidedHtml', 'vSeries', 'vHealth']) assert.deepEqual(acts(pageCode(html, name)), [], `${name} carries an act`);
+  for (const name of ['colHtml', 'cardBtn', 'waitRow', 'outsideBlock', 'owedBlock', 'mergesBlock', 'vLive', 'decidedHtml', 'vSeries', 'vHealth']) assert.deepEqual(acts(pageCode(html, name)), [], `${name} carries an act`);
   const rules = pageCode(html, 'vRules');
   assert.deepEqual(acts(rules.slice(rules.indexOf('const ruleHtml'), rules.indexOf('const why'))), [], 'a rule in the list carries an act');
   assert.match(rules, /data-act="rule" data-arg="' \+ r\.label/, 'a tap on a rule opens its sheet');
@@ -388,14 +388,19 @@ test('page: refusals and answers after an act are one plain sentence for the own
   assert.doesNotMatch(pageCode(html, 'stTerminal'), /'<section class="sec"><h3 class="lbl">In a terminal/, 'commands on an item are folded');
 });
 
-test('page: the first screen says where the work stands, lists what waits with its kind and since when, and what was done here today with its undo', () => {
+test('page: For you is one list, the first item open and the others folded to their question and what waits on them; what was done here today, with its undo, is under Around the board', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(pageCode(html, 'route'), /const scr = SCREENS\.some\(\(s\) => s\.id === p\[0\]\) \? p\[0\] : 'turn';/, 'the page opens on Your turn, also when nothing waits');
-  assert.match(pageCode(html, 'route'), /S\.phonePane\.turn = p\[1\] \? 'stage' : 'queue';/, 'a phone opens on the list, not on the first item');
+  assert.match(pageCode(html, 'route'), /const scr = SCREENS\.some\(\(s\) => s\.id === p\[0\]\) \? p\[0\] : 'turn';/, 'the page opens on For you, also when nothing waits');
   const turn = pageCode(html, 'vTurn');
-  assert.equal((turn.match(/standsHtml\(L\) \+/g) || []).length, 2, 'both with and without waits');
-  assert.equal((turn.match(/doneBlock\(\)/g) || []).length, 2);
-  assert.match(pageCode(html, 'waitRow'), /<span class="qk">' \+ esc\(KIND\[w\.kind\]\[0\]\) \+ \(isFinite\(w\.since\) \? ' · since '/);
+  assert.match(turn, /q\.map\(\(w\) => \(w === it \? '<li class="fi open" data-k="fi-open">' \+ stageHtml\(w\) \+ '<\/li>' : waitRow\(w\)\)\)/);
+  assert.doesNotMatch(turn, /standsHtml|doneBlock|ownBlock|outsideBlock|owedBlock|mergesBlock|laterBlock|ctxHtml|sinceLine/, 'nothing but the list is on the screen');
+  assert.match(turn, /<h2>Nothing needs you\.<\/h2><a class="btn" href="#\/live" data-k="empty-live">' \+ \(n \? plural\(n, 'agent'\)/, 'the empty state says how many agents work, as a link to Live');
+  assert.match(pageCode(html, 'renderHeader'), /hdr\('For you', total \? plural\(total, 'decision'\) \+ ' wait' \+ \(total === 1 \? 's' : ''\) : 'Nothing needs you', '', ''\);/, 'the header says how many decisions wait and nothing more');
+  assert.match(pageCode(html, 'aroundHtml'), /mergesBlock\(L\) \+ outsideBlock\(L\) \+ owedBlock\(L\) \+ laterBlock\(L\)[^]*doneBlock\(\)/);
+  const o = pageHelpers(['turnOrder']).turnOrder;
+  const w = (id, held, since, more) => ({ id, held: Array(held).fill(1), since, ...more });
+  const list = [w('old', 0, 1), w('young', 0, 5), w('assumed', 0, 9, { assumed: true }), w('holds', 2, 7), w('stop', 0, 8, { stop: 'engine' }), w('holds1', 1, NaN)];
+  assert.deepEqual(list.sort(o).map((x) => x.id), ['stop', 'holds', 'holds1', 'assumed', 'old', 'young'], 'what stopped all work, then what holds most, then what runs on an assumed answer, then the oldest');
   const h = new Function(`const S = {};
     const doneSend = () => {};
     let t = Date.parse('2026-12-05T10:00:00Z'); const now = () => t;
@@ -808,7 +813,7 @@ test('page: one function words where a card stands, and a card in a pull request
   assert.equal(h.noUrl('in a pull request: https://forge.example/changes/abc'), 'in a pull request');
   assert.equal(h.noUrl('see https://example.org/page'), 'see https://example.org/page');
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  for (const name of ['cardBtn', 'inspector', 'vLive', 'vSeries', 'cardLink', 'palItems']) assert.match(pageCode(html, name), /stateLine\(|stateHtml\(|lineOf\(/, `${name} words the state with the one function`);
+  for (const name of ['cardBtn', 'inspector', 'vLive', 'vSeries', 'palItems']) assert.match(pageCode(html, name), /stateLine\(|stateHtml\(|lineOf\(/, `${name} words the state with the one function`);
   assert.doesNotMatch(html, /Nothing cut from it yet/);
 });
 
@@ -898,21 +903,22 @@ test('page: dropping one card asks first; the first card of Ready offers no move
   assert.match(pageCode(html, 'inspector'), /\.filter\(\(a\) => a\[0\] === 'movedown' \|\| base\.place > 1\)/);
 });
 
-test('page: Not yet on a pull request still in care takes it off the list and the count at once', () => {
-  const h = pageHelpers(['withoutHeldPrs', 'mergesOf', 'openPrItem']);
+test('page: a pull request put off leaves the pull requests in care at once', () => {
+  const h = pageHelpers(['withoutHeldPrs', 'mergesOf']);
   const st = { merges: { count: 2, batches: [{ batch: 'B1', cards: [1], can: false, look: null }, { batch: 'B2', cards: [2], can: false, look: null }] } };
-  assert.equal(h.openPrItem(st.merges.batches[0]).item, 'B1');
   assert.deepEqual(h.mergesOf(h.withoutHeldPrs(st, new Set(['merge-B1']))).batches.map((x) => x.batch), ['B2']);
   assert.equal(h.mergesOf(h.withoutHeldPrs(st, new Set())).count, 2);
   assert.deepEqual(h.withoutHeldPrs({}, new Set(['merge-B1'])), {});
 });
 
-test('page: a pull request still in care is an item of Your turn when others wait, so the heading, the list and the pager count alike', () => {
-  const h = pageHelpers(['mergesOf', 'thingsOnYou', 'openPrItem']);
+test('page: a pull request still in care is no item of For you, so the heading and the list count alike', () => {
+  const h = pageHelpers(['mergesOf', 'thingsOnYou']);
   const batches = [{ batch: 'B1', url: 'u1', cards: [1], can: true, look: null }, { batch: 'B2', url: 'u2', cards: [2], can: false, look: null }];
   const st = { merges: { count: 2, batches } };
-  const queue = [{ kind: 'question' }, { kind: 'merge' }, ...h.mergesOf(st).batches.map((x) => h.openPrItem({ ...x, look: null }))];
+  const queue = [{ kind: 'question' }, { kind: 'merge' }];
   assert.equal(h.thingsOnYou({ queue, st }), queue.length);
-  assert.match(pageCode(fs.readFileSync(PAGE_FILE, 'utf8'), 'buildModel'), /if \(M\.queue\.length\) M\.queue\.push\(\.\.\.mergesOf\(st\)\.batches\.map\(openPrItem\)\);/);
+  const build = pageCode(fs.readFileSync(PAGE_FILE, 'utf8'), 'buildModel');
+  assert.match(build, /M\.queue = waitingOf\(st\)\.map\(queueItem\)\.concat\(\(st\.own \|\| \[\]\)\.filter\(\(t\) => !S\.hideCards\.has\(t\.no\)\)\.map\(ownItem\), stopItems\(M\)\)/, 'his own tasks and what stopped all work are items of the list');
+  assert.doesNotMatch(build, /openPrItem/);
 });
 

@@ -409,21 +409,11 @@ async function crowded(cdp, page) {
   await shut(page);
 
   await go(page, '#/turn');
-  await audit(cdp, page, 'your turn');
+  await audit(cdp, page, 'for you');
   await shot(page, 'turn');
-  if (compact) {
-    await go(page, '#/turn/ideas');
-    await click(main, '[data-k="ph-queue"]');
-    await audit(cdp, page, 'queue');
-    await shot(page, 'queue');
-    await click(main, '[data-k="ph-back"]');
-  }
-  if (await has(main, '[data-k="fold-ctx"]')) {
-    await click(main, '[data-k="fold-ctx"]');
-    await audit(cdp, page, 'context of the item');
-    await click(main, '[data-k="fold-item"]');
-  }
-  for (const id of ['ideas', 'Q1']) { await go(page, '#/turn/' + id); await audit(cdp, page, 'your turn ' + id); }
+  for (const id of await page.evaluate(() => window.__minions.queue().slice(1, 3).map((w) => w.id))) { await go(page, '#/turn/' + encodeURIComponent(id)); await audit(cdp, page, 'for you ' + id); }
+  await go(page, '#/board/around');
+  await audit(cdp, page, 'around the board');
 
   await go(page, '#/live');
   await audit(cdp, page, 'live');

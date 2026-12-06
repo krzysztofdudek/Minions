@@ -231,6 +231,34 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .body.turn { grid-template-columns: 280px minmax(0, 1fr) 320px; }
 .body.turn.two { grid-template-columns: 260px minmax(0, 1fr); }
 .body.turn.one { grid-template-columns: minmax(0, 1fr); }
+.fwrap, .around { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.fhead { justify-content: center; min-height: 0; padding: 0 0 8px; }
+.fhead:empty { display: none; }
+.flist { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
+.fi { min-width: 0; }
+.frow { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 13px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.frow:hover { border-color: var(--lit); background: var(--panel2); }
+.frow svg { width: 18px; height: 18px; color: var(--gray); }
+.frow .ft { min-width: 0; overflow-wrap: anywhere; font-weight: 550; font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.frow .fw { font-size: 12.5px; color: var(--gray); white-space: nowrap; }
+.frow .fw b { color: var(--gold); font-weight: 550; }
+.fi.open .stage { margin: 0; max-width: none; padding-bottom: 18px; }
+.fi.open .st-title { margin-top: 0 !important; overflow-wrap: anywhere; }
+.fi.open .qlooks { margin: 0 0 16px; }
+.fi.open .qctx { margin-top: 10px; color: var(--bone); }
+.fi.open .st-acts { position: static; margin: 18px 0 0; padding: 0; border: 0; background: none; }
+.fi.open .st-acts .hint:empty { display: none; }
+.fi.open .choice.rec { border-color: rgba(248,215,148,.45); }
+.fi.open .choice .qwhy { margin-top: 4px; }
+#app[data-compact] .fi.open .choice { grid-template-columns: auto minmax(0, 1fr); }
+#app[data-compact] .fi.open .choice > span:empty { display: none; }
+#app[data-compact] .fi.open .choice .dtag { grid-column: 2; justify-self: start; white-space: normal; }
+.ifnot { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.5; color: var(--gray); }
+.addr { overflow-wrap: anywhere; color: var(--gold); }
+.around { max-width: 760px; width: 100%; margin: 0 auto; }
+.around .outside:first-child { border-top: 0; }
+.aempty { padding: 14px 10px 0; font-size: 13px; }
+.empty-turn .box .btn { margin-top: 6px; }
 .qlist { padding: 4px 8px 10px; display: flex; flex-direction: column; gap: 2px; }
 .qi { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; padding: 10px 10px 11px; border-radius: 10px; position: relative; }
 .qi:hover { background: rgba(255,255,255,.022); }
@@ -241,19 +269,6 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .qi .qt { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 550; font-size: 13px; line-height: 1.38; }
 .qi .qc { display: block; font-size: 12px; color: var(--gray); margin-top: 4px; line-height: 1.4; }
 .qi .qk { display: block; font-size: max(11px, var(--t-min, 0px)); letter-spacing: .02em; color: var(--gold-dim); margin-bottom: 3px; font-weight: 550; }
-.stands { margin: 4px 8px 6px; padding: 12px 12px 12px; border-radius: 12px; background: var(--panel2); box-shadow: inset 0 0 0 1px var(--border); }
-.stands .lbl { display: block; margin-bottom: 6px; }
-.stands p { font-size: 13px; line-height: 1.5; color: var(--bone); }
-.stands .srow { display: flex; align-items: center; gap: 8px; padding: 7px 0 0; font-size: 13px; line-height: 1.45; color: var(--bone); }
-.stands .srow span { flex: 1 1 auto; min-width: 0; }
-.stands .srow svg { width: 16px; height: 16px; color: var(--gray); flex: none; }
-.stands .srow:hover span { text-decoration: underline; text-underline-offset: 3px; }
-.stands .stat { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--border); display: grid; gap: 6px; font-size: 12.5px; line-height: 1.45; }
-.stands .stat div { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; align-items: baseline; }
-.stands .stat dt { color: var(--gray); }
-.stands .stat dd { margin: 0; color: var(--bone); overflow-wrap: anywhere; }
-.stands .stat .warn dd { color: var(--amber); }
-.empty-turn ~ .stands, .empty-turn ~ .outside { max-width: 640px; width: calc(100% - 16px); margin-left: auto; margin-right: auto; }
 .done-today .olist li, .put-off .olist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; background: rgba(255,255,255,.018); }
 .done-today .olist li .oc, .put-off .olist li .oc { grid-column: 1; }
 .done-today .olist li .btn, .put-off .olist li .btn { grid-column: 2; grid-row: 1 / span 2; }
@@ -841,7 +856,7 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-mode="tablet"] .rail { position: sticky; top: 0; height: var(--app-h); align-self: start; }
 #app[data-mode="phone"] .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
 #app[data-mode="phone"] .main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-#app[data-compact]:not([data-page="output"]) :is(.pane, .col, .pane-b, .col-b, .stage-col, .stage-wrap, .boardmain, .sbody, .regwrap, .insp, .insp-b, .empty-turn) { overflow: visible; min-height: 0; flex: none; }
+#app[data-compact]:not([data-page="output"]) :is(.pane, .col, .pane-b, .col-b, .stage-col, .stage-wrap, .boardmain, .sbody, .regwrap, .insp, .insp-b, .empty-turn, .fwrap, .around) { overflow: visible; min-height: 0; flex: none; }
 #app[data-compact] .col-b { padding-bottom: 4px; }
 #app[data-compact] .boardmain, #app[data-compact] .sbody { display: block; position: static; }
 #app[data-compact] .lanes { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -850,7 +865,7 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-compact] .col { display: none; min-width: 0; }
 #app[data-compact] .col.cur { display: flex; }
 
-/* A card, an item of Your turn and an agent's output are pages of their own: Back above, one bar below. */
+/* A card and an agent's output are pages of their own: Back above, one bar below. */
 #app[data-page] .hdr, #app[data-page] .tabbar { display: none; }
 #app[data-mode="phone"][data-page] .main { padding-bottom: 0; }
 #app[data-page] .body { padding: 0 0 calc(96px + env(safe-area-inset-bottom)); }
@@ -1061,7 +1076,7 @@ const CHECKS = { green: 'checks passed', red: 'checks failed', pending: 'checks 
 function prLink(url, cls, k) { return webUrl(url) ? '<a class="' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer"' + (k ? ' data-k="' + k + '"' : '') + '>' + ic('ext') + 'Open pull request' + (prNo(url) ? ' #' + prNo(url) : '') + '</a>' : ''; }
 
 const SCREENS = [
-  { id: 'turn', label: 'Your turn', key: 't' },
+  { id: 'turn', label: 'For you', key: 't' },
   { id: 'board', label: 'Board', key: 'b' },
   { id: 'live', label: 'Live', key: 'l' },
   { id: 'series', label: 'Series', key: 's' },
@@ -1145,9 +1160,10 @@ function buildModel(raw) {
   M.lead = (st.board || {}).lead || { who: 'nobody', sessions: [] };
   M.series = (st.series || []).filter((s) => s.declared || s.title);
   M.tags = (st.tags || []).concat((st.series || []).filter((s) => !(s.declared || s.title)).map((s) => ({ tag: s.tag, done: s.done, total: s.total, state: s.state })));
-  M.queue = waitingOf(st).map(queueItem).filter((w) => !S.hide.has(w.id));
-  M.queue.sort((a, b) => (b.held.length - a.held.length) || (a.since - b.since));
-  if (M.queue.length) M.queue.push(...mergesOf(st).batches.map(openPrItem));
+  M.queue = waitingOf(st).map(queueItem).concat((st.own || []).filter((t) => !S.hideCards.has(t.no)).map(ownItem), stopItems(M)).filter((w) => !S.hide.has(w.id));
+  const budget = /^the daily budget of .+ is used$/.test(((st.board || {}).engine || {}).why || '');
+  M.queue.forEach((w) => { if (budget && w.kind === 'question' && w.by === 'engine' && /budget|limit/i.test(w.title || '')) w.stop = 'budget'; });
+  M.queue.sort(turnOrder);
   M.rules = st.rules || [];
   M.words = S.hideWords ? [] : (st.words || []);
   M.decided = S.hideWords ? [] : (st.decided || []);
@@ -1173,7 +1189,22 @@ function queueItem(w) {
   else if (w.kind === 'refs') id = 'refs';
   else id = w.release ? 'B' + w.label : 'ideas';
   const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || w.kind === 'merge' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
-  return Object.assign({}, w, { id, held, since: ms(w.since) });
+  const assumed = w.kind === 'question' && !!(w.default || (w.parts && w.parts.complete && w.parts.waits && w.parts.waits.kind === 'meanwhile'));
+  return Object.assign({}, w, { id, held, assumed, since: ms(w.since) });
+}
+function ownItem(t) { return { kind: 'task', id: 'task-' + t.no, item: String(t.no), task: t.no, card: t.no, cards: [t.no], title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, by: t.by, held: t.holds || [], since: ms(t.since) }; }
+function stopItems(L) {
+  const b = L.st.board || {}, e = b.engine || {};
+  const left = L.ready.filter((c) => !c.blocked && !c.unshaped).map((c) => c.no).concat(L.doing.flatMap((x) => x.cards.map((c) => c.no)));
+  const out = [];
+  const credit = (b.holds || []).find((h) => h.kind === 'credit' && h.stops);
+  if (credit) out.push({ kind: 'stop', id: 'stop-credit', stop: 'credit', title: 'No agent can run: the credit or the usage limit is used up', hold: credit, held: left, since: ms(credit.since) });
+  if (!e.on && !sessionLeads(L) && left.length) out.push({ kind: 'stop', id: 'stop-engine', stop: 'engine', title: 'The engine is off, so no work starts', held: left, since: ms(b.engineAt) });
+  return out;
+}
+function turnOrder(a, b) {
+  const t = (w) => (isFinite(w.since) ? w.since : Infinity);
+  return (!!b.stop - !!a.stop) || (b.held.length - a.held.length) || (!!b.assumed - !!a.assumed) || (t(a) < t(b) ? -1 : t(a) > t(b) ? 1 : 0);
 }
 function healthTiles(M) {
   const h = (M.st.health) || {};
@@ -1270,7 +1301,7 @@ function applyUpdate(reason) {
   const own = reason === 'act';
   const was = S.queueCount;
   S.queueCount = thingsOnYou(S.M);
-  if (was != null && S.queueCount > was) announce(plural(S.queueCount, 'thing') + ' wait' + (S.queueCount === 1 ? 's' : '') + ' on you.');
+  if (was != null && S.queueCount > was) announce(plural(S.queueCount, 'decision') + ' wait' + (S.queueCount === 1 ? 's' : '') + ' for you.');
   renderRail(); renderTabbar();
   if (!own) {
     const which = scr === 'board' ? 'board' : scr === 'turn' ? 'queue' : scr === 'live' ? 'agents' : null;
@@ -1419,12 +1450,11 @@ function route() {
     const q = queue();
     if (p[1] && q.some((w) => w.id === p[1])) S.turnId = p[1];
     else { S.turnId = q[0] ? q[0].id : null; if (p[1]) history.replaceState(null, '', '#/turn' + (S.turnId ? '/' + encodeURIComponent(S.turnId) : '')); }
-    S.phonePane.turn = p[1] ? 'stage' : 'queue';
-    S.phoneFromStage = false;
     const it = curItem(); if (it && it.card) loadCard(it.card);
   }
   const opened = scr === 'live' ? (p[1] === 'card' ? cno(p[2]) : null) : scr === 'board' ? cno(p[1]) : scr === 'series' ? cno(p[2]) : null;
   if (opened !== S.techFor) { S.inspTech = false; S.techFor = opened; }
+  S.around = scr === 'board' && p[1] === 'around';
   if (scr === 'board') { if (p[1] && cno(p[1]) != null) { S.sel = cno(p[1]); S.inspTab = ['overview', 'history', 'batch'].includes(p[2]) ? p[2] : 'overview'; loadCard(S.sel); } }
   S.liveCard = null;
   S.liveOpen = null;
@@ -1520,8 +1550,7 @@ function mergesOf(st) {
   const batches = (m.batches || []).filter((x) => !x.can);
   return { count: m.batches ? batches.length : m.count || 0, batches };
 }
-function thingsOnYou(L) { return L.queue.filter((w) => w.kind !== 'openpr').length + mergesOf(L.st).count; }
-function openPrItem(x) { return { kind: 'openpr', id: 'merge-' + x.batch, item: x.batch, label: x.batch, url: x.url, cards: x.cards || [], held: [], since: x.look ? ms(x.look.at) : NaN, look: x.look ? x.look.line : '', lookParts: x.look ? x.look.parts : null, area: x.area, on: x.on, blind: x.blind }; }
+function thingsOnYou(L) { return L.queue.filter((w) => w.kind !== 'openpr').length; }
 function mergesBlock(L) {
   const mg = mergesOf(L.st);
   if (!mg.count) return '';
@@ -1530,13 +1559,13 @@ function mergesBlock(L) {
     if (/^https?:\/\//.test(x.url || '')) notes.push('<a href="' + esc(x.url) + '" target="_blank" rel="noopener noreferrer">open the pull request</a>');
     return '<li data-k="merge-' + esc(x.batch) + '"><b>' + esc(x.batch) + '</b> ' + esc(cardsTag(x.cards)) + '<span class="oc">' + notes.filter(Boolean).join(' · ') + '</span></li>';
   };
-  return '<section class="outside merges" aria-labelledby="mg-h"><h2 class="lbl" id="mg-h">Pull requests to merge · ' + mg.count + '</h2><ul class="olist">' + mg.batches.map(row).join('') + '</ul><p class="onote">Merge each one on its page. The engine lands its batch by itself once it is merged.</p></section>';
+  return '<section class="outside merges" aria-labelledby="mg-h"><h2 class="lbl" id="mg-h">Pull requests in care · ' + mg.count + '</h2><ul class="olist">' + mg.batches.map(row).join('') + '</ul><p class="onote">Each is looked after until it can be merged; then it comes to For you.</p></section>';
 }
 function mergesRail(L, wait) {
   const mg = mergesOf(L.st);
   if (!mg.count || (wait && /pull requests? to merge/.test(wait.text))) return '';
-  const text = plural(mg.count, 'pull request') + ' to merge';
-  return '<a class="eng-wait" href="#/turn" data-k="rail-merges" title="' + esc(text) + '. Open Your turn" aria-label="' + esc(text) + '. Open Your turn"><span class="eng-row"><span class="lamp you" aria-hidden="true"></span><b>Waits on you</b></span><span class="eng-sub">' + esc(text) + '</span><span class="eng-go">Open Your turn</span></a>';
+  const text = plural(mg.count, 'pull request') + ' to merge, in care';
+  return '<a class="eng-wait" href="#/board/around" data-k="rail-merges" title="' + esc(text) + '. Open them" aria-label="' + esc(text) + '. Open them"><span class="eng-row"><span class="lamp idle" aria-hidden="true"></span><b>In care</b></span><span class="eng-sub">' + esc(text) + '</span><span class="eng-go">Open them</span></a>';
 }
 function engineText(L) {
   const b = L.st.board || {}, e = b.engine || {};
@@ -1614,7 +1643,7 @@ function renderRail() {
   const wait = ownerWait(st);
   const lamp = '<span class="lamp ' + e[0] + '" aria-hidden="true" title="' + esc(e[1] + ': ' + (e[3] || '')) + '"></span><b>' + e[1] + '</b>';
   const engState = wait
-    ? '<a class="eng-wait" href="#/turn" data-k="rail-wait" title="The engine waits on you: ' + esc(wait.text) + '. Open Your turn" aria-label="The engine waits on you: ' + esc(wait.text) + '. Open Your turn"><span class="eng-row">' + lamp + '</span><span class="eng-sub">' + esc(wait.text) + '</span><span class="eng-go">Open Your turn</span></a>'
+    ? '<a class="eng-wait" href="#/turn" data-k="rail-wait" title="The engine waits on you: ' + esc(wait.text) + '. Open For you" aria-label="The engine waits on you: ' + esc(wait.text) + '. Open For you"><span class="eng-row">' + lamp + '</span><span class="eng-sub">' + esc(wait.text) + '</span><span class="eng-go">Open For you</span></a>'
     : '<div class="eng-row">' + lamp + '</div><div class="eng-sub" title="' + esc(e[3] || '') + '">' + esc(e[2]) + '</div>';
   const swtch = (engineOffered(L) ? '<button type="button" class="btn sm" data-act="engine" data-k="rail-engine" title="' + (on ? 'Pause the engine' : 'Resume the engine') + '; asks first" aria-haspopup="dialog">' + ic(on ? 'pause' : 'play') + '<span>' + (on ? 'Pause…' : 'Resume…') + '</span></button>' : '');
   const merges = mergesRail(L, wait);
@@ -1633,7 +1662,7 @@ function renderTabbar() {
   const L = S.M;
   const item = (id, label, extra) => '<a href="#/' + id + '"' + (S.screen === id ? ' aria-current="page"' : '') + ' data-k="tb-' + id + '">' + ic(id) + label + (extra || '') + '</a>';
   const n = thingsOnYou(L), r = atWork(L), hl = healthLevel(L);
-  $('#tabbar').innerHTML = item('turn', 'Your turn', n ? '<span class="badge">' + n + '</span>' : '') + item('board', 'Board') + item('live', 'Live', r ? '<span class="cnt"><i class="pulse"></i>' + r + '</span>' : '') + item('series', 'Series') +
+  $('#tabbar').innerHTML = item('turn', 'For you', n ? '<span class="badge">' + n + '</span>' : '') + item('board', 'Board') + item('live', 'Live', r ? '<span class="cnt"><i class="pulse"></i>' + r + '</span>' : '') + item('series', 'Series') +
     '<button type="button" data-act="more" data-k="tb-more"' + (S.screen === 'rules' || S.screen === 'health' ? ' aria-current="page"' : '') + ' aria-haspopup="dialog">' + ic('more') + 'More' + (hl ? '<i class="hdot ' + hl + '"></i>' : '') + '</button>';
 }
 
@@ -1649,32 +1678,19 @@ function primaryBtn(label, act, key, opts) {
   return '<button type="button" class="btn primary" data-act="' + act + '" data-k="h-primary"' + (opts.disabled ? ' aria-disabled="true"' : '') + (opts.title ? ' title="' + esc(opts.title) + '"' : '') + '>' + (opts.icon ? ic(opts.icon) : '') + label + (key ? '<kbd>' + key + '</kbd>' : '') + '</button>';
 }
 const SEP = '<span class="sep">·</span>';
-function sinceLine(L) {
-  const s = L.st.since || {};
-  const wide = S.mode === 'wide';
-  const head = s.at ? 'Since your last visit ' + ago(ms(s.at)) + ': ' : 'Since the board started: ';
-  const parts = [];
-  if (s.cards) parts.push('<a href="#/board">' + plural(s.cards, 'card') + ' landed</a>');
-  if (s.red) parts.push('<a href="#/health/red">' + (s.red === 1 ? '1 landing came back red' : s.red + ' landings came back red') + (s.fixed === s.red ? (s.red === 1 ? ' and was fixed' : ' and were fixed') : s.fixed ? ', ' + s.fixed + ' fixed' : '') + '</a>');
-  if (s.reverts) parts.push('<a href="#/health/red">' + plural(s.reverts, 'revert') + '</a>');
-  if (s.words) parts.push('<a href="#/rules">' + plural(s.words, 'act') + (wide ? ' recorded in your name</a> (review)' : ' in your name</a>'));
-  if (!parts.length) return head + 'nothing landed and nothing was recorded in your name.';
-  return head + parts.join(SEP);
-}
 function renderHeader() {
   const s = S.screen;
   const L = S.M;
   const st = L.st, b = st.board || {};
   if (s === 'turn') {
-    const q = queue(), it = curItem();
-    const n = q.length;
-    const idx = it ? q.indexOf(it) : -1;
-    const tools = n && !(compact() && S.phonePane.turn === 'queue') ? '<div class="posn" aria-label="Item ' + (idx + 1) + ' of ' + n + '"><button type="button" class="btn sm icon quiet" data-act="prev" data-k="h-prev" title="Previous (K)" aria-label="Previous item, K"' + (idx <= 0 ? ' disabled' : '') + '>' + ic('left') + '</button><b>' + (idx + 1) + ' of ' + n + '</b><button type="button" class="btn sm icon quiet" data-act="next" data-k="h-next" title="Next (J)" aria-label="Next item, J"' + (idx >= n - 1 ? ' disabled' : '') + '>' + ic('right') + '</button></div>' : '';
     const total = thingsOnYou(M());
-    hdr('Your turn', total ? plural(total, 'thing') + ' wait' + (total === 1 ? 's' : '') + ' on you' : 'Nothing waits on you', sinceLine(L), tools);
+    hdr('For you', total ? plural(total, 'decision') + ' wait' + (total === 1 ? 's' : '') : 'Nothing needs you', '', '');
+  } else if (s === 'board' && S.around) {
+    hdr('Board', 'Around the board', 'Pull requests in care' + SEP + 'waiting outside' + SEP + 'owed outside' + SEP + 'put off by you' + SEP + 'done here today', '<a class="btn" href="#/board" data-k="h-around-back">' + ic('back') + 'Back to the board</a>');
   } else if (s === 'board') {
     const doing = L.doing.reduce((k, x) => k + x.cards.length, 0);
-    hdr('Board', '<span title="' + esc(b.goal || '') + '">' + esc(loopName(st)) + '</span>', L.ready.length + ' ready' + SEP + doing + ' doing' + SEP + L.checking.length + ' checking' + SEP + L.doneCount + ' done' + ((st.reviews || []).length ? SEP + plural(st.reviews.length, 'review') + ' open' : ''), primaryBtn('New card', 'newcard', 'N', { icon: 'plus' }));
+    const n = aroundCount(L);
+    hdr('Board', '<span title="' + esc(b.goal || '') + '">' + esc(loopName(st)) + '</span>', L.ready.length + ' ready' + SEP + doing + ' doing' + SEP + L.checking.length + ' checking' + SEP + L.doneCount + ' done' + ((st.reviews || []).length ? SEP + plural(st.reviews.length, 'review') + ' open' : ''), '<a class="btn" href="#/board/around" data-k="h-around">' + ic('note') + '<span class="bl">Around the board</span>' + (n ? ' <span class="badge">' + n + '</span>' : '') + '</a>' + primaryBtn('New card', 'newcard', 'N', { icon: 'plus' }));
   } else if (s === 'live') {
     const r = L.running;
     const rv = r.filter((a) => a.role === 'reviewer').length;
@@ -1703,7 +1719,7 @@ function renderHeader() {
   }
 }
 
-const KIND = { question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'], refs: ['References', 'box'], merge: ['To merge', 'check'], openpr: ['Pull request', 'check'] };
+const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'], refs: ['References', 'box'], merge: ['To merge', 'check'], openpr: ['Pull request', 'check'] };
 function itemTitle(w) {
   if (w.kind === 'merge') return cap(prName(w.url)) + ' can be merged';
   if (w.kind === 'openpr') return cap(prName(w.url)) + ' waits to be merged';
@@ -1727,14 +1743,6 @@ function consequence(w) {
   if (w.kind === 'considering') s += ' · taken in, not yet let in';
   if (w.kind === 'refs') s = '<span>' + plural((w.cards || []).length, 'card') + '</span> · nothing is stopped';
   return s;
-}
-function ownBlock(L) {
-  const own = ((L.st && L.st.own) || []).filter((t) => !S.hideCards.has(t.no));
-  if (!own.length) return '';
-  return '<section class="outside own" aria-labelledby="own-h" data-k="own"><h2 class="lbl" id="own-h">What you do yourself · ' + own.length + '</h2><ul class="olist">' +
-    own.map((t) => '<li data-k="own-' + t.no + '"><a class="orow" href="#/board/' + t.no + '" data-k="own-open-' + t.no + '"><b>' + t.no + '</b> ' + esc(t.title) + (t.proposed ? ' <span class="muted">· proposed by ' + esc(whoText(t.by)) + '</span>' : '') +
-      (t.plain ? '<span class="oc">' + esc(t.plain) + '</span>' : '') + (t.holds.length ? '<span class="oc">Holds ' + t.holds.join(', ') + '</span>' : '') + '</a><button type="button" class="btn sm quiet" data-act="notyettask" data-arg="' + t.no + '" data-k="own-notyet-' + t.no + '" aria-haspopup="dialog">Not yet…</button></li>').join('') +
-    '</ul><p class="onote">Nobody is sent to these: you do them. Open one to take it, drop it or mark it done; the cards that wait after it then move on.</p></section>';
 }
 function laterBlock(L) {
   const list = (L.st && L.st.later) || [];
@@ -1776,10 +1784,6 @@ function standsText(L) {
   const ready = L.ready.filter((c) => !c.blocked && !c.unshaped).length;
   return [lead, work, ready ? plural(ready, 'card') + (ready === 1 ? ' is' : ' are') + ' ready to be taken' : 'Nothing in Ready can be taken'];
 }
-function standsHtml(L) {
-  const t = standsText(L);
-  return '<section class="stands" aria-labelledby="stands-h" data-k="stands"><h2 class="lbl" id="stands-h">Where the work stands</h2><p data-k="stands-lead">' + esc(t[0]) + '.</p><a class="srow" href="#/live" data-k="stands-live"><span>' + esc(t[1]) + '.</span>' + ic('right') + '</a><a class="srow" href="#/board" data-k="stands-ready"><span>' + esc(t[2]) + '.</span>' + ic('right') + '</a>' + (S.mode === 'narrow' || compact() ? statHtml(L) : '') + '</section>';
-}
 function doneBlock() {
   const list = doneAll().slice().reverse().map((e) => (e.asked && !askedUndoable(e.asked) ? Object.assign({}, e, { asked: null }) : e));
   const row = (e) => '<li data-k="done-' + esc(e.id) + '"><span class="dt">' + esc(e.text) + '</span><span class="oc">' + clock(e.at) + (e.state === 'undone' ? ' · undone' : e.state === 'gone' ? ' · can no longer be undone' : '') + '</span>' +
@@ -1787,86 +1791,46 @@ function doneBlock() {
   return '<section class="outside done-today" aria-labelledby="dt-h" data-k="done-today"><h2 class="lbl" id="dt-h">Done here today' + (list.length ? ' · ' + list.length : '') + '</h2>' +
     (list.length ? '<ul class="olist">' + list.map(row).join('') + '</ul>' : '<p class="onote">Nothing yet. What you do on this board\'s page today, on any of your devices, shows here, with Undo while it can still be taken back.</p>') + '</section>';
 }
-function waitRow(w, it) {
-  return '<li><a class="qi" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"' + (w === it ? ' aria-current="true"' : '') + '>' + ic(KIND[w.kind][1]) + '<span><span class="qk">' + esc(KIND[w.kind][0]) + (isFinite(w.since) ? ' · since ' + (sameDay(w.since, now()) ? clock(w.since) : dayLabel(w.since)) : '') + '</span><span class="qt">' + esc(itemTitle(w)) + '</span><span class="qc">' + consequence(w) + '</span></span></a></li>';
+function waitRow(w) {
+  const n = w.held.length;
+  return '<li class="fi"><a class="frow" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '">' + ic(KIND[w.kind][1]) + '<span class="ft">' + esc(itemTitle(w)) + '</span><span class="fw">' + (w.stop ? '<b>all work waits</b>' : n ? '<b>' + plural(n, 'card') + ' wait' + (n === 1 ? 's' : '') + '</b>' : 'nothing waits') + '</span></a></li>';
 }
 function vTurn() {
   const L = M();
   const q = queue();
+  $('#body').classList.add('one');
   if (!q.length) {
-    $('#body').classList.add('one');
-    const mg = mergesOf(L.st);
-    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>' + (mg.count ? plural(mg.count, 'pull request') + ' wait' + (mg.count === 1 ? 's' : '') + ' for your merge.' : 'Nothing waits on you.') + '</h2><p>New questions appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + standsHtml(L) + doneBlock() + ownBlock(L) + outsideBlock(L) + laterBlock(L) + owedBlock(L) + mergesBlock(L);
+    const n = atWork(L);
+    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing needs you.</h2><a class="btn" href="#/live" data-k="empty-live">' + (n ? plural(n, 'agent') + (n === 1 ? ' is' : ' are') + ' working' : 'Nobody is working right now') + ' <kbd>↵</kbd></a></div></div>';
   }
   const it = curItem();
-  const pillQ = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
-  const list = '<section class="pane" aria-labelledby="q-h" data-hold="queue"><div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column">' + standsHtml(L) + '<div class="pane-h"><h2 class="lbl" id="q-h">Waits on you</h2><span class="n">' + q.length + '</span><span class="grow"></span>' + pillQ + '</div>' +
-    '<ol class="qlist" data-list="queue">' + q.map((w) => waitRow(w, compact() ? null : it)).join('') + '</ol><p class="qnote">First what holds the most cards, then the oldest. <span class="keyhint"><kbd>J</kbd> <kbd>K</kbd> move.</span></p>' + doneBlock() + ownBlock(L) + outsideBlock(L) + laterBlock(L) + owedBlock(L) + '</div></section>';
-  const ctx = '<aside class="pane ctx" aria-label="Context of this item"><div class="pane-b" data-scroll="ctx">' + ctxHtml(it) + '</div></aside>';
   S.stageKey = stageKey(it);
-  if (S.mode === 'wide') return list + '<div class="stage-col"><div class="stage-wrap" data-scroll="stage">' + stageHtml(it) + '</div></div>' + ctx;
-  const fold = '<div class="foldtabs" role="tablist" aria-label="Item or its context">' + (compact() ? '<button type="button" class="btn sm quiet" data-act="phonequeue" data-k="ph-queue" aria-label="Back to the queue of ' + q.length + '">' + ic('back') + 'Back</button>' : '') + '<div class="tabs">' +
-    '<button type="button" role="tab" data-act="fold" data-arg="turn:item" data-k="fold-item" aria-selected="' + (S.fold.turn === 'item') + '">The item</button>' +
-    '<button type="button" role="tab" data-act="fold" data-arg="turn:ctx" data-k="fold-ctx" aria-selected="' + (S.fold.turn === 'ctx') + '">Context' + (it.held.length && S.mode !== 'phone' ? ' · holds ' + it.held.length : '') + '</button></div>' +
-    (compact() ? '<span class="grow"></span><span class="posn">' + (q.indexOf(it) + 1) + ' of ' + q.length + '</span>' : '') + '</div>';
-  const main = '<div class="stage-col">' + fold + (S.fold.turn === 'ctx' ? '<aside class="pane ctx" style="flex:1 1 auto" aria-label="Context of this item"><div class="pane-b" data-scroll="ctx">' + ctxHtml(it) + '</div></aside>' : '<div class="stage-wrap" data-scroll="stage">' + stageHtml(it) + '</div>') + '</div>';
-  if (compact()) {
-    $('#body').classList.add('one');
-    if (S.phonePane.turn === 'queue') return '<div class="stage-col">' + (S.phoneFromStage ? '<div class="backbar"><button type="button" class="btn sm quiet" data-act="phonestage" data-k="ph-back">' + ic('back') + 'Back to the item</button></div>' : '') + list.replace('class="pane"', 'class="pane" style="flex:1 1 auto"') + '</div>';
-    return main;
-  }
-  $('#body').classList.add('two');
-  return list + main;
+  const pill = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
+  return '<div class="fwrap" data-scroll="turn" data-hold="queue"><div class="pane-h fhead">' + pill + '</div><ol class="flist" data-list="queue" aria-label="What waits for your decision">' +
+    q.map((w) => (w === it ? '<li class="fi open" data-k="fi-open">' + stageHtml(w) + '</li>' : waitRow(w))).join('') + '</ol></div>';
 }
 function stageKey(it) { if (!it) return ''; const c = it.card && S.card[it.card]; return it.id + '|' + (c && c.data ? 'd' : '') + '|' + (it.cards || []).join(',') + (it.review ? '|' + it.review.stalled : '') + (it.where ? '|' + it.where + '|' + it.leftovers : ''); }
 function renderTurnSides() {
   const b = $('#body');
-  const html = vTurn();
+  const old = b.querySelector('.flist > .fi.open');
   const tmp = document.createElement('div');
-  tmp.innerHTML = html;
-  const swap = (sel) => { const n = tmp.querySelector(sel), o = b.querySelector(sel); if (n && o) o.replaceWith(n); };
-  swap('[data-hold="queue"]'); swap('.ctx');
+  tmp.innerHTML = vTurn();
+  const now = tmp.querySelector('.flist > .fi.open');
+  const list = b.querySelector('[data-hold="queue"]'), next = tmp.querySelector('[data-hold="queue"]');
+  if (old && now) now.replaceWith(old);
+  if (list && next) list.replaceWith(next);
 }
 function backWhere(c) {
   if (!c) return 'in its place';
   if (c.col === 'ready') return 'in Ready, ' + (c.blocked ? 'waiting for other cards' : c.unshaped ? 'with no criterion yet' : 'place ' + c.place);
   return { ideas: 'in Ideas', considering: 'in consideration', owner: 'among your tasks' }[c.col] || 'in its place';
 }
-function cardLink(n) { const c = M().cards[n]; return '<a class="hold" href="#/board/' + n + '" data-k="hold-' + n + '"><span class="no">' + n + '</span><span>' + (c ? esc(c.title) + '<small>' + esc(stateLine(c).text) + '</small>' : 'card ' + n) + '</span></a>'; }
-function ctxHtml(it) {
-  const L = M();
-  const holds = it.held.length ? it.held.map(cardLink).join('') : '<p class="muted" style="font-size:13px">Nothing waits on this. ' + (it.kind === 'ideas' || it.kind === 'considering' ? 'Ideas block no work; nobody works them until you accept them.' : it.kind === 'question' && it.default ? 'The agents work on its default meanwhile.' : '') + '</p>';
-  let about = '';
-  const card = it.card ? L.cards[it.card] : null;
-  if (it.card) about += '<dt>Card</dt><dd><a href="#/board/' + it.card + '">' + it.card + '</a>' + (card ? ' <span class="muted">· ' + esc(stateLine(card).text) + '</span>' : '') + '</dd>';
-  const det = it.card && S.card[it.card] && S.card[it.card].data;
-  if (det && det.batch) {
-    about += '<dt>Batch</dt><dd><span class="mono">' + esc(det.batch.label) + '</span> <span class="muted">· ' + esc(det.batch.state) + '</span></dd>';
-    if (det.batch.pr) about += '<dt>Pull request</dt><dd>' + (webUrl(det.batch.pr) ? prLink(det.batch.pr, 'btn sm') : esc(det.batch.pr)) + '</dd>';
-    const ag = (det.batch.agents || []).slice(-1)[0];
-    if (ag) about += '<dt>Agent</dt><dd><a href="#/live/' + ag.label + '">' + esc(ag.role) + ' ' + esc(det.batch.worker || '') + '</a> <span class="muted mono">· ' + ag.label + '</span></dd>';
-  }
-  if (it.kind === 'question') about += '<dt>Asked by</dt><dd>' + esc(whoText(it.by) || 'unknown') + '</dd>';
-  if (it.kind === 'ideas' || it.kind === 'considering' || it.kind === 'refs') about += '<dt>' + (it.kind === 'ideas' ? 'Ideas' : 'Cards') + '</dt><dd>' + (it.cards || []).map((n) => '<a href="#/board/' + n + '">' + n + '</a>').join(', ') + '</dd>';
-  if (it.kind === 'stalled') about += '<dt>Review</dt><dd><span class="mono">' + esc(it.label) + '</span> <span class="muted">· ' + (it.review.kind === 'batch' ? 'of ' : 'of the debt, ') + esc(it.review.batches.join(' ')) + '</span></dd><dt>Reviewer</dt><dd>' + esc(it.review.reviewer) + '</dd>';
-  if (it.kind === 'away') about += '<dt>Repository</dt><dd>' + esc(it.repo) + '</dd>';
-  if (it.kind === 'markers') about += '<dt>Batch</dt><dd><span class="mono">' + esc(it.label) + '</span></dd><dt>Worker</dt><dd>' + esc(it.by) + '</dd>';
-  if (it.series) about += '<dt>Series</dt><dd><a href="#/series/' + encodeURIComponent(it.series) + '">' + esc(it.series) + '</a></dd>';
-  if (isFinite(it.since)) about += '<dt>' + (it.kind === 'openpr' ? 'Looked at' : 'Waiting') + '</dt><dd>' + tm(new Date(it.since).toISOString()) + '</dd>';
-  let trace = [];
-  if (det && det.history) trace = det.history.slice(0, 8);
-  else {
-    const keys = [it.label].concat(it.held.map(String)).filter(Boolean);
-    trace = (L.st.feed || []).filter((f) => keys.some((k) => new RegExp('(^|\\W)' + String(k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\W|$)').test(f.text))).slice(0, 8);
-  }
-  return '<section><h3 class="lbl">Holds</h3>' + holds + '</section><section><h3 class="lbl">About</h3><dl class="kv">' + about + '</dl></section>' +
-    '<section><h3 class="lbl">Trace</h3>' + (trace.length ? '<ol class="trace">' + trace.map((t) => '<li><span title="' + exact(ms(t.at)) + '">' + clock(ms(t.at)) + '</span><span>' + esc(noUrl(t.text)) + '</span></li>').join('') + '</ol>' : '<p class="muted" style="font-size:12.5px">No related events in the last fifty.</p>') + '</section>';
-}
 function stageHead(it, meta) {
   return '<div class="st-meta"><span class="kind">' + KIND[it.kind][0] + '</span>' + meta + '<span class="grow"></span><button type="button" class="btn sm quiet" data-act="notyet" data-k="act-notyet" aria-haspopup="dialog">Not yet…</button></div><h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>';
 }
 function stageHtml(it) {
   if (it.kind === 'question') return stQuestion(it);
+  if (it.kind === 'task' || it.kind === 'stop' || it.kind === 'merge') return stDo(it);
   if (it.kind === 'tick') return it.series ? stSeriesTick(it) : stTick(it);
   if (it.kind === 'stalled') return stStalled(it);
   if (it.kind === 'away') return stAway(it);
@@ -1956,31 +1920,64 @@ const NOCARD = { worker: 'Work on a batch', reviewer: 'A review of landed work',
 function agentAbout(a) { return aboutText(a.cards, NOCARD[a.role] || 'Work on the board'); }
 function agentTags(a) { return [cap(a.role) + (a.name ? ' ' + a.name : ''), a.on, cardsTag(a.cards), a.label].filter(Boolean).join(' · '); }
 function cardsWord(list) { return (list.length === 1 ? 'Card ' : 'Cards ') + list.join(list.length === 2 ? ' and ' : ', '); }
+function optOrder(it) {
+  const n = (it.options || []).length;
+  const r = it.parts && it.parts.complete ? it.parts.recommend - 1 : -1;
+  const all = Array.from({ length: n }, (x, i) => i);
+  return r >= 0 && r < n ? [r].concat(all.filter((i) => i !== r)) : all;
+}
+function ifNot(it) {
+  const p = it.parts && it.parts.complete ? it.parts : null;
+  const mean = !it.default && p && p.waits && p.waits.kind === 'meanwhile' ? p.waits.choice : null;
+  const held = it.held.length ? cardsWord(it.held) + ' wait' + (it.held.length === 1 ? 's' : '') + ' for your answer' : '';
+  if (it.default || mean) return 'If you do not answer, the work goes on with “' + esc(it.default || mean) + '”' + (held ? '; ' + held.charAt(0).toLowerCase() + held.slice(1) : '') + '.';
+  return held ? 'If you do not answer, ' + held.charAt(0).toLowerCase() + held.slice(1) + ' and nothing else is done about it.' : 'If you do not answer, nothing waits and nothing is done about it.';
+}
 function stQuestion(it) {
   const a = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' });
   const can = a.choice !== null || a.text.trim();
   const opts = it.options || [];
-  const asks = esc(cap(whoText(it.by)) || 'Someone') + ' asks' + (it.held.length ? ' · holds card' + (it.held.length > 1 ? 's ' : ' ') + it.held.join(' and ') : it.card ? ' about card ' + it.card : '');
-  const head = stageHead(it, '<span class="ref">' + esc(it.id) + '</span><span>' + asks + '</span><span>· ' + tm(new Date(it.since).toISOString()) + '</span>');
   const p = it.parts && it.parts.complete ? it.parts : null;
-  const mean = !it.default && p && p.waits && p.waits.kind === 'meanwhile' ? p.waits.choice : null;
-  const dflt = mean
-    ? '<section class="dflt" aria-label="Meanwhile"><div class="lbl">' + ev('you', '', ' ') + 'Meanwhile · since ' + clock(it.since) + '</div><p><b>' + esc(mean) + '</b></p><small>This is what happens until you answer.</small></section>'
-    : it.default
-    ? '<section class="dflt" aria-label="Default in force"><div class="lbl">' + ev('you', '', ' ') + 'Default in force · since ' + clock(it.since) + '</div><p><b>' + esc(it.default) + '</b></p><small>' + (it.held.length ? cardsWord(it.held) + ' wait' + (it.held.length === 1 ? 's' : '') + ' for your answer; other work goes on.' : 'The agents work on this meanwhile; nothing waits on it.') + '</small></section>'
-    : '<section class="dflt" aria-label="No default"><div class="lbl">' + ev('you', '', ' ') + 'No default</div><p>' + (it.held.length ? cardsWord(it.held) + ' wait' + (it.held.length === 1 ? 's' : '') + ' until you answer.' : 'Nothing waits on it, and nothing is done about it until you answer.') + '</p></section>';
   const optAct = (i) => (p && p.options[i] && p.options[i].act) || null;
-  const leads = (i) => (p && p.options[i] && p.options[i].leads ? '<small>' + esc(p.options[i].leads) + '</small>' : '') + (optAct(i) ? '<small class="qact" data-k="choice-act-' + i + '">Picking it ' + esc(optAct(i).text) + (optAct(i).weighty ? ', after you confirm' : '') + '</small>' : '');
-  const tags = (o, i) => [p && p.recommend === i + 1 ? 'recommended' : '', (it.default || mean) && o.trim().toLowerCase() === String(it.default || mean).trim().toLowerCase() ? 'in force now' : ''].filter(Boolean);
-  const context = p ? '<section class="sec" aria-label="What you need to know"><h3 class="lbl">What you need to know</h3><p class="qctx">' + esc(p.context) + '</p></section>' : '';
-  const choices = opts.length ? '<section class="sec"><h3 class="lbl" id="opt-h">Options ' + esc(whoText(it.by) || 'the asker') + ' listed</h3><div class="choices" role="radiogroup" aria-labelledby="opt-h">' +
-      opts.map((o, i) => '<button type="button" class="choice" role="radio" aria-checked="' + (a.choice === i) + '" data-act="choose" data-arg="' + i + '" data-k="choice-' + i + '">' + (i < 9 ? '<kbd>' + (i + 1) + '</kbd>' : '<span></span>') + '<span><b>' + esc(o) + '</b>' + leads(i) + '</span>' + (tags(o, i).length ? '<span class="dtag">' + tags(o, i).join(' · ') + '</span>' : '<span></span>') + '</button>').join('') +
-    '</div>' + (p ? '<p class="qwhy"><b>Recommended: option ' + p.recommend + '</b>, because ' + esc(p.because) + '</p>' : '') + '</section>' : '';
+  const rec = (i) => !!p && p.recommend === i + 1;
+  const leads = (i) => (p && p.options[i] && p.options[i].leads ? '<small>' + esc(p.options[i].leads) + '</small>' : '') + (optAct(i) ? '<small class="qact" data-k="choice-act-' + i + '">Picking it ' + esc(optAct(i).text) + (optAct(i).weighty ? ', after you confirm' : '') + '</small>' : '') + (rec(i) && p.because ? '<small class="qwhy">Recommended because ' + esc(p.because) + '</small>' : '');
   const exUrl = (f) => 'exhibit/' + String(f).split('/').map(encodeURIComponent).join('/');
-  const look = p && p.look && p.look.length ? '<section class="sec" aria-label="To look at"><h3 class="lbl">To look at</h3><ul class="qlook">' + p.look.map((l) => '<li><a href="' + esc(l.url || exUrl(l.exhibit)) + '" target="_blank" rel="noopener noreferrer">' + esc(l.url || l.exhibit) + '</a></li>').join('') + '</ul></section>' : '';
-  return '<article class="stage" aria-labelledby="stage-title">' + head + context + dflt + choices + look +
-    '<section class="sec"><label class="flabel" for="ans-text">' + (opts.length ? 'Or in your own words' : 'Your answer') + ' <small>kept exactly as you type them</small></label><textarea class="field" id="ans-text" data-k="ans-text" placeholder="Type it the way you would say it">' + esc(a.text) + '</textarea></section>' +
-    '<footer class="st-acts"><button type="button" class="btn primary" data-act="answer" data-k="act-answer"' + (can ? '' : ' aria-disabled="true"') + '>Answer <kbd>' + MOD + ' ↵</kbd></button>' + (it.default ? '<button type="button" class="btn" data-act="keep" data-k="act-keep">Keep the default</button>' : '') + (it.card || it.held.length ? '<button type="button" class="btn quiet tert" data-act="opencard" data-k="act-open">Open the card <kbd>O</kbd></button>' : '') + '<span class="hint" id="st-hint">' + (can ? 'Goes to ' + esc(it.by || 'the asker') + ' in your words' + (a.choice !== null && optAct(a.choice) ? ', and the board ' + esc(optAct(a.choice).text) : '') : opts.length ? 'Pick ' + (opts.length > 1 ? '1 to ' + Math.min(9, opts.length) : '1') + ', or type your words' : 'Type your answer') + '</span></footer></article>';
+  const look = p && p.look && p.look.length ? '<section class="sec qlooks" aria-label="Look at this first"><h3 class="lbl">Look at this first</h3><ul class="qlook">' + p.look.map((l) => '<li><a href="' + esc(l.url || exUrl(l.exhibit)) + '" target="_blank" rel="noopener noreferrer">' + esc(l.url || l.exhibit) + '</a></li>').join('') + '</ul></section>' : '';
+  const context = p ? '<p class="qctx">' + esc(p.context) + '</p>' : '';
+  const choices = opts.length ? '<div class="choices" role="radiogroup" aria-label="Options">' +
+    optOrder(it).map((i, k) => '<button type="button" class="choice' + (rec(i) ? ' rec' : '') + '" role="radio" aria-checked="' + (a.choice === i) + '" data-act="choose" data-arg="' + i + '" data-k="choice-' + i + '">' + (k < 9 ? '<kbd>' + (k + 1) + '</kbd>' : '<span></span>') + '<span><b>' + esc(opts[i]) + '</b>' + leads(i) + '</span>' + (rec(i) ? '<span class="dtag">recommended</span>' : '<span></span>') + '</button>').join('') + '</div>' : '';
+  return '<article class="stage" aria-labelledby="stage-title">' + look + '<h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>' + context + (choices ? '<section class="sec">' + choices + '</section>' : '') +
+    '<section class="sec"><label class="flabel" for="ans-text">' + (opts.length ? 'Or in your own words' : 'Your answer') + '</label><textarea class="field" id="ans-text" data-k="ans-text" placeholder="Type it the way you would say it">' + esc(a.text) + '</textarea></section>' +
+    '<footer class="st-acts"><button type="button" class="btn primary" data-act="answer" data-k="act-answer"' + (can ? '' : ' aria-disabled="true"') + '>Answer <kbd>' + MOD + ' ↵</kbd></button><button type="button" class="btn quiet" data-act="notyet" data-k="act-notyet" aria-haspopup="dialog">Not yet…</button><span class="hint" id="st-hint"></span></footer>' +
+    '<p class="ifnot" data-k="if-not">' + ifNot(it) + '</p></article>';
+}
+function heldText(nos) { return nos.map((n) => 'card ' + n + ' “' + titleOf(n) + '”').join(', '); }
+function stDo(it) {
+  let why = '', waits = '', link = '', acts = '';
+  if (it.kind === 'task') {
+    why = esc(it.plain || it.why || 'Only you can do it.') + (it.proposed ? ' <span class="muted">Proposed by ' + esc(whoText(it.by) || 'an agent') + '.</span>' : '');
+    waits = it.held.length ? esc(cap(heldText(it.held))) + (it.held.length === 1 ? ' waits' : ' wait') + ' until it is done.' : 'Nothing waits for it.';
+    acts = '<button type="button" class="btn primary" data-act="taskdone" data-k="act-done">' + ic('check') + 'Done</button><button type="button" class="btn" data-act="tasknotmine" data-k="act-notmine" aria-haspopup="dialog">Not mine…</button><button type="button" class="btn quiet" data-act="notyet" data-k="act-notyet" aria-haspopup="dialog">Not yet…</button>';
+  } else if (it.kind === 'merge') {
+    why = 'Its checks passed and the forge lets it be merged' + (it.look ? ': ' + lookHtml(it.lookParts, it.look) : '') + '. Nobody merges it but you; the board lands its work once it finds it merged.';
+    link = webUrl(it.url) ? '<section class="sec"><h3 class="lbl">Address</h3><p><a class="addr" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer" data-k="act-openpr">' + esc(it.url) + '</a></p></section>' : '<section class="sec"><h3 class="lbl">Address</h3><p class="addr">' + esc(it.url || '') + '</p></section>';
+    waits = it.held.length ? esc(cap(heldText(it.held))) + (it.held.length === 1 ? ' lands' : ' land') + ' once it is merged.' : 'Nothing waits for it.';
+    acts = '<button type="button" class="btn primary" data-act="mergedone" data-k="act-done">' + ic('check') + 'Done, I merged it</button><button type="button" class="btn quiet" data-act="notyet" data-k="act-notyet" aria-haspopup="dialog">Not yet…</button>';
+  } else {
+    const n = it.held.length;
+    waits = n ? plural(n, 'card') + ' in Ready and in work ' + (n === 1 ? 'waits' : 'wait') + ': ' + esc(heldText(it.held.slice(0, 3))) + (n > 3 ? ' and ' + (n - 3) + ' more' : '') + '.' : 'Nothing waits.';
+    if (it.stop === 'credit') {
+      const h = it.hold, here = (iso) => (sameDay(ms(iso), now()) ? '' : dayLabel(ms(iso)) + ' ') + clock(ms(iso));
+      why = esc(cap(String(h.unzoned || '').replace(/\{(since|next|to)\}/g, (all, k) => (h[k] ? here(h[k]) : all)))) + '. Only you can add credit or wait for the limit to reset; the board tries again by itself.';
+    } else {
+      why = 'Nobody starts new work while the engine is off. Agents that run now finish what they do.';
+      acts = '<button type="button" class="btn primary" data-act="engine" data-k="act-engine" aria-haspopup="dialog">' + ic('play') + 'Resume the engine…</button>';
+    }
+  }
+  return '<article class="stage" aria-labelledby="stage-title"><h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>' +
+    '<section class="sec"><h3 class="lbl">Why</h3><p>' + why + '</p></section>' + link +
+    '<section class="sec"><h3 class="lbl">What waits for it</h3><p>' + waits + '</p></section>' +
+    (acts ? '<footer class="st-acts">' + acts + '<span class="hint" id="st-hint"></span></footer>' : '') + '</article>';
 }
 function critList(criteria) {
   if (!criteria || !criteria.length) return '<p class="muted" style="font-size:13px">No criterion: the card is unshaped.</p>';
@@ -2182,8 +2179,17 @@ function colHtml(col) {
 function emptyCol(id, on, session) {
   return { requirements: '<span><b>No requirement is agreed.</b></span>', ideas: '<span><b>No ideas wait.</b>Agents and testers file them here.</span>', considering: '<span><b>Nothing is in consideration.</b></span>', ready: '<span><b>Ready is empty.</b>Add a card or accept an idea.</span>', doing: '<span><b>Nothing in work.</b>' + (on ? 'The engine starts the next batch when a card is ready.' : session ? 'A session leads and hands out the next batch.' : 'The engine is off; nothing starts by itself.') + '</span>', checking: '<span><b>Nothing waits for a check.</b></span>', done: '<span><b>Nothing is done yet.</b></span>', parked: '<span><b>Nothing is put away.</b></span>' }[id];
 }
+function aroundCount(L) {
+  const st = L.st || {};
+  return mergesOf(st).count + (st.outside || []).length + (st.owed || []).length + (st.later || []).length;
+}
+function aroundHtml(L) {
+  const blocks = mergesBlock(L) + outsideBlock(L) + owedBlock(L) + laterBlock(L);
+  return '<div class="around" data-scroll="around">' + (blocks || '<p class="muted aempty">No pull request is in care, nothing waits outside or is owed there, and you put nothing off.</p>') + doneBlock() + '</div>';
+}
 function vBoard() {
   const L = M();
+  if (S.around) { $('#body').classList.add('one'); return aroundHtml(L); }
   const f = S.f;
   const nOn = filterCount();
   const tb = '<div class="toolbar" role="toolbar" aria-label="Filters">' +
@@ -2374,7 +2380,7 @@ function vLive() {
   const doneByHand = (f) => tile({ k: 'fin-' + f.label, fin: true, href: cardHref(f.cards), cards: f.cards, none: NOCARD[f.role] || 'Work on the board', state: FIN_WORD[f.outcome] || cap(f.outcome || 'ended'), level: OUTCOME[f.outcome] || 'plain', since: 'at ' + when(f.end) });
   const wait = ownerWait(L.st);
   const nobody = wait
-    ? '<div class="engwait"><b>The engine waits on you.</b><p>' + esc(cap(wait.text)) + (wait.n === 1 ? ' holds' : ' hold') + ' the work.</p><a class="btn" href="#/turn" data-k="live-turn">Open Your turn</a></div>'
+    ? '<div class="engwait"><b>The engine waits on you.</b><p>' + esc(cap(wait.text)) + (wait.n === 1 ? ' holds' : ' hold') + ' the work.</p><a class="btn" href="#/turn" data-k="live-turn">Open For you</a></div>'
     : '<p class="muted" style="padding:0 18px 8px;font-size:13px">' + (engineOn ? 'Nobody is at work right now.' : sessionLeads(L) ? 'No worker is at work: a session leads.' : 'Nobody is at work: the engine is off.') + '</p>';
   const pillA = S.held.agents ? '<button type="button" class="pill in-h" data-act="applyb" data-k="pill-a">' + plural(S.held.agents, 'update') + ' · show</button>' : '';
   const next = (L.st.next || []).filter((u) => !u.hand);
@@ -3035,9 +3041,7 @@ const ACT = {
   prev: () => stepTurn(-1),
   next: () => stepTurn(1),
   fold: (a) => { const p = a.split(':'); S.fold[p[0]] = p[1]; render(); },
-  phonequeue: () => { S.phonePane.turn = 'queue'; S.phoneFromStage = true; history.replaceState(null, '', '#/turn'); render(); },
   undodone: (a) => undoDone(a),
-  phonestage: () => { S.phonePane.turn = 'stage'; if (S.turnId) history.replaceState(null, '', '#/turn/' + encodeURIComponent(S.turnId)); render(); },
   choose: (a) => { const it = curItem(); if (!it || !(it.options || [])[+a]) return; const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' }); st.choice = st.choice === +a ? null : +a; render(); },
   answer: () => {
     const it = curItem(); if (!it || it.kind !== 'question') return;
@@ -3081,10 +3085,31 @@ const ACT = {
     holdAct({ do: 'keep', q: id }, 'Kept the default of ' + id + (oa ? ', and the board ' + oa.text : '') + ': ' + it.default, { hide: id, restore: restoreTurn(id), what: 'keeping the default of ' + id, undone: 'the default of ' + id + ' was not kept; the question waits again' });
     focusStage();
   },
-  notyet: () => openNotYet(curItem()),
+  notyet: () => { const it = curItem(); if (it && it.kind === 'task') ACT.notyettask(String(it.task)); else openNotYet(it); },
+  taskdone: () => {
+    const it = curItem(); if (!it || it.kind !== 'task') return;
+    const n = it.task, name = cardName(n);
+    leaveItem(it);
+    holdAct({ do: 'tick', card: n }, 'Marked ' + name + ' done. Recorded ' + SENT_WHEN, { hideCard: n, restore: restoreTurn(it.id), what: 'marking ' + name + ' done', undone: name + ' stays yours to do' });
+    focusStage();
+  },
+  tasknotmine: () => {
+    const it = curItem(); if (!it || it.kind !== 'task') return;
+    const n = it.task, name = cardName(n);
+    confirmAct({ title: 'Not yours: drop card ' + n + '?', body: '<p style="font-size:14px">' + esc(it.title) + ' leaves the board.' + (it.held.length ? ' ' + esc(cap(cardsWord(it.held).toLowerCase())) + ' no longer wait' + (it.held.length === 1 ? 's' : '') + ' for it.' : '') + '</p>', yes: 'Drop card ' + n, icon: 'drop',
+      run: () => { leaveItem(it); doAct({ do: 'drop', cards: [n], words: 'Not mine' }, { undo: { do: 'unpark', cards: [n] }, expect: { card: n, cols: ['dropped'] }, text: 'Dropped ' + name + ': it is not yours.', undone: 'Undone: ' + name + ' is yours again.' }); focusStage(); } });
+  },
+  mergedone: () => {
+    const it = curItem(); if (!it || it.kind !== 'merge') return;
+    const id = it.id;
+    leaveItem(it);
+    S.hide.add(id); rebuild(); render();
+    toast('Marked ' + prName(it.url) + ' merged here. Nothing is recorded: the board lands its work once it finds it merged.', () => { S.hide.delete(id); rebuild(); restoreTurn(id)(); render(); toast('Undone: ' + prName(it.url) + ' waits for your merge again.'); });
+    focusStage();
+  },
   laterback: (a) => doAct({ do: 'later', item: a, back: true }, { text: 'Brought ' + a + ' back.' }),
   notyettask: (a) => { const t = ((M().st || {}).own || []).find((x) => String(x.no) === String(a)); if (t) openNotYet({ item: String(t.no), title: t.title, task: t.no }); },
-  opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || it.kind === 'merge' || it.kind === 'openpr' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
+  opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || it.kind === 'merge' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
   extab: (a) => { const it = curItem(); S.exIdx[it.id] = +a; render(); },
   tickyes: () => {
     const it = curItem(); if (!it || it.kind !== 'tick') return;
@@ -3335,8 +3360,8 @@ DLG.notyetsave = () => {
 function openKeys() {
   const row = (label, keys) => '<div><span>' + label + '</span><span>' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</span></div>';
   const body = '<div class="keys">' +
-    '<h3 class="lbl">Everywhere</h3>' + row('Find and run', [MOD + ' K']) + row('Find and run (not on Board)', ['/']) + row('Go to Your turn, Board, Live', ['G', 'T · B · L']) + row('Go to Series, Rules, Health', ['G', 'S · R · H']) + row('New card', ['N']) + row('Move in the focused list', ['J', 'K']) + row('Open what is focused', ['↵']) + row('Close what is open', ['Esc']) + row('Undo the last act', [MOD + ' Z']) + row('All keys', ['?']) +
-    '<h3 class="lbl">Your turn</h3>' + row('Pick an option', ['1', '2', '…']) + row('Answer, from your words', [MOD + ' ↵']) + row('Open the card', ['O']) + row('Not this: say what is wrong', ['X']) +
+    '<h3 class="lbl">Everywhere</h3>' + row('Find and run', [MOD + ' K']) + row('Find and run (not on Board)', ['/']) + row('Go to For you, Board, Live', ['G', 'T · B · L']) + row('Go to Series, Rules, Health', ['G', 'S · R · H']) + row('New card', ['N']) + row('Move in the focused list', ['J', 'K']) + row('Open what is focused', ['↵']) + row('Close what is open', ['Esc']) + row('Undo the last act', [MOD + ' Z']) + row('All keys', ['?']) +
+    '<h3 class="lbl">For you</h3>' + row('Open the next or the previous item', ['J', 'K']) + row('Pick an option', ['1', '2', '…']) + row('Answer, from your words', [MOD + ' ↵']) +
     '<h3 class="lbl">Board</h3>' + row('Search', ['/']) + row('Next column, previous column', ['→', '←']) + row('Edit the card', ['E']) + row('Watch its agent', ['L']) +
     '<h3 class="lbl">Live, Rules, Health</h3>' + row('Stop the agent (asks first)', ['S']) + row('Jump to the live end', ['End']) + row('Replace a rule', ['R']) + row('Open the card', ['O']) +
     '</div>';
@@ -3496,7 +3521,7 @@ function openMore() {
   const on = !!((L.st.board || {}).engine || {}).on;
   const hl = healthLevel(L);
   const html = '<div class="sheet-menu" role="dialog" aria-modal="true" aria-label="More"><a href="#/rules" data-dlg="close">' + ic('rules') + 'Rules</a><a href="#/health" data-dlg="close">' + ic('health') + 'Health' + (hl ? '<i class="hdot ' + hl + '" style="margin-left:auto"></i>' : '') + '</a>' +
-    '<div class="st2">' + leadHtml(L) + '<div style="display:flex;align-items:center;gap:10px"><span class="lamp ' + e[0] + '"></span><b>' + e[1] + '</b><span class="grow"></span>' + (engineOffered(L) ? '<button type="button" class="btn sm" data-dlg="eng" aria-haspopup="dialog">' + (on ? 'Pause…' : 'Resume…') + '</button>' : '') + '</div>' + (ownerWait(L.st) ? '<a class="eng-go" href="#/turn" data-dlg="close">' + esc(e[2]) + ' · Open Your turn</a>' : '<div class="muted">' + esc(e[2]) + '</div>') + budgetLine(L).replace('class="budget"', 'class="budget" style="padding:0"') + '<div class="muted">' + connWords() + '</div></div></div>';
+    '<div class="st2">' + leadHtml(L) + '<div style="display:flex;align-items:center;gap:10px"><span class="lamp ' + e[0] + '"></span><b>' + e[1] + '</b><span class="grow"></span>' + (engineOffered(L) ? '<button type="button" class="btn sm" data-dlg="eng" aria-haspopup="dialog">' + (on ? 'Pause…' : 'Resume…') + '</button>' : '') + '</div>' + (ownerWait(L.st) ? '<a class="eng-go" href="#/turn" data-dlg="close">' + esc(e[2]) + ' · Open For you</a>' : '<div class="muted">' + esc(e[2]) + '</div>') + budgetLine(L).replace('class="budget"', 'class="budget" style="padding:0"') + '<div class="muted">' + connWords() + '</div></div></div>';
   openLayer(html, { bottom: true, focus: '.sheet-menu a' });
 }
 DLG.eng = () => { closeLayer(true); toggleEngine(); };
@@ -3610,14 +3635,15 @@ document.addEventListener('keydown', (e) => {
 function inList(a) { return a && a.closest && a.closest('[data-list]'); }
 function primary() {
   const s = S.screen;
-  if (s === 'turn') { if (!queue().length) { go('board'); return; } turnPrimary(); }
+  if (s === 'turn') { if (!queue().length) { go('live'); return; } turnPrimary(); }
   else if (s === 'board') openCardDialog();
   else if (s === 'series') { const info = S.seriesSel && seriesInfo(S.seriesSel); if (info && info.state === 'closed') ACT.reopenseries(); else if (info) ACT.closeseries(); }
   else if (s === 'rules') openRuleDialog();
 }
 function turnPrimary() {
   const it = curItem(); if (!it) return;
-  if (it.kind === 'question' || it.kind === 'tick' || it.kind === 'ideas' || it.kind === 'considering') { hint(it.kind === 'question' ? 'Pick an option or type your words, then press Answer.' : 'Nothing runs on a key here: use the buttons.'); return; }
+  if (it.kind === 'question') { hint('Pick an option or type your words, then press Answer.'); return; }
+  if (it.kind === 'task' || it.kind === 'merge' || it.kind === 'stop' || it.kind === 'tick' || it.kind === 'ideas' || it.kind === 'considering') { hint('Nothing runs on a key here: use the buttons.'); return; }
   ACT.opencard();
 }
 const SCREEN_KEYS = {
@@ -3625,8 +3651,8 @@ const SCREEN_KEYS = {
     const it = curItem(); if (!it) return false;
     const lk = k.toLowerCase();
     if (it.kind === 'question') {
-      if (/^[1-9]$/.test(k) && (it.options || [])[+k - 1] != null) { ACT.choose(String(+k - 1)); return true; }
-      if (lk === 'o') { ACT.opencard(); return true; }
+      const order = optOrder(it);
+      if (/^[1-9]$/.test(k) && order[+k - 1] != null) { ACT.choose(String(order[+k - 1])); return true; }
     }
     if (it.kind === 'tick') {
       if (lk === 'x' && !it.series) { ACT.nothis(); return true; }
@@ -3672,7 +3698,7 @@ const SCREEN_KEYS = {
 };
 function listMove(d, e, a) {
   const s = S.screen;
-  if (s === 'turn') { if (a && a.closest && a.closest('.qlist')) { const q = queue(); const i = q.findIndex((w) => 'qi-' + w.id === a.getAttribute('data-k')); const n = q[i + d]; if (n) { go('turn/' + encodeURIComponent(n.id), true); setTimeout(() => { const el = app.querySelector('[data-k="qi-' + CSS.escape(n.id) + '"]'); if (el) el.focus(); }, 0); } return true; } stepTurn(d); return true; }
+  if (s === 'turn') { if (a && a.closest && a.closest('.flist')) { const q = queue(); const i = q.findIndex((w) => 'qi-' + w.id === a.getAttribute('data-k')); const n = q[i + d]; if (n) { go('turn/' + encodeURIComponent(n.id), true); setTimeout(() => { const el = app.querySelector('[data-k="qi-' + CSS.escape(n.id) + '"]'); if (el) el.focus(); }, 0); } return true; } stepTurn(d); return true; }
   if (s === 'board') return boardMove(d, a);
   if (s === 'live') { const all = liveList(M()); const i = all.findIndex((x) => x.label === S.liveSel); const n = all[i + d]; if (n) { go('live/' + n.label, true); setTimeout(() => { const el = app.querySelector('[data-k="ag-' + n.label + '"]'); if (el && inList(a)) el.focus(); }, 0); } return true; }
   if (s === 'series') {
@@ -3848,6 +3874,11 @@ function fitFacts() {
 }
 function afterBody() {
   fitFacts();
+  if (S.screen === 'turn' && S.turnShown !== S.turnId) {
+    S.turnShown = S.turnId;
+    const o = $('.flist > .fi.open');
+    if (o && S.booted) o.scrollIntoView({ block: 'nearest' });
+  }
   if (S.screen === 'live') { const t = $('#term'); if (t && S.follow) t.scrollTop = t.scrollHeight; }
   if (S.screen === 'board' && S.sel) {
     const el = app.querySelector('[data-card="' + S.sel + '"]');
@@ -3881,14 +3912,13 @@ function setMode(m) {
 }
 function pageKind() {
   if (!compact() || !S.ready) return '';
-  if (S.screen === 'turn') return S.phonePane.turn === 'stage' && curItem() ? 'item' : '';
   if (S.screen === 'board' || S.screen === 'series') return S.sel ? 'card' : '';
   if (S.screen === 'live') return S.liveCard != null ? 'card' : S.liveOpen && agentByLabel(S.liveOpen) ? 'output' : '';
   return '';
 }
 function viewKey() {
   const s = S.screen;
-  const part = s === 'turn' ? (S.phonePane.turn === 'stage' ? S.turnId : '') : s === 'board' ? S.sel : s === 'series' ? [S.phonePane.series === 'detail' ? S.seriesSel : '', S.sel].join(',') : s === 'live' ? [S.liveCard, S.liveOpen].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
+  const part = s === 'turn' ? '' : s === 'board' ? (S.around ? 'around' : S.sel) : s === 'series' ? [S.phonePane.series === 'detail' ? S.seriesSel : '', S.sel].join(',') : s === 'live' ? [S.liveCard, S.liveOpen].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
   return s + '|' + (part == null ? '' : part);
 }
 function dockBar() { return $('#body .stage .st-acts, #body #insp .iacts, #body .odock'); }

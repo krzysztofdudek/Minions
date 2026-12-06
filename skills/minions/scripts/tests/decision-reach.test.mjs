@@ -106,7 +106,7 @@ test('the board page keeps the rulings decided without asking on Rules, offers t
   const st = e.json(['board']);
   assert.equal(st.decided[0].label, 'D1');
   assert.equal(st.since.decided, undefined);
-  assert.doesNotMatch(html.match(/function sinceLine[^]*?\n}/)[0], /decided/);
+  assert.doesNotMatch(html, /function sinceLine\(/, 'For you gives no account since the last visit, so it names no rulings');
   assert.match(html, /const theirs = !d && x\.by !== 'owner';/);
 }));
 

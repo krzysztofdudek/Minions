@@ -81,8 +81,8 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
   await page.evaluate(() => document.fonts.ready);
   await settle(page, 1500);
   if (process.env.EMPTY) {
-    ok(/#\/turn$/.test(await hash(page)), 'an empty board opens on Your turn: ' + (await hash(page)));
-    ok(await page.isVisible('[data-k="stands"]') && await page.isVisible('[data-k="done-today"]'), 'it says where the work stands and what was done here today');
+    ok(/#\/turn$/.test(await hash(page)), 'an empty board opens on For you: ' + (await hash(page)));
+    ok(await page.isVisible('[data-k="empty-live"]') && !(await page.$('[data-k="stands"], [data-k="done-today"]')), 'it says that nothing needs the owner and links to Live, and nothing else');
     for (const [s, k] of SCREENS) {
       await goScreen(page, k);
       await settle(page, 900);
@@ -90,7 +90,10 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
       await shot(page, 'empty-' + s);
     }
     await goScreen(page, 't');
-    ok(/Nothing waits on you/.test(await page.textContent('#body')), 'Your turn says that nothing waits');
+    ok(/Nothing needs you/.test(await page.textContent('#body')), 'For you says that nothing needs him');
+    await page.evaluate(() => { location.hash = '#/board/around'; });
+    await settle(page, 600);
+    ok(await page.isVisible('[data-k="done-today"]'), 'what was done here today is under Around the board');
     await goScreen(page, 'l');
     ok(/engine is off/i.test(await page.textContent('#body')), 'Live says the engine is off and nothing is watched');
     const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
@@ -107,7 +110,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
       await settle(page, 900);
       await noScroll(page, 'waits ' + s);
       if (!phone) {
-        ok(await page.isVisible(railLink), s + ': the rail links to Your turn while the engine waits');
+        ok(await page.isVisible(railLink), s + ': the rail links to For you while the engine waits');
         ok(await page.evaluate((q) => { const a = document.querySelector(q); return !!a && getComputedStyle(a).color === 'rgb(248, 215, 148)'; }, railLink), s + ': the waiting engine is in gold');
         const text = await page.textContent('#rail .eng');
         ok(text.includes('Waits on you') && text.includes(said), s + ': the rail says what waits: ' + text);
@@ -122,7 +125,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     ok((await page.$$('.engwait a, .engwait button')).length === 1, 'the Live empty state has one button');
     await page.click('.engwait a');
     await settle(page, 600);
-    ok(/#\/turn/.test(await hash(page)), 'its button opens Your turn');
+    ok(/#\/turn/.test(await hash(page)), 'its button opens For you');
     if (phone) {
       await page.click('[data-k="tb-more"]');
       await settle(page, 400);
@@ -135,7 +138,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
       await goScreen(page, 'b');
       await page.click(railLink);
       await settle(page, 600);
-      ok(/#\/turn/.test(await hash(page)), 'the rail link opens Your turn');
+      ok(/#\/turn/.test(await hash(page)), 'the rail link opens For you');
     }
     await goScreen(page, 'l');
     ok(!(await page.$('#hdr [data-k="h-primary"]')), 'the Live header carries no engine switch');
@@ -162,16 +165,16 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     process.exit(fail ? 1 : 0);
   }
   if (process.env.STALLED) {
-    ok(!!(await until(() => page.evaluate(() => window.__minions.queue().some((w) => w.id === 'V1')), 30000)), 'the stalled review waits in Your turn');
+    ok(!!(await until(() => page.evaluate(() => window.__minions.queue().some((w) => w.id === 'V1')), 30000)), 'the stalled review waits in For you');
     const ids = await queueIds(page);
     ok(ids.includes('away-shop-app'), 'so does the card with no checkout here: ' + ids.join(' '));
     ok(ids.includes('markers-B2'), 'and the batch held for its conflict markers: ' + ids.join(' '));
     await goScreen(page, 't');
     await settle(page, 400);
-    ok(!phone || !(await page.$('.stage')), 'a phone opens Your turn on the list of what waits, not on its first item');
-    const list = await page.textContent('.qlist');
+    ok((await page.$$('.flist > .fi.open')).length === 1, 'For you opens its first item and folds the others');
+    const list = await page.textContent('.flist');
     ok(list.includes('V1, the review of B1, is stalled') && list.includes('No checkout of shop-app here: card 2 stays in Ready'), 'the queue names both: ' + list);
-    ok((await page.textContent('#hdr h1')).startsWith(ids.length + ' things wait'), 'the header counts them');
+    ok((await page.textContent('#hdr h1')).startsWith(ids.length + ' decision'), 'the header counts them');
     await noScroll(page, 'stalled queue');
     await shot(page, 'stalled-queue');
     const item = async (id, name) => {
@@ -263,7 +266,7 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     await browser.close();
     process.exit(fail ? 1 : 0);
   }
-  ok(/#\/turn/.test(await hash(page)), 'the board opens on Your turn when something waits');
+  ok(/#\/turn/.test(await hash(page)), 'the board opens on For you when something waits');
   ok(await page.evaluate(() => document.fonts.check('14px Inter') && document.fonts.check('12px "JetBrains Mono"')), 'both fonts load from the server');
 
   for (const [s, k] of SCREENS) {
