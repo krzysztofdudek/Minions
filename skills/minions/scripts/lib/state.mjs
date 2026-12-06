@@ -588,6 +588,7 @@ export class Board {
         const p = this.probes.get(pid);
         if (!p || p.retired) continue;
         const r = this.probeGreen(card, p);
+        if (!r && card.landed?.result) continue;
         items.push({ type: 'probe', probe: p, ok: !!r, detail: r ? { run: r } : null });
       }
       if (card.landed?.result === 'show') {
