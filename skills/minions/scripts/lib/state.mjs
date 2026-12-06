@@ -1505,7 +1505,7 @@ const HANDLERS = {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, machine: e.machine ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
       state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
-      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], blind: null,
+      green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
     });
     batch.prior = e.prior ?? null;
@@ -1514,7 +1514,13 @@ const HANDLERS = {
       if (c) {
         const was = c.batch ? b.batches.get(c.batch) : null;
         const apart = e.prior ? b.liveBatch(was) && (e.prior[id] ?? null) !== was.id : b.inOpenBatch(c);
-        if (!apart) c.batch = batch.id;
+        if (!apart) {
+          if (was && was !== batch && OPEN_BATCH.has(was.state) && !was.active.includes(id) && was.cards.includes(id)) {
+            was.cards = was.cards.filter((x) => x !== id);
+            was.left.push({ card: id, to: batch.id, why: c.stuck?.state ?? null, n: e.n, at: e.at });
+          }
+          c.batch = batch.id;
+        }
         c.stuck = null;
       }
     }

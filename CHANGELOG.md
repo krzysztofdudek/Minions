@@ -87,6 +87,7 @@ What changed between versions of Minions, for the person who runs one version an
 - `Replace rule` on the board page dropped what the old rule let into Ready, so cards its selector had let in no longer got there. The new rule now keeps it.
 - `Replace rule` on the board page kept only one of the things a rule reaches, so a rule for a tag and for workers came back for the tag alone. `Whom it reaches` now takes several values and keeps all of them.
 - A card left stuck on a question you had already answered still got a lead, which only closed the call with a note that nothing was new. The engine now closes that call itself, and no agent runs for it.
+- A card reported stuck and given to a new batch stayed listed in its old batch, and the old batch's landing still carried that card's earlier work, so it came back with a conflict. The old batch now drops the card, and its landing goes back to its worker until the card's commits are reverted on its branch.
 
 ## 0.2.0 (2026-12-05)
 
