@@ -1,8 +1,4 @@
 * text=auto eol=lf
 *.cmd text eol=crlf
 *.png binary
-# Lines added at one place on both sides are kept; one line changed on both sides conflicts.
-# Each clone sets the driver once: git config merge.changelog.driver 'node scripts/changelog-merge.mjs %O %A %B %L %S %X %Y'
-# Without it git merges the changelog as plain text, so lines added at one place conflict too.
-CHANGELOG.md merge=changelog
 *.woff2 binary
