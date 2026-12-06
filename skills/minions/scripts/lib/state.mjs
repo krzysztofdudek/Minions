@@ -1436,6 +1436,15 @@ function setCard(card, set) {
   card.kind ??= 'task';
 }
 
+function holdFor(from, to) {
+  const add = from.blocks.filter((id) => !to.blocks.includes(id));
+  if (!add.length) return;
+  to.blocks = [...to.blocks, ...add];
+  to.waits = 'held';
+  to.meanwhile = null;
+  to.default = null;
+}
+
 const HANDLERS = {
   init(b, e) {
     b.init = { goal: e.goal, target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, at: e.at, n: e.n };
@@ -1964,11 +1973,20 @@ const HANDLERS = {
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}) };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
     const next = e.rewritten ? b.questions.get(e.rewritten) : null;
     if (next) {
       next.rewrites = q.id;
       for (const x of b.batches.values()) if (x.built?.defaults.includes(q.id) && !x.built.defaults.includes(next.id)) x.built.defaults.push(next.id);
+    }
+    const aimed = e.points ? b.questions.get(e.points) : null;
+    if (aimed && !aimed.answer) holdFor(q, aimed);
+    for (const x of b.questions.values()) {
+      if (x.answer?.points !== q.id) continue;
+      if (e.rewritten) {
+        x.answer = { ...x.answer, points: e.rewritten };
+        if (next && !next.answer) holdFor(x, next);
+      } else x.answer = { ...q.answer, relayed: q.id };
     }
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;
     if (l && l.state === 'open') {
