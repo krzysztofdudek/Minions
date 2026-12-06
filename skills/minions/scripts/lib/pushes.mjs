@@ -9,6 +9,7 @@ const triedAt = processCache();
 const polledAt = processCache();
 const POLL_MS = 60 * 1000;
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
+const PASSED = new Set(['success', 'neutral', 'skipped']);
 const MOST_TESTS = 20;
 
 const keyOf = (repo) => repo ?? '';
@@ -116,10 +117,6 @@ export function failedTests(log) {
   return out;
 }
 
-function defectPlain(branch) {
-  return `The automatic tests on GitHub (${branch}) fail on the latest work. Until that is fixed, the next release may not work for some people, for example on another system.`;
-}
-
 function fileDefect(ctx, repo, push, failed) {
   const b = ctx.board();
   const jobs = [...new Set(failed.flatMap((f) => f.jobs))];
@@ -133,8 +130,8 @@ function fileDefect(ctx, repo, push, failed) {
     tests.length ? `failing tests: ${tests.join('; ')}` : 'no failing test was named in the log: read the failed steps of the jobs',
   ].filter(Boolean).join('. ');
   const [res] = fileCards(ctx, [{
-    title, plain: defectPlain(push.branch), why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [], repo: repo ?? undefined,
-  }], { silent: true });
+    title, why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [], repo: repo ?? undefined,
+  }], { silent: true, plainByLead: true });
   return { card: res.card, again: false };
 }
 
@@ -172,6 +169,7 @@ export function followCi(ctx, repo) {
   });
   const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
   if (!failed.length) {
+    if (!runs.every((r) => PASSED.has(r.conclusion))) return null;
     record({ state: 'green', runs: shown });
     return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green: ${plural(runs.length, 'run')}`;
   }

@@ -642,6 +642,7 @@ export function cmdShow(ctx) {
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
       if (b.toRewrite(ent)) out.push(`${rewriteText(b, ent)}: the owner does not see it until it is rewritten (${ctx.m} ask … --rewrites Q${ent.no})`);
+      else if (b.rewriteWhy(ent)) out.push(`${rewriteText(b, ent)}: nobody wrote it in his, so he sees it in English until it is rewritten (${ctx.m} ask … --rewrites Q${ent.no})`);
       if (ent.rewrites) out.push(`rewrites Q${b.questions.get(ent.rewrites)?.no}`);
       if (ent.default && ent.waits !== 'option') out.push(`default: ${ent.default} (since ${ent.at})`);
       if (ent.waits) partsLines(b, ent).forEach((l) => out.push(l));
@@ -925,7 +926,7 @@ function ownWaiting(ctx, t) {
 
 export function writeUpItems(ctx) {
   return [
-    ...rewriteMoves(ctx).map((x) => ({ kind: 'rewrite', line: x.text, cards: x.cards, lead: null, moves: [{ text: x.text, cmd: x.cmd }] })),
+    ...rewriteMoves(ctx).filter((x) => !x.shown).map((x) => ({ kind: 'rewrite', line: x.text, cards: x.cards, lead: null, moves: [{ text: x.text, cmd: x.cmd }] })),
     ...consoleThings(ctx, { forOwner: true }).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, moves: consoleMoves(ctx, t) })),
   ];
 }

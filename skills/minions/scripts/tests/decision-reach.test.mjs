@@ -201,7 +201,9 @@ test('a pick keeps the default exactly when it picks the default option, in any 
   assert.equal(keepsDefault('alles so lassen', 'ja, lass es so', 'alles so lassen'), true);
   assert.equal(keepsDefault('alles so lassen', 'ja', 'die Farbe ändern'), false);
   assert.equal(keepsDefault('leave it', 'no, change it', 'leave it'), true, 'the pick says it, whatever the words around it');
-  assert.equal(keepsDefault('alles so lassen', 'alles so lassen: passt'), true);
+  assert.equal(keepsDefault('alles so lassen', 'alles so lassen'), true);
+  assert.equal(keepsDefault('alles so lassen', 'alles so lassen: it works'), true);
+  assert.equal(keepsDefault('alles so lassen', 'alles so lassen: passt'), false, 'what follows the default in another language may change it, so it is read');
   assert.equal(keepsDefault('alles so lassen', 'lass es so'), false, 'the tool reads no other language than English; such an answer is read by whoever leads the board');
 });
 
@@ -251,6 +253,27 @@ test('an answer is read against its default in English words, by another option 
   for (const answer of ['red', 'niech tak zostanie', 'zostawmy to', 'lass es so']) assert.equal(readsDefault('zostawić jak jest', answer, null, others), null, answer);
   assert.equal(readsDefault('zostawić jak jest', 'zmień to', 'zostawić jak jest', others), 'keeps', 'a pick settles it in any language');
   assert.equal(readsDefault('zostawić jak jest', 'zostaw', 'change course', others), 'against');
+});
+
+test('words that English shares with another language, and English words to a default in another language, settle nothing', () => {
+  const unread = (fallback, other, answers) => answers.forEach((x) => assert.equal(readsDefault(fallback, x, null, [other]), null, `"${x}" to "${fallback}"`));
+  unread('zostawić jak jest', 'zmienić', ['leave it as it is', 'do not change it', 'no, leave it', 'no dobra, niech zostanie', 'ok, zmienić', 'zostawić jak jest, ale popraw stopkę']);
+  unread('usunąć', 'zostawić', ['remove it', 'yes, remove it']);
+  unread('złoty', 'niebieski', ['ok, ale zmień na niebieski', 'ok, to do poprawy']);
+  unread('Gold', 'Blau', ['ok, aber lieber blau', 'was soll das']);
+  unread('dejarlo como está', 'cambiarlo', ['no', 'no cambies nada']);
+  unread('leave it', 'take it out', ['no, zostaw', 'no to zostaw', 'ne change rien', 'leave it, ale popraw', 'leave it ale popraw stopkę']);
+  for (const answer of ['ok', 'ok, zostawić jak jest', 'zostawić jak jest.', 'ok, sounds good']) assert.equal(readsDefault('zostawić jak jest', answer, null, ['zmienić']), 'keeps', answer);
+  assert.equal(readsDefault('zostawić jak jest', 'Zmienić!', null, ['zmienić']), 'against', 'another option word for word settles it in any language');
+});
+
+test('an English answer to an English default is still settled by its words', () => {
+  for (const answer of ['as is', 'don’t change it', 'leave the footer as it is', 'yes, go ahead', 'ok, do it']) assert.equal(readsDefault('leave it', answer, null, ['take it out']), 'keeps', answer);
+  for (const answer of ['no', 'change it', 'leave it, fix the footer']) assert.equal(readsDefault('leave it', answer, null, ['take it out']), 'against', answer);
+  for (const answer of ['no, blue', 'make it blue', 'yes, but in blue']) assert.equal(readsDefault('gold', answer, null, ['change course']), 'against', answer);
+  for (const answer of ['no, leave it', 'no, don’t change it']) assert.equal(readsDefault('leave it', answer, null, ['take it out']), 'keeps', answer);
+  for (const answer of ['ok, blue', 'yes, blue', 'ok blue']) assert.equal(readsDefault('gold', answer, null, ['blue']), null, answer);
+  assert.equal(keepsDefault('leave it', 'leave it, blue', null, ['blue']), false, 'an answer that names another option asks for it');
 });
 
 test('an open question with its five parts and a default can be written again, in another language: the old one closes as rewritten, the default stays in force, and the batches built under it hold nothing', withEnv({}, (e) => {

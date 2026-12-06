@@ -22,7 +22,9 @@ export function byTurn(x, y) {
 function canMove(ctx, batch) {
   const b = ctx.board();
   if (batch.busy || b.heldByTarget(batch) || b.batchHold(batch) || ctx.awayBatch(batch)) return false;
-  const review = b.needsReview(batch) ? b.openReview(batch) : null;
+  const needs = b.needsReview(batch);
+  const review = needs ? b.openReview(batch) : null;
+  if (needs && !b.config.get('runner.reviewer.cmd') && (!review || review.opener === 'engine')) return false;
   return !roundsUsed(b, batch) && !(review && reviewStalled(b, review));
 }
 

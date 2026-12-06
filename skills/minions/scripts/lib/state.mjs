@@ -6,6 +6,7 @@ import { splitOption, partsComplete } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
 import { ownerReadsEnglish } from './plain.mjs';
+import { inEnglish } from './english.mjs';
 import { clockMs } from './clock.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
@@ -814,7 +815,7 @@ export class Board {
   }
 
   needsRepro(card) {
-    return card.kind === 'defect' && !card.criteria.some((c) => c.by === 'run') && this.liveProbes(card).length === 0;
+    return card.kind === 'defect' && !card.unshownWork && !card.criteria.some((c) => c.by === 'run') && this.liveProbes(card).length === 0;
   }
 
   unreproduced(card) {
@@ -1066,7 +1067,21 @@ export class Board {
   }
 
   toRewrite(q) {
-    return !!this.rewriteWhy(q);
+    const why = this.rewriteWhy(q);
+    return why === 'parts' || (why === 'language' && !this.wordsOverdue(q));
+  }
+
+  // nobody is left to write the tool's own question in the owner's language, or nobody did in time: he then sees the English one rather than none
+  wordsOverdue(q) {
+    if (clockMs() - Date.parse(q.at) >= this.config.get('stale') * 60000) return true;
+    if (this.leads.has(q.about)) return true;
+    const calls = [...this.leads.values()].filter((l) => l.situation === 'word' && l.ref === q.id);
+    return calls.length > 0 && calls.every((l) => {
+      if (l.state !== 'open') return true;
+      if (this.questionsOpen().some((x) => x.by === 'engine' && x.about === l.id)) return true;
+      const runs = [...this.agents.values()].filter((a) => a.ref === l.id && a.role === 'lead' && isAttempt(a));
+      return runs.length >= this.config.get('attempts') && runs.every((a) => a.state !== 'running');
+    });
   }
 
   rewriteWhy(q) {
@@ -1089,7 +1104,7 @@ export class Board {
   }
 
   defaultRead(q) {
-    if (!q?.default || !q.answer || q.answer.rewritten) return null;
+    if (!q?.default || !q.answer || q.answer.rewritten || q.answer.by === 'engine') return null;
     if (q.answer.ruled) return q.answer.ruled.keeps ? 'keeps' : 'against';
     const choice = q.answer.pick ? q.options[q.answer.pick - 1] : null;
     return readsDefault(q.default, q.answer.text, choice, q.options.filter((c) => c !== q.default)) ?? 'unread';
@@ -1321,32 +1336,46 @@ function saysKeep(s) {
   return left !== s && !ASKS_OTHER.test(left);
 }
 
-export function keepsDefault(fallback, answer, choice = null) {
-  const plain = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
-  if (choice != null) return plain(choice) === plain(fallback);
-  const text = plain(answer);
-  const said = plain(fallback);
-  const yes = /^(yes|ok)\b(.*)$/.exec(text);
-  if (yes) return !ASKS_OTHER.test(yes[2]);
+const plainWords = (s) => String(s ?? '').toLowerCase().replace(/’/g, '\'').replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
+const CLAUSE = /\s*[,;:–—]\s*|\.\s+|\s+-\s+/;
+
+// one clause in another language may hold the change he asks for
+function addsNothing(rest, said, others) {
+  return !ASKS_OTHER.test(rest) && !namesOther(rest, others) && rest.split(CLAUSE).every((c) => !c.trim() || c.trim() === said || inEnglish(c, true));
+}
+
+function namesOther(s, others) {
+  const named = others.map(plainWords).filter(Boolean);
+  return s.split(CLAUSE).some((c) => named.includes(c.trim()));
+}
+
+export function keepsDefault(fallback, answer, choice = null, others = []) {
+  if (choice != null) return plainWords(choice) === plainWords(fallback);
+  const text = plainWords(answer);
+  const said = plainWords(fallback);
+  if (said && text === said) return true;
+  const yes = /^(yes|ok)(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
+  if (yes) return !namesOther(yes[2], others) && (addsNothing(yes[2], said, others) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said, others)));
   if (said && text.startsWith(said)) {
     const rest = text.slice(said.length);
-    if (!rest) return true;
-    if (/^\s*[,;:\u2013\u2014-]/.test(rest) || /^\.\s/.test(rest)) return !ASKS_OTHER.test(rest);
+    if (/^\s*[,;:–—-]/.test(rest) || /^\.\s/.test(rest)) return addsNothing(rest.replace(/^[\s.-]+/, ''), said, others);
   }
-  const [head, ...more] = text.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
-  const [saidHead] = said.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
-  return saysKeep(head) && saysKeep(saidHead) && !ASKS_OTHER.test(more.join(' '));
+  const clauses = text.split(CLAUSE);
+  const [head, ...more] = clauses[0] === 'no' && clauses.length > 1 ? clauses.slice(1) : clauses;
+  const [saidHead] = said.split(CLAUSE);
+  return saysKeep(head) && inEnglish(head, true) && saysKeep(saidHead) && addsNothing(more.join(', '), said, others);
 }
 
 const KEEP_WORD = new RegExp(KEEP_WORDS.source, 'iu');
 
+// words are weighed only when both the answer and the default are in English: "leave it" may be just what a default in another language says
 export function readsDefault(fallback, answer, choice = null, others = []) {
-  const plain = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
-  if (keepsDefault(fallback, answer, choice)) return 'keeps';
+  if (keepsDefault(fallback, answer, choice, others)) return 'keeps';
   if (choice != null) return 'against';
-  const text = plain(answer);
-  if (others.some((o) => plain(o) === text) || /^(yes|ok)\b/.test(text) || ASKS_OTHER.test(text) || KEEP_WORD.test(text)) return 'against';
-  return null;
+  const text = plainWords(answer);
+  if (others.some((o) => plainWords(o) === text)) return 'against';
+  if (!inEnglish([fallback, ...others].join(' ')) || !inEnglish(text, true)) return null;
+  return ASKS_OTHER.test(text) || KEEP_WORD.test(text) ? 'against' : null;
 }
 
 export function builtToEarlier(card, requirement) {
@@ -1440,7 +1469,7 @@ const HANDLERS = {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null, pick: null,
-      doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, markAt: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
+      doc: null, out: null, considered: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
@@ -1533,6 +1562,7 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n };
+      if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, e);
     }
   },
