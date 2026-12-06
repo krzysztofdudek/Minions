@@ -24,8 +24,8 @@ test('a question on a reference holds every card that carries it, those filed la
   assert.equal(refused.code, 1);
   assert.match(refused.err, /card 1 is blocked by Q1/);
   e.ok(['dispatch', '2']);
-  assert.match(e.ok(['show', 'Q1']), /^holds: jira:A-1 1$/m);
-  assert.match(e.ok(['owner']), /holds jira:A-1 1 {3}→/);
+  assert.match(e.ok(['show', 'Q1']), /^holds: jira:A-1 card 1$/m);
+  assert.match(e.ok(['owner']), /holds jira:A-1 card 1 {3}→/);
   assert.match(e.ok(['answer', 'Q1', 'no', '--words', 'no']), /cards 1 free/);
   e.ok(['dispatch', '1', '--force']);
 }));
@@ -85,7 +85,7 @@ test('a record written before questions held references and cards named one read
   const asked = e.events().find((x) => x.do === 'question');
   assert.equal(asked.refs, undefined);
   assert.equal(e.events().find((x) => x.do === 'card.add').out, undefined);
-  assert.match(e.ok(['show', 'Q1']), /^holds: 1$/m);
+  assert.match(e.ok(['show', 'Q1']), /^holds: card 1$/m);
   assert.match(e.ok(['show', '1']), /^goes out under: jira:A-1$/m);
 }));
 
