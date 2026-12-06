@@ -669,6 +669,43 @@ div.ag.ltile:hover { background: transparent; }
 .regwrap { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 6px 6px; }
 .sbody { position: relative; min-height: 0; min-width: 0; display: flex; }
 .sbody > .pane { flex: 1 1 auto; }
+.body.plan { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
+.planmain > .plan-p { flex: 1 1 auto; }
+.plan-p .pane-b { padding: 4px 8px 14px; }
+.pg { border-bottom: 1px solid var(--border); padding: 4px 0 8px; }
+.pg:last-child { border-bottom: 0; }
+.pg-h { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 3px 8px; width: 100%; text-align: left; padding: 11px 10px 8px; border-radius: 9px; align-items: center; }
+.pg-h:hover { background: rgba(255,255,255,.022); }
+.pg-h .chev { display: grid; place-items: center; color: var(--gray); }
+.pg-h .chev svg { width: 14px; height: 14px; }
+.pg-t { font-weight: 650; font-size: 14.5px; letter-spacing: -.005em; overflow-wrap: anywhere; }
+.pg-f { grid-column: 2; font-size: 12.5px; color: var(--gray); line-height: 1.5; }
+.pg-f b { color: var(--bone); font-weight: 600; }
+.pg-f .mono, .prow .pm .mono { font-family: var(--mono); font-size: max(11.5px, var(--t-min, 0px)); }
+.pm .sep, .pg-f .sep { color: var(--gray2); padding: 0 6px; }
+.plist { padding: 0 2px 0 20px; display: flex; flex-direction: column; gap: 1px; }
+.prow { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 9px; }
+.prow:hover { background: rgba(255,255,255,.022); }
+.prow[aria-current="true"] { background: var(--panel2); box-shadow: inset 2px 0 0 var(--gold); }
+.prow .pt { display: flex; gap: 8px; font-size: 13.5px; line-height: 1.45; }
+.prow .pt .no { font: 500 max(11.5px, var(--t-min, 0px))/1.7 var(--mono); color: var(--gray); flex: none; min-width: 30px; }
+.prow .ptx { min-width: 0; overflow-wrap: anywhere; }
+.prow .pm { padding-left: 38px; font-size: 12px; color: var(--gray); line-height: 1.5; overflow-wrap: anywhere; }
+.prow .pw { color: var(--bone); font-weight: 500; }
+.pli.req .ptx { font-weight: 600; }
+.pcut > ol { margin: 0 0 4px 26px; padding-left: 10px; border-left: 1px solid var(--lit); display: flex; flex-direction: column; gap: 1px; }
+.pnote { padding: 3px 10px 6px 48px; font-size: 12px; color: var(--gray); }
+.pdone { padding: 4px 0 2px; font-size: 12.5px; }
+.pdone-b { margin-left: 48px; color: var(--gray); }
+.pdone > ol, .paway > ol { margin-top: 4px; display: flex; flex-direction: column; gap: 1px; }
+.pli.done .ptx, .pli.away .ptx { color: var(--gray); }
+.paway { padding: 8px 0 0; }
+.paway > .lbl { display: block; padding: 0 10px 2px 48px; }
+#app[data-compact] .plist { padding-left: 4px; }
+#app[data-compact] .prow .pm { padding-left: 0; }
+#app[data-compact] .pcut > ol { margin-left: 12px; }
+#app[data-compact] .pnote, #app[data-compact] .paway > .lbl { padding-left: 10px; }
+#app[data-compact] .pdone-b { margin-left: 10px; }
 .close-why { font-size: 12px; color: var(--gray); max-width: 260px; text-align: right; line-height: 1.35; }
 
 .body.rules { grid-template-columns: minmax(0, 1fr) 360px; }
@@ -945,7 +982,8 @@ div.ag.ltile:hover { background: transparent; }
   #app input.field, #app select.field, #app .pal-in input { min-height: 44px; }
   /* Safari on iPhone zooms the page when a field under 16px takes focus, and this page cannot be scrolled back. */
   #app input, #app textarea, #app select, #app .srch input, #app input.field, #app textarea.field { font-size: 16px; }
-  #app .chk, #app .pal-o, #app .msg summary { min-height: 44px; }
+  #app .chk, #app .pal-o, #app .msg summary, #app .prow, #app .pg-h { min-height: 44px; }
+  #app .pdone-b { display: inline-flex; align-items: center; min-height: 44px; }
   #app .rtab tbody tr { height: 44px; }
   #app .nav a, #app[data-slim] .eng-wait { min-height: 44px; min-width: 44px; }
   #app[data-slim] .nav a { min-height: 54px; }
@@ -992,6 +1030,7 @@ const IC = {
   board: '<rect x="3.5" y="4" width="4.5" height="16" rx="1.5"/><rect x="9.75" y="4" width="4.5" height="11" rx="1.5"/><rect x="16" y="4" width="4.5" height="7" rx="1.5"/>',
   live: '<path d="M3 12h4l2.5-6 5 12 2.5-6H21"/>',
   series: '<path d="M5 6.5h14M5 12h14M5 17.5h8"/><circle cx="17.5" cy="17.5" r="1.6"/>',
+  plan: '<path d="M4 5.5h16M8.5 10.5h11.5M8.5 15.5h11.5M4 20h16"/><path d="M5 9.5v7"/>',
   rules: '<path d="M7 3.5h7.5L18 7v13.5H7z"/><path d="M10 11h5M10 15h3.5"/>',
   health: '<path d="M12 3.5l7 2.8v5.2c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.3z"/>',
   more: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
@@ -1008,6 +1047,7 @@ const IC = {
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
   left: '<path d="M14.5 6l-6 6 6 6"/>',
   right: '<path d="M9.5 6l6 6-6 6"/>',
+  chevd: '<path d="M6 9.5l6 6 6-6"/>',
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   ext: '<path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
@@ -1078,6 +1118,7 @@ function prLink(url, cls, k) { return webUrl(url) ? '<a class="' + cls + '" href
 const SCREENS = [
   { id: 'turn', label: 'For you', key: 't' },
   { id: 'board', label: 'Board', key: 'b' },
+  { id: 'plan', label: 'Plan', key: 'p' },
   { id: 'live', label: 'Live', key: 'l' },
   { id: 'series', label: 'Series', key: 's' },
   { id: 'rules', label: 'Rules', key: 'r' },
@@ -1088,7 +1129,8 @@ const S = {
   ruleSel: null, healthSel: 'protection', mode: 'wide', connected: false, everConnected: false, asOf: null, lastUpdate: null,
   f: { series: [], areas: [], refs: [], q: '', label: 'series', parked: false }, phoneCol: 'ready', phonePane: {},
   ans: {}, nothis: {}, ideaSel: {}, fold: { turn: 'item', live: 'output', rules: 'rules' },
-  held: { board: 0, queue: 0, agents: 0 }, hover: { board: false, queue: false, agents: false },
+  held: { board: 0, queue: 0, agents: 0, plan: 0 }, hover: { board: false, queue: false, agents: false, plan: false },
+  planBy: '', planAway: false, planFold: {}, planDone: {}, planGroup: null, planScroll: null,
   follow: true, unread: 0, viewKey: null, scrolls: {}, liveOpen: null, ready: false, booted: false, freshCards: new Set(), exIdx: {},
   data: null, shown: null, M: null, MS: null, hide: new Set(), hideCards: new Set(), dropped: null, liveCard: null, hideWords: false, loadErr: null,
   card: {}, series: {}, health: {}, logs: {}, briefs: {}, openRows: new Set(), service: false
@@ -1304,7 +1346,7 @@ function applyUpdate(reason) {
   if (was != null && S.queueCount > was) announce(plural(S.queueCount, 'decision') + ' wait' + (S.queueCount === 1 ? 's' : '') + ' for you.');
   renderRail(); renderTabbar();
   if (!own) {
-    const which = scr === 'board' ? 'board' : scr === 'turn' ? 'queue' : scr === 'live' ? 'agents' : null;
+    const which = scr === 'board' ? 'board' : scr === 'plan' ? 'plan' : scr === 'turn' ? 'queue' : scr === 'live' ? 'agents' : null;
     if (which && holding(which)) {
       renderHeader();
       if (sig(S.M.st, which) === sig(S.MS.st, which)) { S.stale = true; return; }
@@ -1312,7 +1354,7 @@ function applyUpdate(reason) {
     }
   }
   S.stale = false;
-  S.held = { board: 0, queue: 0, agents: 0 };
+  S.held = { board: 0, queue: 0, agents: 0, plan: 0 };
   S.MS = S.M;
   if (layerOpen()) { renderHeader(); return; }
   if (scr === 'turn' && !own) {
@@ -1330,6 +1372,7 @@ function sig(st, which) {
   const handed = (st.handed || []).map((h) => [h.batch, h.session, h.line]);
   const lead = (st.board || {}).lead;
   if (which === 'board') return JSON.stringify([handed, lead, (st.reviews || []).map((r) => r.label), cards(cols.ideas), cards(cols.ready), (cols.doing || []).map((b) => [b.batch, b.state, b.alive, cards(b.cards)]), cards(cols.checking), cards((cols.done || {}).latest), (cols.parked || {}).count]);
+  if (which === 'plan') return JSON.stringify([st.plan, st.titles]);
   if (which === 'queue') return JSON.stringify([waitingOf(st).map((w) => [w.kind, w.label, w.holds, (w.cards || []).join(','), w.title]), mergesOf(st).batches.map((x) => [x.batch, x.url, x.cards])]);
   return JSON.stringify([handed, lead, (st.finished || []).map((a) => a.label), (st.reviews || []).map((r) => [r.label, r.stalled]), (st.agents || []).map((a) => [a.label, a.alive, a.state]), (st.next || []).map((x) => [x.kind, x.label, x.waits, (x.cards || []).join(',')])]);
 }
@@ -1440,7 +1483,8 @@ function allSeriesTags() { return S.MS.series.map((s) => s.tag).concat(S.MS.tags
 function agentByLabel(l) { return S.MS.agents.find((a) => a.label === l) || null; }
 function route() {
   if (!S.ready) return;
-  const p = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
+  const [path, query] = location.hash.replace(/^#\/?/, '').split('?');
+  const p = path.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
   const scr = SCREENS.some((s) => s.id === p[0]) ? p[0] : 'turn';
   if (!SCREENS.some((s) => s.id === p[0])) history.replaceState(null, '', '#/' + scr);
   const prev = S.screen;
@@ -1452,7 +1496,7 @@ function route() {
     else { S.turnId = q[0] ? q[0].id : null; if (p[1]) history.replaceState(null, '', '#/turn' + (S.turnId ? '/' + encodeURIComponent(S.turnId) : '')); }
     const it = curItem(); if (it && it.card) loadCard(it.card);
   }
-  const opened = scr === 'live' ? (p[1] === 'card' ? cno(p[2]) : null) : scr === 'board' ? cno(p[1]) : scr === 'series' ? cno(p[2]) : null;
+  const opened = scr === 'live' ? (p[1] === 'card' ? cno(p[2]) : null) : scr === 'board' ? cno(p[1]) : scr === 'series' || scr === 'plan' ? cno(p[2]) : null;
   if (opened !== S.techFor) { S.inspTech = false; S.techFor = opened; }
   S.around = scr === 'board' && p[1] === 'around';
   if (scr === 'board') { if (p[1] && cno(p[1]) != null) { S.sel = cno(p[1]); S.inspTab = ['overview', 'history', 'batch'].includes(p[2]) ? p[2] : 'overview'; loadCard(S.sel); } }
@@ -1476,9 +1520,22 @@ function route() {
     S.phonePane.series = p[1] ? 'detail' : 'list';
     if (S.seriesSel) loadSeries(S.seriesSel);
   }
+  if (scr === 'plan') {
+    const P = planOf(S.MS);
+    const by = new URLSearchParams(query || '').get('by');
+    if (by != null) S.planBy = P.families.includes(by) ? by : '';
+    else if (p[1] && P.tags[p[1]]) S.planBy = P.tags[p[1]].family || '';
+    savePlanPrefs();
+    S.planGroup = p[1] || null;
+    if (p[1] && S.planGroup !== S.planShownGroup) { if (planFolded({ key: p[1], info: P.tags[p[1]] })) S.planFold[p[1]] = false; S.planScroll = p[1]; }
+    S.planShownGroup = S.planGroup;
+    if (p[2] && cno(p[2]) != null) { S.sel = cno(p[2]); loadCard(S.sel); }
+    const want = '#/' + planPath(S.planGroup, S.sel);
+    if (location.hash !== want) history.replaceState(null, '', want);
+  }
   if (scr === 'rules') { S.ruleSel = p[1] || null; }
   if (scr === 'health') { if (p[1] && HEALTH.some((t) => t.id === p[1])) S.healthSel = p[1]; S.phonePane.health = p[1] ? 'detail' : 'list'; loadHealth(S.healthSel); }
-  if (prev !== scr) { S.held = { board: 0, queue: 0, agents: 0 }; S.MS = S.M; }
+  if (prev !== scr) { S.held = { board: 0, queue: 0, agents: 0, plan: 0 }; S.MS = S.M; }
   render();
   if (prev !== scr) leftScreen();
   if (S.sel) {
@@ -1663,7 +1720,7 @@ function renderTabbar() {
   const item = (id, label, extra) => '<a href="#/' + id + '"' + (S.screen === id ? ' aria-current="page"' : '') + ' data-k="tb-' + id + '">' + ic(id) + label + (extra || '') + '</a>';
   const n = thingsOnYou(L), r = atWork(L), hl = healthLevel(L);
   $('#tabbar').innerHTML = item('turn', 'For you', n ? '<span class="badge">' + n + '</span>' : '') + item('board', 'Board') + item('live', 'Live', r ? '<span class="cnt"><i class="pulse"></i>' + r + '</span>' : '') + item('series', 'Series') +
-    '<button type="button" data-act="more" data-k="tb-more"' + (S.screen === 'rules' || S.screen === 'health' ? ' aria-current="page"' : '') + ' aria-haspopup="dialog">' + ic('more') + 'More' + (hl ? '<i class="hdot ' + hl + '"></i>' : '') + '</button>';
+    '<button type="button" data-act="more" data-k="tb-more"' + (S.screen === 'plan' || S.screen === 'rules' || S.screen === 'health' ? ' aria-current="page"' : '') + ' aria-haspopup="dialog">' + ic('more') + 'More' + (hl ? '<i class="hdot ' + hl + '"></i>' : '') + '</button>';
 }
 
 function hdr(kicker, title, sub, tools) {
@@ -1691,6 +1748,12 @@ function renderHeader() {
     const doing = L.doing.reduce((k, x) => k + x.cards.length, 0);
     const n = aroundCount(L);
     hdr('Board', '<span title="' + esc(b.goal || '') + '">' + esc(loopName(st)) + '</span>', L.ready.length + ' ready' + SEP + doing + ' doing' + SEP + L.checking.length + ' checking' + SEP + L.doneCount + ' done' + ((st.reviews || []).length ? SEP + plural(st.reviews.length, 'review') + ' open' : ''), '<a class="btn" href="#/board/around" data-k="h-around">' + ic('note') + '<span class="bl">Around the board</span>' + (n ? ' <span class="badge">' + n + '</span>' : '') + '</a>' + primaryBtn('New card', 'newcard', 'N', { icon: 'plus' }));
+  } else if (s === 'plan') {
+    const P = planOf(L);
+    const open = P.list.filter((r) => !PLAN_DONE.includes(r.column) && !PLAN_AWAY.includes(r.column)).length;
+    const done = P.list.filter((r) => PLAN_DONE.includes(r.column)).length;
+    const fam = planFamily();
+    hdr('Plan', open ? plural(open, 'card') + ' not done' : 'Nothing is planned', 'grouped by ' + (fam ? esc(fam) : 'the tags with no family') + SEP + done + ' done' + SEP + 'what agents and you change shows here at once', '');
   } else if (s === 'live') {
     const r = L.running;
     const rv = r.filter((a) => a.role === 'reviewer').length;
@@ -2213,6 +2276,178 @@ function vBoard() {
   const insp = S.sel ? inspector(S.sel, S.mode === 'wide' ? '' : compact() ? 'sheet' : 'over') : '';
   return tb + '<div class="boardmain" id="boardmain" data-hold="board">' + pill + colsHtml + insp + '</div>';
 }
+
+const P_KEY = 'minions:plan:' + location.pathname;
+const PLAN_REST = '~none';
+const PLAN_DONE = ['done', 'delivered'];
+const PLAN_AWAY = ['parked', 'dropped'];
+const PLAN_WORDS = ['changed since agreed', 'agreed', 'being considered', 'idea', 'ready', 'in work', 'checking', 'put away'];
+function loadPlanPrefs() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(P_KEY) || 'null'); } catch (e) { v = null; }
+  if (!v || typeof v !== 'object') return;
+  if (typeof v.by === 'string') S.planBy = v.by;
+  S.planAway = v.away === true;
+}
+function savePlanPrefs() { try { localStorage.setItem(P_KEY, JSON.stringify({ by: S.planBy, away: S.planAway })); } catch (e) { /* a private window keeps the choice for this visit only */ } }
+function planOf(L) {
+  if (L.planBuilt) return L.planBuilt;
+  const p = L.st.plan || { tags: [], cards: [] };
+  const titles = L.st.titles || {};
+  const rows = {};
+  const list = (p.cards || []).map((c, i) => (rows[c.no] = Object.assign({ tags: [], refs: [], after: [], from: [], to: [], waits: [], look: 0, kind: 'task', plain: null, area: null }, c, { title: titles[c.no] == null ? 'card ' + c.no : titles[c.no], idx: i })));
+  const tags = {};
+  (p.tags || []).forEach((t) => { tags[t.tag] = t; });
+  return (L.planBuilt = { list, rows, tags, families: Array.from(new Set((p.tags || []).map((t) => t.family).filter(Boolean))).sort(natural) });
+}
+function planFamily() { const P = planOf(M()); return S.planBy && P.families.includes(S.planBy) ? S.planBy : ''; }
+function planRestName(by) { return by ? 'No ' + by : 'Without a plain tag'; }
+function planGroupName(g) { return g.rest ? planRestName(g.by) : (g.info && g.info.title) || g.tag; }
+function planGroups() {
+  const P = planOf(M());
+  const by = planFamily();
+  const groups = new Map();
+  (M().st.plan ? M().st.plan.tags : []).filter((t) => (t.family || '') === by).map((t) => t.tag).sort(natural).forEach((t) => groups.set(t, { key: t, tag: t, by, info: P.tags[t], entries: [] }));
+  const rest = { key: PLAN_REST, rest: true, by, entries: [] };
+  P.list.forEach((r) => {
+    const ts = r.tags.filter((t) => groups.has(t));
+    if (!ts.length) rest.entries.push({ row: r, also: [] });
+    else ts.forEach((t) => groups.get(t).entries.push({ row: r, also: ts.filter((x) => x !== t) }));
+  });
+  const all = Array.from(groups.values()).concat([rest]);
+  all.forEach((g) => planShape(g));
+  const open = all.filter((g) => !g.rest && g.first != null).sort((a, b) => a.first - b.first);
+  const idle = all.filter((g) => !g.rest && g.first == null);
+  return open.concat(idle, rest.entries.length ? [rest] : []);
+}
+function planTopo(entries) {
+  const nos = new Set(entries.map((e) => e.row.no));
+  const wait = new Map(entries.map((e) => [e.row.no, e.row.after.filter((n) => nos.has(n) && n !== e.row.no)]));
+  const out = [], placed = new Set();
+  let left = entries.slice().sort((a, b) => a.row.idx - b.row.idx);
+  while (left.length) {
+    const i = left.findIndex((e) => wait.get(e.row.no).every((n) => placed.has(n)));
+    const e = left.splice(i < 0 ? 0 : i, 1)[0];
+    placed.add(e.row.no);
+    out.push(e);
+  }
+  return out;
+}
+function planShape(g) {
+  const open = g.entries.filter((e) => !PLAN_DONE.includes(e.row.column) && !PLAN_AWAY.includes(e.row.column));
+  g.done = g.entries.filter((e) => PLAN_DONE.includes(e.row.column)).sort((a, b) => byCardNo(b.row.no, a.row.no));
+  g.away = g.entries.filter((e) => PLAN_AWAY.includes(e.row.column));
+  g.open = open;
+  const order = planTopo(open);
+  const pos = new Map(order.map((e, i) => [e.row.no, i]));
+  const reqs = order.filter((e) => e.row.kind === 'requirement');
+  const reqNos = new Set(reqs.map((e) => e.row.no));
+  const under = new Map(reqs.map((e) => [e.row.no, []]));
+  const others = [];
+  order.forEach((e) => {
+    if (reqNos.has(e.row.no)) return;
+    const r = e.row.from.find((n) => reqNos.has(n));
+    if (r != null) under.get(r).push(e); else others.push(e);
+  });
+  g.reqs = reqs.map((e) => ({ e, cut: under.get(e.row.no) }));
+  g.others = others;
+  const first = reqs[0] || others[0];
+  g.first = first ? first.row.idx : null;
+  g.pos = pos;
+}
+function planCounts(g) {
+  const n = {};
+  g.open.concat(g.away.filter((e) => e.row.column === 'parked')).forEach((e) => { n[e.row.word] = (n[e.row.word] || 0) + 1; });
+  const words = PLAN_WORDS.filter((w) => n[w]).map((w) => n[w] + ' ' + (w === 'idea' && n[w] > 1 ? 'ideas' : w));
+  const bare = g.open.filter((e) => e.row.kind === 'requirement' && e.row.column === 'agreed' && !e.row.to.length).length;
+  if (bare) words.push(bare + (bare === 1 ? ' requirement' : ' requirements') + ' with nothing cut from ' + (bare === 1 ? 'it' : 'them'));
+  return words;
+}
+function planFolded(g) { const v = S.planFold[g.key]; return v == null ? !!(g.info && g.info.state === 'closed') : v; }
+function planWhere(no, groups, here) {
+  const at = groups.filter((g) => g.entries.some((e) => e.row.no === no));
+  if (at.some((g) => g.key === here.key)) return '';
+  return at.length ? ' under ' + at.map(planGroupName).join(', ') : '';
+}
+function planLine(e, g, groups) {
+  const r = e.row;
+  const bits = ['<b class="pw">' + esc(r.word) + '</b>'];
+  const waits = r.waits.map((w) => (w.text ? w.text : 'card ' + w.card + planWhere(w.card, groups, g)));
+  if (waits.length) bits.push('waits for ' + esc(waits.join(', ')));
+  if (r.kind === 'requirement' && r.column === 'agreed' && !r.to.length) bits.push('nothing cut from it yet');
+  if (r.refs.length) bits.push('<span class="mono">' + esc(r.refs.join(' ')) + '</span>');
+  if (r.area) bits.push('area ' + esc(r.area));
+  if (r.look) bits.push(plural(r.look, 'thing') + ' to look at');
+  if (e.also.length) bits.push('also under ' + esc(e.also.map((t) => planGroupName({ tag: t, info: planOf(M()).tags[t] })).join(', ')));
+  return bits.join(SEP);
+}
+function planRow(e, g, groups, cls) {
+  const r = e.row;
+  const text = r.plain || r.title;
+  return '<li class="pli' + (cls ? ' ' + cls : '') + '"><button type="button" class="prow" data-act="plancard" data-arg="' + esc(g.key) + '|' + r.no + '" data-k="pr-' + esc(g.key) + '-' + r.no + '"' + (S.sel === r.no && S.planGroup === g.key ? ' aria-current="true"' : '') + ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(r.word) + '"><span class="pt"><span class="no">' + r.no + '</span><span class="ptx">' + esc(text) + '</span></span><span class="pm">' + planLine(e, g, groups) + '</span></button></li>';
+}
+function planShown(e) { return !anyFilter() || filtered([Object.assign({}, e.row, { title: e.row.title + ' ' + (e.row.plain || '') })]).length > 0; }
+function planGroupHtml(g, groups) {
+  const folded = planFolded(g);
+  const name = planGroupName(g);
+  const total = g.entries.filter((e) => e.row.column !== 'dropped').length;
+  const facts = [];
+  if (!g.rest && g.info && g.info.title) facts.push('<span class="mono">' + esc(g.tag) + '</span>');
+  if (g.info && g.info.state === 'closed') facts.push('<b>closed</b>');
+  if (g.info && g.info.state === 'parked') facts.push('<b>put away</b>');
+  facts.push(g.done.length + ' of ' + total + ' done');
+  facts.push.apply(facts, planCounts(g));
+  if (g.info && g.info.criteria) facts.push(plural(g.info.hold, 'criterion', 'criteria') + ' of ' + g.info.criteria + ' hold' + (g.info.hold === 1 ? 's' : ''));
+  const head = '<button type="button" class="pg-h" data-act="planfold" data-arg="' + esc(g.key) + '" data-k="pg-' + esc(g.key) + '" aria-expanded="' + !folded + '"><span class="chev" aria-hidden="true">' + ic(folded ? 'right' : 'chevd') + '</span><span class="pg-t">' + esc(name) + '</span><span class="pg-f">' + facts.join(SEP) + '</span></button>';
+  if (folded) return '<section class="pg folded" data-group="' + esc(g.key) + '" aria-label="' + esc(name) + '">' + head + '</section>';
+  let body = '';
+  g.reqs.forEach((x) => {
+    if (!planShown(x.e) && !x.cut.some(planShown)) return;
+    const cut = x.cut.filter(planShown).map((e) => planRow(e, g, groups, 'cut')).join('');
+    const elsewhere = x.e.row.to.filter((n) => !x.cut.some((e) => e.row.no === n) && !g.done.some((e) => e.row.no === n) && !g.away.some((e) => e.row.no === n)).length;
+    body += planRow(x.e, g, groups, 'req') + (cut ? '<li class="pcut"><ol>' + cut + '</ol></li>' : '') + (elsewhere ? '<li class="pnote">' + plural(elsewhere, 'card') + ' cut from it ' + (elsewhere === 1 ? 'stands' : 'stand') + ' in other groups</li>' : '');
+  });
+  body += g.others.filter(planShown).map((e) => planRow(e, g, groups)).join('');
+  const doneShown = g.done.filter(planShown);
+  if (g.done.length) {
+    const opened = !!S.planDone[g.key];
+    body += '<li class="pdone"><button type="button" class="lnk pdone-b" data-act="plandone" data-arg="' + esc(g.key) + '" data-k="pd-' + esc(g.key) + '" aria-expanded="' + opened + '">' + plural(g.done.length, 'card') + ' done' + (opened ? ' · hide' : ' · show') + '</button>' + (opened ? '<ol>' + doneShown.map((e) => planRow(e, g, groups, 'done')).join('') + '</ol>' : '') + '</li>';
+  }
+  if (S.planAway && g.away.length) body += '<li class="paway"><span class="lbl">Put away and dropped</span><ol>' + g.away.filter(planShown).map((e) => planRow(e, g, groups, 'away')).join('') + '</ol></li>';
+  if (!g.open.length && !g.done.length && !(S.planAway && g.away.length)) body += '<li class="pnote">' + (g.away.length ? 'Only cards put away or dropped carry it.' : 'No card carries it.') + '</li>';
+  return '<section class="pg" data-group="' + esc(g.key) + '" aria-label="' + esc(name) + '">' + head + '<ol class="plist" data-list="plan">' + body + '</ol></section>';
+}
+function planListHtml() {
+  const groups = planGroups();
+  const shown = groups.filter((g) => !anyFilter() || g.entries.some(planShown));
+  if (!groups.length || !planOf(M()).list.length) return '<div class="empty"><span><b>Nothing is planned.</b>Cards you add or accept stand here, grouped by their tags.</span></div>';
+  if (!shown.length) return '<div class="empty"><span><b>No card matches.</b><button type="button" class="lnk" data-act="clearf">Clear the filters</button></span></div>';
+  return shown.map((g) => planGroupHtml(g, groups)).join('');
+}
+function planAwayCount() { return planOf(M()).list.filter((r) => PLAN_AWAY.includes(r.column)).length; }
+function vPlan() {
+  const L = M();
+  const f = S.f;
+  const nOn = filterCount();
+  const tb = '<div class="toolbar" role="toolbar" aria-label="Grouping and filters">' + Picker.trigger('planby') +
+    Picker.trigger('series') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
+    '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
+    (anyFilter() ? '<button type="button" class="btn sm quiet ph-hide" data-act="clearf" data-k="f-clear">Clear filters</button>' : '') +
+    '<span class="grow"></span>' +
+    '<button type="button" class="tog" data-act="planaway" data-k="p-away" aria-pressed="' + !!S.planAway + '">' + ic('box') + 'Put away and dropped <span class="n">' + planAwayCount() + '</span></button>' +
+    '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog" aria-label="Grouping and filters' + (nOn ? ', ' + nOn + ' filters active' : '') + '">' + ic('filter') + 'Filters' + (nOn ? ' <span class="badge">' + nOn + '</span>' : '') + '</button></div>';
+  const pill = S.held.plan ? '<button type="button" class="pill" data-act="applyb" data-k="pill-p">' + plural(S.held.plan, 'update') + ' · show</button>' : '';
+  const insp = S.sel ? inspector(S.sel, S.mode === 'wide' ? '' : compact() ? 'sheet' : 'over') : '';
+  return tb + '<div class="boardmain planmain" id="planmain" data-hold="plan">' + pill + '<section class="pane plan-p" aria-label="Plan"><div class="pane-b" id="plan-b" data-scroll="plan">' + planListHtml() + '</div></section>' + insp + '</div>';
+}
+function renderPlanList() {
+  const b = $('#plan-b'); if (!b || S.screen !== 'plan') return;
+  const v = snapshotView();
+  b.innerHTML = planListHtml();
+  restoreView(v);
+}
+function planPath(group, no) { return 'plan' + (group ? '/' + encodeURIComponent(group) : '') + (no != null ? '/' + no : '') + (planFamily() ? '?by=' + encodeURIComponent(planFamily()) : ''); }
+Picker.define('planby', () => { const P = planOf(M()); return { label: 'Group by', all: 'Tags with no family', multi: false, value: planFamily() || '-', onChange: (v) => { S.planBy = v && v !== '-' ? v : ''; savePlanPrefs(); go(planPath(), true); }, options: [{ value: '-', label: 'Tags with no family' }].concat(P.families.map((x) => ({ value: x, label: x }))) }; });
 
 const COLNAME = { agreed: 'Agreed', delivered: 'Delivered', ideas: 'Idea', considering: 'In consideration', owner: 'Your task', ready: 'Ready', doing: 'Doing', checking: 'Checking', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
 function inspector(no, how, readonly) {
@@ -2972,7 +3207,7 @@ function cardsName(list) { return list.length === 1 ? cardName(list[0]) : plural
 function leaveCard(no) {
   if (S.sel !== no) return;
   S.sel = null;
-  history.replaceState(null, '', S.screen === 'series' ? '#/series/' + encodeURIComponent(S.seriesSel) : '#/board');
+  history.replaceState(null, '', S.screen === 'series' ? '#/series/' + encodeURIComponent(S.seriesSel) : S.screen === 'plan' ? '#/' + planPath(S.planGroup) : '#/board');
 }
 function askDrop(n) {
   confirmAct({ title: 'Drop card ' + n + '?', body: '<p style="font-size:14px">' + esc(titleOf(n)) + ' leaves the board.</p>', yes: 'Drop card ' + n, icon: 'drop', run: () => {
@@ -3144,6 +3379,10 @@ const ACT = {
   ideasconsider: () => ideasDo('consider'),
   ideasdrop: () => ideasDo('drop'),
   card: (a) => { if (suppressClick) return; go('board/' + a); },
+  plancard: (a) => { const i = a.lastIndexOf('|'); go(planPath(a.slice(0, i), a.slice(i + 1))); },
+  planfold: (a) => { const P = planOf(M()); S.planFold[a] = !planFolded({ key: a, info: P.tags[a] }); renderPlanList(); },
+  plandone: (a) => { S.planDone[a] = !S.planDone[a]; renderPlanList(); },
+  planaway: () => { S.planAway = !S.planAway; savePlanPrefs(); render(); if ($('#fsh-t')) refreshFilters(); },
   closeinsp: () => closeInspector(),
   accept: (a) => { const n = cno(a); const name = cardName(n); const own = isOwnTask(n); holdAct({ do: 'accept', cards: [n] }, (own ? 'Took ' + name + ' as yours.' : 'Accepted ' + name + ': it joins Ready.') + ' Recorded ' + SENT_WHEN, { hideCard: n, after: () => leaveCard(n), what: (own ? 'taking ' : 'accepting ') + name, undone: name + (own ? ' is not taken' : ' stays in Ideas') }); },
   consider: (a) => { const n = cno(a); const name = cardName(n); holdAct({ do: 'consider', cards: [n] }, 'Took ' + name + ' into consideration. Recorded ' + SENT_WHEN, { hideCard: n, after: () => leaveCard(n), what: 'taking ' + name + ' into consideration', undone: name + ' stays in Ideas' }); },
@@ -3161,7 +3400,7 @@ const ACT = {
   phonecol: (a) => { S.phoneCol = a; render(); const top = ($('.lanes', app) || app).getBoundingClientRect().top; if (compact() && top < 0) window.scrollTo(0, window.scrollY + top); },
   dockmore: () => openDockMore(),
   filters: () => openFilters(),
-  applyb: () => { S.held.board = 0; S.held.agents = 0; S.MS = S.M; render(); },
+  applyb: () => { S.held.board = 0; S.held.agents = 0; S.held.plan = 0; S.MS = S.M; render(); },
   applyq: () => { S.held.queue = 0; S.MS = S.M; fixTurn(); render(); },
   ltab: (a) => { S.liveTab = a; if (S.liveSel) history.replaceState(null, '', '#/live/' + S.liveSel + (a !== 'output' ? '/' + a : '')); if (a === 'output') { S.follow = true; if (S.liveSel) loadLog(S.liveSel, true); } render(); },
   svc: () => { S.service = !S.service; const t = $('#term'); const a = agentByLabel(S.liveSel); if (t && a) { t.innerHTML = termHtml(a); if (S.follow) t.scrollTop = t.scrollHeight; } syncSvc(S.liveSel); },
@@ -3261,9 +3500,11 @@ function openBriefs(r) { const n = r.now || {}; return (n.batches || 0) + (n.rev
 function closeInspector() {
   if (S.screen === 'live') { const n = S.liveCard; go('live'); setTimeout(() => { const el = n != null && app.querySelector('[href="#/live/card/' + n + '"]'); if (el) el.focus({ preventScroll: true }); }, 0); return; }
   const n = S.sel;
+  const g = S.planGroup;
   if (S.screen === 'series') go('series/' + encodeURIComponent(S.seriesSel));
+  else if (S.screen === 'plan') go(planPath(g));
   else go('board');
-  setTimeout(() => { const el = n && app.querySelector('[data-k="c-' + n + '"], [data-k="rr-' + n + '"]'); if (el) el.focus({ preventScroll: true }); }, 0);
+  setTimeout(() => { const el = n && app.querySelector('[data-k="c-' + n + '"], [data-k="rr-' + n + '"]' + (g ? ', [data-k="pr-' + CSS.escape(g) + '-' + n + '"]' : '') + ', .prow[data-arg$="|' + n + '"]'); if (el) el.focus({ preventScroll: true }); }, 0);
 }
 function stepTurn(d) {
   const q = queue(); const it = curItem(); if (!it) return;
@@ -3360,7 +3601,7 @@ DLG.notyetsave = () => {
 function openKeys() {
   const row = (label, keys) => '<div><span>' + label + '</span><span>' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</span></div>';
   const body = '<div class="keys">' +
-    '<h3 class="lbl">Everywhere</h3>' + row('Find and run', [MOD + ' K']) + row('Find and run (not on Board)', ['/']) + row('Go to For you, Board, Live', ['G', 'T · B · L']) + row('Go to Series, Rules, Health', ['G', 'S · R · H']) + row('New card', ['N']) + row('Move in the focused list', ['J', 'K']) + row('Open what is focused', ['↵']) + row('Close what is open', ['Esc']) + row('Undo the last act', [MOD + ' Z']) + row('All keys', ['?']) +
+    '<h3 class="lbl">Everywhere</h3>' + row('Find and run', [MOD + ' K']) + row('Find and run (not on Board or Plan)', ['/']) + row('Go to For you, Board, Plan, Live', ['G', 'T · B · P · L']) + row('Go to Series, Rules, Health', ['G', 'S · R · H']) + row('New card', ['N']) + row('Move in the focused list', ['J', 'K']) + row('Open what is focused', ['↵']) + row('Close what is open', ['Esc']) + row('Undo the last act', [MOD + ' Z']) + row('All keys', ['?']) +
     '<h3 class="lbl">For you</h3>' + row('Open the next or the previous item', ['J', 'K']) + row('Pick an option', ['1', '2', '…']) + row('Answer, from your words', [MOD + ' ↵']) +
     '<h3 class="lbl">Board</h3>' + row('Search', ['/']) + row('Next column, previous column', ['→', '←']) + row('Edit the card', ['E']) + row('Watch its agent', ['L']) +
     '<h3 class="lbl">Live, Rules, Health</h3>' + row('Stop the agent (asks first)', ['S']) + row('Jump to the live end', ['End']) + row('Replace a rule', ['R']) + row('Open the card', ['O']) +
@@ -3505,13 +3746,15 @@ DLG.rulesave = (b) => {
 function filtersHtml() {
   const f = S.f; const L = M(); const n = filterCount();
   return '<div class="sheet-menu fsheet" role="dialog" aria-modal="true" aria-labelledby="fsh-t"><div class="fsh-h"><h2 id="fsh-t">Filters' + (n ? ' <span class="badge">' + n + '</span>' : '') + '</h2><span class="grow"></span><button type="button" class="btn sm quiet" data-dlg="fclear"' + (n ? '' : ' disabled') + '>Clear all</button><button type="button" class="btn sm" data-dlg="close">Done</button></div>' +
-    '<div class="fsh-b">' + Picker.trigger('series', 'wide') + Picker.trigger('area', 'wide') + (L.refs.length || f.refs.length ? Picker.trigger('ref', 'wide') : '') + Picker.trigger('label', 'wide') + '</div>' +
-    '<label class="chk"><input type="checkbox" id="fsh-parked"' + (f.parked ? ' checked' : '') + '> Show the put-away lane (' + L.parkedCount + ')</label></div>';
+    '<div class="fsh-b">' + (S.screen === 'plan' ? Picker.trigger('planby', 'wide') : '') + Picker.trigger('series', 'wide') + Picker.trigger('area', 'wide') + (L.refs.length || f.refs.length ? Picker.trigger('ref', 'wide') : '') + (S.screen === 'plan' ? '' : Picker.trigger('label', 'wide')) + '</div>' +
+    (S.screen === 'plan' ? '<label class="chk"><input type="checkbox" id="fsh-away"' + (S.planAway ? ' checked' : '') + '> Show the cards put away and dropped (' + planAwayCount() + ')</label></div>' : '<label class="chk"><input type="checkbox" id="fsh-parked"' + (f.parked ? ' checked' : '') + '> Show the put-away lane (' + L.parkedCount + ')</label></div>');
 }
 function openFilters() { openLayer(filtersHtml(), { bottom: true, focus: '[data-pk="series"]' }); bindFilters(); }
 function bindFilters() {
   const pk = $('#fsh-parked');
   if (pk) pk.addEventListener('change', () => { if (pk.checked) S.phoneCol = 'parked'; setF({ parked: pk.checked }); });
+  const aw = $('#fsh-away');
+  if (aw) aw.addEventListener('change', () => { S.planAway = aw.checked; savePlanPrefs(); render(); });
 }
 function refreshFilters() { const L = $('#layer'); const a = document.activeElement; const k = a && L.contains(a) ? (a.getAttribute('data-k') ? '[data-k="' + CSS.escape(a.getAttribute('data-k')) + '"]' : a.id ? '#' + a.id : a.getAttribute('data-dlg') ? '[data-dlg="' + a.getAttribute('data-dlg') + '"]' : null) : null; L.innerHTML = filtersHtml(); bindFilters(); const f = k && L.querySelector(k); if (f && !f.disabled) f.focus(); else if (k) { const d = L.querySelector('[data-dlg="close"]'); if (d) d.focus(); } }
 DLG.fclear = () => { S.f.q = ''; setF({ series: [], areas: [], refs: [], parked: false }); };
@@ -3520,7 +3763,7 @@ function openMore() {
   const e = engineText(L);
   const on = !!((L.st.board || {}).engine || {}).on;
   const hl = healthLevel(L);
-  const html = '<div class="sheet-menu" role="dialog" aria-modal="true" aria-label="More"><a href="#/rules" data-dlg="close">' + ic('rules') + 'Rules</a><a href="#/health" data-dlg="close">' + ic('health') + 'Health' + (hl ? '<i class="hdot ' + hl + '" style="margin-left:auto"></i>' : '') + '</a>' +
+  const html = '<div class="sheet-menu" role="dialog" aria-modal="true" aria-label="More"><a href="#/plan" data-dlg="close">' + ic('plan') + 'Plan</a><a href="#/rules" data-dlg="close">' + ic('rules') + 'Rules</a><a href="#/health" data-dlg="close">' + ic('health') + 'Health' + (hl ? '<i class="hdot ' + hl + '" style="margin-left:auto"></i>' : '') + '</a>' +
     '<div class="st2">' + leadHtml(L) + '<div style="display:flex;align-items:center;gap:10px"><span class="lamp ' + e[0] + '"></span><b>' + e[1] + '</b><span class="grow"></span>' + (engineOffered(L) ? '<button type="button" class="btn sm" data-dlg="eng" aria-haspopup="dialog">' + (on ? 'Pause…' : 'Resume…') + '</button>' : '') + '</div>' + (ownerWait(L.st) ? '<a class="eng-go" href="#/turn" data-dlg="close">' + esc(e[2]) + ' · Open For you</a>' : '<div class="muted">' + esc(e[2]) + '</div>') + budgetLine(L).replace('class="budget"', 'class="budget" style="padding:0"') + '<div class="muted">' + connWords() + '</div></div></div>';
   openLayer(html, { bottom: true, focus: '.sheet-menu a' });
 }
@@ -3601,11 +3844,11 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (isTyping(a)) {
       if (S.screen === 'turn') { const it = curItem(); if (it && S.nothis[it.id]) { e.preventDefault(); ACT['nothis-x'](); return; } }
-      if (a.id === 'bsearch' && a.value) { a.value = ''; S.f.q = ''; renderColsOnly(); return; }
+      if (a.id === 'bsearch' && a.value) { a.value = ''; S.f.q = ''; if (S.screen === 'plan') renderPlanList(); else renderColsOnly(); return; }
       a.blur(); return;
     }
     if (gPending) { gPending = false; showG(false); return; }
-    if (((S.screen === 'board' || S.screen === 'series') && S.sel) || (S.screen === 'live' && S.liveCard != null)) { e.preventDefault(); closeInspector(); return; }
+    if (((S.screen === 'board' || S.screen === 'series' || S.screen === 'plan') && S.sel) || (S.screen === 'live' && S.liveCard != null)) { e.preventDefault(); closeInspector(); return; }
     if (S.screen === 'turn') { const it = curItem(); if (it && S.nothis[it.id]) { ACT['nothis-x'](); return; } }
     if (toastInfo) { showUndo(); return; }
     return;
@@ -3621,7 +3864,7 @@ document.addEventListener('keydown', (e) => {
   }
   if ((k === 'g' || k === 'G') && !e.shiftKey) { gPending = true; showG(true); clearTimeout(gTimer); gTimer = setTimeout(() => { gPending = false; showG(false); }, 1600); return; }
   if (k === '?') { e.preventDefault(); openKeys(); return; }
-  if (k === '/') { e.preventDefault(); if (S.screen === 'board') { const s = $('#bsearch'); if (s && s.offsetParent) { s.focus(); s.select(); } else openPalette(); } else openPalette(); return; }
+  if (k === '/') { e.preventDefault(); if (S.screen === 'board' || S.screen === 'plan') { const s = $('#bsearch'); if (s && s.offsetParent) { s.focus(); s.select(); } else openPalette(); } else openPalette(); return; }
   if ((k === 'n' || k === 'N') && !e.shiftKey) { e.preventDefault(); openCardDialog(); return; }
   const sk = SCREEN_KEYS[S.screen];
   if (sk && sk(e, k, a)) { e.preventDefault(); return; }
@@ -3700,6 +3943,7 @@ function listMove(d, e, a) {
   const s = S.screen;
   if (s === 'turn') { const row = a && a.closest ? a.closest('[data-k^="qi-"]') : null; if (row) { const q = queue(); const i = q.findIndex((w) => 'qi-' + w.id === row.getAttribute('data-k')); const n = q[i + d]; if (n) { go('turn/' + encodeURIComponent(n.id), true); setTimeout(() => { const el = app.querySelector('[data-k="qi-' + CSS.escape(n.id) + '"]'); if (el) el.focus(); }, 0); } return true; } stepTurn(d); return true; }
   if (s === 'board') return boardMove(d, a);
+  if (s === 'plan') { const rows = $$('#plan-b .prow'); const i = rows.indexOf(a && a.closest ? a.closest('.prow') : null); const n = rows[i < 0 ? 0 : i + d]; if (n) { n.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest' }); } return true; }
   if (s === 'live') { const all = liveList(M()); const i = all.findIndex((x) => x.label === S.liveSel); const n = all[i + d]; if (n) { go('live/' + n.label, true); setTimeout(() => { const el = app.querySelector('[data-k="ag-' + n.label + '"]'); if (el && inList(a)) el.focus(); }, 0); } return true; }
   if (s === 'series') {
     if (a && a.closest && a.closest('[data-list="reg"]')) { const rows = $$('[data-list="reg"] tr[tabindex]'); const i = rows.indexOf(a.closest('tr')); const n = rows[i + d]; if (n) n.focus(); return true; }
@@ -3753,7 +3997,7 @@ app.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'ans-text') { const it = curItem(); if (!it) return; const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' }); st.text = t.value; const can = st.choice !== null || t.value.trim(); const btn = $('[data-act="answer"]'); if (btn) { if (can) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } const h = $('#st-hint'); if (h) { h.classList.remove('warn'); const p = it.parts && it.parts.complete ? it.parts : null; const oa = st.choice !== null && p && p.options[st.choice] ? p.options[st.choice].act : null; h.textContent = can ? 'Goes to ' + (it.by || 'the asker') + ' in your words' + (oa ? ', and the board ' + oa.text : '') : 'Pick an option, or type your words'; } }
   if (t.id === 'nothis-text') { const it = curItem(); if (!it || !S.nothis[it.id]) return; S.nothis[it.id].text = t.value; const btn = $('[data-act="sendback"]'); if (btn) { if (t.value.trim()) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } }
-  if (t.id === 'bsearch') { S.f.q = t.value; renderColsOnly(); }
+  if (t.id === 'bsearch') { S.f.q = t.value; if (S.screen === 'plan') renderPlanList(); else renderColsOnly(); }
 });
 app.addEventListener('keydown', (e) => {
   const t = e.target;
@@ -3779,18 +4023,20 @@ function setHover(which) {
 function holding(which) {
   if (drag && drag.started) return true;
   if (which === 'board') return S.screen === 'board' && (compact() ? !S.sel && S.hover.board : S.hover.board || !!S.sel);
+  if (which === 'plan') return S.screen === 'plan' && (compact() ? !S.sel && S.hover.plan : S.hover.plan || !!S.sel);
   if (which === 'queue') return S.screen === 'turn' && S.hover.queue;
   if (which === 'agents') return S.screen === 'live' && S.hover.agents;
   return false;
 }
 function releaseHold(k) {
   if (handBusy()) { if (!HAND.update) HAND.update = 'event'; afterHand(); return; }
-  const map = { board: 'board', queue: 'turn', agents: 'live' };
+  const map = { board: 'board', queue: 'turn', agents: 'live', plan: 'plan' };
   if ((S.held[k] || S.stale) && S.screen === map[k] && !holding(k)) { S.held[k] = 0; S.stale = false; S.MS = S.M; if (k === 'queue') fixTurn(); render(); }
 }
 function updatePill() {
   const mk = (host, cls, act, k, n) => { if (!host) return; let p = host.querySelector('.pill'); if (!p) { p = document.createElement('button'); p.type = 'button'; p.className = cls; p.setAttribute('data-act', act); p.setAttribute('data-k', k); if (cls === 'pill') host.prepend(p); else host.appendChild(p); } p.textContent = plural(n, 'update') + ' · show'; };
   if (S.screen === 'board') mk($('#boardmain'), 'pill', 'applyb', 'pill-b', S.held.board);
+  if (S.screen === 'plan') mk($('#planmain'), 'pill', 'applyb', 'pill-p', S.held.plan);
   if (S.screen === 'turn') mk($('[data-hold="queue"] .pane-h'), 'pill in-h', 'applyq', 'pill-q', S.held.queue);
   if (S.screen === 'live') mk($('[data-hold="agents"] .pane-h'), 'pill in-h', 'applyb', 'pill-a', S.held.agents);
 }
@@ -3880,6 +4126,7 @@ function afterBody() {
     if (o && S.booted) o.scrollIntoView({ block: 'nearest' });
   }
   if (S.screen === 'live') { const t = $('#term'); if (t && S.follow) t.scrollTop = t.scrollHeight; }
+  if (S.screen === 'plan' && S.planScroll) { const g = app.querySelector('.pg[data-group="' + CSS.escape(S.planScroll) + '"]'); S.planScroll = null; if (g) g.scrollIntoView({ block: 'start' }); }
   if (S.screen === 'board' && S.sel) {
     const el = app.querySelector('[data-card="' + S.sel + '"]');
     const cols = $('#cols');
@@ -3891,7 +4138,7 @@ function afterBody() {
 }
 function renderBody() {
   const b = $('#body');
-  const fn = { turn: vTurn, board: vBoard, live: vLive, series: vSeries, rules: vRules, health: vHealth }[S.screen];
+  const fn = { turn: vTurn, board: vBoard, plan: vPlan, live: vLive, series: vSeries, rules: vRules, health: vHealth }[S.screen];
   b.className = 'body ' + S.screen;
   b.innerHTML = fn(b);
   const page = pageKind();
@@ -3912,13 +4159,13 @@ function setMode(m) {
 }
 function pageKind() {
   if (!compact() || !S.ready) return '';
-  if (S.screen === 'board' || S.screen === 'series') return S.sel ? 'card' : '';
+  if (S.screen === 'board' || S.screen === 'series' || S.screen === 'plan') return S.sel ? 'card' : '';
   if (S.screen === 'live') return S.liveCard != null ? 'card' : S.liveOpen && agentByLabel(S.liveOpen) ? 'output' : '';
   return '';
 }
 function viewKey() {
   const s = S.screen;
-  const part = s === 'turn' ? '' : s === 'board' ? (S.around ? 'around' : S.sel) : s === 'series' ? [S.phonePane.series === 'detail' ? S.seriesSel : '', S.sel].join(',') : s === 'live' ? [S.liveCard, S.liveOpen].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
+  const part = s === 'turn' ? '' : s === 'board' ? (S.around ? 'around' : S.sel) : s === 'series' ? [S.phonePane.series === 'detail' ? S.seriesSel : '', S.sel].join(',') : s === 'plan' ? S.sel : s === 'live' ? [S.liveCard, S.liveOpen].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
   return s + '|' + (part == null ? '' : part);
 }
 function dockBar() { return $('#body .stage .st-acts, #body #insp .iacts, #body .odock'); }
@@ -3992,6 +4239,7 @@ function skeleton(err) {
 }
 setMode(modeFor(window.innerWidth));
 loadFilters();
+loadPlanPrefs();
 skeleton();
 connect();
 loadState('first');

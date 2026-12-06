@@ -145,6 +145,27 @@ done
 stop_board
 sleep 1
 port=$((port + 2))
+in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
+  t=\$(mktemp -d); d=\$t/plan; mkdir \$d
+  export MINIONS_HOME=\"\$t/home\" MINIONS_WORKTREES=\"\$t/wt/{name}\"
+  export GIT_AUTHOR_NAME=Demo GIT_AUTHOR_EMAIL=demo@example.com GIT_COMMITTER_NAME=Demo GIT_COMMITTER_EMAIL=demo@example.com
+  git -C \$d init -q -b main && git -C \$d commit -q --allow-empty -m start
+  node skills/minions/scripts/minions.mjs init 'A plan of twelve releases' --words 'start' --root \$d >/dev/null
+  node scripts/plan-board.mjs \$d
+  node scripts/page-oracle.mjs $((port + 1)) \$d & o=\$!
+  node skills/minions/scripts/minions.mjs serve --port $port --host 0.0.0.0 --root \$d & p=\$!
+  trap 'kill \$p \$o; wait \$p \$o; rm -rf \$t; exit 0' TERM INT
+  wait \$p" > "$work/plan.log" 2>&1 &
+i=0
+until grep -q "^http://" "$work/plan.log" || [ $i -ge 120 ]; do i=$((i + 1)); sleep 1; done
+if ! grep -q "^http://" "$work/plan.log"; then echo "the board of twelve releases did not start:"; cat "$work/plan.log"; exit 1; fi
+for size in $sizes; do
+  echo "== $size: Plan, 300 cards not done under twelve releases"
+  check PLAN=1 BASE="http://127.0.0.1:$port/" ORACLE="http://127.0.0.1:$((port + 1))/" SIZE="$size"
+done
+stop_board
+sleep 1
+port=$((port + 2))
 touch_sizes=${TOUCH_SIZES:-390x844 360x740 820x1180 1180x820}
 in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid; exec sh scripts/touch-board.sh $port" > "$work/touch.log" 2>&1 &
 i=0

@@ -31,6 +31,8 @@ What changed between versions of Minions, for the person who runs one version an
 - What you put off is listed under `Around the board` on the Board screen, on the hub, in `minions owner` and in `minions board --json` under `later`. `Bring back`, or `minions later <item> --back --words "…"`, returns an item to your list at once.
 - `minions ask … --not-before <date, card or tag>` records a question now and shows it to you later. It holds what it holds in the meantime. `minions owner --json` lists it under `later`, and `minions gate` says until when it is put off.
 - Worker and reviewer briefs now list the questions about their cards that run on a default while you have not answered.
+- The board page has a screen `Plan` (`G` then `P`; on a phone under `More`): every card that is not done, grouped by the tag family you pick, such as `release`, or by your tags with no family. Each group shows its requirements with the cards cut from them, then its other cards in the order work would be taken, and a line of the done ones. A tap opens the card. The family you pick is kept for that board in your browser and shows in the address, `#/plan?by=release`.
+- `minions board --json` lists every card and every tag under `plan`, with each card's state in one word and what it waits for.
 
 ### Changed
 

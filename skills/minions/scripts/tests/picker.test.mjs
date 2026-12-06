@@ -18,7 +18,7 @@ test('page and hub: no native select is left; every filter and selector is the o
     assert.ok(html.indexOf(tag) < html.indexOf('<script>'), `${name} loads the picker after its own script`);
   }
   const defined = (html) => [...html.matchAll(/Picker\.define\('([\w-]+)'/g)].map((m) => m[1]);
-  assert.deepEqual(defined(board()), ['series', 'area', 'ref', 'label', 'reach']);
+  assert.deepEqual(defined(board()), ['series', 'area', 'ref', 'label', 'planby', 'reach']);
   assert.match(hub(), /for \(const k of Object\.keys\(PICK\)\) Picker\.define\('hub-' \+ k/);
   assert.deepEqual(Object.keys(Function(`${hub().match(/const PICK = \{[^\n]*\};/)[0]}; return PICK;`)()), ['board', 'series', 'ref']);
 });

@@ -1090,6 +1090,58 @@ export function cmdGate(ctx) {
 // A visit has no runner of its own: it runs the worker's, so its output is read the worker's way.
 const outputKey = (role) => `runner.${role === 'visit' ? 'worker' : role}.output`;
 
+const PLAN_WORD = { ideas: 'idea', considering: 'being considered', agreed: 'agreed', ready: 'ready', owner: 'ready', doing: 'in work', checking: 'checking', done: 'done', delivered: 'delivered', parked: 'put away', dropped: 'dropped' };
+const PLAN_LAST = ['done', 'delivered', 'dropped'];
+
+function checkingWaits(b, c) {
+  const st = b.cardStatus(c);
+  const item = st.items.find((x) => !x.ok);
+  if (!item) return st.reviewOk ? [] : [{ text: 'a review' }];
+  if (item.type === 'probe') return [{ text: `probe P${item.probe.no} to pass` }];
+  if (item.type === 'look') return [{ text: 'a look by someone else' }];
+  if (item.c.by === 'owner') return [{ text: 'your tick' }];
+  if (item.c.by === 'see') return [{ text: 'a look by someone else' }];
+  return [{ text: `a green run of ${item.detail?.check ?? 'the check'}` }];
+}
+
+function planWaits(b, c, col) {
+  if (PLAN_LAST.includes(col)) return [];
+  const out = b.holdingBack(c).map((h) => {
+    if (h.kind === 'after') return { card: h.card.no };
+    if (h.kind === 'requirement') return { text: `requirement ${h.card.no} to be agreed again`, card: h.card.no };
+    if (h.kind === 'question') return { text: `the answer to Q${h.question.no}` };
+    return { text: blockerText(h) };
+  });
+  if (col === 'checking') out.push(...checkingWaits(b, c));
+  if (col === 'agreed' && b.requirementState(c).changed) out.push({ text: 'your agreement again' });
+  if (col === 'owner') out.push({ text: c.accepted ? 'you to do it' : 'you to take it' });
+  if (col === 'ready' && !out.length && b.unshaped(c)) out.push({ text: 'a criterion' });
+  return out;
+}
+
+// What the screen Plan reads: every card, the ones not finished first in the order work would be taken. A row leaves out what is empty, and its title is in `titles`.
+function planJson(b) {
+  const started = (c) => ['doing', 'checking'].includes(b.column(c));
+  const cards = [...b.cards.values()].sort((x, y) => (PLAN_LAST.includes(b.column(x)) - PLAN_LAST.includes(b.column(y))) || (started(y) - started(x)) || byRank(x, y));
+  return {
+    tags: b.seriesTags().map((tag) => {
+      const s = b.series.get(tag);
+      const crit = tagCriteria(s);
+      return { tag, family: familyOf(tag), title: s?.title ?? null, state: s?.state ?? 'open', criteria: crit.length, hold: crit.filter((x) => x.ticked).length };
+    }),
+    cards: cards.map((c) => {
+      const col = b.column(c);
+      const word = col === 'agreed' && b.requirementState(c).changed ? 'changed since agreed' : col === 'owner' && !c.accepted ? 'idea' : PLAN_WORD[col] ?? col;
+      const row = {
+        no: c.no, plain: c.plain ?? null, kind: c.kind, column: col, word, tags: c.tags, refs: c.refs, area: c.area ?? null,
+        after: b.cardsOf(c.after).filter((a) => a.mark !== 'dropped').map((a) => a.no), from: b.cameFrom(c).map((x) => x.no), to: b.ledTo(c).filter((x) => x.mark !== 'dropped').map((x) => x.no),
+        waits: planWaits(b, c, col), look: c.exhibits.length,
+      };
+      return Object.fromEntries(Object.entries(row).filter(([k, v]) => k === 'no' || k === 'column' || k === 'word' || !(v == null || v === 0 || (Array.isArray(v) && !v.length) || (k === 'kind' && v === 'task'))));
+    }),
+  };
+}
+
 export function boardJson(ctx) {
   const b = ctx.board();
   const cfg = b.config;
@@ -1126,6 +1178,7 @@ export function boardJson(ctx) {
     }),
     tags: [...new Set([...b.cards.values()].flatMap((c) => c.tags))].filter((t) => !b.series.has(t)).sort().map((tag) => ({ tag, ...b.seriesProgress(tag) })),
     families: familiesOf(b.seriesTags()),
+    plan: planJson(b),
     columns: {
       ideas: col('ideas'),
       considering: b.cardsIn('considering').map((c) => ({ ...cardJson(ctx, c), plain: c.plain ?? null, exhibits: exhibitsJson(c), considered: consideredText(b, c) })),
