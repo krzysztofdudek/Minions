@@ -62,6 +62,7 @@ export function hubPage(token) {
 }
 
 export const hubFile = (env) => path.join(userDir(env), 'hub.json');
+const stopFile = (env) => path.join(userDir(env), 'hub-stop.json');
 
 function savePatterns(env, list) {
   const s = readSettings(env);
@@ -642,6 +643,13 @@ function codeChangedFrom(before, env, stopped) {
   });
 }
 
+// a stop is read from its file, not from how the process ended: Windows ends a killed process with exit code 1 and no signal, as a crash does
+function endedByStop(env, pid) {
+  if (pid == null || readJson(stopFile(env), null)?.pid !== pid) return false;
+  fs.rmSync(stopFile(env), { force: true });
+  return true;
+}
+
 // the first hub process stays and runs each new one, so the terminal, its signals and whoever waits for the hub keep the same process
 async function runRestarts(ctx, port, say) {
   const env = { ...process.env, MINIONS_HUB_RESTART: String(process.pid) };
@@ -662,12 +670,13 @@ async function runRestarts(ctx, port, say) {
   for (;;) {
     const script = nextScript(env);
     const before = codeOf(script);
+    fs.rmSync(stopFile(env), { force: true });
     child = spawn(process.execPath, [...process.execArgv, script, ...argsWithPort(port)], { stdio: 'inherit', env, windowsHide: true });
     const { code, signal } = await new Promise((r) => {
       child.once('error', () => r({ code: 1, signal: null }));
       child.once('exit', (c, sig) => r({ code: c, signal: sig }));
     });
-    if (stopping) return end(0);
+    if (stopping || endedByStop(env, child.pid)) return end(0);
     if (code === RESTART) continue;
     // a stop may come as a kill: stopPid gives the hub five seconds to end, then kills it
     if (signal || code === 0) return end(code ?? 1);
@@ -774,6 +783,7 @@ export async function cmdHub(ctx) {
       ctx.out('not running');
       return { running: false };
     }
+    writeJson(stopFile(env), { pid: running.pid });
     stopPid(running.pid);
     fs.rmSync(file, { force: true });
     ctx.out(`stopped the hub at ${running.url}; every engine stays on in its record`);
