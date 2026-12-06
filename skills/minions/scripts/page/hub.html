@@ -154,7 +154,9 @@ async function doAct(body, opts) {
   if (!r.ok) refused(r, actWhat(body));
   else {
     const said = typeof opts.text === 'function' ? opts.text(r) : opts.text;
-    const id = said ? doneAdd(said, opts.undo, opts.undone, opts.expect, null, body.board) : null;
+    const { board: _board, ...act } = body;
+    const asked = opts.ask && askedAgain(act) ? act : null;
+    const id = said ? doneAdd(said, opts.undo, opts.undone, opts.expect, asked, body.board) : null;
     const undoOwn = async () => {
       endUndo();
       const u = await post({ board: body.board, ...opts.undo });

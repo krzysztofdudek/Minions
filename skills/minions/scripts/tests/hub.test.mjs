@@ -242,6 +242,29 @@ test('every function the assembled hub page calls is defined in it', () => {
   assert.deepEqual(missing, []);
 });
 
+test('hub: an act that asks before it can be undone is written with the act the board page undoes by asking, so its line there has Undo', async () => {
+  const source = fs.readFileSync(path.join(path.dirname(PAGE_FILE), 'hub.html'), 'utf8');
+  const board = fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n');
+  const sent = [];
+  const pieces = [pagePiece(board, 'askedAgain'), pagePiece(source, 'doneAdd'), pagePiece(source, 'doAct')].join('\n');
+  const doAct = new Function('document', 'fetch', 'now', 'post', 'refused', 'actWhat', 'toast', 'endUndo', 'loadState', `${pieces}\nreturn doAct;`)(
+    { querySelector: () => ({ content: 'tok' }) }, (url, init) => { sent.push(JSON.parse(init.body)); return Promise.resolve(); }, () => Date.parse('2026-12-06T10:00:00Z'),
+    async () => ({ ok: true }), () => {}, () => 'do that', () => {}, () => {}, async () => {});
+  const ask = () => {};
+  await doAct({ board: 'a', do: 'engine', on: true }, { ask, text: 'Resumed the engine.' });
+  await doAct({ board: 'a', do: 'park', tag: 'x' }, { ask, text: 'Put away the tag x.' });
+  await doAct({ board: 'a', do: 'answer', q: 'Q1', text: 'yes', undoAs: { do: 'engine', on: false } }, { ask, text: 'Answered Q1.' });
+  await doAct({ board: 'a', do: 'drop', cards: [3] }, { undo: { do: 'unpark', cards: [3] }, text: 'Dropped 3.' });
+  await doAct({ board: 'a', do: 'park', cards: [3, 4] }, { ask, text: 'Put away two.' });
+  const by = (t) => sent.find((x) => x.add.text === t).add;
+  assert.deepEqual(by('Resumed the engine.').asked, { do: 'engine', on: true });
+  assert.deepEqual(by('Put away the tag x.').asked, { do: 'park', tag: 'x' });
+  assert.deepEqual(by('Answered Q1.').asked.undoAs, { do: 'engine', on: false });
+  assert.equal(by('Dropped 3.').asked, null, 'a plain undo is written as its plain undo');
+  assert.deepEqual(by('Put away two.').asked, { do: 'park', cards: [3, 4] });
+  for (const x of sent) assert.ok(!('board' in (x.add.asked || {})), 'the act written to the board does not carry the hub\'s board key');
+});
+
 test('hub: an act made on the hub is written to the Done here today list of its own board', () => {
   const source = fs.readFileSync(path.join(path.dirname(PAGE_FILE), 'hub.html'), 'utf8');
   const sent = [];
@@ -259,5 +282,5 @@ test('hub: an act made on the hub is written to the Done here today list of its 
   assert.deepEqual({ id: add.id, text: add.text, undo: add.undo, undone: add.undone }, { id, text: 'Answered Q3.', undo: { do: 'unpark', cards: [4] }, undone: 'Undone.' });
   const page = hubPage('t');
   assert.match(pagePiece(page, 'sendPending'), /doneAdd\('Recorded ' \+ p\.what \+ '\.', null, null, null, null, p\.body\.board\)/, 'an answer sent from a held note reaches its board');
-  assert.match(pagePiece(source, 'doAct'), /doneAdd\(said, opts\.undo, opts\.undone, opts\.expect, null, body\.board\)/);
+  assert.match(pagePiece(source, 'doAct'), /doneAdd\(said, opts\.undo, opts\.undone, opts\.expect, asked, body\.board\)/);
 });

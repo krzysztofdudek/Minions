@@ -39,7 +39,7 @@ const BOARD_PARTS = [
   'KIND', 'itemTitle', 'lookHtml', 'lookItem', 'titleOf', 'whoText', 'optOrder', 'ifNot', 'heldText', 'boardLine', 'stQuestion', 'stDo', 'waitRow',
   'cardName', 'cardsName', 'plain', 'whyNot', 'actWhat', 'refusedText', 'refused', 'notDoneText', 'answeredText',
   'UNDO_SHOWN_MS', 'UNDO', 'PENDING', 'paintToast', 'noteShows', 'lapseNote', 'showUndo', 'leftScreen', 'toast', 'endUndo', 'doUndo', 'dismissToast',
-  'cardsOfHeld', 'unhold', 'HAND', 'fingerOn', 'handBusy', 'QUIET_MS', 'quietTimer', 'armQuiet', 'stirred', 'SENT_WHEN', 'holdAct', 'sendPending', 'flushPending', 'dropPending', 'announce', 'hint', 'focusStage',
+  'askedAgain', 'cardsOfHeld', 'unhold', 'HAND', 'fingerOn', 'handBusy', 'QUIET_MS', 'quietTimer', 'armQuiet', 'stirred', 'SENT_WHEN', 'holdAct', 'sendPending', 'flushPending', 'dropPending', 'announce', 'hint', 'focusStage',
   'dlgReturn', 'openLayer', 'closeLayer', 'layerOpen', 'trapTab', 'dlgShell', 'DLG', 'confirmAct', 'DLG.confirmyes', 'openNotYet', 'isTyping', 'modeFor', 'compact',
 ];
 
