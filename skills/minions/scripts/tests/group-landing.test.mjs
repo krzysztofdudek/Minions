@@ -5,6 +5,8 @@ import path from 'node:path';
 import { withEnv, script, git, commitFile, codeOf, SCRIPT, wtOf } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { landTogether } from '../lib/batches.mjs';
+import { proposals } from '../lib/moves.mjs';
+import { markLanding } from '../lib/store.mjs';
 import { setup, tick, of, settle } from './engine-kit.mjs';
 
 // a live process holds the engine's lock, as a hub or a server driving the engine here does
@@ -158,7 +160,7 @@ test('group landing: a group whose target moved but whose landings were not reco
   assert.deepEqual(['1', '2'].map((x) => e.json(['show', x]).column), ['done', 'done']);
 }));
 
-test('group landing: a reported batch green at its tip frees its slot and its area while the engine lands it; one not proven green keeps them', withEnv({}, (e) => {
+test('group landing: a reported batch green at its tip frees its slot, and its area once no landing of it runs; one not proven green keeps them', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'more in x', '--c', '[run] green', '--area', 'x', '--words', 'w']);
   const wt1 = handBatch(e, 2, 'one.txt', 'one\n', 'x');
@@ -193,4 +195,41 @@ test('group landing: with the engine on, a reviewer\'s approval leaves the landi
   tick(e);
   assert.equal(e.json(['show', 'B1']).state, 'landed');
   assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('group landing: a card in the area of a batch being landed waits until the landing ends', withEnv({}, (e) => {
+  board(e);
+  const wt = handBatch(e, 1, 'one.txt', 'one\n', 'x');
+  e.ok(['add', 'card 2', '--c', '[run] green', '--area', 'x', '--words', 'w']);
+  e.ok(['run', 'fast'], { cwd: wt });
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const seen = path.join(e.base, 'dispatched-during-the-check');
+  script(e, 'check.mjs', `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nconst r = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'dispatch', '2'], { cwd: ${JSON.stringify(e.dir)}, encoding: 'utf8' });\nfs.writeFileSync(${JSON.stringify(seen)}, r.stdout + r.stderr);\nprocess.exit(0);\n`);
+  tick(e);
+  assert.match(fs.readFileSync(seen, 'utf8'), /area x is held by B1/);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+}));
+
+test('group landing: while a landing of a batch runs, every board holds its area and proposes no card of it', withEnv({}, (e) => {
+  board(e);
+  const wt = handBatch(e, 1, 'one.txt', 'one\n', 'x');
+  e.ok(['add', 'card 2', '--c', '[run] green', '--area', 'x', '--words', 'w']);
+  e.ok(['run', 'fast'], { cwd: wt });
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const view = () => {
+    const b = engineCtx(e.dir, e.env()).board();
+    return { b, b1: [...b.batches.values()][0], proposed: proposals(b, { every: true }).flatMap((p) => p.cards.map((c) => c.no)) };
+  };
+  assert.deepEqual(view().proposed, [2]);
+  const unmark = markLanding(e.dir, [view().b1.id]);
+  try {
+    const v = view();
+    assert.equal(v.b.holdsArea(v.b1), true);
+    assert.deepEqual(v.proposed, []);
+  } finally {
+    unmark();
+  }
+  const after = view();
+  assert.equal(after.b.holdsArea(after.b1), false);
+  assert.deepEqual(after.proposed, [2]);
 }));

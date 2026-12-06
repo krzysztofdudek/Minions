@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { NEXT, readEvents, writerId, localDir } from './store.mjs';
+import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList } from './git.mjs';
 import { runCommand } from './runs.mjs';
@@ -1421,7 +1421,17 @@ export function engineLands(ctx) {
   return !!b.engine.on && !!b.config.get('land.auto') && !deliversPr(b) && !!(serverRecord(ctx) || engineDriver(ctx.root)) && !drivenElsewhere(b, ctx.env);
 }
 
-export function land(ctx, batch, { auto = false, named = null, lockWait, turn } = {}) {
+// while the landing runs, its area stays held: a card of that area must not start from the code without this landing
+export function land(ctx, batch, opts = {}) {
+  const unmark = markLanding(ctx.root, [batch.id]);
+  try {
+    return landBatch(ctx, batch, opts);
+  } finally {
+    unmark();
+  }
+}
+
+function landBatch(ctx, batch, { auto = false, named = null, lockWait, turn } = {}) {
   let b = ctx.board();
   if (batch.state === 'landed') throw new Refusal(`B${batch.no} landed already at ${short(batch.landed.commit)}`, ctx.cmd(`show B${batch.no}`));
   if (batch.state !== 'reported') throw new Refusal(`B${batch.no} is not reported (${batch.state})`, ctx.cmd(`report B${batch.no}`));
@@ -1479,8 +1489,17 @@ function freshPlace(ctx, repoDir, wt) {
   fs.mkdirSync(path.dirname(wt), { recursive: true });
 }
 
+export function landTogether(ctx, batches, opts = {}) {
+  const unmark = markLanding(ctx.root, batches.map((x) => x.id));
+  try {
+    return landTogetherBatches(ctx, batches, opts);
+  } finally {
+    unmark();
+  }
+}
+
 // each batch merges on the one before it, so the last merge holds them all and one check covers the group; rest keeps report order, the order a red group lands in one at a time
-export function landTogether(ctx, batches, { lockWait = 0, turn } = {}) {
+function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
   let b = ctx.board();
   const repo = batches[0]?.repo ?? null;
   const all = [...batches].sort((x, y) => reportedAt(x) - reportedAt(y));
