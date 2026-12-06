@@ -66,6 +66,7 @@ export const COMMANDS = {
   next: { usage: 'next [--check]', booleans: ['check'], read: true, run: lazy(V, 'cmdNext') },
   show: { usage: 'show <label or tag> [--tree] [--doc]   or   show ref <system>:<key>', booleans: ['tree', 'doc'], read: true, run: lazy(V, 'cmdShow') },
   list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents|tags|areas|refs] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>]', read: true, run: lazy(V, 'cmdList') },
+  plan: { usage: 'plan [--by <family|request|area>[,<family|request|area>…]] [--tag <tag>] [--done]   or   plan --changes [--tag <tag>]   (--json: what the page reads)', booleans: ['done', 'changes'], read: true, run: lazy(V, 'cmdPlan') },
   owner: { usage: 'owner', read: true, run: lazy(V, 'cmdOwner') },
   filed: { usage: 'filed [--words "<start of a sentence>" | --all | --ref <system>:<key>…]', booleans: ['all'], wordsFilter: true, read: true, run: lazy('./filed.mjs', 'cmdFiled') },
   health: { usage: 'health [<indicator>]', read: true, run: lazy(V, 'cmdHealth') },
