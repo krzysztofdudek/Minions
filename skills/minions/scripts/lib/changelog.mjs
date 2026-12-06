@@ -208,7 +208,8 @@ export function cmdRelease(ctx) {
     ctx.out('next: commit it with the version, then tag it');
   } else {
     ctx.out(`nothing is written. Before the release: a reviewer who wrote none of it judges this text by the changelog rules, the lines are mended on their cards (${ctx.cmd('changelog <card> "<group>: <line>"')}), and the owner gives his yes to the final text.`);
-    ctx.out(`then: ${ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`)}`);
+    const where = batch && !a.has('batch') ? `; run it in the project folder ${ctx.root}, not in the batch's checkout` : '';
+    ctx.out(`then: ${ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`)}${where}`);
   }
 }
 
