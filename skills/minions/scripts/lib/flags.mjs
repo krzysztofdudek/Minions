@@ -1,4 +1,4 @@
-import { MARKERS_ITEM } from './state.mjs';
+import { MARKERS_ITEM, coveredBy } from './state.mjs';
 import { cut } from './util.mjs';
 
 export const CONSOLE_LEADS = new Set(['drift', 'doubt']);
@@ -9,7 +9,7 @@ export function landedItems(x) {
 
 export function unjudgedItems(b, ref, items) {
   const asked = b.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten).flatMap((d) => d.items);
-  return items.filter((i) => !asked.includes(i));
+  return items.filter((i) => !coveredBy(asked, i));
 }
 
 export function reviewersClear(b) {
