@@ -242,6 +242,12 @@ test('every function the assembled hub page calls is defined in it', () => {
   assert.deepEqual(missing, []);
 });
 
+test('hub: the board name in a put-off item ends in an ellipsis inside its frame, not cut by the frame\'s border', () => {
+  const source = fs.readFileSync(path.join(path.dirname(PAGE_FILE), 'hub.html'), 'utf8');
+  assert.match(pagePiece(source, 'putOffItem'), /<a class="chip bd"[^>]*><span class="ct">' \+ esc\(it\.boardName\) \+ '<\/span><\/a>/);
+  assert.match(source, /^\.chip \.ct \{[^}]*min-width: 0;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/m, 'a flex box ignores text-overflow on its own text, so the name sits in a span of its own');
+});
+
 test('hub: an act that asks before it can be undone is written with the act the board page undoes by asking, so its line there has Undo', async () => {
   const source = fs.readFileSync(path.join(path.dirname(PAGE_FILE), 'hub.html'), 'utf8');
   const board = fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n');

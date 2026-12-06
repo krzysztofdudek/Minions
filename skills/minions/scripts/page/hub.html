@@ -55,6 +55,7 @@ html.locked, html.locked body { overflow: hidden; }
 .item .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; font-size: 12px; color: var(--gray); }
 .chip { display: inline-flex; align-items: center; max-width: 100%; min-height: 22px; padding: 0 8px; border: 1px solid var(--lit); border-radius: 7px; font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.chip.bd { color: var(--gold); border-color: rgba(248,215,148,.25); }
+.chip .ct { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip.kind { color: var(--gray); }
 .item h3 { font-size: 14.5px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .item .def { margin-top: 6px; font-size: 12.5px; color: var(--gray); }
@@ -268,7 +269,7 @@ function putOffItem(it) {
   const key = it.board + ':' + it.item;
   const head = it.kind === 'merge' ? it.title : it.item + ' · ' + it.title;
   return '<li class="item" data-board="' + esc(it.board) + '">' +
-    '<div class="meta"><a class="chip bd" href="#/b/' + encodeURIComponent(it.board) + '" title="Open the board">' + esc(it.boardName) + '</a><span class="chip kind">' + esc(OFF_KIND[it.kind] || it.kind) + '</span><span>' + esc(it.text) + '</span></div>' +
+    '<div class="meta"><a class="chip bd" href="#/b/' + encodeURIComponent(it.board) + '" title="Open the board"><span class="ct">' + esc(it.boardName) + '</span></a><span class="chip kind">' + esc(OFF_KIND[it.kind] || it.kind) + '</span><span>' + esc(it.text) + '</span></div>' +
     '<h3>' + esc(head) + '</h3>' + (it.words && it.words !== 'Not yet' ? '<p class="def"><b>Your words:</b> ' + esc(it.words) + '</p>' : '') +
     (S.refused[key] ? '<p class="def" role="alert">' + esc(S.refused[key]) + '</p>' : '') +
     '<div class="acts"><button type="button" class="btn" data-act="back" data-board="' + esc(it.board) + '" data-arg="' + esc(it.item) + '">Bring back</button></div></li>';
