@@ -75,7 +75,7 @@ test('the question stage of the board page and of the hub opens the Plan in plac
   assert.match(html, /The Plan of release:0\.2/);
   assert.match(html, /4 cards · 1 already accepted/);
   for (const n of [1, 2, 3, 4]) assert.match(html, new RegExp(`data-k="look-card-${n}"`));
-  assert.match(html, /href="\/b\/x\/#\/plan\/release%3A0\.2"/);
+  assert.match(html, /href="#\/b\/x\/plan\/release%3A0\.2"/);
   const changes = lookItem(look[1], {}, () => '');
   assert.match(changes, /What changed in the Plan/);
   assert.match(changes, /4 cards changed since the board started/);
