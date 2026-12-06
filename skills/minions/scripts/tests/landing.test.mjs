@@ -107,7 +107,7 @@ test('a landing that overlaps the owner\'s edit stays reported as busy and enter
   assert.equal(busy.kind, 'busy');
   assert.match(busy.commit, /^[0-9a-f]{40}$/);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
-  assert.match(e.ok(['next']), /B1 is reported and ready to land/);
+  assert.match(e.ok(['next']), /B1 waits: uncommitted changes in the checkout of main block its landing/);
   const runs = e.events().filter((x) => x.do === 'run').length;
   git(e.dir, 'checkout', '--', 'README.md');
   assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
