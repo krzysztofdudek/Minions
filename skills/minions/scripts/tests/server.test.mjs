@@ -190,6 +190,22 @@ test('server: each action records the owner\'s act with via board and his words'
   }
 }));
 
+test('server: replacing a rule on the page keeps what it lets into Ready and everything it reaches', withEnv({}, async (e) => {
+  e.ok(['init', 'rules', '--words', 'go']);
+  e.ok(['add', 'a card', '--c', '[see] ok', '--tag', 'x', '--words', 'w']);
+  e.ok(['decide', 'let the owner-less ones in', '--scope', 'tag:x', '--scope', 'worker', '--accepts', 'by:lead', '--words', 'a rule']);
+  const { child, url } = await startServer(e);
+  try {
+    const r = await post(url, { do: 'decide', text: 'the same, reworded', scope: ['tag:x', 'worker'], replaces: 'D1', words: 'reword it' });
+    assert.equal(r.ok, true, r.said);
+    const rule = (await (await fetch(new URL('state', url))).json()).rules.find((d) => d.text === 'the same, reworded');
+    assert.equal(rule.accepts, 'by:lead');
+    assert.deepEqual(rule.scope, ['tag:x', 'worker']);
+  } finally {
+    await stopServer(e, child);
+  }
+}));
+
 test('runner: preset is the owner\'s and writes the template; runner test starts it and reads the usage; an empty model drops its option', withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   assert.equal(e.run(['runner', 'preset', 'claude']).code, 1);

@@ -245,10 +245,14 @@ async function runAct(root, act) {
       const replaced = list(act.replaces);
       const decide = (c) => {
         const old = replaced.length === 1 ? c.resolve(replaced[0], ['decision']) : null;
-        if (old && c.board().decisionInForce(old)) c.keptUntil = old.until ?? undefined;
+        if (old && c.board().decisionInForce(old)) {
+          c.keptUntil = old.until ?? undefined;
+          if (!act.accepts && old.accepts) c.keptAccepts = old.accepts;
+        }
         return B.cmdDecide(c);
       };
-      return call('decide', decide, [text, ...scopes, ...replaces, ...(act.boundary ? ['--boundary'] : []), ...w(text)]);
+      const accepts = act.accepts ? ['--accepts', String(act.accepts)] : [];
+      return call('decide', decide, [text, ...scopes, ...replaces, ...accepts, ...(act.boundary ? ['--boundary'] : []), ...w(text)]);
     }
     case 'end': {
       const rule = need(act.rule, 'rule');

@@ -80,6 +80,8 @@ What changed between versions of Minions, for the person who runs one version an
 - With the engine on and no server or hub running, `minions next` said the engine makes the other moves itself. Nothing was driving it, so the moves waited. It now says that no server or hub drives the engine, and names `minions serve` or `minions hub` as the way to start one.
 - On a phone, the row of column tabs on the board page jumped back to the chosen column whenever the board changed.
 - On Your turn, the heading could count more things than the list and `1 of N` did.
+- `Replace rule` on the board page dropped what the old rule let into Ready, so cards its selector had let in no longer got there. The new rule now keeps it.
+- `Replace rule` on the board page kept only one of the things a rule reaches, so a rule for a tag and for workers came back for the tag alone. `Whom it reaches` now takes several values and keeps all of them.
 - A card left stuck on a question you had already answered still got a lead, which only closed the call with a note that nothing was new. The engine now closes that call itself, and no agent runs for it.
 
 ## 0.2.0 (2026-12-05)

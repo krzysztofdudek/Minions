@@ -3429,7 +3429,9 @@ function moveReady(no, to) {
   if (from < 0) return;
   to = Math.max(0, Math.min(orig.length - 1, to));
   if (from === to) return;
-  const undo = from === 0 ? { do: 'move', card: no, top: true } : { do: 'move', card: no, after: orig[from - 1] };
+  const whole = (S.MS.st.order || []);
+  const at = whole.indexOf(no);
+  const undo = at > 0 ? { do: 'move', card: no, after: whole[at - 1] } : at === 0 && whole.length > 1 ? { do: 'move', card: no, before: whole[1] } : from === 0 ? { do: 'move', card: no, top: true } : { do: 'move', card: no, after: orig[from - 1] };
   doAct(moveBody(no, to), { undo, expect: { card: no, cols: ['ready'] }, text: 'Moved ' + cardName(no) + ' to place ' + (to + 1) + ' in Ready.', undone: 'Undone: ' + cardName(no) + ' is back at place ' + (from + 1) + '.' }).then(() => { setTimeout(() => { const el = app.querySelector('[data-k="c-' + no + '"]'); if (el && S.screen === 'board' && document.activeElement !== el) el.focus({ preventScroll: false }); }, 0); });
 }
 function askParkTag(tag) {
@@ -3900,14 +3902,18 @@ DLG.cardsave = () => {
 };
 
 const REACH = [['all', 'Everyone'], ['lead', 'Lead'], ['worker', 'Workers'], ['reviewer', 'Reviewers']];
-const RULE_REACH = { opts: [], cur: 'all' };
-Picker.define('reach', () => ({ label: 'Whom it reaches', all: 'Everyone', multi: false, value: RULE_REACH.cur, onChange: (v) => { RULE_REACH.cur = v; }, options: RULE_REACH.opts.map((x) => ({ value: x[0], label: x[1] })) }));
+const RULE_REACH = { opts: [], cur: ['all'] };
+Picker.define('reach', () => ({ label: 'Whom it reaches', all: 'Everyone', multi: true, value: RULE_REACH.cur, onChange: (v) => { const had = RULE_REACH.cur.includes('all'); RULE_REACH.cur = v.includes('all') && v.length > 1 ? (had ? v.filter((x) => x !== 'all') : ['all']) : v.length ? v : ['all']; }, options: RULE_REACH.opts.map((x) => ({ value: x[0], label: x[1] })) }));
 function openRuleDialog(replace) {
   const r = replace || null;
   const L = M();
   const opts = REACH.concat(L.tags.map((s) => ['tag:' + s.tag, 'Tag ' + s.tag])).concat(L.areas.map((a) => ['area:' + a, 'Area ' + a]));
-  const cur = r ? ((r.scope || []).find((s) => /^(tag|area|card):/.test(s)) || (r.scope || []).find((s) => ['all', 'lead', 'worker', 'reviewer'].includes(s)) || 'lead') : 'all';
-  if (r && !opts.some((o) => o[0] === cur)) opts.push([cur, cur.replace(':', ' ')]);
+  let cur = ['all'];
+  if (r) {
+    cur = (r.scope || []).filter((s) => s !== 'once');
+    if (!cur.length) cur = ['lead'];
+    for (const s of cur) if (!opts.some((o) => o[0] === s)) opts.push([s, s.replace(':', ' ')]);
+  }
   RULE_REACH.opts = opts; RULE_REACH.cur = cur;
   const body = '<label class="flabel" for="nr-text" style="margin-top:4px">The rule</label><textarea class="field" id="nr-text" rows="2" placeholder="What agents must do or never do">' + esc(r ? r.text : '') + '</textarea><div class="err" id="nr-err" hidden>A rule needs its text.</div>' +
     '<span class="flabel" id="nr-reach-l">Whom it reaches</span>' + Picker.trigger('reach', 'wide') +
@@ -3929,7 +3935,7 @@ DLG.rulesave = (b) => {
   const text = $('#nr-text').value;
   if (!text.trim()) { $('#nr-err').hidden = false; $('#nr-text').focus(); return; }
   const words = $('#nr-words').value;
-  const scope = RULE_REACH.cur;
+  const scope = RULE_REACH.cur.length ? RULE_REACH.cur : ['all'];
   const boundary = $('#nr-boundary').checked;
   const rep = b.getAttribute('data-replace');
   const body = { do: 'decide', text, scope, boundary };
