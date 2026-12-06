@@ -1,7 +1,7 @@
 import { findCommand, parseArgs } from './args.mjs';
-import { COMMANDS, loadModule, loadedModule } from './commands.mjs';
+import { COMMANDS, loadModule, loadedModule, unknownFlag } from './commands.mjs';
 import { Ctx, ownName } from './context.mjs';
-import { Refusal, VERSION } from './util.mjs';
+import { Refusal, UsageError, VERSION } from './util.mjs';
 
 const ALONGSIDE = ['./store.mjs', './runs.mjs', './owed.mjs', './moves.mjs', './batches.mjs'];
 
@@ -64,6 +64,11 @@ export function cli(argv, { cwd, env, stdin }) {
   try {
     const args = parseArgs(rest, new Set(spec.booleans ?? []));
     ctx = new Ctx({ args, cwd, env, stdin, command, wordsFilter: spec.wordsFilter });
+    const unknown = args.bool('help') && command !== 'help' ? null : unknownFlag(command, args.flags);
+    if (unknown) {
+      const names = unknown.all.map((f) => `--${f}`).join(', ');
+      throw new UsageError(`${command} has no option ${names}${unknown.mean ? `: did you mean --${unknown.mean}?` : ''}; nothing is recorded`, `${ctx.m} ${spec.usage}`);
+    }
     if (args.bool('help') && command !== 'help') {
       process.stdout.write(`${ctx.m} ${spec.usage}\n`);
       return 0;
