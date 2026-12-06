@@ -1272,8 +1272,14 @@ function subjectCards(subject) {
   return words.every((w) => /^(\d+|[a-z][a-z0-9-]*-\d+)$/i.test(w)) ? words.map((w) => w.toLowerCase()) : [];
 }
 
+export function goneCards(b, batch) {
+  const went = (batch.left ?? []).map((l) => ({ ...l, card: b.cards.get(l.card) })).filter((l) => l.card);
+  const stuck = b.cardsOf(batch.cards).filter((c) => !batch.active.includes(c.id) && c.stuck?.batch === batch.id);
+  return [...went, ...stuck.map((c) => ({ card: c, to: null, why: c.stuck.state }))];
+}
+
 export function leftCommits(b, batch, dir, tip) {
-  const left = (batch.left ?? []).map((l) => ({ ...l, card: b.cards.get(l.card) })).filter((l) => l.card);
+  const left = goneCards(b, batch);
   if (!left.length || !dir || !tip || !revParse(dir, tip)) return [];
   const t = targetOf(b, batch.repo ?? null);
   const from = revParse(dir, t.ref) ? t.ref : batch.base;
@@ -1290,7 +1296,7 @@ export function leftCommits(b, batch, dir, tip) {
 }
 
 export function leftText(b, l) {
-  return `card ${l.card.no} went to ${b.label(l.to)}, and its work is still on this branch: ${l.commits.map((c) => `${short(c.sha)} ${cut(c.subject, 60)}`).join(', ')}; take it out (git revert --no-edit ${l.commits.map((c) => short(c.sha)).join(' ')}), commit, report again`;
+  return `card ${l.card.no} ${l.to ? `went to ${b.label(l.to)}` : 'came back to Ready as stuck'}, and its work is still on this branch: ${l.commits.map((c) => `${short(c.sha)} ${cut(c.subject, 60)}`).join(', ')}; take it out (git revert --no-edit ${l.commits.map((c) => short(c.sha)).join(' ')}), commit, report again`;
 }
 
 function leftBack(ctx, batch, gone) {

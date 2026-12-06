@@ -4,7 +4,7 @@ import { unheldWaits } from './waits.mjs';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
-import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits } from './batches.mjs';
+import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards } from './batches.mjs';
 import { probesDir, runLine } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { backReason } from './moves.mjs';
@@ -121,12 +121,13 @@ function runningChoices(out, b, cards) {
 }
 
 function leftLines(b, batch) {
-  if (!batch.left.length) return [];
+  const gone = goneCards(b, batch);
+  if (!gone.length) return [];
   const still = batch.here || !batch.worktree ? [] : leftCommits(b, batch, batch.worktree, 'HEAD');
-  return batch.left.map((l) => {
-    const c = b.cards.get(l.card);
-    const s = still.find((x) => x.card.id === l.card);
-    const line = `- ${c.no} · ${c.title}: went to ${b.label(l.to)}${l.why ? ` after it was reported ${l.why} here` : ''}. It does not land with this batch: leave it out of your work and your report.`;
+  return gone.map((l) => {
+    const c = l.card;
+    const s = still.find((x) => x.card.id === c.id);
+    const line = `- ${c.no} · ${c.title}: ${l.to ? `went to ${b.label(l.to)}` : 'came back to Ready'}${l.why ? ` after it was reported ${l.why} here` : ''}. It does not land with this batch: leave it out of your work and your report.`;
     return s ? `${line} Its work is still on your branch: ${s.commits.map((x) => `${short(x.sha)} ${cut(x.subject, 60)}`).join(', ')}. Take it out with git revert --no-edit ${s.commits.map((x) => short(x.sha)).join(' ')}, then report again.` : line;
   });
 }

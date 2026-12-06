@@ -16,7 +16,7 @@ function stuckThenAgain(e, { two = true } = {}) {
   if (two) commitFile(wt1, 'two.txt', 'two by B1\n', '2: two');
   commitFile(wt1, 'red.txt', 'red\n', '1: still red');
   const first = e.ok(['report', 'B1', '-'], { cwd: wt1, input: JSON.stringify({ cards: { 1: 'done', 2: { state: 'stuck', note: QUESTION } } }) });
-  assert.match(first, /B1 back to you: landing check fast RED/);
+  assert.match(first, two ? /B1 back to you: card 2 came back to Ready as stuck, and its work is still on this branch/ : /B1 back to you: landing check fast RED/);
   const q = e.events().filter((x) => x.do === 'question').at(-1);
   e.ok(['answer', `Q${q.no}`, 'the list price']);
   const wt2 = wtOf(e.ok(['dispatch', '2', '--force']));
@@ -66,4 +66,26 @@ test('the old batch lands as before when the card that left has no commit of its
   git(wt1, 'rm', '-q', 'red.txt');
   git(wt1, 'commit', '-q', '-m', 'Note 2: one more line');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 }), /B1 landed at .* · cards 1 /);
+}));
+
+test('a card reported stuck that no batch took keeps its work off the batch: the batch goes back until that work is taken out, then lands without it', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0);\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', 'one', '--c', '[run] green', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', '[run] green', '--area', 'a', '--words', 'w']);
+  const wt1 = wtOf(e.ok(['dispatch', '1', '2']));
+  commitFile(wt1, 'one.txt', 'one\n', '1: one');
+  commitFile(wt1, 'two.txt', 'two\n', '2: two');
+  const main = git(e.dir, 'rev-parse', 'main');
+  const first = e.ok(['report', 'B1', '-'], { cwd: wt1, input: JSON.stringify({ cards: { 1: 'done', 2: { state: 'stuck', note: QUESTION } } }) });
+  assert.match(first, /^B1 back to you: card 2 came back to Ready as stuck, and its work is still on this branch: ([0-9a-f]{7}) 2: two; take it out \(git revert --no-edit \1\), commit, report again; main was not touched$/m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), main);
+  assert.equal(fs.existsSync(path.join(e.dir, 'two.txt')), false);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt1 }), /## Cards that left this batch\n- 2 · two: came back to Ready after it was reported stuck here\. It does not land with this batch: leave it out of your work and your report\. Its work is still on your branch: [0-9a-f]{7} 2: two\. Take it out with git revert --no-edit [0-9a-f]{7}, then report again\./);
+
+  const sha = git(wt1, 'log', '--format=%h', '-1', '--grep', '^2: two$');
+  git(wt1, 'revert', '--no-edit', sha);
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 }), /B1 landed at .* · cards 1 /);
+  assert.equal(fs.existsSync(path.join(e.dir, 'two.txt')), false);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'one.txt'), 'utf8'), 'one\n');
 }));
