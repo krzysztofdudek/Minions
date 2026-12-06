@@ -953,7 +953,12 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, keep
   lines.push(...waited);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
+  if (batch.here) lines.push(...changelogAsks(ctx, nb));
   return { lines, batch: nb, landed: true };
+}
+
+function changelogAsks(ctx, batch) {
+  return ctx.board().cardsOf(batch.active).filter((c) => !c.changelog).map((c) => `card ${c.no} has no changelog line, so the release notes will leave it out: ${ctx.cmd(`changelog ${c.no} "<group>: <line>"`)}, or ${ctx.cmd(`changelog ${c.no} --none`)} if nobody using the product notices`);
 }
 
 function targetRef(b, repo = null) {
