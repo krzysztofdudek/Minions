@@ -3143,7 +3143,7 @@ const ACT = {
   jump: () => { S.follow = true; S.unread = 0; const j = $('[data-act="jump"]'); if (j) j.remove(); const t = $('#term'); if (t) t.scrollTop = t.scrollHeight; },
   stopagent: () => openStop(),
   liveback: () => go('live'),
-  livetech: () => { S.liveTech = !S.liveTech; if (!S.liveTech && S.liveCard == null) history.replaceState(null, '', '#/live'); render(); },
+  livetech: () => { S.liveTech = !S.liveTech; if (!S.liveTech) S.liveOpen = null; if (!S.liveTech && S.liveCard == null) history.replaceState(null, '', '#/live'); render(); },
   regf: (a) => { S.regFilter = a; render(); },
   regrow: (a) => { go('series/' + encodeURIComponent(S.seriesSel) + '/' + a); },
   seriesback: () => go('series'),
@@ -3872,7 +3872,9 @@ function renderBody() {
 function modeFor(w) { return w >= 1440 ? 'wide' : w >= 1100 ? 'mid' : w >= 1000 ? 'narrow' : w >= 760 ? 'tablet' : 'phone'; }
 const compact = () => S.mode === 'phone' || S.mode === 'tablet';
 function setMode(m) {
+  const was = compact();
   S.mode = m; app.dataset.mode = m;
+  if (was && !compact() && S.liveOpen) S.liveTech = true;
   app.toggleAttribute('data-compact', compact());
   app.toggleAttribute('data-slim', m === 'narrow' || m === 'tablet');
   if (!compact()) { delete app.dataset.page; document.documentElement.classList.remove('doc'); }
