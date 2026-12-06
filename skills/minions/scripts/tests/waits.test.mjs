@@ -278,3 +278,24 @@ test('a defect the lead cannot show is dropped by the lead with its reason, with
   assert.doesNotMatch(tick(e), /L\d+ wait|B1 dispatched/);
   await settle(e);
 }));
+
+test('the owner\'s answer about a defect the lead cannot show holds the card until his answer is read, and the next call is offered the move that takes it into work on his word', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_ASKS), '--words', 'use the script']);
+  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  assert.match(tick(e), /L1 wait on 1\b/);
+  await settle(e);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  const refused = e.run(['dispatch', '1']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /card 1 is blocked by Q1/);
+  assert.doesNotMatch(tick(e), /L\d+ wait/, 'the question holds the card: no second call');
+  assert.equal(waitCalls(e).length, 1);
+  e.ok(['answer', 'Q1', 'it jumps on phones too', '--words', 'it jumps on phones too']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_TAKES), '--words', 'use the script']);
+  assert.match(tick(e), /L2 wait on 1\b/, 'his answer changed the card: one more call');
+  await settle(e);
+  assert.match(brief(e, 'L2'), /^- his answer to Q1, "it jumps on phones too", decides it: when it says to repair it, take it into work on that word: minions accept 1 --note "his answer to Q1: <his words>"; when it says to leave it, put it away or drop it: minions defer 1 --why "…", minions drop 1 --why "…"$/m);
+  assert.match(tick(e), /B1 dispatched: 1 card/);
+  await settle(e);
+}));
