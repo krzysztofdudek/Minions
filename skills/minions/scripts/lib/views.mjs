@@ -27,10 +27,11 @@ import { driftOf } from './drift.mjs';
 import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
-import { lookText, lookParts, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
+import { ageText, lookText, lookParts, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
 import { clockMs } from './clock.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
+import { planText, changesText, LEVELS } from './planview.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -1159,6 +1160,44 @@ function planChangesJson(b, cards) {
 }
 
 const started = (b, c) => ['doing', 'checking'].includes(b.column(c));
+
+function requestName(r) {
+  return `request ${r.tags.length ? r.tags.join(' ') : 'no tag'}${r.refs.length ? ` · ${r.refs.join(' ')}` : ''}`;
+}
+
+function planLevels(ctx, b, plan) {
+  const levels = String(ctx.args.get('by') ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
+  const families = plan.tags.map((t) => t.family).filter(Boolean);
+  for (const l of levels) {
+    if (LEVELS.includes(l) || families.includes(l)) continue;
+    const have = [...new Set(families)].sort();
+    throw new Refusal(`--by ${l}: no tag has that family, and it is neither request nor area; the families are ${have.length ? have.join(', ') : 'none yet'}`, ctx.cmd('plan --by <family>[,<family>…]'));
+  }
+  if (new Set(levels).size < levels.length) throw new Refusal('--by names a level twice', ctx.cmd('plan --by <family>[,<family>…]'));
+  return levels;
+}
+
+// The outline of the screen Plan as text, or what changed in its shape since the owner's last seen: it reads and records nothing.
+export function cmdPlan(ctx) {
+  const a = ctx.args;
+  const b = ctx.board();
+  const plan = planJson(b);
+  const titles = Object.fromEntries([...b.cards.values()].map((c) => [c.no, c.title]));
+  if (ctx.json) return { plan, titles };
+  const tag = a.has('tag') ? tagArg(ctx, a.get('tag')) : null;
+  const keep = tag ? (r) => r.tags.includes(tag) : undefined;
+  const ago = b.seen?.at ? ageText(b.seen.at) : null;
+  if (a.bool('changes')) {
+    if (a.has('by') || a.bool('done')) throw new Refusal('--changes lists the changed rows flat: --by and --done do not apply to it', ctx.cmd('plan --changes'));
+    changesText({ plan, titles, ago }, { keep }).forEach((l) => ctx.out(l));
+    return;
+  }
+  const requests = Object.fromEntries([...b.cards.values()].map((c) => {
+    const r = b.requestOf(c);
+    return [c.no, { key: r.key, text: requestName(r) }];
+  }));
+  planText({ plan, titles, requests, ago }, { by: planLevels(ctx, b, plan), keep, done: a.bool('done'), narrowed: !!tag }).forEach((l) => ctx.out(l));
+}
 
 export function boardJson(ctx) {
   const b = ctx.board();
