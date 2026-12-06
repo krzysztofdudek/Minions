@@ -70,6 +70,7 @@ test('a batch that came back for a conflict and reports again lands alone before
 
 test('a batch that waits for a review after its conflict keeps a newer one on the same file from landing; the others land, and the list of batches says who goes first', withEnv({}, async (e) => {
   board(e);
+  e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'an idle reviewer']);
   const one = cameBack(e);
   const three = open(e, 3, 'shared.txt', 'two\nthree\n');
   const four = open(e, 4, 'four.txt', 'four\n');
