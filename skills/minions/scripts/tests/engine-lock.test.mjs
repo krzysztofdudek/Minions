@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { withEnv, SCRIPT, stopServer, until, PATIENCE } from './helpers.mjs';
-import { readJson, OWNERLESS_MS } from '../lib/util.mjs';
+import { readJson, OWNERLESS_MS, pidAlive } from '../lib/util.mjs';
 import { engineLoop } from '../lib/engine.mjs';
 import { S, setup, of, settle, started, serveUntilUrl } from './engine-kit.mjs';
 
@@ -131,5 +131,25 @@ test('engine: an engine that finds a live engine holding the lock says so at onc
   } finally {
     ac.abort();
     await first;
+  }
+}));
+
+test('engine: an engine started by a hub ends and lets go of its lock when the hub is killed, even while its process number belongs to a living process', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'off']);
+  const lock = path.join(e.dir, '.minions', 'local', 'engine.lock');
+  const reused = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const start = `const c = require('node:child_process').spawn(process.execPath, [${S}, '_engine', '--parent', '${reused.pid}', '--parent-pipe', '--via', 'hub'], { stdio: ['pipe', 'ignore', 'ignore'], detached: true, windowsHide: true }); console.log(c.pid); setInterval(() => {}, 1000);`;
+  const hub = spawn(process.execPath, ['-e', start], { cwd: e.dir, env: e.env(), stdio: ['ignore', 'pipe', 'ignore'] });
+  let engine = null;
+  try {
+    engine = await new Promise((r) => hub.stdout.once('data', (d) => r(Number(String(d).trim()))));
+    await until('the engine takes its lock', () => fs.existsSync(path.join(lock, 'holder.json')) && readJson(path.join(lock, 'holder.json'), {}).pid === engine);
+    hub.kill('SIGKILL');
+    await until('the engine ends with the hub and lets go of its lock', () => !pidAlive(engine) && !fs.existsSync(lock));
+  } finally {
+    hub.kill('SIGKILL');
+    reused.kill('SIGKILL');
+    if (engine && pidAlive(engine)) process.kill(engine, 'SIGKILL');
   }
 }));

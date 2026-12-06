@@ -297,9 +297,11 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
   const start = (root) => {
     const key = boardKey(root);
     // Windows ends every child that is not detached together with the hub, before the engine can let go of its lock;
-    // a lock left behind whose process number a new process takes makes the board look driven while nothing drives it
-    const child = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--via', 'hub', '--url', `${url}b/${key}/`], {
-      cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env,
+    // a lock left behind whose process number a new process takes makes the board look driven while nothing drives it.
+    // Windows also gives a freed process number to the next new process at once, so the engine learns that the hub is gone
+    // from the end of its input, which only the hub holds open, and not from the hub's process number alone
+    const child = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--parent-pipe', '--via', 'hub', '--url', `${url}b/${key}/`], {
+      cwd: root, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env,
     });
     const e = engines.get(root) ?? { fails: 0, next: 0 };
     Object.assign(e, { child, started: realMs() });
