@@ -3,6 +3,7 @@ import { Config, strictest } from './config.mjs';
 import { localDay } from './util.mjs';
 import { tickedTag } from './tags.mjs';
 import { splitOption, partsComplete } from './asked.mjs';
+import { actInPlace } from './inplace.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
@@ -1781,7 +1782,8 @@ const HANDLERS = {
     if (!q || q.answer) return;
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}) };
+    const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}) };
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;
     if (l && l.state === 'open') {
       l.state = 'closed';

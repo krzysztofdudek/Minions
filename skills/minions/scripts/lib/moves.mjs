@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { byRank, twinText, twinToCancel, keepsDefault } from './state.mjs';
 import { askCommand } from './asked.mjs';
-import { actInPlace, actDoing, actText } from './optacts.mjs';
+import { actDoing, actText } from './optacts.mjs';
+import { actInPlace } from './inplace.mjs';
 import { numberingWriter } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
@@ -243,7 +244,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
       add(`Q${q.no} was answered with option ${ans.pick}, and ${actDoing(b, act)} was not done: ${cut(ans.refused ?? '', 100)}`, `${m} answer Q${q.no} --pick ${ans.pick}|none ${words}`, { owner: true, engine: false });
       continue;
     }
-    if (q.acts.some((x) => x && actInPlace(b, x))) continue;
+    if (!ans.heldThen && q.acts.every((x) => !x || actInPlace(b, x))) continue;
     add(`Q${q.no} was answered in his own words, and its options carry acts: an answer to act on ("${cut(ans.text, 60)}"; ${q.acts.map((x, i) => (x ? `option ${i + 1} ${actText(b, x)}` : null)).filter(Boolean).join(', ')})`, `${m} answer Q${q.no} --pick <n>|none ${words}`, { owner: true, engine: false });
   }
   for (const x of rewriteMoves(ctx)) add(x.text, x.cmd, { engine: false, rewrite: true });

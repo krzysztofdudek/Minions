@@ -128,7 +128,25 @@ test('an answer in words to a question whose options carry acts records only the
   ask(e, ['--act', '1 accept 2']);
   e.ok(['answer', 'Q2', 'let me think', '--words', 'let me think']);
   e.ok(['accept', '2', '--words', 'fine, take it']);
-  assert.doesNotMatch(e.ok(['next']), /Q2/, 'once one of its acts holds, nothing is left to act on');
+  assert.doesNotMatch(e.ok(['next']), /Q2/, 'once every act of its options holds, nothing is left to act on');
+}));
+
+test('an answer in words stays listed while an act of its options does not hold, and, when one held before he answered, until the console settles it', withEnv({ git: false }, (e) => {
+  board(e);
+  const words = (q, text) => e.ok(['answer', q, text, '--words', text]);
+  ask(e, ['--act', '1 accept 1', '--act', '2 drop 2']);
+  words('Q1', 'the second, I think');
+  e.ok(['accept', '1', '--words', 'take it']);
+  assert.match(e.ok(['next']), /Q1 was answered in his own words/, 'the other option\'s act has not come to hold');
+  e.ok(['drop', '2', '--why', 'not needed']);
+  assert.doesNotMatch(e.ok(['next']), /Q1/);
+  ask(e, ['--act', '1 accept 1', '--act', '2 drop 1']);
+  words('Q2', 'drop it');
+  assert.match(e.ok(['next']), /Q2 was answered in his own words/, 'an act that already held does not answer for him');
+  e.ok(['drop', '1', '--why', 'not needed', '--words', 'drop it']);
+  assert.match(e.ok(['next']), /Q2 was answered in his own words/);
+  e.ok(['answer', 'Q2', '--pick', 'none', '--words', 'drop it']);
+  assert.doesNotMatch(e.ok(['next']), /Q2/);
 }));
 
 test('keep on the page picks the option the work goes on with, and its act; weighty acts are flagged for the page to ask first', withEnv({ git: false }, async (e) => {
