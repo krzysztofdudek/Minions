@@ -138,11 +138,11 @@ test('keep on the page picks the option the work goes on with, and its act; weig
   const kept = await act(e.dir, { do: 'keep', q: 'Q1' });
   assert.equal(kept.ok, true, kept.said);
   assert.match(kept.said, /option 2 accepts card 1/);
-  e.ok(['add', 'invoice list', '--plain', 'The invoice list.', '--c', '[see] it lists them', '--tag', 'invoices', '--words', 'a series for invoices']);
+  e.ok(['add', 'invoice list', '--plain', 'The invoice list.', '--c', '[see] it lists them', '--tag', 'invoices', '--words', 'a tag for invoices']);
   assert.equal(ask(e, ['--act', '1 engine on', '--act', '2 put away tag:invoices']).code, 0);
   assert.equal(ask(e, ['--act', '1 accept 2']).code, 0);
   const parts = e.json(['owner']).waiting.filter((w) => w.kind === 'question').map((w) => w.parts.options.map((o) => o.act?.weighty ?? null));
-  assert.deepEqual(parts.slice(-2), [['the engine', 'the whole series invoices'], [null, null]]);
+  assert.deepEqual(parts.slice(-2), [['the engine', 'the whole tag invoices'], [null, null]]);
 }));
 
 test('page: an option shows its act; a weighty act asks first with its own Undo; an act not done is said in plain words, with no command line', () => {

@@ -31,7 +31,7 @@ m() { node "$cli" "$@" --root "$repo" >/dev/null; }
 long='The words of this reason are long on purpose, so the panel of the card has to scroll on a phone.'
 i=1
 while [ $i -le 14 ]; do
-  m series "line-$i" --title "Line of work number $i" --c "[see] line $i reads well" --words "line $i"
+  m tag "line-$i" --title "Line of work number $i" --c "[see] line $i reads well" --words "line $i"
   i=$((i + 1))
 done
 

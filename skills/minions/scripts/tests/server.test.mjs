@@ -78,7 +78,7 @@ test('server: /state matches board --json; /events emits a change after an appen
   const shot = path.join(e.base, 'shot.txt');
   fs.writeFileSync(shot, 'the picture');
   e.ok(['exhibit', '1', shot, '--caption', 'look']);
-  e.ok(['series', 'rel', '--title', 'Release', '--words', 'track it']);
+  e.ok(['tag', 'rel', '--title', 'Release', '--words', 'track it']);
   e.ok(['edit', '1', '--tag', 'rel', '--words', 'put it in the release']);
   const { child, url } = await startServer(e);
   try {
@@ -150,8 +150,8 @@ test('server: each action records the owner\'s act with via board and his words'
     [{ do: 'drop', cards: '3', text: 'no need' }, 'card.mark', 'no need'],
     [{ do: 'park', cards: [4] }, 'card.mark', 'Put away'],
     [{ do: 'unpark', cards: [4] }, 'card.mark', 'Bring back'],
-    [{ do: 'park', tag: 'later' }, 'series', 'Put away'],
-    [{ do: 'unpark', tag: 'later' }, 'series', 'Bring back'],
+    [{ do: 'park', tag: 'later' }, 'tag', 'Put away'],
+    [{ do: 'unpark', tag: 'later' }, 'tag', 'Bring back'],
     [{ do: 'move', card: 5, top: true }, 'card.rank', 'Move'],
     [{ do: 'move', card: 4, before: 5 }, 'card.rank', 'Move'],
     [{ do: 'add', title: 'from the board', why: 'I want it', c: ['[see] it shows'], area: 'ui' }, 'card.add', 'from the board'],

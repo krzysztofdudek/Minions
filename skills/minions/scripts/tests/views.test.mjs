@@ -11,22 +11,22 @@ test('series: progress counts, parking hides cards from Ready and proposals, an 
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--tag', 'rel', '--c', '[see] ok', '--area', 'x', '--words', 'w']);
   e.ok(['add', 'other', '--c', '[see] ok', '--area', 'y', '--words', 'w']);
   e.ok(['add', 'old', '--tag', 'rel', '--done', '--words', 'w']);
-  assert.equal(e.run(['series', 'rel', '--title', 'Release 1', '--c', '[owner] it ships']).code, 1);
-  assert.match(e.ok(['series', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']), /series rel declared: 1\/4 done/);
-  assert.match(e.ok(['next']), /^series: rel 1\/4$/m);
+  assert.equal(e.run(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships']).code, 1);
+  assert.match(e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']), /tag rel declared: 1\/4 done/);
+  assert.match(e.ok(['next']), /^tags: rel 1\/4$/m);
   assert.match(e.ok(['next']), /dispatch 1 2 3/);
-  assert.match(e.ok(['series', 'rel', '--park', '--why', 'later', '--words', 'later']), /parked: 3 cards put away/);
+  assert.match(e.ok(['tag', 'rel', '--park', '--why', 'later', '--words', 'later']), /parked: 3 cards put away/);
   assert.equal(column(e, 1), 'parked');
   assert.equal(column(e, 5), 'done');
   const n = e.ok(['next']);
   assert.doesNotMatch(n, /dispatch 1/);
   assert.match(n, /dispatch 4/);
-  e.ok(['series', 'rel', '--unpark', '--words', 'back']);
+  e.ok(['tag', 'rel', '--unpark', '--words', 'back']);
   assert.equal(column(e, 1), 'ready');
-  const r = e.run(['series', 'rel', '--close']);
+  const r = e.run(['tag', 'rel', '--close']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /closing the series rel is the owner's/);
-  e.ok(['series', 'rel', '--close', '--words', 'done with it']);
+  assert.match(r.err, /closing the tag rel is the owner's/);
+  e.ok(['tag', 'rel', '--close', '--words', 'done with it']);
 }));
 
 test('next proposes batches by area and respects after, wip, batch.max, unshaped and parked cards; next --check', withEnv({}, (e) => {
@@ -65,7 +65,7 @@ test('loose input: card lists, tag selectors, missing markers, read as, try with
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -v']);
   const r = e.ok(['add', 'x', '--c', 'it works', '--c', '[see] it looks right', '--words', 'w']);
   assert.match(r, /^read as: "it works" as \[run\]: it has no marker$/m);
-  e.ok(['series', 'grp', '--title', 'Group', '--words', 'w']);
+  e.ok(['tag', 'grp', '--title', 'Group', '--words', 'w']);
   for (const t of ['b', 'c', 'd', 'e']) e.ok(['add', '--plain', 'The owner would lose time.', t, '--tag', 'grp']);
   assert.match(e.ok(['accept', '2-4', '--words', 'ok']), /^read as: cards 2 3 4$/m);
   assert.match(e.ok(['defer', '#2,3', '--why', 'x', '--words', 'x']), /2 3 deferred/);

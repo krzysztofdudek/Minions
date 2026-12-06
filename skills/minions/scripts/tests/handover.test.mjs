@@ -46,7 +46,7 @@ test('cards go in one file with documents, exhibits and links, and arrive as ide
 
   b.ok(['add', 'a card of its own', '--words', 'w']);
   const out = b.ok(['take', file('c.json')]);
-  assert.match(out, /^2 ideas .* from card 1 of board "The main product" \([a-z0-9]+\) · without series rel/m);
+  assert.match(out, /^2 ideas .* from card 1 of board "The main product" \([a-z0-9]+\) · without tags rel/m);
   const one = b.ok(['show', '2']);
   assert.match(one, /^came from outside: card 1 of board "The main product"/m);
   assert.match(one, /^refs: jira:ABC-1$/m);
