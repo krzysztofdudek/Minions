@@ -910,7 +910,7 @@ export class Board {
   }
 
   agentDecisionsSince(n = 0) {
-    return [...this.decisions.values()].filter((d) => d.n > n && d.by !== 'owner' && this.decisionInForce(d));
+    return [...this.decisions.values()].filter((d) => d.n > n && d.by !== 'owner' && this.decisionInForce(d) && !this.decisionReach(d).once);
   }
 
   overlaps(d1, d2) {
@@ -1541,7 +1541,7 @@ const HANDLERS = {
   'batch.report'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
+    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
     if (e.on_tip) batch.onTip = e.on_tip;
@@ -1796,7 +1796,7 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, answers: e.answers ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null,
+      boundary: !!e.boundary, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null,
     });
     for (const id of d.replaces) {
       const old = b.decisions.get(id);

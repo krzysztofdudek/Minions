@@ -231,6 +231,9 @@ test('runner: preset is the owner\'s and writes the template; runner test starts
   assert.equal(w.verbatim, true);
   assert.deepEqual(w.argv.slice(0, 4), ['cmd.exe', '/d', '/s', '/c']);
   assert.match(w.argv[4], /^""[^"]*agent\.cmd" "-p" "hello there""$/);
+  fs.writeFileSync(path.join(bin, 'agent'), '#!/bin/sh\n');
+  const shim = launchSpec(['agent', '-p', 'x'], { Path: path.join(e.base, 'elsewhere'), PATH: bin, PATHEXT: '.EXE;.cmd', ComSpec: 'cmd.exe' }, 'win32');
+  assert.match(shim.argv[4] ?? '', /agent\.cmd"/, 'the .cmd beside an npm shell shim is run, from the PATH a child gets');
   const log = path.join(e.base, 'codex.log');
   fs.writeFileSync(log, '{"type":"turn.started"}\n{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":2}}\n{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}\n');
   assert.deepEqual(readUsage('codex-jsonl', { log }), { input: 6, output: 3, cost: null });

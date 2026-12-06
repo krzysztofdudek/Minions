@@ -372,6 +372,22 @@ function linkEntries(ctx, links) {
   return list.map((x) => x.trim());
 }
 
+function testRewriteEntries(ctx, rewrites) {
+  const refuse = (what) => {
+    throw reportRefusal(ctx, what);
+  };
+  if (rewrites == null) return [];
+  if (!Array.isArray(rewrites)) refuse('test_rewrites is a list of entries');
+  return rewrites.map((x, i) => {
+    const at = `test rewrite entry ${i + 1}`;
+    if (!x || typeof x !== 'object' || Array.isArray(x)) refuse(`${at} is not an object`);
+    for (const key of ['test', 'file', 'old', 'new']) {
+      if (typeof x[key] !== 'string' || !x[key].trim()) refuse(`${at}: ${key} is one string`);
+    }
+    return { test: x.test.trim(), file: x.file.trim(), old: x.old.trim(), new: x.new.trim() };
+  });
+}
+
 function noteEntries(ctx, notes) {
   const refuse = (what) => {
     throw reportRefusal(ctx, what);
@@ -528,6 +544,7 @@ function reportBatch(ctx, batch, data) {
   const docs = {};
   const cards = normReport(ctx, batch, data, docs);
   const links = linkEntries(ctx, data.links);
+  const rewrites = testRewriteEntries(ctx, data.test_rewrites);
   if (result === 'show' && !links.length && !exhibits.some((x) => fs.existsSync(path.resolve(wt, x.path)) && fs.statSync(path.resolve(wt, x.path)).isFile())) {
     throw reportRefusal(ctx, `B${batch.no} is shown, not merged, and its report gives nothing to look at: hand in an exhibit (a file in ${wt}) or a link in "links"`);
   }
@@ -555,7 +572,7 @@ function reportBatch(ctx, batch, data) {
     }
   }
   const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);

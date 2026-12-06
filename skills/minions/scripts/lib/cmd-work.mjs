@@ -324,7 +324,7 @@ export function cmdLead(ctx) {
   let became;
   if (given[0] === 'left') {
     const [d] = ctx.append([
-      { do: 'decision', no: NEXT, text: `Drift seen by ${b.label(review)}, left as it is: ${entry.question} Why: ${note}`, scope: ['once'] },
+      { do: 'decision', no: NEXT, text: `Drift seen by ${b.label(review)}, left as it is: ${entry.question} Why: ${note}`, scope: ['once'], about: review.id },
       (written) => close({ left: written[0].id }),
     ]);
     became = `left as it is, recorded as D${d.no}`;

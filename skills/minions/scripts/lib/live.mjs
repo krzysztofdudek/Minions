@@ -5,7 +5,7 @@ import { runnerOf } from './runners.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
 import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
-import { cardJson, changelogJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
+import { cardJson, changelogJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, consideredText, onceRulingsAbout } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { consoleThings, settles, thingLabel } from './settle.mjs';
 import { criterionText } from './input.mjs';
@@ -314,13 +314,24 @@ function landings(b) {
 function rules(b) {
   const batches = b.openBatches();
   const reviews = [...b.reviews.values()].filter((r) => !r.verdict);
-  return b.decisionsInForce().map((d) => {
+  return b.decisionsInForce().filter((d) => !b.decisionReach(d).once).map((d) => {
     const inBatches = batches.filter((x) => b.reaches(d, 'worker', b.cardsOf(x.active))).length;
     const inReviews = reviews.filter((r) => b.reaches(d, 'reviewer', r.batch ? b.cardsOf(b.batches.get(r.batch)?.active ?? []) : r.covered.flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? [])))).length;
     return {
       label: `D${d.no}`, text: d.text, scope: d.scope.map((s) => (s.startsWith('card:') ? `card:${b.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s)),
       boundary: d.boundary, by: d.by, words: d.words ?? null, via: d.via ?? null, at: d.at, accepts: d.accepts, until: d.until ? (b.endDate(d) ?? b.label(d.until)) : null,
       answers: d.answers ? b.label(d.answers) : null, reach: reachText(b, d), now: { batches: inBatches, reviews: inReviews, lead: b.reaches(d, 'lead', []) }, holds: b.heldIfEnded(d.id).length,
+    };
+  });
+}
+
+function recordedOnce(b) {
+  return b.decisionsInForce().filter((d) => b.decisionReach(d).once).map((d) => {
+    const subject = d.about ?? d.answers;
+    return {
+      label: `D${d.no}`, text: d.text, scope: d.scope, by: d.by, words: d.words ?? null, via: d.via ?? null, at: d.at,
+      about: subject ? (b.cards.has(subject) ? `card ${b.cards.get(subject).no}` : b.label(subject)) : null,
+      reach: reachText(b, d), holds: b.heldIfEnded(d.id).length,
     };
   });
 }
@@ -369,7 +380,7 @@ function today(b) {
 
 export function liveState(ctx) {
   const b = ctx.board();
-  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), rules: rules(b), since: sinceSeen(b), today: today(b) };
+  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), rules: rules(b), recordedOnce: recordedOnce(b), since: sinceSeen(b), today: today(b) };
 }
 
 export { budgetUse };
@@ -402,9 +413,11 @@ export function seriesState(ctx, tag) {
 
 function cardEvents(b, card) {
   const batches = new Set([...b.batches.values()].filter((x) => x.cards.includes(card.id)).map((x) => x.id));
+  const rulings = new Set(onceRulingsAbout(b, card).map((d) => d.id));
   return b.events.filter((e) => e.id === card.id || e.card === card.id || (Array.isArray(e.cards) && e.cards.includes(card.id))
     || (e.batch && batches.has(e.batch) && ['batch.adopt', 'batch.report', 'batch.green', 'batch.pr', 'batch.fail', 'batch.land', 'batch.reverting', 'batch.unreverting', 'batch.revert', 'batch.takeover', 'batch.cancel'].includes(e.do))
-    || (e.do === 'batch.open' && batches.has(e.id)));
+    || (e.do === 'batch.open' && batches.has(e.id))
+    || (e.do === 'decision' && rulings.has(e.id)));
 }
 
 export function cardState(ctx, no, { hubbed = false } = {}) {

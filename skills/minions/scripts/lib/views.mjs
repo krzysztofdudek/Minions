@@ -87,16 +87,29 @@ function aboutText(b, d, card) {
   return from.length ? ` (about card ${from.join(' ')}, which it came from)` : '';
 }
 
+export function onceRulingsAbout(b, card) {
+  return [...b.decisions.values()].filter((d) => {
+    const subject = d.about ?? d.answers;
+    return subject && b.decisionReach(d).once && refCards(b, subject).some((c) => c.id === card.id);
+  });
+}
+
+function aboutRulings(b, card) {
+  const own = b.decisionsAbout(card);
+  const seen = new Set(own.map((d) => d.id));
+  return [...own, ...onceRulingsAbout(b, card).filter((d) => !seen.has(d.id))];
+}
+
 export function decisionsAboutJson(b, card) {
-  return b.decisionsAbout(card).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, words: d.words ?? null, inForce: b.decisionInForce(d), endedBy: d.ended ? b.label(d.ended.by) : null }));
+  return aboutRulings(b, card).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, words: d.words ?? null, inForce: b.decisionInForce(d), endedBy: d.ended ? b.label(d.ended.by) : null }));
 }
 
 export function decisionsAboutLines(b, card) {
-  const list = b.decisionsAbout(card);
+  const list = aboutRulings(b, card);
   if (!list.length) return [];
   const inForce = list.filter((d) => b.decisionInForce(d));
   const ended = list.filter((d) => !b.decisionInForce(d));
-  return ['decisions about it:', ...[...inForce, ...ended].map((d) => `  ${cut(decisionLine(b, d).replace(/\s+/g, ' '), 200)}${aboutText(b, d, card)}${b.decisionInForce(d) ? '' : d.ended ? ` · ended by ${b.label(d.ended.by)}` : ' · ended'}`)];
+  return ['decisions about it:', ...[...inForce, ...ended].map((d) => `  ${cut(decisionLine(b, d).replace(/\s+/g, ' '), 200)}${aboutText(b, d, card)}${b.decisionReach(d).once ? ' · reaches nobody (recorded once)' : ''}${b.decisionInForce(d) ? '' : d.ended ? ` · ended by ${b.label(d.ended.by)}` : ' · ended'}`)];
 }
 
 export function decidedJson(b) {
@@ -794,7 +807,7 @@ export function cmdList(ctx) {
   } else if (what === 'reviews') {
     for (const r of b.reviews.values()) rows.push({ line: `V${r.no} ${r.kind === 'batch' ? b.label(r.batch) : 'debt'} round ${r.round} · ${r.reviewer} · ${r.verdict?.verdict ?? 'open'}`, json: { label: `V${r.no}`, kind: r.kind, verdict: r.verdict?.verdict ?? null } });
   } else if (what === 'decisions') {
-    for (const d of b.decisions.values()) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: d.scope, inForce: b.decisionInForce(d) } });
+    for (const d of [...b.decisions.values()].filter((x) => a.bool('all') || (b.decisionInForce(x) && !b.decisionReach(x).once))) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: d.scope, inForce: b.decisionInForce(d) } });
   } else if (what === 'questions') {
     for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : b.toRewrite(q) ? ' · to rewrite: asked without its five parts' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, to: q.to, rewrite: b.toRewrite(q), parts: partsJson(b, q) } });
   } else if (what === 'agents') {
@@ -1346,9 +1359,11 @@ export function feedLine(b, e) {
     case 'duty.skip': text = `${L(e.duty)} skipped by ${who(e.by)}: ${cut(e.why ?? '', 60)}`; break;
     default: break;
   }
-  const about = [e.batch, e.review, e.lead, e.question, e.card, e.ref, e.agent ? b.agents.get(e.agent)?.ref : null, e.id];
+  const about = [e.batch, e.review, e.lead, e.question, e.card, e.ref, e.agent ? b.agents.get(e.agent)?.ref : null, e.id, e.do === 'decision' ? e.about : null];
   const cards = e.cards?.length ? b.cardsOf(e.cards).map((c) => c.no) : about.map((x) => (x ? cardNos(b, x) : [])).find((x) => x.length) ?? [];
-  return { at: e.at, text, level, cards };
+  const ruling = e.do === 'decision' ? b.decisions.get(e.id) : null;
+  const rule = ruling && b.decisionReach(ruling).once && b.decisionInForce(ruling) ? `D${ruling.no}` : null;
+  return { at: e.at, text, level, cards, ...(rule ? { rule } : {}) };
 }
 
 export function cmdBoard(ctx) {
