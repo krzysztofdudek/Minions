@@ -370,6 +370,40 @@ test('engine: the tool\'s own question for an owner who writes in English needs 
   assert.match(e.ok(['list', 'questions']), /^Q1 to the owner: .* · to rewrite: the tool's own question, in English, while the owner writes in another language$/m);
 }));
 
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+
+test('engine: a defect the tool files into work has no line of its own; a lead writes it in the owner\'s language, the owner is asked nothing, and the call closes once the line is there', withEnv({ env: midday() }, async (e) => {
+  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') ? 1 : 0);\n");
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(e.dir, 'broken.txt', 'from outside\n', 'someone breaks main');
+  commitFile(wt, 'menu.txt', 'menu\n', '1: menu');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const defect = e.json(['show', '2']);
+  assert.deepEqual([defect.kind, defect.column, defect.plain], ['defect', 'ready', null]);
+  assert.deepEqual(of(e, 'lead.open').map((l) => l.situation), ['plain']);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', WORKER), '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  tick(e);
+  assert.equal(e.json(['show', 'L1']).state, 'open', 'no lead runner: the call waits');
+  assert.equal(of(e, 'question').length, 0);
+  const LINE = `${HEAD}const brief = m('brief', label).stdout;
+fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), brief);
+m('edit', brief.match(/edit (\\d+) --plain/)[1], '--plain', 'Strona zapisuje się dopiero po odświeżeniu. Tracisz to, co wpisałeś.');
+`;
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'plain.mjs', LINE), '--words', 'use the script']);
+  assert.match(tick(e), /lead lead started on L1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.equal(e.json(['show', '2']).plain, 'Strona zapisuje się dopiero po odświeżeniu. Tracisz to, co wpisałeś.');
+  const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8');
+  assert.match(brief, /2 .+ is a defect the tool filed itself, and it has no line for the owner yet/);
+  assert.match(brief, /edit 2 --plain/);
+  assert.equal(of(e, 'question').length, 0);
+}));
+
 const GERMAN = ['add', 'make it', '--plain', 'Die Rechnungsseite wird funktionieren.', '--c', 'it works', '--area', 'a', '--words', 'Bitte macht die Rechnungsseite schneller'];
 const onOwner = (e) => e.json(['owner']).waiting.filter((w) => w.kind === 'question').map((w) => w.label);
 

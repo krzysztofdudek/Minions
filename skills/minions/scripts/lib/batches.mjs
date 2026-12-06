@@ -1123,11 +1123,10 @@ function redAlone(ctx, batch, wt, tip) {
   if (run.exit === 0) return null;
   const [res] = fileCards(ctx, [{
     title: `${b.branchOf(batch.repo ?? null)} is red by itself: ${lc} fails on ${short(tip)}`,
-    plain: 'The main line of work fails its own tests before anything new is added to it. Until that is fixed, no finished work can be taken in, so everything waits.',
     why: `the landing check ${lc} is red on ${b.branchOf(batch.repo ?? null)} with no batch merged (R${run.no}, seen while landing B${batch.no}); every landing in this repository waits until it is fixed`,
     criteria: [`[run:${lc}] ${lc} is green on ${b.branchOf(batch.repo ?? null)}`], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [],
     from: `R${run.no}`, repo: batch.repo ?? null, top: true, done: false,
-  }], { silent: true });
+  }], { silent: true, plainByLead: true });
   ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'waits', detail: `${lc} red on ${b.branchOf(batch.repo ?? null)} at ${short(tip)} by itself`, run: run.id, card: res.card.id, commit: tip }]);
   const out = [`B${batch.no} not charged: ${lc} is red on ${b.branchOf(batch.repo ?? null)} by itself (R${run.no}); filed ${cardLine(ctx, res.card)}; landings in this repository wait until card ${res.card.no} is fixed, then: ${ctx.cmd(`land B${batch.no}`)}`];
   if (run.tail) out.push(cut(run.tail, 1500));
