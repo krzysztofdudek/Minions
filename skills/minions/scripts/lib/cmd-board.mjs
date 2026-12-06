@@ -23,6 +23,7 @@ import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } f
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { changedSinceAgreed, builtToEarlier, readsDefault, blockerText, byRank } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
+import { unshownIds } from './waits.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -924,9 +925,20 @@ function leadNote(ctx) {
   if (!ctx.args.has('note') || !hasWords(ctx.args.get('note'))) throw new UsageError('accept by the lead needs --note: why the idea goes into Ready', ctx.retry('--note "<why it goes into Ready>"', { drop: ['note'] }));
 }
 
+// the lead takes a defect that no command can show into work on its note: the owner gets it in the daily line
+function takeUnshownIntoWork(ctx, cards) {
+  const shown = unshownIds(ctx);
+  const other = cards.filter((c) => c.kind !== 'defect' || c.unshownWork || !shown.has(c.id));
+  if (other.length) throw new Refusal(`card${other.length > 1 ? 's' : ''} ${other.map((c) => c.no).join(' ')} ${other.length > 1 ? 'are' : 'is'} in Ready, and the lead takes into work only a defect that no command can show here: nothing is recorded`, ctx.cmd(`show ${other[0].no}`));
+  leadNote(ctx);
+  ctx.append([{ do: 'card.accept', cards: cards.map((c) => c.id), note: ctx.args.get('note'), unshown: true }]);
+  ctx.out(`taken into work without a shown fault: ${cards.map((c) => c.no).join(' ')}`);
+}
+
 export function cmdAccept(ctx) {
   const b = ctx.board();
   const cards = parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
+  if (ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => b.column(c) === 'ready')) return takeUnshownIntoWork(ctx, cards);
   const intake = ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
   if (intake) leadNote(ctx);
   else ctx.requireOwner('accepting cards');
@@ -1023,7 +1035,10 @@ export function cmdMark(ctx, forced) {
   if (!state) throw new UsageError('mark needs dropped, deferred or open', ctx.retry('dropped --why "…"'));
   const b = ctx.board();
   const cards = parseCards(ctx, pos);
-  const accepted = cards.filter((c) => c.accepted || c.for === 'owner');
+  const leadShown = ctx.who.by === 'lead' && state !== 'open' ? unshownIds(ctx) : new Set();
+  const leadCards = cards.filter((c) => c.kind === 'defect' && c.for !== 'owner' && leadShown.has(c.id));
+  if (leadCards.length && !hasWords(a.get('why'))) throw new UsageError(`card${leadCards.length > 1 ? 's' : ''} ${leadCards.map((c) => c.no).join(' ')} ${leadCards.length > 1 ? 'are' : 'is'} a defect that no command can show: the lead puts it away or drops it only with its reason, so --why needs words`, ctx.retry('--why "<why no command can show it, and what it decides>"', { drop: ['why'] }));
+  const accepted = cards.filter((c) => (c.accepted || c.for === 'owner') && !leadCards.includes(c));
   if (accepted.length) ctx.requireOwner(`${{ dropped: 'dropping', deferred: 'putting away', open: 'reopening' }[state]} the accepted card${accepted.length > 1 ? 's' : ''} ${accepted.map((c) => c.no).join(' ')}`);
   for (const c of cards) {
     if (b.inOpenBatch(c)) {

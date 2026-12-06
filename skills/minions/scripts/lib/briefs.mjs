@@ -171,6 +171,7 @@ export function workerBrief(ctx, batch) {
   for (const c of cards) {
     cl.push(cardHead(b, c));
     if (c.why) cl.push(`   why: ${c.why}`);
+    if (c.unshownWork) cl.push(`   no command shows its fault: the lead took it into work on "${c.unshownWork.note}"`);
     cl.push(...docLines(ctx, c, budget));
     cl.push(...exhibitLines(ctx, c));
     cl.push(...requirementLines(ctx, c, budget, reqShown));
@@ -649,7 +650,7 @@ function waitSituation(ctx, lead) {
     stopped: [`read the questions it stopped on: ${ctx.cmd(`show ${cardNo}`)}`, `when the answer is technical, record it as a rule the next worker follows, so it does not stop again: ${w.move}`],
     twin: [`keep one batch and cancel the other: ${w.move}`],
     silent: [`read what it printed last: ${w.move}`, 'stopping it is the owner\'s (minions stop): write that up for him when it hangs'],
-    unshown: [`show the fault with a probe that is red on the target: ${w.move}`, `when no command can show it, ask the owner one question about the card, which holds the card until he answers: ${ownerAsk(ctx, `--blocks ${cardNo}`)}`],
+    unshown: [`show the fault with a probe that is red on the target: ${w.move}`, `when no command can show it, the lead decides it, and it counts in the owner's daily line: take it into work on the other evidence (a red run, a failing CI run): ${ctx.cmd(`accept ${cardNo} --note "<the other evidence, in one line>"`)}; or put it away or drop it: ${ctx.cmd(`defer ${cardNo} --why "…"`)}, ${ctx.cmd(`drop ${cardNo} --why "…"`)}`],
   }[w.kind] ?? [];
   const named = cards.length ? ` Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.` : '';
   if (w.kind === 'unshown') return { cards, text: `${w.what}, since ${w.since} (${w.long}).${named}`, moves: own };

@@ -32,6 +32,15 @@ const asked = m('ask', 'Does the search box jump on a phone?', '--context', 'No 
 m('lead', label, '--made', 'Q' + asked.stdout.match(/^Q(\\d+) asked/m)[1], '--note', 'no command shows the fault: asked the owner');
 `;
 
+const LEAD_TAKES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
+m('accept', '1', '--note', 'the CI run of next fails in the search box test');
+m('lead', label, '--made', '1', '--note', 'no command shows the fault: taken into work on the CI run');
+`;
+const LEAD_DROPS = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
+m('drop', '1', '--why', 'no command shows it and no user meets it');
+m('lead', label, '--made', '1', '--note', 'no command shows the fault: dropped');
+`;
+
 test('a lead that hands in without naming a record is a failed call: health counts it, and the engine raises no lead on the same thing until something about it changes', withEnv({}, async (e) => {
   setup(e);
   lead(e);
@@ -209,7 +218,8 @@ test('a defect with no probe and no check of its own shows in health, and the en
   assert.match(tick(e), /L1 wait on 1\b/);
   await settle(e);
   assert.match(brief(e, 'L1'), /^- show the fault with a probe that is red on the target: minions probe 1 /m);
-  assert.match(brief(e, 'L1'), /^- when no command can show it, ask the owner one question about the card, which holds the card until he answers: minions ask .* --blocks 1$/m);
+  assert.match(brief(e, 'L1'), /^- when no command can show it, the lead decides it, and it counts in the owner's daily line: take it into work on the other evidence \(a red run, a failing CI run\): minions accept 1 --note ".*"; or put it away or drop it: minions defer 1 --why ".*", minions drop 1 --why ".*"$/m);
+  assert.doesNotMatch(brief(e, 'L1'), /ask the owner/);
   const after = tick(e);
   assert.doesNotMatch(after, /L\d+ wait/);
   assert.match(after, /B1 dispatched: 1 card/);
@@ -244,20 +254,27 @@ test('a lead that ends without showing the fault leaves its defect alone until t
   assert.equal(waitCalls(e).length, 2);
 }));
 
-test('a defect the lead cannot show is held by one question to the owner until he answers, and his answer lets the engine raise one more call', withEnv({}, async (e) => {
+test('a defect the lead cannot show is settled by the lead itself, with no question to the owner: the lead takes it into work on its note, and a worker is given it', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_ASKS), '--words', 'use the script']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_TAKES), '--words', 'use the script']);
   e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   assert.match(tick(e), /L1 wait on 1\b/);
   await settle(e);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
-  const refused = e.run(['dispatch', '1']);
-  assert.equal(refused.code, 1);
-  assert.match(refused.err, /card 1 is blocked by Q1/);
-  assert.doesNotMatch(tick(e), /L\d+ wait/, 'the question holds the card: no second call');
-  assert.equal(waitCalls(e).length, 1);
-  e.ok(['answer', 'Q1', 'it jumps on phones too', '--words', 'it jumps on phones too']);
-  assert.match(tick(e), /L2 wait on 1\b/, 'his answer changed the card: one more call');
+  assert.equal(of(e, 'question').length, 0, 'the lead asked the owner nothing');
+  assert.match(tick(e), /B1 dispatched: 1 card/);
   await settle(e);
-  assert.equal(waitCalls(e).length, 2);
+}));
+
+test('a defect the lead cannot show is dropped by the lead with its reason, with no question to the owner, and nothing waits for it afterwards', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_DROPS), '--words', 'use the script']);
+  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  assert.match(tick(e), /L1 wait on 1\b/);
+  await settle(e);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.equal(of(e, 'question').length, 0, 'the lead asked the owner nothing');
+  assert.doesNotMatch(e.ok(['health', 'waits']), /card 1 has nothing a command can run/);
+  assert.doesNotMatch(tick(e), /L\d+ wait|B1 dispatched/);
+  await settle(e);
 }));

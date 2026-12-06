@@ -188,7 +188,7 @@ function reproducedAt(ctx, card, repoDir, start) {
 
 function refuseUnreproduced(ctx, cards, { repoDir, start }) {
   for (const c of cards) {
-    if (c.kind !== 'defect') continue;
+    if (c.kind !== 'defect' || c.unshownWork) continue;
     const b = ctx.board();
     const branch = b.branchOf(c.repo ?? null);
     const tryLine = ctx.cmd(`probe ${c.no} "<a command that fails on ${branch} now>"`);
