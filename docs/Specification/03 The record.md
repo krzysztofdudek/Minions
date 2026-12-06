@@ -47,7 +47,7 @@ The state of the board is the fold of all events of all files in `events/`, orde
 Nothing else is state.
 Unknown event types and unknown fields are ignored by the fold, so a newer writer never breaks an older reader.
 
-Appends take the directory lock `local/lock` (mkdir; retry with backoff up to 10 s; a lock older than 60 s is stale and is taken over by renaming it away, so two takers cannot both win; a taker never removes a lock it did not make, and one that finds it moved a fresh lock puts it back or gives up).
+Appends take the directory lock `local/lock` (mkdir; retry with backoff up to 10 s; a lock older than 60 s is stale, and so is one whose process is gone (a process killed while it wrote, as Windows does when `serve --stop` ends a server or its engine) or one that names no owner for more than 10 s; a stale lock is taken over by renaming it away, so two takers cannot both win; a taker never removes a lock it did not make, and one that finds it moved a fresh lock puts it back or gives up).
 The owner line goes into the lock whole (written aside, then renamed into it).
 The landing lock, the engine lock and the lock of an `exclusive` check are stale when their process is gone, and also when they name no owner for more than 10 s: a process stopped between making the lock and naming itself left it, and nobody holds it.
 The append computes `n` and `seq` under the lock.

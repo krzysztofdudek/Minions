@@ -38,8 +38,14 @@ minions <command> [arguments] [--root <dir>] [--record <id>] [--by <name>] [--wo
   When the tool prints a command for an agent to run, it prints `minions …` if a `minions` on `PATH` resolves to this installation, and `node "<absolute path>/minions.mjs" …` otherwise.
   An output of several lines (a digest, `owner`, `health`) says the long form once, in a first line `minions below is: node "<absolute path>/minions.mjs"`, and writes `minions` in the rest.
   A brief and a visit never shorten: they print the long form in every command when `minions` on `PATH` is another installation, since the agent that reads them runs each command as written.
-  A prompt the engine hands an agent names the tool the engine runs, as `node <absolute path>/minions.mjs`, with no quote marks (a prompt takes none), never the bare name, because a remote agent finds `minions` on its own `PATH`.
-  A tool path that does not fit that form (a space, or a character outside letters, digits and `. , : - _ /`) stops the agent from starting, and the owner is asked.
+  A prompt the engine hands an agent names the tool the engine runs, as `node <absolute path>/minions.mjs`, never the bare name, because a remote agent finds `minions` on its own `PATH`.
+  A path with a space or another character outside letters, digits and `. , : - _ /` (a folder such as `Jan Kowalski` on Windows) goes in single quotes, `node '<absolute path>/minions.mjs'`, which a POSIX shell and PowerShell both read as they stand; only a path that holds a single quote or a control character stops the agent from starting, and the owner is asked.
+- **Another copy of the tool.**
+  Two copies of the tool can report the same version and still run different code, so a copy is told by its code: a hash of `minions.mjs` and the files beside it in `lib/`, line ends left out, so a checkout of the same commit at another path is the same copy.
+  An engine writes its copy (its path and code) into its lock when it takes it, and every write to the record notes the copy that made it in `local/tool.json`.
+  While an engine runs on this machine, a command that writes to the record, run from a copy whose code differs from the engine's, is refused and records nothing; its `try:` line is the same command with the engine's tool.
+  With no engine running, such a command from a copy whose code differs from the copy that last wrote to the record is recorded and prints one warning on stderr naming both copies.
+  The read commands (those that print and change nothing of their own: `show`, `next`, `brief`, `health`, `owner` and the rest) are never refused or warned for the copy they run from, nor are the engine and a server themselves.
 - **Small things.**
   Counts are worded in the singular and the plural (`1 card`, `2 cards`).
   A part that would read `0 of 0` is left out.

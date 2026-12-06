@@ -316,7 +316,7 @@ test('a worker the engine raises runs the tool the engine runs, also when an old
   const [worker] = calls.filter((c) => c.prompt?.includes('brief B1.'));
   assert.ok(worker.prompt.includes(`run: ${tool} brief B1.`), worker.prompt);
   const [brief] = calls.filter((c) => c.then !== undefined);
-  assert.equal(brief.then, `${tool} report B1`, brief.brief);
+  assert.equal(brief.then, `node ${SCRIPT} report B1`, brief.brief);
   const [reported] = calls.filter((c) => c.status !== undefined);
   assert.equal(reported.status, 0, reported.reported);
   assert.ok(!fs.existsSync(olderLog), 'the older minions ran');
