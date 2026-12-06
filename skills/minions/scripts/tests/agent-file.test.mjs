@@ -85,4 +85,10 @@ console.log(JSON.stringify({ usage: { input_tokens: 10, output_tokens: 3 } }));
   assert.equal(ended.state, 'done');
   assert.equal(ended.usage.input, 10);
   assert.equal(ended.usage.output, 3);
+  // Windows cannot remove a folder while a running process holds one of its files open: wait for every agent this test started to end first.
+  for (const start of e.events().filter((x) => x.do === 'agent.start')) {
+    await until(() => {
+      try { process.kill(start.pid, 0); return false; } catch { return true; }
+    }, `the agent ${start.no} did not end`);
+  }
 }));
