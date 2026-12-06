@@ -52,7 +52,7 @@ A board does not have to sit at the top of a repository. Run `minions init` in a
 - **One driver per board.** While the hub drives a board, `minions serve` there says so and starts nothing. A second hub says which hub holds the port or the board.
 - **Stopping the hub** (`minions hub --stop`) leaves every engine on in its record. The next start goes on from the records.
 - **A shared board** names the machine that drives it. An engine on another machine does not touch it and says where it runs. `minions engine on --words "…"` on the other machine moves it there. The machine's name is your computer's name, or `"machine": "<name>"` in the hub's `settings.json`.
-- **What the work stands on.** The first line of the hub's page, and of `minions hub --status`, says what holds the work now: you (and how many things), the gates of pull requests, credit, people outside, a place this machine cannot reach, or nothing. Each board has the same line, and stale work is listed with its move.
+- **What the work stands on.** The first line of `minions hub --status` says what holds the work now: you (and how many things), the gates of pull requests, credit, people outside, a place this machine cannot reach, or nothing. Each board has the same line, and stale work is listed with its move. The first line of the hub's page is shorter: how many agents are at work and how many things wait on you.
 
 The hub runs on port 4516 unless `--port` or `"hub": { "port": … }` in `settings.json` says otherwise. It keeps nothing of its own, so it fits a user service. The tool installs none; copy one of these.
 

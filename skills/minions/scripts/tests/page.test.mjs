@@ -839,3 +839,71 @@ test('page: on a touch screen every size under 12 px reads one floor of 12 px', 
     if (file !== 'picker.js') assert.match(text, /@media \(pointer: coarse\) \{[\s\S]*?--t-min: 12px;/, file);
   }
 });
+
+test('page: the note with Undo hides after a while and on another screen, while the Undo stands; the note of a held act stays until it is sent', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const h = new Function(`
+    let timers = []; let toastTimer = null, toastInfo = false, UNDO = null; let shown = false, held = false;
+    const setTimeout = (f, ms) => { timers.push({ f, ms }); return f; };
+    const clearTimeout = () => {};
+    const S = { screen: 'board' };
+    const toastEl = { matches: () => held, contains: () => false, classList: { remove: () => { shown = false; } } };
+    const $ = () => toastEl;
+    const document = { activeElement: null };
+    const app = { classList: { remove: () => {} } };
+    const paintToast = () => { shown = true; };
+    ${['UNDO_SHOWN_MS', 'noteShows', 'lapseNote', 'showUndo', 'leftScreen', 'toast'].map((n) => pageCode(html, n)).join('\n')}
+    return {
+      toast, ms: UNDO_SHOWN_MS, shown: () => shown, undo: () => UNDO, hover: (v) => { held = v; },
+      lapse: () => { const due = timers.filter((x) => x.ms === UNDO_SHOWN_MS); timers = timers.filter((x) => x.ms !== UNDO_SHOWN_MS); due.forEach((x) => x.f()); },
+      go: (s) => { S.screen = s; leftScreen(); },
+    };`)();
+  assert.ok(h.ms >= 5000 && h.ms <= 15000, 'a few seconds');
+  h.toast('Moved card 3.', () => {});
+  h.hover(true);
+  h.lapse();
+  assert.equal(h.shown(), true, 'it stays under the pointer');
+  h.hover(false);
+  h.lapse();
+  assert.equal(h.shown(), false);
+  assert.ok(h.undo(), 'the Undo stands after its note is gone');
+
+  h.toast('Put away card 3.', () => {});
+  h.go('live');
+  assert.equal(h.shown(), false);
+  h.go('board');
+  assert.equal(h.shown(), false, 'a note left behind does not come back');
+
+  h.toast('Accepted card 4.', () => {}, { held: {} });
+  h.lapse();
+  assert.equal(h.shown(), true, 'no timer hides the only way to take back what is not sent yet');
+  h.go('live');
+  assert.equal(h.shown(), false);
+  h.go('board');
+  assert.equal(h.shown(), true);
+});
+
+test('page: dropping one card asks first; the first card of Ready offers no move up', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const one = ideasHarness(html);
+  one.pick([2]);
+  one.ideasDo('drop');
+  assert.equal(one.calls.length, 1);
+  assert.equal(one.calls[0].ask.yes, 'Drop 1 idea');
+  one.calls[0].ask.run();
+  assert.deepEqual(one.calls[1].body, { do: 'drop', cards: [2] });
+  assert.deepEqual(one.calls[1].opts.undo, { do: 'unpark', cards: [2] });
+  assert.match(pageCode(html, 'ACT'), /^  dropcard: \(a\) => askDrop\(cno\(a\)\),$/m);
+  assert.match(pageCode(html, 'askDrop'), /^  confirmAct\(/m);
+  assert.match(pageCode(html, 'inspector'), /\.filter\(\(a\) => a\[0\] === 'movedown' \|\| base\.place > 1\)/);
+});
+
+test('page: a pull request still in care is an item of Your turn when others wait, so the heading, the list and the pager count alike', () => {
+  const h = pageHelpers(['mergesOf', 'thingsOnYou', 'openPrItem']);
+  const batches = [{ batch: 'B1', url: 'u1', cards: [1], can: true, look: null }, { batch: 'B2', url: 'u2', cards: [2], can: false, look: null }];
+  const st = { merges: { count: 2, batches } };
+  const queue = [{ kind: 'question' }, { kind: 'merge' }, ...h.mergesOf(st).batches.map((x) => h.openPrItem({ ...x, look: null }))];
+  assert.equal(h.thingsOnYou({ queue, st }), queue.length);
+  assert.match(pageCode(fs.readFileSync(PAGE_FILE, 'utf8'), 'buildModel'), /if \(M\.queue\.length\) M\.queue\.push\(\.\.\.mergesOf\(st\)\.batches\.map\(openPrItem\)\);/);
+});
+
