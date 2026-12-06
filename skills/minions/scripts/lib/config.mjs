@@ -75,6 +75,7 @@ const PATTERNS = [
   [/^runner\.(worker|reviewer|lead)\.session$/, { def: 'local', values: ['local', 'remote'] }],
   [/^runner\.(worker|reviewer|lead)\.limit$/, {}],
   [/^runner\.(worker|reviewer|lead)\.settle$/, {}],
+  [/^runner\.(worker|reviewer|lead)\.stop$/, {}],
 ];
 
 export function keySpec(key) {

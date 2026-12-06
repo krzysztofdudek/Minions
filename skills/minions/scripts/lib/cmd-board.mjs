@@ -199,7 +199,7 @@ export function cmdEngine(ctx) {
   const b = ctx.board();
   if (v === 'on') {
     ctx.requireOwner('turning the engine on');
-    if (!b.config.has('runner.worker.cmd')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <claude|codex|copilot|cursor|t3> --words "<the owner's exact words>"`));
+    if (!b.config.has('runner.worker.cmd')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <claude|codex|copilot|cursor|t3|t3-workflow> --words "<the owner's exact words>"`));
   }
   if (v === 'off') {
     ctx.append([{ do: 'engine', on: false }]);

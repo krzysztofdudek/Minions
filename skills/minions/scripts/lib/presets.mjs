@@ -1,5 +1,14 @@
 const LOOKED = '2026-12-05';
 
+const T3_TABLE = {
+  mechanical: 'claude-haiku-5-5 provider=claudeAgent effort=low',
+  ordinary: 'claude-sonnet-5-5 provider=claudeAgent effort=medium',
+  hard: 'claude-opus-5-5 provider=claudeAgent effort=high',
+  hardest: 'claude-opus-5-5 provider=claudeAgent effort=max',
+};
+
+const T3_LIMIT = "Claude API rate limit reached|You've hit your \\w+ limit";
+
 const byEffort = (...levels) => ({ mechanical: `effort=${levels[0]}`, ordinary: `effort=${levels[1]}`, hard: `effort=${levels[2]}`, hardest: `effort=${levels[3]}` });
 
 export const PRESETS = {
@@ -42,15 +51,23 @@ export const PRESETS = {
     usage: 'none',
     output: 't3-json',
     session: 'remote',
-    limit: "Claude API rate limit reached|You've hit your \\w+ limit",
+    limit: T3_LIMIT,
     bring: true,
     verified: true,
     looked: LOOKED,
-    table: {
-      mechanical: 'claude-haiku-5-5 provider=claudeAgent effort=low',
-      ordinary: 'claude-sonnet-5-5 provider=claudeAgent effort=medium',
-      hard: 'claude-opus-5-5 provider=claudeAgent effort=high',
-      hardest: 'claude-opus-5-5 provider=claudeAgent effort=max',
-    },
+    table: T3_TABLE,
+  },
+  't3-workflow': {
+    cmd: 'minions _t3-workflow {repo} --provider {provider:claudeAgent} --model {model} --option {options} --ref {ref} --title {title} --key minions-{agent}',
+    usage: 'none',
+    output: 't3-json',
+    session: 'remote',
+    limit: T3_LIMIT,
+    stop: 't3 workflow cancel {run} --reason "stopped by Minions"',
+    bring: true,
+    workflows: true,
+    verified: false,
+    looked: LOOKED,
+    table: T3_TABLE,
   },
 };
