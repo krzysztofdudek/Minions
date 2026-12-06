@@ -177,7 +177,6 @@ export function settleSituation(ctx, lead) {
       cards: c ? [c] : t.about,
       text: `${c ? `Card ${c.no} (${c.title}) is done` : `The tag ${t.tag} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
       moves: [
-        `when his own words on the board already settle it, record them: ${ctx.cmd(`tick ${c ? c.no : t.tag} --words "<his exact words>"`)}`,
         ask('--nothing-waits', `${c ? `--card ${c.no}` : `--tag ${t.tag}`} --look <card>/<exhibit>, with what he looks at and where`),
       ],
     };

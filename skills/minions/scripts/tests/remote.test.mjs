@@ -123,7 +123,7 @@ test('remote: a lead in another session, on a board that is not the top of the m
   await b.settle();
   const out = JSON.parse(fs.readFileSync(seen, 'utf8'));
   const root = fs.realpathSync.native(dir).split(path.sep).join('/');
-  assert.equal(out.prompt, `You are a Minions lead. Run: ${TOOL} brief L1 --root ${root}. Do what it prints. End with the one line the tool gives you.`);
+  assert.equal(out.prompt, `You are a Minions lead. Run: ${TOOL} brief L1 --raised --root ${root}. Do what it prints. End with the one line the tool gives you.`);
   assert.match(out.brief, new RegExp(`answer Q1 "…" --root ${root}$`, 'm'));
   assert.match(out.brief, new RegExp(`lead L1 --made <D\\|Q\\|card\\|B\\|V> --note "<what you decided and why, one line>" --root ${root}$`, 'm'));
   assert.equal(out.exit, 0, out.finish);

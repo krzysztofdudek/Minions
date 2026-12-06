@@ -24,7 +24,7 @@ import { settles, settleSituation } from './settle.mjs';
 
 const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he opens the Plan where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
 const SETTLE_HOW = 'Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. The tool asks him nothing about it by itself: what you leave unsettled stays with whoever leads the board.';
-const TICK_HOW = 'The owner ticks this himself, so it is not yours to decide: write it up for him as one question in the five parts, with --card or --tag. Record his words instead only when words of his already on the board settle it. Close the call once it is written up.';
+const TICK_HOW = 'The owner ticks this himself, so it is not yours to decide: write it up for him as one question in the five parts, with --card or --tag. When words of his already on the board settle it, quote them in its context: the tick stays his. Close the call once it is written up.';
 
 const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find)';
 
@@ -230,16 +230,17 @@ export function workerBrief(ctx, batch) {
   const logPart = logged ? ', "changelog": {"group": "fixed", "line": "…"}' : '';
   const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"${docPart}${logPart}}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"${docPart}${logPart}}}`;
   out.push('', '## How you work',
-    `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use \`git stash\`: all worktrees share one list. To set work aside, commit it.`,
-    `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
+    `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use \`git stash\` (all worktrees share one list): commit instead.`,
+    `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
     ...(replaceable(b, batch).length ? [`   The same for a standing probe whose act your cards deliberately change: write its twin, one command red at a commit before the fix it guards and green on your tip, its files outside your checkout, named in the command as {probes}/${twinFolder(batch)}/<file name>. List it under "probe_twins" as {replaces: "P<n>", cmd, files: [<their paths>], at: <that commit>, why}; the tool retires the old one when the batch lands. Never touch a probe your cards do not change.`] : []),
-    '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. For something a person sees, attach an exhibit: a screenshot or an HTML page.',
+    '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
+    '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.',
     ...(logged ? [`   Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
     '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
     ...findingLines(b, cards, known),
     '5. Stuck, or a decision is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report it "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. The owner gets only what he can answer knowing just the product. Do not work around it.' + (cards.some((c) => c.kind === 'defect') ? ' A defect you cannot reproduce: report it "stuck" with "reproduced": false and what you tried.' : ''),
-    '6. When everything is committed, write your report as JSON into this file, with your file tool and not through the shell:',
+    '6. Everything committed: write your report as JSON into this file, with your file tool, not the shell:',
     inboxFile(ctx, `B${batch.first}`),
     '',
     `{"cards": ${example},`,
@@ -251,7 +252,7 @@ export function workerBrief(ctx, batch) {
     '',
     `Then run: ${ctx.cmd(`report B${batch.no}`)}`,
     '',
-    '7. The tool answers: landed, back to you with the reason, or waiting for a review; if back, fix and report again. Your last message is the tool\'s last answer line and nothing else.');
+    '7. The tool answers: landed, waiting for a review, or back with the reason: fix and report again. Your last message is the tool\'s last answer line and nothing else.');
   return out.join('\n');
 }
 
@@ -431,7 +432,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const aboutNo = cards[0]?.no ?? 1;
   how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
   how.push(
-    `${k++}. One pass. Write your verdict as JSON into this file, with your file tool and not through the shell:`,
+    `${k++}. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, lbl),
     '',
     '{"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,',

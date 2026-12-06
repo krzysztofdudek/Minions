@@ -8,15 +8,16 @@ import { runCommand, whereOf, runLine } from './runs.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
 import { driftEntries } from './drift.mjs';
 import { askedTo } from './cmd-board.mjs';
+import { liveAgent } from './moves.mjs';
 import { waitingThing, thingLabel, askLine } from './settle.mjs';
-import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer } from './git.mjs';
+import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { mentions } from './waits.mjs';
-import { stopAgentTree, reconcileAgents } from './runners.mjs';
+import { stopAgentTree, reconcileAgents, runnerOf } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
@@ -46,12 +47,21 @@ export function cmdDispatch(ctx) {
   return { batch: `B${r.batch.no}`, worktree: r.batch.worktree, branch: r.batch.branch };
 }
 
+// An agent in another program's session has nothing of the engine's environment, and its own checkout is on no record.
+// Its prompt tells it apart from a person who reads the same brief: --raised, or the code of a reviewer the engine runs there.
+function noteAgentCheckout(ctx, ent, code) {
+  const b = ctx.board();
+  const reviewer = code != null && liveAgent(b, ent.id) && runnerOf(b, 'reviewer')?.session === 'remote';
+  if (ctx.args.bool('raised') || reviewer) writeAgentMark(ctx.cwd, ctx.root, b.label(ent));
+}
+
 export function cmdBrief(ctx) {
   const t = ctx.args.pos[0];
   if (!t) throw new UsageError('which brief?', ctx.retry('B<n>'));
   let ent = ctx.resolve(t, ['batch', 'review', 'lead']);
   const code = ent.kind_ === 'review' ? reviewCode(ctx) : null;
   if (code != null) checkCode(ctx, ent, code, 'the brief');
+  noteAgentCheckout(ctx, ent, code);
   let adopted = null;
   if (ent.kind_ === 'batch' && waitsForCheckout(ent)) {
     if (!ctx.board().isOpenBatch(ent)) throw new Refusal(`B${ent.no} is ${ent.state} and never had a checkout`, ctx.cmd(`show B${ent.no}`));

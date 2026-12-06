@@ -186,14 +186,15 @@ export function cmdRelease(ctx) {
   const repo = a.get('repo') || null;
   const write = a.bool('write');
   if (write) ctx.requireOwner(`writing version ${version} into ${CHANGELOG}`);
-  const top = topLevel(ctx.cwd) ?? ctx.repoDir(repo, { quiet: true });
+  const batch = a.has('batch') ? ctx.resolve(a.get('batch'), ['batch']) : ctx.batchHere();
+  if (a.has('batch') && (!b.isOpenBatch(batch) || !batch.worktree)) throw new Refusal(`B${batch.no} has no open checkout to write ${CHANGELOG} in; nothing is recorded`, ctx.cmd(`show B${batch.no}`));
+  const top = a.has('batch') ? batch.worktree : topLevel(ctx.cwd) ?? ctx.repoDir(repo, { quiet: true });
   if (!top) throw new Refusal('this folder is not in a git repository', `do: run it in a checkout of the repository the version is for`);
   const file = path.join(top, CHANGELOG);
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const cards = carried(b, version, repo);
   const res = writeRelease(text, version, date, cards.map((c) => c.changelog));
   const json = { version, date, file, from: res.from, cards: cards.map((c) => ({ no: c.no, group: c.changelog.group, line: c.changelog.line })), section: res.section.join('\n') };
-  const batch = ctx.batchHere();
   if (write) {
     fs.writeFileSync(file, res.text);
     ctx.append([{ do: 'release', version, date, cards: cards.map((c) => c.id), batch: batch?.id ?? undefined, repo: repo ?? undefined }]);
@@ -207,7 +208,7 @@ export function cmdRelease(ctx) {
     ctx.out('next: commit it with the version, then tag it');
   } else {
     ctx.out(`nothing is written. Before the release: a reviewer who wrote none of it judges this text by the changelog rules, the lines are mended on their cards (${ctx.cmd('changelog <card> "<group>: <line>"')}), and the owner gives his yes to the final text.`);
-    ctx.out(`then: ${ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''} --write --words "<the owner's yes>"`)}`);
+    ctx.out(`then: ${ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${a.has('batch') ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`)}`);
   }
 }
 

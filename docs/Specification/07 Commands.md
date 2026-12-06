@@ -270,7 +270,7 @@ boundaries and rules for you:
   A worker gives it in its report (7.5); anyone else mends it here until the release carries it.
   A line that went out with a version is refused (`card 21's line went out with version 0.3.0, and a released section is not changed`), and a worker does not mend the line of a card of its own batch here: its report is the record.
   `show` prints `changelog: Fixed: <line>`, with `(released in 0.3.0)` once it went out; its JSON and the page's card carry `changelog` (`{group, title, line, by, released}`), and the page shows it under `For the changelog`.
-- `release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--write --words "…"]`: the release step that writes `CHANGELOG.md` once for a version, at the top of the checkout it runs in.
+- `release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--batch <B>] [--write --words "…"]`: the release step that writes `CHANGELOG.md` once for a version, at the top of the checkout it runs in.
   It carries every card of that repository with a changelog line that landed or was declared done, is not dropped or put away, and went out with no other version.
   The version's section is `## <version> (<date>)` (today by default): it starts from what the file holds under that version already, or else under `## Unreleased`, and adds each card's line, as `- <line>`, to its group, unless the same line stands there already.
   The groups come in the order of the owner's changelog rules (`Before you upgrade`, `Added`, `Changed`, `Fixed`, `Removed`, `Deprecated`, `Security`), the lines within one in the order the file held them, then by card number; a paragraph before the first group and a group of another name are kept, the latter after the others.
@@ -278,7 +278,7 @@ boundaries and rules for you:
   Without `--write` it prints the section and the cards it carries and writes nothing, so a reviewer who wrote none of it judges the text and the lines are mended on their cards first.
   With `--write` and the owner's yes in `--words` it writes the file and records `release`; each card it carried is then released in that version.
   Run again for the same version it writes the same text.
-  Run in a batch's checkout, that batch lands the change (7.7).
+  With `--batch <B>` it works in the checkout of that open batch, and that batch lands the change (7.7); it is run from the console's own folder, since the owner's yes is refused in a batch's checkout (4.1).
   The tool never commits or tags: the release does that with the version.
 - `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), requirements (a line `requirements: 1 agreed with nothing cut from them · 2 in work · 3 delivered`, and every agreed requirement that is not delivered is a reason: `2 requirements not delivered`), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions (those to the owner or the lead hold the release, also one put off until later, whose number is followed by `(put off until …)`; one to someone outside is listed and holds nothing); with `deliver pr`, a target that does not hold the fetched `<remote>/<target>` (7.7.1).
   Ends with `ready` or `not ready: <reasons>`.
@@ -316,6 +316,7 @@ You are a Minions worker. Go to <worktree path> and run: minions brief B3. Do wh
 A runner (11.2) gets the same prompt without the path, because it starts the agent in that directory: `You are a Minions worker. Run: minions brief B3. Do what it prints. End with the one line the tool gives you.`
 
 `brief <B|V|L>` prints the brief of that batch's worker, that review's reviewer or that lead call (8).
+`--raised` is for the prompt of an agent in another program's session (11.2).
 
 `keep <B> --words "…"`: the owner keeps the branch of a show (6.1) after its cards are done or dropped.
 

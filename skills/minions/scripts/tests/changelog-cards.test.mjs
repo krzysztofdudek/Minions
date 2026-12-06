@@ -110,7 +110,7 @@ test('a batch that edits CHANGELOG.md is refused at its report, and lands once t
   assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input }), /B1 landed at/);
 
   const wt2 = wtOf(e.ok(['dispatch', '2']));
-  e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'yes'], { cwd: wt2 });
+  e.ok(['release', '0.3.0', '--date', '2026-12-07', '--batch', 'B2', '--write', '--words', 'yes']);
   git(wt2, 'commit', '-q', '-am', '2: version 0.3.0');
   assert.match(e.ok(['report', 'B2', '--done', 'all', '--note', 'released'], { cwd: wt2 }), /B2 landed at/);
   assert.match(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), /## 0\.3\.0 \(2026-12-07\)\n\n### Fixed\n\n- A fix written before cards carried their lines\.\n- Totals add up\.\n/);

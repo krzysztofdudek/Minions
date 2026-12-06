@@ -107,8 +107,8 @@ A runner is a command template in `runner.<role>.cmd`.
 The tool splits it into arguments (at spaces; double quotes keep an argument together), replaces the placeholders inside each argument and starts the program with that argument list, in the agent's directory (the batch or review worktree; the record's root for a lead), without a shell.
 On Windows a program that resolves to a `.cmd` or `.bat` file is started through `cmd.exe /d /s /c` with each argument quoted by the tool.
 Placeholders: `{prompt}` (the spawn prompt, which by 2.1 needs no quoting; a template without it gets the prompt on standard input instead), `{dir}`, `{root}`, `{model}`, `{provider}`, `{effort}` and `{options}` (what the table names, below), `{log}`, `{usage}` (a file path the runner may write usage to), `{agent}` (the record's writer and the agent's number, `k3x9q2ab-A12`, which no other record and no other attempt shares).
-The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name) and a `PATH` that starts with the tool's `bin` directory, so the agent's `minions` is this installation; every other variable it inherits from the process that starts it.
-The file the agent is started from, `local/agents/<A>.json`, holds only what the tool sets (those two variables and the `bin` directory), never the inherited environment with its tokens, and the tool creates it and its folder readable by their owner alone where the system has such a mode.
+The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name), `MINIONS_AGENT` (what `{agent}` gives, by which an act as the owner is refused, 4.1) and a `PATH` that starts with the tool's `bin` directory, so the agent's `minions` is this installation; every other variable it inherits from the process that starts it.
+The file the agent is started from, `local/agents/<A>.json`, holds only what the tool sets (those three variables and the `bin` directory), never the inherited environment with its tokens, and the tool creates it and its folder readable by their owner alone where the system has such a mode.
 An older version wrote the whole environment into these files and could leave one behind: every command that works on a record first removes each such file it finds under `local/agents/` whose agent is no longer running.
 The end of that agent is still recorded as before, with its usage read from the runner now set for its role.
 Output goes to `local/agents/<A>.log`.
@@ -171,8 +171,10 @@ A preset without a stop command clears one left by another.
 
 **Where the agent runs.**
 `runner.<role>.session` says whether the runner's agent is a child of the engine (`local`, the default) or lives in another program's session that does not inherit the engine's environment (`remote`, such as a T3 thread).
-A remote agent has no `MINIONS_ROOT`, no `MINIONS_BY`, no `MINIONS_REVIEW_CODE` and none of the tool's `bin` on its PATH: its prompt names the tool the engine runs, and what else it needs from the environment travels in the prompt too.
+A remote agent has no `MINIONS_ROOT`, no `MINIONS_BY`, no `MINIONS_AGENT`, no `MINIONS_REVIEW_CODE` and none of the tool's `bin` on its PATH: its prompt names the tool the engine runs, and what else it needs from the environment travels in the prompt too.
 For a reviewer that is `--code` and `--root` (7.6).
+A remote lead, and a remote worker whose batch has a checkout already, gets `brief … --raised`: the tool then writes the file `minions-agent` into the git directory of the linked worktree the brief is read in, which marks it as an agent's checkout (4.1); a remote reviewer's code does the same.
+A main checkout is never marked.
 A remote worker or lead gets `--root` when the record is not the main checkout of the repository its session starts in; when the path holds a character a prompt cannot hold (2.1), the prompt carries `--record <id>` instead.
 The id is made of the record folder's name and a hash of its path.
 The tool writes the path under that id into `minions-records/` in the git common directory of the agent's repository, so every checkout of that repository reads it.
