@@ -16,7 +16,7 @@ import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { consoleThings, settles } from './settle.mjs';
-import { unheldWaits, waitCalled } from './waits.mjs';
+import { unheldWaits, unshownWaits, waitCalled, faultCalled } from './waits.mjs';
 import { enginePlan } from './live.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
@@ -651,17 +651,24 @@ export class Tick {
     }
   }
 
-  // a wait nobody holds gets one lead call once it has waited wait.limit minutes; a call whose wait has ended closes
+  // a wait nobody holds gets one lead call once it has waited wait.limit minutes; a defect nothing shows gets one at once; a call whose wait has ended closes
   waits() {
-    const waits = unheldWaits(this.ctx);
+    const unheld = unheldWaits(this.ctx);
+    const faults = unshownWaits(this.ctx);
+    const all = [...unheld, ...faults];
     for (const l of this.b.leads.values()) {
-      if (l.state !== 'open' || l.situation !== 'wait' || liveAgent(this.b, l.id) || waits.some((w) => w.key === l.key)) continue;
+      if (l.state !== 'open' || l.situation !== 'wait' || liveAgent(this.b, l.id) || all.some((w) => w.key === l.key)) continue;
       this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
       this.say(`L${l.no} closed: what it was raised for no longer waits`);
     }
     if (!runnerOf(this.b, 'lead')) return;
-    for (const w of waits) {
+    for (const w of unheld) {
       if (!w.over || waitCalled(this.b, w)) continue;
+      if (!this.canStart()) return;
+      this.openLeadCall('wait', w.ref, { key: w.key, cards: w.cards });
+    }
+    for (const w of faults) {
+      if (faultCalled(this.b, w)) continue;
       if (!this.canStart()) return;
       this.openLeadCall('wait', w.ref, { key: w.key, cards: w.cards });
     }

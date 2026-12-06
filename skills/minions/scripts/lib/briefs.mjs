@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { unheldWaits } from './waits.mjs';
+import { unheldWaits, unshownWaits } from './waits.mjs';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
@@ -640,18 +640,22 @@ function keepsSituation(ctx, lead) {
 
 function waitSituation(ctx, lead) {
   const b = ctx.board();
-  const w = unheldWaits(ctx).find((x) => x.key === lead.key);
+  const w = [...unheldWaits(ctx), ...unshownWaits(ctx)].find((x) => x.key === lead.key);
   const cards = b.cardsOf(w?.cards ?? lead.cards ?? []);
   if (!w) return { cards, text: 'What this call was raised for no longer waits on the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
+  const cardNo = b.cards.get(w.ref)?.no ?? '<card>';
   const own = {
     unlanded: [`land it: ${w.move}; when it cannot land, the tool says why, and that reason is what you settle`, `cancel it when its work is no longer wanted: ${ctx.cmd(`cancel ${b.label(w.ref)} --why "…"`)}`],
-    stopped: [`read the questions it stopped on: ${ctx.cmd(`show ${b.cards.get(w.ref)?.no ?? '<card>'}`)}`, `when the answer is technical, record it as a rule the next worker follows, so it does not stop again: ${w.move}`],
+    stopped: [`read the questions it stopped on: ${ctx.cmd(`show ${cardNo}`)}`, `when the answer is technical, record it as a rule the next worker follows, so it does not stop again: ${w.move}`],
     twin: [`keep one batch and cancel the other: ${w.move}`],
     silent: [`read what it printed last: ${w.move}`, 'stopping it is the owner\'s (minions stop): write that up for him when it hangs'],
+    unshown: [`show the fault with a probe that is red on the target: ${w.move}`, `when no command can show it, ask the owner one question about the card, which holds the card until he answers: ${ownerAsk(ctx, `--blocks ${cardNo}`)}`],
   }[w.kind] ?? [];
+  const named = cards.length ? ` Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.` : '';
+  if (w.kind === 'unshown') return { cards, text: `${w.what}, since ${w.since} (${w.long}).${named}`, moves: own };
   return {
     cards,
-    text: `Nobody holds this: ${w.what}, since ${w.since} (${w.long}).${cards.length ? ` Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.` : ''}`,
+    text: `Nobody holds this: ${w.what}, since ${w.since} (${w.long}).${named}`,
     moves: [...own, `write it up for the owner when it is his: ${ownerAsk(ctx)}`],
   };
 }

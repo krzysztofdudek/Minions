@@ -371,7 +371,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const bare = b.cardsIn('ready').filter((c) => b.needsRepro(c));
   if (bare.length) add(`${bare.length} ready defect card${bare.length > 1 ? 's have' : ' has'} nothing a command can run to show its fault: ${bare.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} probe ${bare[0].no} "<a command that fails now>"`);
   const faultWaiting = unshownWaits(ctx);
-  const faultCards = faultWaiting.map((w) => b.cards.get(w.ref)).filter(Boolean);
+  const faultCards = faultWaiting.map((w) => b.cards.get(w.ref)).filter((c) => c && !b.needsRepro(c));
   if (faultCards.length) add(`${faultCards.length} ready defect card${faultCards.length > 1 ? 's wait' : ' waits'} for ${faultCards.length > 1 ? 'their' : 'its'} fault to be shown, and no worker is given ${faultCards.length > 1 ? 'them' : 'it'} until a probe shows it: ${faultCards.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} probe ${faultCards[0].no} "<a command that fails on ${b.branchOf(faultCards[0].repo ?? null)} now>"`);
   const offered = offeredProposals(ctx, new Set(faultWaiting.flatMap((w) => w.cards)));
   for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && ctx.lacks(x.cards).length)) {
