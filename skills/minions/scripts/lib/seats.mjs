@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { userDir, readSettings } from './machine.mjs';
+import { realMs } from './clock.mjs';
 import { dirLock, pidAlive, readJson, writeJson, randomBase36, plural } from './util.mjs';
 
 // a seat taken but not yet filled belongs to an engine between taking it and starting its agent
@@ -17,7 +18,7 @@ export function machineCap(env) {
   return Number.isInteger(n) && n >= 0 ? n : null;
 }
 
-function alive(t, now = Date.now()) {
+function alive(t, now = realMs()) {
   const seats = (Array.isArray(t.seats) ? t.seats : []).filter((s) => (s.pid ? pidAlive(s.pid) : pidAlive(s.engine) && now - s.at < UNFILLED_MS));
   const waiting = (Array.isArray(t.waiting) ? t.waiting : []).filter((w) => pidAlive(w.engine) && now - w.seen < WAIT_MS);
   const given = Object.fromEntries(Object.entries(t.given && typeof t.given === 'object' ? t.given : {}).filter(([, at]) => now - at < GIVEN_MS));
@@ -54,7 +55,7 @@ function ahead(t, root, now) {
 // boards take turns: a free seat goes to the waiting board that holds the fewest seats, then to the one given a seat longest ago, then to the one that has waited longest
 export function takeSeat(env, root, ref) {
   const cap = machineCap(env);
-  const now = Date.now();
+  const now = realMs();
   return locked(env, (t) => {
     const free = cap == null ? Infinity : cap - t.seats.length;
     if (free <= ahead(t, root, now)) {
@@ -106,7 +107,7 @@ export function waitsForSeat(env, root) {
   const cap = machineCap(env);
   if (cap == null) return null;
   const t = read(env);
-  if (cap - t.seats.length > ahead(t, root, Date.now())) return null;
+  if (cap - t.seats.length > ahead(t, root, realMs())) return null;
   return `a seat on this machine (${t.seats.length} of ${cap} agents at once)`;
 }
 
