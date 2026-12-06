@@ -21,8 +21,11 @@ What changed between versions of Minions, for the person who runs one version an
 - With no `lead` runner set, a review whose reviewer keeps ending without a verdict no longer becomes a question to you. `minions next` lists it as a move for whoever leads the board.
 - A script of yours that reads the hub's `/state` finds one list under `items` in place of `queues.himself` and `queues.ready`. Ideas, cards in consideration and agreed requirements are no longer in it.
 
+- The model line that `minions dispatch`, `takeover`, `review` and the engine print now ends with where the model came from: `, as no card has a worker pick` (or `reviewer`) when the card has none, or the day of the model data the card's pick was taken from. A script that reads that line has to read the new ending.
+
 ### Added
 
+- `minions pick <card> --worker "<model> provider=<p> effort=<level>, because <why>" --data <yyyy-mm-dd>` says which model and effort works a card, and `--reviewer` says the same for its review. `--clear` takes the pick away. `--data` is the day of the model data the pick was taken from; a day that does not exist, such as 2026-02-30, is refused. A card with a pick uses it before the model table.
 - `minions runner preset t3-workflow` starts each agent as a step of a T3 workflow, so worker, reviewer and lead threads no longer fill your T3 thread list: T3 shows them under the run on its Workflows page. It needs T3's workflows on (Settings → Labs → Workflows); while they are off, the preset and `minions dispatch` say so and start nothing. `minions runner preset t3` stays as it was.
 - `runner.<role>.stop` names a command that stops an agent living in another program when Minions stops it, times it out or loses it. The `t3-workflow` preset sets it to cancel the agent's run in T3.
 - A tag can have a family before a colon, such as `release:0.3.0`, `epic:plan` or `client:jb`, and a card can carry several tags of one family. The family is stored in lower case. A tag with an empty family or name is refused. In `--scope`, `--accepts` and `--blocks`, write it with `tag:` in front (`tag:release:0.3.0`).
