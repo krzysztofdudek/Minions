@@ -5,6 +5,7 @@ import { tagArg } from './tags.mjs';
 import { parseLabel } from './ids.mjs';
 import { Refusal } from './util.mjs';
 import * as B from './cmd-board.mjs';
+import { hasSeries, gone, actInPlace } from './inplace.mjs';
 
 const NAMES = [
   ['put away', 'park'], ['bring back', 'unpark'], ['engine on', 'engine'],
@@ -21,8 +22,6 @@ const cardsWord = (list) => `${list.length === 1 ? 'card' : 'cards'} ${list.join
 function refuse(ctx, n, problem) {
   return new Refusal(`the act of option ${n} does not stand: ${problem}; an option may name one act: ${ACTS_HOW}; nothing is recorded`, ctx.retry());
 }
-
-const hasSeries = (b, tag) => b.series.has(tag) || [...b.cards.values()].some((c) => c.tags.includes(tag));
 
 function seriesOf(ctx, token) {
   const m = String(token).match(/^#?tag:(.+)$/i);
@@ -167,33 +166,6 @@ export function actJson(b, act) {
     ref: act.ref ? b.label(act.ref) : null, rule: act.rule ? b.label(act.rule) : null,
     holds: act.do === 'overturn' ? b.heldIfEnded(act.rule).length : null,
   };
-}
-
-function gone(b, act) {
-  for (const id of act.cards ?? []) {
-    const c = b.cards.get(id);
-    if (!c) return 'a card it names is no longer on the board';
-    if (c.mark === 'dropped' && !['drop', 'unpark'].includes(act.do)) return `card ${c.no} is dropped`;
-  }
-  if (act.tag && !hasSeries(b, act.tag)) return `the tag ${act.tag} is no longer on the board`;
-  if (act.rule && !b.decisions.has(act.rule)) return 'the decision it names is no longer on the board';
-  return null;
-}
-
-export function actInPlace(b, act) {
-  if (gone(b, act)) return false;
-  const cards = (act.cards ?? []).map((id) => b.cards.get(id));
-  switch (act.do) {
-    case 'accept': return cards.every((c) => c.accepted);
-    case 'drop': return cards.every((c) => c.mark === 'dropped');
-    case 'park': return act.tag ? b.series.get(act.tag)?.state === 'parked' : cards.every((c) => c.mark === 'deferred');
-    case 'unpark': return act.tag ? b.series.get(act.tag)?.state !== 'parked' : cards.every((c) => !c.mark || c.mark === 'open');
-    case 'done': return cards.every((c) => !!c.done || !!c.landed);
-    case 'engine': return !!b.engine?.on;
-    case 'overturn': return !b.decisionInForce(b.decisions.get(act.rule));
-    case 'fine': return b.fine?.has?.(act.ref) ?? false;
-    default: return false;
-  }
 }
 
 function already(b, act) {

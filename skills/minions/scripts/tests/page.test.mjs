@@ -898,6 +898,15 @@ test('page: dropping one card asks first; the first card of Ready offers no move
   assert.match(pageCode(html, 'inspector'), /\.filter\(\(a\) => a\[0\] === 'movedown' \|\| base\.place > 1\)/);
 });
 
+test('page: Not yet on a pull request still in care takes it off the list and the count at once', () => {
+  const h = pageHelpers(['withoutHeldPrs', 'mergesOf', 'openPrItem']);
+  const st = { merges: { count: 2, batches: [{ batch: 'B1', cards: [1], can: false, look: null }, { batch: 'B2', cards: [2], can: false, look: null }] } };
+  assert.equal(h.openPrItem(st.merges.batches[0]).item, 'B1');
+  assert.deepEqual(h.mergesOf(h.withoutHeldPrs(st, new Set(['merge-B1']))).batches.map((x) => x.batch), ['B2']);
+  assert.equal(h.mergesOf(h.withoutHeldPrs(st, new Set())).count, 2);
+  assert.deepEqual(h.withoutHeldPrs({}, new Set(['merge-B1'])), {});
+});
+
 test('page: a pull request still in care is an item of Your turn when others wait, so the heading, the list and the pager count alike', () => {
   const h = pageHelpers(['mergesOf', 'thingsOnYou', 'openPrItem']);
   const batches = [{ batch: 'B1', url: 'u1', cards: [1], can: true, look: null }, { batch: 'B2', url: 'u2', cards: [2], can: false, look: null }];

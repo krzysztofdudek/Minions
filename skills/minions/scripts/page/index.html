@@ -254,9 +254,9 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .stands .stat dd { margin: 0; color: var(--bone); overflow-wrap: anywhere; }
 .stands .stat .warn dd { color: var(--amber); }
 .empty-turn ~ .stands, .empty-turn ~ .outside { max-width: 640px; width: calc(100% - 16px); margin-left: auto; margin-right: auto; }
-.done-today .olist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; background: rgba(255,255,255,.018); }
-.done-today .olist li .oc { grid-column: 1; }
-.done-today .olist li .btn { grid-column: 2; grid-row: 1 / span 2; }
+.done-today .olist li, .put-off .olist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; background: rgba(255,255,255,.018); }
+.done-today .olist li .oc, .put-off .olist li .oc { grid-column: 1; }
+.done-today .olist li .btn, .put-off .olist li .btn { grid-column: 2; grid-row: 1 / span 2; }
 .qi .qc b { font-weight: 500; color: var(--gold); }
 .qnote { margin-top: auto !important; padding: 12px 18px 14px; font-size: 12px; color: var(--gray); line-height: 1.5; }
 .outside { margin: 6px 8px 0; padding: 12px 10px 4px; border-top: 1px solid var(--border); }
@@ -1113,7 +1113,12 @@ function waitsOf(c, st) {
   if (/^\[owner\]/.test(pend.text)) return 'tick';
   return 'other';
 }
-function buildModel(st) {
+function withoutHeldPrs(st, hide) {
+  const m = st.merges;
+  return m && m.batches ? { ...st, merges: { ...m, batches: m.batches.filter((x) => !hide.has('merge-' + x.batch)) } } : st;
+}
+function buildModel(raw) {
+  const st = withoutHeldPrs(raw, S.hide);
   const M = { st, cards: {}, ready: [], ideas: [], considering: [], checking: [], doing: [], done: [], parked: [], doneCount: 0, parkedCount: 0, queue: [], agents: [], running: [], areas: [] };
   const put = (c, col, extra) => { const x = Object.assign({}, c, { col }, extra || {}); M.cards[c.no] = x; return x; };
   const cols = st.columns || {};
@@ -1516,7 +1521,7 @@ function mergesOf(st) {
   return { count: m.batches ? batches.length : m.count || 0, batches };
 }
 function thingsOnYou(L) { return L.queue.filter((w) => w.kind !== 'openpr').length + mergesOf(L.st).count; }
-function openPrItem(x) { return { kind: 'openpr', id: 'merge-' + x.batch, label: x.batch, url: x.url, cards: x.cards || [], held: [], since: x.look ? ms(x.look.at) : NaN, look: x.look ? x.look.line : '', lookParts: x.look ? x.look.parts : null, area: x.area, on: x.on, blind: x.blind }; }
+function openPrItem(x) { return { kind: 'openpr', id: 'merge-' + x.batch, item: x.batch, label: x.batch, url: x.url, cards: x.cards || [], held: [], since: x.look ? ms(x.look.at) : NaN, look: x.look ? x.look.line : '', lookParts: x.look ? x.look.parts : null, area: x.area, on: x.on, blind: x.blind }; }
 function mergesBlock(L) {
   const mg = mergesOf(L.st);
   if (!mg.count) return '';
@@ -1653,8 +1658,7 @@ function sinceLine(L) {
   if (s.red) parts.push('<a href="#/health/red">' + (s.red === 1 ? '1 landing came back red' : s.red + ' landings came back red') + (s.fixed === s.red ? (s.red === 1 ? ' and was fixed' : ' and were fixed') : s.fixed ? ', ' + s.fixed + ' fixed' : '') + '</a>');
   if (s.reverts) parts.push('<a href="#/health/red">' + plural(s.reverts, 'revert') + '</a>');
   if (s.words) parts.push('<a href="#/rules">' + plural(s.words, 'act') + (wide ? ' recorded in your name</a> (review)' : ' in your name</a>'));
-  if (s.decided) parts.push('<a href="#/rules">' + plural(s.decided, 'ruling') + ' decided without asking</a>');
-  if (!parts.length) return head + 'nothing landed, nothing was recorded in your name and nothing was decided without asking.';
+  if (!parts.length) return head + 'nothing landed and nothing was recorded in your name.';
   return head + parts.join(SEP);
 }
 function renderHeader() {
@@ -1729,8 +1733,15 @@ function ownBlock(L) {
   if (!own.length) return '';
   return '<section class="outside own" aria-labelledby="own-h" data-k="own"><h2 class="lbl" id="own-h">What you do yourself · ' + own.length + '</h2><ul class="olist">' +
     own.map((t) => '<li data-k="own-' + t.no + '"><a class="orow" href="#/board/' + t.no + '" data-k="own-open-' + t.no + '"><b>' + t.no + '</b> ' + esc(t.title) + (t.proposed ? ' <span class="muted">· proposed by ' + esc(whoText(t.by)) + '</span>' : '') +
-      (t.plain ? '<span class="oc">' + esc(t.plain) + '</span>' : '') + (t.holds.length ? '<span class="oc">Holds ' + t.holds.join(', ') + '</span>' : '') + '</a></li>').join('') +
+      (t.plain ? '<span class="oc">' + esc(t.plain) + '</span>' : '') + (t.holds.length ? '<span class="oc">Holds ' + t.holds.join(', ') + '</span>' : '') + '</a><button type="button" class="btn sm quiet" data-act="notyettask" data-arg="' + t.no + '" data-k="own-notyet-' + t.no + '" aria-haspopup="dialog">Not yet…</button></li>').join('') +
     '</ul><p class="onote">Nobody is sent to these: you do them. Open one to take it, drop it or mark it done; the cards that wait after it then move on.</p></section>';
+}
+function laterBlock(L) {
+  const list = (L.st && L.st.later) || [];
+  if (!list.length) return '';
+  return '<section class="outside put-off" aria-labelledby="po-h" data-k="put-off"><h2 class="lbl" id="po-h">Put off by you · ' + list.length + '</h2><ul class="olist">' +
+    list.map((x) => '<li data-k="po-' + esc(x.label) + '"><span class="dt"><b>' + esc(x.label) + '</b> ' + esc(x.title) + '</span><span class="oc">' + esc(cap(x.text)) + (x.words && x.words !== 'Not yet' ? ' · your words: “' + esc(x.words) + '”' : '') + '</span><button type="button" class="btn sm quiet" data-act="laterback" data-arg="' + esc(x.label) + '" data-k="po-back-' + esc(x.label) + '" aria-label="Bring back ' + esc(x.label) + '">Bring back</button></li>').join('') +
+    '</ul><p class="onote">Each comes back by itself when its time comes.</p></section>';
 }
 function outsideBlock(L) {
   const out = (L.st && L.st.outside) || [];
@@ -1785,12 +1796,12 @@ function vTurn() {
   if (!q.length) {
     $('#body').classList.add('one');
     const mg = mergesOf(L.st);
-    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>' + (mg.count ? plural(mg.count, 'pull request') + ' wait' + (mg.count === 1 ? 's' : '') + ' for your merge.' : 'Nothing waits on you.') + '</h2><p>New questions appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + standsHtml(L) + doneBlock() + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L);
+    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>' + (mg.count ? plural(mg.count, 'pull request') + ' wait' + (mg.count === 1 ? 's' : '') + ' for your merge.' : 'Nothing waits on you.') + '</h2><p>New questions appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + standsHtml(L) + doneBlock() + ownBlock(L) + outsideBlock(L) + laterBlock(L) + owedBlock(L) + mergesBlock(L);
   }
   const it = curItem();
   const pillQ = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
   const list = '<section class="pane" aria-labelledby="q-h" data-hold="queue"><div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column">' + standsHtml(L) + '<div class="pane-h"><h2 class="lbl" id="q-h">Waits on you</h2><span class="n">' + q.length + '</span><span class="grow"></span>' + pillQ + '</div>' +
-    '<ol class="qlist" data-list="queue">' + q.map((w) => waitRow(w, compact() ? null : it)).join('') + '</ol><p class="qnote">First what holds the most cards, then the oldest. <span class="keyhint"><kbd>J</kbd> <kbd>K</kbd> move.</span></p>' + doneBlock() + ownBlock(L) + outsideBlock(L) + owedBlock(L) + '</div></section>';
+    '<ol class="qlist" data-list="queue">' + q.map((w) => waitRow(w, compact() ? null : it)).join('') + '</ol><p class="qnote">First what holds the most cards, then the oldest. <span class="keyhint"><kbd>J</kbd> <kbd>K</kbd> move.</span></p>' + doneBlock() + ownBlock(L) + outsideBlock(L) + laterBlock(L) + owedBlock(L) + '</div></section>';
   const ctx = '<aside class="pane ctx" aria-label="Context of this item"><div class="pane-b" data-scroll="ctx">' + ctxHtml(it) + '</div></aside>';
   S.stageKey = stageKey(it);
   if (S.mode === 'wide') return list + '<div class="stage-col"><div class="stage-wrap" data-scroll="stage">' + stageHtml(it) + '</div></div>' + ctx;
@@ -1852,7 +1863,7 @@ function ctxHtml(it) {
     '<section><h3 class="lbl">Trace</h3>' + (trace.length ? '<ol class="trace">' + trace.map((t) => '<li><span title="' + exact(ms(t.at)) + '">' + clock(ms(t.at)) + '</span><span>' + esc(noUrl(t.text)) + '</span></li>').join('') + '</ol>' : '<p class="muted" style="font-size:12.5px">No related events in the last fifty.</p>') + '</section>';
 }
 function stageHead(it, meta) {
-  return '<div class="st-meta"><span class="kind">' + KIND[it.kind][0] + '</span>' + meta + '</div><h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>';
+  return '<div class="st-meta"><span class="kind">' + KIND[it.kind][0] + '</span>' + meta + '<span class="grow"></span><button type="button" class="btn sm quiet" data-act="notyet" data-k="act-notyet" aria-haspopup="dialog">Not yet…</button></div><h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>';
 }
 function stageHtml(it) {
   if (it.kind === 'question') return stQuestion(it);
@@ -2609,7 +2620,8 @@ function openRuleSheet(label) {
   const words = x.by === 'owner' && x.words ? '<div class="words"><q>' + esc(x.words) + '</q><small>your words, ' + esc(viaWord(x.via) || 'from the command line') + '</small></div>' : '<p class="muted" style="font-size:12.5px;margin-top:6px">Recorded by ' + esc(whoText(x.by)) + ', not in your words.</p>';
   const body = '<p style="font-size:14.5px;line-height:1.5">' + esc(x.text) + '</p>' + words + '<dl class="kv" style="margin-top:12px"><dt>Since</dt><dd>' + tm(x.at) + '</dd><dt>Reaches</dt><dd>' + esc(r ? reachNow(r) : x.reach || '') + '</dd>' + (r && r.boundary ? '<dt>Kind</dt><dd>a boundary, printed first in every brief</dd>' : '') + '</dl>';
   const btn = (k, label2, cls) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-dlg="' + k + '" data-rule="' + esc(label) + '" data-k="rs-' + k + '" aria-haspopup="dialog">' + label2 + '</button>';
-  const foot = '<button type="button" class="btn quiet" data-dlg="close" data-k="rs-close">Close <kbd>Esc</kbd></button>' + (d ? btn('rsoverturn', 'Overturn…', 'primary') : '') + (r && !isOnce(r) && !d ? btn('rsend', 'End…', '') + btn('rsreplace', 'Replace…', 'primary') : '');
+  const theirs = !d && x.by !== 'owner';
+  const foot = '<button type="button" class="btn quiet" data-dlg="close" data-k="rs-close">Close <kbd>Esc</kbd></button>' + (d ? btn('rsoverturn', 'Overturn…', 'primary') : '') + (theirs ? btn('rsoverturn', 'Overturn…', '') : '') + (r && !isOnce(r) && !d ? btn('rsend', 'End…', '') + btn('rsreplace', 'Replace…', 'primary') : '');
   openLayer(dlgShell('rs', 'Rule ' + esc(label), esc(ruleGroup(x)), body, foot), { focus: '[data-k="rs-close"]' });
 }
 const GROUP_ORDER = ['Boundaries', 'Everyone', 'Lead', 'Workers', 'Reviewers'];
@@ -2771,6 +2783,7 @@ function actWhat(b) {
   const list = (b.cards != null ? [].concat(b.cards) : b.card != null ? [b.card] : []).map((x) => cno(x)).filter((x) => x != null);
   const nm = list.length ? cardsName(list) : 'the card';
   switch (b.do) {
+    case 'later': return b.back ? 'bring ' + b.item + ' back' : 'put it off';
     case 'answer': return 'send your answer to ' + b.q;
     case 'keep': return 'keep the default of ' + b.q;
     case 'tick': return list.length ? 'record your tick on ' + nm : 'tick the series ' + b.card;
@@ -3068,6 +3081,9 @@ const ACT = {
     holdAct({ do: 'keep', q: id }, 'Kept the default of ' + id + (oa ? ', and the board ' + oa.text : '') + ': ' + it.default, { hide: id, restore: restoreTurn(id), what: 'keeping the default of ' + id, undone: 'the default of ' + id + ' was not kept; the question waits again' });
     focusStage();
   },
+  notyet: () => openNotYet(curItem()),
+  laterback: (a) => doAct({ do: 'later', item: a, back: true }, { text: 'Brought ' + a + ' back.' }),
+  notyettask: (a) => { const t = ((M().st || {}).own || []).find((x) => String(x.no) === String(a)); if (t) openNotYet({ item: String(t.no), title: t.title, task: t.no }); },
   opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || it.kind === 'merge' || it.kind === 'openpr' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
   extab: (a) => { const it = curItem(); S.exIdx[it.id] = +a; render(); },
   tickyes: () => {
@@ -3285,6 +3301,36 @@ DLG.confirmyes = () => { const f = DLG._confirm; DLG._confirm = null; closeLayer
 DLG.rsreplace = (b) => { const r = M().rules.find((x) => x.label === b.dataset.rule); closeLayer(true); if (r) openRuleDialog(r); };
 DLG.rsend = (b) => ACT.endrule(b.dataset.rule);
 DLG.rsoverturn = (b) => { const l = b.dataset.rule; closeLayer(true); openOverturnDialog(l); };
+function openNotYet(it) {
+  if (!it) return;
+  DLG._later = it;
+  const body = '<label class="flabel" for="ny-day">Show it again on <small>a day</small></label><input class="field" type="date" id="ny-day">' +
+    '<label class="flabel" for="ny-on">Or once this is done <small>a card number or a tag</small></label><input class="field" type="text" id="ny-on" autocomplete="off">' +
+    '<label class="flabel" for="ny-words">Your words <small>kept as you type them; empty uses the button’s label</small></label><textarea class="field" id="ny-words" rows="2"></textarea><div class="err" id="ny-err" hidden>Give a day, or a card or a tag, not both.</div>';
+  const foot = '<span class="note">Name nothing and it comes back tomorrow.</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="notyetsave" data-k="confirm-yes">Not yet <kbd>' + MOD + ' ↵</kbd></button>';
+  openLayer(dlgShell('ny', 'Not yet', esc(it.task ? it.title : itemTitle(it)), body, foot), { focus: '#ny-day', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.notyetsave(); return true; } return false; } });
+}
+DLG.notyetsave = () => {
+  const it = DLG._later; if (!it) return;
+  const day = $('#ny-day').value;
+  const on = $('#ny-on').value.trim();
+  if (day && on) { $('#ny-err').hidden = false; return; }
+  const words = $('#ny-words').value;
+  const body = { do: 'later', item: it.item };
+  if (day || on) body.until = day || on;
+  if (words.trim()) body.words = words;
+  const said = 'Put off until ' + (day || (on ? on + ' is done' : 'tomorrow')) + ': it is recorded ' + SENT_WHEN;
+  const undone = 'it was not put off; it waits for you again';
+  DLG._later = null;
+  closeLayer(true);
+  if (it.task) {
+    holdAct(body, said, { hideCard: it.task, what: 'putting it off', undone });
+  } else {
+    leaveItem(it);
+    holdAct(body, said, { hide: it.id, restore: restoreTurn(it.id), what: 'putting it off', undone });
+  }
+  focusStage();
+};
 
 function openKeys() {
   const row = (label, keys) => '<div><span>' + label + '</span><span>' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</span></div>';
@@ -3679,7 +3725,7 @@ app.addEventListener('click', (e) => {
 }, false);
 app.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.id === 'ans-text') { const it = curItem(); if (!it) return; const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' }); st.text = t.value; const can = st.choice !== null || t.value.trim(); const btn = $('[data-act="answer"]'); if (btn) { if (can) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } const h = $('#st-hint'); if (h) { h.classList.remove('warn'); h.textContent = can ? 'Goes to ' + (it.by || 'the asker') + ' in your words' : 'Pick an option, or type your words'; } }
+  if (t.id === 'ans-text') { const it = curItem(); if (!it) return; const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' }); st.text = t.value; const can = st.choice !== null || t.value.trim(); const btn = $('[data-act="answer"]'); if (btn) { if (can) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } const h = $('#st-hint'); if (h) { h.classList.remove('warn'); const p = it.parts && it.parts.complete ? it.parts : null; const oa = st.choice !== null && p && p.options[st.choice] ? p.options[st.choice].act : null; h.textContent = can ? 'Goes to ' + (it.by || 'the asker') + ' in your words' + (oa ? ', and the board ' + oa.text : '') : 'Pick an option, or type your words'; } }
   if (t.id === 'nothis-text') { const it = curItem(); if (!it || !S.nothis[it.id]) return; S.nothis[it.id].text = t.value; const btn = $('[data-act="sendback"]'); if (btn) { if (t.value.trim()) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } }
   if (t.id === 'bsearch') { S.f.q = t.value; renderColsOnly(); }
 });

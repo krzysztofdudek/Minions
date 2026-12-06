@@ -130,8 +130,8 @@ function actAllowed(req, token) {
   return null;
 }
 
-export function pageWithToken(token) {
-  return fs.readFileSync(PAGE_FILE, 'utf8').split('__MINIONS_TOKEN__').join(token);
+export function pageWithToken(token, file = PAGE_FILE) {
+  return fs.readFileSync(file, 'utf8').split('__MINIONS_TOKEN__').join(token);
 }
 
 export function rootCtx(root, command = 'board', argv = [], stdin = '') {
@@ -140,7 +140,7 @@ export function rootCtx(root, command = 'board', argv = [], stdin = '') {
   return ctx;
 }
 
-const BOOLEANS = { move: ['top', 'bottom'], tag: ['close', 'reopen', 'park', 'unpark'], add: ['top', 'done'], decide: ['boundary'] };
+const BOOLEANS = { later: ['back'], move: ['top', 'bottom'], tag: ['close', 'reopen', 'park', 'unpark'], add: ['top', 'done'], decide: ['boundary'] };
 
 const CRITERION_MARK = { test: 'run', run: 'run', see: 'see', owner: 'owner' };
 
@@ -195,6 +195,11 @@ async function runAct(root, act) {
       const ent = probe.resolve(q, ['question']);
       const pick = ent.meanwhile != null && ent.default ? ['--pick', String(ent.meanwhile)] : [];
       return call('answer', B.cmdAnswer, [q, `ok, keep the default${ent.default ? `: ${ent.default}` : ''}`, ...pick, ...w(LABELS.keep)]);
+    }
+    case 'later': {
+      const until = act.until != null && String(act.until).trim() !== '' ? ['--until', String(act.until).trim()] : [];
+      const back = act.back ? ['--back'] : [];
+      return call('later', B.cmdLater, [need(act.item, 'item'), ...until, ...back, ...w(act.back ? 'Bring back' : 'Not yet')]);
     }
     case 'tick': {
       const pos = [String(need(act.card, 'card'))];
@@ -294,7 +299,7 @@ async function runAct(root, act) {
     case 'fine':
       return call('fine', B.cmdFine, [String(need(act.label, 'label')), ...w(LABELS.fine)]);
     default:
-      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|tick|return|accept|consider|drop|park|unpark|move|add|edit|decide|end|overturn|tag|engine|stop|fine|seen", …}');
+      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|later|tick|return|accept|consider|drop|park|unpark|move|add|edit|decide|end|overturn|tag|engine|stop|fine|seen", …}');
   }
 }
 

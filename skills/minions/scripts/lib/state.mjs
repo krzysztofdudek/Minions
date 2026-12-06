@@ -3,6 +3,7 @@ import { Config, strictest } from './config.mjs';
 import { localDay } from './util.mjs';
 import { tickedTag } from './tags.mjs';
 import { splitOption, partsComplete } from './asked.mjs';
+import { actInPlace } from './inplace.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
@@ -55,6 +56,7 @@ export class Board {
     this.ownerActs = [];
     this.fine = new Set();
     this.cleared = new Map();
+    this.laters = new Map();
     this.owedLines = new Map();
     this.refStates = new Map();
     this.repointed = new Map();
@@ -985,7 +987,25 @@ export class Board {
   }
 
   ownerQuestions() {
-    return this.questionsOpen().filter((q) => q.to === 'owner' && !this.toRewrite(q));
+    return this.questionsOpen().filter((q) => q.to === 'owner' && !this.toRewrite(q) && !this.laterOf(`q:${q.id}`));
+  }
+
+  laterOf(key) {
+    const l = this.laters.get(key);
+    return l && !this.laterOver(l.until) ? l : null;
+  }
+
+  laterOver(until) {
+    if (until.day) return localDay() >= until.day;
+    if (until.card) {
+      const c = this.cards.get(until.card);
+      return !c || c.mark === 'dropped' || this.isDone(c);
+    }
+    return this.series.get(until.tag)?.state === 'closed' || !this.cardsLeft(until.tag).length;
+  }
+
+  cardsLeft(tag) {
+    return [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped' && !this.isDone(c));
   }
 
   standingProbes(repo) {
@@ -1033,12 +1053,13 @@ export class Board {
     let last = null;
     for (const e of this.ownerActs) {
       if (e.n <= sinceN || (e.do === 'seen' && e.via === 'board')) continue;
+      const did = e.do === 'later' && e.back ? 'later.back' : e.do;
       if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && e.n === last.lastN + 1) {
-        last.what.push(e.do);
+        last.what.push(did);
         last.lastN = e.n;
         continue;
       }
-      last = { words: e.words ?? null, what: [e.do], via: e.via ?? null, at: e.at, n: e.n, lastN: e.n };
+      last = { words: e.words ?? null, what: [did], via: e.via ?? null, at: e.at, n: e.n, lastN: e.n };
       out.push(last);
     }
     return out;
@@ -1750,15 +1771,23 @@ const HANDLERS = {
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(String).map((l) => (/^https?:\/\//i.test(l) ? { url: l } : { exhibit: l })) : [];
-    b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
+    if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) for (const x of inWork(b)) buildsUnder(b, x, e.at);
+  },
+  later(b, e) {
+    for (const key of e.items ?? []) {
+      if (e.back) b.laters.delete(key);
+      else b.laters.set(key, { until: e.until, n: e.n, at: e.at, by: e.by, words: e.words ?? null, put: true });
+    }
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
     if (!q || q.answer) return;
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}) };
+    const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}) };
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;
     if (l && l.state === 'open') {
       l.state = 'closed';

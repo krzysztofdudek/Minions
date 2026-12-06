@@ -134,8 +134,8 @@ export function heldByOwner(ctx) {
   const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.heldCards(q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
   const parts = [
     [b.ownerQuestions().filter(holds).length, 'question'],
-    [b.cardsIn('owner').filter((c) => [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],
-    [b.prBatches().filter((x) => b.ownerMerges(x)).length, 'pull request to merge', 'pull requests to merge'],
+    [b.cardsIn('owner').filter((c) => !b.laterOf(`task:${c.id}`) && [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],
+    [b.prBatches().filter((x) => b.ownerMerges(x) && !b.laterOf(`merge:${x.id}`)).length, 'pull request to merge', 'pull requests to merge'],
   ].filter(([n]) => n);
   return { total: parts.reduce((s, [n]) => s + n, 0), text: parts.map(([n, one, many]) => plural(n, one, many)).join(', ') };
 }
@@ -347,7 +347,7 @@ function sinceSeen(b) {
     else if (e.do === 'batch.revert') reverts++;
   }
   const fixed = [...red].filter((id) => b.batches.get(id)?.state === 'landed').length;
-  return { at: b.seen?.at ?? null, cards: landedCards.size, batches: batches.size, red: red.size, fixed, reverts, words: b.ownerWords(from).length, decided: b.agentDecisionsSince(from).length };
+  return { at: b.seen?.at ?? null, cards: landedCards.size, batches: batches.size, red: red.size, fixed, reverts, words: b.ownerWords(from).length };
 }
 
 function today(b) {
