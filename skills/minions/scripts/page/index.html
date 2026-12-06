@@ -2696,7 +2696,7 @@ function inspector(no, how, readonly) {
     if (col === 'checking' && queue().some((w) => w.kind === 'tick' && w.card === no)) acts.push(['tickcard', 'Open your tick', '↵', 'check']);
     if (col === 'parked' || col === 'dropped') acts.push(['unpark', 'Bring back', '', 'bringback']);
   }
-  if (col === 'doing' && c.batch && !compact()) { const ag = (c.batch.agents || []).slice(-1)[0]; if (ag) acts.push(['openagent', 'Watch the ' + ag.role, readonly ? '' : 'L', 'live']); }
+  if (col === 'doing' && c.batch) { const ag = (c.batch.agents || []).slice(-1)[0]; if (ag) acts.push(['openagent', 'Watch the ' + ag.role, readonly ? '' : 'L', 'live']); }
   const facts = '<div class="facts"><span>class <b>' + esc(c.class) + '</b></span><span>kind <b>' + esc(c.kind) + '</b></span>' + ((c.tags || []).length ? '<span>' + ((c.tags || []).length > 1 ? 'tags' : 'tag') + ' <b>' + c.tags.map(esc).join(', ') + '</b></span>' : '') + (c.area ? '<span>area <b>' + esc(c.area) + '</b></span>' : '') + (c.repo ? '<span>repo <b>' + esc(c.repo) + '</b></span>' : '') + ((c.refs || []).length ? '<span>' + (c.refs.length > 1 ? 'references' : 'reference') + ' <b>' + c.refs.map(esc).join(', ') + '</b></span>' : '') + (c.by ? '<span>filed by <b>' + esc(c.by === 'owner' ? 'you' : c.by) + '</b></span>' : '') + '</div>';
   const tagLine = (c.tags || []).length ? '<span class="iser">' + c.tags.map((t) => 'tag ' + esc(t)).join(' · ') + '</span>' : '';
   const openPr = col === 'doing' && c.batch ? prLink(c.batch.pr, 'btn sm primary', 'ia-openpr') : '';
