@@ -3944,7 +3944,7 @@ function listMove(d, e, a) {
   const s = S.screen;
   if (s === 'turn') { const row = a && a.closest ? a.closest('[data-k^="qi-"]') : null; if (row) { const q = queue(); const i = q.findIndex((w) => 'qi-' + w.id === row.getAttribute('data-k')); const n = q[i + d]; if (n) { go('turn/' + encodeURIComponent(n.id), true); setTimeout(() => { const el = app.querySelector('[data-k="qi-' + CSS.escape(n.id) + '"]'); if (el) el.focus(); }, 0); } return true; } stepTurn(d); return true; }
   if (s === 'board') return boardMove(d, a);
-  if (s === 'plan') { const rows = $$('#plan-b .prow'); const i = rows.indexOf(a && a.closest ? a.closest('.prow') : null); const n = rows[i < 0 ? 0 : i + d]; if (n) { n.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest' }); } return true; }
+  if (s === 'plan') return planMove(d, a);
   if (s === 'live') { const all = liveList(M()); const i = all.findIndex((x) => x.label === S.liveSel); const n = all[i + d]; if (n) { go('live/' + n.label, true); setTimeout(() => { const el = app.querySelector('[data-k="ag-' + n.label + '"]'); if (el && inList(a)) el.focus(); }, 0); } return true; }
   if (s === 'series') {
     if (a && a.closest && a.closest('[data-list="reg"]')) { const rows = $$('[data-list="reg"] tr[tabindex]'); const i = rows.indexOf(a.closest('tr')); const n = rows[i + d]; if (n) n.focus(); return true; }
@@ -3953,6 +3953,24 @@ function listMove(d, e, a) {
   if (s === 'rules') { const lis = $$('[data-rule]'); const i = lis.indexOf(a && a.closest ? a.closest('[data-rule]') : null); const n = lis[i < 0 ? 0 : i + d]; if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } return true; }
   if (s === 'health') { const t = healthTiles(M()); const i = t.findIndex((x) => x.id === S.healthSel); const n = t[i + d]; if (n) { go('health/' + n.id, true); setTimeout(() => { const el = app.querySelector('[data-k="ht-' + n.id + '"]'); if (el) el.focus(); }, 0); } return true; }
   return false;
+}
+function planMove(d, a) {
+  const rows = $$('#plan-b .prow');
+  const focused = a && a.closest ? a.closest('#plan-b .prow') : null;
+  const open = S.sel != null && S.planGroup ? app.querySelector('#plan-b [data-k="pr-' + CSS.escape(S.planGroup) + '-' + S.sel + '"]') : null;
+  const ref = focused || open;
+  const n = ref ? rows[rows.indexOf(ref) + d] : rows[0];
+  if (!n) return true;
+  const k = n.dataset.k;
+  if (S.sel != null) {
+    const arg = n.dataset.arg; const j = arg.lastIndexOf('|');
+    S.planGroup = S.planShownGroup = arg.slice(0, j); S.sel = cno(arg.slice(j + 1));
+    history.replaceState(null, '', '#/' + planPath(S.planGroup, S.sel));
+    loadCard(S.sel); render();
+  }
+  const el = app.querySelector('#plan-b [data-k="' + CSS.escape(k) + '"]');
+  if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest' }); }
+  return true;
 }
 function visibleCols() { return $$('#cols .col').map((c) => c.getAttribute('data-colid')); }
 function cardsOfCol(id) { return $$('#cols .col[data-colid="' + id + '"] [data-card]').map((x) => cno(x.dataset.card)); }
