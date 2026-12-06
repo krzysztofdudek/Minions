@@ -525,6 +525,7 @@ async function demo(cdp, page) {
   await sleep(800);
   if (compact) await click(main, '[data-k="pc-ready"]');
   const lane = main.locator('#cols .col[data-colid="ready"] .col-b');
+  await lane.waitFor({ state: 'visible', timeout: 10000 });
   const lb = await lane.boundingBox();
   await lane.evaluate((e) => { e.scrollTop = 0; e.dataset.mark = 'kept'; });
   const x = lb.x + lb.width / 2, y = compact ? H * 0.7 : lb.y + lb.height * 0.7;
