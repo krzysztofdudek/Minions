@@ -76,6 +76,7 @@ What changed between versions of Minions, for the person who runs one version an
 - The hub filters by board, and shows the filter only while items of more than one board wait. Its tag and reference filters are gone.
 - When a question about replacing, retiring or rewriting a probe comes to the lead, and the lead already ruled one like it, the lead sees that earlier ruling. It then records a rule when the matter is technical, or asks you once, with the rule as option 1, when the matter is yours.
 - With the engine on and `land.auto` on (the default), `minions next` no longer offers `minions land B<n>` for a reported batch: the engine lands it.
+- A worker whose card changes behaviour that a test of the project checks updates that test in the same batch, instead of stopping to ask you, and lists the update in the report with the old and the new expectation. The reviewer checks each update. A weakened check that the card does not change sends the batch back once a probe shows the loss.
 
 ### Fixed
 
