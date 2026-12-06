@@ -911,6 +911,10 @@ export function removeWorktree(ctx, repoDir, wt, branch) {
   return r.ok ? null : `the worktree ${wt} stays: ${r.err}`;
 }
 
+function openUserOf(b, dir, branch) {
+  return b.openBatches().find((y) => !y.here && ((dir && y.worktree && samePath(y.worktree, dir)) || (branch && y.branch === branch))) ?? null;
+}
+
 export function tidyLandedElsewhere(ctx) {
   const b = ctx.board();
   if (b.mode !== 'shared') return [];
@@ -924,6 +928,11 @@ export function tidyLandedElsewhere(ctx) {
     const repoDir = ctx.repoDir(x.repo ?? null, { quiet: true });
     const own = repoDir && commonDir(x.worktree);
     if (!own || !samePath(own, commonDir(repoDir))) continue;
+    const user = openUserOf(b, x.worktree, x.branch);
+    if (user) {
+      lines.push(`B${x.no} landed from another clone: kept ${goneText(x.worktree, x.branch)}, which B${user.no} works in now`);
+      continue;
+    }
     const dirty = dirtyFiles(x.worktree, [ctx.rec]);
     if (dirty.length) {
       lines.push(`B${x.no} landed from another clone; its checkout ${x.worktree}${x.branch ? ` and branch ${x.branch}` : ''} stay here, holding uncommitted changes (${filesShown(dirty)}): take what you need, then git -C ${quote(repoDir)} worktree remove --force ${quote(x.worktree)}${x.branch ? ` and git -C ${quote(repoDir)} branch -D ${x.branch}` : ''}`);
@@ -937,13 +946,18 @@ export function tidyLandedElsewhere(ctx) {
 
 // The commits a finished batch made that its target lacks. A batch that landed by a merge counts only what came after its report: the rest went in with the merge. Null when none is left; { error } when git cannot count them.
 function unlandedWork(b, batch, repoDir, dir, { landed = false, branch = batch.branch } = {}) {
-  const tip = (branch && revParse(repoDir, `refs/heads/${branch}`)) || (dir && fs.existsSync(dir) ? head(dir) : null);
-  if (!tip) return null;
   const after = landed && (batch.result ?? 'merge') === 'merge' && batch.tip ? [`^${batch.tip}`] : [];
-  const r = git(repoDir, ['rev-list', '--count', tip, `^${targetRef(b, batch.repo ?? null)}`, ...after], { allowFail: true });
+  const target = `^${targetRef(b, batch.repo ?? null)}`;
+  const tips = [branch ? revParse(repoDir, `refs/heads/${branch}`) : null, dir && fs.existsSync(dir) ? head(dir) : null].filter((tip, i, all) => tip && all.indexOf(tip) === i);
+  if (!tips.length) return null;
+  const counts = tips.map((tip) => git(repoDir, ['rev-list', '--count', tip, target, ...after], { allowFail: true }));
+  if (counts.some((r) => !r.ok)) return { error: `git could not compare its commits with ${b.branchOf(batch.repo ?? null)}` };
+  const carrying = tips.filter((_, i) => Number(counts[i].out || 0) > 0);
+  const top = carrying.filter((tip) => !carrying.some((other) => other !== tip && isAncestor(repoDir, tip, other)));
+  if (!top.length) return null;
+  const r = git(repoDir, ['rev-list', '--count', ...top, target, ...after], { allowFail: true });
   if (!r.ok) return { error: `git could not compare its commits with ${b.branchOf(batch.repo ?? null)}` };
-  const count = Number(r.out || 0);
-  return count ? { tip, count, ref: `refs/minions/${b.loop}/B${batch.no}-unlanded` } : null;
+  return { count: Number(r.out || 0), refs: top.map((tip, i) => ({ tip, ref: `refs/minions/${b.loop}/B${batch.no}-unlanded${i ? '-head' : ''}` })) };
 }
 
 function goneText(dir, branch) {
@@ -955,7 +969,8 @@ function goneText(dir, branch) {
 function keptNote(work, { landed = false, branch = null, dry = false } = {}) {
   const n = plural(work.count, 'commit');
   const held = dry ? 'would be' : work.count === 1 ? 'is' : 'are';
-  return landed && branch ? `${n} on ${branch} came after the report and did not land, and ${held} kept under ${work.ref}` : `its ${n} ${held} kept under ${work.ref}`;
+  const under = work.refs.map((r) => r.ref).join(' and ');
+  return landed && branch ? `${n} on ${branch} came after the report and did not land, and ${held} kept under ${under}` : `its ${n} ${held} kept under ${under}`;
 }
 
 function dropCheckout(ctx, repoDir, dir, branch) {
@@ -973,9 +988,9 @@ function dropCheckout(ctx, repoDir, dir, branch) {
 function retireCheckout(ctx, batch, repoDir, dir, { landed = false, branch = batch.branch } = {}) {
   const work = unlandedWork(ctx.board(), batch, repoDir, dir, { landed, branch });
   if (work?.error) return { warn: `kept ${goneText(dir, branch)}: ${work.error}`, landed, branch };
-  if (work) {
-    const r = git(repoDir, ['update-ref', work.ref, work.tip], { allowFail: true });
-    if (!r.ok) return { warn: `kept ${goneText(dir, branch)}: its ${plural(work.count, 'commit')} could not be kept on ${work.ref}: ${cut((r.err || r.out).split('\n')[0], 200)}`, landed, branch };
+  for (const { tip, ref } of work?.refs ?? []) {
+    const r = git(repoDir, ['update-ref', ref, tip], { allowFail: true });
+    if (!r.ok) return { warn: `kept ${goneText(dir, branch)}: its ${plural(work.count, 'commit')} could not be kept on ${ref}: ${cut((r.err || r.out).split('\n')[0], 200)}`, landed, branch };
   }
   return { warn: dropCheckout(ctx, repoDir, dir, branch), work, landed, branch };
 }
@@ -1021,6 +1036,12 @@ export function tidyFinished(ctx, { dry = false } = {}) {
     if (dir && samePath(dir, listed[0]?.path ?? '')) continue;
     const branch = x.branch && x.branch !== b.branchOf(x.repo ?? null) && x.branch !== x.landed?.kept && revParse(repoDir, `refs/heads/${x.branch}`) ? x.branch : null;
     if (!dir && !branch) continue;
+    const user = openUserOf(b, dir, branch);
+    if (user) {
+      stayed += 1;
+      lines.push(`B${x.no} ${x.state}: kept ${goneText(dir, branch)}, which B${user.no} works in now`);
+      continue;
+    }
     const what = goneText(dir, branch);
     const landed = x.state === 'landed';
     if (landed && (x.result ?? 'merge') !== 'merge') {
