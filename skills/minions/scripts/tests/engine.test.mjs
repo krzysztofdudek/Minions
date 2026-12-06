@@ -142,7 +142,7 @@ test('engine: a reviewer in the engine\'s own session gets its code only in the 
   assert.equal(e.json(['show', 'B1']).state, 'landed');
 }));
 
-test('engine: with runner.reviewer.session remote the prompt carries --code and --root, and a reviewer with none of the engine\'s environment hands in its verdict with them', withEnv({}, async (e) => {
+test('engine: with runner.reviewer.session remote the prompt carries --code and --root, and a reviewer with none of the engine\'s environment hands in its verdict with them', withEnv({ plain: true }, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'remote.mjs', REMOTE), '--words', 'use the script']);
   assert.equal(e.run(['set', 'runner.reviewer.session', 'remote']).code, 1);
