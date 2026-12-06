@@ -1023,7 +1023,7 @@ The Finish line of a `drift` call is `minions lead <L> --left|--card <n>|--asked
 
 ### 8.5 Budgets
 
-The static text of a brief stays under 2750 characters; the cards' documents are not static text and have their own budget (8.1). A test asserts it. The digest of `next` for a board of 200 cards stays under 3000 characters. A test asserts it.
+The static text of a worker's brief stays under 3000 characters, that of a reviewer's or a lead's brief under 2750; the cards' documents are not static text and have their own budget (8.1). A test asserts it. The digest of `next` for a board of 200 cards stays under 3000 characters. A test asserts it.
 
 ### 8.6 Caretaking visit
 
