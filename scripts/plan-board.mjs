@@ -1,5 +1,6 @@
 // Fills an empty board for the page check of the screen Plan: 300 cards not done under 12 tags of the family
-// release (23 the owner filed and 2 ideas in each), a requirement with cards cut from it, waits inside and across
+// release (23 the owner filed and 2 ideas in each; each card also under the epic paper or mail, a few under both, the
+// last nine under none), a requirement with cards cut from it, waits inside and across
 // groups, cards with two releases, ideas and one in consideration, a card in work, cards with no release, done
 // cards, a card put away and a dropped one. Then the owner marks it all seen, and in release 0.5 a card is filed, one
 // reworded, one moved up, one dropped and an idea accepted, so the plan has its marks of what changed.
@@ -38,6 +39,10 @@ for (let r = 1; r <= RELEASES; r++) {
     if (i === 9 && r > 1) links.push([no(r, i), '--after', no(r - 1, 11)]);
     if (i === 10 && r < RELEASES) card.tags = [tag, `release:0.${r + 1}`];
     if (i === 12) card.refs = [`jira:REL-${r}${i}`];
+    if (i === 14 && r <= 2) card.refs = ['jira:REL-1', 'jira:REL-2'];
+    if (i <= 8) card.tags.push('epic:paper');
+    else if (i <= 14) card.tags.push('epic:mail');
+    if (i === 13 && r <= 2) card.tags.push('epic:paper');
     own.push(card);
   }
 }
@@ -60,6 +65,7 @@ try {
 for (let r = 1; r <= RELEASES; r++) m('tag', `release:0.${r}`, '--title', `Release 0.${r}: invoices ${r <= 6 ? 'on paper' : 'by e-mail'}`, '--c', `[owner] release 0.${r} reads well`, '--words', `release 0.${r}`);
 m('tag', `release:0.${RELEASES}`, '--close', '--words', 'closed early');
 m('tick', 'release:0.1', '--words', 'it reads well');
+m('decide', 'Release 0.1 keeps the paper size', '--scope', 'tag:release:0.1', '--words', 'keep it');
 m('consider', String(house + 7), '--note', 'worth a look');
 m('dispatch', String(no(1, 16)), '--bring');
 m('mark', String(house + 5), 'deferred', '--why', 'later', '--words', 'later');

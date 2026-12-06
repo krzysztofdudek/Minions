@@ -144,6 +144,8 @@ for size in $sizes; do
 done
 stop_board
 sleep 1
+plan_sizes=${PLAN_SIZES:-1440x900 1180x800 820x1180 390x844 320x568}
+for size in $plan_sizes; do
 port=$((port + 2))
 in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
   t=\$(mktemp -d); d=\$t/plan; mkdir \$d
@@ -159,13 +161,12 @@ in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
 i=0
 until grep -q "^http://" "$work/plan.log" || [ $i -ge 120 ]; do i=$((i + 1)); sleep 1; done
 if ! grep -q "^http://" "$work/plan.log"; then echo "the board of twelve releases did not start:"; cat "$work/plan.log"; exit 1; fi
-for size in $sizes; do
-  echo "== $size: Plan, 300 cards not done under twelve releases"
-  check PLAN=1 BASE="http://127.0.0.1:$port/" ORACLE="http://127.0.0.1:$((port + 1))/" SIZE="$size"
-done
+echo "== $size: Plan, 300 cards not done under twelve releases"
+check PLAN=1 BASE="http://127.0.0.1:$port/" ORACLE="http://127.0.0.1:$((port + 1))/" SIZE="$size"
 stop_board
 sleep 1
 port=$((port + 2))
+done
 touch_sizes=${TOUCH_SIZES:-390x844 360x740 820x1180 1180x820}
 in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid; exec sh scripts/touch-board.sh $port" > "$work/touch.log" 2>&1 &
 i=0

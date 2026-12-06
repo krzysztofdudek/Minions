@@ -707,7 +707,7 @@ div.ag.ltile:hover { background: transparent; }
 .pg-bar { display: flex; align-items: center; gap: 8px; padding: 2px 0 6px; }
 .pg-bar .pg-t { min-width: 0; flex: 1 1 auto; font-size: 14px; }
 .pg-sum { display: block; padding: 0 6px 8px; }
-#app[data-compact] .pg.page .reg { margin-left: 6px; }
+#app[data-mode="phone"] .pg.page .reg { margin-left: 6px; }
 #app[data-compact] .reg-tools .btn { min-height: 44px; }
 #app[data-compact] #plan-strip { position: sticky; top: 0; z-index: 5; background: var(--ink); padding-bottom: 6px; }
 .close-why { font-size: 12px; color: var(--gray); max-width: 260px; text-align: right; line-height: 1.35; }
@@ -2584,9 +2584,9 @@ function planChangedHtml(leaves) {
   const P = planOf(M());
   const rows = P.ch.cards.map((x) => P.rows[x.no]).filter(Boolean).map((r) => ({ row: r, also: [] })).filter(planShown);
   const g = { key: PLAN_CHANGES, leaf: true, level: null };
-  const back = compact() ? '<div class="pg-bar"><a class="btn quiet" href="#/' + planPath(null) + '" data-k="pg-back">' + ic('back') + 'Back</a><span class="pg-t">Changed since you last looked</span></div>' : '';
+  const back = phone() ? '<div class="pg-bar"><a class="btn quiet" href="#/' + planPath(null) + '" data-k="pg-back">' + ic('back') + 'Back</a><span class="pg-t">Changed since you last looked</span></div>' : '';
   if (!rows.length) return back + '<div class="empty"><span><b>' + (P.ch.cards.length ? 'No changed card matches.' : 'Nothing in the plan changed.') + '</b>' + (P.ch.cards.length ? '<button type="button" class="lnk" data-act="clearf">Clear the filters</button>' : '') + '</span></div>';
-  return '<section class="pg' + (compact() ? ' page' : '') + '" data-group="' + PLAN_CHANGES + '" aria-label="Changed since you last looked, the newest first">' + back + '<ol class="plist" data-list="plan">' + rows.map((e) => planRow(e, g, leaves)).join('') + '</ol></section>';
+  return '<section class="pg' + (phone() ? ' page' : '') + '" data-group="' + PLAN_CHANGES + '" aria-label="Changed since you last looked, the newest first">' + back + '<ol class="plist" data-list="plan">' + rows.map((e) => planRow(e, g, leaves)).join('') + '</ol></section>';
 }
 function planListHtml() {
   const groups = planGroups();
@@ -2595,14 +2595,14 @@ function planListHtml() {
   if (!groups.length || !planOf(M()).list.length) return '<div class="empty"><span><b>Nothing is planned.</b>Cards you add or accept stand here, grouped by their tags.</span></div>';
   if (planOnly()) return planChangedHtml(leaves);
   if (!shown.length) return '<div class="empty"><span><b>No card matches.</b><button type="button" class="lnk" data-act="clearf">Clear the filters</button></span></div>';
-  if (compact()) return planPhoneHtml(groups, leaves);
+  if (phone()) return planPhoneHtml(groups, leaves);
   return shown.map((g) => planGroupHtml(g, leaves)).join('');
 }
 function planAwayCount() { return planOf(M()).list.filter((r) => PLAN_AWAY.includes(r.column)).length; }
 function planLoadRegs() {
   if (S.screen !== 'plan') return;
   const groups = planGroups();
-  const want = compact() ? [S.planGroup && S.planGroup !== PLAN_CHANGES ? planFind(groups, S.planGroup) : null] : planAll(groups).filter((g) => !planFolded(g));
+  const want = phone() ? [S.planGroup && S.planGroup !== PLAN_CHANGES ? planFind(groups, S.planGroup) : null] : planAll(groups).filter((g) => !planFolded(g));
   want.forEach((g) => { if (g && g.kind === 'tag') { const i = tagInfo(g.tag); if (i.declared) loadTag(g.tag); } });
 }
 function vPlan() {
@@ -4320,6 +4320,7 @@ function renderBody() {
 }
 function modeFor(w) { return w >= 1440 ? 'wide' : w >= 1100 ? 'mid' : w >= 1000 ? 'narrow' : w >= 760 ? 'tablet' : 'phone'; }
 const compact = () => S.mode === 'phone' || S.mode === 'tablet';
+const phone = () => S.mode === 'phone';
 function setMode(m) {
   const was = compact();
   S.mode = m; app.dataset.mode = m;
