@@ -3014,7 +3014,7 @@ function tagInfo(tag) {
   const s = L.tags.find((x) => x.tag === tag) || {};
   const d = S.tagData[tag] && S.tagData[tag].data;
   const ds = d ? d.tag : {};
-  return { tag, title: ds.title || s.title || null, declared: d ? !!ds.declared : !!(s.declared || s.title), state: ds.state || s.state || 'open', done: d ? ds.done : s.done || 0, total: d ? ds.total : s.total || 0, data: d };
+  return { tag, title: ds.title || s.title || null, declared: d ? !!ds.declared : !!(s.declared || s.title), state: s.state || ds.state || 'open', done: d ? ds.done : s.done || 0, total: d ? ds.total : s.total || 0, data: d };
 }
 function closeMissing(tag) {
   const info = tagInfo(tag);
