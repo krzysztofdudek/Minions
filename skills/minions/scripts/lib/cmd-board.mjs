@@ -1523,6 +1523,12 @@ function settleRead(ctx, q, rest) {
   if (!keeps) againstLines(ctx, q, held);
 }
 
+function ownerQuestionPointedAt(b, text) {
+  const m = /^asked the owner:?\s*Q(\d+)\.?$/i.exec(String(text).trim());
+  const q = m ? [...b.questions.values()].find((x) => x.no === Number(m[1])) : null;
+  return q?.to === 'owner' && !q.answer ? q : null;
+}
+
 export function cmdAnswer(ctx) {
   const a = ctx.args;
   const [qText, ...rest] = a.pos;
@@ -1543,6 +1549,13 @@ export function cmdAnswer(ctx) {
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
   const about = [...new Set([...heldBefore, ...(q.card ? [q.card] : [])])];
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : about.length ? [`card:${about.join(',')}`] : ['once'];
+  const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx.board(), text) : null;
+  if (pointed) {
+    ctx.append([{ do: 'answer', question: q.id, text, scope, who, points: pointed.id }]);
+    const waiting = ctx.board().cardsOf(heldBefore).map((c) => c.no);
+    ctx.out(`Q${q.no} answered: asked the owner as Q${pointed.no}${waiting.length ? `, so card${waiting.length > 1 ? 's' : ''} ${waiting.join(' ')} wait${waiting.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);
+    return;
+  }
   const read = q.default ? readsDefault(q.default, text, pick ? q.options[pick - 1] : null, q.options.filter((c) => c !== q.default)) : 'keeps';
   const against = read === 'against';
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
