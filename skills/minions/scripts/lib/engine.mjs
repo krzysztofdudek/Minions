@@ -162,6 +162,8 @@ const SETTLES_A_ROUND = 10;
 export class Tick {
   constructor(ctx) {
     this.ctx = ctx;
+    ctx.endsAgents = true;
+    ctx.invalidate();
     this.done = [];
     this.started = 0;
     this.stopped = null;
