@@ -245,7 +245,7 @@ The questions to someone outside (read-only, with who each waits on and its defa
   Ideas, cards in consideration and requirements live on Plan (10.3): their sheet opens from there with the acts of an idea (accept, take into consideration, put away, drop) and of a requirement, each asking first, and an address `#/board/<card>` of one of them opens it on Plan.
   A card the owner files stands in Ready; one filed as an idea shows on Plan.
   The header of Board counts its own columns only.
-- For you does not list ideas or cards in consideration: they wait for whoever leads the board (7.3), and the owner meets them on Plan.
+- For you does not list the ideas about work he commissioned, the ideas without a plain line, or cards in consideration: they wait for whoever leads the board (7.3), and the owner meets them on Plan. The other ideas are his to accept or put away in `owner` (10.2).
 - The screen Plan shows every card that is not done as one outline, grouped by up to three levels the owner picks, in the order he ticks them: a tag family from `families`, `Request` (one group per reference, with where the whole of it stands; a card with several references stands under each) or `Area` (one group per area; as the innermost level the rows are one flat list in the order of work, and each row names the requirement its card was cut from); with none picked the groups are the tags with no family.
   Under each group of a level the next level groups its cards.
   One group per tag, under its title; a card with two tags of the family, or with several references, stands under each and says so.

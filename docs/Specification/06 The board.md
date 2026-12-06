@@ -143,9 +143,9 @@ A card is accepted at `card.add` when one of these holds:
 3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, `ref:<system>` (a card that carries a reference of that system, 6.7; `ref:<system>:<key>` names one), `from:remark` (a card filed from a remark on a pull request, 7.7.1 item 12), joined by spaces meaning "and");
 4. intake is `open` and its kind is not `idea` or `requirement`.
 
-Otherwise it waits in `ideas` until `minions accept`.
+Otherwise it waits in `ideas`. An idea with a plain line is the owner's to accept or put away (`owner` lists it; `accept` and `drop` take his words). An idea about work he commissioned (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card, 7.3) is the lead's to decide: `accept --note` takes it into Ready as the lead's decision, and `defer` or `drop --why` puts it away.
 A card in `considering` waits the same way: it leaves by `accept`, `defer` or `drop`, exactly as an idea does.
-Under `closed` intake rules 2 and 3 do not apply either; a confirmed blocker of a debt review then waits in `ideas` too, first in what waits on the owner, marked as holding the release.
+Under `closed` intake rules 2 and 3 do not apply either; a confirmed blocker of a debt review then waits in `ideas` too, marked as holding the release, and since it is about work the owner commissioned, the lead decides it.
 
 Acceptance is decided when the card is filed.
 A later `edit` of its kind, `from` or `caused_by` does not accept it.
