@@ -461,6 +461,10 @@ async function crowded(cdp, page) {
   await page.evaluate(() => scrollTo(0, 0));
   await sleep(300);
 
+  await click(main, '[data-k="tab-boards"]');
+  await sleep(400);
+  await audit(cdp, page, 'hub boards');
+  await shot(page, 'hub-boards');
   await click(main, '.board[data-key*="crowded"]');
   await page.waitForSelector('#frame:not([hidden])');
   const frame = await (await page.$('#board')).contentFrame();

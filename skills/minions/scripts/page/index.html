@@ -1857,7 +1857,8 @@ function doneBlock() {
 }
 function waitRow(w) {
   const n = w.held.length;
-  return '<li class="fi"><a class="frow" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '">' + ic(KIND[w.kind][1]) + '<span class="ft">' + esc(itemTitle(w)) + '</span><span class="fw">' + (w.stop ? '<b>all work waits</b>' : n ? '<b>' + plural(n, 'card') + ' wait' + (n === 1 ? 's' : '') + '</b>' : 'nothing waits') + '</span></a></li>';
+  const title = '<span class="ft">' + esc(itemTitle(w)) + '</span>';
+  return '<li class="fi"><a class="frow" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '">' + ic(KIND[w.kind][1]) + (w.boardName ? '<span class="fm"><span class="fb">' + esc(w.boardName) + '</span>' + title + '</span>' : title) + '<span class="fw">' + (w.stop ? '<b>all work waits</b>' : n ? '<b>' + plural(n, 'card') + ' wait' + (n === 1 ? 's' : '') + '</b>' : 'nothing waits') + '</span></a></li>';
 }
 function vTurn() {
   const L = M();
@@ -1997,6 +1998,7 @@ function ifNot(it) {
   if (it.default || mean) return 'If you do not answer, the work goes on with “' + esc(it.default || mean) + '”' + (held ? '; ' + held.charAt(0).toLowerCase() + held.slice(1) : '') + '.';
   return held ? 'If you do not answer, ' + held.charAt(0).toLowerCase() + held.slice(1) + ' and nothing else is done about it.' : 'If you do not answer, nothing waits and nothing is done about it.';
 }
+function boardLine(it) { return it.boardName ? '<p class="st-board"><a href="' + esc(it.open) + '" data-k="st-board">' + esc(it.boardName) + '</a></p>' : ''; }
 function stQuestion(it) {
   const a = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' });
   const can = a.choice !== null || a.text.trim();
@@ -2005,12 +2007,12 @@ function stQuestion(it) {
   const optAct = (i) => (p && p.options[i] && p.options[i].act) || null;
   const rec = (i) => !!p && p.recommend === i + 1;
   const leads = (i) => (p && p.options[i] && p.options[i].leads ? '<small>' + esc(p.options[i].leads) + '</small>' : '') + (optAct(i) ? '<small class="qact" data-k="choice-act-' + i + '">Picking it ' + esc(optAct(i).text) + (optAct(i).weighty ? ', after you confirm' : '') + '</small>' : '') + (rec(i) && p.because ? '<small class="qwhy">Recommended because ' + esc(p.because) + '</small>' : '');
-  const exUrl = (f) => 'exhibit/' + String(f).split('/').map(encodeURIComponent).join('/');
+  const exUrl = (f) => (it.boardUrl || '') + 'exhibit/' + String(f).split('/').map(encodeURIComponent).join('/');
   const look = p && p.look && p.look.length ? '<section class="sec qlooks" aria-label="Look at this first"><h3 class="lbl">Look at this first</h3><ul class="qlook">' + p.look.map((l) => '<li><a href="' + esc(l.url || exUrl(l.exhibit)) + '" target="_blank" rel="noopener noreferrer">' + esc(l.url || l.exhibit) + '</a></li>').join('') + '</ul></section>' : '';
   const context = p ? '<p class="qctx">' + esc(p.context) + '</p>' : '';
   const choices = opts.length ? '<div class="choices" role="radiogroup" aria-label="Options">' +
     optOrder(it).map((i, k) => '<button type="button" class="choice' + (rec(i) ? ' rec' : '') + '" role="radio" aria-checked="' + (a.choice === i) + '" data-act="choose" data-arg="' + i + '" data-k="choice-' + i + '">' + (k < 9 ? '<kbd>' + (k + 1) + '</kbd>' : '<span></span>') + '<span><b>' + esc(opts[i]) + '</b>' + leads(i) + '</span>' + (rec(i) ? '<span class="dtag">recommended</span>' : '<span></span>') + '</button>').join('') + '</div>' : '';
-  return '<article class="stage" aria-labelledby="stage-title">' + look + '<h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>' + context + (choices ? '<section class="sec">' + choices + '</section>' : '') +
+  return '<article class="stage" aria-labelledby="stage-title">' + boardLine(it) + look + '<h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>' + context + (choices ? '<section class="sec">' + choices + '</section>' : '') +
     '<section class="sec"><label class="flabel" for="ans-text">' + (opts.length ? 'Or in your own words' : 'Your answer') + '</label><textarea class="field" id="ans-text" data-k="ans-text" placeholder="Type it the way you would say it">' + esc(a.text) + '</textarea></section>' +
     '<footer class="st-acts"><button type="button" class="btn primary" data-act="answer" data-k="act-answer"' + (can ? '' : ' aria-disabled="true"') + '>Answer <kbd>' + MOD + ' ↵</kbd></button><button type="button" class="btn quiet" data-act="notyet" data-k="act-notyet" aria-haspopup="dialog">Not yet…</button><span class="hint" id="st-hint"></span></footer>' +
     '<p class="ifnot" data-k="if-not">' + ifNot(it) + '</p></article>';
@@ -2038,7 +2040,7 @@ function stDo(it) {
       acts = '<button type="button" class="btn primary" data-act="engine" data-k="act-engine" aria-haspopup="dialog">' + ic('play') + 'Resume the engine…</button>';
     }
   }
-  return '<article class="stage" aria-labelledby="stage-title"><h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>' +
+  return '<article class="stage" aria-labelledby="stage-title">' + boardLine(it) + '<h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>' +
     '<section class="sec"><h3 class="lbl">Why</h3><p>' + why + '</p></section>' + link +
     '<section class="sec"><h3 class="lbl">What waits for it</h3><p>' + waits + '</p></section>' +
     (acts ? '<footer class="st-acts">' + acts + '<span class="hint" id="st-hint"></span></footer>' : '') + '</article>';

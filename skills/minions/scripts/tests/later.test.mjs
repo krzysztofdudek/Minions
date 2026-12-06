@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, parts, git } from './helpers.mjs';
 import { act, listenFree, PAGE_FILE } from '../lib/server.mjs';
-import { makeHub, hubState, HUB_PAGE } from '../lib/hub.mjs';
+import { makeHub, hubState, hubPage, HUB_PAGE } from '../lib/hub.mjs';
 import { localDay } from '../lib/util.mjs';
 import { tomorrow } from '../lib/later.mjs';
 
@@ -118,7 +118,10 @@ test('the page and the hub offer Not yet on their items, and the hub posts it to
   assert.match(page, /function stageHead\(it, meta\) \{\n.*data-act="notyet"/);
   for (const stage of ['stQuestion', 'stDo']) assert.match(page, new RegExp(`function ${stage}\\([^\\n]*\\n(?:  .*\\n)*?.*data-act="notyet"`), stage);
   assert.match(page, /notyet: \(\) => \{ const it = curItem\(\); if \(it && it\.kind === 'task'\) ACT\.notyettask\(String\(it\.task\)\)/);
-  assert.match(fs.readFileSync(HUB_PAGE, 'utf8'), /data-act="notyet" data-board="/);
+  const home0 = hubPage('t');
+  assert.match(home0, /function stQuestion\(it\) \{(?:\n  .*)*?data-act="notyet"/);
+  assert.match(home0, /function stDo\(it\) \{(?:\n  .*)*?data-act="notyet"/);
+  assert.match(fs.readFileSync(HUB_PAGE, 'utf8'), /notyet: \(\) => openNotYet\(curItem\(\)\),[^]*DLG\.notyetsave = [^]*?\{ board: it\.board, do: 'later', item: it\.item \}/);
   e.ok(['init', 'g', '--words', 'go']);
   const hub = makeHub({ env: { ...e.env, MINIONS_HOME: path.join(e.base, 'home') }, syncEvery: 0 });
   const port = await listenFree(hub.server, '127.0.0.1', 0);

@@ -3,10 +3,11 @@ import { CONSOLE_LEADS } from './flags.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { ownerItems, putOffItems } from './views.mjs';
+import { ownerItems, ownJson, putOffItems, roleNames } from './views.mjs';
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
+import { holds, holdJson } from './holds.mjs';
 import { sessionName, liveAgent } from './moves.mjs';
 import { engineDriver, driverText, drivenElsewhere, serverRecord } from './engine.mjs';
 import { readEvents, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
@@ -15,7 +16,7 @@ import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
-  PAGE_DIR, PICKER_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
+  PAGE_DIR, PAGE_FILE, PICKER_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
@@ -32,10 +33,31 @@ const SCAN_EVERY = 5000;
 export const SYNC_EVERY = 60;
 export const SYNC_LIMIT = 300;
 
-export const QUEUE_OF = {
-  question: 'himself', tick: 'himself', markers: 'himself', task: 'himself', refs: 'himself', merge: 'himself',
-  ideas: 'ready', considering: 'ready', agreed: 'ready', requirement: 'ready',
-};
+const BOARD_PARTS = [
+  'app', '$', '$$', 'CARD_LABEL', 'cno', 'esc', 'MAC', 'MOD', 'IC', 'ic', 'pad', 'ms', 'now', 'clock', 'MONTHS', 'dayLabel', 'sameDay', 'exact', 'ago', 'tm', 'plural', 'cap',
+  'PR_PATH', 'prNo', 'prName', 'webUrl', 'cardsTag', 'cardsWord', 'sessionLeads', 'queueItem', 'ownItem', 'stopItems', 'turnOrder',
+  'KIND', 'itemTitle', 'lookHtml', 'titleOf', 'whoText', 'optOrder', 'ifNot', 'heldText', 'boardLine', 'stQuestion', 'stDo', 'waitRow',
+  'cardName', 'cardsName', 'plain', 'whyNot', 'actWhat', 'refusedText', 'refused', 'notDoneText', 'answeredText',
+  'UNDO_SHOWN_MS', 'UNDO', 'PENDING', 'paintToast', 'noteShows', 'lapseNote', 'showUndo', 'leftScreen', 'toast', 'endUndo', 'doUndo', 'dismissToast',
+  'cardsOfHeld', 'unhold', 'QUIET_MS', 'quietTimer', 'armQuiet', 'stirred', 'SENT_WHEN', 'holdAct', 'sendPending', 'flushPending', 'dropPending', 'announce', 'hint', 'focusStage',
+  'dlgReturn', 'openLayer', 'closeLayer', 'layerOpen', 'trapTab', 'dlgShell', 'DLG', 'confirmAct', 'DLG.confirmyes', 'openNotYet', 'isTyping', 'modeFor', 'compact',
+];
+
+export function pagePiece(source, name) {
+  const lines = source.split('\n');
+  const heads = [`function ${name}(`, `async function ${name}(`, `const ${name} = `, `let ${name} = `, `${name} = `];
+  const at = lines.findIndex((l) => heads.some((h) => l.startsWith(h)));
+  if (at < 0) throw new Error(`the board page has no ${name}`);
+  if (!/[{[]$/.test(lines[at])) return lines[at];
+  return lines.slice(at, lines.findIndex((l, i) => i > at && /^[}\]]/.test(l)) + 1).join('\n');
+}
+
+export function hubPage(token) {
+  const board = fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n');
+  const style = board.split('<style>')[2].split('</style>')[0];
+  const code = BOARD_PARTS.map((name) => pagePiece(board, name)).join('\n');
+  return pageWithToken(token, HUB_PAGE).replace('/*__BOARD_STYLE__*/', () => style).replace('/*__BOARD_CODE__*/', () => code);
+}
 
 export const hubFile = (env) => path.join(userDir(env), 'hub.json');
 
@@ -70,34 +92,37 @@ function leadOf(ctx, b) {
   return { who: null, line: `nobody${deciding}`, at: null };
 }
 
-const exhibitUrl = (key, file, sha) => `/b/${key}/exhibit/${file.split('/').map(encodeURIComponent).join('/')}${sha ? `?v=${sha}` : ''}`;
-
 function itemId(w) {
   if (w.kind === 'question') return w.label;
-  if (w.kind === 'markers') return `markers-${w.label}`;
-  if (w.kind === 'tick') return w.series ? `S-${w.series}` : `T${w.label}`;
-  if (w.kind === 'considering') return 'considering';
-  if (w.kind === 'refs') return 'refs';
-  if (w.kind === 'ideas') return w.release ? `B${w.label}` : 'ideas';
   return `${w.kind}-${w.label}`;
 }
 
-function queueItems(ctx, b, key, name) {
+function boardItems(ctx, b, key, name) {
   const byNo = cardIndex(b);
-  return ownerItems(ctx).map((w) => {
-    const nos = [...new Set([...(w.cards ?? []), ...(w.card != null ? [w.card] : [])])];
-    const cards = nos.map((n) => byNo.get(n)).filter(Boolean);
-    const series = [...new Set([...(w.series ? [w.series] : []), ...cards.flatMap((c) => c.tags ?? [])])].sort();
-    const refs = [...new Set(cards.flatMap((c) => c.refs ?? []))].sort();
-    const exhibits = cards.flatMap((c) => (c.exhibits ?? []).map((x) => ({ card: c.no, file: x.file, caption: x.caption ?? null, url: exhibitUrl(key, x.file, x.sha) })));
-    const plain = w.kind === 'question' || w.kind === 'markers' ? w.title : cards.length === 1 ? cards[0].plain ?? cards[0].title : w.title;
-    return {
-      board: key, boardName: name, queue: QUEUE_OF[w.kind] ?? 'himself', kind: w.kind, item: w.item, label: w.label, title: w.title, plain,
-      default: w.default ?? null, ...(w.kind === 'question' ? { parts: w.parts } : {}), holds: w.holds ?? cards.length, since: w.since ?? null, release: !!w.release,
-      cards: cards.map((c) => ({ no: c.no, title: c.title, plain: c.plain ?? null })),
-      pending: w.pending ?? null, series, refs, exhibits, open: `#/b/${key}/turn/${encodeURIComponent(itemId(w))}`,
-    };
-  });
+  const roles = roleNames(b);
+  const asked = ownerItems(ctx).map(({ kind, item, label, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts }) => (
+    { kind, item, label, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts }), since, holds: held, cards, by, card }
+  ));
+  const own = ownJson(b).map((t) => ({
+    kind: 'task', item: String(t.no), label: String(t.no), title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, since: t.since,
+    holds: t.holds.length, waits: t.holds, cards: [t.no], by: t.by, card: t.no,
+  }));
+  return [...asked, ...own].map((w) => ({
+    board: key, boardName: name, ...w,
+    titles: Object.fromEntries([...w.cards, ...(w.waits ?? [])].filter((n) => byNo.has(n)).map((n) => [n, byNo.get(n).title])),
+    roles: roles[w.by] ? { [w.by]: roles[w.by] } : {},
+    open: `#/b/${key}/turn/${encodeURIComponent(itemId(w))}`,
+  }));
+}
+
+function turnOf(ctx, b) {
+  const row = (c) => ({ no: c.no, title: c.title });
+  return {
+    engine: { on: !!b.engine.on, why: engineStatus(ctx).why ?? null }, engineAt: b.engine.at ?? null, wip: b.config.get('wip'),
+    holds: holds(b).map(holdJson), lead: boardLead(ctx).who,
+    ready: b.cardsIn('ready').map((c) => ({ ...row(c), blocked: b.blocked(c), unshaped: b.unshaped(c) })),
+    doing: b.openBatches().flatMap((x) => b.cardsOf(x.active)).map(row),
+  };
 }
 
 function laterRows(b, key, name) {
@@ -120,17 +145,17 @@ export function boardSummary(root, hubPid = process.pid) {
     const ctx = rootCtx(root);
     const b = ctx.board();
     const columns = Object.fromEntries(COLUMNS.map((c) => [c, b.cardsIn(c).length]));
-    const items = queueItems(ctx, b, key, name);
+    const items = boardItems(ctx, b, key, name);
     const later = laterRows(b, key, name);
     const series = [...new Set([...b.series.keys(), ...[...b.cards.values()].flatMap((c) => c.tags ?? [])])].sort();
     const d = engineDriver(root);
     const driver = d ? { via: d.via, url: d.url, pid: d.parent ?? d.pid, here: d.parent === hubPid, text: driverText(d) } : null;
     return {
-      ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), waiting: items.length,
+      ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), waiting: items.length, turn: turnOf(ctx, b),
       engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), series, items, later, error: null,
     };
   } catch (e) {
-    return { ...base, goal: null, columns: null, lead: null, waiting: 0, engine: null, stands: null, series: [], items: [], later: [], error: e.message || String(e) };
+    return { ...base, goal: null, columns: null, lead: null, waiting: 0, turn: null, engine: null, stands: null, series: [], items: [], later: [], error: e.message || String(e) };
   }
 }
 
@@ -154,16 +179,12 @@ export function hubState(roots, cache = new Map(), patterns = [], hubPid = proce
     return summary;
   });
   for (const k of cache.keys()) if (!roots.includes(k)) cache.delete(k);
-  const items = boards.flatMap((b) => b.items);
   const order = (x, y) => y.holds - x.holds || String(x.since ?? '').localeCompare(String(y.since ?? ''));
   return {
     at: nowIso(), patterns, machine: machineStands(boards),
     later: boards.flatMap((b) => b.later).sort((x, y) => String(x.since).localeCompare(String(y.since))),
     boards: boards.map(({ items: _i, later: _l, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
-    queues: {
-      himself: items.filter((i) => i.queue === 'himself').sort(order),
-      ready: items.filter((i) => i.queue !== 'himself').sort(order),
-    },
+    items: boards.flatMap((b) => b.items).sort(order),
   };
 }
 
@@ -398,7 +419,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       }
       if (req.method !== 'GET') return send(res, 404, 'not found');
       if (p === '/ping') return sendJson(res, 200, { id, hub: true, pid: process.pid });
-      if (p === '/' || p === '/index.html') return sendAsset(res, asset(`hub:${token}`, Buffer.from(pageWithToken(token, HUB_PAGE))), TYPES['.html'], NO_FRAMES);
+      if (p === '/' || p === '/index.html') return sendAsset(res, asset(`hub:${token}`, Buffer.from(hubPage(token))), TYPES['.html'], NO_FRAMES);
       if (p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
       if (p === '/picker.js') return sendStill(res, null, PICKER_FILE);
       if (p.startsWith('/fonts/')) return sendFont(res, p.slice(7));

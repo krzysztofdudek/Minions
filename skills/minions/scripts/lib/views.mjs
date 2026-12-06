@@ -47,7 +47,7 @@ export function cardNos(b, ref) {
   return refCards(b, ref).map((c) => c.no);
 }
 
-function roleNames(b) {
+export function roleNames(b) {
   const out = {};
   for (const x of b.batches.values()) if (x.worker) out[x.worker] = 'worker';
   for (const r of b.reviews.values()) if (r.reviewer) out[r.reviewer] = 'reviewer';
