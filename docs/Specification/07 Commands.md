@@ -598,6 +598,11 @@ The answer is `B1 B2 B3 landed together at abc1234 · fast green in 41 s (R14) �
 Red: nothing is charged and the target is not touched (`B1 B2 B3 together: landing check fast RED (R14); main was not touched; they land one at a time`).
 Then every batch left out of a green candidate, or every batch of a red one, lands alone as `land` does, in report order, so a red group lands its good batches and sends back the one that breaks it, with its own red run.
 A batch reported while the candidate is checked is not in it; it lands on a later tick.
+A batch that came back for a landing conflict and is reported again lands alone, before the others of its repository: the one that conflicted most often first, then in report order.
+While it is reported, the engine lands no batch later in that order that changes a file it conflicted on (every file its conflicts named): that one waits (`B3 waits: B1 came back for a conflict in <file> and lands first`), and what changes none of those files lands as above.
+This holds also while the first one waits for its review, and when it reports while the others are checked: their green result is then put aside, nothing is charged, and they land on a later tick (`B3 green, not landed: B1 came back for a conflict in <file> and lands first`; a group says `B3 B4 together: green, not landed: …, and B3 changes that file too`).
+It keeps nobody waiting when it cannot move by itself: a question holds it, the target is red by itself, uncommitted changes in the target's checkout block it, its landing was refused, its checkout is on another machine, its review is stalled, or it has used its `rounds`.
+`land` by hand does not wait for it.
 A reported batch that waits only for the engine to land it, and whose landing check is green at its reported tip (a run in its own worktree at that commit), holds neither its `wip` slot nor its area.
 Without the engine, or with the engine driven on another machine, a report lands as above.
 

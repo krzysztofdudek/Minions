@@ -21,6 +21,7 @@ import { enginePlan } from './live.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
+import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
 import { pushBranch, pushTarget, pushRefusedQuestion, followCi } from './pushes.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { isAttempt } from './state.mjs';
@@ -441,11 +442,19 @@ export class Tick {
       repos.get(repo).push(batch);
     }
     for (const list of repos.values()) {
+      const first = list.filter((x) => conflicted(x).times).sort(byTurn);
+      let free = true;
+      for (const { id } of first) {
+        yield;
+        free = this.landOne(this.b.batches.get(id));
+        if (!free) break;
+      }
+      if (!free) continue;
       yield;
-      let rest = list;
-      if (list.length > 1) {
+      let rest = list.filter((x) => !first.includes(x)).map(({ id }) => this.b.batches.get(id)).filter((x) => x.state === 'reported' && !this.waitsTurn(x));
+      if (rest.length > 1) {
         try {
-          const g = landTogether(this.ctx, list);
+          const g = landTogether(this.ctx, rest, { turn: (x) => this.turnOf(x) });
           g.lines.forEach((l) => this.say(l));
           rest = g.rest;
         } catch (e) {
@@ -469,12 +478,26 @@ export class Tick {
     return `${batch.tip}\0${revParse(this.ctx.repoDir(batch.repo ?? null, { quiet: true }), `refs/heads/${this.b.branchOf(batch.repo ?? null)}`)}`;
   }
 
+  turnOf(batch) {
+    return landsAfter(this.ctx, batch, (x) => lookedAt.get(this.landKey(x)) === this.landSeen(x));
+  }
+
+  waitsTurn(batch) {
+    const turn = this.turnOf(batch);
+    const key = `${this.ctx.root}\0turn\0${batch.id}`;
+    const text = turn && `B${batch.no} waits: ${turnText(turn)}`;
+    if (text && lookedAt.get(key) !== text) this.say(text);
+    lookedAt.set(key, text);
+    return !!turn;
+  }
+
   landOne(batch) {
-    if (batch.state !== 'reported') return true;
+    if (batch.state !== 'reported' || this.waitsTurn(batch)) return true;
     const seen = this.landSeen(batch);
     try {
-      const r = land(this.ctx, batch, { auto: true, lockWait: 0 });
+      const r = land(this.ctx, batch, { auto: true, lockWait: 0, turn: (x) => this.turnOf(x) });
       r.lines.forEach((l) => this.say(l));
+      if (r.yielded) return true;
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       if (/^the lock /.test(e.message)) return false;

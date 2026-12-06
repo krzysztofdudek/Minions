@@ -489,7 +489,7 @@ export function batchLine(ctx, x) {
   const cards = x.cards.map((id) => b.cards.get(id)?.no).join(' ');
   let state = x.state;
   if (x.state === 'back') state = `back: ${backReason(b, x)}`;
-  if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : `reported, ${heldText(b, x) ?? prText(b, x) ?? 'ready to land'}`;
+  if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : `reported, ${heldText(ctx, x) ?? prText(b, x) ?? 'ready to land'}`;
   if (x.state === 'landed') state = x.landed.result === 'show' ? `shown${x.landed.kept ? ` on the branch ${x.landed.kept}${x.sweep ? ' (removed)' : x.kept ? ' (kept by the owner)' : ''}` : ''}` : x.landed.result === 'record' ? 'recorded' : `landed at ${short(x.landed.commit)}${x.reverting ? `, its revert waits for its pull request on ${x.reverting.branch}` : ''}`;
   if (x.state === 'open' && checkoutWait(x)) state = `open, ${checkoutWait(x)}`;
   return `B${x.no} ${state} · cards ${cards} · worker ${x.worker}${x.area ? ` · area ${x.area}` : ''}`;
@@ -1256,7 +1256,7 @@ export function boardJson(ctx) {
     const agent = liveAgent(b, x.id) ?? [...b.agents.values()].filter((a) => a.ref === x.id).pop() ?? null;
     const alive = !!(agent && agent.state === 'running' && pidAlive(agent.pid));
     const session = handHeld(b, x) ? holderName(b, x) : null;
-    const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : heldText(b, x) ?? prText(b, x) ?? 'ready to land') : checkoutWait(x) ?? 'working';
+    const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : heldText(ctx, x) ?? prText(b, x) ?? 'ready to land') : checkoutWait(x) ?? 'working';
     return {
       batch: `B${x.no}`, session, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((clockMs() - Date.parse(x.at)) / 1000),
       line: (alive && x.state === 'open' && !checkoutWait(x) && lastLine(ctx.local('agents', `A${agent.first}.log`), cfg.get(outputKey(agent.role)))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
