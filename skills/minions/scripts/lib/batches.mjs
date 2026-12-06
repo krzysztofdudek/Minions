@@ -124,14 +124,47 @@ function reproRefusal(text, tryLine, card) {
   return r;
 }
 
-function reproducedAt(ctx, card, repoDir, start) {
-  const b = ctx.board();
+function atStart(r, start) {
+  return r.state === 'done' && !r.dirty && !r.tampered && (start == null ? r.commit == null : r.commit === start);
+}
+
+function shownAt(b, card, start) {
   const probes = b.liveProbes(card);
   const checks = new Set(card.criteria.filter((c) => c.by === 'run').map((c) => c.check || b.landCheckName()));
+  return [...b.runs.values()].some((r) => atStart(r, start) && r.exit !== 0 && (r.probe ? probes.some((p) => p.id === r.probe) : checks.has(r.check)));
+}
+
+function unrunAt(b, card, start) {
   const runs = [...b.runs.values()];
-  const atStart = (r) => r.state === 'done' && !r.dirty && !r.tampered && (start == null ? r.commit == null : r.commit === start);
-  if (runs.some((r) => atStart(r) && r.exit !== 0 && (r.probe ? probes.some((p) => p.id === r.probe) : checks.has(r.check)))) return true;
-  const fresh = probes.filter((p) => !runs.some((r) => atStart(r) && r.probe === p.id));
+  return b.liveProbes(card).filter((p) => !runs.some((r) => atStart(r, start) && r.probe === p.id));
+}
+
+// must pick the commit dispatch starts from, or next and dispatch disagree about what is red
+export function reproStart(ctx, card, tips = new Map()) {
+  const b = ctx.board();
+  const repo = card.repo ?? null;
+  const dir = ctx.repoDir(repo, { quiet: true });
+  if (!dir) return undefined;
+  const on = b.stackFor([card]).on ?? null;
+  if (on) return on.tip;
+  if (card.on) return onBranch(ctx, dir, card.on).tip;
+  const ref = targetOf(b, repo).ref;
+  const key = `${dir}\0${ref}`;
+  if (!tips.has(key)) tips.set(key, revParse(dir, ref));
+  return tips.get(key);
+}
+
+export function faultUnshown(ctx, card, start) {
+  const b = ctx.board();
+  if (b.unreproduced(card)) return 'unreproduced';
+  if (shownAt(b, card, start) || unrunAt(b, card, start).length) return null;
+  return 'unshown';
+}
+
+function reproducedAt(ctx, card, repoDir, start) {
+  const b = ctx.board();
+  if (shownAt(b, card, start)) return true;
+  const fresh = unrunAt(b, card, start);
   if (!fresh.length) return false;
   let dir = ctx.root;
   let wt = null;
