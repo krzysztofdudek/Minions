@@ -167,7 +167,7 @@ stop_board
 sleep 1
 port=$((port + 2))
 done
-touch_sizes=${TOUCH_SIZES:-390x844 360x740 820x1180 1180x820}
+touch_sizes=${TOUCH_SIZES:-390x844 360x740 320x568 820x1180 1180x820}
 in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid; exec sh scripts/touch-board.sh $port" > "$work/touch.log" 2>&1 &
 i=0
 until grep -q "^ready" "$work/touch.log" || [ $i -ge 180 ]; do i=$((i + 1)); sleep 1; done

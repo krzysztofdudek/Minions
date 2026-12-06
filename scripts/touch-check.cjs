@@ -314,18 +314,18 @@ async function boardPickers(cdp, page) {
   ok(await page.evaluate(() => window.__minions.S.f.areas.join(' ')) === 'area-1 area-2', 'filters: the choice survives a reload');
   await watchPicker(main);
   if (compact) await click(main, '[data-k="f-sheet"]');
-  await click(main, '[data-pk="series"]:visible');
-  ok((await pk(main)).on, 'series picker: one tap opens it');
+  await click(main, '[data-pk="tag"]:visible');
+  ok((await pk(main)).on, 'tag picker: one tap opens it');
   const sfit = await panelFits(main);
-  ok(!sfit, 'series picker: fourteen series fit with no sideways scroll: ' + sfit);
-  await audit(cdp, page, 'series picker');
-  await shot(page, 'picker-series');
+  ok(!sfit, 'tag picker: fourteen tags fit with no sideways scroll: ' + sfit);
+  await audit(cdp, page, 'tag picker');
+  await shot(page, 'picker-tag');
   const pb = await main.locator('.pk-root.on .pk-p').boundingBox();
   const out = phone ? { x: W / 2, y: Math.max(8, pb.y - 30) } : { x: pb.x + pb.width + 30 < W ? pb.x + pb.width + 30 : 10, y: Math.min(H - 10, pb.y + pb.height + 30) };
   await main.locator('.pk-root.on .pk-back').tap({ position: out });
   await sleep(400);
-  ok(!(await pk(main)).on, 'series picker: a tap outside closes it ' + JSON.stringify(out));
-  ok(await page.evaluate(() => window.__minions.S.f.series.length) === 0, 'series picker: the tap outside chose nothing');
+  ok(!(await pk(main)).on, 'tag picker: a tap outside closes it ' + JSON.stringify(out));
+  ok(await page.evaluate(() => window.__minions.S.f.tags.length) === 0, 'tag picker: the tap outside chose nothing');
   await click(main, '[data-pk="area"]:visible');
   await click(main, '.pk-root.on .pk-clear');
   await click(main, '.pk-root.on .pk-done');
@@ -423,11 +423,16 @@ async function crowded(cdp, page) {
     await audit(cdp, page, 'live events with many batches');
   }
 
-  await go(page, '#/series');
-  await audit(cdp, page, 'series');
-  await go(page, '#/series/line-1');
-  await audit(cdp, page, 'register of a series');
-  await shot(page, 'series');
+  await go(page, '#/plan');
+  await audit(cdp, page, 'plan');
+  await shot(page, 'plan');
+  await go(page, '#/plan/line-1');
+  await audit(cdp, page, 'a group of the plan with its register');
+  await shot(page, 'plan-group');
+  await click(main, '#plan-b .prow');
+  await audit(cdp, page, 'a card of the plan');
+  await go(page, '#/plan/changes');
+  await audit(cdp, page, 'what changed in the plan');
 
   await go(page, '#/rules');
   await audit(cdp, page, 'rules');
@@ -538,8 +543,8 @@ async function demo(cdp, page) {
   ok(!!redrawn, 'once the finger is off and the lane at rest, the change shows');
   const after = (await where()).top;
   ok(after >= scrolled - 4, 'and the lane keeps where it was scrolled to, or where it coasted on to: ' + scrolled + ' then ' + after);
-  await go(page, '#/series/invoicing');
-  await audit(cdp, page, 'register of the demo');
+  await go(page, '#/plan/invoicing');
+  await audit(cdp, page, 'plan of the demo with the register of a tag');
   await go(page, '#/rules');
   await audit(cdp, page, 'rules of the demo');
 }
