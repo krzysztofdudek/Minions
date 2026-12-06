@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { withEnv } from './helpers.mjs';
 
 const changes = (e) => e.json(['board']).plan.changes;
@@ -89,4 +91,17 @@ test('acts in his name since the seen that are not the plan are counted apart', 
   e.ok(['set', 'attempts', '5', '--words', 'five tries']);
   e.ok(['add', 'Print', '--c', '[see] ok', '--words', 'w']);
   assert.deepEqual(changes(e).others, { rules: 1, settings: 1 });
+}));
+
+test('the document a worker hands in with its report is no change of the plan, and an edit after its work is', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'analyse the flow', '--result', 'record', '--c', '[see] read', '--words', 'w']);
+  await seen(e);
+  const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'the document', doc: '# The flow\nThree steps.' } } }) });
+  assert.equal(of(e, 1), undefined, 'the handed-in document does not mark the card');
+  fs.writeFileSync(path.join(e.dir, 'flow.md'), '# The flow\nFour steps.');
+  e.ok(['edit', '1', '--doc', 'flow.md', '--words', 'four steps']);
+  assert.deepEqual(of(e, 1).reworded, ['doc'], 'an edit of the document after the work is');
+  assert.deepEqual(of(e, 1).diff, ['+ document:', '+ # The flow', '+ Four steps.'], 'measured against the card as last seen, which had no document');
 }));

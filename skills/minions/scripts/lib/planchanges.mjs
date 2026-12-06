@@ -13,6 +13,17 @@ function baseline(b) {
   return { upTo, board: fold(b.events.filter((e) => e.n <= upTo)) };
 }
 
+const ENDS = ['batch.land', 'batch.cancel', 'batch.revert'];
+const TEXT = ['title', 'plain', 'criteria', 'doc'];
+
+// The card's words as the plan has them: the baseline with every edit since applied, except what the worker of its open
+// batch wrote, such as the document a report hands in.
+function planned(c0, sets = []) {
+  const out = { title: c0.title, plain: c0.plain ?? null, criteria: c0.criteria, doc: c0.doc ?? null };
+  for (const set of sets) for (const k of TEXT) if (k in set) out[k] = k === 'criteria' ? (Array.isArray(set[k]) ? set[k] : []) : set[k];
+  return out;
+}
+
 function touched(e) {
   if (e.do === 'card.add') return [e.id];
   if (e.do === 'tag') return null;
@@ -63,12 +74,20 @@ export function planChanges(b) {
     const last = new Map();
     const agreed = new Set();
     let lastTag = null;
+    const working = new Map();
+    const edits = new Map();
     for (const e of b.events) {
-      if (e.n <= upTo || !SHAPING.includes(e.do)) continue;
+      let work = false;
+      if (e.do === 'batch.open') for (const id of e.cards ?? []) working.set(id, new Set(b.batches.get(e.id)?.workers ?? [e.worker]));
+      else if (ENDS.includes(e.do)) for (const id of b.batches.get(e.batch)?.cards ?? []) working.delete(id);
+      else if (e.do === 'card.return') working.delete(e.card);
+      else if (e.do === 'card.edit') work = !!working.get(e.card)?.has(e.by);
+      if (e.n <= upTo || !SHAPING.includes(e.do) || work) continue;
       const ids = touched(e);
       if (!ids) lastTag = e;
       else for (const id of ids) last.set(id, e);
       if (e.do === 'card.agree') for (const id of e.cards ?? []) agreed.add(id);
+      if (e.do === 'card.edit' && e.set) (edits.get(e.card) ?? edits.set(e.card, []).get(e.card)).push(e.set);
     }
     const common = [...b.cards.keys()].filter((id) => was.cards.has(id));
     const moved = orderMoves(was, b, common);
@@ -82,14 +101,15 @@ export function planChanges(b) {
       else {
         const wasParts = {};
         const parts = [];
-        if (c0.title !== c1.title) parts.push('title'), (wasParts.title = c0.title);
-        if ((c0.plain ?? null) !== (c1.plain ?? null)) parts.push('plain'), (wasParts.plain = c0.plain ?? null);
-        if (!same(crit(c0), crit(c1))) parts.push('criteria'), (wasParts.criteria = crit(c0));
-        if ((c0.doc ?? null) !== (c1.doc ?? null)) parts.push('doc'), (wasParts.doc = c0.doc ?? null);
+        const text = planned(c0, edits.get(c1.id));
+        if (c0.title !== text.title) parts.push('title'), (wasParts.title = c0.title);
+        if ((c0.plain ?? null) !== (text.plain ?? null)) parts.push('plain'), (wasParts.plain = c0.plain ?? null);
+        if (!same(crit(c0), crit(text))) parts.push('criteria'), (wasParts.criteria = crit(c0));
+        if ((c0.doc ?? null) !== (text.doc ?? null)) parts.push('doc'), (wasParts.doc = c0.doc ?? null);
         if (parts.length) {
           kinds.push('reworded');
           ch.reworded = parts;
-          const diff = lineDiff(agreedText(c0), agreedText(c1));
+          const diff = lineDiff(agreedText(c0), agreedText(text));
           ch.diff = diff.slice(0, DIFF_LINES);
           if (diff.length > DIFF_LINES) ch.more = diff.length - DIFF_LINES;
         }
