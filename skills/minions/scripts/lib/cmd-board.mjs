@@ -11,7 +11,7 @@ import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
-import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
+import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample, openPlainCall } from './plain.mjs';
 import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily } from './tags.mjs';
@@ -485,7 +485,7 @@ function refuseOwnTaskWithoutWhat(ctx, inputs) {
   });
 }
 
-export function fileCards(ctx, inputs, { silent = false } = {}) {
+export function fileCards(ctx, inputs, { silent = false, plainByLead = false } = {}) {
   const results = [];
   for (const inp of inputs) {
     const b = ctx.board();
@@ -528,6 +528,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     const items = [ev];
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
     const [added] = ctx.append(items);
+    if (plainByLead) openPlainCall(ctx, added.id);
     let card = ctx.board().cards.get(added.id);
     if (probe) {
       const r = registerProbe(ctx, card, probe, { ...(inp.probeOpts ?? {}), filed: true });

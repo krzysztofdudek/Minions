@@ -16,7 +16,7 @@ A card filed without the owner's words needs one (`add --plain`, key `plain` in 
 Without it, or with one that holds what the owner does not read (a backtick, a card or batch number, a label such as `B12`, a file name, a command flag, a function call), or longer than 500 characters, the call is refused, records nothing, and prints the corrected command or what to add to the file.
 The owner's own cards need none.
 Anybody may set `--plain` alone on a card that exists, without the owner's words, even the worker of the card's open batch.
-The cards the tool files by itself (a flaky check, a target red by itself) carry a plain line the tool writes.
+The cards the tool files by itself, such as a flaky check or a red CI run, carry no plain line of the tool's own. The tool writes none in any language, since the repository names none for the owner. A lead writes each one's line (below, or 7.3 for an idea).
 A card without one is shown as before.
 
 A question to the owner is read by him too, and he gets only what he can decide: could he answer it from knowing the product alone?
@@ -48,6 +48,8 @@ The tool tells only English from the rest: words with a letter outside the plain
 With a `lead` runner the engine opens a lead call `word` on each such question and starts its lead even past a reached daily budget, since the budget question is one of them; the lead writes it with `ask … --rewrites Q<n>` and closes the call with `--made <Q>`.
 A call whose question no longer waits (answered, withdrawn or rewritten) is closed by the engine.
 Without a lead runner the move above waits for the console.
+
+A defect the tool files without a line, and that lands in Ready, gets its line from a lead. The record opens a `plain` call on it as the tool files it. With a `lead` runner the engine starts that lead within the daily budget. A `word` call starts past it. The lead writes the line with `edit <card> --plain "…"` and closes the call with `--made <card>`. The engine closes a call whose card has a line. Without a lead runner the call waits. Until then the card shows its title, and nothing asks the owner for it. A defect that lands in ideas gets its line with the other ideas that lack one (7.3).
 A budget question rewritten so is withdrawn like the one it replaced.
 Labels, card numbers and a runner's error stay out of the text: the question keeps them as `detail`, which `show Q<n>` prints as `for agents: …` and the engine's log shows.
 The engine asks once for each runner failure (its batch or review and its error) and once for each takeover limit reached, whatever the words of the question.

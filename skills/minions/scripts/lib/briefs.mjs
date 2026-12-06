@@ -589,6 +589,7 @@ export function leadSituation(ctx, lead) {
     };
   }
   if (lead.situation === 'word') return wordSituation(ctx, lead);
+  if (lead.situation === 'plain') return plainSituation(ctx, lead);
   if (lead.situation === 'keeps') return keepsSituation(ctx, lead);
   if (lead.situation === 'wait') return waitSituation(ctx, lead);
   if (lead.situation === 'drift') return driftSituation(ctx, lead);
@@ -616,6 +617,21 @@ function wordSituation(ctx, lead) {
     text: `Q${q.no} is the tool's own question to the owner, in English, and his words on this board are in another language${said ? `: "${said}"` : ''}. He does not see it until it is written in his language.`,
     moves: [
       `write the same question in the language of his words, part by part: the question, its context, each option and where it leads, the reason for the recommendation; keep the recommended option and what happens meanwhile as they are: ${askCommand(ctx, rewriteParts(b, q), extra)}, then ${ctx.cmd(`lead L${lead.no} --made <the new Q> --note "<one line>"`)}`,
+    ],
+  };
+}
+
+function plainSituation(ctx, lead) {
+  const b = ctx.board();
+  const c = b.cards.get(lead.ref);
+  if (!c || c.plain) return { cards: [], text: 'The card this call was raised for no longer waits for its line.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it has its line"`)}`] };
+  const said = ownerSample(b);
+  return {
+    cards: [c],
+    text: `${c.no} ${c.title} is a defect the tool filed itself, and it has no line for the owner yet: the tool writes none, since he reads these in the language he writes in. Its why, for agents: ${c.why ?? 'none'}.${said ? ` His words on this board: "${said}".` : ' He has written nothing on this board, so English is assumed.'}`,
+    moves: [
+      `write the line in the language of his words, or in English when he has written none: ${ctx.cmd(`edit ${c.no} --plain "<what goes wrong for the owner, when he meets it, and what he loses>"`)}`,
+      `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
     ],
   };
 }

@@ -323,7 +323,7 @@ export class Tick {
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1, pastBudget: lead.situation === 'word' });
       return;
     }
-    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation) || ['wait', 'word', 'keeps'].includes(lead.situation)) return;
+    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation) || ['wait', 'word', 'keeps', 'plain'].includes(lead.situation)) return;
     const s = leadSituation(this.ctx, lead);
     const runner = !!runnerOf(b, 'lead');
     const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
@@ -601,6 +601,16 @@ export class Tick {
     }
   }
 
+  plainLines() {
+    for (const l of this.b.leads.values()) {
+      if (l.state !== 'open' || l.situation !== 'plain' || liveAgent(this.b, l.id)) continue;
+      const c = this.b.cards.get(l.ref);
+      if (c && !c.plain) continue;
+      this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
+      this.say(`L${l.no} closed: what it was raised for no longer waits`);
+    }
+  }
+
   leads() {
     for (const l of this.b.leads.values()) if (l.state === 'open') this.raiseLead(l);
   }
@@ -804,6 +814,7 @@ export class Tick {
     this.reviews();
     this.backs();
     this.stuck();
+    this.plainLines();
     this.leads();
     this.words();
     this.reads();

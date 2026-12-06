@@ -1,5 +1,6 @@
 import { hasWords, cut } from './util.mjs';
 import { KINDS } from './ids.mjs';
+import { NEXT } from './store.mjs';
 
 export const PLAIN_HOW = '1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool';
 
@@ -55,4 +56,11 @@ export function ownerReadsEnglish(b) {
 export function plainHowLine(b, what = 'A card you file') {
   const s = ownerSample(b);
   return `${what} carries "plain": ${PLAIN_HOW}.${s ? ` His words: "${s}".` : ''}`;
+}
+
+export function openPlainCall(ctx, cardId) {
+  const b = ctx.board();
+  const card = b.cards.get(cardId);
+  if (!card || card.plain || b.column(card) === 'ideas') return;
+  ctx.append([{ do: 'lead.open', no: NEXT, situation: 'plain', ref: card.id }]);
 }
