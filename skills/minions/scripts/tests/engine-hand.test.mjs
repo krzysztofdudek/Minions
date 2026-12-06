@@ -347,6 +347,11 @@ test('engine: the tool\'s own questions reach an owner who writes in another lan
   assert.deepEqual(['L1', 'L2'].map((l) => e.json(['show', l]).state), ['closed', 'closed']);
   e.ok(['set', 'budget.agents.day', '9', '--words', 'w']);
   assert.match(tick(e), /Q4 withdrawn: the daily budget of agents is no longer used up/);
+  tick(e);
+  await settle(e);
+  assert.equal(of(e, 'lead.open').filter((l) => l.situation === 'keeps').length, 0, 'the engine\'s own line is nobody\'s answer to read');
+  assert.doesNotMatch(e.ok(['next']), /Q4 (?:was answered in words|answered against)/);
+  assert.match(e.run(['answer', 'Q4', '--read', 'keeps', '--note', 'x']).all, /Q4 was withdrawn by the engine: there are no words of the owner to read/);
 }));
 
 test('engine: the tool\'s own question for an owner who writes in English needs no lead, and one in another language waits for the console when there is no lead runner', withEnv({ env: midday() }, async (e) => {
