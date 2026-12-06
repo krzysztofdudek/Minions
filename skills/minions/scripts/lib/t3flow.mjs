@@ -104,6 +104,36 @@ function cancel(env, runId, reason) {
   return t3(['workflow', 'cancel', runId, '--reason', reason, '--json'], env);
 }
 
+const ALIVE = new Set(['running', 'waiting', 'starting', 'queued']);
+
+function threadAlive(thread) {
+  if (!thread || typeof thread !== 'object') return false;
+  return ALIVE.has(thread.status) || !!thread.activeRunId || !!thread.blockedOnThreadWait || (Array.isArray(thread.pendingBackgroundTasks) && thread.pendingBackgroundTasks.length > 0);
+}
+
+// T3 ends an agent step when the agent ends its turn, also a turn that waits for background work: its thread then wakes and works on
+// in the batch's checkout, so the attempt ends only when the thread stops; gives the thread's last word when it worked on, else null
+function lingers(env, threadId, every) {
+  let worked = false;
+  let word = null;
+  let misses = 0;
+  for (let i = 0; ; i++) {
+    const r = t3(['thread', 'show', threadId, '--json', '--messages', '1'], env);
+    const o = parsed(r.out);
+    if (!o?.thread) {
+      if (/not found/i.test(r.said) || ++misses >= 10) return worked ? word : null;
+      sleepSync(Math.min(every, 250 * 2 ** i));
+      continue;
+    }
+    misses = 0;
+    const said = [...(Array.isArray(o.messages) ? o.messages : [])].reverse().find((m) => m?.role === 'assistant' && typeof m.text === 'string' && m.text);
+    if (said) word = said.text;
+    if (!threadAlive(o.thread)) return worked ? word : null;
+    worked = true;
+    sleepSync(Math.min(every, 250 * 2 ** i));
+  }
+}
+
 export function waiterMain(argv, env = process.env) {
   const a = parseArgs(argv);
   const one = (k, d = '') => (a.flags[k] ? a.flags[k][a.flags[k].length - 1] : d);
@@ -158,7 +188,9 @@ export function waiterMain(argv, env = process.env) {
   }
   if (last.status === 'paused') cancel(env, last.runId, 'its step failed: Minions counts it as a failed attempt and starts a new one itself');
   const result = last.result && typeof last.result === 'object' ? last.result : {};
+  const threadId = result.threadId ?? null;
+  const reply = (threadId ? lingers(env, threadId, every) : null) ?? result.reply ?? null;
   const error = last.status === 'completed' ? null : hint(String(last.detail ?? '') || `the run ended ${last.status}`);
-  say({ runId: last.runId, threadId: result.threadId ?? null, status: last.status, reply: result.reply ?? null, error });
+  say({ runId: last.runId, threadId, status: last.status, reply, error });
   return last.status === 'completed' ? 0 : 1;
 }

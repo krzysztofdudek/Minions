@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, SCRIPT, wtOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, wtOf } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { landTogether } from '../lib/batches.mjs';
 import { setup, tick, of, settle } from './engine-kit.mjs';
@@ -175,4 +175,22 @@ test('group landing: a reported batch green at its tip frees its slot and its ar
   assert.deepEqual([b.holdsArea(b1), b.holdsArea(b2)], [false, true]);
   assert.equal(b.stackFor([b.cardOf('1')]).held, undefined);
   assert.equal(b.stackFor([b.cardOf('4')]).held.id, b2.id);
+}));
+
+test('group landing: with the engine on, a reviewer\'s approval leaves the landing to the engine, as a report does', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'auth.txt', 'open\n', '1: auth');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 reported: waits for a review\. Your part is done\.$/m);
+  const code = codeOf(e.ok(['review', 'B1']));
+  fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], covered: 'everything' }));
+  const v = e.ok(['verdict', 'V1', '--code', code]);
+  assert.match(v, /^V1 approve: B1$/m);
+  assert.match(v, /^B1 approved: the engine lands it with the other batches that are ready$/m);
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  tick(e);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  assert.equal(e.json(['show', '1']).column, 'done');
 }));

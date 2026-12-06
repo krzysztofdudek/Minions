@@ -93,6 +93,14 @@ When he shapes a whole plan with you (a release, an epic, a line of work) rather
 - **Read `minions plan --changes` before you answer him.** It shows what changed in the plan since he last looked. You cannot press seen for him: he presses it on the Plan himself.
 - **A reply after a change is two or three plain sentences:** what changed and why, the address of the Plan on its changes, and at most one question. That address is the one `minions serve` prints for the board with `#/plan/changes` added (on the hub, the hub's address with `#/b/<board>/plan/changes`); the bare address opens For you, not the changes. Never retell the plan; he reads it on the Plan.
 
+## Cutting a release
+
+The changelog lives on the cards: each worker gives its card's line in its report, and no batch edits `CHANGELOG.md` (the landing refuses one that does). At a release, after `minions gate` is ready:
+
+1. `minions release <version>` prints the version's section from the lines of the cards it carries, with what `CHANGELOG.md` already holds under `Unreleased`, and writes nothing.
+2. A reviewer who wrote none of it judges that text by the changelog rules. Mend a line on its card with `minions changelog <card> "<group>: <line>"`, or `--none`.
+3. Show him the final section whole; with his yes, `minions release <version> --write --words "<his yes>"` writes it. Commit it with the version and tag it.
+
 ## Driving by hand
 
 With the engine off, one turn of yours is: `minions next`, make the first move, read one line.
@@ -211,7 +219,7 @@ D2 recorded: reaches the lead · replaces D1
 ## What never bends
 
 - **Nothing is worked that is not in Ready.**
-- **Agents cannot change what protects.** The goal, every setting except `wip`, `batch.max` and `stale`, accepting a card (except the lead's decision on an idea about work he commissioned, see Only accepted cards are worked) or putting an accepted one away, any change of a tag's title, criteria or state, a boundary, a probe taken off guard, `stop`, `fine`, `close`: only with the owner's quoted words. When you need one of these, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
+- **Agents cannot change what protects.** The goal, every setting except `wip`, `batch.max` and `stale`, accepting a card (except the lead's decision on an idea about work he commissioned, see Only accepted cards are worked) or putting an accepted one away, any change of a tag's title, criteria or state, a boundary, a probe taken off guard (except a standing probe a card deliberately changes, which its worker replaces with a twin in its report), `stop`, `fine`, `close`: only with the owner's quoted words. When you need one of these, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.
 - **The author never judges his own work.**
 - **Pushing, releasing, spending money, anything that leaves the machine: the owner's word.**
@@ -229,6 +237,7 @@ D2 recorded: reaches the lead · replaces D1
 | hand over | `send` · `take` |
 | review | `review` · `verdict` · `see` · `tick` · `return` · `confirm` (a card built to a requirement's earlier text) |
 | watch | `owner` · `health` · `stats` · `gate` · `serve` · `fine` · `stop` |
+| release | `changelog` (a card's line) · `release` (the version's section of `CHANGELOG.md`) |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |
 | bring a Jarl loop over | `import jarl <loop folder> --dry`, then the same with `--kind <jarl kind>=<card kind>` and his words; run again, it also brings the cards up to date with the loop |
 

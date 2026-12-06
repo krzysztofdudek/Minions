@@ -2,10 +2,11 @@ import { compareNos } from './ids.mjs';
 import { CONSOLE_LEADS } from './flags.mjs';
 import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
+import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
 import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
-import { cardJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, consideredText, onceRulingsAbout } from './views.mjs';
+import { cardJson, changelogJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, consideredText, onceRulingsAbout } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { consoleThings, settles, thingLabel } from './settle.mjs';
 import { criterionText } from './input.mjs';
@@ -107,7 +108,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
       else stall(open, refCards(b, open.id));
     } else {
       const d = b.debt(repo);
-      if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, d.batches.flatMap((x) => b.cardsOf(x.active)), away ?? reviewerWait);
+      if (b.debtDue(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, d.batches.flatMap((x) => b.cardsOf(x.active)), away ?? reviewerWait);
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
@@ -118,6 +119,8 @@ export function enginePlan(ctx, { gated = true } = {}) {
     add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : unreachable(b, p.repo) ?? (lack.length ? `a machine that reaches ${lack.join(' and ')}` : slots-- > 0 ? null : 'a free slot'));
   }
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
+  const seat = gated && !gate && waitsForSeat(ctx.env, ctx.root);
+  if (seat) for (const x of out) if (!x.hand && !x.waits) x.waits = seat;
   if (gated && gate) {
     const session = !b.engine.on && boardLead(ctx).who === 'session';
     for (const x of out) {
@@ -216,6 +219,9 @@ export function standsOn(ctx) {
     on = 'owner';
     held = 'undriven';
     line = `the owner: the engine is on, but nothing drives it${things ? `; ${things}` : ''}`;
+  } else if (left && waitsForSeat(ctx.env, ctx.root)) {
+    on = 'nothing';
+    line = `nothing: it waits for ${waitsForSeat(ctx.env, ctx.root)}`;
   } else if (left) {
     on = 'nothing';
     line = 'nothing: work is starting';
@@ -434,6 +440,7 @@ export function cardState(ctx, no, { hubbed = false } = {}) {
       ...cardJson(ctx, card), column: b.column(card), plain: card.plain ?? null, why: card.why, words: card.words ?? null, via: card.via ?? null, at: card.at, accepted: acceptReason(ctx, card),
       rank: card.rank, for: card.for ?? null, after: b.cardsOf(card.after).map((c) => c.no), caused_by: b.cardsOf(card.caused_by).map((c) => c.no), from: card.from ? b.label(card.from) : null,
       considered: consideredText(b, card),
+      changelog: changelogJson(card),
       doc: card.doc ?? null,
       far: farCards(ctx, card, { hubbed }),
       linked: Object.fromEntries([['from', b.cameFrom(card)], ['to', b.ledTo(card)], ['related', b.relatedOf(card)]].map(([k, list]) => [k, list.map((c) => ({ no: c.no, title: c.title, column: b.column(c) }))])),

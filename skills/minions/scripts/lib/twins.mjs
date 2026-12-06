@@ -1,0 +1,132 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { NEXT } from './store.mjs';
+import { git, revParse } from './git.mjs';
+import { runCommand, probesDir } from './runs.mjs';
+import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, PROBE_TIMEOUT } from './probes.mjs';
+import { worktreePath, removeWorktree } from './batches.mjs';
+import { parseLabel } from './ids.mjs';
+import { Refusal, ensureDir, short, cut } from './util.mjs';
+
+export function twinFolder(batch) {
+  return `B${batch.first}`;
+}
+
+export function twinsOf(batch) {
+  return batch.reports.at(-1)?.probe_twins ?? [];
+}
+
+export function replaceable(b, batch) {
+  return b.standingProbes(batch.repo ?? null).filter((p) => !batch.cards.includes(p.card));
+}
+
+export function twinEntries(ctx, batch, twins, wt, refuse) {
+  if (twins == null) return [];
+  if (!Array.isArray(twins)) refuse('probe_twins is a list of entries');
+  const b = ctx.board();
+  const seen = new Set();
+  return twins.map((x, i) => {
+    const at = `probe twin entry ${i + 1}`;
+    if (!x || typeof x !== 'object' || Array.isArray(x)) refuse(`${at} is not an object`);
+    for (const key of ['replaces', 'cmd', 'at', 'why']) {
+      if (typeof x[key] !== 'string' || !x[key].trim()) refuse(`${at}: ${key} is one string`);
+    }
+    const label = parseLabel(x.replaces);
+    const p = label?.kind === 'probe' ? b.find('probe', label.no) : null;
+    if (!p) refuse(`${at}: replaces names a probe that exists, as P<n>, got ${JSON.stringify(x.replaces)}`);
+    const card = b.cards.get(p.card);
+    if (batch.cards.includes(p.card)) refuse(`${at}: P${p.no} guards card ${card.no} of this batch: it must pass, nobody replaces it`);
+    if (!replaceable(b, batch).includes(p)) refuse(`${at}: P${p.no} is not a standing probe of this repository${p.retired ? ' (it is retired)' : ''}: only a probe of a done card is replaced`);
+    if (seen.has(p.id)) refuse(`${at}: P${p.no} is replaced twice`);
+    seen.add(p.id);
+    const files = x.files ?? [];
+    if (!Array.isArray(files) || !files.every((f) => typeof f === 'string' && f.trim())) refuse(`${at}: files is a list of paths`);
+    const sources = files.map((f) => path.resolve(wt, f.trim()));
+    for (const f of sources) {
+      let ok = false;
+      try {
+        ok = fs.statSync(f).isFile();
+      } catch {}
+      if (!ok) refuse(`${at}: ${f} is not a file`);
+    }
+    const names = sources.map((f) => path.basename(f));
+    if (new Set(names).size !== names.length) refuse(`${at}: two of its files share the name ${names.find((n, k) => names.indexOf(n) !== k)}`);
+    const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+    const commit = repoDir ? revParse(repoDir, x.at.trim()) : null;
+    if (!commit) refuse(`${at}: ${x.at.trim()} is no commit${repoDir ? ` in ${repoDir}` : ''}`);
+    return { probe: p, cmd: x.cmd.trim(), sources, at: commit, why: x.why.trim(), repoDir };
+  });
+}
+
+function twinRun(ctx, batch, twin, cwd, { where, expect }) {
+  return runCommand(ctx, { check: 'probe', cmd: twin.cmd, repo: batch.repo ?? null, where, batch: batch.id, cwd, timeout: PROBE_TIMEOUT, expect });
+}
+
+export function proveTwins(ctx, batch, entries, wt) {
+  const out = [];
+  const b = ctx.board();
+  const dir = path.join(probesDir(ctx.root), twinFolder(batch));
+  for (const t of entries) {
+    const at = `the twin of P${t.probe.no}`;
+    if (t.sources.length) ensureDir(dir);
+    for (const src of t.sources) {
+      const dest = path.join(dir, path.basename(src));
+      if (path.resolve(src) !== path.resolve(dest)) fs.copyFileSync(src, dest);
+    }
+    const missing = missingProbeFiles(ctx.root, t.cmd);
+    if (missing.length) throw new Refusal(`${at}: ${probeMissingText(missing)}; nothing is recorded`, `do: give each file in "files" and name it in the command as {probes}/${twinFolder(batch)}/<its file name>, then ${ctx.retry()}`);
+    const files = probeFiles(ctx.root, t.cmd);
+    const twt = worktreePath(ctx, t.repoDir, `${b.loop}-twin-B${batch.no}-P${t.probe.no}`);
+    if (fs.existsSync(twt)) throw new Refusal(`${twt} exists already`, `do: remove ${twt}, then ${ctx.retry()}`);
+    fs.mkdirSync(path.dirname(twt), { recursive: true });
+    git(t.repoDir, ['worktree', 'add', '-q', '--detach', twt, t.at]);
+    let red;
+    try {
+      red = twinRun(ctx, batch, t, twt, { where: 'other', expect: 'fail' });
+    } finally {
+      removeWorktree(ctx, t.repoDir, twt, null);
+    }
+    if (red.exit === 0) throw new Refusal(`${at} passes at ${short(t.at)} too (R${red.no}): it shows nothing there; nothing is recorded`, `do: give under "at" a commit before the fix P${t.probe.no} guards, where the twin fails, then ${ctx.retry()}`);
+    const green = twinRun(ctx, batch, t, wt, { where: 'batch', expect: 'pass' });
+    if (green.exit !== 0) throw new Refusal(`${at} fails on your tip (R${green.no}); nothing is recorded`, `do: fix the twin or the work, then ${ctx.retry()}`);
+    out.push({ probe: t.probe.id, cmd: t.cmd, files, at: t.at, why: t.why, red: red.id, green: green.id });
+  }
+  return out;
+}
+
+export function twinKey(batch, twin) {
+  return `${batch.id} ${twin.probe}`;
+}
+
+export function runTwin(ctx, batch, twin, cwd, where, of = { batch: batch.id }) {
+  const t = tamperedFile(ctx.root, { id: `twin-${batch.id}`, files: twin.files });
+  const common = { check: 'probe', cmd: twin.cmd, repo: batch.repo ?? null, where, ...of, expect: 'pass' };
+  if (t) {
+    const [ev] = ctx.append([{ do: 'run', no: NEXT, ...common, commit: null, dirty: false, state: 'done', exit: null, secs: 0, tail: `${t} changed since the report`, tampered: t }]);
+    return ev;
+  }
+  return runCommand(ctx, { ...common, cwd, timeout: PROBE_TIMEOUT, probes: probesDir(ctx.root) });
+}
+
+export function settleTwins(ctx, batch, commit, runs) {
+  const lines = [];
+  for (const t of twinsOf(batch)) {
+    const b = ctx.board();
+    const old = b.probes.get(t.probe);
+    if (!old) continue;
+    const green = runs?.get(twinKey(batch, t)) ?? b.lastRun((r) => r.batch === batch.id && r.check === 'probe' && !r.probe && r.cmd === t.cmd && r.state === 'done' && r.exit === 0 && !r.tampered && (commit == null || r.commit === commit));
+    const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: old.card, cmd: t.cmd, files: t.files, run: t.red, at: t.at, green: green?.id ?? undefined, replaces: old.id, batch: batch.id, by: batch.worker }]);
+    if (!old.retired) ctx.append([{ do: 'probe.retire', probe: old.id, why: cut(`replaced by its twin P${p.no} in B${batch.no}: ${t.why}`, 600), twin: p.id, by: batch.worker }]);
+    lines.push(`P${old.no} ${old.retired ? 'was retired already' : 'retired'}: its twin P${p.no} guards card ${b.cards.get(old.card)?.no} now`);
+  }
+  return lines;
+}
+
+export function twinLines(b, batches) {
+  return batches.flatMap((x) => twinsOf(x).map((t) => {
+    const old = b.probes.get(t.probe);
+    const card = old ? b.cards.get(old.card) : null;
+    const red = b.runs.get(t.red);
+    return `- P${old?.no} (card ${card?.no}: ${cut(card?.title ?? '', 60)}) \`${cut(old?.cmd ?? '', 120)}\` retired for its twin \`${cut(t.cmd, 120)}\` (B${x.no}): red at ${short(t.at)}${red ? ` (R${red.no})` : ''}, green on the tip; why: ${cut(t.why, 200)}`;
+  }));
+}

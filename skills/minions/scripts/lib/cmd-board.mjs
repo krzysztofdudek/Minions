@@ -84,7 +84,7 @@ export function setConfig(ctx, key, raw) {
   const old = b.config.get(key);
   if (isOwnerOnlyKey(key)) ctx.requireOwner(`setting ${key}`);
   const written = ctx.append([{ do: 'config', key, value: p.value }]);
-  ctx.out(`${key} = ${p.value}${old != null && old !== p.value ? ` (was ${old})` : ''}`);
+  ctx.out(`${key} = ${p.value ?? '(none)'}${old != null && old !== p.value ? ` (was ${old})` : ''}`);
   return written;
 }
 

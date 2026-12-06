@@ -259,6 +259,23 @@ test('engine: with nothing else to do, a debt under the threshold gets a debt re
   assert.equal(e.json(['show', '2']).column, 'done');
 }));
 
+test('engine: a card that waits for a look longer than checkpoint.look gets a debt review, far under the card count', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
+  e.ok(['set', 'checkpoint.look', '0', '--words', 'w']);
+  e.ok(['set', 'wip', '1']);
+  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', 'later', '--c', 'works', '--area', 'other', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  e.ok(['set', 'wip', '0']);
+  assert.match(tick(e), /V1 opened on the debt/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
 test('engine: a stuck card raises a lead call, the lead answers it, the card is dispatched again', withEnv({}, async (e) => {
   setup(e, { worker: STUCK });
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD), '--words', 'use the script']);

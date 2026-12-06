@@ -1,7 +1,9 @@
 import fs from 'node:fs';
+import { Worker } from 'node:worker_threads';
 import { CONSOLE_LEADS } from './flags.mjs';
 import path from 'node:path';
 import { Ctx } from './context.mjs';
+import { thisCopy } from './copies.mjs';
 import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
@@ -24,6 +26,7 @@ import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
+import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
 import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal, localDay, processCache } from './util.mjs';
 import { clockMs, clockNow, realMs } from './clock.mjs';
@@ -175,7 +178,7 @@ export class Tick {
   }
 
   canStart() {
-    if (this.stopped) return false;
+    if (this.stopped || this.full) return false;
     const c = creditOut(this.b);
     if (c && (c.trying || clockMs() < c.next)) {
       this.stopped = 'credit';
@@ -222,8 +225,27 @@ export class Tick {
     }
   }
 
-  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key }) {
-    if (!this.canStart()) return null;
+  seat(ref) {
+    const id = takeSeat(this.ctx.env, this.ctx.root, ref);
+    if (!id) this.full = true;
+    return id;
+  }
+
+  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key, seat }) {
+    if (!seat && !this.canStart()) return null;
+    const taken = seat ?? this.seat(ref);
+    if (!taken) return null;
+    let a;
+    try {
+      a = this.launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key });
+    } finally {
+      if (a) fillSeat(this.ctx.env, taken, a);
+      else freeSeat(this.ctx.env, taken);
+    }
+    return a;
+  }
+
+  launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key }) {
     const b = this.b;
     const lbl = b.label(ref);
     const repoDir = repo ?? this.ctx.repoDir(null, { quiet: true }) ?? this.ctx.root;
@@ -250,11 +272,12 @@ export class Tick {
     return a;
   }
 
-  startWorker(batch) {
+  startWorker(batch, seat) {
     const b = this.b;
     if (remoteDown(b, batch.repo)) return null;
     if (liveWorkers(b) >= b.config.get('wip')) return null;
     return this.start('worker', batch.id, {
+      seat,
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
       repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? () => bringPrompt(this.ctx, batch, { runner: true }) : undefined,
     });
@@ -605,7 +628,7 @@ export class Tick {
         continue;
       }
       const d = b.debt(repo);
-      if (!b.debtOver(d) && !(d.cards && boardStill(b))) continue;
+      if (!b.debtDue(d) && !(d.cards && boardStill(b))) continue;
       if (!runnerOf(b, 'reviewer')) continue;
       if (!this.canStart()) return;
       const opened = openDebtReview(this.ctx, { repo: repo ?? undefined, engine: true });
@@ -620,24 +643,38 @@ export class Tick {
   }
 
   dispatches() {
+    const unreproduced = new Set();
     for (;;) {
       const b = this.b;
       if (!b.dispatchSlots()) return;
-      const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) }).find((x) => !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
+      const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
+        .map((x) => ({ ...x, cards: x.cards.filter((c) => !unreproduced.has(c.id)) }))
+        .find((x) => x.cards.length && !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
       if (!p) return;
       if (!this.canStart()) return;
+      const seat = this.seat(null);
+      if (!seat) return;
       const here = !this.ctx.repoDir(p.repo, { quiet: true });
       let batch;
       try {
         batch = dispatch(this.ctx, p.cards, { here }).batch;
       } catch (e) {
+        freeSeat(this.ctx.env, seat);
         if (!(e instanceof Refusal)) throw e;
+        if (e.reproduction) {
+          unreproduced.add(e.reproduction.id);
+          continue;
+        }
         this.say(`could not dispatch ${p.cards.map((c) => c.no).join(' ')}: ${e.message}`);
         this.blocked = e.message;
         return;
       }
       this.say(`B${batch.no} dispatched: ${plural(p.cards.length, 'card')}`);
-      if (!this.startWorker(this.b.batches.get(batch.id))) return;
+      const started = this.startWorker(this.b.batches.get(batch.id), seat);
+      if (!started) {
+        freeSeat(this.ctx.env, seat);
+        return;
+      }
     }
   }
 
@@ -674,6 +711,7 @@ export class Tick {
       return this.round();
     } finally {
       endRound(this.ctx);
+      if (!this.full) leaveLine(this.ctx.env, this.ctx.root);
     }
   }
 
@@ -733,6 +771,31 @@ export function engineLockDir(root) {
   return path.join(root, '.minions', 'local', 'engine.lock');
 }
 
+export const BEAT_MS = 2000;
+export const BEAT_LOST_MS = 20000;
+const beatFile = (dir) => path.join(dir, 'beat');
+
+// Windows gives the number of an engine ended outright to a new process within seconds, so a live process with the lock's number
+// proves nothing: an engine that beats holds the lock only while its beat is fresh
+function beatLost(dir, pid, h = readJson(path.join(dir, 'holder.json'), null)) {
+  if (!h?.beat || h.pid !== pid) return false;
+  try {
+    return realMs() - fs.statSync(beatFile(dir)).mtimeMs > BEAT_LOST_MS;
+  } catch {
+    return true;
+  }
+}
+
+// the beat comes from a thread of its own, so a round that blocks the engine for minutes does not stop it
+function beating(dir) {
+  const file = beatFile(dir);
+  fs.writeFileSync(file, '');
+  const w = new Worker(new URL('./beat.mjs', import.meta.url), { workerData: { file, ms: BEAT_MS } });
+  w.on('error', () => {});
+  w.unref();
+  return () => w.terminate();
+}
+
 export function engineDriver(root) {
   const dir = engineLockDir(root);
   let pid;
@@ -743,6 +806,7 @@ export function engineDriver(root) {
   }
   if (!pid || !pidAlive(pid)) return null;
   const h = readJson(path.join(dir, 'holder.json'), null);
+  if (beatLost(dir, pid, h)) return null;
   return h && h.pid === pid ? h : { pid, via: null, url: null, parent: null };
 }
 
@@ -758,7 +822,7 @@ function takeEngineLock(root, parent, log) {
   let said = null;
   for (;;) {
     try {
-      return dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true });
+      return dirLock(engineLockDir(root), { waitMs: 0, staleMs: null, pidCheck: true, lost: (dir, pid) => beatLost(dir, pid) });
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       if (parent && !pidAlive(parent)) return null;
@@ -793,7 +857,8 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     log(`another engine runs for this record${d ? `: ${driverText(d)}` : ''}`);
     return null;
   }
-  writeJson(path.join(engineLockDir(root), 'holder.json'), { pid: process.pid, via, url, parent: parent ?? null, machine: machineName(), started: nowIso() });
+  const stopBeat = beating(engineLockDir(root));
+  writeJson(path.join(engineLockDir(root), 'holder.json'), { pid: process.pid, via, url, parent: parent ?? null, machine: machineName(), started: nowIso(), beat: BEAT_MS, ...thisCopy() });
   let timer = null;
   let pending = false;
   let running = false;
@@ -802,6 +867,11 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   const watchers = [];
   const tick = () => {
     if (stopped) return;
+    if (!release.held()) {
+      log(`another engine took the lock ${engineLockDir(root)}: this one stops`);
+      stop();
+      return;
+    }
     if (running) {
       pending = true;
       return;
@@ -834,8 +904,9 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   }
   const interval = setInterval(tick, TICK_SECS * 1000);
   let watch = null;
+  let stop = () => {};
   const ended = new Promise((resolve) => {
-    const stop = () => {
+    stop = () => {
       if (stopped) return;
       stopped = true;
       clearInterval(interval);
@@ -843,6 +914,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       clearTimeout(timer);
       for (const w of watchers) w.close();
       parentPipe?.destroy();
+      stopBeat();
       release();
       resolve();
     };
