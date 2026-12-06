@@ -36,7 +36,7 @@ test('picker: Done closes the list, and a filter chosen in the Filters sheet clo
   assert.match(picker(), /if \(e\.target\.closest\('\.pk-done'\)\) \{ const sp = spec\(P\.id\); close\(true\); if \(sp && sp\.onDone\) sp\.onDone\(\); \}/);
   const html = board();
   assert.match(html, /function closeFilterSheet\(\) \{ if \(\$\('#fsh-t'\)\) closeLayer\(\); \}/);
-  for (const id of ['tag', 'area', 'ref']) {
+  for (const id of ['tag', 'area', 'ref', 'planby']) {
     const start = html.indexOf(`Picker.define('${id}'`);
     assert.ok(start >= 0, id);
     const end = html.indexOf('Picker.define(', start + 1);
