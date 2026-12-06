@@ -65,6 +65,17 @@ test('a lead that hands in without naming a record is a failed call and health c
   assert.match(e.ok(['health', 'lead-calls']), /^L1 · considering on 1: looked at it$/m);
 }));
 
+test('the lead of a card in consideration that is about commissioned work is offered the move into Ready, and that move lets its call close', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
+  e.ok(['add', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would find things sooner.']);
+  e.ok(['consider', '2', '--note', 'worth a look']);
+  const l = openLead(libCtx(e), 'considering', e.events().filter((x) => x.do === 'card.add')[1].id);
+  assert.match(e.run(['lead', `L${l.no}`, '--note', 'it goes to Ready']).all, /L1 cannot close yet: .*take it into Ready: minions accept 2 --note/);
+  e.ok(['accept', '2', '--note', 'a defect in finished work', '--by', 'lead']);
+  e.ok(['lead', 'L1', '--made', '2', '--note', 'taken into Ready']);
+}));
+
 test('a lead names the record it made with --made: something written or changed since its call opened, else the hand-in is refused and nothing is recorded', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);

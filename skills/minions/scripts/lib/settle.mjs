@@ -233,7 +233,9 @@ export function settleSituation(ctx, lead) {
       moves: [
         `send it back to ideas: ${ctx.cmd(`consider ${c.no} --back`)}`,
         `put it away or drop it when the analysis rules it out: ${ctx.cmd(`defer ${c.no} --why "…"`)}, ${ctx.cmd(`drop ${c.no} --why "…"`)}`,
-        `letting it into Ready is the owner's: ${ask(`--blocks ${c.no}`)}`,
+        b.aboutCommissioned(c)
+          ? `it is about work he commissioned: take it into Ready: ${ctx.cmd(`accept ${c.no} --note "…"`)}`
+          : `letting it into Ready is the owner's: ${ask(`--blocks ${c.no}`)}`,
       ],
     };
   }
