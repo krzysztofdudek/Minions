@@ -1051,11 +1051,11 @@ export class Board {
     }));
   }
 
-  // the finished cards whose look no batch in the debt brings: finished by hand, or in a batch that was cancelled, reviewed already, shown or only recorded
+  // the finished cards whose look no batch in the debt brings; a shown one is left out, since its look removes the branch it is kept on, maybe before a person saw it
   debtLooks(repo, area) {
     return this.m(`looks:${repo}:${area}`, () => {
       const inDebt = new Set(this.debtBatches(repo).flatMap((x) => x.active));
-      return [...this.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && (!area || c.area === area) && !inDebt.has(c.id)
+      return [...this.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && (!area || c.area === area) && !inDebt.has(c.id) && c.landed?.result !== 'show'
         && this.column(c) === 'checking' && this.waitsForLook(c) && !this.waitsForBlocker(c)).sort(byNo);
     });
   }
@@ -1082,7 +1082,7 @@ export class Board {
   }
 
   waitsForLook(card) {
-    return (card.criteria.some((cr) => cr.by === 'see') || card.landed?.result === 'show') && !this.seeOk(card);
+    return card.criteria.some((cr) => cr.by === 'see') && !this.seeOk(card);
   }
 
   looksOverdue(d, nowMs = clockMs()) {

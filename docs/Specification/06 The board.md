@@ -130,7 +130,7 @@ Neither `show` nor `record` is worked in place (`--here`) or attached with `land
   Its report is refused when it hands in no exhibit that is a file in its worktree and no address in `links` (`B3 is shown, not merged, and its report gives nothing to look at`), and nothing is recorded.
   When it would land, the tool keeps the reported tip under the branch `minions/<loop>/show-B<no>-<slug>`, removes the worktree and the batch's own branch as a landing does, merges nothing, runs no landing check, and answers `B3 shown: its work is kept on the branch <name>, to look at: <links>; nothing was merged into main · 21 checking`.
   `show` of the card names the branch.
-  Its cards wait in Checking until someone who is not their author looks (`see` by another, or a review of the batch or of the debt (6.6) that found no confirmed blocker about the card), and for the owner's tick where a criterion is his; a `[run]` criterion is satisfied by a green run of its check in the batch at the reported tip.
+  Its cards wait in Checking until someone who is not their author looks (`see` by another, or a review of the batch that found no confirmed blocker about the card), and for the owner's tick where a criterion is his; a `[run]` criterion is satisfied by a green run of its check in the batch at the reported tip.
   When every card of the batch is done or dropped, the next command that writes removes the kept branch and records `batch.sweep`, unless the owner said `keep B3 --words "…"` first.
 - **record.**
   The batch's worktree is a detached copy of the target's tip, or of the `--on` branch; a worker who brings its own checkout (7.4.1) makes its branch from that branch.
@@ -272,7 +272,8 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
 - `none`: no review.
   A `[see]` criterion on such a card still needs a `card.see` or a review, so a landed batch that holds an unsatisfied `[see]` criterion is in the debt too.
 
-Every other card in Checking that waits for a look is in the debt by itself, whatever its batch: one finished by hand (`done`), one whose batch was cancelled, one whose batch an earlier review covered without giving the look, and one whose result is shown or only recorded (6.1).
+Every other card in Checking that waits for a look is in the debt by itself, whatever its batch: one finished by hand (`done`), one whose batch was cancelled, one whose batch an earlier review covered without giving the look, and one whose result is only recorded (6.1).
+A card whose result is shown is left out: its look removes the branch it is kept on, so it stays with whoever it is shown to.
 It counts as one card and no lines, its age runs from when it was finished, and the next debt review of its repository (and area) takes it.
 A card that a confirmed blocking finding is about waits for the card filed for that finding instead (7.6, rule 8); when that card is dropped, the next debt review takes it.
 

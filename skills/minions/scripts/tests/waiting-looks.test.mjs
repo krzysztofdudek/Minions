@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, wtOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, wtOf } from './helpers.mjs';
 
 function setup(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
@@ -22,7 +22,6 @@ function land(e, no, label) {
 }
 
 const column = (e, no) => e.json(['show', String(no)]).column;
-const opened = (e) => e.events().filter((x) => x.do === 'review.open').pop();
 
 test('the next review takes a card finished with no batch, one whose batch was cancelled, and one whose batch an earlier review covered, and gives each its look', withEnv({}, (e) => {
   setup(e);
@@ -80,18 +79,22 @@ test('a look counts only for the work the review was opened on: a card finished 
   assert.equal(column(e, 1), 'done');
 }));
 
-test('what is shown and not merged gets its look from the next review, which names the branch it is kept on; another area is left out', withEnv({}, (e) => {
+test('the next review of an area takes what was only recorded there, and leaves out another area and what is shown, whose branch stays', withEnv({}, (e) => {
   setup(e);
+  e.ok(['add', 'an analysis', '--result', 'record', '--c', '[see] read', '--area', 'ui', '--words', 'w']);
   e.ok(['add', 'a prototype', '--result', 'show', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
   e.ok(['add', 'elsewhere', '--c', '[see] ok', '--area', 'db', '--words', 'w']);
-  e.ok(['done', '2', '--note', 'by hand', '--by', 'w7']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  commitFile(wt, 'p.html', 'p\n', '1: p');
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, links: ['http://example.test/p'] }) });
+  e.ok(['done', '3', '--note', 'by hand', '--by', 'w7']);
+  const copy = wtOf(e.ok(['dispatch', '1']));
+  e.ok(['report', 'B1', '-'], { cwd: copy, input: JSON.stringify({ cards: { 1: { state: 'done', doc: 'Three steps.' } } }) });
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'p.html', 'p\n', '2: p');
+  const kept = e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, links: ['http://example.test/p'] }) }).match(/kept on the branch (\S+?)[;,]/)[1];
   const out = e.ok(['review', '--debt', '--area', 'ui']);
-  assert.equal(opened(e).looks.length, 1);
-  assert.match(e.ok(['brief', 'V1']), /^ {3}shown on the branch minions\/\S+ .* \(B1\)$/m);
+  const brief = e.ok(['brief', 'V1']);
+  assert.match(brief, /^ {3}Three steps\.$/m);
+  assert.match(brief, /^ {3}recorded .* \(B1\)$/m);
   verdict(e, 'V1', out);
-  assert.equal(column(e, 1), 'done');
-  assert.equal(column(e, 2), 'checking');
+  assert.deepEqual([1, 2, 3].map((no) => column(e, no)), ['done', 'checking', 'checking']);
+  assert.ok(git(e.dir, 'branch', '--list', kept));
 }));

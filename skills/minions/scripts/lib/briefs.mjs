@@ -46,8 +46,7 @@ function cardHead(b, c, withTags = true) {
 function finishedText(b, c) {
   const x = c.landed ? b.batches.get(c.landed.batch) : null;
   if (!c.landed) return c.done ? `finished by ${c.done.by} ${ageText(c.done.at)}, not by a landing` : 'not finished now';
-  const how = c.landed.result === 'show' ? `shown${x?.landed?.kept ? ` on the branch ${x.landed.kept}` : ''}` : c.landed.result === 'record' ? 'recorded' : 'landed';
-  return `${how} ${ageText(c.landed.at)}${x ? ` (B${x.no})` : ''}`;
+  return `${c.landed.result === 'record' ? 'recorded' : 'landed'} ${ageText(c.landed.at)}${x ? ` (B${x.no})` : ''}`;
 }
 
 function lookLines(b, batches, looks) {
@@ -55,7 +54,7 @@ function lookLines(b, batches, looks) {
   if (!waiting.length) return [];
   return [
     'Each card here waits for a look. This review gives it, unless a confirmed blocking finding is about the card: then the card waits for the card filed for that finding.',
-    ...waiting.map((c) => `${cardHead(b, c, false)}   ${c.criteria.filter((cr) => cr.by === 'see').map((cr) => critText(b, cr)).join(' · ') || 'what it shows'} · ${finishedText(b, c)}`),
+    ...waiting.map((c) => `${cardHead(b, c, false)}   ${c.criteria.filter((cr) => cr.by === 'see').map((cr) => critText(b, cr)).join(' · ')} · ${finishedText(b, c)}`),
   ];
 }
 
