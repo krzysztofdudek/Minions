@@ -3,7 +3,7 @@ import { Worker } from 'node:worker_threads';
 import { CONSOLE_LEADS } from './flags.mjs';
 import path from 'node:path';
 import { Ctx } from './context.mjs';
-import { thisCopy } from './copies.mjs';
+import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
@@ -851,21 +851,10 @@ export function engineLockDir(root) {
   return path.join(root, '.minions', 'local', 'engine.lock');
 }
 
-export const BEAT_MS = 2000;
-export const BEAT_LOST_MS = 20000;
-const beatFile = (dir) => path.join(dir, 'beat');
+export { BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 
 // Windows gives the number of an engine ended outright to a new process within seconds, so a live process with the lock's number
 // proves nothing: an engine that beats holds the lock only while its beat is fresh
-function beatLost(dir, pid, h = readJson(path.join(dir, 'holder.json'), null)) {
-  if (!h?.beat || h.pid !== pid) return false;
-  try {
-    return realMs() - fs.statSync(beatFile(dir)).mtimeMs > BEAT_LOST_MS;
-  } catch {
-    return true;
-  }
-}
-
 // the beat comes from a thread of its own, so a round that blocks the engine for minutes does not stop it
 function beating(dir) {
   const file = beatFile(dir);
