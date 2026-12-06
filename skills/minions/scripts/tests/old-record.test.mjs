@@ -41,10 +41,10 @@ function writeOldRecord(dir) {
 }
 
 const TEXTS = {
- "show 1": "1 · Owner card\nready · standard · task · area ui · tags old · by owner\nwhy: the owner wants it, edited\naccepted: owner\ndone when:\n  1. pending: [see] it works\n",
- "show 2": "2 · An idea of the lead\nideas · standard · idea · by lead\nfor the owner: You would get a quicker board.\nwhy, for agents: maybe\n",
+ "show 1": "1 · Owner card\nready · standard · task · area ui · tags old · by owner\nwhy: the owner wants it, edited\naccepted: owner\ndone when:\n  1. pending: [see] it works\nheld by: whoever leads the board: a worker to start on it\n",
+ "show 2": "2 · An idea of the lead\nideas · standard · idea · by lead\nfor the owner: You would get a quicker board.\nwhy, for agents: maybe\nheld by: the owner, whose word lets it in\n",
  "show 3": "3 · A card from a rule\nparked · standard · task · by lead\nfor the owner: The rule would hold everywhere.\ndone when:\n  1. pending: [see] held\nfrom: D1\ndeferred: later\n",
- "show 4": "4 · A defect of the first card\nready · standard · defect · area ui · by owner\naccepted: owner\ndone when:\n  1. pending: [see] fixed\nblocked by: card 1, Q1\ncaused by: 1\nafter: 1\n",
+ "show 4": "4 · A defect of the first card\nready · standard · defect · area ui · by owner\naccepted: owner\ndone when:\n  1. pending: [see] fixed\nblocked by: card 1, Q1\nheld by: card 1, held by whoever leads the board: a worker to start on it\ncaused by: 1\nafter: 1\n",
  "show 5": "5 · A register entry\ndone · standard · task · tags old · by owner\naccepted: owner\ndone when:\n  1. said: [see] looked at: seen by r1: looked at it\n",
  "show 6": "6 · A dropped card\ndropped · standard · idea · by lead\nfor the owner: Nothing changes for you.\ndropped: not wanted\n",
  "list cards": "1 · Owner card   [standard (default) · area ui · old] · ready\n2 · An idea of the lead   [standard (default) · idea] · ideas\n3 · A card from a rule   [standard (default)] · parked\n4 · A defect of the first card   [standard (default) · defect · area ui] · ready (blocked)\n5 · A register entry   [standard (default) · old] · done\n6 · A dropped card   [standard (default) · idea] · dropped\n",
