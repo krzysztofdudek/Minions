@@ -706,6 +706,7 @@ div.ag.ltile:hover { background: transparent; }
 .pstrip .pst-t { flex: 1 1 260px; min-width: 0; line-height: 1.5; }
 .pstrip .pst-t b { color: var(--bone); font-weight: 600; }
 .pstrip .sep { color: var(--gray2); padding: 0 6px; }
+.pstrip .pst-c, .pstrip .sep { display: inline-block; white-space: nowrap; }
 .pchanged .diff div { white-space: pre-wrap; overflow-wrap: anywhere; }
 .pstrip .pst-a { display: flex; flex-wrap: wrap; gap: 6px; }
 .pstrip .pst-o { flex: 1 0 100%; color: var(--gray); }
@@ -2479,7 +2480,7 @@ function planStrip() {
   const ch = P.ch;
   const n = ch.cards.length;
   const since = ch.start ? 'Since the board started (you have not marked anything seen yet)' : 'Since you last marked these seen' + (ch.since ? ', ' + ago(ms(ch.since)) : '');
-  const counts = PLAN_COUNT.filter((k) => ch.counts[k[0]]).map((k) => '<b>' + ch.counts[k[0]] + '</b> ' + (ch.counts[k[0]] === 1 ? k[1] : k[2]));
+  const counts = PLAN_COUNT.filter((k) => ch.counts[k[0]]).map((k) => '<span class="pst-c"><b>' + ch.counts[k[0]] + '</b> ' + (ch.counts[k[0]] === 1 ? k[1] : k[2]) + '</span>');
   const others = PLAN_OTHER.filter((k) => ch.others[k[0]]).map((k) => ch.others[k[0]] + ' ' + (ch.others[k[0]] === 1 ? k[1] : k[2]));
   const can = n || others.length || M().words.length || (M().decided || []).length;
   const txt = n ? since + ': ' + counts.join(SEP) : 'Nothing in the plan changed. ' + since + '.';
