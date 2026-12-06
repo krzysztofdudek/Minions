@@ -5,6 +5,13 @@ const DIFF_LINES = 40;
 const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.return', 'card.agree', 'tag'];
 const AWAY = ['parked', 'dropped'];
 const WORD = { ideas: 'idea', considering: 'being considered', agreed: 'agreed', ready: 'ready', owner: 'ready', doing: 'in work', checking: 'checking', done: 'done', delivered: 'delivered', parked: 'put away', dropped: 'dropped' };
+export function planWord(b, c) {
+  const col = b.column(c);
+  if (col === 'agreed' && b.requirementState(c).changed) return 'changed since agreed';
+  if (col === 'owner' && !c.accepted) return 'idea';
+  return WORD[col] ?? col;
+}
+
 const OTHER = { config: 'settings', decision: 'rules', engine: 'engine' };
 
 // The board as the owner last saw it: the record folded up to his last `seen` from the board, or up to `init` when he has none yet.

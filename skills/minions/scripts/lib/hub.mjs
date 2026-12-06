@@ -36,7 +36,7 @@ export const SYNC_LIMIT = 300;
 const BOARD_PARTS = [
   'app', '$', '$$', 'CARD_LABEL', 'cno', 'esc', 'MAC', 'MOD', 'IC', 'ic', 'pad', 'ms', 'now', 'clock', 'MONTHS', 'dayLabel', 'sameDay', 'exact', 'ago', 'tm', 'plural', 'cap',
   'PR_PATH', 'prNo', 'prName', 'webUrl', 'cardsTag', 'cardsWord', 'sessionLeads', 'queueItem', 'ownItem', 'stopItems', 'turnOrder',
-  'KIND', 'itemTitle', 'lookHtml', 'titleOf', 'whoText', 'optOrder', 'ifNot', 'heldText', 'boardLine', 'stQuestion', 'stDo', 'waitRow',
+  'KIND', 'itemTitle', 'lookHtml', 'lookItem', 'titleOf', 'whoText', 'optOrder', 'ifNot', 'heldText', 'boardLine', 'stQuestion', 'stDo', 'waitRow',
   'cardName', 'cardsName', 'plain', 'whyNot', 'actWhat', 'refusedText', 'refused', 'notDoneText', 'answeredText',
   'UNDO_SHOWN_MS', 'UNDO', 'PENDING', 'paintToast', 'noteShows', 'lapseNote', 'showUndo', 'leftScreen', 'toast', 'endUndo', 'doUndo', 'dismissToast',
   'cardsOfHeld', 'unhold', 'HAND', 'fingerOn', 'handBusy', 'QUIET_MS', 'quietTimer', 'armQuiet', 'stirred', 'SENT_WHEN', 'holdAct', 'sendPending', 'flushPending', 'dropPending', 'announce', 'hint', 'focusStage',

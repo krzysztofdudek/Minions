@@ -317,6 +317,15 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .qwhy b { color: var(--bone); font-weight: 600; }
 .qlook { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
 .qlook a { color: var(--gold); overflow-wrap: anywhere; }
+.qplan { list-style: none; margin-left: -18px; }
+.qplan summary { cursor: pointer; padding: 4px 0; }
+.qplist { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.qpr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 8px 10px; border: 1px solid var(--lit); border-radius: 9px; background: var(--panel2); }
+.qpt { overflow-wrap: anywhere; }
+.qpt small { display: block; color: var(--gray); font-size: 12.5px; margin-top: 2px; line-height: 1.45; }
+.qpw { color: var(--gray); font-size: 12px; white-space: nowrap; }
+.qpo { margin: 8px 0 0; }
+.qpr .ref { font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--bone); border: 1px solid var(--lit); border-radius: 6px; padding: 0 6px; white-space: nowrap; }
 .choice .dtag { font: 500 max(10.5px, var(--t-min, 0px)) var(--mono); color: var(--gold-dim); border: 1px solid rgba(201,169,95,.4); border-radius: 20px; padding: 0 7px; white-space: nowrap; margin-top: 2px; }
 .field { display: block; width: 100%; background: var(--ink); border: 1px solid var(--lit); border-radius: 10px; padding: 9px 12px; font-size: 14px; line-height: 1.5; transition: border-color .15s var(--ease); }
 .field:focus { border-color: var(--gold-dim); }
@@ -2008,6 +2017,15 @@ function optOrder(it) {
   const all = Array.from({ length: n }, (x, i) => i);
   return r >= 0 && r < n ? [r].concat(all.filter((i) => i !== r)) : all;
 }
+function lookItem(l, it, exUrl) {
+  if (!l.plan && !l.changes) return '<li><a href="' + esc(l.url || exUrl(l.exhibit)) + '" target="_blank" rel="noopener noreferrer">' + esc(l.url || l.exhibit) + '</a></li>';
+  const cards = l.cards || [];
+  const name = l.plan ? 'The Plan of ' + (l.title ? l.title + ' (' + l.plan + ')' : l.plan) : 'What changed in the Plan';
+  const facts = l.plan ? plural(cards.length, 'card') + ' · ' + l.accepted + ' already accepted' : cards.length ? plural(cards.length, 'card') + ' changed ' + (l.start ? 'since the board started' : 'since you last marked the changes seen') : 'nothing changed since you last marked the changes seen';
+  const rows = cards.map((c) => '<li class="qpr" data-k="look-card-' + c.no + '"><span class="ref">card ' + c.no + '</span><span class="qpt">' + esc(c.title) + (c.plain ? '<small>' + esc(c.plain) + '</small>' : '') + '</span><span class="qpw">' + esc(l.changes ? (c.kinds || []).join(', ') : c.word) + '</span></li>').join('');
+  const to = (it.boardUrl || '') + '#/plan' + (l.plan ? '/' + encodeURIComponent(l.plan) : l.changes ? '/changes' : '');
+  return '<li class="qplan" data-k="look-plan"><details open><summary><b>' + esc(name) + '</b><span class="muted"> · ' + esc(facts) + '</span></summary>' + (rows ? '<ol class="qplist">' + rows + '</ol>' : '') + '<p class="qpo"><a href="' + esc(to) + '" data-k="look-plan-open">Open it on Plan</a></p></details></li>';
+}
 function ifNot(it) {
   const p = it.parts && it.parts.complete ? it.parts : null;
   const mean = !it.default && p && p.waits && p.waits.kind === 'meanwhile' ? p.waits.choice : null;
@@ -2025,7 +2043,7 @@ function stQuestion(it) {
   const rec = (i) => !!p && p.recommend === i + 1;
   const leads = (i) => (p && p.options[i] && p.options[i].leads ? '<small>' + esc(p.options[i].leads) + '</small>' : '') + (optAct(i) ? '<small class="qact" data-k="choice-act-' + i + '">Picking it ' + esc(optAct(i).text) + (optAct(i).weighty ? ', after you confirm' : '') + '</small>' : '') + (rec(i) && p.because ? '<small class="qwhy">Recommended because ' + esc(p.because) + '</small>' : '');
   const exUrl = (f) => (it.boardUrl || '') + 'exhibit/' + String(f).split('/').map(encodeURIComponent).join('/');
-  const look = p && p.look && p.look.length ? '<section class="sec qlooks" aria-label="Look at this first"><h3 class="lbl">Look at this first</h3><ul class="qlook">' + p.look.map((l) => '<li><a href="' + esc(l.url || exUrl(l.exhibit)) + '" target="_blank" rel="noopener noreferrer">' + esc(l.url || l.exhibit) + '</a></li>').join('') + '</ul></section>' : '';
+  const look = p && p.look && p.look.length ? '<section class="sec qlooks" aria-label="Look at this first"><h3 class="lbl">Look at this first</h3><ul class="qlook">' + p.look.map((l) => lookItem(l, it, exUrl)).join('') + '</ul></section>' : '';
   const context = p ? '<p class="qctx">' + esc(p.context) + '</p>' : '';
   const choices = opts.length ? '<div class="choices" role="radiogroup" aria-label="Options">' +
     optOrder(it).map((i, k) => '<button type="button" class="choice' + (rec(i) ? ' rec' : '') + '" role="radio" aria-checked="' + (a.choice === i) + '" data-act="choose" data-arg="' + i + '" data-k="choice-' + i + '">' + (k < 9 ? '<kbd>' + (k + 1) + '</kbd>' : '<span></span>') + '<span><b>' + esc(opts[i]) + '</b>' + leads(i) + '</span>' + (rec(i) ? '<span class="dtag">recommended</span>' : '<span></span>') + '</button>').join('') + '</div>' : '';
@@ -3552,7 +3570,8 @@ function notDoneText(body, r) {
   return i < 0 ? null : 'Answered ' + body.q + ', and the board did not do what the option asks: ' + whyNot(said.slice(i + 13)) + '. It is left for your console.';
 }
 function answeredText(body, oa, r) {
-  return notDoneText(body, r) || 'Answered ' + body.q + ', and the board ' + (oa.past || oa.text) + ' in your name.';
+  const n = /option \d+ [^:\n]+: (\d+ of the \d+ it named let in(?:, \d+ accepted already)?)/.exec((r && r.said) || '');
+  return notDoneText(body, r) || 'Answered ' + body.q + ', and the board ' + (oa.past || oa.text) + ' in your name' + (n ? ' (' + n[1] + ')' : '') + '.';
 }
 function askBringBack(sel, word) {
   const name = cardsName(sel);

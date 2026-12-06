@@ -59,6 +59,9 @@ test('with a lead runner the engine raises one lead call per thing and one for a
   assert.match(ideas, /^Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts\. The tool asks him nothing about it by itself/m);
   assert.match(ideas, /^2 ideas wait for a word: 1 first idea: You would find things sooner; 2 second idea: You would wait less\.$/m);
   assert.match(ideas, /^- letting a card into Ready is the owner's: write it up for the owner, one question in the five parts: minions ask .* --blocks 1,2$/m);
+  assert.match(ideas, /^When the cards were proposed without the owner .*one question for each tag he plans by .*--look plan:<tag> .*--act "<n> accept <cards>".*picking the option accepts exactly them, and a card proposed later stays an idea\. Use --nothing-waits/m);
+  assert.match(brief(e, 'L3'), /^When the cards were proposed without the owner/m);
+  assert.doesNotMatch(brief(e, 'L1'), /^When the cards were proposed without the owner/m);
   assert.match(brief(e, 'L1'), /^Card 4 \(the new screen\) is done, and 1 criterion of the owner waits for his tick: "it looks right on the phone"\.$/m);
   assert.match(brief(e, 'L1'), /--nothing-waits --card 4 --look <card>\/<exhibit>/);
   assert.match(brief(e, 'L3'), /^Card 3 \(third idea\) is in consideration: taken in by lead at .*: worth a look\. For the owner: You would see more\.$/m);
