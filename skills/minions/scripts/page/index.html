@@ -2469,6 +2469,10 @@ function planCut(r) {
 function planEarlier(no) {
   return (M().requirements || []).filter((q) => (q.cut || []).some((c) => c.no === no && c.earlier)).map((q) => q.no);
 }
+function planBuiltEarlier(no) {
+  const q = (M().requirements || []).find((x) => x.no === no);
+  return q ? (q.cut || []).filter((c) => c.earlier).map((c) => c.no) : [];
+}
 function planLine(e, g, leaves) {
   const r = e.row;
   const bits = ['<b class="pw">' + esc(r.word) + '</b>'];
@@ -2480,6 +2484,8 @@ function planLine(e, g, leaves) {
   if (g.leaf && g.level === PLAN_AREA && r.from.length) bits.push(esc(planCut(r)));
   const early = planEarlier(r.no);
   if (early.length) bits.push('built to the earlier text of requirement ' + esc(early.join(', ')) + ', until someone confirms it');
+  const built = r.kind === 'requirement' ? planBuiltEarlier(r.no) : [];
+  if (built.length) bits.push(esc(built.length === 1 ? 'card ' + built[0] + ' was built to its earlier text, until someone confirms it' : 'cards ' + built.join(', ') + ' were built to its earlier text, until someone confirms them'));
   if (r.refs.length) bits.push('<span class="mono">' + esc(r.refs.join(' ')) + '</span>');
   if (r.area && g.level !== PLAN_AREA) bits.push('area ' + esc(r.area));
   if (r.look) bits.push(plural(r.look, 'thing') + ' to look at');
