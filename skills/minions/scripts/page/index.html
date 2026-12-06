@@ -1243,6 +1243,7 @@ function queueItem(w) {
   else if (w.kind === 'tick') id = w.tag ? 'S-' + w.tag : 'T' + w.label;
   else if (w.kind === 'considering') id = 'considering';
   else if (w.kind === 'refs') id = 'refs';
+  else if (w.kind === 'idea') id = 'idea-' + w.label;
   else id = w.release ? 'B' + w.label : 'ideas';
   const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || w.kind === 'merge' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   const assumed = w.kind === 'question' && !!(w.default || (w.parts && w.parts.complete && w.parts.waits && w.parts.waits.kind === 'meanwhile'));
@@ -1790,7 +1791,7 @@ function renderHeader() {
   }
 }
 
-const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'], refs: ['References', 'box'], merge: ['To merge', 'check'], openpr: ['Pull request', 'check'] };
+const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], idea: ['Idea', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'], refs: ['References', 'box'], merge: ['To merge', 'check'], openpr: ['Pull request', 'check'] };
 function itemTitle(w) {
   if (w.kind === 'merge') return cap(prName(w.url)) + ' can be merged';
   if (w.kind === 'openpr') return cap(prName(w.url)) + ' waits to be merged';
@@ -2107,7 +2108,8 @@ function stTagTick(it) {
 function stIdeas(it) {
   const L = M();
   const cons = it.kind === 'considering';
-  const cards = (it.cards || []).filter((n) => !S.hideCards.has(n) && (!L.cards[n] || L.cards[n].col === it.kind || (it.release && L.cards[n].col === 'considering')));
+  const col = it.kind === 'idea' ? 'ideas' : it.kind;
+  const cards = (it.cards || []).filter((n) => !S.hideCards.has(n) && (!L.cards[n] || L.cards[n].col === col || (it.release && L.cards[n].col === 'considering')));
   const sel = S.ideaSel[it.id] || (S.ideaSel[it.id] = []);
   const chosen = cards.filter((n) => sel.includes(n));
   const head = stageHead(it, it.release ? '<span class="ref">card ' + it.card + '</span><span>a confirmed blocker that waits in Ideas: it holds the release</span>' : cons ? '<span>taken in to be analysed</span><span>· since ' + tm(new Date(it.since).toISOString()) + '</span>' : '<span>proposed by agents and testers</span><span>· oldest ' + tm(new Date(it.since).toISOString()) + '</span>');
@@ -3694,7 +3696,7 @@ function askBringBack(sel, word) {
   confirmAct({ title: 'Bring back ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">' + esc(cap(name)) + ' come back to the board.</p>', yes: 'Bring back ' + plural(sel.length, word), icon: 'bringback', run: () => doAct({ do: 'unpark', cards: sel }, { text: 'Brought back ' + name + '.' }) });
 }
 function ideasDo(kind) {
-  const it = curItem(); if (!it || (it.kind !== 'ideas' && it.kind !== 'considering')) return;
+  const it = curItem(); if (!it || !['idea', 'ideas', 'considering'].includes(it.kind)) return;
   const sel = (S.ideaSel[it.id] || []).filter((n) => (it.cards || []).includes(n) && !S.hideCards.has(n));
   if (!sel.length) { hint('Select at least one idea.'); return; }
   const id = it.id;
@@ -4116,7 +4118,7 @@ function primary() {
 function turnPrimary() {
   const it = curItem(); if (!it) return;
   if (it.kind === 'question') { hint('Pick an option or type your words, then press Answer.'); return; }
-  if (it.kind === 'task' || it.kind === 'merge' || it.kind === 'stop' || it.kind === 'tick' || it.kind === 'ideas' || it.kind === 'considering') { hint('Nothing runs on a key here: use the buttons.'); return; }
+  if (it.kind === 'task' || it.kind === 'merge' || it.kind === 'stop' || it.kind === 'tick' || it.kind === 'ideas' || it.kind === 'idea' || it.kind === 'considering') { hint('Nothing runs on a key here: use the buttons.'); return; }
   ACT.opencard();
 }
 const SCREEN_KEYS = {
