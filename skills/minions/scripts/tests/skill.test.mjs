@@ -35,3 +35,20 @@ test('the console asks the owner one thing at a time, with something to look at'
     'and list them to him; do not ask.',
   ]) assert.ok(part.includes(sentence), sentence);
 });
+
+test('the skill tells the console how to shape a plan with the owner: work starts on his word only, a reply reads the changes first', () => {
+  const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
+  const part = skill.slice(skill.indexOf('## Shaping a plan with him'), skill.indexOf('## Driving by hand'));
+  assert.ok(part.length > 0);
+  assert.match(part, /cards wait as ideas or in consideration/);
+  assert.match(part, /requirements are not agreed/);
+  assert.match(part, /minions accept <cards> --words/);
+  assert.match(part, /minions plan --changes/);
+  assert.match(part, /cannot press seen for him/);
+  assert.match(part, /two or three plain sentences/);
+  assert.match(part, /at most one question/);
+  assert.match(part, /Never retell the plan/);
+  const outside = skill.slice(skill.indexOf('## A session that is not the console'));
+  assert.match(outside, /analysis session that hands a plan back to him/);
+  assert.match(outside, /never presses seen for him/);
+});
