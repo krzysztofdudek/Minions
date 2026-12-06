@@ -95,9 +95,12 @@ export function consoleThings(ctx, { forOwner = false } = {}) {
     if (writtenUp(b, t)) continue;
     const after = calls.filter((l) => l.n > since(t));
     const ids = [...new Set([...(t.ref ? [t.ref] : []), ...t.about.map((c) => c.id)])];
-    if (after.some((l) => l.state === 'closed' && !(failedCall(l) && changedSince(b, ids, l.closedN)))) continue;
+    // a tick a call closed on comes back once something about it is written after that call closed
+    const held = (l) => (failedCall(l) || t.kind === 'tick') && changedSince(b, ids, l.closedN);
+    if (after.some((l) => l.state === 'closed' && !held(l))) continue;
     const open = after.filter((l) => l.state === 'open');
-    out.push({ ...t, open, fresh: open.length ? [] : t.cards, answer: lastAnswer(b, t) });
+    const answer = t.kind === 'tick' && after.some((l) => l.state === 'closed') ? null : lastAnswer(b, t);
+    out.push({ ...t, open, fresh: open.length ? [] : t.cards, answer });
   }
   for (const t of out) {
     const freshLeft = t.group ? t.fresh.length > 0 : !t.open.length;
@@ -173,11 +176,14 @@ export function settleSituation(ctx, lead) {
     const c = t.cards[0];
     const what = t.pending.map((x) => `"${x.c.text}"`).join('; ');
     const shows = c ? exhibitsText(c) : '';
+    const cause = c ? c.no : t.about[0]?.no ?? '<a card of the tag>';
+    const filed = t.answer ? [`file a card for what he says is missing: ${ctx.cmd(`add "<what is missing>" --c "<what he can check>"${t.tag ? ` --tag ${t.tag}` : ''} --caused-by ${cause} --plain "<what goes wrong for him, and what he loses>"`)}; take it into Ready as the finish of work he commissioned: ${ctx.cmd('accept <card> --note "…"')}; then close this call with it: ${ctx.cmd(`lead L${lead.no} --note "…" --made <card>`)}`] : [];
     return {
       cards: c ? [c] : t.about,
       text: `${c ? `Card ${c.no} (${c.title}) is done` : `The tag ${t.tag} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
       moves: [
         `when his own words on the board already settle it, record them: ${ctx.cmd(`tick ${c ? c.no : t.tag} --words "<his exact words>"`)}`,
+        ...filed,
         ask('--nothing-waits', `${c ? `--card ${c.no}` : `--tag ${t.tag}`} --look <card>/<exhibit>, with what he looks at and where`),
       ],
     };

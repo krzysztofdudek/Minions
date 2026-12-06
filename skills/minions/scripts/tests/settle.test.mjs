@@ -179,7 +179,8 @@ m('lead', label, '--note', 'nothing to do');
 test('a no to a tag\'s tick, or an answer in free words, is acted on: the lead files a card for what is missing and closes its call with it; once that card is done the owner is asked about the tag again', withEnv({}, async (e) => {
   const FILES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
 if (label === 'L1') {
-m('add', 'the export', '--c', 'the export opens', '--tag', 'rel');
+m('add', 'the export', '--c', 'the export opens', '--tag', 'rel', '--caused-by', '1', '--plain', 'Without the export you cannot show the release to users.');
+m('accept', '2', '--note', 'the export finishes the release he has not ticked');
 m('lead', label, '--note', 'filed the export he says is missing', '--made', '2');
 } else m('lead', label, '--note', 'nothing to do');
 `;
@@ -195,7 +196,8 @@ m('lead', label, '--note', 'filed the export he says is missing', '--made', '2')
   assert.match(first, /The owner answered Q1 about it: "no, the export is missing"; act on what he said\./);
   assert.match(first, /add "<what is missing>" --c "<what he can check>" --tag rel/);
   assert.equal(e.json(['show', 'L1']).state, 'closed', 'the call closed with the card it filed for his answer');
-  assert.doesNotMatch(tick(e), /L\d+ tick/, 'the tag waits for that card, which is not done yet');
+  assert.equal(e.json(['show', '2']).column, 'ready', 'the card finishes work he commissioned, so it goes into Ready');
+  assert.deepEqual(moves(e).filter((x) => x.settle), [], 'the tag waits for that card, which is not done yet');
   e.ok(['done', '2', '--words', 'w']);
   assert.match(tick(e), /L2 tick\n/, 'once that card is done, the owner is asked about the tag again');
   await settle(e);
