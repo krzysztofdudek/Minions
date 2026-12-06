@@ -385,7 +385,7 @@ export class Board {
     const tips = new Set();
     let owed = 0;
     for (const f of batch.fails) {
-      if (f.kind === 'below' && f.n > since) {
+      if ((f.kind === 'below' || f.kind === 'question') && f.n > since) {
         const next = workers.find((a) => a.n > f.n);
         if (next) free.add(next.id);
         else if (f.n === batch.lastBack?.n && workers.length) owed = 1;
@@ -405,7 +405,7 @@ export class Board {
   attemptsUsed(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
     if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && isAttempt(a) && a.n > since)) return this.workerAttempts(batch);
-    const backs = batch.backList.filter((f) => f.n > since && f.kind !== 'below');
+    const backs = batch.backList.filter((f) => f.n > since && f.kind !== 'below' && f.kind !== 'question');
     const tips = new Set();
     let free = 0;
     backs.forEach((f, i) => {
@@ -748,6 +748,16 @@ export class Board {
       ? [...this.cards.values()].filter((c) => !c.landed && !c.done && c.mark !== 'dropped' && !q.blocks.includes(c.id) && q.refs.some((r) => c.refs.includes(r))).sort(byNo)
       : [];
     return [...this.cardsOf(q.blocks), ...byRef];
+  }
+
+  answerWait(batch) {
+    const f = batch.lastBack;
+    if (!['open', 'back'].includes(batch.state) || f?.kind !== 'question' || f.n < (batch.reports.at(-1)?.n ?? 0)) return null;
+    for (const card of this.cardsOf(batch.active)) {
+      const [question] = this.holdsOn(card);
+      if (question) return { card, question };
+    }
+    return null;
   }
 
   batchHold(batch) {
@@ -1600,11 +1610,16 @@ const HANDLERS = {
     touch(batch, e);
     const keep = [];
     const was = batch.active;
+    const waits = new Set(e.waiting ?? []);
     for (const id of batch.active) {
       const r = e.cards?.[id];
       const c = b.cards.get(id);
-      if (r && r.state === 'done') {
+      if (r && r.state === 'stuck' && waits.has(id)) {
         keep.push(id);
+        if (c) c.stuck = { note: r.note ?? null, state: 'stuck', batch: batch.id, n: e.n, waits: true };
+      } else if (r && r.state === 'done') {
+        keep.push(id);
+        if (c?.stuck?.waits) c.stuck = null;
         if (c) c.proof = r.proof ?? c.proof;
         if (c && r.changelog !== undefined && !c.released) c.changelog = r.changelog ? { group: r.changelog.group, line: r.changelog.line, by: e.by, n: e.n, at: e.at } : null;
       } else if (c) {
@@ -1619,7 +1634,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.remote = false;
-    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, files: e.files ?? null, n: e.n, at: e.at };
+    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, files: e.files ?? null, questions: e.questions ?? null, n: e.n, at: e.at };
     batch.fails.push(f);
     touch(batch, e);
     const run = e.run ? b.runs.get(e.run) : null;
@@ -1633,7 +1648,7 @@ const HANDLERS = {
     batch.green = null;
     if (e.kind === 'closed') batch.pr = null;
     batch.state = 'back';
-    batch.backs++;
+    if (e.kind !== 'question') batch.backs++;
     batch.backList.push(f);
     batch.lastBack = f;
     buildsUnder(b, batch, e.at);
