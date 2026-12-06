@@ -1492,7 +1492,6 @@ function holdFor(from, to) {
   to.refs = [...to.refs, ...addRefs];
   to.waits = 'held';
   to.meanwhile = null;
-  to.default = null;
 }
 
 const HANDLERS = {
