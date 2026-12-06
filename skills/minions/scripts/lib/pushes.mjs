@@ -2,7 +2,6 @@ import { spawnSync } from 'node:child_process';
 import { git, remoteGit, revParse } from './git.mjs';
 import { launchSpec } from './runners.mjs';
 import { fileCards } from './cmd-board.mjs';
-import { ownerLang } from './asked.mjs';
 import { realMs } from './clock.mjs';
 import { cut, short, plural, processCache } from './util.mjs';
 
@@ -66,19 +65,7 @@ export function pushTarget(ctx, repo, { pause }) {
   return record('failed', { said }) && { state: 'failed', line: `${target} not pushed to ${remote}/${branch}: ${said}` };
 }
 
-export function pushRefusedQuestion(lang, { remote, branch, target }) {
-  if (lang === 'pl') {
-    return {
-      text: `Kopia głównej linii pracy na GitHubie (${remote}/${branch}) ma zmiany, których nie ma tutaj, więc wysyłanie po każdym włączeniu pracy stanęło: wyrównać ją ręcznie czy przestać wysyłać?`,
-      context: `Po każdym włączeniu pracy narzędzie wysyła ${target} pod tę nazwę na GitHubie, żeby tam ruszyły testy na innych systemach. Ktoś dopisał tam coś, czego nie ma tutaj, a narzędzie nigdy niczego tam nie nadpisuje.`,
-      options: [
-        { choice: 'wyrównać ręcznie', leads: 'ty albo pomocnik sprawiacie, że tam jest tylko to, co tutaj, a kolejne włączenie pracy znów jest wysyłane' },
-        { choice: 'przestać wysyłać', leads: 'nic nie trafia na GitHub po włączeniu pracy, dopóki nie wskażesz nazwy ponownie' },
-      ],
-      recommend: 1,
-      because: 'bez tego testy na innych systemach nie widzą nowej pracy',
-    };
-  }
+export function pushRefusedQuestion({ remote, branch, target }) {
   return {
     text: `The copy of the main line of work on GitHub (${remote}/${branch}) holds changes this one lacks, so pushing after each landing stopped: set it straight by hand, or stop pushing?`,
     context: `After each landing the tool pushes ${target} there, so that the tests on the other systems run on it. Someone added something there that is not here, and the tool never overwrites anything there.`,
@@ -129,8 +116,7 @@ export function failedTests(log) {
   return out;
 }
 
-function defectPlain(lang, branch) {
-  if (lang === 'pl') return `Automatyczne testy na GitHubie (${branch}) nie przechodzą na najnowszej pracy. Dopóki to nie jest naprawione, następne wydanie może nie działać u części ludzi, na przykład na innym systemie.`;
+function defectPlain(branch) {
   return `The automatic tests on GitHub (${branch}) fail on the latest work. Until that is fixed, the next release may not work for some people, for example on another system.`;
 }
 
@@ -147,7 +133,7 @@ function fileDefect(ctx, repo, push, failed) {
     tests.length ? `failing tests: ${tests.join('; ')}` : 'no failing test was named in the log: read the failed steps of the jobs',
   ].filter(Boolean).join('. ');
   const [res] = fileCards(ctx, [{
-    title, plain: defectPlain(ownerLang(b), push.branch), why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [], repo: repo ?? undefined,
+    title, plain: defectPlain(push.branch), why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [], repo: repo ?? undefined,
   }], { silent: true });
   return { card: res.card, again: false };
 }

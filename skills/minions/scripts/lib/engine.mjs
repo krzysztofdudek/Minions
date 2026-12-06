@@ -488,7 +488,7 @@ export class Tick {
       const r = pushTarget(this.ctx, repo, { pause: this.b.config.get('remote.pause') });
       if (r?.line) this.say(r.line);
       if (r?.state === 'refused') {
-        this.askOnce(pushRefusedQuestion(ownerLang(this.b), r), { about: `push:${repo ?? ''}`, detail: `${r.target} not pushed: ${r.remote}/${r.branch} at ${short(r.theirs ?? r.tip)} holds commits ${r.target} lacks` });
+        this.askOnce(pushRefusedQuestion(r), { about: `push:${repo ?? ''}`, detail: `${r.target} not pushed: ${r.remote}/${r.branch} at ${short(r.theirs ?? r.tip)} holds commits ${r.target} lacks` });
       }
       const ci = followCi(this.ctx, repo);
       if (ci) this.say(ci);
