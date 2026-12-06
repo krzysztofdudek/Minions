@@ -1,54 +1,26 @@
-import { plainProblem, ownerSample } from './plain.mjs';
+import { plainProblem } from './plain.mjs';
 import { cut } from './util.mjs';
 import { lookWords, lookJson } from './lookplan.mjs';
 import { actJson, actText } from './optacts.mjs';
 
-const POLISH_LETTER = /[ąćęłńśźż]/i;
-const POLISH_WORDS = /(?<![\p{L}])(?:nie|jest|czy|jak|tak|dla|oraz|tylko|zrob)(?![\p{L}])/giu;
+const times = (n) => `${n} ${n === 1 ? 'time' : 'times'}`;
 
-export const LANGS = ['en', 'pl'];
-
-export function ownerLang(b) {
-  const said = ownerSample(b) ?? String(b.ownerActs.findLast((e) => typeof e.words === 'string')?.words ?? '');
-  return POLISH_LETTER.test(said) || (said.match(POLISH_WORDS)?.length ?? 0) >= 2 ? 'pl' : 'en';
-}
-
-const times = (lang, n) => (lang === 'pl' ? `${n} ${n === 1 ? 'raz' : 'razy'}` : `${n} ${n === 1 ? 'time' : 'times'}`);
-
-function about(lang, cards) {
+function about(cards) {
   const said = cards
     .map((c) => cut(String(c.plain ?? c.title ?? '').replace(/\s+/g, ' ').replace(/"/g, "'").trim(), 160))
     .find((s) => !plainProblem(s) && !/[$\\]/.test(s));
   if (!said) return '';
   const more = cards.length - 1;
-  if (lang === 'pl') return ` Chodzi o: „${said}”${more ? ` (i jeszcze ${more})` : ''}`;
   return ` This is about: “${said}”${more ? ` (and ${more} more)` : ''}`;
 }
 
 const opt = (choice, leads) => ({ choice, leads });
 
-const BUDGET = {
-  en: { agents: 'helpers started', tokens: 'model use', usd: 'spending' },
-  pl: {
-    agents: 'Dzisiejszy limit uruchomień pomocników',
-    tokens: 'Dzisiejszy limit zużycia modelu',
-    usd: 'Dzisiejszy limit wydatków',
-  },
-};
+const BUDGET = { agents: 'helpers started', tokens: 'model use', usd: 'spending' };
 
-export function budgetQuestion(lang, kind) {
-  if (lang === 'pl') {
-    return {
-      text: `${BUDGET.pl[kind]} jest wyczerpany: podnieść go czy poczekać do jutra?`,
-      context: 'Dopóki limit obowiązuje, dziś nie rusza żaden nowy pomocnik, więc gotowa praca czeka do jutra. Ten limit ustawiłeś, żeby pilnować kosztu dnia.',
-      options: [opt('podnieść limit', 'pomocnicy ruszają jeszcze dziś, a dzień kosztuje więcej'), opt('poczekać do jutra', 'praca idzie dalej jutro, a dziś nic więcej nie kosztuje')],
-      recommend: 2,
-      because: 'to limit, który sam ustawiłeś na dzień, a jeden dzień czekania niczego nie psuje',
-      meanwhile: 2,
-    };
-  }
+export function budgetQuestion(kind) {
   return {
-    text: `Today's limit on ${BUDGET.en[kind]} is reached: raise it, or wait for tomorrow?`,
+    text: `Today's limit on ${BUDGET[kind]} is reached: raise it, or wait for tomorrow?`,
     context: 'While the limit holds, no new helper starts today, so work that is ready waits until tomorrow. You set this limit to keep the cost of a day in check.',
     options: [opt('raise the limit', 'helpers start again today, and the day costs more'), opt('wait for tomorrow', 'the work goes on tomorrow, and today costs nothing more')],
     recommend: 2,
@@ -60,28 +32,15 @@ export function budgetQuestion(lang, kind) {
 const BUDGET_BEFORE = (kind) => [`the daily budget of ${kind} is used: raise it or wait for tomorrow`];
 
 export function budgetTexts(kind) {
-  return [...LANGS.map((l) => budgetQuestion(l, kind).text), ...BUDGET_BEFORE(kind)];
+  return [budgetQuestion(kind).text, ...BUDGET_BEFORE(kind)];
 }
 
-const JOBS = {
-  en: { worker: 'to do a piece of work', reviewer: 'to check finished work', lead: 'to make a decision', visit: 'to look after work offered as a pull request' },
-  pl: { worker: 'do wykonania pracy', reviewer: 'do sprawdzenia gotowej pracy', lead: 'do podjęcia decyzji', visit: 'do dopilnowania pracy czekającej na włączenie' },
-};
+const JOBS = { worker: 'to do a piece of work', reviewer: 'to check finished work', lead: 'to make a decision', visit: 'to look after work offered as a pull request' };
 
-export function cannotStartQuestion(lang, role, cards) {
-  if (lang === 'pl') {
-    return {
-      text: `Nie udało się uruchomić pomocnika ${JOBS.pl[role]}, więc ta praca czeka: naprawić uruchamianie pomocników na tym komputerze czy zostawić ją tak?`,
-      context: `Narzędzie próbowało uruchomić pomocnika na tym komputerze i się nie udało, więc praca, do której miał ruszyć, stoi.${about(lang, cards)}`,
-      options: [opt('naprawić', 'ktoś sprawdza, jak uruchamiani są tu pomocnicy, a praca rusza, gdy to działa'), opt('zostawić', 'praca czeka, aż do niej wrócisz')],
-      recommend: 1,
-      because: 'do tego czasu ta praca stoi w miejscu',
-      meanwhile: 2,
-    };
-  }
+export function cannotStartQuestion(role, cards) {
   return {
-    text: `A helper ${JOBS.en[role]} could not be started, so that work waits: repair how helpers start on this machine, or leave it waiting?`,
-    context: `The tool tried to start a helper on this machine and it failed, so the work it was meant for stands still.${about(lang, cards)}`,
+    text: `A helper ${JOBS[role]} could not be started, so that work waits: repair how helpers start on this machine, or leave it waiting?`,
+    context: `The tool tried to start a helper on this machine and it failed, so the work it was meant for stands still.${about(cards)}`,
     options: [opt('repair it', 'someone looks at how helpers are started here, and the work goes on once they start'), opt('leave it waiting', 'the work stays where it is until you come back to it')],
     recommend: 1,
     because: 'until helpers start again, that work stands still',
@@ -90,94 +49,53 @@ export function cannotStartQuestion(lang, role, cards) {
 }
 
 const DECISIONS = {
-  en: {
-    stuck: (why) => ({
-      text: 'Work stopped on a question its worker cannot answer: will you answer it, or drop that work?',
-      context: `The work waits until the question is settled, and ${why}.`,
-      options: [opt('answer it', 'you give the answer, and the work goes on with it'), opt('drop the work', 'it leaves the board, and nobody works on it')],
-      recommend: 1,
-      because: 'only an answer lets the work go on',
-    }),
-    escalated: (why) => ({
-      text: 'Work failed several times: try again another way, split it into smaller pieces, or leave it?',
-      context: `It came back unfinished each time, and ${why}.`,
-      options: [opt('try another way', 'a new worker starts it again with a different approach'), opt('split it', 'it is cut into smaller pieces that are worked one by one'), opt('leave it', 'it stays unfinished until you come back to it')],
-      recommend: 2,
-      because: 'smaller pieces fail less often and show sooner where it goes wrong',
-      meanwhile: 3,
-    }),
-    shape: (why) => ({
-      text: 'Accepted work does not say yet how to tell that it is done: will you say it, or should a helper do it?',
-      context: `Work does not start before it says what has to be true when it is done, and ${why}.`,
-      options: [opt('I will say it', 'you write what has to be true for each piece, and work starts after that'), opt('a helper does it', 'a helper is set up to write it, and work starts once it has'), opt('leave it for now', 'that work does not start')],
-      recommend: 2,
-      because: 'it spares your time, and you can still correct what it writes',
-      meanwhile: 3,
-    }),
-  },
-  pl: {
-    stuck: (why) => ({
-      text: 'Praca stanęła na pytaniu, na które wykonawca sam nie odpowie: odpowiesz na nie czy porzucić tę pracę?',
-      context: `Praca czeka, aż to się rozstrzygnie, a ${why}.`,
-      options: [opt('odpowiem', 'podajesz odpowiedź i praca idzie z nią dalej'), opt('porzucić', 'praca znika z tablicy i nikt jej nie robi')],
-      recommend: 1,
-      because: 'tylko odpowiedź pozwala pracy ruszyć dalej',
-    }),
-    escalated: (why) => ({
-      text: 'Praca kilka razy się nie powiodła: spróbować inaczej, podzielić na mniejsze części czy zostawić?',
-      context: `Za każdym razem wracała nieskończona, a ${why}.`,
-      options: [opt('spróbować inaczej', 'nowy wykonawca zaczyna ją od nowa innym sposobem'), opt('podzielić', 'praca zostaje pocięta na mniejsze części robione po kolei'), opt('zostawić', 'praca zostaje nieskończona, aż do niej wrócisz')],
-      recommend: 2,
-      because: 'mniejsze części rzadziej się nie udają i szybciej pokazują, co idzie źle',
-      meanwhile: 3,
-    }),
-    shape: (why) => ({
-      text: 'Przyjęte zadania nie mówią jeszcze, po czym poznać, że są zrobione: napiszesz to sam czy ustawić pomocnika, który to zrobi?',
-      context: `Praca nie rusza, zanim nie powie, co ma być prawdą, gdy jest zrobiona, a ${why}.`,
-      options: [opt('napiszę sam', 'piszesz, co ma być prawdą dla każdego zadania, i potem rusza praca'), opt('pomocnik', 'pomocnik dostaje to do napisania, a praca rusza, gdy skończy'), opt('na razie zostawić', 'ta praca nie rusza')],
-      recommend: 2,
-      because: 'oszczędza to twój czas, a to, co napisze, nadal możesz poprawić',
-      meanwhile: 3,
-    }),
-  },
+  stuck: (why) => ({
+    text: 'Work stopped on a question its worker cannot answer: will you answer it, or drop that work?',
+    context: `The work waits until the question is settled, and ${why}.`,
+    options: [opt('answer it', 'you give the answer, and the work goes on with it'), opt('drop the work', 'it leaves the board, and nobody works on it')],
+    recommend: 1,
+    because: 'only an answer lets the work go on',
+  }),
+  escalated: (why) => ({
+    text: 'Work failed several times: try again another way, split it into smaller pieces, or leave it?',
+    context: `It came back unfinished each time, and ${why}.`,
+    options: [opt('try another way', 'a new worker starts it again with a different approach'), opt('split it', 'it is cut into smaller pieces that are worked one by one'), opt('leave it', 'it stays unfinished until you come back to it')],
+    recommend: 2,
+    because: 'smaller pieces fail less often and show sooner where it goes wrong',
+    meanwhile: 3,
+  }),
+  shape: (why) => ({
+    text: 'Accepted work does not say yet how to tell that it is done: will you say it, or should a helper do it?',
+    context: `Work does not start before it says what has to be true when it is done, and ${why}.`,
+    options: [opt('I will say it', 'you write what has to be true for each piece, and work starts after that'), opt('a helper does it', 'a helper is set up to write it, and work starts once it has'), opt('leave it for now', 'that work does not start')],
+    recommend: 2,
+    because: 'it spares your time, and you can still correct what it writes',
+    meanwhile: 3,
+  }),
 };
 
-function workerAsked(lang, asked) {
+function workerAsked(asked) {
   if (asked == null || !String(asked).trim()) return '';
   const said = cut(String(asked).replace(/\s+/g, ' ').replace(/"/g, "'").trim(), 200);
   const end = /[.?!…]$/.test(said) ? '' : '.';
-  if (!plainProblem(said) && !/[$\\]/.test(said)) return lang === 'pl' ? ` Wykonawca pyta: „${said}”${end}` : ` The worker asks: “${said}”${end}`;
-  return lang === 'pl'
-    ? ' Wykonawca zapisał swoje pytanie technicznym językiem, więc nie jest tu powtórzone: jest zapisane przy tym pytaniu, w części dla pomocników, i każdy pomocnik na tablicy może Ci je odczytać.'
-    : ' The worker wrote its question in technical words, so it is not repeated here: it is kept with this question, in the part for helpers, and any helper on the board can read it out to you.';
+  if (!plainProblem(said) && !/[$\\]/.test(said)) return ` The worker asks: “${said}”${end}`;
+  return ' The worker wrote its question in technical words, so it is not repeated here: it is kept with this question, in the part for helpers, and any helper on the board can read it out to you.';
 }
 
-export function decisionQuestion(lang, situation, { runner, tries, asked }, cards) {
-  const why = lang === 'pl'
-    ? (runner ? `pomocnik od takich decyzji kończył ${times(lang, tries)} bez decyzji` : 'nikt nie jest ustawiony, żeby zdecydować za Ciebie')
-    : (runner ? `the helper for such decisions ended ${times(lang, tries)} without one` : 'nobody is set up to decide it in your place');
-  const q = DECISIONS[lang][situation](why);
-  const worker = situation === 'stuck' ? workerAsked(lang, asked) : '';
-  return { ...q, context: `${q.context}${worker}${about(lang, cards)}` };
+export function decisionQuestion(situation, { runner, tries, asked }, cards) {
+  const why = runner ? `the helper for such decisions ended ${times(tries)} without one` : 'nobody is set up to decide it in your place';
+  const q = DECISIONS[situation](why);
+  const worker = situation === 'stuck' ? workerAsked(asked) : '';
+  return { ...q, context: `${q.context}${worker}${about(cards)}` };
 }
 
-export function takeoverQuestion(b, batch, lang = ownerLang(b)) {
+export function takeoverQuestion(b, batch) {
   const n = batch.takeovers.length;
   const cards = b.cardsOf(batch.active);
-  if (lang === 'pl') {
-    const came = n ? `Praca wróciła po tym, jak ${times(lang, n)} przeszła do nowego wykonawcy, a więcej prób nie wolno` : 'Praca wróciła, a przekazanie jej nowemu wykonawcy nie jest dozwolone';
-    return {
-      text: `${came}: porzucić ją czy pozwolić na więcej prób i przekazać ją jeszcze raz?`,
-      context: `${n ? 'Każdy, kto ją przejął, oddał ją nieskończoną, a dalsze przekazanie wymaga twojej zgody.' : 'Przekazywanie pracy nowemu wykonawcy jest tu wyłączone, więc praca czeka na Ciebie.'}${about(lang, cards)}`,
-      options: [opt('porzucić', 'praca znika z tablicy i nikt jej nie robi'), opt('pozwolić na więcej prób', 'nowy wykonawca przejmuje ją i zaczyna od miejsca, w którym stoi')],
-      recommend: 2,
-      because: 'praca jest już zaczęta, a nowy wykonawca często kończy to, czego poprzedni nie zdołali',
-    };
-  }
-  const came = n ? `Work came back after being handed to a new worker ${times(lang, n)}, the most allowed` : 'Work came back, and handing it to a new worker is not allowed';
+  const came = n ? `Work came back after being handed to a new worker ${times(n)}, the most allowed` : 'Work came back, and handing it to a new worker is not allowed';
   return {
     text: `${came}: drop it, or allow more tries and hand it over again?`,
-    context: `${n ? 'Each worker who took it over sent it back unfinished, and no further handover is allowed without you.' : 'Handing work to a new worker is switched off here, so the work waits for you.'}${about(lang, cards)}`,
+    context: `${n ? 'Each worker who took it over sent it back unfinished, and no further handover is allowed without you.' : 'Handing work to a new worker is switched off here, so the work waits for you.'}${about(cards)}`,
     options: [opt('drop it', 'it leaves the board, and nobody works on it'), opt('allow more tries', 'a new worker takes it over from where it stands')],
     recommend: 2,
     because: 'the work is under way, and a fresh worker often finishes what the earlier ones could not',

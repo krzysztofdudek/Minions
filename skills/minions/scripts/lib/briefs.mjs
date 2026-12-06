@@ -8,13 +8,13 @@ import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom, lef
 import { probesDir, runLine } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { replaceable, twinFolder, twinLines } from './twins.mjs';
-import { backReason } from './moves.mjs';
+import { backReason, rewriteParts } from './moves.mjs';
 import { decisionLine } from './views.mjs';
 import { reviewerRuns, stallText } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog } from './changelog.mjs';
-import { plainHowLine } from './plain.mjs';
+import { plainHowLine, ownerSample } from './plain.mjs';
 import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
 import { driftEntries } from './drift.mjs';
 import { flagLines } from './flags.mjs';
@@ -578,6 +578,7 @@ export function leadSituation(ctx, lead) {
       ],
     };
   }
+  if (lead.situation === 'word') return wordSituation(ctx, lead);
   if (lead.situation === 'wait') return waitSituation(ctx, lead);
   if (lead.situation === 'drift') return driftSituation(ctx, lead);
   if (lead.situation === 'doubt') return doubtSituation(ctx, lead);
@@ -588,6 +589,22 @@ export function leadSituation(ctx, lead) {
     moves: [
       `give each card criteria, a class, a difficulty and an area: ${ctx.cmd(`edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --difficulty … --area …`)}. The difficulty is ${DIFFICULTY_HOW}. A criterion is \`[owner]\` only for what needs his eyes or his judgement; what a check, a command or someone's look can observe is \`[run]\` or \`[see]\`. An \`[owner]\` criterion also says what he looks at and where.`,
       `ask the owner where his intent is not clear from his words: ${ownerAsk(ctx)}`,
+    ],
+  };
+}
+
+function wordSituation(ctx, lead) {
+  const b = ctx.board();
+  const q = b.questions.get(lead.ref);
+  const cards = q ? b.heldCards(q) : [];
+  if (!q || b.rewriteWhy(q) !== 'language') return { cards, text: 'The question this call was raised for no longer waits to be written in the owner\'s language.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
+  const said = ownerSample(b);
+  const extra = [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`];
+  return {
+    cards,
+    text: `Q${q.no} is the tool's own question to the owner, in English, and his words on this board are in another language${said ? `: "${said}"` : ''}. He does not see it until it is written in his language.`,
+    moves: [
+      `write the same question in the language of his words, part by part: the question, its context, each option and where it leads, the reason for the recommendation; keep the recommended option and what happens meanwhile as they are: ${askCommand(ctx, rewriteParts(b, q), extra)}, then ${ctx.cmd(`lead L${lead.no} --made <the new Q> --note "<one line>"`)}`,
     ],
   };
 }

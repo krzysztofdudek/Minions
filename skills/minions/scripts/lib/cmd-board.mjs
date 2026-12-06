@@ -1340,7 +1340,7 @@ export function cmdAsk(ctx) {
     old = ctx.resolve(a.get('rewrites'), ['question']);
     if (to !== 'owner') throw new Refusal(`--rewrites gives a question to the owner its five parts: this one is to the ${to}`, ctx.retry('', { drop: ['to'] }));
     if (old.answer) throw new Refusal(`Q${old.no} is answered already: there is nothing to rewrite`, ctx.cmd(`show Q${old.no}`));
-    if (!b.toRewrite(old)) throw new Refusal(`Q${old.no} is not a question to rewrite: ${old.to !== 'owner' ? `it is to the ${old.to}` : old.by === 'owner' ? 'the owner asked it himself' : 'it has its five parts'}`, ctx.cmd(`show Q${old.no}`));
+    if (old.to !== 'owner' || old.by === 'owner') throw new Refusal(`Q${old.no} is not a question to rewrite: ${old.to !== 'owner' ? `it is to the ${old.to}` : 'the owner asked it himself'}`, ctx.cmd(`show Q${old.no}`));
   }
   const notBeforeRaw = a.has('not-before') ? String(a.get('not-before')).trim() : null;
   if (notBeforeRaw != null && to !== 'owner') throw new Refusal(`--not-before keeps a question from the owner until later: this question is to the ${to}`, ctx.retry('', { drop: ['not-before'] }));
@@ -1472,7 +1472,7 @@ export function cmdAnswer(ctx) {
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : ['once'];
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
-  const against = !!q.default && !keepsDefault(q.default, text);
+  const against = !!q.default && !keepsDefault(q.default, text, pick ? q.options[pick - 1] : null);
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const [, d] = ctx.append([
     { do: 'answer', question: q.id, text, scope, who, pick: pick ?? undefined },
@@ -1488,7 +1488,7 @@ export function cmdAnswer(ctx) {
   (r.lines ?? []).forEach((l) => ctx.out(l));
   if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);
   if (against) {
-    ctx.out(`the default was in force since ${q.at}: file what must be undone (${ctx.m} add … --kind defect --from Q${q.no})`);
+    ctx.out(`the default was in force since ${ctx.board().originOf(q).at}: file what must be undone (${ctx.m} add … --kind defect --from Q${q.no})`);
     held.lines.forEach((l) => ctx.out(l));
   }
   if (scope.length && !scope.includes('once')) {
