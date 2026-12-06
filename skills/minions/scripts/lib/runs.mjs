@@ -151,8 +151,9 @@ export function withoutCode(env) {
   return out;
 }
 
+// Node on Windows passes a child the first of case-insensitive duplicates in sorted order
 export function pathKey(env) {
-  return Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+  return Object.keys(env).filter((k) => k.toUpperCase() === 'PATH').sort()[0] ?? 'PATH';
 }
 
 export function withAgentEnv(base, set, bin) {

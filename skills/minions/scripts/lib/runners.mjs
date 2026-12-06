@@ -71,9 +71,11 @@ export function agentEnv(root, name, base = process.env) {
 function resolveWindows(program, env) {
   if (path.isAbsolute(program) || program.includes('\\') || program.includes('/')) return program;
   const exts = String(env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+  // a name without an extension is never run as it stands: npm puts a shell script for sh beside its .cmd
+  const tries = path.extname(program) ? ['', ...exts] : exts;
   for (const dir of String(env[pathKey(env)] ?? '').split(path.delimiter)) {
     if (!dir) continue;
-    for (const ext of ['', ...exts]) {
+    for (const ext of tries) {
       const f = path.join(dir, program + ext);
       try {
         if (fs.statSync(f).isFile()) return f;
