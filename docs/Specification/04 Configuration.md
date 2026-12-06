@@ -96,7 +96,7 @@ The tool knows such an agent by any of these:
 
 - `MINIONS_AGENT` in its environment, which the engine sets for every agent it starts (11.2), when it names a writer of this record;
 - `--by` or `MINIONS_BY` naming a worker or a reviewer of this record (not when `MINIONS_ROOT` names another record);
-- its checkout: the call runs in the worktree of a batch (never one opened with `--here`), open or finished, of a review or of a visit, or in a linked worktree where an agent of another program's session read its brief (11.2); or the copy of the tool it runs lies in one.
+- its checkout: the call runs in the worktree of a batch (never one opened with `--here`), open or finished, of a review (never one of a batch opened with `--here`, nor a debt review that uses the checkout it was opened from) or of a visit, or in a linked worktree where an agent of another program's session read its brief (11.2); or the copy of the tool it runs lies in one.
 
 On a board an agent makes for a proof none of these holds, so there it plays the owner.
 What the agent may do it does in its own name: a lead's acts are signed `lead`.

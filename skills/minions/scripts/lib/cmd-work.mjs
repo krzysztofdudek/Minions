@@ -9,7 +9,7 @@ import { parseCards, readJsonInput, removeInbox } from './input.mjs';
 import { driftEntries } from './drift.mjs';
 import { askedTo } from './cmd-board.mjs';
 import { liveAgent } from './moves.mjs';
-import { waitingThing, thingLabel, askLine } from './settle.mjs';
+import { waitingThing, thingLabel, tickAsk } from './settle.mjs';
 import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
@@ -321,7 +321,7 @@ export function cmdLead(ctx) {
   }
   if (lead.situation === 'tick') {
     const t = waitingThing(ctx, lead);
-    if (t) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}, or record his words if they settle it; nothing is recorded`, askLine(ctx, '--nothing-waits', '<one question>?', t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`));
+    if (t) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}, or record his words if they settle it; nothing is recorded`, tickAsk(ctx, t));
   }
   if (lead.situation !== 'drift') {
     const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;

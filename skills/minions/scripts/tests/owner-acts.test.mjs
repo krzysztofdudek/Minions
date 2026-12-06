@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, jsonWhenWhole, SCRIPT } from './helpers.mjs';
+import { withEnv, script, git, makeRepo, commitFile, jsonWhenWhole, SCRIPT } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const ADD = ['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'The menu shows.'];
@@ -111,4 +111,65 @@ test('the worker\'s brief says a proof that needs a board makes its own', withEn
   e.ok(['dispatch', '1']);
   const brief = e.ok(['brief', 'B1']);
   assert.match(brief, /A proof that needs a board makes its own, never this one: --root <temporary folder> on every command\./);
+}));
+
+test('a session that opens a debt review from its own working copy still records the owner\'s words there; a checkout made for a review does not', withEnv({}, (e) => {
+  setup(e);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'one.txt', 'one\n', '1: one');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  if (e.json(['show', 'B1']).state !== 'landed') e.ok(['land', 'B1']);
+  const thread = path.join(e.base, 'thread');
+  git(e.dir, 'worktree', 'add', '-q', '-b', 'thread', thread, 'main');
+  e.ok(['review', '--debt', '--area', 'a'], { cwd: thread });
+  e.ok(ADD, { cwd: thread });
+  e.ok(['review', '--debt']);
+  const [own, made] = e.events().filter((x) => x.do === 'review.open');
+  assert.equal(own.borrowed, true);
+  assert.ok(!made.borrowed);
+  refused(e, ADD, { cwd: made.worktree }, made.reviewer);
+}));
+
+test('the main checkout of a repository whose card was worked in place takes the owner\'s words after its review', withEnv({}, (e) => {
+  const product = path.join(e.base, 'product');
+  makeRepo(product);
+  setup(e);
+  e.ok(['repo', 'add', 'product', product]);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--repo', 'product', '--class', 'critical', '--words', 'w']);
+  const there = { cwd: product };
+  const root = ['--root', e.dir];
+  e.ok(['dispatch', '2', '--here', ...root], there);
+  commitFile(product, 'two.txt', 'two\n', '2: two');
+  e.ok(['report', 'B1', '--done', 'all', ...root], there);
+  e.ok(['review', 'B1', ...root], there);
+  e.ok([...ADD, ...root], there);
+}));
+
+test('the owner\'s pick on a question about his tick ticks the card or the tag, or sends the card back', withEnv({}, (e) => {
+  setup(e);
+  const ask = (flags) => e.ok(['ask', 'Is this what you wanted?', '--context', 'It is finished.', '--option', 'yes => it is finished', '--option', 'no => it goes back', '--recommend', '1', '--because', 'it does what you asked', ...flags]);
+  const flagsFor = (what) => {
+    const cmd = e.json(['next']).moves.map((x) => x.cmd).find((x) => x?.includes(`--nothing-waits ${what} `));
+    assert.ok(cmd, `no move asks about ${what}`);
+    return [...[...cmd.matchAll(/--act "([^"]+)"/g)].flatMap((x) => ['--act', x[1]]), '--nothing-waits', ...what.split(' ')];
+  };
+  for (const title of ['page', 'letter']) e.ok(['add', title, '--c', '[owner] it looks right', '--area', 'b', '--words', 'w']);
+  e.ok(['done', '2', '3', '--note', 'made', '--words', 'done']);
+  const yes = flagsFor('--card 2');
+  assert.deepEqual(yes.slice(0, 4), ['--act', '1 tick 2', '--act', '2 return 2']);
+  ask(yes);
+  ask(flagsFor('--card 3'));
+  e.ok(['answer', 'Q1', '--pick', '1', '--words', 'yes']);
+  e.ok(['answer', 'Q2', '--pick', '2', '--words', 'no']);
+  assert.deepEqual(e.events().filter((x) => x.do === 'tick').map((x) => x.by), ['owner']);
+  assert.equal(e.events().filter((x) => x.do === 'card.return').length, 1);
+  assert.equal(e.json(['show', '3']).column, 'ready');
+  assert.doesNotMatch(e.ok(['next']), /waits for the owner's tick/);
+  e.ok(['add', 'part', '--c', 'works', '--area', 'b', '--tag', 'rel', '--words', 'w']);
+  e.ok(['done', '4', '--note', 'made', '--words', 'done']);
+  e.ok(['tag', 'rel', '--title', 'Release', '--c', '[owner] it ships', '--words', 'w']);
+  ask(flagsFor('--tag rel'));
+  e.ok(['answer', 'Q3', '--pick', '1', '--words', 'ship it']);
+  assert.deepEqual(e.events().filter((x) => x.do === 'tick').map((x) => [x.by, x.tag ?? null]), [['owner', null], ['owner', 'rel']]);
+  assert.doesNotMatch(e.ok(['next']), /waits for the owner's tick/);
 }));

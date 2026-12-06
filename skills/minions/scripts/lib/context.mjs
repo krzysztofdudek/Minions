@@ -133,7 +133,7 @@ export class Ctx {
     if (name) return name;
     const checkouts = [
       ...batches.map((x) => [x.worktree, x.worker]),
-      ...reviews.map((r) => [r.worktree, r.reviewer]),
+      ...reviews.filter((r) => !r.borrowed && !b.batches.get(r.batch)?.here).map((r) => [r.worktree, r.reviewer]),
       ...[...b.agents.values()].map((a) => [a.checkout?.path, b.label(a)]),
     ].filter(([dir]) => dir && !insidePath(this.root, dir));
     for (const place of [this.cwd, HERE]) {
