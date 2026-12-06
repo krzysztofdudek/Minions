@@ -29,6 +29,7 @@ const FIXED = {
   'deliver.remote': { def: 'origin' },
   'sync.push': { def: false, type: 'bool' },
   'sync.keep': { def: 30, type: 'int' },
+  'push.branch': { type: 'branch' },
   'pr.depth': { def: 2, type: 'int' },
   'pr.open': { def: 3, type: 'int' },
   'pr.visit': { def: 30, type: 'int' },
@@ -59,6 +60,7 @@ const FIXED = {
 };
 
 export const REPO_NAME = /^[A-Za-z0-9_.-]+$/;
+const BRANCH = /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/;
 
 const PATTERNS = [
   [/^merge\.by\.[A-Za-z0-9_.-]+$/, { def: 'owner', values: ['owner', 'worker'] }],
@@ -101,6 +103,8 @@ export function parseValue(key, raw) {
   } else if (spec.type === 'int' || spec.type === 'num') {
     v = Number(raw);
     if (!Number.isFinite(v) || v < 0 || (spec.type === 'int' && !Number.isInteger(v))) return { error: `${key} is a number` };
+  } else if (spec.type === 'branch') {
+    if (!BRANCH.test(raw) || /\.\.|\/\/|\/\.|\.lock$|[./]$/.test(raw)) return { error: `${key} is the name of a branch, such as next, or none` };
   } else if (spec.values && !spec.values.includes(raw)) {
     return { error: `${key} is one of ${spec.values.join(', ')}` };
   }
