@@ -4,7 +4,7 @@ This design starts from who opens the board and why. It is the contract for the 
 
 ## 1. Who opens it and why
 
-One person: the owner of the loop. He opens the board between other work, on a wide screen most of the time, sometimes on a phone. He stays for seconds or for a few minutes. Six jobs bring him there, in this order of frequency:
+One person: the owner of the loop. He opens the board between other work, on a wide screen most of the time, sometimes on a phone. He stays for seconds or for a few minutes. Seven jobs bring him there, in this order of frequency:
 
 | Job | What he needs | Screen |
 |---|---|---|
@@ -12,6 +12,7 @@ One person: the owner of the loop. He opens the board between other work, on a w
 | "What needs me?" | only what he can decide or answer, one item open at a time, with everything needed to decide | For you |
 | "What happened while I was away?" | what landed and what agents decided without asking | Board, Live, Rules |
 | "Steer the work" | add a card, change the order, accept or put away ideas | Board |
+| "What is planned, and in what order?" | every card not done, grouped by release or by the tags he picks, while an agent reshapes it | Plan |
 | "Look closer" | one card, one agent, one run, with the evidence | inspector, Live |
 | "Is it drifting?" | the signals of drift and what was recorded in his name | Health, Rules |
 
@@ -50,13 +51,14 @@ A second reader exists and matters less: an agent session asked "show me the boa
 
 - Brand: the gold bar and `MINIONS`.
 - Loop: its short name and, under it, its path in small mono type, cut in the middle when long. One server shows one loop, so there is no switcher.
-- Navigation, six items, each with an icon, a label and one indicator:
+- Navigation, seven items, each with an icon, a label and one indicator:
   1. **For you**: a gold count of the decisions that wait.
   2. **Board**
-  3. **Live**: the number of running agents with a slow pulse.
-  4. **Series**
-  5. **Rules**
-  6. **Health**: an amber dot when an indicator needs a look, a red one when a landing or a standing probe is red right now.
+  3. **Plan**
+  4. **Live**: the number of running agents with a slow pulse.
+  5. **Series**
+  6. **Rules**
+  7. **Health**: an amber dot when an indicator needs a look, a red one when a landing or a standing probe is red right now.
 - Engine: a lamp and one of `Engine driving`, `Engine paused`, `Engine off`; under it `3 agents · 2 of 3 slots`; one button, `Pause…` or `Resume…`, which asks first and is absent while a session leads the board.
 - Budget: `Tokens used today`, `1.9M of 6M` and a thin meter. Hidden when no budget is set.
 - Connection: a lamp and `Page updated 2 s ago`, or `Reconnecting…` in amber.
@@ -69,9 +71,9 @@ Where the rail is too narrow for the engine's words (below 1100 px), its title c
 
 **Command palette** (`⌘K`, `Ctrl K` or `/`): one input over a short list. It finds cards by number or words, series, agents and rules, and runs actions: New card, Pause or Resume the engine (asks first), New rule, Show all keys, Go to a screen. Arrow keys move, Enter runs, Esc closes.
 
-**Keys**: `g` then `t`, `b`, `l`, `s`, `r`, `h` go to a screen. `n` opens New card. `j` and `k` move in the focused list. `Enter` opens what is focused; with nothing focused it opens the screen's dialog (New card, Close series, New rule) or what the open item of For you is about, and it never answers, ticks or accepts. `Esc` closes the inspector, a dialog, the palette. `?` shows all keys. What a person typed is sent from its field or dialog with `⌘ Enter`; `⌘ Z` takes back the last act while its Undo stands.
+**Keys**: `g` then `t`, `b`, `p`, `l`, `s`, `r`, `h` go to a screen. `n` opens New card. `j` and `k` move in the focused list. `Enter` opens what is focused; with nothing focused it opens the screen's dialog (New card, Close series, New rule) or what the open item of For you is about, and it never answers, ticks or accepts. `Esc` closes the inspector, a dialog, the palette. `?` shows all keys. What a person typed is sent from its field or dialog with `⌘ Enter`; `⌘ Z` takes back the last act while its Undo stands.
 
-**Addresses**: every screen and every selection has a hash address (`#/turn/2`, `#/board/176`, `#/live/A12`, `#/series/ux-fixes`, `#/health/protection`), so a link opens the same view and Back works.
+**Addresses**: every screen and every selection has a hash address (`#/turn/2`, `#/board/176`, `#/plan/release:0.3/176?by=release`, `#/live/A12`, `#/series/ux-fixes`, `#/health/protection`), so a link opens the same view and Back works.
 
 **Toasts** appear at the bottom centre: what happened, and `Undo` where it applies. A note with `Undo` never covers a button. It hides 10 seconds after it appears (not while the pointer or the focus is on it) and when the owner leaves its screen; the Undo itself stays until his next act, under `Done here today` (Around the board) and on `⌘ Z`. The note of a held act is the one place its Undo can be tapped, so it stays until the act is sent or the note is closed; it hides on another screen and is back when he returns.
 
@@ -123,7 +125,24 @@ The home screen. It holds only what the owner can decide or answer, as one list,
   - `Batch`: worker, runs and reviews, each a link into Live.
 - **New card** (a dialog, 560 px): Title. Why. Done when, one line per criterion, each with a picker `test`, `see`, `owner`. Class as three choices with one line each of what it means. Series with suggestions. Area. `Add to the top of Ready`. Primary `Add card` (`⌘ Enter`). Under the button: "Filed by you: it goes straight to Ready."
 
-### 4.3 Live
+### 4.3 Plan
+
+The plan as a plan. It answers "what is planned, and in what order?", and it is the screen the owner keeps open while an agent reshapes the backlog with him: the agent changes the board, the screen shows the change, and he sees when it is right.
+
+- **Header**: `PLAN` · "212 cards not done" (`Nothing is planned`) · what it is grouped by and how many cards are done. No primary action: the screen changes nothing on the board.
+- **Toolbar**: `Group by`, then the filters `Series`, `Area` and `Reference`, the search field (`/` focuses it) and `Clear filters` exactly as on Board, and a toggle `Put away and dropped (3)`. Below 1000 px `Group by`, the filters and the toggle are in the `Filters` sheet.
+- **Group by** picks one tag family from the families the board's tags have (`release`, `epic`, `client`), or `Tags with no family`. The choice is kept per board in that browser and shows in the address (`?by=release`).
+- **Groups**: one per tag of the family picked, under the tag's title when it has one, and last a group of the cards that carry no tag of that family, named for the family (`No release`). With no family picked the groups are the tags with no family, then `Without a plain tag`. A card that carries two tags of the family stands under each and says `also under` the other. A group stands where its first unfinished row stands in the order work would be taken; a group with nothing unfinished comes after those.
+- **A group's head** is a button that folds and unfolds it, and it says the same folded or open: the title (and the tag in mono under a title), `closed` or `put away` when it is, `4 of 20 done`, the unfinished cards counted by state in words (`3 ready · 2 in work · 1 idea`), how many requirements are agreed with nothing cut from them, and for a tag with criteria how many of them hold (`1 criterion of 2 holds`: an `[owner]` criterion holds once ticked). A closed tag's group starts folded.
+- **Inside a group**: first its requirements, each with the cards cut from it indented under it (cards cut from it under other groups are counted in one line), then its other cards; then one line `12 cards done · show` that opens the done ones; the cards put away or dropped only while the toggle is on.
+- **Order**: rows stand in the order work would be taken. Work in hand comes first, then the whole order (6.1 of the specification), and a card always stands after every card of the same group it waits for.
+- **A row** is the card's plain line (its title when it has none), its number in mono, and one line under it: its state in one word (`idea`, `being considered`, `agreed`, `ready`, `in work`, `checking`, `done`, `delivered`, `changed since agreed`, and `put away` or `dropped` behind the toggle), what it waits for when it waits (`waits for card 12 under Release 0.4`, `the answer to Q3`, `your tick`), its references, its area, and how many things there are to look at.
+- **A tap on a row** opens the card's sheet as on Board: its text, done when, links both ways, document, history, and the buttons that fit its state. `Esc` or `Back` returns to the row.
+- **Live and calm**: the screen updates with the board. While the pointer is over the plan or a card is open, changes wait behind the `updates` pill; on a touch screen nothing redraws while a finger is down.
+- **Addresses**: `#/plan`, `#/plan/<tag>` (that group, unfolded and scrolled to) and `#/plan/<tag>/<card>` (the card's sheet), each with `?by=<family>` when a family is picked.
+- **On a phone** Plan is under `More`; the groups are one column, and a card opens as a page of its own.
+
+### 4.4 Live
 
 The control room. It answers "what is running right now, and what is it doing?"
 
@@ -135,7 +154,7 @@ The control room. It answers "what is running right now, and what is it doing?"
 - **Engine** (320 px): state, slots, the limit of attempts, the three budget meters, today's counts (batches landed, cards done, red landings), and **Landings**: the last ten, each a dot, the batch, the commit, the check result.
 - Stopping one agent (`Stop worker…`, `S`) is the one act on this screen, and it asks first: its commits stay and the batch goes to the next attempt.
 
-### 4.4 Series
+### 4.5 Series
 
 The register. It answers "where does this line of work stand?" and "did this happen?"
 
@@ -143,13 +162,13 @@ The register. It answers "where does this line of work stand?" and "did this hap
 - **List** (300 px): every declared series, then plain tags. Each: name, a meter, `22 of 28`, its state (`open`, `put away`, `closed`), and `1 rule` when a rule is pinned to it.
 - **Register** (the rest): on top, the series' description, its criteria and the rules pinned to it with the owner's words. Under it a table with a fixed head: `#`, `Card`, `State`, `Evidence`, `Landed` (commit and time), `Proof` (the run or probe). A filter `All`, `Open`, `Done`. A row opens the inspector.
 
-### 4.5 Rules
+### 4.6 Rules
 
 - **Header**: `RULES` · "What you decided" · "7 in force · 2 boundaries". Primary `New rule`.
 - **Rules** (the main pane): **Boundaries** first, then groups by whom the rule reaches: Everyone, Lead, Workers, Reviewers, a series, a card. Each rule: its text; the owner's words under it, in quotes, with the day and how they arrived (`from the board`, `relayed by the lead in chat`); whom it reaches right now ("in the briefs of 2 open batches"). A rule opens a sheet with its text, words and reach; `Replace…` and `End…` are there, and ending asks first. Both say that the work built under the rule is kept.
 - **In your name** (360 px): everything recorded as the owner's since his last visit: the words, what they became, how they arrived, when. One button `I have seen these…`, which asks first. This is the audit against invented quotes, so it lists acts from chat and acts from the board alike.
 
-### 4.6 Health
+### 4.7 Health
 
 - **Header**: `HEALTH` · "1 thing to look at", or "No signs of drift". No primary action.
 - **Indicators** (the main pane): eight tiles in two rows: work outside the board; changes to what protects; review debt (with its distance to the threshold as a meter); standing probes; cards let in without the owner; defaults in force; red landings, conflicts and reverts; stalled work. A tile shows the number, one line, and a level. A tile that needs a look is outlined in amber.
@@ -172,7 +191,7 @@ The register. It answers "where does this line of work stand?" and "did this hap
 | 1100 to 1439 px | full rail; the third pane of a screen folds into a tab of the second; the inspector lies over the last columns |
 | 1000 to 1099 px | the rail narrows (92 px), each screen named under its icon, and its state is in its titles and in `More`; two panes at most; board columns keep a minimum of 232 px and the board pane scrolls sideways, snapping to columns |
 | 760 to 999 px | compact, as below 760 px, with the narrow named rail in place of the bottom bar |
-| below 760 px | compact; the rail becomes a bar at the bottom with five icons (Rules and Health share "More") |
+| below 760 px | compact; the rail becomes a bar at the bottom with five icons (Plan, Rules and Health share "More") |
 
 From 1000 px up the board's window itself does not scroll; each lane, pane, panel and dialog scrolls on its own. No button floats over the columns to move between them.
 

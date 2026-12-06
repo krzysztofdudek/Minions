@@ -65,7 +65,7 @@ async function engineSwitch(page) {
   await settle(page, 300);
 }
 
-const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], ['rules', 'r'], ['health', 'h']];
+const SCREENS = [['turn', 't'], ['board', 'b'], ['plan', 'p'], ['live', 'l'], ['series', 's'], ['rules', 'r'], ['health', 'h']];
 
 (async () => {
   const browser = await chromium.launch();
@@ -99,6 +99,110 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['live', 'l'], ['series', 's'], 
     const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
     ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
     console.log(tag + ' empty: ' + pass + ' passed, ' + fail + ' failed');
+    await browser.close();
+    process.exit(fail ? 1 : 0);
+  }
+  if (process.env.PLAN) {
+    const groups = () => page.$$eval('#plan-b .pg', (x) => x.map((g) => ({ key: g.getAttribute('data-group'), open: g.querySelector('.pg-h').getAttribute('aria-expanded') === 'true', head: g.querySelector('.pg-h').textContent, rows: g.querySelectorAll('.prow').length })));
+    const rowsOf = (key) => page.$$eval('#plan-b .pg[data-group="' + key + '"] .plist > .pli:not(.done):not(.away) .prow, #plan-b .pg[data-group="' + key + '"] .pcut .prow', (x) => x.map((r) => ({ no: +r.querySelector('.no').textContent, text: r.textContent, cut: !!r.closest('.pcut') })));
+    await goScreen(page, 'p');
+    await settle(page, 900);
+    ok(/^#\/plan/.test(await hash(page)), 'G then P opens Plan: ' + (await hash(page)));
+    ok(!(await page.$('#plan-b [data-act]:not([data-act="plancard"]):not([data-act="planfold"]):not([data-act="plandone"]):not([data-act="clearf"])')) && !(await page.$('#hdr .btn.primary')), 'the screen holds no act that changes the board');
+    if (compact) await page.click('[data-k="f-sheet"]');
+    await pick(page, 'planby', 'release');
+    if (compact && await page.$('#layer.on [data-dlg="close"]')) await page.click('#layer.on [data-dlg="close"]');
+    await settle(page, 900);
+    ok(/\?by=release$/.test(await hash(page)), 'the family picked shows in the address: ' + (await hash(page)));
+    let gs = await groups();
+    ok(gs.length === 13 && gs[12].key === '~none' && /No release/.test(gs[12].head), 'twelve releases and, last, the cards with no release: ' + gs.map((g) => g.key).join(' '));
+    const closed = gs.find((g) => g.key === 'release:0.12');
+    ok(closed && !closed.open && /closed/.test(closed.head) && closed.rows === 0, 'the closed release is folded and says closed: ' + (closed && closed.head));
+    const first = gs.find((g) => g.key === 'release:0.1');
+    ok(first && /Release 0\.1: invoices on paper/.test(first.head) && /2 of 2[78] done/.test(first.head) && /1 in work/.test(first.head) && /1 criterion of 1 holds/.test(first.head) && /\d+ ready/.test(first.head) && /1 idea/.test(first.head) && /1 being considered/.test(first.head), 'a group names its title, what is done, what is not by state and its criteria: ' + (first && first.head));
+    const r3 = gs.find((g) => g.key === 'release:0.3');
+    ok(r3 && /1 requirement with nothing cut from it/.test(r3.head), 'a release with a requirement agreed and nothing cut from it says so: ' + (r3 && r3.head));
+    let all = 0;
+    for (const g of gs) {
+      const h = '#plan-b .pg[data-group="' + g.key + '"] .pg-h';
+      await page.click(h);
+      await settle(page, 150);
+      const once = (await groups()).find((x) => x.key === g.key);
+      await page.click(h);
+      await settle(page, 150);
+      const twice = (await groups()).find((x) => x.key === g.key);
+      if (once.open === !g.open && twice.open === g.open && (once.open ? once.rows > 0 : once.rows === 0) && (twice.open ? twice.rows > 0 : twice.rows === 0)) all++;
+    }
+    ok(all === gs.length, 'every group folds and unfolds: ' + all + ' of ' + gs.length);
+    gs = await groups();
+    const counted = gs.filter((g) => g.key !== '~none' && g.key !== 'release:0.12').reduce((n, g) => n + g.rows, 0);
+    ok(counted >= 275, 'the open releases list their cards: ' + counted);
+    const one = await rowsOf('release:0.1');
+    ok(one[0] && /agree what an invoice says/.test(one[0].text) && one.slice(1, 4).every((r) => r.cut) && !one[4].cut, 'the requirement stands first with the cards cut from it indented under it: ' + one.slice(0, 5).map((r) => r.no + (r.cut ? '>' : '')).join(' '));
+    const i6 = one.findIndex((r) => r.no === 6), i8 = one.findIndex((r) => r.no === 8);
+    ok(i8 >= 0 && i6 > i8 && /waits for card 8/.test(one[i6].text), 'a card stands after the card it waits for in its group: ' + i8 + ' ' + i6);
+    const two = await rowsOf('release:0.2');
+    const across = two.find((r) => r.no === 32);
+    ok(across && /waits for card 11 under Release 0\.1/.test(across.text), 'a card that waits for one in another group says where it is: ' + (across && across.text));
+    const both = two.find((r) => r.no === 10);
+    ok(both && /also under Release 0\.2/.test((await rowsOf('release:0.1')).find((r) => r.no === 10).text) && /also under Release 0\.1/.test(both.text), 'a card with two releases shows under each and says so');
+    const line = one.find((r) => r.no === 12);
+    ok(line && /ready/.test(line.text) && /jira:REL-112/.test(line.text) && /area area-3/.test(line.text), 'a row says its state, its reference and its area: ' + (line && line.text));
+    await page.click('#plan-b .pg[data-group="release:0.2"] [data-act="plandone"]');
+    await settle(page, 300);
+    ok((await page.$$('#plan-b .pg[data-group="release:0.2"] .pli.done')).length >= 1, 'the line of done cards opens');
+    const away = () => page.$$eval('#plan-b .pli.away', (x) => x.length);
+    ok((await away()) === 0, 'cards put away or dropped are not shown at first');
+    if (!compact) { await page.click('[data-k="p-away"]'); await settle(page, 500); ok((await away()) === 2, 'the toggle shows the card put away and the dropped one: ' + (await away())); await page.click('[data-k="p-away"]'); await settle(page, 300); }
+    await noScroll(page, 'plan');
+    await shot(page, 'plan');
+    const tapped = await page.$('#plan-b .pg[data-group="release:0.4"] .prow');
+    await tapped.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => document.getElementById('plan-b').scrollTop);
+    await tapped.click();
+    await settle(page, 900);
+    if (!compact) ok(Math.abs((await page.evaluate(() => document.getElementById('plan-b').scrollTop)) - before) < 2, 'opening a card does not move the list under the pointer');
+    ok(/^#\/plan\/release%3A0\.4\/\d+\?by=release$/.test(await hash(page)) || /^#\/plan\/release:0\.4\/\d+\?by=release$/.test(await hash(page)), 'a row opens the card in its address: ' + (await hash(page)));
+    ok(!!(await until(() => page.$('#insp [data-k="insp-state"]'))), 'a tap on a row opens the card\'s sheet');
+    await shot(page, 'plan-card');
+    if (compact) await page.click('[data-k="insp-back"]'); else await key(page, 'Escape');
+    await settle(page, 600);
+    ok(!(await page.$('#insp')) && /^#\/plan\/release/.test(await hash(page)), 'closing the sheet goes back to Plan: ' + (await hash(page)));
+    await page.evaluate(() => { location.hash = '#/plan'; });
+    await page.reload();
+    await page.waitForSelector('html[data-ready]', { timeout: 20000 });
+    await settle(page, 900);
+    ok(/^#\/plan\?by=release$/.test(await hash(page)), 'the family picked is kept for this board after a reload: ' + (await hash(page)));
+    await page.evaluate(() => { location.hash = '#/plan/release:0.9/189'; });
+    await settle(page, 900);
+    ok(!!(await until(() => page.$('#insp'))) && /^#\/plan\/release[^/]*0\.9\/189\?by=release$/.test(await hash(page)), 'an address of a card in a group opens it: ' + (await hash(page)));
+    if (compact) await page.click('[data-k="insp-back"]'); else await key(page, 'Escape');
+    await settle(page, 600);
+    await page.fill('#bsearch', 'step 13');
+    await settle(page, 400);
+    const found = await page.$$eval('#plan-b .prow', (x) => x.map((e) => e.textContent));
+    ok(found.length >= 11 && found.every((t) => /step/i.test(t) && /13/.test(t)), 'the search keeps only matching cards: ' + found.length);
+    await page.fill('#bsearch', '');
+    await page.evaluate(() => document.activeElement.blur());
+    await settle(page, 400);
+    if (desktop) {
+      const box = await (await page.$('#plan-b')).boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await settle(page, 300);
+      await ask('add', 'A card filed while the owner reads the plan', '--c', '[see] it shows', '--tag', 'release:0.1', '--words', 'from chat');
+      ok(!!(await until(() => page.$('[data-k="pill-p"]'), 10000)), 'a change while the pointer is on the plan waits behind the updates pill');
+      ok(!(await page.evaluate(() => /filed while the owner reads/.test(document.getElementById('plan-b').textContent))), 'the plan does not move under the pointer');
+      await page.mouse.move(5, H - 5);
+      await settle(page, 600);
+      ok(await until(() => page.evaluate(() => /filed while the owner reads/.test(document.getElementById('plan-b').textContent))), 'leaving the plan shows the change');
+    }
+    const st = await ask('board');
+    const shown = await page.evaluate(() => window.__minions.S.data);
+    ok(JSON.stringify(st.plan) === JSON.stringify(shown.plan), 'board --json carries the plan the page reads');
+    const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
+    ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
+    console.log(tag + ' plan: ' + pass + ' passed, ' + fail + ' failed');
+    if (fails.length) console.log(fails.map((f) => '  - ' + f).join('\n'));
     await browser.close();
     process.exit(fail ? 1 : 0);
   }
