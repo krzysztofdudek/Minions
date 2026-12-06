@@ -2,6 +2,7 @@ import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
+import { holderLine } from './waits.mjs';
 import { liveState, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { health, healthDetail, stats, targetTip, probesAtTip } from './health.mjs';
@@ -534,6 +535,8 @@ export function cmdShow(ctx) {
       }
       const bl = b.holdingBack(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
+      const holder = holderLine(ctx, c);
+      if (holder) out.push(`held by: ${holder.text}`);
       if (b.column(c) === 'ready' && ctx.noCheckout(c.repo)) out.push(`no checkout of ${c.repo} here: it stays in Ready (${ctx.m} repo add ${c.repo} <its folder>)`);
       if (c.result) out.push(`result: ${c.result}${c.on ? ` from ${c.on}` : ''}${c.result === 'show' ? ` · ${(() => { const x = c.landed ? b.batches.get(c.landed.batch) : c.batch ? b.batches.get(c.batch) : null; return x?.landed?.kept ? `kept on the branch ${x.landed.kept}${x.sweep ? ', removed when its cards were done or dropped' : ''}` : x ? `kept on the branch ${keptBranch(b, x)} when it is reported` : 'kept on a branch of its own, named when it is dispatched'; })()}` : ''}`);
       if (!notToWorker(c)) for (const r of PICK_ROLES) if (c.pick?.[r]) out.push(`${r} pick: ${pickText(c.pick[r])}`);
@@ -555,7 +558,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
+      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
       break;
     }
     case 'batch': {

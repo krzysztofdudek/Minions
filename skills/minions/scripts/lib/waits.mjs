@@ -7,6 +7,7 @@ import { commitInfo, uncommittedPaths } from './git.mjs';
 import { pidAlive, plural } from './util.mjs';
 import { clockMs } from './clock.mjs';
 import { callState } from './calls.mjs';
+import { Holders, HELD_COLUMNS } from './holders.mjs';
 
 export function howLong(ms) {
   const min = Math.floor(Math.max(0, ms) / 60000);
@@ -97,10 +98,74 @@ function silentAgents(ctx, b, nowMs) {
   return out;
 }
 
+const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z');
+
+// every open card for which Holders names nobody, one wait for each thing that stands: the cards behind it are in its wait, not in one of their own
+function unheldCards(ctx, b, known, nowMs) {
+  const faults = faultWaits(ctx, b);
+  const holders = new Holders(ctx, { unshown: new Set(faults.map((w) => w.ref)), nowMs });
+  const taken = new Set([...known, ...faults].filter((w) => !mayStay(w)).flatMap(waitIds));
+  const byRoot = new Map();
+  for (const col of HELD_COLUMNS) {
+    for (const c of b.cardsIn(col)) {
+      const h = holders.of(c);
+      if (h.held) continue;
+      const root = h.root ?? c.id;
+      if (!byRoot.has(root)) byRoot.set(root, []);
+      byRoot.get(root).push(c);
+    }
+  }
+  const out = [];
+  for (const [root, cards] of byRoot) {
+    if (taken.has(root) || cards.some((c) => taken.has(c.id))) continue;
+    const ent = b.entity(root);
+    const h = ent.kind_ === 'batch' ? holders.batch(ent) : holders.of(ent);
+    const own = ent.kind_ === 'batch' ? b.cardsOf(ent.active) : [ent];
+    out.push({
+      kind: 'unheld', key: `unheld:${root}`, ref: root, cards: [...new Set([...own, ...cards].map((c) => c.id))], since: iso(Math.max(...own.map((c) => holders.since(c)))),
+      what: `${ent.kind_ === 'batch' ? `B${ent.no}` : `card ${ent.no} (${b.column(ent)})`} waits for ${h.text} and nobody brings it`, move: h.move ?? ctx.cmd(`show ${ent.kind_ === 'batch' ? `B${ent.no}` : ent.no}`),
+    });
+  }
+  return out;
+}
+
+export function isCardWait(x) {
+  return !!x.key?.startsWith('unheld:');
+}
+
 // what waits with nobody holding it, the longest first: the engine raises a lead for one once it has waited wait.limit minutes
 export function unheldWaits(ctx, nowMs = clockMs()) {
   const b = ctx.board();
-  return timed(b, [...unlanded(ctx, b), ...stoppedTwice(ctx, b), ...twins(ctx, b), ...silentAgents(ctx, b, nowMs)], nowMs);
+  const known = [...unlanded(ctx, b), ...stoppedTwice(ctx, b), ...twins(ctx, b), ...silentAgents(ctx, b, nowMs)];
+  return timed(b, [...known, ...unheldCards(ctx, b, known, nowMs)], nowMs);
+}
+
+// the cards nobody holds that no lead works on and no open question or other card answers for
+export function cardWaits(ctx, nowMs = clockMs()) {
+  return unheldWaits(ctx, nowMs).filter((w) => isCardWait(w) && !calledOn(ctx.board(), w));
+}
+
+function calledOn(b, w) {
+  const st = waitState(b, w);
+  const on = st.open.map((l) => liveAgent(b, l.id)).find(Boolean);
+  if (on) return `${b.label(on)}, a lead at work`;
+  const q = b.questionsOpen().find((x) => st.open.some((l) => l.id === x.lead) || st.closed.some((l) => l.id === x.lead || l.outcome?.made === x.id));
+  if (q) return `the owner, asked in Q${q.no}`;
+  if (!st.held) return null;
+  const made = st.closed.map((l) => b.entity(l.outcome?.made)).find(Boolean);
+  return made ? `${made.kind_ === 'card' ? `card ${made.no}` : b.label(made)}, named by a lead` : 'the owner, who left it as it is';
+}
+
+// who holds the card, or that nobody does and what it waits for; null once the card is finished or put away
+export function holderLine(ctx, card, nowMs = clockMs()) {
+  const b = ctx.board();
+  if (!HELD_COLUMNS.includes(b.column(card))) return null;
+  const faults = faultWaits(ctx, b);
+  const h = new Holders(ctx, { unshown: new Set(faults.map((w) => w.ref)), nowMs }).of(card);
+  if (h.held) return { held: true, text: h.text };
+  const w = [...unheldWaits(ctx, nowMs), ...timed(b, faults, nowMs)].find((x) => !mayStay(x) && waitIds(x).includes(card.id));
+  const called = w ? calledOn(b, w) : null;
+  return called ? { held: true, text: called } : { held: false, text: `nobody${w ? ` since ${w.since}` : ''}: it waits for ${h.text}` };
 }
 
 export function unshownWaits(ctx, nowMs = clockMs()) {
@@ -114,7 +179,8 @@ export function unshownIds(ctx) {
 }
 
 export function allWaits(ctx, nowMs = clockMs()) {
-  return [...unheldWaits(ctx, nowMs), ...unshownWaits(ctx, nowMs)].sort((x, y) => y.ms - x.ms);
+  const b = ctx.board();
+  return [...unheldWaits(ctx, nowMs).filter((w) => !isCardWait(w) || !calledOn(b, w)), ...unshownWaits(ctx, nowMs)].sort((x, y) => y.ms - x.ms);
 }
 
 function timed(b, all, nowMs) {
@@ -132,7 +198,7 @@ function faultWaits(ctx, b) {
   const tips = new Map();
   const out = [];
   for (const c of b.cardsIn('ready')) {
-    if (c.kind !== 'defect' || c.unshownWork || b.dispatchBlockers(c).length || b.unshaped(c)) continue;
+    if (c.kind !== 'defect' || c.unshownWork || b.dispatchBlockers(c).some((x) => x.kind !== 'question' || !b.takeable(x.question)) || b.unshaped(c)) continue;
     const start = reproStart(ctx, c, tips);
     if (!start) continue;
     const bare = b.needsRepro(c);
@@ -169,7 +235,9 @@ export function waitIds(w) {
 export function waitState(b, w, nowMs = clockMs()) {
   const calls = [...b.leads.values()].filter((l) => l.situation === 'wait' && l.key === w.key && (w.kind === 'unshown' || Date.parse(l.at) >= Date.parse(w.since)));
   const answered = w.kind === 'unshown' ? [...b.questions.values()].filter((q) => q.answer?.by === 'owner' && !q.answer.rewritten && q.blocks.includes(w.ref)) : [];
-  const st = callState(b, calls, waitIds(w), answered.reduce((n, q) => Math.max(n, q.answer.n), 0));
+  // the calls that asked him what the lead now decides itself count no more
+  const asked = w.kind === 'unshown' ? calls.filter((l) => [...b.questions.values()].some((q) => b.originOf(q).id === l.outcome?.made && (b.takeable(q) || q.answer?.takenBack))) : [];
+  const st = callState(b, calls, waitIds(w), Math.max(0, ...answered.map((q) => q.answer.n), ...asked.map((l) => l.n)));
   if (w.kind === 'stopped') return { ...st, spent: false, raise: w.over && st.raise && !st.closed.length };
   if (w.kind === 'unshown') return st;
   const closedAt = st.closed.reduce((at, l) => Math.max(at, Date.parse(l.closedAt)), 0);

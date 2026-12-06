@@ -11,7 +11,7 @@ import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText, leadStarts } from './engine.mjs';
 import { landsAfter, turnText } from './turns.mjs';
-import { unshownWaits } from './waits.mjs';
+import { cardWaits, unshownWaits } from './waits.mjs';
 import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
 import { consoleThings, missingMove, thingMove } from './settle.mjs';
@@ -402,6 +402,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const what = `${p.cards.length} ready card${p.cards.length > 1 ? 's' : ''}${p.critical ? ' (critical)' : ''}`;
     add(p.area ? `${what} in area ${p.area}${p.repo ? ` of ${p.repo}` : ''}` : `${what}, no area: collisions are not checked`, `${m} dispatch ${nos}`, { engine: true });
   }
+  for (const w of cardWaits(ctx).filter((x) => x.over)) add(w.line, w.move, { engine: false });
   const numberer = numberingWriter(b.events);
   const waiting = b.mode === 'shared' ? [...b.cards.values()].filter((c) => typeof c.no === 'string') : [];
   if (waiting.length && numberer && numberer.writer === writerId(ctx.root)) add(`card${waiting.length > 1 ? 's' : ''} ${waiting.map((c) => c.no).join(' ')} filed in another clone wait${waiting.length > 1 ? '' : 's'} for a number`, `${m} renumber`, { engine: true });

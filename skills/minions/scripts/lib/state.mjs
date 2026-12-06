@@ -1104,6 +1104,14 @@ export class Board {
     return this.debtOver(d) || this.looksOverdue(d).length > 0;
   }
 
+  // a question that a lead asked the owner about a defect no command shows, and that no lead has read since such a defect became the lead's to decide: what the product should do stays with him
+  takeable(q) {
+    if (q.answer || q.to !== 'owner' || q.by === 'owner') return false;
+    const first = this.originOf(q).id;
+    const calls = [...this.leads.values()].filter((l) => l.situation === 'wait' && l.key?.startsWith('unshown:') && (q.blocks.includes(l.ref) || q.card === l.ref) && (l.outcome?.made === first || l.outcome?.made === q.id));
+    return calls.length > 0 && !calls.some((l) => l.outcome.product);
+  }
+
   questionsOpen() {
     return [...this.questions.values()].filter((q) => !q.answer);
   }
@@ -2021,7 +2029,7 @@ const HANDLERS = {
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}) };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(e.taken_back ? { takenBack: true } : {}) };
     const next = e.rewritten ? b.questions.get(e.rewritten) : null;
     if (next) {
       next.rewrites = q.id;

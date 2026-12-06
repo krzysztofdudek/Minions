@@ -10,6 +10,7 @@ import { cardJson, changelogJson, exhibitUrl, evidence, feedLine, ownerItems, ow
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { consoleThings, settles, thingLabel } from './settle.mjs';
 import { stuckDue } from './calls.mjs';
+import { holderLine } from './waits.mjs';
 import { criterionText } from './input.mjs';
 import { farCards } from './boards.mjs';
 import { runLine } from './runs.mjs';
@@ -441,6 +442,7 @@ export function cardState(ctx, no, { hubbed = false } = {}) {
       ...cardJson(ctx, card), column: b.column(card), plain: card.plain ?? null, why: card.why, words: card.words ?? null, via: card.via ?? null, at: card.at, accepted: acceptReason(ctx, card),
       rank: card.rank, for: card.for ?? null, after: b.cardsOf(card.after).map((c) => c.no), caused_by: b.cardsOf(card.caused_by).map((c) => c.no), from: card.from ? b.label(card.from) : null,
       considered: consideredText(b, card),
+      holder: holderLine(ctx, card),
       changelog: changelogJson(card),
       doc: card.doc ?? null,
       far: farCards(ctx, card, { hubbed }),

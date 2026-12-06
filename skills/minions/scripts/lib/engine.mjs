@@ -16,7 +16,7 @@ import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { consoleThings, settles, thingStands } from './settle.mjs';
-import { unheldWaits, unshownWaits, waitState } from './waits.mjs';
+import { isCardWait, unheldWaits, unshownWaits, waitState } from './waits.mjs';
 import { callState, closedAsMoved, stuckDue, stuckSpent, stuckWaits } from './calls.mjs';
 import { enginePlan } from './live.mjs';
 import { sweepOwed } from './owed.mjs';
@@ -87,7 +87,7 @@ export function toShape(b) {
 }
 
 // the calls are counted from the newest card that has to be shaped
-function shapeState(b) {
+export function shapeState(b) {
   const cards = toShape(b);
   if (!cards.length) return { raise: false, spent: false };
   return callState(b, shapeCalls(b), cards.map((c) => c.id), Math.max(...cards.map((c) => c.n)));
@@ -123,7 +123,7 @@ export function workerTries(b, batch) {
   return b.workerAttempts(batch);
 }
 
-function escalationState(b, batch) {
+export function escalationState(b, batch) {
   const since = lastTakeoverN(batch);
   const calls = [...b.leads.values()].filter((l) => l.ref === batch.id && l.situation === 'escalated' && l.n > since);
   return { calls: calls.filter((l) => !closedAsMoved(l)), ...callState(b, calls, [batch.id, ...batch.cards], since) };
@@ -163,7 +163,7 @@ export function stallCalled(b, review) {
   return !stallState(b, review).raise;
 }
 
-function stallState(b, review) {
+export function stallState(b, review) {
   const since = reviewerRuns(b, review).pop()?.n ?? 0;
   const batches = review.kind === 'batch' ? [review.batch] : review.covered;
   const calls = [...b.leads.values()].filter((l) => l.ref === review.id && l.situation === 'stalled');
@@ -795,17 +795,16 @@ export class Tick {
   }
 
   // a wait nobody holds gets a lead call each time it has waited wait.limit minutes; a defect nothing shows gets one at once; once attempts calls did not end it the owner is asked; a call whose wait has ended closes
-  *waits() {
-    const unheld = unheldWaits(this.ctx);
-    const faults = unshownWaits(this.ctx);
-    const all = [...unheld, ...faults];
+  // the cards nobody holds come last in a round: until then this round may still take them up itself
+  *waits({ cards = false } = {}) {
+    const all = [...unheldWaits(this.ctx), ...unshownWaits(this.ctx)];
     for (const l of this.b.leads.values()) {
-      if (l.state !== 'open' || l.situation !== 'wait' || liveAgent(this.b, l.id) || all.some((w) => w.key === l.key)) continue;
+      if (l.state !== 'open' || l.situation !== 'wait' || isCardWait(l) !== cards || liveAgent(this.b, l.id) || all.some((w) => w.key === l.key)) continue;
       this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
       this.say(`L${l.no} closed: what it was raised for no longer waits`);
     }
     if (!runnerOf(this.b, 'lead')) return;
-    for (const w of all) {
+    for (const w of all.filter((x) => isCardWait(x) === cards)) {
       // it may be the one being checked, or next in line behind it
       if (w.kind === 'unlanded' && this.checking) continue;
       const st = waitState(this.b, w);
@@ -992,6 +991,7 @@ export class Tick {
     yield;
     this.shaping();
     yield* this.dispatches();
+    yield* this.waits({ cards: true });
     return this.result(['runner', 'credit'].includes(this.stopped) ? this.stopped : this.stopped ? 'budget' : null);
   }
 
