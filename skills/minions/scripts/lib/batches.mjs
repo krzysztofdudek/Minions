@@ -20,6 +20,7 @@ import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { runnerOf, refuseWorkflowsOff } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
+import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
@@ -323,6 +324,12 @@ function normReport(ctx, batch, data, docs = {}) {
       if (words < STUCK_NOTE_WORDS) throw reportRefusal(ctx, `card ${card.no} is stuck with ${words ? `a note of ${words} ${words === 1 ? 'word' : 'words'}` : 'no note'}: its note is the question that stops the card, in at least ${STUCK_NOTE_WORDS} words that say what is undecided (such as "which price the bundle shows: the list price or the discount?")`);
     }
     out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined };
+    if (val.state === 'done' && 'changelog' in val) {
+      const cl = parseChangelog(val.changelog);
+      if (cl.error) throw reportRefusal(ctx, `card ${card.no}: ${cl.error}`);
+      if (card.released) throw reportRefusal(ctx, `card ${card.no}: its changelog line went out with version ${card.released.version}, and a released section is not changed`);
+      out[card.id].changelog = cl.entry;
+    }
     if (val.doc != null) {
       if ((batch.result ?? 'merge') !== 'record') throw reportRefusal(ctx, `card ${card.no}: a document comes in the report only from a batch whose result is record; B${batch.no}'s is ${batch.result ?? 'merge'}`);
       const bad = docProblem(val.doc);
@@ -525,6 +532,10 @@ function reportBatch(ctx, batch, data) {
     if (dirty.length) {
       throw new Refusal(`B${batch.no} has uncommitted changes: ${dirty.slice(0, 8).join(', ')}${dirty.length > 8 ? ' …' : ''}`, `do: commit them in ${wt} (each message starts with the card number), then ${ctx.retry()}`);
     }
+  }
+  if (inGit && result === 'merge' && !releasedIn(b, batch)) {
+    const from = batch.here ? batch.base : targetOf(b, batch.repo ?? null).ref;
+    if (changelogTouched(wt, from, head(wt))) throw new Refusal(`${changelogRefusal(ctx, batch)}; nothing is recorded`, `do: ${changelogUndo(batch, batch.here ? short(batch.base) : targetOf(b, batch.repo ?? null).name)}`);
   }
   const found = foundEntries(ctx, data.found, batch);
   const exhibits = exhibitEntries(ctx, data.exhibits);
@@ -1038,6 +1049,11 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
     return { answer: { lines: [`B${batch.no} back to you: conflict with ${target} in ${files.join(', ')}: merge ${target} into your branch, resolve, commit, report again`], batch: ctx.board().batches.get(batch.id), back: true } };
   }
   const commit = head(wt);
+  if (changelogMerged(wt, tip, commit) && !releasedIn(b, batch)) {
+    backToBranch(wt, batch.branch);
+    ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'changelog', detail: CHANGELOG, files: [CHANGELOG], commit: tip }]);
+    return { answer: { lines: [`B${batch.no} back to you: ${changelogRefusal(ctx, batch)}; ${target} was not touched`, `do: ${changelogUndo(batch, target)}`], batch: ctx.board().batches.get(batch.id), back: true } };
+  }
   const markers = conflictMarkers(wt, tip, commit);
   if (markers.length && !b.markersCleared(batch, markers)) return { answer: markersBack(ctx, batch, wt, markers, `${target} was not touched`) };
   const v = verifyLanding(ctx, batch, wt);
