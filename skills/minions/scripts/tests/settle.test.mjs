@@ -80,7 +80,11 @@ test('a lead that ends as often as attempts allows without settling leaves the m
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
   assert.match(tick(e), /L1 ideas\n.*A1 lead lead started on L1/);
-  assert.deepEqual(moves(e).filter((x) => x.settle), [], 'while the lead works on it, the engine holds the move');
+  const server = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const held = moves(e).filter((x) => x.settle);
+  fs.rmSync(server);
+  assert.deepEqual(held, [], 'while the lead works on it, the engine holds the move');
   await settle(e);
   assert.match(tick(e), /A2 lead lead started on L1/);
   await settle(e);
