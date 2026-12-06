@@ -10,6 +10,7 @@ import { pidAlive, cut, plural } from './util.mjs';
 import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText, leadStarts } from './engine.mjs';
+import { unshownWaits } from './waits.mjs';
 import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
 import { consoleThings, thingMove } from './settle.mjs';
@@ -43,6 +44,12 @@ export function proposals(b, { every = false, lacks = () => [] } = {}) {
     out.push(g);
   }
   return every ? out : out.slice(0, slots);
+}
+
+export function offeredProposals(ctx, waiting = new Set(unshownWaits(ctx).flatMap((w) => w.cards))) {
+  return proposals(ctx.board(), { every: true, lacks: (cs) => ctx.lacks(cs) })
+    .map((p) => ({ ...p, cards: p.cards.filter((c) => !waiting.has(c.id)) }))
+    .filter((p) => p.cards.length);
 }
 
 export function boardStill(b) {
@@ -353,7 +360,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
   if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });
   const bare = b.cardsIn('ready').filter((c) => b.needsRepro(c));
   if (bare.length) add(`${bare.length} ready defect card${bare.length > 1 ? 's have' : ' has'} nothing a command can run to show its fault: ${bare.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} probe ${bare[0].no} "<a command that fails now>"`);
-  const offered = proposals(b, { every: true, lacks: (cs) => ctx.lacks(cs) });
+  const faultWaiting = unshownWaits(ctx);
+  const faultCards = faultWaiting.map((w) => b.cards.get(w.ref)).filter(Boolean);
+  if (faultCards.length) add(`${faultCards.length} ready defect card${faultCards.length > 1 ? 's wait' : ' waits'} for ${faultCards.length > 1 ? 'their' : 'its'} fault to be shown, and no worker is given ${faultCards.length > 1 ? 'them' : 'it'} until a probe shows it: ${faultCards.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} probe ${faultCards[0].no} "<a command that fails on ${b.branchOf(faultCards[0].repo ?? null)} now>"`);
+  const offered = offeredProposals(ctx, new Set(faultWaiting.flatMap((w) => w.cards)));
   for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && ctx.lacks(x.cards).length)) {
     const nos = p.cards.map((c) => c.no).join(' ');
     const lack = ctx.lacks(p.cards);

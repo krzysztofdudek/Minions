@@ -1,0 +1,45 @@
+## 12. Session hook
+
+`minions hook session-start --platform <claude|codex|copilot|cursor>` reads the platform's hook JSON on stdin and prints that platform's hook JSON on stdout.
+A platform's hook file calls it as one `node` command with the script's path, with no shell syntax around it; where a platform takes separate commands for bash and PowerShell, both are given.
+It must never fail a session: on any error it prints nothing and exits 0.
+It finds the record from the `cwd` in the hook input.
+
+No record: prints nothing.
+A record: prints the context below, cut to 6000 characters, in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor).
+Each group of rules is the newest first.
+When the context is too long, rule lines are left out, the oldest first, the rules before the boundaries, and a line says how many more `list decisions` prints.
+
+```
+Minions board at <root>. This is the state from the record, not a summary: act on it.
+You are this board's console: you shape it with the owner and, when the engine is off, you may drive it. If you were raised with a worker, reviewer or lead brief, follow only that brief.
+Goal: <goal, whole>
+Tags: <tag> <done>/<total> · …
+Boundaries:
+- D1 (owner: "<words>"): <text>
+<the digest of `next` from the line "cards:" on, without its rules>
+rules for you:
+- D2 (lead): <text>
+Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner's words.
+The tool: <the tool's own name, as in section 5>
+```
+
+The digest carries the one line about the owner (7.3): how many questions to him are written and how many things wait to be written up, with `minions owner`.
+It counts nothing put off until later (7.2) and no agents' rulings.
+
+The second line says who the caller is.
+The caller's name is `MINIONS_BY` of the session, else the worker of the open batch whose worktree the session is in.
+With no name, or `lead`, `console` or `owner`, the line is the one above.
+The name of a worker or a reviewer of the board gives:
+
+```
+You are not this board's console: you work on it as <name>. Follow only your brief.
+```
+
+Any other name is a session of the owner's beside the board (a pass over a tracker or his meetings, an analysis), and the line names the part of the skill and of `docs/guide.md` that is written for it:
+
+```
+You are not this board's console: this session is <name>. Before you touch the board, read the part "A session that is not the console" of the minions skill (docs/guide.md has it too). The moves below are the console's: make none of them. If you were raised with a worker, reviewer or lead brief, follow only that brief.
+```
+
+A session that names itself only with `--by` is not seen by the hook and gets the console's line.

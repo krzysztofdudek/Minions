@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PAGE_FILE } from '../lib/server.mjs';
+import { readSpec } from './helpers.mjs';
 
 const html = fs.readFileSync(PAGE_FILE, 'utf8');
 const hub = fs.readFileSync(path.join(path.dirname(PAGE_FILE), 'hub.html'), 'utf8');
@@ -56,7 +57,7 @@ test('the docs describe four screens, and where Rules and Health open', () => {
   assert.doesNotMatch(ui, /^### 4\.5 Series/m);
   assert.match(ui, /^### 4\.5 Rules/m);
   assert.match(ui, /^### 4\.6 Health/m);
-  const spec = fs.readFileSync(path.join(docs, 'spec.md'), 'utf8');
+  const spec = readSpec();
   assert.match(spec, /The page is an application of four screens/);
   assert.match(spec, /"tags": \[ \{ "tag", "family"/);
 });

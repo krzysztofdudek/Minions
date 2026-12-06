@@ -1,6 +1,6 @@
 import { compareNos } from './ids.mjs';
 import { CONSOLE_LEADS } from './flags.mjs';
-import { proposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
+import { offeredProposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
 import { runnerOf } from './runners.mjs';
 import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
@@ -112,7 +112,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
-  for (const p of proposals(b, { every: true, lacks: (cs) => ctx.lacks(cs) })) {
+  for (const p of offeredProposals(ctx)) {
     const where = p.area ? ` in ${p.area}` : ', no area';
     const away = ctx.noCheckout(p.repo);
     const lack = ctx.lacks(p.cards);
