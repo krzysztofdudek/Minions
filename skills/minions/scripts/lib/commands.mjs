@@ -96,13 +96,13 @@ export const COMMANDS = {
   serve: { usage: 'serve [--port <n>] [--host <h>] [--allow-host <name>]… [--drive --words "…"]   or   serve --stop | --status', booleans: ['drive', 'stop', 'status'], run: lazy('./server.mjs', 'cmdServe') },
   hub: { usage: 'hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>]   or   hub --status | --stop   or   hub find add|remove|list [<folder pattern>]', booleans: ['stop', 'status'], root: false, run: lazy('./hub.mjs', 'cmdHub') },
   runner: { usage: 'runner preset <claude|codex|copilot|cursor|t3|t3-workflow> [--role <role>] --words "…"   or   runner test <role>   or   runner', run: lazy('./runners.mjs', 'cmdRunner') },
-  _engine: { usage: '_engine [--once]', booleans: ['once'], hidden: true, run: lazy('./engine.mjs', 'cmdEngineLoop') },
+  _engine: { usage: '_engine [--once]', booleans: ['once', 'parent-pipe'], hidden: true, run: lazy('./engine.mjs', 'cmdEngineLoop') },
   hook: { usage: 'hook session-start --platform <claude|codex|copilot|cursor>', root: false, run: lazy('./hook.mjs', 'cmdHook') },
   help: { usage: 'help [<command>]', root: false, run: helpCmd },
 };
 
 const ALWAYS_FLAGS = new Set(['root', 'record', 'by', 'words', 'file', 'json', 'help', 'version']);
-const EXTRA_FLAGS = { _engine: ['parent', 'via', 'url'] };
+const EXTRA_FLAGS = { _engine: ['parent', 'parent-pipe', 'via', 'url'] };
 const FLAGS_OF = { edit: ['add'] };
 const allowed = new Map();
 
