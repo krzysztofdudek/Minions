@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, parts, git } from './helpers.mjs';
 import { act, listenFree, PAGE_FILE } from '../lib/server.mjs';
-import { makeHub, HUB_PAGE } from '../lib/hub.mjs';
+import { makeHub, hubState, HUB_PAGE } from '../lib/hub.mjs';
 import { localDay } from '../lib/util.mjs';
 import { tomorrow } from '../lib/later.mjs';
 
@@ -166,4 +166,50 @@ test('Not yet hides a pull request that waits for his merge, and the work stays 
   assert.deepEqual(e.json(['owner']).merges.count, 0);
   assert.deepEqual(later(e), [['merge', 'B1', { day: FUTURE }, 'until 2999-01-01']]);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
+}));
+
+const putOff = (e) => e.json(['board']).later.map((x) => [x.label, x.text, x.words]);
+
+test('what he put off is listed to him, and he can bring any of it back at once', withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'sign the paper', '--for', 'owner', '--tag', 'rel', '--words', 'I sign it myself']);
+  e.ok(['ask', 'which way?', ...parts()]);
+  e.ok(['ask', 'not shown yet?', ...parts(), '--not-before', FUTURE]);
+  assert.deepEqual(putOff(e), []);
+  assert.doesNotMatch(e.ok(['owner']), /put off by you|not shown yet/);
+
+  e.ok(['later', '1', '--until', FUTURE, '--words', 'next century']);
+  e.ok(['later', 'Q1', '--words', 'w']);
+  assert.deepEqual(putOff(e), [['Q1', `until ${tomorrow()}`, 'w'], ['1', 'until 2999-01-01', 'next century']]);
+  assert.match(e.ok(['owner']), /^put off by you:\n- Q1 which way\? · until .*later Q1 --back --words "…"\n- 1 sign the paper · until 2999-01-01 .*later 1 --back --words "…"$/m);
+  const hub = hubState([e.dir]);
+  assert.deepEqual(hub.later.map((x) => [x.item, x.kind, x.text, x.series]), [['Q1', 'question', `until ${tomorrow()}`, []], ['1', 'task', 'until 2999-01-01', ['rel']]]);
+  assert.ok(hub.boards.every((b) => !('later' in b)));
+
+  const agent = e.run(['later', 'Q1', '--back']);
+  assert.equal(agent.code, 1);
+  assert.match(agent.all, /needs his exact words/);
+  assert.match(e.run(['later', 'Q1', '--back', '--until', FUTURE, '--words', 'w']).all, /--back or --until, not both/);
+  assert.match(e.ok(['later', 'Q1', '--back', '--words', 'now after all']), /^Q1 is back on your list$/m);
+  assert.deepEqual(waiting(e), ['question:Q1']);
+  assert.match(e.run(['later', 'Q1', '--back', '--words', 'w']).all, /Q1 is not put off/);
+  const pressed = await act(e.dir, { do: 'later', item: '1', back: true });
+  assert.equal(pressed.ok, true, pressed.said);
+  assert.deepEqual(waiting(e), ['question:Q1', 'task:1']);
+  assert.deepEqual(putOff(e), []);
+  assert.doesNotMatch(e.ok(['owner']), /put off by you/);
+  assert.deepEqual(e.events().filter((x) => x.back).map((x) => [x.by, x.words]), [['owner', 'now after all'], ['owner', 'Bring back']]);
+  assert.match(JSON.stringify(e.json(['owner']).words), /item put off.*item brought back|items brought back|item brought back/);
+
+  e.ok(['later', 'Q2', '--back', '--words', 'show me']);
+  assert.deepEqual(waiting(e), ['question:Q1', 'question:Q2', 'task:1']);
+}));
+
+test('a task of his own cannot wait for a tag it is in', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'sign the paper', '--for', 'owner', '--tag', 'rel', '--words', 'I sign it myself']);
+  const r = e.run(['later', '1', '--until', 'rel', '--words', 'w']);
+  assert.equal(r.code, 1);
+  assert.match(r.all, /card 1 itself, which is in rel, so it would never come back/);
+  assert.deepEqual(waiting(e), ['task:1']);
 }));

@@ -1053,12 +1053,13 @@ export class Board {
     let last = null;
     for (const e of this.ownerActs) {
       if (e.n <= sinceN || (e.do === 'seen' && e.via === 'board')) continue;
+      const did = e.do === 'later' && e.back ? 'later.back' : e.do;
       if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && e.n === last.lastN + 1) {
-        last.what.push(e.do);
+        last.what.push(did);
         last.lastN = e.n;
         continue;
       }
-      last = { words: e.words ?? null, what: [e.do], via: e.via ?? null, at: e.at, n: e.n, lastN: e.n };
+      last = { words: e.words ?? null, what: [did], via: e.via ?? null, at: e.at, n: e.n, lastN: e.n };
       out.push(last);
     }
     return out;
@@ -1775,7 +1776,10 @@ const HANDLERS = {
     if (e.default) for (const x of inWork(b)) buildsUnder(b, x, e.at);
   },
   later(b, e) {
-    for (const key of e.items ?? []) b.laters.set(key, { until: e.until, n: e.n, at: e.at, by: e.by, words: e.words ?? null });
+    for (const key of e.items ?? []) {
+      if (e.back) b.laters.delete(key);
+      else b.laters.set(key, { until: e.until, n: e.n, at: e.at, by: e.by, words: e.words ?? null, put: true });
+    }
   },
   answer(b, e) {
     const q = b.questions.get(e.question);

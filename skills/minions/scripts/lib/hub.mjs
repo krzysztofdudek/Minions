@@ -3,7 +3,7 @@ import { CONSOLE_LEADS } from './flags.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { ownerItems } from './views.mjs';
+import { ownerItems, putOffItems } from './views.mjs';
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
@@ -100,6 +100,17 @@ function queueItems(ctx, b, key, name) {
   });
 }
 
+function laterRows(b, key, name) {
+  const byNo = new Map([...b.cards.values()].map((c) => [c.no, c]));
+  return putOffItems(b).map((x) => {
+    const cards = x.cards.map((n) => byNo.get(n)).filter(Boolean);
+    return {
+      board: key, boardName: name, kind: x.kind, item: x.label, title: x.title, text: x.text, words: x.words, since: x.since,
+      series: [...new Set(cards.flatMap((c) => c.tags ?? []))].sort(), refs: [...new Set(cards.flatMap((c) => c.refs ?? []))].sort(),
+    };
+  });
+}
+
 export function boardSummary(root, hubPid = process.pid) {
   const key = boardKey(root);
   const name = path.basename(root) || root;
@@ -110,15 +121,16 @@ export function boardSummary(root, hubPid = process.pid) {
     const b = ctx.board();
     const columns = Object.fromEntries(COLUMNS.map((c) => [c, b.cardsIn(c).length]));
     const items = queueItems(ctx, b, key, name);
+    const later = laterRows(b, key, name);
     const series = [...new Set([...b.series.keys(), ...[...b.cards.values()].flatMap((c) => c.tags ?? [])])].sort();
     const d = engineDriver(root);
     const driver = d ? { via: d.via, url: d.url, pid: d.parent ?? d.pid, here: d.parent === hubPid, text: driverText(d) } : null;
     return {
       ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), waiting: items.length,
-      engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), series, items, error: null,
+      engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), series, items, later, error: null,
     };
   } catch (e) {
-    return { ...base, goal: null, columns: null, lead: null, waiting: 0, engine: null, stands: null, series: [], items: [], error: e.message || String(e) };
+    return { ...base, goal: null, columns: null, lead: null, waiting: 0, engine: null, stands: null, series: [], items: [], later: [], error: e.message || String(e) };
   }
 }
 
@@ -146,7 +158,8 @@ export function hubState(roots, cache = new Map(), patterns = [], hubPid = proce
   const order = (x, y) => y.holds - x.holds || String(x.since ?? '').localeCompare(String(y.since ?? ''));
   return {
     at: nowIso(), patterns, machine: machineStands(boards),
-    boards: boards.map(({ items: _i, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
+    later: boards.flatMap((b) => b.later).sort((x, y) => String(x.since).localeCompare(String(y.since))),
+    boards: boards.map(({ items: _i, later: _l, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
     queues: {
       himself: items.filter((i) => i.queue === 'himself').sort(order),
       ready: items.filter((i) => i.queue !== 'himself').sort(order),

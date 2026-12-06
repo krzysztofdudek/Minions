@@ -140,7 +140,7 @@ export function rootCtx(root, command = 'board', argv = [], stdin = '') {
   return ctx;
 }
 
-const BOOLEANS = { move: ['top', 'bottom'], tag: ['close', 'reopen', 'park', 'unpark'], add: ['top', 'done'], decide: ['boundary'] };
+const BOOLEANS = { later: ['back'], move: ['top', 'bottom'], tag: ['close', 'reopen', 'park', 'unpark'], add: ['top', 'done'], decide: ['boundary'] };
 
 const CRITERION_MARK = { test: 'run', run: 'run', see: 'see', owner: 'owner' };
 
@@ -198,7 +198,8 @@ async function runAct(root, act) {
     }
     case 'later': {
       const until = act.until != null && String(act.until).trim() !== '' ? ['--until', String(act.until).trim()] : [];
-      return call('later', B.cmdLater, [need(act.item, 'item'), ...until, ...w('Not yet')]);
+      const back = act.back ? ['--back'] : [];
+      return call('later', B.cmdLater, [need(act.item, 'item'), ...until, ...back, ...w(act.back ? 'Bring back' : 'Not yet')]);
     }
     case 'tick': {
       const pos = [String(need(act.card, 'card'))];
