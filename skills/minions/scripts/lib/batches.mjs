@@ -896,20 +896,20 @@ export function moveTarget(ctx, repoDir, commit, from, repo = null) {
   const b = ctx.board();
   const tc = checkoutOf(repoDir, b.branchOf(repo));
   if (!tc) {
-    const r = git(repoDir, ['update-ref', targetRef(b), commit, from], { allowFail: true });
+    const r = git(repoDir, ['update-ref', targetRef(b, repo), commit, from], { allowFail: true });
     if (r.ok) return { ok: true };
-    return { ok: false, moved: revParse(repoDir, targetRef(b)) !== from, err: r.err };
+    return { ok: false, moved: revParse(repoDir, targetRef(b, repo)) !== from, err: r.err };
   }
   if (head(tc) !== from) return { ok: false, moved: true };
   const r = git(tc, ['merge', '--ff-only', '-q', commit], { allowFail: true });
   if (r.ok) return { ok: true, checkout: tc };
-  return { ok: false, moved: revParse(repoDir, targetRef(b)) !== from, checkout: tc, err: (r.err || r.out).split('\n').filter(Boolean).slice(0, 4).join(' ') };
+  return { ok: false, moved: revParse(repoDir, targetRef(b, repo)) !== from, checkout: tc, err: (r.err || r.out).split('\n').filter(Boolean).slice(0, 4).join(' ') };
 }
 
 export function recoverLanding(ctx, repoDir, repo = null) {
   const b = ctx.board();
   if (!b.branchOf(repo)) return [];
-  const tip = revParse(repoDir, targetRef(b));
+  const tip = revParse(repoDir, targetRef(b, repo));
   const info = tip ? commitInfo(repoDir, tip) : null;
   if (!info || info.parents.length < 2 || info.trailers['Minions-Loop'] !== b.loop) return [];
   const said = parseLabel(String(info.trailers['Minions-Batch'] ?? ''));
