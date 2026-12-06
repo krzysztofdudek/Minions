@@ -1,0 +1,97 @@
+## 4. Configuration
+
+Configuration is the fold of `config` events over these defaults.
+`minions config` prints the effective values; for `worktrees` it prints the value in force, and when `MINIONS_WORKTREES` set it, it says so (`config --json` then carries `worktrees.from`).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `target` | branch checked out at `init` | branch that work lands on |
+| `target.<name>` | `target` | branch that work lands on in the repository `repo add` named so, when its main line is named otherwise |
+| `intake` | `guarded` | who may put cards into Ready: `open`, `guarded`, `closed` (6.2) |
+| `mode` | `balanced` | review policy preset: `fast`, `balanced`, `strict` (6.6) |
+| `review.routine`, `review.standard`, `review.critical` | from `mode` | `none`, `checkpoint`, `before`; an explicit key overrides the preset |
+| `review.clears` | `false` | the owner's: a reviewer judges each change to what protects in its range and may clear it (7.6, 9); off, only the owner's `fine` clears a flag |
+| `checks.<name>.cmd` | none | shell command of a named check |
+| `checks.<name>.heavy` | `false` | a heavy check is never repeated by a reviewer and may run detached |
+| `checks.<name>.exclusive` | `false` | the check runs alone on this machine: the tool takes a machine-wide lock for it |
+| `checks.<name>.retries` | `0` | reruns after a red result; red then green on one commit marks the run flaky |
+| `checks.<name>.timeout` | `1800` | seconds |
+| `land.check` | the first check the board was given, whatever its name | check run on the merged result |
+| `land.probes` | `all` | probes run on the merged result: `all` standing probes, or `batch` (only the batch's own) |
+| `land.auto` | `true` | land at report time when the gate allows |
+| `land.size` | `1048576` | bytes; a landing that adds or changes a file larger than this is flagged as a protection change (9) |
+| `deliver` | `local` | how work reaches the target: `local` (the tool moves the target after the landing check, 7.7) or `pr` (through pull requests into the target on the remote, 7.7.1) |
+| `deliver.remote` | `origin` | the remote whose target branch a board with `deliver pr` fetches and looks in |
+| `sync.push` | `false` | the owner's: `sync` pushes a shared record's line (7.12); off, it commits and fetches only |
+| `sync.keep` | `30` | days a picture, run log or probe file of finished or retired work stays on a shared record's line (7.12) |
+| `pr.depth` | `2` | with `deliver pr`, the most batches in one stack of pull requests, each standing on the one below (7.7.1, item 8); `1` stacks nothing |
+| `pr.open` | `3` | with `deliver pr`, the most batches that wait for their pull request at once (green at the reported tip, recorded or not); while that many wait, nothing new is dispatched (7.7.1, item 10) |
+| `pr.visit` | `30` | minutes between two caretaking visits of one pull request, and between two looks of `pr.status` (7.7.1, item 10) |
+| `pr.visit.max` | `240` | the longest period, in minutes, between visits to a pull request that waits on someone: without `pr.status`, or while it cannot look, the period doubles from `pr.visit` with each look in a row that found it unchanged (not red, no remark left to file, not mergeable yet), up to this; a changed look brings `pr.visit` back, and a wake a visit at once (7.7.1, item 10); like `pr.visit`, no words needed |
+| `pr.status` | none | a command of the owner's that answers a pull request's state, run by the shell with `MINIONS_PR_URL`, `MINIONS_PR_BRANCH` and `MINIONS_PR_BASE` set; it prints one JSON object `{"gates": "green|red|pending", "remarks": ["<address>", …], "mergeable": true|false}` (7.7.1, item 10) |
+| `merge.by` | `owner` | who merges the pull requests of the record's own repository: `owner` or `worker`, the worker that stays with the pull request (7.7.1, item 11); `merge.by.<name>` says it for the repository `repo add` named so, `owner` by default as well |
+| `checkpoint.cards` | `15` | review debt threshold in cards |
+| `checkpoint.lines` | `2000` | review debt threshold in changed lines |
+| `checkpoint.check` | `full` when `checks.full` exists | check expected green at the tip for the release gate |
+| `rounds` | `2` | most review rounds on one batch |
+| `attempts` | `3` | most times one batch comes back to its worker before the lead is called; a landing conflict with a tip of the target the batch has not met before is not counted |
+| `takeovers` | `2` | most times one batch is taken over; after that the engine asks the owner |
+| `batch.max` | `8` | most cards the tool proposes for one batch |
+| `wip` | `3` | most open batches at once; a batch held by a target that is red by itself (7.7) does not count, nor one green at its reported tip that waits for its pull request, which counts against `pr.open` instead (7.7.1) |
+| `stale` | `30` | minutes without a commit, an uncommitted change or an event before a batch with no known process shows as stale |
+| `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted and a leading `~` is the user's home folder; the environment variable `MINIONS_WORKTREES` overrides it |
+| `dispatch.bring` | `false` | batches are opened for a checkout the platform makes (7.4.1) |
+| `agents.<role>.<difficulty>` | none; `runner preset` writes them | what to start for a role at a difficulty: a model and `name=value` options, `provider=<id>` among them (11.2) |
+| `models.<role>.<class>` | none | the older way, still read where no `agents` line answers: text passed to runners as `{model}` and printed with spawn prompts |
+| `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`, `lead` |
+| `runner.<role>.usage` | `none` | how usage is read from the agent's output: `claude-json`, `codex-jsonl`, `copilot-file`, `none` |
+| `runner.<role>.output` | `text` | how the agent's output is read for people: `claude-stream`, `codex-jsonl`, `copilot-jsonl`, `t3-json`, `text` (11.2) |
+| `runner.<role>.timeout` | `7200` | seconds |
+| `runner.<role>.session` | `local` | where the runner starts its agent: `local` (a child of the engine, with its environment) or `remote` (in another program's session, which does not inherit the engine's environment; 11.2) |
+| `runner.<role>.limit` | the platform's, else none | a regular expression for what the platform prints when credit or a usage limit ran out (11.3) |
+| `credit.pause` | `30` | minutes the engine waits after an agent ended on a credit or usage limit before it tries one agent again (11.3) |
+| `remote.pause` | `5` | minutes between the engine's tries of a remote that cannot be reached (11.4) |
+| `remote.timeout` | `60` | seconds a fetch, `ls-remote` or push may wait for a remote; one that has not answered by then cannot be reached (11.4); `0` sets no limit |
+| `engine.gap` | `5` | minutes without a round of the engine that count as a gap in its rounds; `0` counts none (11.4) |
+| `budget.agents.day`, `budget.tokens.day`, `budget.usd.day` | none | ceilings per calendar day; the engine stops starting agents at the first one reached |
+| `shell` | the system's | shell that runs checks and probes, when the system's own is not wanted (for example a path to bash on Windows) |
+
+### 4.1 What only the owner changes
+
+An act of the owner is a command with `--words "<his exact words>"`, or an act on the board page.
+The words must hold at least one letter or digit.
+`--by owner` and `MINIONS_BY=owner` do not make an act his: without words they are refused.
+
+Agents cannot change what protects.
+These always need the owner's words:
+
+- `init` and the goal;
+- every configuration key except `wip`, `batch.max`, `stale`, `pr.open` and `pr.visit`.
+  That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, `target` with every `target.<name>`, and `merge.by` with every `merge.by.<name>`;
+- turning the engine on;
+- a decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of the owner;
+- accepting a card; dropping, putting away or reopening an accepted card; giving a tag a title or criteria, closing it, reopening it, putting it away or bringing it back;
+- on an accepted card: lowering its class, changing its kind, changing or removing a `[see]` or `[owner]` criterion, removing any criterion, changing its tags (a tag can put a card away), and making it wait `after` a card that is not accepted;
+- a new tag: giving a card a tag that the board does not have yet (6.5);
+- the table of what is owed outside (6.8): setting, changing or taking off a line;
+- retiring a probe; `stop`; `fine`; `close`.
+
+Who clears a change to what protects (9): the owner, with `fine`, always.
+A reviewer, only while the owner has `review.clears` on: it clears a change listed in its brief with a reason, which the record keeps as what that reviewer said, never as something seen; or it doubts it, and then the change stays flagged until the owner answers the question the lead writes him (7.6).
+A reviewer never judges a change it made: a review whose list holds a change of a batch it worked, or a probe it retired, is refused, as for the scope of a verdict.
+
+`seen` is not a command: only the board page records it, when the owner presses "I have seen these" on Rules or on Plan, and the page asks first.
+The list of what was recorded in his name ends at the last `seen` that came from the board, so an agent cannot hide an invented act behind an invented `seen`.
+The same `seen` is the line the screen Plan marks its changes from (10.3): the board as it stood then is the record's events folded up to it, and with no `seen` yet it is the board at `init`.
+There is one mark of what he has seen, not one per screen.
+
+The worker of an open batch cannot edit the cards of that batch at all: it reports, and the report is the record.
+
+An agent that needs one of these asks: `minions ask "<question>" --blocks <cards>`.
+Work that does not depend on the answer goes on.
+It may also give an option of the question the act itself (`--act`, 7.2): asking records nothing of the act, and the act is recorded only when the owner picks that option, by him, via the board when he picks it on the page or the hub, with the option's text or the words he typed as his words.
+
+Nothing here proves who is typing: agents and the owner are the same user of the machine.
+A program of that user can read the page's token and the reviewer's code and can post to the board's own route.
+What the tool guarantees is narrower and checkable: nothing of the owner's is recorded without words, every act says how it arrived, and the board lists everything recorded in his name since his last visit, so an invented quote is seen.
+The name `owner` is refused as the name of a worker or a reviewer.

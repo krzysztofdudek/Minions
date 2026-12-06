@@ -1,0 +1,55 @@
+## 2. Repository layout
+
+```
+bin/minions                               sh shim: exec node <repo>/skills/minions/scripts/minions.mjs "$@"
+bin/minions.cmd                           the same for Windows: @node "%~dp0..\skills\minions\scripts\minions.mjs" %*
+skills/minions/SKILL.md                   the console's skill (written by the designer, not generated)
+skills/minions/scripts/minions.mjs        CLI entry
+skills/minions/scripts/lib/*.mjs          modules
+skills/minions/scripts/page/              the board page (one HTML file with inline CSS and JS)
+skills/minions/scripts/tests/*.test.mjs   node:test suites
+docs/spec.md                              this file
+.devcontainer/                            Dockerfile + devcontainer.json (node 22, git)
+scripts/test.sh                           runs the suite inside the dev container
+```
+
+The plugin's files for the four platforms sit beside this: `plugin.json` (Codex and Copilot CLI), `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`, `.agents/plugins/` and `.github/plugin/` (marketplace files), `hooks/` (one hook file per platform, none named `hooks.json`, because two platforms would read that name by default with the wrong platform argument), `agents/` and `com.github.copilot/` (the three role definitions and Copilot's hook).
+`docs/platforms.md` says how each platform installs and loads the plugin and what was checked there.
+
+`README.md` and `CHANGELOG.md` are separate work items.
+
+Constraints: Node.js 20 or newer, ESM (`.mjs`), no dependencies, no build step. git 2.30 or newer.
+
+### 2.1 Three systems
+
+Minions works on Windows, Linux and macOS: the same commands, the same record, the same texts.
+This is a requirement of the owner, and these rules follow from it:
+
+1. **No shell of one system.**
+   The tool's own code never calls `sh`, `bash`, `cmd` or a Unix utility.
+   Files are handled with Node's own functions. git is started as a program with an argument list.
+2. **Commands a person configured** (checks, probes) are run through the system's shell by Node (`spawn` with `shell: true`: `/bin/sh` on Linux and macOS, `cmd.exe` on Windows), or through the shell named in the configuration key `shell`.
+3. **Structured input needs no quoting.**
+   Every brief names an inbox file.
+   `report <B>`, `verdict <V>` and `add` read JSON from a file; nothing asks an agent for a here-document.
+4. **Placeholders, not shell variables,** in every command the tool stores or prints for later: `{probes}`, `{dir}`, `{root}`.
+   The tool substitutes them before it runs the command.
+   The environment variables `MINIONS_PROBES`, `MINIONS_DIR` and `MINIONS_ROOT` are set as well.
+5. **Paths** are built with `path.join` and compared after `path.resolve`, without regard to case where the file system has none.
+   What git prints with forward slashes is normalised before it is compared or shown.
+6. **Line endings.**
+   The tool writes `\n` and reads `\n` and `\r\n`.
+   `init` writes `.minions/.gitattributes` with `* -text`, so git converts nothing in the record and a probe file has the same hash on every system.
+7. **Processes.**
+   A detached run and an agent are started by Node as a child `node minions.mjs _exec <id>`, which runs the command and writes the result file; no shell wrapper carries the exit code.
+   Stopping one stops its whole tree (`taskkill /T /F` on Windows, the process group elsewhere).
+8. **Texts handed to another program.**
+   A spawn prompt for a runner holds only letters, digits, spaces and `. , : - _ /`, so it needs no quoting in sh, cmd or PowerShell.
+   A hook command is one `node` call of the script with its arguments; it may hold double quotes around the path and the platform's own variable for the plugin's root, or a relative path where the platform runs hooks from the plugin's folder, and nothing else that belongs to one shell.
+9. **The suite runs on all three.**
+   Tests use Node's functions for files and `node -e` or small node scripts as check and probe commands.
+   `.github/workflows/ci.yml` runs the suite on Ubuntu, macOS and Windows with Node 20 and 22.
+
+Code comments follow the repository owner's rule: none, unless the comment says what the code cannot (a constraint from outside, a trap someone would "fix", where a value comes from).
+
+Suggested modules: `store` (events, lock, fold order), `state` (the fold into a board), `ids` (labels and resolution), `config`, `git`, `runs`, `probes`, `batches` (dispatch, report, land), `reviews`, `briefs`, `views` (next, show, list, owner, health, stats, gate, board), `hook`, `server` (HTTP, SSE, actions), `engine`, `runners`, `cli` (argument parsing, refusals).

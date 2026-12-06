@@ -1,0 +1,227 @@
+## 11. The engine
+
+### 11.1 What it does
+
+The engine makes the moves that need no judgement and raises agents for the rest.
+It keeps no state of its own: every tick reads the record.
+A tick runs when the record changes, when a process it started ends, and every 15 s.
+Each tick first writes down that a round was made and whether a gap came before it (11.4).
+Then, in order:
+
+1. **Reconcile.**
+   Finish detached runs.
+   For every agent recorded as running: when its process has ended, record `agent.end` with its exit, time and usage; when its process is gone with no result, record `lost`.
+   Finish or undo a half-made landing (7.7).
+2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), or a daily budget is reached.
+   With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
+   A reached budget appends one question to the owner (`the daily budget of <x> is used: raise it or wait for tomorrow`, in his language, 6.1) and nothing more.
+   It asks only while something is left that the engine would start.
+   Every tick, the engine on or off, first withdraws that question when a new day has begun, when the budget it names is no longer used up (the owner raised or removed the limit), or when nothing is left that the engine would start: an `answer` by `engine` whose text begins `withdrawn:`.
+   Work that appears later the same day brings the question back.
+   `stats` does not count a withdrawn question as answered.
+   2a.
+   **Merged pull requests.**
+   With `deliver pr` and the engine on: find the work of each batch in an open pull request in the fetched target and land it (7.7.1, item 9).
+   It starts no agent, so it runs before the budget stop of step 2 and with no worker runner set.
+   2b.
+   **Looks.**
+   With `pr.status` set: run it for each batch whose pull request is recorded and whose look is due, and record what it answered (7.7.1, item 10).
+   It starts no agent either.
+   2c.
+   **Visits.**
+   For each batch that waits for its pull request, no agent runs on it and a visit is due (7.7.1, item 10): start a visit.
+   It needs the worker runner and is held by credit and the budgets as any agent; it is no worker, so `wip` does not hold it, and it is no attempt.
+3. **Reviews before landing.**
+   For each reported batch that needs one and has no open review: open it and start a reviewer.
+   A reviewer that ends without a verdict is started again, `attempts` times in all for one review.
+   After that the review is **stalled**: the engine starts it no more and, with a `lead` runner set, opens a lead call `stalled` on it, once for every run of attempts (the owner may raise `attempts`, and the engine then starts the reviewer again); with none, or once that call has used its `attempts`, the review is a move of the console (7.3) and the owner is asked nothing about it.
+   A session takes over an engine's review that has no reviewer running with `minions review <B>` (or `review --debt`): the review gets a new code, the code the engine gave is dead, the session raises the reviewer itself, and the engine starts no reviewer on that review again.
+   While the engine's reviewer runs, `review` refuses and names it.
+   The same holds for a debt review (step 7).
+   `next`, `owner` and `health` show the review as stalled (9).
+4. **Batches that came back** (red, guard, conflict, markers, probe, changes) with no live worker: start the worker again on the same batch; its brief shows what came back.
+   Every worker started since the last takeover is an attempt, except the first one after a landing conflict with a tip of the target the batch has not conflicted with before: the target moved under it, which is not the worker's failure.
+   While such a conflict is the latest return and no worker has started after it, one attempt fewer is counted, so that the worker who is to resolve it is started.
+   After `attempts`, or when the review rounds are used up, open a lead call `escalated` instead.
+   When the batch has already been taken over `takeovers` times, ask the owner instead, once: `B3 (cards …) came back after 2 takeovers, the most takeovers allows: cancel it, or raise takeovers and take it over again?`.
+   A batch held by a target that is red by itself (`waits`, 7.7) has not come back: it stays reported, and no agent is started for it.
+   A batch that came back for conflict markers waits for a word on them instead (7.7): no agent is started for it and it does not escalate until the owner clears the markers with `fine`, and the next worker then reports again, or it is taken over or cancelled as leftovers, or its worker removes them and reports again.
+   It is a thing that waits for whoever leads the board (7.3, step 6a): `next` offers `B3 came back for conflict markers in <file:line, …>: settle it, or write it up for the owner → minions ask …` and, after it, `B3: when they are leftovers, a fresh worker takes it over → minions takeover B3 --worker <name> --why "…"` (`no takeover is left: cancel it → minions cancel B3 --why "…"` once it was taken over `takeovers` times), what is coming next lists its worker as waiting for `a word on its conflict markers, from whoever leads the board`, and it is not counted among what waits on the owner.
+5. **Dead workers.**
+   An open, unreported batch whose agent ended or was lost: start a worker again (it counts as an attempt).
+   A batch that a session dispatched by hand is held by the worker that session raised, which the record does not know: until it reports for the first time, is taken over or cancelled, or goes stale by `stale` (9), the engine starts no worker on it, and what is coming next shows its worker waiting for `the worker <by> handed it to by hand, until it reports or goes stale (…)`.
+   Once the engine has started an agent on it, it is the engine's.
+6. **Stuck cards.**
+   For each open question `--to lead`: open a lead call `stuck`.
+   6a.
+   **What waits for whoever leads the board** (7.3).
+   First close each open lead call of the kinds `tick`, `ideas`, `considering`, `markers`, `refs` and `away` on which no lead runs and whose thing no longer waits or is settled (`lead.close`, note `what it was raised for no longer waits`).
+   Then, with a `lead` runner set, open a lead call for each such thing that is not settled and has no call open (one per card ticked, tag, card in consideration, batch with markers and repository with no checkout; one for all the waiting ideas that no call holds yet, and one for the cards with no one reference that no call holds yet), recording what it was raised for (`ref`, or `key` and `cards`), and start a lead on it (stalled reviews get theirs in step 3).
+   A thing a call was raised for is not raised again while that call is open or after it was closed; a call raised for some ideas leaves the ideas filed later to a call of their own.
+   A lead that ends `attempts` times without closing the call leaves it open and the move with the console (7.3); the engine asks the owner nothing about it.
+   With no `lead` runner it opens no call for them.
+7. **Debt.**
+   Over a threshold, or under it when nothing else can move and the debt holds a card (7.3), and no open debt review for that repository and area: open one and start a reviewer.
+8. **Shaping.**
+   Accepted, unshaped cards and no open `shape` call: open one.
+9. **Dispatch.**
+   While open batches are fewer than `wip` (a batch held by a target that is red by itself does not count, so the defect that frees it can start, nor one that waits for its pull request), and with `deliver pr` fewer than `pr.open` batches wait for their pull request: take the first proposed batch of `next` whose repository has a checkout on this machine, dispatch it, start a worker.
+   A card whose repository has none here is never dispatched, neither in place nor in the record's own checkout: it stays in Ready (7.4), and what is coming next shows it waiting for `a checkout of <name> here`.
+   The same holds for steps 3 to 5 and 7: an open batch or a review of a repository with no checkout here (opened on another machine that shares the record) gets no worker and no reviewer from the engine here, and does not escalate; what is coming next shows its worker, its review or its reviewer waiting for `a checkout of <name> here`.
+10. **Idle.**
+    Nothing started, nothing running, nothing ready: the engine records nothing and waits.
+    It never invents work.
+    When what is left waits on the owner, its state says so (`why`: `waits on the owner: 1 question`), and the page shows that on every screen, in the rail and where the agents would be.
+    Only what holds work in his queue counts there (questions that hold cards, his own tasks that hold cards, pull requests he merges); when nothing does and things wait for whoever leads the board, `why` says `nothing to start: 2 things wait for whoever leads the board`.
+
+A lead call starts a `lead` runner.
+Without a `lead` runner, a situation `stuck`, `escalated` or `shape` becomes a question to the owner, once; a `drift` or `doubt` call (opened by a verdict, 7.6) does not, and waits for the console (8.4); the situations of what waits for whoever leads the board (step 6a, and `stalled`) never become one either.
+
+The engine starts at most one agent per batch, review or lead call at a time, and never more than `wip` workers.
+
+### 11.2 Runners
+
+A runner is a command template in `runner.<role>.cmd`.
+The tool splits it into arguments (at spaces; double quotes keep an argument together), replaces the placeholders inside each argument and starts the program with that argument list, in the agent's directory (the batch or review worktree; the record's root for a lead), without a shell.
+On Windows a program that resolves to a `.cmd` or `.bat` file is started through `cmd.exe /d /s /c` with each argument quoted by the tool.
+Placeholders: `{prompt}` (the spawn prompt, which by 2.1 needs no quoting; a template without it gets the prompt on standard input instead), `{dir}`, `{root}`, `{model}`, `{provider}`, `{effort}` and `{options}` (what the table names, below), `{log}`, `{usage}` (a file path the runner may write usage to), `{agent}` (the record's writer and the agent's number, `k3x9q2ab-A12`, which no other record and no other attempt shares).
+The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name) and a `PATH` that starts with the tool's `bin` directory, so the agent's `minions` is this installation; every other variable it inherits from the process that starts it.
+The file the agent is started from, `local/agents/<A>.json`, holds only what the tool sets (those two variables and the `bin` directory), never the inherited environment with its tokens, and the tool creates it and its folder readable by their owner alone where the system has such a mode.
+An older version wrote the whole environment into these files and could leave one behind: every command that works on a record first removes each such file it finds under `local/agents/` whose agent is no longer running.
+The end of that agent is still recorded as before, with its usage read from the runner now set for its role.
+Output goes to `local/agents/<A>.log`.
+An agent that runs longer than `runner.<role>.timeout` is stopped and recorded as `timeout`.
+Before the engine starts an agent again for the same batch, review or lead call, it stops what is left of the earlier one's process tree.
+On Windows, where a `.cmd` or `.bat` program goes through `cmd.exe`, a value that holds `"`, `%`, `^`, `&`, `|`, `<`, `>`, `!` or a line break is refused with the key it came from: no escaping of those is safe there.
+
+**What an agent's output is.**
+It is whatever the agent's program printed, kept in `local/agents/<A>.log`.
+It is not the record's events.
+A platform asked for machine output prints one JSON object per line as it works: what the agent says, each tool it calls, what came back, and a last line with the result and the usage.
+`runner.<role>.output` names the reader that turns those lines into messages for people; each message keeps its raw line.
+The kinds are: `says` (the agent's own words), `does` (a tool call: the tool and the command or the file), `gets` (what came back, its first line), `ends` (the result, with time and usage), `other` (a line the reader does not know, or plain text).
+A line of the platform's own bookkeeping, which carries no message and no tool call (the start of a session, a rate-limit event, a token counter), is a **service row**: an `other` message with `service: true`; every other message has `service: false`.
+The `claude-stream` reader marks every line whose type is not `assistant`, `user` or `result`; `codex-jsonl` marks `thread.started`, `turn.started`, `item.started` and `item.updated`; the other readers mark none.
+`minions log <A>` prints the messages without the service rows, `--all` with them, and `minions log <A> --raw` the lines as they came.
+The page's Output tab shows the messages, lets each one open to its raw line, and asks only for what came after the last line it has.
+It hides the service rows behind one quiet control beside its tabs that counts them and shows them on a press.
+
+`runner preset <claude|codex|copilot|cursor|t3|t3-workflow> [--role <role>] --words "…"` writes a known template for that platform's headless mode and its `usage` and `output` readers.
+The claude preset asks for the stream (`--output-format stream-json --verbose`), so the output arrives while the agent works.
+Each preset also holds its table of what to start and the date it was looked at.
+The preset table lives in one module; each entry is verified by the platform work item and marked unverified until then.
+`runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back, leaving out the service rows (one line says how many it left out, when there are any), and the usage it read.
+
+**What to start.**
+A card says who works it: its `pick` (6.1), written with `pick` by the agent that takes it into Ready, from the user's model guidance (on the owner's machines the model-choice skill), so the tool holds no table of models of its own that could drift from that guidance.
+A worker takes the worker pick of the batch's cards; a reviewer, the reviewer pick of the cards in its scope, of the hardest card when they differ; the source is `card <n>`: `model: gpt-6.2-sol · provider=codex · effort=medium · from card 12, picked from the model data of 2026-12-04 because hard, cheap`.
+A batch joins only cards with the same worker pick: `dispatch` refuses cards that pick different workers, or some a pick and some none, naming each pick with its cards, and the proposals of `next` and of the engine keep them apart.
+The pick carries the day of the model data it came from, so the agent that dispatches compares it with the day of the guidance it reads now and, when the guidance is newer, picks again with `pick` before it dispatches.
+A lead has no pick.
+
+A card with no pick for the role falls back to the table.
+A batch has the difficulty of its hardest card.
+A reviewer takes the step above the hardest card in its scope; `hardest` stays `hardest`.
+A lead takes the hardest card of its situation, `ordinary` with none.
+The line `agents.<role>.<difficulty>` answers for that role and difficulty.
+It holds words separated by spaces: `name=value`, and a word without `=` is the model.
+`model` and `provider` are read as such, every other name is an option of the platform, for example `effort=high`.
+Without that line the tool reads `models.<role>.<class>` for the highest class of the same cards, so a board that has only those keys works as before.
+Without either, the choice is the caller's.
+`dispatch`, `takeover` and `review` print `model: opus · effort=high · from agents.worker.hard, as no card has a worker pick`; a `--model` given to them is printed instead.
+The engine ends its line about a started agent with the same, and says what the runner command has no placeholder for.
+`runner test <role>` starts what an `ordinary`, `standard` card would get.
+
+In a template `{provider}` and `{effort}` stand for the provider and the option `effort`; `{name:text}` gives the text used when the value is empty.
+`{options}` as an argument of its own becomes every option as `id=value`, each after the flag that precedes `{options}` in the template.
+A `{model}` or `{effort}` with no value drops its argument, and with it the flag before an argument that is only the placeholder or `key={placeholder}`.
+
+`runner preset` also writes the four `agents` lines of each role it sets, from the preset's own table, and prints them with the date the table was looked at.
+They are defaults, to be replaced with the user's own choice.
+A line the user changed is kept and named.
+A role that has `models.<role>.*` keys and no `agents` line gets no table.
+
+**Stopping an agent that lives on.**
+An agent in another program goes on when its command is killed.
+`runner.<role>.stop` names the command that stops it, with `{run}`: the last run id the runner printed (a JSON object with `runId`) that has no end yet.
+When the tool stops an agent (`minions stop`, a new start on the same batch, review or lead call, an agent lost or stopped at its timeout), it runs that command, and on success adds `{"runId", "status": "cancelled", "error": "stopped by Minions"}` to the agent's output, so the same run is not stopped twice.
+A preset without a stop command clears one left by another.
+
+**Where the agent runs.**
+`runner.<role>.session` says whether the runner's agent is a child of the engine (`local`, the default) or lives in another program's session that does not inherit the engine's environment (`remote`, such as a T3 thread).
+A remote agent has no `MINIONS_ROOT`, no `MINIONS_BY`, no `MINIONS_REVIEW_CODE` and none of the tool's `bin` on its PATH: its prompt names the tool the engine runs, and what else it needs from the environment travels in the prompt too.
+For a reviewer that is `--code` and `--root` (7.6).
+A remote worker or lead gets `--root` when the record is not the main checkout of the repository its session starts in; when the path holds a character a prompt cannot hold (2.1), the prompt carries `--record <id>` instead.
+The id is made of the record folder's name and a hash of its path.
+The tool writes the path under that id into `minions-records/` in the git common directory of the agent's repository, so every checkout of that repository reads it.
+With no such checkout on this machine the agent is not started and the owner is asked.
+A brief read with `--root` or `--record` prints every command it names with the same flag.
+`runner preset t3` and `runner preset t3-workflow` set `remote` for the roles they write; every other preset sets `local`.
+
+Choosing a runner decides what an unattended agent may do on the machine, so every `runner.*` key is the owner's.
+
+### 11.3 Credit and usage limits
+
+A platform that has run out of credit, or hit a usage limit of the account, ends every agent at once with the same answer.
+That is not the work failing, and it is not an attempt.
+
+- `runner.<role>.limit` is a regular expression for that answer.
+  When an agent ends with an exit code other than 0 and the platform's own final answer matches it, `agent.end` records `limit` instead of `failed`, with what the platform printed from the match to the end of its line.
+  The final answer is read by the runner's output: with `claude-stream`, the `result` of the last `result` line, only when that line has `is_error`; with `t3-json`, the `error` of the object T3 prints.
+  What the agent read, ran or said before it does not count, though it may quote the same sentence.
+  A log of either kind with no such record is matched on its lines that are not JSON.
+  With any other output the last 16 KiB are matched as they are.
+  A `claude` runner with the output `text` and the usage `claude-json` is read like `claude-stream`.
+  The `claude` preset ships `You've hit your \w+ limit` and the `t3` and `t3-workflow` presets `Claude API rate limit reached|You've hit your \w+ limit`, both read from real answers of the platform on 4 December 2026: Claude Code printed `You've hit your weekly limit · resets 2am (Europe/Warsaw)` as the agent's last message, and T3 Code ended the thread with `Claude API rate limit reached. Try again later.` The other presets set none, and a preset clears one left by another.
+  A role with no `runner.<role>.limit` at all, as on a board that took its preset before the setting existed, takes the one of the platform its output names (`t3-json`, `claude-stream`, or `claude-json` usage with `text` output); a limit set to nothing means none.
+- An agent that ended `limit` is no attempt for its batch, review or lead call, and it does not count toward `budget.agents.day`: no batch escalates, no review stalls and no lead call goes to the owner because of it.
+- Agents **cannot run** from the first such end until the hold lifts.
+  Meanwhile the engine starts no agent and dispatches nothing.
+  `credit.pause` minutes after the last such end it starts one agent, and no other while that one runs.
+  The hold lifts when an agent started after the last such end runs for a minute or ends any other way, or when the record shows work after it (a report, a verdict, a closed lead call, a run by an agent); the engine then goes on by itself.
+- While agents cannot run, `next`, `owner` and the page say so in one line: `agents cannot run for lack of credit or a usage limit since 2026-12-04 19:53 UTC+01:00 (A12 on B60: "You've hit your weekly limit · resets 2am (Europe/Warsaw)"); the next try is due at 2026-12-04 20:23 UTC+01:00` (`A13 tries now` while the try runs, `a try is due now` once it is due).
+  A time written in words is the local time of the machine that wrote it, with its zone named (`UTC`, or `UTC+01:00`), so a container on UTC is not read as local time.
+  `board --json` carries it in `board.holds` (11.4) and as `board.credit` (`since`, `next`, `said`, `agent`, `short`, `line`, and `unzoned`, the line with `{since}` and `{next}` in place of its two times), the engine's `why` is that line, and the page's engine lamp reads `Agents cannot run` with `no credit or usage left since …`; the page writes both times in the browser's own zone.
+- A session that leads by hand raises its helpers itself, and the record does not see them end.
+  When one ends without its last line, the session passes on what its platform printed: `minions ended <B|V|L> --said "<what it printed>"`.
+  When that matches the limit of a runner or of a preset, the tool records a `limit` end on that batch, review or lead call and answers with the same line, then `it counts as no attempt on B3: raise no new agent until the next try is due, then hand B3 out again`.
+  Anything else is recorded nowhere: `that is not what a platform prints when credit or a usage limit ran out: nothing recorded on B3`, with the next move.
+
+### 11.4 Holds: a gap in the rounds, an unreachable remote
+
+A hold is something outside the work that stops it or cuts it off.
+There are three: no credit (11.3), a remote that cannot be reached, and a gap in the engine's rounds.
+None of them is an attempt.
+`next` and `owner` print one line for each hold that stands, `board --json` lists them in `board.holds` (each with `kind` `credit`, `remote` or `gap`, `title`, `stops`, `since`, `next`, `said`, `line`, `short`, and `unzoned` and `unzonedShort`, the same with `{since}`, `{next}` and `{to}` in place of the times), and the page's engine lamp shows the first of them.
+A hold that `stops` work is also the engine's `why`.
+
+**A gap in the rounds.**
+A machine that sleeps, or an engine that is not running, makes no rounds.
+When a round comes more than `engine.gap` minutes after the end of the one before, the time between them is a gap.
+
+- An agent that ended in a gap, or within `engine.gap` minutes after it, and left no report, verdict or closed lead call, records `agent.end` with `gap`.
+  It is no attempt, and the engine starts it again as it would any batch, review or lead call with no live agent.
+  It still counts toward the daily budgets, since it ran.
+- A check that ends red after running across a gap runs again at once, twice at the most.
+  The red run is not recorded, and green after it is not `flaky`.
+  A detached run that ends red or is lost across a gap records `run.end` with `gap`, and a new detached run of the same command starts.
+- The hold lifts as the credit hold does: when an agent started after the cut one runs for a minute or ends any other way, or when the record shows work after it.
+  It stops nothing: `the engine made no round from <time> to <time>: A3 on B1 ended across that gap and counts as no attempt; the engine starts it again` (`A4 runs now` while it does).
+
+**An unreachable remote** (with `deliver pr` only).
+A fetch of the target that fails while `git ls-remote <remote>` fails too records `remote.down`.
+A remote that answers and refuses the fetch, for example for a branch it lacks, is no hold.
+A fetch that gets no answer within `remote.timeout` seconds records `remote.down` at once, with `no answer within <n> s`; git and what it started for the remote (ssh, a remote helper, a credential helper) are stopped.
+Every git call to a remote that the tool makes has that limit, so a remote that hangs never holds the engine's round longer.
+The next fetch that succeeds, whoever makes it, records `remote.up` and lifts the hold.
+
+- While the hold stands the engine dispatches nothing from that repository and starts no worker and no reviewer there.
+  An agent that ends without leaving its work while the remote does not answer records `agent.end` with `remote`: no attempt.
+- Every `remote.pause` minutes the engine, when it is on, fetches again by itself.
+  No agent is started to try.
+- A landing that the remote stopped (a report, an approval, `land`) is tried again by the engine once the remote answers, when `land.auto` is on: it records `batch.retry` and lands as in 7.7.1.
+  The refused call says so when the engine is on: `do: nothing more: the engine tries origin again and lands B1 when it answers`.
+- The line: `origin cannot be reached since <time> ("<what git said>"); B1 waits to be checked; the next try is due at <time>` (`a try is due now` once it is due).
+  What is coming next shows the held workers, reviews and dispatches waiting for `origin to be reachable`.
+
+Without a `worker` runner, `serve --drive` and `engine on` are refused with the preset command.
