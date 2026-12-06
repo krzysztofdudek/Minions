@@ -288,12 +288,12 @@ export class Holders {
   working(x, at) {
     const { b, ctx } = this;
     const cards = b.cardsOf(x.active);
-    if (handHeld(b, x)) {
+    const wait = b.answerWait(x);
+    if (wait) return this.question(wait.question);
+    if (handHeld(b, x, this.nowMs)) {
       const h = handHolder(b, x);
       return held(`worker ${x.worker}, handed it by the session ${sessionName(h.by, h.via)}`);
     }
-    const wait = b.answerWait(x);
-    if (wait) return this.question(wait.question);
     if (x.state === 'back' && b.markersWaiting(x)) return this.calls(cardCalls(ctx, 'markers', cards[0], this.things), `a word on the conflict markers of B${x.no}`, [at], { move: ctx.cmd(`show B${x.no}`) });
     if (ctx.noCheckout(x.repo)) return none(`a checkout of ${x.repo} here`, { move: ctx.cmd(`repo add ${x.repo} <its folder>`) });
     const lack = ctx.lacks(cards);

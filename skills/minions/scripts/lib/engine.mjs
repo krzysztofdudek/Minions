@@ -794,17 +794,23 @@ export class Tick {
     }
   }
 
-  // a wait nobody holds gets a lead call each time it has waited wait.limit minutes; a defect nothing shows gets one at once; once attempts calls did not end it the owner is asked; a call whose wait has ended closes
-  // the cards nobody holds come last in a round: until then this round may still take them up itself
-  *waits({ cards = false } = {}) {
+  // before the leads of open calls are started: a call whose wait has ended needs none
+  *endedWaits() {
+    const calls = [...this.b.leads.values()].filter((l) => l.state === 'open' && l.situation === 'wait' && !liveAgent(this.b, l.id));
+    if (!calls.length) return;
     const all = [...unheldWaits(this.ctx), ...unshownWaits(this.ctx)];
-    for (const l of this.b.leads.values()) {
-      if (l.state !== 'open' || l.situation !== 'wait' || isCardWait(l) !== cards || liveAgent(this.b, l.id) || all.some((w) => w.key === l.key)) continue;
+    for (const l of calls) {
+      if (all.some((w) => w.key === l.key)) continue;
       this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
       this.say(`L${l.no} closed: what it was raised for no longer waits`);
     }
+  }
+
+  // a wait nobody holds gets a lead call each time it has waited wait.limit minutes; a defect nothing shows gets one at once; once attempts calls did not end it the owner is asked.
+  // The cards nobody holds come last in a round: until then this round may still take them up itself
+  *waits({ cards = false } = {}) {
     if (!runnerOf(this.b, 'lead')) return;
-    for (const w of all.filter((x) => isCardWait(x) === cards)) {
+    for (const w of [...unheldWaits(this.ctx), ...unshownWaits(this.ctx)].filter((x) => isCardWait(x) === cards)) {
       // it may be the one being checked, or next in line behind it
       if (w.kind === 'unlanded' && this.checking) continue;
       const st = waitState(this.b, w);
@@ -982,6 +988,7 @@ export class Tick {
     yield* this.backs();
     yield* this.stuck();
     yield* this.plainLines();
+    yield* this.endedWaits();
     yield* this.leads();
     yield* this.words();
     yield* this.reads();
