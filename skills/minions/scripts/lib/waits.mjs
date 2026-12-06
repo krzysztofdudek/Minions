@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { liveAgent } from './moves.mjs';
-import { reportInFlight } from './batches.mjs';
+import { reportInFlight, reproStart, faultUnshown } from './batches.mjs';
 import { twinToCancel } from './state.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { pidAlive, plural } from './util.mjs';
@@ -98,8 +98,20 @@ function silentAgents(ctx, b, nowMs) {
 // what waits with nobody holding it, the longest first: the engine raises a lead for one once it has waited wait.limit minutes
 export function unheldWaits(ctx, nowMs = clockMs()) {
   const b = ctx.board();
+  return timed(b, [...unlanded(ctx, b), ...stoppedTwice(ctx, b), ...twins(ctx, b), ...silentAgents(ctx, b, nowMs)], nowMs);
+}
+
+export function unshownWaits(ctx, nowMs = clockMs()) {
+  const b = ctx.board();
+  return timed(b, faultWaits(ctx, b), nowMs);
+}
+
+export function allWaits(ctx, nowMs = clockMs()) {
+  return [...unheldWaits(ctx, nowMs), ...unshownWaits(ctx, nowMs)].sort((x, y) => y.ms - x.ms);
+}
+
+function timed(b, all, nowMs) {
   const limit = b.config.get('wait.limit') * 60000;
-  const all = [...unlanded(ctx, b), ...stoppedTwice(ctx, b), ...twins(ctx, b), ...silentAgents(ctx, b, nowMs)];
   for (const w of all) {
     w.ms = nowMs - Date.parse(w.since);
     w.long = howLong(w.ms);
@@ -107,6 +119,24 @@ export function unheldWaits(ctx, nowMs = clockMs()) {
     w.line = `${w.what} for ${w.long}`;
   }
   return all.sort((x, y) => y.ms - x.ms);
+}
+
+function faultWaits(ctx, b) {
+  const tips = new Map();
+  const out = [];
+  for (const c of b.cardsIn('ready')) {
+    if (c.kind !== 'defect' || b.dispatchBlockers(c).length || b.unshaped(c) || b.needsRepro(c)) continue;
+    const start = reproStart(ctx, c, tips);
+    if (!start) continue;
+    const why = faultUnshown(ctx, c, start);
+    if (!why) continue;
+    out.push({
+      kind: 'unshown', key: `unshown:${c.id}`, ref: c.id, cards: [c.id], since: c.at,
+      what: `card ${c.no} waits for its fault to be shown${why === 'unreproduced' ? ', and its worker could not reproduce it' : ''}`,
+      move: ctx.cmd(`probe ${c.no} "<a command that fails on ${b.branchOf(c.repo ?? null)} now>"`),
+    });
+  }
+  return out;
 }
 
 export function mentions(e, id) {

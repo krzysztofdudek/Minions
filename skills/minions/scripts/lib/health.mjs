@@ -4,7 +4,7 @@ import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
 import { MARKERS_REVIEWED } from './state.mjs';
 import { landedItems, unjudgedItems, flagSettled, doubtWaiting, settledText, doubtText } from './flags.mjs';
-import { unheldWaits, failedCall } from './waits.mjs';
+import { allWaits, failedCall } from './waits.mjs';
 import { clockMs } from './clock.mjs';
 import { seatsView } from './seats.mjs';
 import { median, plural, short, Refusal, processCache } from './util.mjs';
@@ -233,7 +233,7 @@ export function health(ctx) {
     },
   } : {};
   const lag = targetLag(ctx);
-  const waits = unheldWaits(ctx);
+  const waits = allWaits(ctx);
   const longest = waits[0];
   const conflicts = conflictFiles(b);
   const cost = probeCost(b);
@@ -459,7 +459,7 @@ export function healthDetail(ctx, key) {
       items.push({ label: b.label(r), reviewer: r.reviewer, since: r.at, cards: batches.flatMap((x) => b.cardsOf(x.active)).map(cardRef) });
     }
   } else if (key === 'waits') {
-    items = unheldWaits(ctx).map((w) => ({ label: b.label(w.ref), kind: w.kind, text: `${w.line}, since ${w.since}${w.over ? ', past wait.limit' : ''} → ${w.move}`, since: w.since, secs: Math.round(w.ms / 1000), over: w.over, move: w.move, cards: b.cardsOf(w.cards).map(cardRef) }));
+    items = allWaits(ctx).map((w) => ({ label: b.label(w.ref), kind: w.kind, text: `${w.line}, since ${w.since}${w.over ? ', past wait.limit' : ''} → ${w.move}`, since: w.since, secs: Math.round(w.ms / 1000), over: w.over, move: w.move, cards: b.cardsOf(w.cards).map(cardRef) }));
   } else if (key === 'conflicts') {
     items = conflictFiles(b).map((f) => ({ label: f.file, text: plural(f.n, 'conflict'), n: f.n }));
   } else if (key === 'lead_calls') {
