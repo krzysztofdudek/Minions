@@ -768,7 +768,21 @@ function reportBatch(ctx, batch, data) {
   return { lines, batch };
 }
 
-function verifyLanding(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null } = {}) {
+// tells the engine that a check runs, so it starts other work meanwhile
+function whileChecking(ctx, fn) {
+  ctx.checking?.(true);
+  try {
+    return fn();
+  } finally {
+    ctx.checking?.(false);
+  }
+}
+
+function verifyLanding(ctx, batch, dir, how = {}) {
+  return whileChecking(ctx, () => runLandingChecks(ctx, batch, dir, how));
+}
+
+function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null } = {}) {
   const b = ctx.board();
   const members = group ?? [batch];
   const repo = members[0].repo ?? null;
@@ -1244,7 +1258,7 @@ function redAlone(ctx, batch, wt, tip) {
   const co = git(wt, ['checkout', '-q', '-f', '--detach', tip], { allowFail: true });
   if (!co.ok) return null;
   const chk = b.config.check(lc);
-  const run = runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: wt, where: 'target', batch: batch.id, repo: batch.repo ?? null, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
+  const run = whileChecking(ctx, () => runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: wt, where: 'target', batch: batch.id, repo: batch.repo ?? null, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries }));
   backToBranch(wt, batch.branch);
   if (run.exit === 0) return null;
   const [res] = fileCards(ctx, [{
