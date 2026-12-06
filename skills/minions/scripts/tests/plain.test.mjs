@@ -82,7 +82,7 @@ test('an agent sets --plain alone on a card that exists, accepted or in an open 
   assert.match(e.run(['edit', '1', '--plain', 'see B1']).err, /a label such as B12/);
 }));
 
-test('the owner\'s list holds each idea with a plain line, with its plain line; the lead brief on waiting ideas lists only those without one, by their title', withEnv({ git: false }, (e) => {
+test('the owner\'s list holds each idea with a plain line; the lead brief on waiting ideas lists only those without one, by their title', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   e.ok(['add', 'old idea', '--kind', 'idea', '--why', 'older', '--plain', 'Older ideas wait for you too.']);
