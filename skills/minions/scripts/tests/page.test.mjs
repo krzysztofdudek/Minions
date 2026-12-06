@@ -697,9 +697,9 @@ function sheetHarness(html, mode) {
 }
 const doingCard = { class: 'standard', kind: 'task', column: 'doing', title: 't', batch: { agents: [{ label: 'A1', role: 'worker' }] } };
 
-test('page: the sheet of a card in work offers no watching on a phone, where the output opens from Live', () => {
+test('page: the sheet of a card in work offers Watch the worker on a phone too', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  for (const [mode, offered] of [['wide', true], ['phone', false]]) {
+  for (const [mode, offered] of [['wide', true], ['phone', true]]) {
     const h = sheetHarness(html, mode);
     h.S.card[1] = { data: doingCard };
     for (const readonly of [false, true]) assert.equal(h.inspector(1, 'sheet', readonly).includes('data-act="openagent"'), offered, `${mode} ${readonly}`);
