@@ -348,6 +348,31 @@ test('engine: the tool\'s own question for an owner who writes in English needs 
   assert.match(e.ok(['list', 'questions']), /^Q1 to the owner: .* · to rewrite: the tool's own question, in English, while the owner writes in another language$/m);
 }));
 
+const READS = `${HEAD}const brief = m('brief', label).stdout;
+fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), brief);
+const q = brief.match(/answer (Q\\d+) --read keeps/)[1];
+m('answer', q, '--read', 'keeps', '--note', 'he says to leave it as it is');
+`;
+
+test('engine: an answer in words the tool does not read keeps the default in force and sends nothing back until a lead reads it', withEnv({ env: midday() }, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'reads.mjs', READS), '--words', 'use the script']);
+  e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
+  e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
+  assert.doesNotMatch(e.ok(['next']), /answered against its default/);
+  assert.match(tick(e), /L1 keeps on Q1\n.*lead lead started on L1/);
+  await settle(e);
+  tick(e);
+  const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8');
+  assert.match(brief, /The answer is "niech tak zostanie"\. The tool reads only English words/);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.deepEqual(e.json(['show', 'Q1']).answer.ruled.keeps, true);
+  const next = e.ok(['next']);
+  assert.doesNotMatch(next, /answered against its default|does not read against its default/);
+  tick(e);
+  assert.equal(of(e, 'lead.open').length, 1);
+}));
+
 test('engine: a runner that cannot start asks the owner in plain words once, and keeps the cause for the agents', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'secure it', '--c', 'it is safe', '--area', 'a', '--words', 'w']);

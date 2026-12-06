@@ -322,7 +322,7 @@ export class Tick {
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1, pastBudget: lead.situation === 'word' });
       return;
     }
-    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation) || ['wait', 'word'].includes(lead.situation)) return;
+    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation) || ['wait', 'word', 'keeps'].includes(lead.situation)) return;
     const s = leadSituation(this.ctx, lead);
     const runner = !!runnerOf(b, 'lead');
     const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
@@ -607,6 +607,16 @@ export class Tick {
     }
   }
 
+  // the tool reads an answer against its default only in English words; anything else a lead reads, while the default stays in force
+  reads() {
+    if (!runnerOf(this.b, 'lead')) return;
+    for (const q of this.b.questions.values()) {
+      if (this.b.defaultRead(q) !== 'unread' || [...this.b.leads.values()].some((l) => l.situation === 'keeps' && l.ref === q.id)) continue;
+      if (!this.canStart()) return;
+      this.openLeadCall('keeps', q.id, { cards: this.b.builtUnder(q.id).flatMap((x) => x.active.length ? x.active : x.cards) });
+    }
+  }
+
   settle() {
     const things = consoleThings(this.ctx);
     for (const l of this.b.leads.values()) {
@@ -770,6 +780,7 @@ export class Tick {
     this.stuck();
     this.leads();
     this.words();
+    this.reads();
     this.settle();
     this.waits();
     this.debt();

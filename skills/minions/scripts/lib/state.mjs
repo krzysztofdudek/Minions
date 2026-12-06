@@ -1067,6 +1067,13 @@ export class Board {
     return at;
   }
 
+  defaultRead(q) {
+    if (!q?.default || !q.answer || q.answer.rewritten) return null;
+    if (q.answer.ruled) return q.answer.ruled.keeps ? 'keeps' : 'against';
+    const choice = q.answer.pick ? q.options[q.answer.pick - 1] : null;
+    return readsDefault(q.default, q.answer.text, choice, q.options.filter((c) => c !== q.default)) ?? 'unread';
+  }
+
   ownerQuestions() {
     return this.questionsOpen().filter((q) => q.to === 'owner' && !this.toRewrite(q) && !this.laterOf(`q:${q.id}`));
   }
@@ -1308,6 +1315,17 @@ export function keepsDefault(fallback, answer, choice = null) {
   const [head, ...more] = text.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
   const [saidHead] = said.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
   return saysKeep(head) && saysKeep(saidHead) && !ASKS_OTHER.test(more.join(' '));
+}
+
+const KEEP_WORD = new RegExp(KEEP_WORDS.source, 'iu');
+
+export function readsDefault(fallback, answer, choice = null, others = []) {
+  const plain = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
+  if (keepsDefault(fallback, answer, choice)) return 'keeps';
+  if (choice != null) return 'against';
+  const text = plain(answer);
+  if (others.some((o) => plain(o) === text) || /^(yes|ok)\b/.test(text) || ASKS_OTHER.test(text) || KEEP_WORD.test(text)) return 'against';
+  return null;
 }
 
 export function builtToEarlier(card, requirement) {
@@ -1903,6 +1921,18 @@ const HANDLERS = {
       l.closedAt = e.at;
       const orig = l.situation === 'stuck' ? b.questions.get(l.ref) : null;
       if (orig && !orig.answer) orig.answer = { ...q.answer, via: q.answer.via, relayed: q.id };
+    }
+  },
+  'answer.read'(b, e) {
+    const q = b.questions.get(e.question);
+    if (!q?.answer || q.answer.ruled) return;
+    q.answer.ruled = { keeps: !!e.keeps, by: e.by, words: e.words, note: e.note ?? null, n: e.n, at: e.at };
+    for (const l of b.leads.values()) {
+      if (l.state !== 'open' || l.situation !== 'keeps' || l.ref !== q.id) continue;
+      l.state = 'closed';
+      l.note = e.note ?? `Q${q.no}'s answer ${e.keeps ? 'keeps' : 'goes against'} its default`;
+      l.closedAt = e.at;
+      l.closedN = e.n;
     }
   },
   'answer.act'(b, e) {

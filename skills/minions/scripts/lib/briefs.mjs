@@ -579,6 +579,7 @@ export function leadSituation(ctx, lead) {
     };
   }
   if (lead.situation === 'word') return wordSituation(ctx, lead);
+  if (lead.situation === 'keeps') return keepsSituation(ctx, lead);
   if (lead.situation === 'wait') return waitSituation(ctx, lead);
   if (lead.situation === 'drift') return driftSituation(ctx, lead);
   if (lead.situation === 'doubt') return doubtSituation(ctx, lead);
@@ -605,6 +606,24 @@ function wordSituation(ctx, lead) {
     text: `Q${q.no} is the tool's own question to the owner, in English, and his words on this board are in another language${said ? `: "${said}"` : ''}. He does not see it until it is written in his language.`,
     moves: [
       `write the same question in the language of his words, part by part: the question, its context, each option and where it leads, the reason for the recommendation; keep the recommended option and what happens meanwhile as they are: ${askCommand(ctx, rewriteParts(b, q), extra)}, then ${ctx.cmd(`lead L${lead.no} --made <the new Q> --note "<one line>"`)}`,
+    ],
+  };
+}
+
+function keepsSituation(ctx, lead) {
+  const b = ctx.board();
+  const q = b.questions.get(lead.ref);
+  const cards = q ? b.cardsOf(b.builtUnder(q.id).flatMap((x) => (x.active.length ? x.active : x.cards))) : [];
+  if (!q || b.defaultRead(q) !== 'unread') return { cards, text: 'The answer this call was raised for is read already.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it is read already"`)}`] };
+  const built = b.builtUnder(q.id);
+  const options = q.options.map((o, i) => `${i + 1}. ${o}${o === q.default ? ' (the default)' : ''}`).join('; ');
+  const read = (how) => ctx.cmd(`answer Q${q.no} --read ${how} --note "<how his words say it>"`);
+  return {
+    cards,
+    text: `Q${q.no} asked: "${q.text}"${options ? ` Its options: ${options}.` : ''} Meanwhile it runs on its default: "${q.default}". The answer is "${q.answer.text}"${q.answer.who ? `, from ${q.answer.who}` : ''}. The tool reads only English words for whether an answer keeps a default, and these it cannot settle, so the default stays in force and nothing is sent back until they are read.${built.length ? ` Built under the default: ${built.map((x) => `B${x.no} (${x.state})`).join(', ')}; an answer against it sends what is not landed back to its worker.` : ''}`,
+    moves: [
+      `when his words keep the default (they say to leave it, or name the default in other words): ${read('keeps')}`,
+      `when they choose anything else, or change the default: ${read('against')}`,
     ],
   };
 }

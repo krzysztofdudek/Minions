@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { byRank, twinText, twinToCancel, keepsDefault } from './state.mjs';
+import { byRank, twinText, twinToCancel } from './state.mjs';
 import { askCommand } from './asked.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
@@ -250,8 +250,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const add = (text, cmd, opts = {}) => moves.push({ text, cmd, ...opts });
 
   for (const q of b.questions.values()) {
-    if (!q.answer || q.answer.by !== 'owner' || !q.default || q.answer.rewritten) continue;
-    if (keepsDefault(q.default, q.answer.text, q.answer.pick ? q.options[q.answer.pick - 1] : null)) continue;
+    const read = b.defaultRead(q);
+    if (read === 'unread') add(`Q${q.no} was answered in words the tool does not read against its default ("${cut(q.answer.text, 40)}" to "${cut(q.default, 40)}"): read whether they keep it; until then it stays in force`, `${m} answer Q${q.no} --read keeps|against --note "…"`, { engine: false });
+    if (read !== 'against' || q.answer.by !== 'owner') continue;
     const filed = [...b.cards.values()].some((c) => c.from === q.id);
     if (!filed) add(`Q${q.no} answered against its default: "${cut(q.answer.text, 40)}"`, `${m} show Q${q.no}`, { owner: true, engine: false });
   }
