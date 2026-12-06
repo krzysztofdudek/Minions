@@ -2493,7 +2493,7 @@ function planRow(e, g, leaves, cls) {
   const text = r.plain || r.title;
   const x = planOf(M()).changes[r.no];
   if (x) cls = (cls ? cls + ' ' : '') + 'chg' + (x.struck ? ' struck' : '');
-  return '<li class="pli' + (cls ? ' ' + cls : '') + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><button type="button" class="prow" data-act="plancard" data-arg="' + esc(g.key) + '|' + r.no + '" data-k="pr-' + esc(g.key) + '-' + r.no + '"' + (S.sel === r.no && S.planGroup === g.key ? ' aria-current="true"' : '') + ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(r.word) + (x ? '. Changed since you last looked: ' + esc(x.kinds.map((k) => PLAN_CHG[k]).join(', ')) : '') + '"><span class="pt"><span class="no">' + r.no + '</span><span class="ptx">' + esc(text) + '</span></span><span class="pm">' + planLine(e, g, leaves) + '</span>' + (cls && /\bdone\b/.test(cls) ? planProof(r, g) : '') + '</button></li>';
+  return '<li class="pli' + (cls ? ' ' + cls : '') + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><button type="button" class="prow" data-act="plancard" data-arg="' + esc(g.key) + '|' + r.no + '" data-k="pr-' + esc(g.key) + '-' + r.no + '"' + (S.sel === r.no && S.planGroup === g.key ? ' aria-current="true"' : '') + ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(r.word) + (x ? '. Changed since you last looked: ' + esc(x.kinds.map((k) => PLAN_CHG[k]).join(', ')) : '') + '"><span class="pt"><span class="no">' + r.no + '</span><span class="ptx">' + esc(text) + '</span></span><span class="pm">' + planLine(e, g, leaves) + '</span>' + planProof(r, g) + '</button></li>';
 }
 function planShown(e) { return !anyFilter() || filtered([Object.assign({}, e.row, { title: e.row.title + ' ' + (e.row.plain || '') })]).length > 0; }
 function planVisible(g) { return !anyFilter() || g.entries.some(planShown); }
@@ -4176,7 +4176,7 @@ let suppressClick = false;
 app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || !app.contains(b) || b.closest('#layer')) return;
-  if (b.getAttribute('aria-disabled') === 'true') { e.preventDefault(); if (b.dataset.act === 'closetag') ACT.closetag(); else if (S.screen === 'turn') turnPrimary(); return; }
+  if (b.getAttribute('aria-disabled') === 'true') { e.preventDefault(); if (b.dataset.act === 'closetag') ACT.closetag(b.dataset.arg); else if (S.screen === 'turn') turnPrimary(); return; }
   if (b.tagName === 'INPUT' && b.type === 'checkbox') { ACT[b.dataset.act](b.dataset.arg, b, e); return; }
   e.preventDefault();
   const fn = ACT[b.dataset.act];
