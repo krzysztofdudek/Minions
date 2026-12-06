@@ -605,7 +605,7 @@ export class Tick {
         continue;
       }
       const d = b.debt(repo);
-      if (!b.debtOver(d) && !(d.cards && boardStill(b))) continue;
+      if (!b.debtDue(d) && !(d.cards && boardStill(b))) continue;
       if (!runnerOf(b, 'reviewer')) continue;
       if (!this.canStart()) return;
       const opened = openDebtReview(this.ctx, { repo: repo ?? undefined, engine: true });

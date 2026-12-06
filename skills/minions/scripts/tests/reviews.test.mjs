@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, wtOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, wtOf, PROCESSES } from './helpers.mjs';
+import { testClock } from '../lib/clock.mjs';
 
 function setup(e) {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('BROKEN') ? 1 : 0);\n");
@@ -299,4 +300,40 @@ test('the lead closes a drift entry with what became of it: left by a ruling tha
   assert.match(shown, /^drift: A footer changed: keep it\? → filed as card 2 \(L2\): he never asked$/m);
   assert.equal(e.events().filter((x) => x.do === 'question').length, 0);
   assert.doesNotMatch(e.ok(['next']), /saw drift/);
+}));
+
+test('a card waiting for a look is named in the debt brief, and the debt verdict gives it the look and moves it on', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'page.txt', 'page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  const d = e.ok(['review', '--debt']);
+  const brief = e.ok(['brief', 'V1']);
+  assert.match(brief, /^## Waiting for a look$/m);
+  assert.match(brief, /^Each card here waits for a look\. This review gives it/m);
+  assert.match(brief, /^1 · page   \[.*\]   \[see\] reads well · landed .* \(B1\)$/m);
+  inbox(e, 'V1', { findings: [], covered: 'page.txt' });
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^V1 /m);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.match(e.ok(['show', '1']), /said: \[see\] reads well: V1 by r1/);
+}));
+
+test('a card that waits for a look longer than checkpoint.look is a debt move, though the debt is far under the card count', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => {
+  setup(e);
+  e.ok(['set', 'checkpoint.look', '60', '--words', 'w']);
+  e.ok(['set', 'wip', '1']);
+  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', 'later', '--c', 'works', '--area', 'other', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'page.txt', 'page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  assert.doesNotMatch(e.ok(['next']), /waited for a look/);
+  testClock.shift(59 * 60000);
+  assert.doesNotMatch(e.ok(['next']), /waited for a look/);
+  testClock.shift(2 * 60000);
+  assert.match(e.ok(['next']), /1 card has waited for a look longer than 60 min: review the debt/);
+  assert.match(e.ok(['review', '--debt']), /^V1 open: the debt of 1 batch \(1 card, \d+ lines?\)/m);
 }));

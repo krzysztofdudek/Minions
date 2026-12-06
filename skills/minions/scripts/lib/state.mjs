@@ -5,6 +5,7 @@ import { tickedTag } from './tags.mjs';
 import { splitOption, partsComplete } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
+import { clockMs } from './clock.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
@@ -990,7 +991,7 @@ export class Board {
       if (area && b.area !== area) return false;
       if (b.landed.req === 'checkpoint') return true;
       if (b.landed.req === 'none') {
-        return this.cardsOf(b.active).some((c) => c.criteria.some((cr) => cr.by === 'see') && !this.seeOk(c));
+        return this.cardsOf(b.active).some((c) => this.waitsForLook(c));
       }
       return false;
     }));
@@ -1003,6 +1004,19 @@ export class Board {
 
   debtOver(d, factor = 1) {
     return d.cards > factor * this.config.get('checkpoint.cards') || d.lines > factor * this.config.get('checkpoint.lines');
+  }
+
+  waitsForLook(card) {
+    return card.criteria.some((cr) => cr.by === 'see') && !this.seeOk(card);
+  }
+
+  looksOverdue(d, nowMs = clockMs()) {
+    const limit = this.config.get('checkpoint.look') * 60000;
+    return d.batches.flatMap((x) => this.cardsOf(x.active).filter((c) => this.waitsForLook(c) && nowMs - Date.parse(x.landed.at) > limit));
+  }
+
+  debtDue(d) {
+    return this.debtOver(d) || this.looksOverdue(d).length > 0;
   }
 
   questionsOpen() {

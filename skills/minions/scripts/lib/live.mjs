@@ -107,7 +107,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
       else stall(open, refCards(b, open.id));
     } else {
       const d = b.debt(repo);
-      if (b.debtOver(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, d.batches.flatMap((x) => b.cardsOf(x.active)), away ?? reviewerWait);
+      if (b.debtDue(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, d.batches.flatMap((x) => b.cardsOf(x.active)), away ?? reviewerWait);
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);

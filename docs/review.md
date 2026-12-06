@@ -25,7 +25,7 @@ Tell your agent how careful to be: `fast`, `balanced` or `strict`. A new board i
 | `strict` | standard, critical | routine | nothing |
 
 - **Before it lands:** the batch waits. A reviewer who did not write it reads the change, and the batch lands only when the review found nothing that blocks.
-- **Later, all together:** the batch lands at once and joins the review debt. One review then reads everything that landed since the last one. It is opened when the debt grows, or when nothing else is left to do.
+- **Later, all together:** the batch lands at once and joins the review debt. One review then reads everything that landed since the last one. It is opened when the debt grows, when a card has waited for a look longer than `checkpoint.look` (1440 minutes by default), or when nothing else is left to do.
 - A line marked `[see]` always needs someone other than the author, whatever the class.
 
 ## What a review can do
