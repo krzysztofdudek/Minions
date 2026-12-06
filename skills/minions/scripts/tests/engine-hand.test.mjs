@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, codeOf, commitFile, git, until } from './helpers.mjs';
+import { withEnv, script, codeOf, commitFile, git, until, midday } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { partsProblem } from '../lib/asked.mjs';
 import { Refusal } from '../lib/util.mjs';
@@ -267,7 +267,7 @@ test('engine: review refuses to take over a review whose engine reviewer is stil
   await settle(e);
 }));
 
-test('engine: the questions the tool writes itself reach a Polish owner in Polish, with no agents\' words', withEnv({}, async (e) => {
+test('engine: the questions the tool writes itself reach a Polish owner in Polish, with no agents\' words', withEnv({ env: midday() }, async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '1', '--words', 'w']);
   e.ok(['set', 'takeovers', '0', '--words', 'w']);

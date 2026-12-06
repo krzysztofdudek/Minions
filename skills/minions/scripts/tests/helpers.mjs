@@ -163,9 +163,16 @@ export function node(code) {
   return `node -e "${code.replace(/"/g, '\\"')}"`;
 }
 
+// a time zone in which it is now about noon, so a test that counts days does not see one end under it
+export function midday(now = Date.now()) {
+  const offset = 12 - new Date(now).getUTCHours();
+  return { TZ: offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}` };
+}
+
 export class Env {
-  constructor({ git: withGit = true, name = 'repo', processes = false } = {}) {
+  constructor({ git: withGit = true, name = 'repo', processes = false, env = {} } = {}) {
     this.processes = processes;
+    this.fixed = env;
     this.base = tmpDir();
     this.dir = path.join(this.base, name);
     if (withGit) makeRepo(this.dir);
@@ -179,7 +186,7 @@ export class Env {
     delete base.MINIONS_DIR;
     delete base.MINIONS_BY;
     delete base.MINIONS_REVIEW_CODE;
-    const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), ...extra };
+    const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), ...this.fixed, ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
     return e;
   }
