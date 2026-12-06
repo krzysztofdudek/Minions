@@ -274,7 +274,7 @@ function onPanelClick(e) {
   const x = e.target.closest('[data-pkx]');
   if (x) { const sp = spec(P.id); commit(chosen(sp).filter((v) => v !== x.getAttribute('data-pkx'))); return; }
   if (e.target.closest('.pk-clear')) { commit([]); return; }
-  if (e.target.closest('.pk-done')) { close(true); }
+  if (e.target.closest('.pk-done')) { const sp = spec(P.id); close(true); if (sp && sp.onDone) sp.onDone(); }
 }
 function onKey(e) {
   e.stopPropagation();

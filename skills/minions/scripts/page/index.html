@@ -2157,10 +2157,10 @@ Picker.define('tag', () => {
   L.tags.forEach((x) => { if (x.family) { const f = fam[x.family] || (fam[x.family] = { n: 0, done: 0, total: 0 }); f.n += 1; f.done += x.done; f.total += x.total; } });
   const families = Object.keys(fam).sort(natural).map((k) => ({ value: k + ':', label: k + ' · every tag of it', note: plural(fam[k].n, 'tag') + ' · ' + fam[k].done + ' of ' + fam[k].total + ' done', meter: fam[k].total ? fam[k].done / fam[k].total : 0 }));
   const tags = L.tags.slice().sort((a, b) => natural(a.tag, b.tag)).map((x) => ({ value: x.tag, label: x.tag, note: (x.title && x.title !== x.tag ? x.title + ' · ' : '') + x.done + ' of ' + x.total + ' done' + (x.state === 'closed' ? ' · closed' : x.state === 'parked' ? ' · put away' : ''), meter: x.total ? x.done / x.total : 0 }));
-  return { label: 'Tag', all: 'All tags', multi: true, empty: 'No card carries a tag.', value: S.f.tags, onChange: (v) => setF({ tags: v }), options: families.concat(tags) };
+  return { label: 'Tag', all: 'All tags', multi: true, empty: 'No card carries a tag.', value: S.f.tags, onChange: (v) => setF({ tags: v }), onDone: closeFilterSheet, options: families.concat(tags) };
 });
-Picker.define('area', () => { const L = M(); const n = openCount((c) => (c.area ? [c.area] : [])); return { label: 'Area', all: 'All areas', multi: true, empty: 'No card names an area.', value: S.f.areas, onChange: (v) => setF({ areas: v }), options: L.areas.slice().sort(natural).map((a) => ({ value: a, label: a, note: n(a) })) }; });
-Picker.define('ref', () => { const L = M(); const n = openCount((c) => c.refs || []); return { label: 'Reference', all: 'All references', multi: true, empty: 'No card carries a reference.', value: S.f.refs, onChange: (v) => setF({ refs: v }), options: L.refs.slice().sort(natural).map((r) => ({ value: r, label: r, note: n(r) })) }; });
+Picker.define('area', () => { const L = M(); const n = openCount((c) => (c.area ? [c.area] : [])); return { label: 'Area', all: 'All areas', multi: true, empty: 'No card names an area.', value: S.f.areas, onChange: (v) => setF({ areas: v }), onDone: closeFilterSheet, options: L.areas.slice().sort(natural).map((a) => ({ value: a, label: a, note: n(a) })) }; });
+Picker.define('ref', () => { const L = M(); const n = openCount((c) => c.refs || []); return { label: 'Reference', all: 'All references', multi: true, empty: 'No card carries a reference.', value: S.f.refs, onChange: (v) => setF({ refs: v }), onDone: closeFilterSheet, options: L.refs.slice().sort(natural).map((r) => ({ value: r, label: r, note: n(r) })) }; });
 Picker.define('label', () => ({ label: 'Label on cards', all: 'Tag', multi: false, value: S.f.label, onChange: (v) => setF({ label: v }), options: LABELS.map((x) => ({ value: x[0], label: x[1] })) }));
 function labelOf(c) { if (S.f.label === 'none') return ''; if (S.f.label === 'area') return c.area || ''; if (S.f.label === 'ref') return (c.refs || []).join(' '); return (c.tags || [])[0] || ''; }
 function batchOfCard(c) {
@@ -3958,6 +3958,7 @@ function filtersHtml() {
     (S.screen === 'plan' ? '<label class="chk"><input type="checkbox" id="fsh-away"' + (S.planAway ? ' checked' : '') + '> Show the cards put away and dropped (' + planAwayCount() + ')</label></div>' : '<label class="chk"><input type="checkbox" id="fsh-parked"' + (f.parked ? ' checked' : '') + '> Show the put-away lane (' + L.parkedCount + ')</label></div>');
 }
 function openFilters() { openLayer(filtersHtml(), { bottom: true, focus: '[data-pk="tag"]' }); bindFilters(); }
+function closeFilterSheet() { if ($('#fsh-t')) closeLayer(); }
 function bindFilters() {
   const pk = $('#fsh-parked');
   if (pk) pk.addEventListener('change', () => { if (pk.checked) S.phoneCol = 'parked'; setF({ parked: pk.checked }); });

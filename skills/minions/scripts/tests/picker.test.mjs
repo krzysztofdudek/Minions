@@ -32,6 +32,18 @@ test('picker: only a click opens or closes it, and its open panel lives outside 
   assert.equal(opens.length, 2, 'a click on the button and ArrowDown on it are the only ways in: ' + opens.join(' | '));
 });
 
+test('picker: Done closes the list, and a filter chosen in the Filters sheet closes that sheet too', () => {
+  assert.match(picker(), /if \(e\.target\.closest\('\.pk-done'\)\) \{ const sp = spec\(P\.id\); close\(true\); if \(sp && sp\.onDone\) sp\.onDone\(\); \}/);
+  const html = board();
+  assert.match(html, /function closeFilterSheet\(\) \{ if \(\$\('#fsh-t'\)\) closeLayer\(\); \}/);
+  for (const id of ['tag', 'area', 'ref']) {
+    const start = html.indexOf(`Picker.define('${id}'`);
+    assert.ok(start >= 0, id);
+    const end = html.indexOf('Picker.define(', start + 1);
+    assert.match(html.slice(start, end), /onDone: closeFilterSheet/, `${id} keeps the Filters sheet open after Done`);
+  }
+});
+
 test('page and hub serve the picker, also to a board shown inside the hub', withEnv({ git: false }, async (e) => {
   const listen = async (server) => `http://127.0.0.1:${await listenFree(server, '127.0.0.1', 0)}`;
   const close = (server) => { server.closeAllConnections?.(); return new Promise((r) => server.close(r)); };
