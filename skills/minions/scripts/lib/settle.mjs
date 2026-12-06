@@ -37,7 +37,7 @@ function rawThings(ctx) {
   for (const x of awayCards(ctx)) out.push({ kind: 'away', key: `away:${x.repo}`, ref: null, repo: x.repo, group: true, cards: x.cards });
   for (const r of b.openReviews()) {
     if (!reviewStalled(b, r) || ctx.noCheckout(r.kind === 'batch' ? b.batches.get(r.batch)?.repo : r.repo)) continue;
-    const cards = (r.kind === 'batch' ? [r.batch] : r.covered).flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? []));
+    const cards = b.reviewCards(r);
     out.push({ kind: 'stalled', key: `stalled:${r.id}`, ref: r.id, review: r, cards, about: cards, since: reviewerRuns(b, r).pop()?.n ?? 0 });
   }
   return out;

@@ -428,9 +428,11 @@ A batch can live in theirs.
 
 `review <B> [--reviewer <name>] [--model "<text>"]` reviews one batch before it lands.
 A batch of a repository with no checkout here (7.4) is refused, also when its review is open already (`no checkout of <name> here: B2 cannot be reviewed on this machine`, with the move `repo add <name> <its folder>`), and `next` offers that move instead of the review.
-`review --debt [--area <a>] [--repo <name>] …` reviews the debt: the batches that landed since the last debt review of that repository (and area) and still need a review (6.6).
+`review --debt [--area <a>] [--repo <name>] …` reviews the debt: the batches that landed since the last debt review of that repository (and area) and still need a review (6.6), and the cards outside them that wait for a look (6.6).
+It opens for those cards alone too, and its first line counts them after the batches: `V2 open: the debt of 1 batch (3 cards, 120 lines) and 2 cards outside them that wait for a look`.
+The look counts for the work as it was finished when the review opened: a card finished again after that waits for the next one.
 
-- The reviewer's name must differ from the worker of every batch in scope.
+- The reviewer's name must differ from the worker of every batch in scope, and from whoever finished a card that a debt review takes outside its batches.
   Default `r<no>`.
   `review` is refused when the call comes from the worktree of a batch in scope, or from a caller that is the worker of one: a worker does not open the review of its own work, by batch or by debt.
 - Batch scope: `from` the batch base, `to` the reported tip, in the batch worktree.
