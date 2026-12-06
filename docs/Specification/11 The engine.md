@@ -5,6 +5,8 @@
 The engine makes the moves that need no judgement and raises agents for the rest.
 It keeps no state of its own: every tick reads the record.
 A tick runs when the record changes, when a process it started ends, and every 15 s.
+A tick goes in steps: one landing (of one batch, or of a group together), one push, one look, one dispatch or one agent started is a step.
+Between two steps the engine looks whether it was told to stop (10.1), and then ends the tick there; the next engine goes on from the record.
 Each tick first writes down that a round was made and whether a gap came before it (11.4).
 Then, in order:
 

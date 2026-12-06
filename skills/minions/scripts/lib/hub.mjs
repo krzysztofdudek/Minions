@@ -9,7 +9,7 @@ import readline from 'node:readline';
 import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
 import { holds, holdJson } from './holds.mjs';
 import { sessionName, liveAgent } from './moves.mjs';
-import { engineDriver, driverText, drivenElsewhere, serverRecord } from './engine.mjs';
+import { engineDriver, driverText, drivenElsewhere, orphaned, serverRecord } from './engine.mjs';
 import { readEvents, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
 import { asset, sendAsset } from './wire.mjs';
 import { SCRIPT } from './context.mjs';
@@ -287,7 +287,7 @@ function engineWanted(root, cache, env) {
 }
 
 // a signal on Windows ends a process outright, before the engine lets go of its lock; the end of its input reaches it on every system,
-// and it stops once its round ends
+// and it stops after its current step
 export function endEngine(child) {
   try {
     child.stdin.end();
@@ -533,11 +533,12 @@ function lockPid(dir) {
 }
 
 // a landing into the repository the code runs from writes the new code file by file, and a round cut by the restart ends halfway:
-// the hub restarts only between them
+// the hub restarts only between them. The engine of a stopped hub or server ends by itself: its round is not waited for
 export function restartWaits(roots, dir = CODE_DIR) {
   for (const root of roots) {
     const r = readJson(localDir(root, 'engine.round.json'), null);
-    if (r?.busy && pidAlive(r.busy)) return `a round runs on ${path.basename(root)}`;
+    const d = r?.busy ? engineDriver(root) : null;
+    if (d?.parent && d.pid === r.busy && !orphaned(d)) return `a round runs on ${path.basename(root)}`;
   }
   for (const c of new Set([...roots, dir].map((d) => commonDir(d)).filter(Boolean))) {
     const pid = lockPid(path.join(c, 'minions-land.lock'));

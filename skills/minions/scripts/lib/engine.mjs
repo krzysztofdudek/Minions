@@ -376,13 +376,14 @@ export class Tick {
   }
 
   // a finished agent's thread is settled once its work is in (see handedIn), through its runner's settle command when the runner has one
-  threads() {
+  *threads() {
     let left = SETTLES_A_ROUND;
     for (const a of this.b.agents.values()) {
       if (left <= 0) return;
       if (a.settled || a.state !== 'done' || !handedIn(this.b, a)) continue;
       const runner = runnerOf(this.b, a.role);
       if (!runner?.settle) continue;
+      yield;
       const end = threadEnd(runner.output, agentLog(this.ctx, a));
       const kept = !end ? 'no thread is in its log' : end.status !== 'completed' || end.error ? `its thread ended ${end.status ?? 'without a status'}` : null;
       if (!kept) left--;
@@ -392,13 +393,14 @@ export class Tick {
     }
   }
 
-  merged() {
+  *merged() {
     const b = this.b;
     const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo));
     const targets = new Map();
     for (const batch of waiting) {
       const repoDir = this.ctx.repoDir(batch.repo ?? null, { quiet: true });
       if (!repoDir) continue;
+      yield;
       if (!targets.has(repoDir)) targets.set(repoDir, this.target(repoDir, batch.repo ?? null));
       const t = targets.get(repoDir);
       if (!t.tip) continue;
@@ -428,7 +430,7 @@ export class Tick {
   }
 
   // lockWait 0: a landing another command holds is not waited for, the batch is tried on the next round; a batch that could not land is tried again only when its batch or the target moves
-  landings() {
+  *landings() {
     if (deliversPr(this.b) || !this.b.config.get('land.auto')) return;
     const repos = new Map();
     for (const { id } of this.b.openBatches()) {
@@ -441,7 +443,14 @@ export class Tick {
     }
     for (const list of repos.values()) {
       const first = list.filter((x) => conflicted(x).times).sort(byTurn);
-      if (!first.every(({ id }) => this.landOne(this.b.batches.get(id)))) continue;
+      let free = true;
+      for (const { id } of first) {
+        yield;
+        free = this.landOne(this.b.batches.get(id));
+        if (!free) break;
+      }
+      if (!free) continue;
+      yield;
       let rest = list.filter((x) => !first.includes(x)).map(({ id }) => this.b.batches.get(id)).filter((x) => x.state === 'reported' && !this.waitsTurn(x));
       if (rest.length > 1) {
         try {
@@ -454,7 +463,10 @@ export class Tick {
           this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
         }
       }
-      for (const { id } of rest) if (!this.landOne(this.b.batches.get(id))) break;
+      for (const { id } of rest) {
+        yield;
+        if (!this.landOne(this.b.batches.get(id))) break;
+      }
     }
   }
 
@@ -496,12 +508,13 @@ export class Tick {
   }
 
   // after the landings of a round: the target's tip goes to push.branch, then the CI run of what was pushed is followed
-  pushes() {
+  *pushes() {
     const b = this.b;
     if (!pushBranch(b)) return;
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
     for (const repo of repos) {
       if (this.ctx.noCheckout(repo)) continue;
+      yield;
       const r = pushTarget(this.ctx, repo, { pause: this.b.config.get('remote.pause') });
       if (r?.line) this.say(r.line);
       if (r?.state === 'refused') {
@@ -512,11 +525,12 @@ export class Tick {
     }
   }
 
-  looks() {
+  *looks() {
     const b = this.b;
     if (!b.config.get('pr.status')) return;
     for (const batch of b.openBatches()) {
       if (batch.here || this.away(batch.repo) || !lookDue(this.b, this.b.batches.get(batch.id))) continue;
+      yield;
       try {
         lookPr(this.ctx, this.b.batches.get(batch.id));
       } catch (e) {
@@ -528,7 +542,7 @@ export class Tick {
     }
   }
 
-  visits() {
+  *visits() {
     const b = this.b;
     if (!deliversPr(b)) return;
     for (const batch of b.openBatches()) {
@@ -536,6 +550,7 @@ export class Tick {
       if (liveAgent(b, batch.id)) continue;
       const why = visitWhy(this.b, this.b.batches.get(batch.id));
       if (!why) continue;
+      yield;
       if (!this.canStart()) return;
       const x = this.b.batches.get(batch.id);
       const key = randomBase36(10);
@@ -556,10 +571,11 @@ export class Tick {
     return freshTarget(this.ctx, repoDir, { repo });
   }
 
-  reviews() {
+  *reviews() {
     const b = this.b;
     for (const batch of b.openBatches()) {
       if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch)) continue;
+      yield;
       let review = b.openReview(batch);
       if (!review) {
         if (roundsUsed(b, batch)) {
@@ -589,7 +605,7 @@ export class Tick {
     this.startReviewer(review);
   }
 
-  backs() {
+  *backs() {
     const b = this.b;
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
@@ -597,6 +613,7 @@ export class Tick {
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
       if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
+      yield;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
         this.escalate(batch);
         continue;
@@ -609,25 +626,32 @@ export class Tick {
     }
   }
 
-  stuck() {
+  *stuck() {
     const b = this.b;
     for (const q of b.questionsOpen()) {
       if (q.to !== 'lead') continue;
       const l = [...b.leads.values()].find((x) => x.ref === q.id);
-      if (!l) this.openLeadCall('stuck', q.id);
+      if (l) continue;
+      yield;
+      this.openLeadCall('stuck', q.id);
     }
   }
 
-  leads() {
-    for (const l of this.b.leads.values()) if (l.state === 'open') this.raiseLead(l);
+  *leads() {
+    for (const l of this.b.leads.values()) {
+      if (l.state !== 'open') continue;
+      yield;
+      this.raiseLead(l);
+    }
   }
 
   // the tool's own questions are English; for an owner who writes in another language a lead writes each in his, and may start past the daily budget, since the budget question is one of them
-  words() {
+  *words() {
     for (const l of this.b.leads.values()) {
       if (l.state !== 'open' || l.situation !== 'word' || liveAgent(this.b, l.id)) continue;
       const q = this.b.questions.get(l.ref);
       if (q && this.b.rewriteWhy(q) === 'language') {
+        yield;
         this.raiseLead(l);
         continue;
       }
@@ -637,22 +661,24 @@ export class Tick {
     if (!runnerOf(this.b, 'lead')) return;
     for (const q of this.b.questionsOpen()) {
       if (this.b.rewriteWhy(q) !== 'language' || [...this.b.leads.values()].some((l) => l.situation === 'word' && l.ref === q.id)) continue;
+      yield;
       if (!this.canStart(true)) return;
       this.openLeadCall('word', q.id, { cards: this.b.heldCards(q).map((c) => c.id) });
     }
   }
 
   // the tool reads an answer against its default only in English words; anything else a lead reads, while the default stays in force
-  reads() {
+  *reads() {
     if (!runnerOf(this.b, 'lead')) return;
     for (const q of this.b.questions.values()) {
       if (this.b.defaultRead(q) !== 'unread' || [...this.b.leads.values()].some((l) => l.situation === 'keeps' && l.ref === q.id)) continue;
+      yield;
       if (!this.canStart()) return;
       this.openLeadCall('keeps', q.id, { cards: this.b.builtUnder(q.id).flatMap((x) => x.active.length ? x.active : x.cards) });
     }
   }
 
-  settle() {
+  *settle() {
     const things = consoleThings(this.ctx);
     for (const l of this.b.leads.values()) {
       if (l.state !== 'open' || !settles(l.situation) || l.situation === 'stalled' || liveAgent(this.b, l.id)) continue;
@@ -663,13 +689,14 @@ export class Tick {
     if (!runnerOf(this.b, 'lead')) return;
     for (const t of things) {
       if (t.kind === 'stalled' || !t.raise) continue;
+      yield;
       if (!this.canStart()) return;
       this.openLeadCall(t.kind, t.ref, { key: t.ref ? undefined : t.key, cards: (t.group ? t.fresh : t.cards).map((c) => c.id) });
     }
   }
 
   // a wait nobody holds gets one lead call once it has waited wait.limit minutes; a defect nothing shows gets one at once; a call whose wait has ended closes
-  waits() {
+  *waits() {
     const unheld = unheldWaits(this.ctx);
     const faults = unshownWaits(this.ctx);
     const all = [...unheld, ...faults];
@@ -681,21 +708,24 @@ export class Tick {
     if (!runnerOf(this.b, 'lead')) return;
     for (const w of unheld) {
       if (!w.over || waitCalled(this.b, w)) continue;
+      yield;
       if (!this.canStart()) return;
       this.openLeadCall('wait', w.ref, { key: w.key, cards: w.cards });
     }
     for (const w of faults) {
       if (faultCalled(this.b, w)) continue;
+      yield;
       if (!this.canStart()) return;
       this.openLeadCall('wait', w.ref, { key: w.key, cards: w.cards });
     }
   }
 
-  debt() {
+  *debt() {
     const b = this.b;
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
     for (const repo of repos) {
       if (this.away(repo)) continue;
+      yield;
       const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
       if (open) {
         this.reviewer(open);
@@ -716,9 +746,10 @@ export class Tick {
     if (shapingDue(this.b)) this.openLeadCall('shape', null);
   }
 
-  dispatches() {
+  *dispatches() {
     const unreproduced = new Set();
     for (;;) {
+      yield;
       const b = this.b;
       if (!b.dispatchSlots()) return;
       const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
@@ -752,16 +783,18 @@ export class Tick {
     }
   }
 
-  remotes() {
+  *remotes() {
     if (!deliversPr(this.b)) return;
     for (const [key, down] of [...this.b.remotes]) {
       const repo = key || null;
       const dir = this.ctx.repoDir(repo, { quiet: true });
       if (!dir || !this.b.target || clockMs() < remoteTryDue(this.b, down)) continue;
+      yield;
       if (!freshTarget(this.ctx, dir, { repo }).unfetched) this.say(`${down.remote} answers again`);
     }
     for (const batch of this.b.openBatches()) {
       if (batch.state !== 'reported' || !batch.remote || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
+      yield;
       this.ctx.append([{ do: 'batch.retry', batch: batch.id }]);
       try {
         this.say(land(this.ctx, this.b.batches.get(batch.id), { auto: true }).lines[0]);
@@ -772,7 +805,9 @@ export class Tick {
     }
   }
 
-  run() {
+  // each yield stands between two steps: the engine's loop looks there whether it was told to stop, and a round ended there runs its finally.
+  // No yield stands where a lock or a seat is held
+  *run() {
     this.claim();
     const away = drivenElsewhere(this.b, this.ctx.env);
     if (away) {
@@ -782,7 +817,7 @@ export class Tick {
     }
     beginRound(this.ctx);
     try {
-      return this.round();
+      return yield* this.round();
     } finally {
       endRound(this.ctx);
       if (!this.full) leaveLine(this.ctx.env, this.ctx.root);
@@ -797,38 +832,39 @@ export class Tick {
     this.say(`the engine of this shared board is driven on ${machine}: the record named no machine`);
   }
 
-  round() {
+  *round() {
     const handed = handNumbers(this.ctx);
     if (handed) this.say(handedText(handed));
     const given = giveNumbers(this.ctx);
     if (given.length) this.say(`numbered: ${given.join(', ')}`);
     this.reconcile();
-    this.threads();
+    yield* this.threads();
     this.withdrawBudgetQuestions();
     const b = this.b;
     if (!b.engine.on) return this.result('off');
-    this.remotes();
-    this.merged();
-    this.landings();
-    this.pushes();
-    this.looks();
+    yield* this.remotes();
+    yield* this.merged();
+    yield* this.landings();
+    yield* this.pushes();
+    yield* this.looks();
     if (!runnerOf(b, 'worker')) return this.result('no worker runner');
     if (!this.canStart()) {
-      this.words();
+      yield* this.words();
       return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
     }
-    this.visits();
-    this.reviews();
-    this.backs();
-    this.stuck();
-    this.leads();
-    this.words();
-    this.reads();
-    this.settle();
-    this.waits();
-    this.debt();
+    yield* this.visits();
+    yield* this.reviews();
+    yield* this.backs();
+    yield* this.stuck();
+    yield* this.leads();
+    yield* this.words();
+    yield* this.reads();
+    yield* this.settle();
+    yield* this.waits();
+    yield* this.debt();
+    yield;
     this.shaping();
-    this.dispatches();
+    yield* this.dispatches();
     return this.result(['runner', 'credit'].includes(this.stopped) ? this.stopped : this.stopped ? 'budget' : null);
   }
 
@@ -839,7 +875,32 @@ export class Tick {
 }
 
 export function engineTick(ctx) {
-  return new Tick(ctx).run();
+  const steps = new Tick(ctx).run();
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+  }
+}
+
+// a signal and the end of the input reach a process only when its event loop turns
+const turn = () => new Promise((r) => setImmediate(() => setImmediate(r)));
+
+async function engineRound(ctx, ends, log) {
+  const t = new Tick(ctx);
+  const steps = t.run();
+  try {
+    for (;;) {
+      const s = steps.next();
+      if (s.done) return s.value;
+      await turn();
+      if (ends()) {
+        steps.return();
+        return null;
+      }
+    }
+  } finally {
+    t.done.forEach((l) => log(l));
+  }
 }
 
 export function drivenElsewhere(b, env = process.env) {
@@ -879,13 +940,18 @@ export function engineDriver(root) {
   return h && h.pid === pid ? h : { pid, via: null, url: null, parent: null };
 }
 
+export function orphaned(d) {
+  return !!d.parent && !pidAlive(d.parent);
+}
+
 export function driverText(d) {
+  if (orphaned(d)) return `the engine of a stopped ${d.via === 'hub' ? 'hub' : 'server'} (pid ${d.pid})`;
   const who = d.via === 'hub' ? 'the hub' : d.via === 'serve' ? 'a server' : 'an engine';
   return `${who}${d.url ? ` at ${d.url}` : ''} (pid ${d.parent ?? d.pid})`;
 }
 
 // a lock with no live engine in it is one being taken or left by a process killed while taking it: wait until it can be taken
-// an engine whose server or hub is gone stops once its round ends: wait for it too
+// an engine whose server or hub is gone stops after its current step: wait for it too
 function takeEngineLock(root, parent, log) {
   const end = realMs() + OWNERLESS_MS + 5000;
   let said = null;
@@ -896,7 +962,7 @@ function takeEngineLock(root, parent, log) {
       if (!(e instanceof Refusal)) throw e;
       if (parent && !pidAlive(parent)) return null;
       const d = engineDriver(root);
-      if (d && !(d.parent && !pidAlive(d.parent))) return null;
+      if (d && !orphaned(d)) return null;
       if (d && said !== d.pid) {
         said = d.pid;
         log(`waiting for the engine of a stopped ${d.via === 'hub' ? 'hub' : 'server'} (pid ${d.pid}) to end`);
@@ -934,7 +1000,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   let stopped = false;
   let lastStop = null;
   const watchers = [];
-  const tick = () => {
+  const tick = async () => {
     if (stopped) return;
     if (!release.held()) {
       log(`another engine took the lock ${engineLockDir(root)}: this one stops`);
@@ -947,15 +1013,21 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     }
     running = true;
     try {
-      const r = engineTick(engineCtx(root));
-      r.done.forEach((l) => log(l));
-      const said = r.stop === 'elsewhere' ? elsewhereText(r.machine) : null;
+      const r = await engineRound(engineCtx(root), () => {
+        if (parent && !pidAlive(parent)) stop();
+        return stopped;
+      }, log);
+      const said = r?.stop === 'elsewhere' ? elsewhereText(r.machine) : null;
       if (said && said !== lastStop) log(said);
       lastStop = said;
     } catch (e) {
       log(`engine: ${e.message}`);
     }
     running = false;
+    if (stopped) {
+      leave();
+      return;
+    }
     if (pending) {
       pending = false;
       setTimeout(tick, 50);
@@ -974,7 +1046,13 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   const interval = setInterval(tick, TICK_SECS * 1000);
   let watch = null;
   let stop = () => {};
+  let leave = () => {};
   const ended = new Promise((resolve) => {
+    leave = () => {
+      stopBeat();
+      release();
+      resolve();
+    };
     stop = () => {
       if (stopped) return;
       stopped = true;
@@ -983,9 +1061,8 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       clearTimeout(timer);
       for (const w of watchers) w.close();
       parentPipe?.destroy();
-      stopBeat();
-      release();
-      resolve();
+      // a round that runs ends at its next step and then lets go of the lock
+      if (!running) leave();
     };
     if (signal) signal.addEventListener('abort', stop, { once: true });
     if (parentPipe) {
@@ -1000,14 +1077,13 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     process.once('SIGTERM', stop);
     process.once('SIGINT', stop);
   });
-  // a stop asked for during this first round waits for its end, so the round never stops halfway with a lock held
   tick();
   await ended;
   return null;
 }
 
 export async function cmdEngineLoop(ctx) {
-  // the hub or server that reads this output may be gone: the engine still ends its round and lets go of its lock
+  // the hub or server that reads this output may be gone: the engine still ends its step and lets go of its lock
   for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
   const root = ctx.root;
   const once = ctx.args.bool('once');
