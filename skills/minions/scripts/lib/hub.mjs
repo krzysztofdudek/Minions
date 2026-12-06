@@ -19,6 +19,7 @@ import {
   PAGE_DIR, PAGE_FILE, PICKER_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
+import { seatsView, machineCap, capSetting } from './seats.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
 import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural } from './util.mjs';
 import { clockNow, realMs } from './clock.mjs';
@@ -176,7 +177,7 @@ function hubSignature(roots) {
   }).join('\n');
 }
 
-export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map()) {
+export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map(), env = process.env) {
   const boards = roots.map((root) => {
     const sig = hubSignature([root]);
     const hit = cache.get(root);
@@ -188,14 +189,14 @@ export function hubState(roots, cache = new Map(), patterns = [], hubPid = proce
   for (const k of cache.keys()) if (!roots.includes(k)) cache.delete(k);
   const order = (x, y) => y.holds - x.holds || String(x.since ?? '').localeCompare(String(y.since ?? ''));
   return {
-    at: nowIso(), patterns, machine: machineStands(boards),
+    at: nowIso(), patterns, machine: machineStands(boards, machineName(env), seatsView(env)),
     later: boards.flatMap((b) => b.later),
     boards: boards.map(({ items: _i, later: _l, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
     items: boards.flatMap((b) => b.items).sort(order),
   };
 }
 
-export function machineStands(boards, name = machineName()) {
+export function machineStands(boards, name = machineName(), seats = null) {
   const read = boards.filter((b) => b.stands);
   const counts = Object.fromEntries(STANDS.map((k) => [k, read.reduce((n, b) => n + (b.stands.counts[k] ?? 0), 0)]));
   const waits = counts.owner + read.reduce((n, b) => n + (b.stops ?? 0), 0);
@@ -233,13 +234,14 @@ export function machineStands(boards, name = machineName()) {
   const driven = read.filter((b) => b.engine?.driver?.here).length;
   const head = [
     agents ? `${plural(agents, 'agent')} at work` : 'no agent at work',
+    seats?.cap != null ? `${seats.running} of ${seats.cap} at once on this machine${seats.waiting.length ? `, ${seats.waiting.map((w) => w.name).join(', ')} ${seats.waiting.length === 1 ? 'waits' : 'wait'} for a seat` : ''}` : null,
     waits ? `${plural(waits, 'thing')} ${waits === 1 ? 'waits' : 'wait'} on you` : 'nothing waits on you',
     counts.credit ? 'out of credit' : null,
     off ? `engine off on ${plural(off, 'board')} with work left` : null,
     heldBy('undriven') ? `nothing drives ${plural(heldBy('undriven'), 'board')}` : null,
     counts.away ? 'a place this machine cannot reach' : null,
   ].filter(Boolean).join(' · ').replace(/^n/, 'N');
-  return { name, on, line: `${name} stands on ${line}${also.length ? ` · also ${also.join(', ')}` : ''}`, head, counts, agents, driven, stale };
+  return { name, on, line: `${name} stands on ${line}${also.length ? ` · also ${also.join(', ')}` : ''}`, head, counts, agents, driven, stale, seats };
 }
 
 function framed(headers) {
@@ -439,7 +441,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       if (p === '/state') {
         if (url.searchParams.has('scan')) scan();
         else fresh();
-        return sendPacked(res, JSON.stringify(hubState(roots, cache, patternsOf(env), process.pid, driver?.processes())));
+        return sendPacked(res, JSON.stringify(hubState(roots, cache, patternsOf(env), process.pid, driver?.processes(), env)));
       }
       if (p === '/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', ...NO_FRAMES });
@@ -541,11 +543,29 @@ function findCmd(ctx) {
   throw new UsageError(`hub find takes add, remove or list, got ${verb}`, `${ctx.m} hub find list`);
 }
 
+function agentsCmd(ctx) {
+  const env = ctx.env;
+  const [, value, ...extra] = ctx.args.pos;
+  if (extra.length) throw new UsageError(`hub agents takes one value, got ${ctx.args.pos.slice(1).join(' ')}`, `${ctx.m} hub agents 4`);
+  if (value != null) {
+    const none = value === 'none';
+    const n = Number(value);
+    if (!none && !(Number.isInteger(n) && n >= 0 && String(value).trim() !== '')) throw new UsageError(`hub agents takes a whole number or none, got ${value}`, `${ctx.m} hub agents 4`);
+    capSetting(env, none ? null : n);
+  }
+  const v = seatsView(env);
+  ctx.out(v.cap == null ? `no limit: every board's engine raises agents up to its own wip · ${plural(v.running, 'agent')} at once now` : v.text);
+  for (const w of v.waiting) ctx.out(`- ${w.name} waits for a seat since ${w.since}`);
+  ctx.out(`settings: ${settingsFile(env)}`);
+  return { cap: machineCap(env), running: v.running, waiting: v.waiting };
+}
+
 export async function cmdHub(ctx) {
   const a = ctx.args;
   const env = ctx.env;
   if (a.pos[0] === 'find') return findCmd(ctx);
-  if (a.pos.length) throw new UsageError(`hub takes find, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
+  if (a.pos[0] === 'agents') return agentsCmd(ctx);
+  if (a.pos.length) throw new UsageError(`hub takes find, agents, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
   const file = hubFile(env);
   const { running, silent } = await lookForServer(file);
   if (a.bool('status')) {
@@ -555,10 +575,11 @@ export async function cmdHub(ctx) {
       return { running: false };
     }
     const roots = findBoards(patternsOf(env), env);
-    const st = hubState(roots, new Map(), patternsOf(env), running.pid);
+    const st = hubState(roots, new Map(), patternsOf(env), running.pid, new Map(), env);
     ctx.out(running.url);
     ctx.out(`holds ${plural(roots.length, 'board')}, drives ${st.machine.driven} · patterns in ${settingsFile(env)}`);
     ctx.out(st.machine.line);
+    if (st.machine.seats.cap != null) ctx.out(st.machine.seats.text);
     for (const b of st.boards) ctx.out(`- ${b.name}: ${b.error ? `cannot be read: ${b.error}` : `${driveText(b)} · stands on ${b.stands.line}`}`);
     for (const x of st.machine.stale) ctx.out(`stale: ${x.boardName}: ${x.text}   → ${x.move}`);
     return { url: running.url, pid: running.pid, port: running.port, started: running.started, boards: roots.length, machine: st.machine, stands: st.boards.map((b) => ({ key: b.key, name: b.name, engine: b.engine, stands: b.stands })) };

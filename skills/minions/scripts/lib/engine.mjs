@@ -25,6 +25,7 @@ import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
+import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
 import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal, localDay, processCache } from './util.mjs';
 import { clockMs, clockNow, realMs } from './clock.mjs';
@@ -176,7 +177,7 @@ export class Tick {
   }
 
   canStart() {
-    if (this.stopped) return false;
+    if (this.stopped || this.full) return false;
     const c = creditOut(this.b);
     if (c && (c.trying || clockMs() < c.next)) {
       this.stopped = 'credit';
@@ -223,8 +224,27 @@ export class Tick {
     }
   }
 
-  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key }) {
-    if (!this.canStart()) return null;
+  seat(ref) {
+    const id = takeSeat(this.ctx.env, this.ctx.root, ref);
+    if (!id) this.full = true;
+    return id;
+  }
+
+  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key, seat }) {
+    if (!seat && !this.canStart()) return null;
+    const taken = seat ?? this.seat(ref);
+    if (!taken) return null;
+    let a;
+    try {
+      a = this.launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key });
+    } finally {
+      if (a) fillSeat(this.ctx.env, taken, a);
+      else freeSeat(this.ctx.env, taken);
+    }
+    return a;
+  }
+
+  launch(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key }) {
     const b = this.b;
     const lbl = b.label(ref);
     const repoDir = repo ?? this.ctx.repoDir(null, { quiet: true }) ?? this.ctx.root;
@@ -251,11 +271,12 @@ export class Tick {
     return a;
   }
 
-  startWorker(batch) {
+  startWorker(batch, seat) {
     const b = this.b;
     if (remoteDown(b, batch.repo)) return null;
     if (liveWorkers(b) >= b.config.get('wip')) return null;
     return this.start('worker', batch.id, {
+      seat,
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
       repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? () => bringPrompt(this.ctx, batch, { runner: true }) : undefined,
     });
@@ -630,11 +651,14 @@ export class Tick {
         .find((x) => x.cards.length && !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
       if (!p) return;
       if (!this.canStart()) return;
+      const seat = this.seat(null);
+      if (!seat) return;
       const here = !this.ctx.repoDir(p.repo, { quiet: true });
       let batch;
       try {
         batch = dispatch(this.ctx, p.cards, { here }).batch;
       } catch (e) {
+        freeSeat(this.ctx.env, seat);
         if (!(e instanceof Refusal)) throw e;
         if (e.reproduction) {
           unreproduced.add(e.reproduction.id);
@@ -645,7 +669,11 @@ export class Tick {
         return;
       }
       this.say(`B${batch.no} dispatched: ${plural(p.cards.length, 'card')}`);
-      if (!this.startWorker(this.b.batches.get(batch.id))) return;
+      const started = this.startWorker(this.b.batches.get(batch.id), seat);
+      if (!started) {
+        freeSeat(this.ctx.env, seat);
+        return;
+      }
     }
   }
 
@@ -682,6 +710,7 @@ export class Tick {
       return this.round();
     } finally {
       endRound(this.ctx);
+      if (!this.full) leaveLine(this.ctx.env, this.ctx.root);
     }
   }
 
