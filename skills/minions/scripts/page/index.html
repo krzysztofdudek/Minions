@@ -3061,7 +3061,7 @@ function openOverturnDialog(label) {
 function openOnceList() {
   const list = M().recordedOnce || [];
   const items = list.map((d) => '<li class="tap" tabindex="0" role="button" aria-haspopup="dialog" data-act="rule" data-arg="' + d.label + '" data-k="once-' + d.label + '"><div><b>' + esc(d.label) + '</b> ' + esc(d.text) + '</div><div class="how"><b>by ' + esc(whoText(d.by)) + '</b> · ' + (d.about ? 'about ' + esc(d.about) + ' · ' : '') + tm(d.at) + '</div></li>').join('');
-  const body = list.length ? '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings that reach nobody. Each one also stays in the history of what it is about, with Overturn.</p><ul class="wl" data-list="once">' + items + '</ul>' : '<p class="muted">No ruling is recorded once.</p>';
+  const body = list.length ? '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings that reach nobody. Open one to read it or overturn it. Each one also shows in the history of what it is about.</p><ul class="wl" data-list="once">' + items + '</ul>' : '<p class="muted">No ruling is recorded once.</p>';
   const foot = '<button type="button" class="btn quiet" data-dlg="close" data-k="once-close">Close <kbd>Esc</kbd></button>';
   openLayer(dlgShell('once', 'Rulings recorded once', '', body, foot), { focus: '[data-k="once-close"]' });
 }
