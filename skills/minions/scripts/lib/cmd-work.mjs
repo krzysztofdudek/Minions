@@ -325,7 +325,7 @@ export function cmdLead(ctx) {
   }
   if (lead.situation === 'tick') {
     const t = waitingThing(ctx, lead);
-    if (t) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}, or record his words if they settle it; nothing is recorded`, tickAsk(ctx, t));
+    if (t) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}; nothing is recorded`, tickAsk(ctx, t));
   }
   if (lead.situation !== 'drift') {
     const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;
