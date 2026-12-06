@@ -1265,7 +1265,7 @@ export function cmdOverturn(ctx) {
   const instead = rest.join(' ').trim();
   const text = instead || `D${old.no} no longer holds: ${old.text}`;
   const held = heldUnder(ctx, [old.id], `D${old.no}, which it was built under, was overturned`);
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id }, ...held.events]);
+  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined }, ...held.events]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
   ctx.out(`D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}`);

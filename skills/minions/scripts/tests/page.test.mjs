@@ -171,7 +171,8 @@ test('page acts: replace and end a rule, close and reopen a tag, edit a card, ad
     assert.equal(last().words, 'End');
     rules = (await json('state')).rules;
     assert.ok(!rules.some((d) => d.text === 'keep it tiny'));
-    assert.ok(rules.some((d) => d.text === 'Ended D2: keep it tiny' && d.scope.includes('once')));
+    assert.ok(!rules.some((d) => d.text === 'Ended D2: keep it tiny'));
+    assert.ok((await json('state')).recordedOnce.some((d) => d.text === 'Ended D2: keep it tiny' && d.scope.includes('once')));
     r = await act({ do: 'tag', tag: 'rel', state: 'closed', words: 'ship it' });
     assert.equal(r.ok, true, r.said);
     assert.equal(last().words, 'ship it');

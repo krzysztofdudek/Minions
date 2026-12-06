@@ -291,6 +291,7 @@ test('the lead closes a drift entry with what became of it: left by a ruling tha
   assert.match(e.ok(['lead', 'L1', '--left', '--note', 'nobody sees it']), /^L1 closed: left as it is, recorded as D1 · nobody sees it$/m);
   assert.match(e.ok(['show', 'D1']), /Drift seen by V1, left as it is: A page changed: keep it\? Why: nobody sees it/);
   assert.match(e.ok(['show', 'D1']), /reaches nobody/);
+  assert.match(e.ok(['show', '1']), /^ {2}D1 \(lead\): Drift seen by V1, left as it is: .* · reaches nobody \(recorded once\)$/m);
   e.ok(['add', 'put the footer back', '--c', 'works', '--plain', 'The footer looks as before.', '--from', 'V1']);
   e.ok(['lead', 'L2', '--card', '2', '--note', 'he never asked']);
   const shown = e.ok(['show', 'V1']);
