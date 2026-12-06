@@ -38,6 +38,7 @@ What changed between versions of Minions, for the person who runs one version an
 - On a phone, the groups of Plan are folded to their title, their cards counted by state and their changes. A tap opens a group as a page with `Back`, and a card opens as a page with `Back`. The strip of what changed stays at the top while you scroll, and no row is wider than a 320 px screen.
 - `minions board --json` lists every card and every tag under `plan`, with each card's state in one word and what it waits for.
 - `minions plan` prints the same outline as text, so an agent and you speak of the same groups and cards while you shape the plan in a chat. `--by release,area` groups by one tag family, then the next; `request` and `area` count as levels too. `--tag` narrows it and `--done` adds the done cards. `minions plan --changes` lists what the strip at the top of the screen counts, each changed card with its kind of change and, for a reworded one, the lines before and after. It records nothing and does not mark anything seen. `minions plan --json` gives the data the page reads.
+- An option of a question to you can record a rule when you pick it: `minions ask … --act "<n> rule lead area:<area>"`. Picking the option records its text, word for word, as a rule that reaches the leads on cards of that area. You can write `tag:<tag>` in place of `area:<area>`, and `all`, `worker` or `reviewer` in place of `lead`. A rule cannot name a card or reach nobody.
 
 ### Changed
 
@@ -67,6 +68,7 @@ What changed between versions of Minions, for the person who runs one version an
 - The first screen of the hub is now `For you`, laid out like a board's: one list of what waits on you across every board, each item with its board's name. You answer, mark your task done, put an item off or resume a stopped engine right there. The board's name opens the item on its board.
 - The boards, the stale work and what you put off are on a second screen of the hub, `Boards`. Its first line reads like `8 agents at work · 39 things wait on you`, without the machine's name. `minions hub --status` prints what it printed before.
 - The hub filters by board, and shows the filter only while items of more than one board wait. Its tag and reference filters are gone.
+- When a question about replacing, retiring or rewriting a probe comes to the lead, and the lead already ruled one like it, the lead sees that earlier ruling. It then records a rule when the matter is technical, or asks you once, with the rule as option 1, when the matter is yours.
 
 ### Fixed
 
