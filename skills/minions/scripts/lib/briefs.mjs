@@ -453,7 +453,7 @@ function doubtSituation(ctx, lead) {
     cards,
     text: `Reviewer ${review?.reviewer ?? '?'} in ${review ? b.label(review) : '?'} doubts a change to what protects, ${label}: ${(j.items ?? []).join('; ')}. The reviewer's line for the owner: "${j.doubt ?? ''}". Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ') || 'none'}. The flag stays open until the owner answers.`,
     moves: [
-      `ask the owner one question with its five parts and two options: keep the change, or file the card that restores what protected; things stay with keeping it meanwhile: ${askCommand(ctx, parts)}, then ${ctx.cmd(`lead L${lead.no} --asked <Q> --note "<why, one line>"`)}`,
+      `ask the owner one question with its five parts and two options: keep the change, or file the card that restores what protected; things stay with keeping it meanwhile; the second option carries --act "2 restore ${label}", so that picking it files that card: ${askCommand(ctx, parts)} --act "2 restore ${label}", then ${ctx.cmd(`lead L${lead.no} --asked <Q> --note "<why, one line>"`)}`,
     ],
   };
 }

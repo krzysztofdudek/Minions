@@ -588,6 +588,7 @@ export class Board {
         const p = this.probes.get(pid);
         if (!p || p.retired) continue;
         const r = this.probeGreen(card, p);
+        if (!r && card.landed?.result) continue;
         items.push({ type: 'probe', probe: p, ok: !!r, detail: r ? { run: r } : null });
       }
       if (card.landed?.result === 'show') {
@@ -822,13 +823,15 @@ export class Board {
       const j = r?.verdict?.flags?.[l.entry - 1];
       if (!j || j.ref !== ref) continue;
       const q = l.outcome?.question ? this.questions.get(l.outcome.question) : null;
-      out.push({ lead: l, review: r, doubt: j.doubt, question: q });
+      out.push({ lead: l, review: r, doubt: j.doubt, items: j.items ?? [], question: q });
     }
     return out;
   }
 
-  flagAnswered(ref) {
-    return this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten).pop() ?? null;
+  flagAnswered(ref, items = null) {
+    const answered = this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten);
+    if (items && !items.every((i) => answered.some((d) => d.items.includes(i)))) return null;
+    return answered.pop() ?? null;
   }
 
   driftCalls(reviewId) {

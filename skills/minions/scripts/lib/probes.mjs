@@ -152,6 +152,7 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
       throw new Refusal(`you carry ${b.label(ob)}: someone other than the worker writes the probe of card ${card.no}`, `do: say what the probe should show in your report, as a proof line or as a card in "found"`);
     }
   }
+  if (card.landed?.result) throw new Refusal(`card ${card.no}'s result was ${card.landed.result === 'show' ? 'shown' : 'recorded'}, not merged: no run could ever count for a probe added now`, `do: file a card for what the probe should show, with the probe`);
   const missing = missingProbeFiles(ctx.root, cmd);
   if (missing.length) throw new Refusal(probeMissingText(missing), `do: write ${missing.map((f) => path.join(probesDir(ctx.root), ...f.split('/'))).join(', ')} first, then register the probe again`);
   const dir = cwd ?? probeCheckout(ctx, card);

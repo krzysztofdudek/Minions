@@ -39,7 +39,7 @@ const BOARD_PARTS = [
   'KIND', 'itemTitle', 'lookHtml', 'lookItem', 'titleOf', 'whoText', 'optOrder', 'ifNot', 'heldText', 'boardLine', 'stQuestion', 'stDo', 'waitRow',
   'cardName', 'cardsName', 'plain', 'whyNot', 'actWhat', 'refusedText', 'refused', 'notDoneText', 'answeredText',
   'UNDO_SHOWN_MS', 'UNDO', 'PENDING', 'paintToast', 'noteShows', 'lapseNote', 'showUndo', 'leftScreen', 'toast', 'endUndo', 'doUndo', 'dismissToast',
-  'cardsOfHeld', 'unhold', 'HAND', 'fingerOn', 'handBusy', 'QUIET_MS', 'quietTimer', 'armQuiet', 'stirred', 'SENT_WHEN', 'holdAct', 'sendPending', 'flushPending', 'dropPending', 'announce', 'hint', 'focusStage',
+  'askedAgain', 'cardsOfHeld', 'unhold', 'HAND', 'fingerOn', 'handBusy', 'QUIET_MS', 'quietTimer', 'armQuiet', 'stirred', 'SENT_WHEN', 'holdAct', 'sendPending', 'flushPending', 'dropPending', 'announce', 'hint', 'focusStage',
   'dlgReturn', 'openLayer', 'closeLayer', 'layerOpen', 'trapTab', 'dlgShell', 'DLG', 'confirmAct', 'DLG.confirmyes', 'openNotYet', 'isTyping', 'modeFor', 'compact',
 ];
 
@@ -125,6 +125,12 @@ function turnOf(ctx, b) {
   };
 }
 
+export function stopCount(turn) {
+  if (!turn) return 0;
+  const left = turn.ready.filter((c) => !c.blocked && !c.unshaped).length + turn.doing.length;
+  return (turn.holds.some((h) => h.kind === 'credit' && h.stops) ? 1 : 0) + (!turn.engine.on && turn.lead !== 'session' && left ? 1 : 0);
+}
+
 function laterRows(b, key, name) {
   const byNo = new Map([...b.cards.values()].map((c) => [c.no, c]));
   return putOffItems(b).map((x) => {
@@ -146,16 +152,17 @@ export function boardSummary(root, hubPid = process.pid) {
     const b = ctx.board();
     const columns = Object.fromEntries(COLUMNS.map((c) => [c, b.cardsIn(c).length]));
     const items = boardItems(ctx, b, key, name);
+    const turn = turnOf(ctx, b);
     const later = laterRows(b, key, name);
     const tags = [...new Set([...b.series.keys(), ...[...b.cards.values()].flatMap((c) => c.tags ?? [])])].sort();
     const d = engineDriver(root);
     const driver = d ? { via: d.via, url: d.url, pid: d.parent ?? d.pid, here: d.parent === hubPid, text: driverText(d) } : null;
     return {
-      ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), waiting: items.length, turn: turnOf(ctx, b),
+      ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), waiting: items.length + stopCount(turn), stops: stopCount(turn), turn,
       engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), tags, items, later, error: null,
     };
   } catch (e) {
-    return { ...base, goal: null, columns: null, lead: null, waiting: 0, turn: null, engine: null, stands: null, tags: [], items: [], later: [], error: e.message || String(e) };
+    return { ...base, goal: null, columns: null, lead: null, waiting: 0, stops: 0, turn: null, engine: null, stands: null, tags: [], items: [], later: [], error: e.message || String(e) };
   }
 }
 
@@ -191,6 +198,7 @@ export function hubState(roots, cache = new Map(), patterns = [], hubPid = proce
 export function machineStands(boards, name = machineName()) {
   const read = boards.filter((b) => b.stands);
   const counts = Object.fromEntries(STANDS.map((k) => [k, read.reduce((n, b) => n + (b.stands.counts[k] ?? 0), 0)]));
+  const waits = counts.owner + read.reduce((n, b) => n + (b.stops ?? 0), 0);
   const agents = read.reduce((n, b) => n + b.stands.agents, 0);
   const stale = read.flatMap((b) => b.stands.stale.map((x) => ({ ...x, board: b.key, boardName: b.name })));
   const live = read.filter((b) => b.engine?.on);
@@ -224,7 +232,7 @@ export function machineStands(boards, name = machineName()) {
   const driven = read.filter((b) => b.engine?.driver?.here).length;
   const head = [
     agents ? `${plural(agents, 'agent')} at work` : 'no agent at work',
-    counts.owner ? `${plural(counts.owner, 'thing')} ${counts.owner === 1 ? 'waits' : 'wait'} on you` : 'nothing waits on you',
+    waits ? `${plural(waits, 'thing')} ${waits === 1 ? 'waits' : 'wait'} on you` : 'nothing waits on you',
     counts.credit ? 'out of credit' : null,
     off ? `engine off on ${plural(off, 'board')} with work left` : null,
     heldBy('undriven') ? `nothing drives ${plural(heldBy('undriven'), 'board')}` : null,

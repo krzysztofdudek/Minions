@@ -226,7 +226,7 @@ test('under closed intake a confirmed blocker of a debt review waits in ideas', 
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V1/fixed.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('fixed.txt') ? 0 : 1);\n");
   inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'two misses a case', why: 'users hit it', blocks: true, probe, about: 1 }, { plain: 'The owner would lose time.', title: 'a nicer word', why: 'reads better', kind: 'idea' }] });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 wait for the owner in ideas/);
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 waits in ideas until the lead writes it up for the owner/);
   assert.equal(e.json(['show', '2']).column, 'ideas');
   assert.equal(e.json(['show', '3']).column, 'ideas');
   assert.deepEqual(e.json(['owner']).waiting, []);

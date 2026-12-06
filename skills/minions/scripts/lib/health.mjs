@@ -3,7 +3,7 @@ import { damagedLines } from './store.mjs';
 import { staleBatches } from './moves.mjs';
 import { reviewStalled } from './engine.mjs';
 import { MARKERS_REVIEWED } from './state.mjs';
-import { landedItems, flagSettled, doubtWaiting, settledText, doubtText } from './flags.mjs';
+import { landedItems, unjudgedItems, flagSettled, doubtWaiting, settledText, doubtText } from './flags.mjs';
 import { median, plural, short, Refusal, processCache } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
@@ -106,8 +106,8 @@ export function protectionChanges(b) {
   const items = [];
   for (const x of b.batches.values()) {
     if (b.markersWaiting(x) && b.isOpenBatch(x)) items.push({ text: `B${x.no}: conflict markers in ${x.lastBack.detail}, sent back; fine B${x.no} lets them land`, batch: x.id });
-    if (x.state !== 'landed' || flagSettled(b, x.id)) continue;
-    for (const p of landedItems(x)) items.push({ text: `B${x.no}: ${p}`, batch: x.id });
+    if (x.state !== 'landed' || flagSettled(b, x.id, landedItems(x))) continue;
+    for (const p of unjudgedItems(b, x.id, landedItems(x))) items.push({ text: `B${x.no}: ${p}`, batch: x.id });
   }
   for (const p of b.probes.values()) if (p.retired && !flagSettled(b, p.id)) items.push({ text: `P${p.no} retired: ${p.retired.why ?? ''}`.trim(), probe: p.id });
   return items;
@@ -115,12 +115,12 @@ export function protectionChanges(b) {
 
 export function protectionLooked(b) {
   const out = [];
-  const add = (ref) => {
-    const s = flagSettled(b, ref);
+  const add = (ref, items = null) => {
+    const s = flagSettled(b, ref, items);
     if (s && !s.fine) out.push({ ref, label: b.label(ref), text: `${b.label(ref)} looked at: ${settledText(b, s)}` });
   };
   for (const x of b.batches.values()) {
-    if (x.state === 'landed' && landedItems(x).length) add(x.id);
+    if (x.state === 'landed' && landedItems(x).length) add(x.id, landedItems(x));
     else if (x.markersFine?.review && b.isOpenBatch(x)) out.push({ ref: x.id, label: b.label(x), text: `${b.label(x)} looked at: ${settledText(b, { cleared: { ...x.markersFine, why: b.cleared.get(x.id)?.why ?? '' } })}` });
   }
   for (const p of b.probes.values()) if (p.retired) add(p.id);
@@ -306,8 +306,8 @@ function removedLines(dir, commit, file, max = 40) {
   return r.out.split('\n').filter((l) => l.startsWith('-') && !l.startsWith('---')).map((l) => l.slice(1)).slice(0, max);
 }
 
-function judged(b, ref) {
-  const s = b.fine.has(ref) ? null : flagSettled(b, ref);
+function judged(b, ref, items = null) {
+  const s = b.fine.has(ref) ? null : flagSettled(b, ref, items);
   const d = s ? null : doubtWaiting(b, ref);
   return {
     cleared: s?.cleared ? { by: s.cleared.by, review: b.label(s.cleared.review), why: s.cleared.why, at: s.cleared.at, text: settledText(b, s) } : null,
@@ -342,7 +342,7 @@ function protectionItems(ctx) {
       return { text: p, path: null, lines: [] };
     });
     out.push({
-      label: `B${x.no}`, kind: 'batch', fine: b.fine.has(x.id), ...judged(b, x.id), commit: short(x.landed.commit), at: x.landed.at, worker: x.worker,
+      label: `B${x.no}`, kind: 'batch', fine: b.fine.has(x.id), ...judged(b, x.id, landedItems(x)), commit: short(x.landed.commit), at: x.landed.at, worker: x.worker,
       cards: b.cardsOf(x.active).map((c) => ({ no: c.no, title: c.title })), files,
     });
   }

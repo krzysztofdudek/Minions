@@ -19,7 +19,7 @@ import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { decisionLine, laterTarget, showTag } from './views.mjs';
-import { untilText, tomorrow, parseUntil, refuseSelfWait } from './later.mjs';
+import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing } from './optacts.mjs';
 import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText, byRank } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
@@ -1349,9 +1349,11 @@ export function cmdLater(ctx) {
   const item = laterTarget(ctx, target);
   const b = ctx.board();
   if (item.question) refuseSelfWait(ctx, until, b.heldCards(item.question).map((c) => c.id), `Q${item.question.no}`);
-  const own = until.card ? [b.cards.get(until.card)] : until.tag ? b.cardsLeft(until.tag) : [];
+  const own = waitingFor(b, until);
   const stuck = own.find((c) => item.cards.includes(c.id));
   if (stuck) throw new Refusal(`${item.name} waits on you about card ${stuck.no} itself${until.tag ? `, which is in ${until.tag}` : ''}, so it would never come back; nothing is recorded`, ctx.retry('--until <YYYY-MM-DD, another card or tag>', { drop: ['until'] }));
+  const behindIt = own.find((c) => behind(b, c, item.cards));
+  if (behindIt) throw new Refusal(`${item.name} waits on you about a card that card ${behindIt.no} waits for${until.tag ? `, and card ${behindIt.no} is in ${until.tag}` : ''}, so it would never come back; nothing is recorded`, ctx.retry('--until <YYYY-MM-DD, another card or tag>', { drop: ['until'] }));
   ctx.append([{ do: 'later', items: item.keys, until }]);
   ctx.out(`${item.name} put off ${untilText(ctx.board(), until)}: it leaves your list until then`);
 }
