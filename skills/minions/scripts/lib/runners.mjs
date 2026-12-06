@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT, BIN } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
-import { PRESETS } from './presets.mjs';
+import { PRESETS, RETIRED } from './presets.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { limitInLog, limitOf } from './credit.mjs';
@@ -438,7 +438,7 @@ function preset(ctx, name) {
 
 function writeTable(ctx, name, roles) {
   const p = PRESETS[name];
-  const shipped = new Set(Object.values(PRESETS).flatMap((x) => Object.values(x.table)));
+  const shipped = new Set([...Object.values(PRESETS).flatMap((x) => Object.values(x.table)), ...RETIRED]);
   const written = [];
   const kept = [];
   for (const role of roles) {
