@@ -66,7 +66,7 @@ function stateWords(was, now, c0, c1, agreedAgain) {
   const out = [];
   if (c1.returns.length > c0.returns.length) out.push('returned');
   if (!c0.considered && c1.considered && !c1.accepted) out.push('taken into consideration');
-  if (!c0.accepted && c1.accepted) out.push(c1.kind === 'requirement' ? 'agreed' : 'accepted');
+  if (!c0.accepted && c1.accepted && !['done', 'delivered'].includes(col1)) out.push(c1.kind === 'requirement' ? 'agreed' : 'accepted');
   else if (agreedAgain && c1.kind === 'requirement') out.push('agreed again');
   if (col1 === 'parked' && col0 !== 'parked') out.push('put away');
   if (AWAY.includes(col0) && !AWAY.includes(col1)) out.push('brought back');
@@ -130,7 +130,7 @@ export function planChanges(b) {
         if (states.length) {
           kinds.push('state');
           ch.states = states;
-          wasParts.word = WORD[was.column(c0)] ?? was.column(c0);
+          wasParts.word = planWord(was, c0);
         }
         if (Object.keys(wasParts).length) ch.was = wasParts;
       }
