@@ -42,3 +42,10 @@ test('a probe a worker reports that names the main checkout does not refuse the 
   assert.ok(e.events().some((x) => x.do === 'card.add' && x.title === 'header overlaps'));
   assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
 }));
+
+test('a relative path that holds the board folder name inside a longer path does not name the main checkout', async () => {
+  const { namesMainCheckout } = await import('../lib/probes.mjs');
+  assert.equal(namesMainCheckout('/app', 'node src/app/check.mjs'), false);
+  assert.equal(namesMainCheckout('/workspace', 'node packages/workspace/check.mjs'), false);
+  assert.equal(namesMainCheckout('/app', 'node /app/check.mjs'), true);
+});

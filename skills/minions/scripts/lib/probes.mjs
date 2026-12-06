@@ -93,7 +93,9 @@ function namesFolder(text, dir) {
   const here = String(dir).split('\\').join('/').replace(/\/+$/, '');
   if (!here) return false;
   for (let at = text.indexOf(here); at !== -1; at = text.indexOf(here, at + 1)) {
-    if (!/[A-Za-z0-9_.-]/.test(text.charAt(at + here.length))) return true;
+    const before = text.charAt(at - 1);
+    const after = text.charAt(at + here.length);
+    if (!/[A-Za-z0-9_.-]/.test(before) && !/[A-Za-z0-9_.-]/.test(after)) return true;
   }
   return false;
 }
