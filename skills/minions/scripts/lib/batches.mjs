@@ -19,6 +19,7 @@ import { fold, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCanc
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { runnerOf, refuseWorkflowsOff } from './runners.mjs';
+import { SCRIPT } from './context.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
@@ -26,8 +27,9 @@ export function workerPrompt(ctx, role, lbl, dir, code) {
 }
 
 export function runnerPrompt(role, lbl, root = '', key = null) {
-  if (role === 'visit') return `You look after the pull request of a Minions batch. Run: minions visit ${lbl}${key ? ` --key ${key}` : ''}${root}. Do what it prints. End with the one line the tool gives you.`;
-  return `You are a Minions ${role}. Run: minions brief ${lbl}${root}. Do what it prints. End with the one line the tool gives you.`;
+  const tool = engineTool();
+  if (role === 'visit') return `You look after the pull request of a Minions batch. Run: ${tool} visit ${lbl}${key ? ` --key ${key}` : ''}${root}. Do what it prints. End with the one line the tool gives you.`;
+  return `You are a Minions ${role}. Run: ${tool} brief ${lbl}${root}. Do what it prints. End with the one line the tool gives you.`;
 }
 
 const PROMPT_SAFE = /[^A-Za-z0-9 .,:_/-]/g;
@@ -37,6 +39,13 @@ export function runnerRoot(ctx) {
 }
 
 const PATH_SAFE = /^[A-Za-z0-9.,:_/-]+$/;
+
+// A remote agent finds `minions` on its own PATH, which can be another installation: the prompt names this one.
+export function engineTool() {
+  const file = SCRIPT.split(path.sep).join('/');
+  if (!PATH_SAFE.test(file)) throw new Refusal(`the Minions tool sits at ${file}, a path a prompt cannot carry (it takes letters, digits and . , : - _ /), so no agent can be told to run the tool that raised it`, 'do: put the Minions checkout or installation in a folder whose path has only those characters');
+  return `node ${file}`;
+}
 
 export function rootArg(ctx, repoDir, { runner = false, always = false } = {}) {
   const main = !!repoDir && samePath(mainCheckout(repoDir) ?? repoDir, ctx.root);
@@ -54,7 +63,7 @@ export function bringPrompt(ctx, batch, { runner = false } = {}) {
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   const repo = runner ? String(batch.repo ?? path.basename(repoDir ?? ctx.root)).replace(PROMPT_SAFE, '-') : repoDir ?? ctx.root;
   const target = runner ? String(resultFrom(b, batch)).replace(PROMPT_SAFE, '-') : resultFrom(b, batch);
-  return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${target}, run: ${runner ? 'minions' : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints. End with the one line the tool gives you.`;
+  return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${target}, run: ${runner ? engineTool() : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints. End with the one line the tool gives you.`;
 }
 
 export function agentTitle(lbl, role, name) {

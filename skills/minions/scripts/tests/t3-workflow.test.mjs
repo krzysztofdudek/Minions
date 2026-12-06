@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, PATIENCE } from './helpers.mjs';
+import { withEnv, git, PATIENCE, TOOL } from './helpers.mjs';
 import { S, setup, of, settle } from './engine-kit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
@@ -136,7 +136,8 @@ test('t3-workflow: the engine raises a worker as a workflow step, gets its reply
   assert.equal(start.payload.provider, 'claudeAgent');
   assert.match(start.payload.model, /^claude-/);
   assert.deepEqual(start.payload.options.map((o) => o.id), ['effort']);
-  assert.match(start.payload.prompt, /^You are a Minions worker\. In your own checkout of .*, run: minions brief B1\./);
+  assert.match(start.payload.prompt, /^You are a Minions worker\. In your own checkout of .*, run: node \S+ brief B1\./);
+  assert.ok(start.payload.prompt.includes(`run: ${TOOL} brief B1.`), start.payload.prompt);
   assert.ok(!t.calls().some((c) => c[0] === 'thread'), 'no thread is started outside a workflow');
   assert.equal(of(e, 'agent.end')[0].state, 'done');
   const end = readMessages('t3-json', agentLog(e, 1)).items.filter((m) => m.kind === 'ends');

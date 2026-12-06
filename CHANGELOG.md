@@ -20,6 +20,7 @@ What changed between versions of Minions, for the person who runs one version an
 - The `waiting` list of `minions owner --json` now holds your own tasks too, as items of kind `task`. A script that treats every item there as a question or a pull request has to skip them.
 - With no `lead` runner set, a review whose reviewer keeps ending without a verdict no longer becomes a question to you. `minions next` lists it as a move for whoever leads the board.
 - A script of yours that reads the hub's `/state` finds one list under `items` in place of `queues.himself` and `queues.ready`. Ideas, cards in consideration and agreed requirements are no longer in it.
+- An engine whose Minions checkout or installation sits at a path with a space, or with any character other than letters, digits and `. , : - _ /`, starts no agent, and asks you once. Each agent's prompt names that path, and a prompt cannot carry such a path. Move the checkout or installation to a path made of those characters only.
 
 ### Added
 
@@ -88,6 +89,7 @@ What changed between versions of Minions, for the person who runs one version an
 - `Replace rule` on the board page kept only one of the things a rule reaches, so a rule for a tag and for workers came back for the tag alone. `Whom it reaches` now takes several values and keeps all of them.
 - A card left stuck on a question you had already answered still got a lead, which only closed the call with a note that nothing was new. The engine now closes that call itself, and no agent runs for it.
 - A card reported stuck and given to a new batch stayed listed in its old batch, and the old batch's landing still carried that card's earlier work, so it came back with a conflict. The old batch now drops the card, and its landing goes back to its worker until the card's commits are reverted on its branch.
+- An agent the engine started could run another copy of `minions` instead of the one that started it, when the other copy came first on its PATH. Its brief and its report then went through that other copy.
 
 ## 0.2.0 (2026-12-05)
 

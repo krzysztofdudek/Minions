@@ -214,6 +214,37 @@ if (label.startsWith('B')) {
 }
 `;
 
+// a remote worker: its own PATH finds an older minions first and it has no record in its environment, as a T3 thread has none
+const THREAD = (record, older) => `import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+const [repo, ref, title, prompt] = process.argv.slice(2);
+const log = (x) => fs.appendFileSync(${JSON.stringify(record)}, JSON.stringify(x) + '\\n');
+log({ cwd: process.cwd(), repo, ref, title, prompt });
+const label = prompt.match(/brief ([BVL]\\d+)/)[1];
+const tool = prompt.match(/[Rr]un: (node \\S+) brief/)[1].split(' ');
+const key = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+const env = { ...process.env, [key]: [${JSON.stringify(older)}, process.env[key]].join(path.delimiter) };
+delete env.MINIONS_ROOT;
+delete env.MINIONS_BY;
+const said = (r) => r.stdout + r.stderr;
+const git = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8' });
+const dir = path.join(path.dirname(repo), 'platform', label + '-' + process.pid);
+git(repo, 'worktree', 'add', '-q', '-b', 'platform-' + label + '-' + process.pid, dir, ref);
+const brief = spawnSync(tool[0], [...tool.slice(1), 'brief', label], { cwd: dir, env, encoding: 'utf8' });
+const report = said(brief).match(/^Then run: (.*)$/m)[1].replace(/"/g, '');
+log({ label, brief: said(brief), then: report });
+fs.writeFileSync(path.join(dir, 'work-' + label + '.txt'), 'x\\n');
+git(dir, 'add', '-A');
+git(dir, 'commit', '-q', '-m', 'work ' + label);
+const inbox = path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox');
+fs.mkdirSync(inbox, { recursive: true });
+fs.writeFileSync(path.join(inbox, label + '.json'), JSON.stringify({ cards: { 1: { state: 'done', proof: 'see the file' } } }));
+const [cmd, ...args] = report.split(' ');
+const r = spawnSync(cmd, args, { cwd: dir, env, encoding: 'utf8' });
+log({ label, reported: said(r), status: r.status });
+`;
+
 async function settle(e, ms = PATIENCE) {
   const end = Date.now() + ms;
   for (;;) {
@@ -246,7 +277,7 @@ test('bring: with dispatch.bring the engine starts the runner in {repo} with {re
   assert.equal(worker.repo, e.dir);
   assert.equal(worker.ref, 'main');
   assert.equal(worker.title, 'B1 - worker w1');
-  assert.equal(worker.prompt, `You are a Minions worker. In your own checkout of ${path.basename(e.dir)}, on a branch of your own from main, run: minions brief B1. Do what it prints. End with the one line the tool gives you.`);
+  assert.equal(worker.prompt, `You are a Minions worker. In your own checkout of ${path.basename(e.dir)}, on a branch of your own from main, run: node ${SCRIPT.split(path.sep).join('/')} brief B1. Do what it prints. End with the one line the tool gives you.`);
   assert.match(worker.prompt, /^[A-Za-z0-9 .,:\-_/]+$/);
   const open = of(e, 'batch.open')[0];
   assert.equal(open.bring, true);
@@ -259,6 +290,37 @@ test('bring: with dispatch.bring the engine starts the runner in {repo} with {re
   assert.ok(of(e, 'batch.land').length === 1);
   assert.ok(!fs.existsSync(ad.worktree));
   assert.equal(git(e.dir, 'branch', '--list', ad.branch), '');
+}));
+
+test('a worker the engine raises runs the tool the engine runs, also when an older minions is first on its PATH', withEnv({}, async (e) => {
+  setup(e);
+  const record = path.join(e.base, 'calls.jsonl');
+  const older = path.join(e.base, 'older');
+  const olderLog = path.join(e.base, 'older.log');
+  fs.mkdirSync(older, { recursive: true });
+  fs.writeFileSync(path.join(older, 'minions'), `#!/bin/sh\necho ran >> '${olderLog}'\nexit 9\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(older, 'minions.cmd'), `@echo ran >> "${olderLog}"\r\n@exit /b 9\r\n`);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'thread.mjs', THREAD(record, older))} {repo} {ref} {title} {prompt}`, '--words', 'a stand-in thread']);
+  e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'platform.mjs', RUNNER(record))} {repo} {ref} {title} {prompt}`, '--words', 'a stand-in platform']);
+  e.ok(['set', 'dispatch.bring', 'true', '--words', 'the thread makes the checkouts']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['add', 'make it', '--c', 'it works', '--class', 'critical', '--area', 'a', '--words', 'w']);
+  const deadline = Date.now() + PATIENCE;
+  while (e.json(['show', '1']).column !== 'done') {
+    if (Date.now() > deadline) throw new Error(`not landed: ${e.ok(['next'])}\n${fs.existsSync(record) ? fs.readFileSync(record, 'utf8') : ''}`);
+    e.ok(['_engine', '--once']);
+    await settle(e);
+  }
+  const calls = fs.readFileSync(record, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const tool = `node ${SCRIPT.split(path.sep).join('/')}`;
+  const [worker] = calls.filter((c) => c.prompt?.includes('brief B1.'));
+  assert.ok(worker.prompt.includes(`run: ${tool} brief B1.`), worker.prompt);
+  const [brief] = calls.filter((c) => c.then !== undefined);
+  assert.equal(brief.then, `${tool} report B1`, brief.brief);
+  const [reported] = calls.filter((c) => c.status !== undefined);
+  assert.equal(reported.status, 0, reported.reported);
+  assert.ok(!fs.existsSync(olderLog), 'the older minions ran');
+  assert.equal(of(e, 'batch.land').length, 1);
 }));
 
 test('bring: a leading ~ in the worktrees pattern and in MINIONS_WORKTREES is the home folder', withEnv({}, (e) => {

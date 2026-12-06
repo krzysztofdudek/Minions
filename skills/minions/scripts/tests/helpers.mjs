@@ -11,6 +11,7 @@ import { testClock } from '../lib/clock.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
+export const TOOL = `node ${SCRIPT.split(path.sep).join('/')}`;
 export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 
 // how long a test waits for an event before it calls it missing: a busy machine runs a whole agent round in tens of seconds
