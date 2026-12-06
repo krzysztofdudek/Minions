@@ -66,7 +66,7 @@ export const PRESETS = {
     stop: 't3 workflow cancel {run} --reason "stopped by Minions"',
     bring: true,
     workflows: true,
-    verified: true,
+    verified: false,
     looked: LOOKED,
     table: T3_TABLE,
   },

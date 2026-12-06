@@ -290,7 +290,7 @@ test('bring: runner preset t3 writes the template with dispatch.bring on, no usa
   assert.equal(get('dispatch.bring'), true);
   for (const role of ['worker', 'reviewer', 'lead']) assert.equal(get(`runner.${role}.session`), 'remote');
   assert.equal(PRESETS.t3.session, 'remote');
-  assert.ok(Object.entries(PRESETS).every(([k, p]) => k === 't3' || p.session === undefined));
+  assert.ok(Object.entries(PRESETS).every(([k, p]) => k === 't3' || k === 't3-workflow' || p.session === undefined));
   assert.equal(e.run(['set', 'runner.worker.session', 'local']).code, 1);
   e.ok(['runner', 'preset', 'claude', '--role', 'reviewer', '--words', 'claude reviews here']);
   assert.equal(e.json(['config'])['runner.reviewer.session'], 'local');
