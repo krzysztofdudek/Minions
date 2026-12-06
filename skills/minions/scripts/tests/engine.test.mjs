@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, SCRIPT, stopServer, commitFile, git, PATIENCE, midday } from './helpers.mjs';
+import { withEnv, script, SCRIPT, TOOL, stopServer, commitFile, git, PATIENCE, midday } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { partsProblem } from '../lib/asked.mjs';
 import { S, HEAD, go, DIES, STUCK, REVIEWER, APPROVE, SEEN, REMOTE, LEAD, runner, setup, tick, of, settle, started } from './engine-kit.mjs';
@@ -134,7 +134,7 @@ test('engine: a reviewer in the engine\'s own session gets its code only in the 
   assert.match(tick(e), /A2 reviewer r1 started on V1/);
   await settle(e);
   const seen = JSON.parse(fs.readFileSync(path.join(e.dir, '..', 'seen-V1.json'), 'utf8'));
-  assert.equal(seen.prompt, 'You are a Minions reviewer. Run: minions brief V1. Do what it prints. End with the one line the tool gives you.');
+  assert.equal(seen.prompt, `You are a Minions reviewer. Run: ${TOOL} brief V1. Do what it prints. End with the one line the tool gives you.`);
   assert.doesNotMatch(seen.prompt, /--code|--root/);
   assert.equal(seen.env, true);
   tick(e);
@@ -155,7 +155,8 @@ test('engine: with runner.reviewer.session remote the prompt carries --code and 
   assert.match(tick(e), /A2 reviewer r1 started on V1/);
   await settle(e);
   const seen = JSON.parse(fs.readFileSync(path.join(e.dir, '..', 'seen-V1.json'), 'utf8'));
-  assert.match(seen.prompt, /^You are a Minions reviewer\. Run: minions brief V1 --code [a-z0-9]{12} --root \S+\. Do what it prints\. End with the one line the tool gives you\.$/);
+  assert.match(seen.prompt, /^You are a Minions reviewer\. Run: node \S+ brief V1 --code [a-z0-9]{12} --root \S+\. Do what it prints\. End with the one line the tool gives you\.$/);
+  assert.ok(seen.prompt.includes(`Run: ${TOOL} brief V1 --code `), seen.prompt);
   assert.equal(seen.root, fs.realpathSync.native(e.dir).split(path.sep).join('/'));
   const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-V1.txt'), 'utf8');
   assert.ok(brief.includes(`Then run: minions verdict V1 --code ${seen.code} --root ${seen.root}`), brief);

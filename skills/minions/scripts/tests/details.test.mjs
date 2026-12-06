@@ -53,8 +53,8 @@ test('own name: outputs of several lines name the long form once; counts take si
   assert.match(e.ok(['next'], { env: noBin }), /→ minions dispatch 1$/m);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const brief = e.ok(['brief', 'B1'], { env: noBin, cwd: wt });
-  assert.equal(brief.split('\n')[0], `minions below is: ${long}`);
-  assert.match(brief, /^Then run: minions report B1$/m);
+  assert.doesNotMatch(brief, /minions below is/);
+  assert.ok(brief.split('\n').includes(`Then run: ${long} report B1`), brief);
   assert.match(e.ok(['next'], { env: noBin }).split('\n')[1], /^Minions · g$/);
   assert.doesNotMatch(e.ok(['next']), /minions below is/);
   const words = e.json(['owner']).words.filter((w) => w.words === 'start it');

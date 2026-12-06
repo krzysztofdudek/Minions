@@ -3,7 +3,7 @@ import { quote } from '../lib/util.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, SCRIPT, BIN, PATIENCE } from './helpers.mjs';
+import { withEnv, script, git, SCRIPT, TOOL, BIN, PATIENCE } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const S = JSON.stringify(SCRIPT);
@@ -25,6 +25,7 @@ const words = (line) => {
   if (cur != null) a.push(cur);
   return a;
 };
+const after = (cmd) => cmd.slice(cmd[0] === 'node' ? 2 : 1);
 const env = { ...process.env };
 for (const k of Object.keys(env)) if (k.startsWith('MINIONS_')) delete env[k];
 const pk = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
@@ -36,7 +37,7 @@ spawnSync('git', ['-C', repo, 'worktree', 'add', '-q', '--detach', wt, ref || 'H
 const run = (a) => spawnSync(process.execPath, [${S}, ...a], { encoding: 'utf8', cwd: wt, env });
 const line = (text, re) => (text.match(re) || [])[1];
 const out = { prompt };
-const argv = words(prompt.match(/Run: (.*?)\\. Do what it prints/)[1]).slice(1);
+const argv = after(words(prompt.match(/Run: (.*?)\\. Do what it prints/)[1]));
 const brief = run(argv);
 out.brief = brief.stdout + brief.stderr;
 const ROLE
@@ -46,9 +47,9 @@ fs.rmSync(path.dirname(wt), { recursive: true, force: true });
 process.exit(out.exit ?? 0);
 `;
 
-const LEAD_PART = `const answer = words(line(out.brief, /yours to decide: (.*)$/m)).slice(1).map((w) => (w === '…' ? 'use sqlite' : w));
+const LEAD_PART = `const answer = after(words(line(out.brief, /yours to decide: (.*)$/m))).map((w) => (w === '…' ? 'use sqlite' : w));
 out.answer = run(answer);
-const finish = words(line(out.brief, /^(\\S+ lead L\\d+ .*)$/m)).slice(1).map((w) => (w.startsWith('<') ? 'answered' : w));
+const finish = after(words(line(out.brief, /^((?:node "[^"]*"|minions) lead L\\d+ .*)$/m))).map((w) => (w.startsWith('<') ? 'answered' : w));
 const done = run(finish);
 out.finish = done.stdout + done.stderr;
 out.exit = done.status;`;
@@ -56,7 +57,7 @@ out.exit = done.status;`;
 const REVIEWER_PART = `const inbox = line(brief.stdout, /^(\\S*inbox\\S*\\.json)$/m);
 out.inbox = inbox;
 fs.writeFileSync(inbox, JSON.stringify({ findings: [], covered: 'everything' }));
-const v = run(words(line(brief.stdout, /Then run: (.*)/)).slice(1));
+const v = run(after(words(line(brief.stdout, /Then run: (.*)/))));
 out.verdict = v.stdout + v.stderr;
 out.exit = v.status;`;
 
@@ -122,7 +123,7 @@ test('remote: a lead in another session, on a board that is not the top of the m
   await b.settle();
   const out = JSON.parse(fs.readFileSync(seen, 'utf8'));
   const root = fs.realpathSync.native(dir).split(path.sep).join('/');
-  assert.equal(out.prompt, `You are a Minions lead. Run: minions brief L1 --root ${root}. Do what it prints. End with the one line the tool gives you.`);
+  assert.equal(out.prompt, `You are a Minions lead. Run: ${TOOL} brief L1 --root ${root}. Do what it prints. End with the one line the tool gives you.`);
   assert.match(out.brief, new RegExp(`answer Q1 "…" --root ${root}$`, 'm'));
   assert.match(out.brief, new RegExp(`lead L1 --note "<what you decided and why, one line>" --root ${root}$`, 'm'));
   assert.equal(out.exit, 0, out.finish);
@@ -158,7 +159,8 @@ test('remote: a reviewer in another session, at a path with a space, gets no --r
   assert.match(b.tick(), /A2 reviewer r1 started on V1/);
   await b.settle();
   const out = JSON.parse(fs.readFileSync(seen, 'utf8'));
-  assert.match(out.prompt, /^You are a Minions reviewer\. Run: minions brief V1 --code [a-z0-9]{12}\. Do what it prints\. End with the one line the tool gives you\.$/);
+  assert.match(out.prompt, /^You are a Minions reviewer\. Run: node \S+ brief V1 --code [a-z0-9]{12}\. Do what it prints\. End with the one line the tool gives you\.$/);
+  assert.ok(out.prompt.includes(`Run: ${TOOL} brief V1 --code `), out.prompt);
   assert.doesNotMatch(out.inbox, /\s/);
   assert.equal(out.exit, 0, out.verdict);
   assert.ok(!fs.existsSync(out.inbox));
@@ -182,7 +184,8 @@ test('remote: a reviewer in another session on a board in a folder whose name ho
   assert.match(b.tick(), /A2 reviewer r1 started on V1/);
   await b.settle();
   const out = JSON.parse(fs.readFileSync(seen, 'utf8'));
-  assert.match(out.prompt, /^You are a Minions reviewer\. Run: minions brief V1 --code [a-z0-9]{12} --record 2026-12-04-minions-skill-[0-9a-f]{6}\. Do what it prints\. End with the one line the tool gives you\.$/);
+  assert.match(out.prompt, /^You are a Minions reviewer\. Run: node \S+ brief V1 --code [a-z0-9]{12} --record 2026-12-04-minions-skill-[0-9a-f]{6}\. Do what it prints\. End with the one line the tool gives you\.$/);
+  assert.ok(out.prompt.includes(`Run: ${TOOL} brief V1 --code `), out.prompt);
   assert.equal(out.exit, 0, out.brief + out.verdict);
   b.tick();
   assert.equal(b.json(['show', 'V1']).verdict.verdict, 'approve');
@@ -203,7 +206,7 @@ test('remote: a worker that brings its own checkout is started on a board in a f
   await b.settle();
   const prompt = fs.readFileSync(seen, 'utf8');
   assert.match(prompt, /^[A-Za-z0-9 .,:\-_/]+$/);
-  const id = prompt.match(/run: minions brief B1 --record (\S+?)\. Do what/)?.[1];
+  const id = prompt.match(/run: node \S+ brief B1 --record (\S+?)\. Do what/)?.[1];
   assert.ok(id, prompt);
   const wt = path.join(e.base, 'own');
   git(e.dir, 'worktree', 'add', '-q', '-b', 'mine', wt, 'main');

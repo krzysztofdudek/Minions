@@ -54,12 +54,11 @@ export function cmdBrief(ctx) {
   let adopted = null;
   if (ent.kind_ === 'batch' && waitsForCheckout(ent)) {
     if (!ctx.board().isOpenBatch(ent)) throw new Refusal(`B${ent.no} is ${ent.state} and never had a checkout`, ctx.cmd(`show B${ent.no}`));
-    ctx.shortName();
     const r = adopt(ctx, ent);
     r.lines.forEach((l) => ctx.out(l));
     ent = r.batch;
     adopted = r.lines.length ? { worktree: ent.worktree, branch: ent.branch } : null;
-  } else ctx.shortName();
+  }
   if (ent.kind_ === 'batch' && ent.bring && ent.worktree && !adopted) {
     const top = topLevel(ctx.cwd);
     if (top && !samePath(top, ent.worktree) && samePath(commonDir(top), commonDir(ent.worktree))) ctx.out(`B${ent.no} lives in ${ent.worktree}, on branch ${ent.branch}: this checkout is not taken; work there`);
@@ -250,7 +249,6 @@ function noteVisitCheckout(ctx, batch) {
 }
 
 export function cmdVisit(ctx) {
-  ctx.shortName();
   const batch = batchArg(ctx);
   const b = ctx.board();
   if (!b.prWaits(batch)) throw new Refusal(`B${batch.no} is ${batch.state}${batch.state === 'reported' ? ' and not green at its reported tip' : ''}: only a batch that waits for its pull request is visited`, ctx.cmd(`show B${batch.no}`));
