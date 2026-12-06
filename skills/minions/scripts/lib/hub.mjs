@@ -206,7 +206,8 @@ export function machineStands(boards, name = machineName()) {
   const heldBy = (why) => read.filter((b) => b.stands.held === why).length;
   const starting = live.filter((b) => b.stands.starting).length;
   const off = heldBy('off');
-  let on = STANDS.find((k) => held(k).length) ?? (agents || starting ? 'nothing' : off ? 'owner' : 'nothing');
+  const offOwner = read.filter((b) => !b.engine?.on && b.stands.on === 'owner').length;
+  let on = STANDS.find((k) => held(k).length) ?? (agents || starting ? 'nothing' : offOwner ? 'owner' : 'nothing');
   const owner = () => {
     const parts = [
       counts.owner ? plural(counts.owner, 'thing') : null,

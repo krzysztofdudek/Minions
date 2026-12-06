@@ -191,3 +191,18 @@ test('what stops a board is counted by the tool as the first screen lists it: a 
   assert.equal(summary.waiting, 2, 'the question and the engine that is off with work left, as the first screen lists them');
   assert.match(machineStands([summary], 'box').head, /2 things wait on you/);
 }));
+
+test('a board that holds only proposed tasks of the owner says they wait on him in its machine line, its head and its count, with the engine on or off', withEnv({ git: false }, (e) => {
+  for (const [name, engine] of [['proposed-off', false], ['proposed-on', true]]) {
+    const dir = board(e, name, { engine });
+    e.ok(['add', 'Post the cheque', '--for', 'owner', '--plain', 'Only you can post it.', '--why', 'the account'], { cwd: dir });
+    e.ok(['add', 'Sign the lease', '--for', 'owner', '--plain', 'Only you can sign it.', '--why', 'the flat'], { cwd: dir });
+    const summary = boardSummary(dir);
+    assert.deepEqual(summary.items.map((x) => [x.kind, x.proposed]), [['task', true], ['task', true]]);
+    assert.equal(summary.waiting, 2);
+    assert.equal(summary.stands.counts.owner, 2);
+    const m = machineStands([summary], 'box');
+    assert.equal(m.line, 'box stands on the owner: 2 things', name);
+    assert.equal(m.head, 'No agent at work · 2 things wait on you', name);
+  }
+}));
