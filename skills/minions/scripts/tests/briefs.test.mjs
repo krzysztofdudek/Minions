@@ -81,9 +81,9 @@ test('a stuck card becomes a question to the lead; the lead brief states the sit
   assert.match(brief, /^# Lead brief · L1\nYou decide one thing on the board "the goal of the board" and then stop\. You write no code\./);
   assert.match(brief, /## Situation\nWorker w1 of batch B1 stopped on card 1: "postgres or sqlite\?"\./);
   assert.match(brief, /- answer it yourself when it is yours to decide: minions answer Q1 "…"/);
-  assert.match(brief, /## Finish\nminions lead L1 --note "<what you decided and why, one line>"/);
+  assert.match(brief, /## Finish\nminions lead L1 --made <D\|Q\|card\|B> --note "<what you decided and why, one line>"\nWithout --made the call counts as failed\./);
   e.ok(['answer', 'Q1', 'sqlite']);
-  assert.match(e.ok(['lead', 'L1', '--note', 'sqlite: one file is enough']), /L1 closed: sqlite/);
+  assert.match(e.ok(['lead', 'L1', '--made', 'Q1', '--note', 'sqlite: one file is enough']), /L1 closed: made Q1 · sqlite/);
   assert.equal(e.json(['show', '1']).blocked, false);
   const shape = openLead(ctx, 'escalated', e.events().find((x) => x.do === 'batch.open').id);
   assert.match(e.ok(['brief', `L${shape.no}`]), /Batch B1 \(cards 1 2\) has come back 0 times/);

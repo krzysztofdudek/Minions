@@ -14,6 +14,7 @@ import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { consoleThings, settles } from './settle.mjs';
+import { unheldWaits, waitCalled } from './waits.mjs';
 import { enginePlan } from './live.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
@@ -296,7 +297,7 @@ export class Tick {
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1 });
       return;
     }
-    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation)) return;
+    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation) || lead.situation === 'wait') return;
     const s = leadSituation(this.ctx, lead);
     const runner = !!runnerOf(b, 'lead');
     const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
@@ -549,6 +550,22 @@ export class Tick {
     }
   }
 
+  // a wait nobody holds gets one lead call once it has waited wait.limit minutes; a call whose wait has ended closes
+  waits() {
+    const waits = unheldWaits(this.ctx);
+    for (const l of this.b.leads.values()) {
+      if (l.state !== 'open' || l.situation !== 'wait' || liveAgent(this.b, l.id) || waits.some((w) => w.key === l.key)) continue;
+      this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
+      this.say(`L${l.no} closed: what it was raised for no longer waits`);
+    }
+    if (!runnerOf(this.b, 'lead')) return;
+    for (const w of waits) {
+      if (!w.over || waitCalled(this.b, w)) continue;
+      if (!this.canStart()) return;
+      this.openLeadCall('wait', w.ref, { key: w.key, cards: w.cards });
+    }
+  }
+
   debt() {
     const b = this.b;
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
@@ -662,6 +679,7 @@ export class Tick {
     this.stuck();
     this.leads();
     this.settle();
+    this.waits();
     this.debt();
     this.shaping();
     this.dispatches();

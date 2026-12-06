@@ -1933,6 +1933,7 @@ const HANDLERS = {
       l.state = 'closed';
       l.note = e.note ?? null;
       l.closedAt = e.at;
+      l.closedN = e.n;
       l.outcome = e.outcome ?? null;
       const q = e.outcome?.question ? b.questions.get(e.outcome.question) : null;
       if (q && l.situation === 'drift') q.review ??= l.ref;

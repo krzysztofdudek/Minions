@@ -1,0 +1,128 @@
+import fs from 'node:fs';
+import { liveAgent } from './moves.mjs';
+import { reportInFlight } from './batches.mjs';
+import { twinToCancel } from './state.mjs';
+import { commitInfo, uncommittedPaths } from './git.mjs';
+import { pidAlive, plural } from './util.mjs';
+import { clockMs } from './clock.mjs';
+
+export function howLong(ms) {
+  const min = Math.floor(Math.max(0, ms) / 60000);
+  if (min < 1) return 'under a minute';
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 48) return `${h} h${min % 60 ? ` ${min % 60} min` : ''}`;
+  return `${Math.floor(h / 24)} d${h % 24 ? ` ${h % 24} h` : ''}`;
+}
+
+function mtime(file) {
+  try {
+    return fs.statSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+
+function checkoutSign(dir) {
+  if (!dir || !fs.existsSync(dir)) return 0;
+  const commit = (commitInfo(dir, 'HEAD')?.time ?? 0) * 1000;
+  const changed = uncommittedPaths(dir).reduce((at, f) => Math.max(at, mtime(`${dir}/${f}`)), 0);
+  return Math.max(commit, changed);
+}
+
+function stopsOf(b, c) {
+  return [...b.questions.values()].filter((q) => q.to === 'lead' && q.card === c.id).sort((x, y) => x.n - y.n);
+}
+
+function unlanded(ctx, b) {
+  if (b.deliversPr()) return [];
+  const out = [];
+  for (const x of b.openBatches()) {
+    if (x.state !== 'reported' || ctx.awayBatch(x) || b.needsReview(x) || b.heldByTarget(x) || b.batchHold(x) || liveAgent(b, x.id) || reportInFlight(ctx.root, x.id)) continue;
+    const at = x.reports[x.reports.length - 1]?.at ?? x.at;
+    out.push({ kind: 'unlanded', key: `unlanded:${x.id}`, ref: x.id, cards: [...x.active], since: at, what: `B${x.no} reported and not landed`, move: ctx.cmd(`land B${x.no}`) });
+  }
+  return out;
+}
+
+function stoppedTwice(ctx, b) {
+  const out = [];
+  for (const c of b.cards.values()) {
+    if (c.landed || c.done || c.mark) continue;
+    const stops = stopsOf(b, c);
+    if (stops.length < 2) continue;
+    const last = stops[stops.length - 1];
+    const ruled = b.decisionsInForce().some((d) => d.n > last.n && b.reaches(d, 'worker', [c]));
+    if (ruled) continue;
+    const scope = c.area ? ` --scope area:${c.area}` : '';
+    out.push({
+      kind: 'stopped', key: `stopped:${c.id}`, ref: c.id, cards: [c.id], since: last.at, what: `card ${c.no} stopped ${plural(stops.length, 'time')} on a question (${stops.map((q) => `Q${q.no}`).join(' ')})`,
+      move: ctx.cmd(`decide "<the rule that answers it>" --scope worker${scope}`),
+    });
+  }
+  return out;
+}
+
+function twins(ctx, b) {
+  return b.twinBatches().map((t) => {
+    const later = [...t.batches].sort((x, y) => x.n - y.n).pop();
+    return {
+      kind: 'twin', key: `twin:${t.card.id}`, ref: t.card.id, cards: [t.card.id], since: later.at, what: `card ${t.card.no} in ${t.batches.map((x) => `B${x.no}`).join(' and ')} at once`,
+      move: ctx.cmd(`cancel B${twinToCancel(t).no} --why "…"`),
+    };
+  });
+}
+
+function silentAgents(ctx, b, nowMs) {
+  const limit = b.config.get('agent.silent') * 60000;
+  const out = [];
+  for (const a of b.agents.values()) {
+    if (a.state !== 'running' || !pidAlive(a.pid)) continue;
+    if (a.role === 'lead' && b.leads.get(a.ref)?.situation === 'wait') continue;
+    const x = b.batches.get(a.ref);
+    const signs = [Date.parse(a.at), mtime(ctx.local('agents', `A${a.first}.log`))];
+    if (x) {
+      signs.push(Date.parse(x.lastEventAt ?? x.at));
+      if (x.worktree && !x.here) signs.push(checkoutSign(x.worktree));
+    }
+    const last = Math.max(...signs.filter(Number.isFinite));
+    if (nowMs - last < limit) continue;
+    out.push({
+      kind: 'silent', key: `silent:${a.id}`, ref: a.id, cards: x ? [...x.active] : [], since: new Date(last).toISOString().replace(/\.\d+Z$/, 'Z'),
+      what: `${b.label(a)} (${a.role}${a.ref ? ` on ${b.label(a.ref)}` : ''}) silent`, move: ctx.cmd(`log ${b.label(a)}`),
+    });
+  }
+  return out;
+}
+
+// what waits with nobody holding it, the longest first: the engine raises a lead for one once it has waited wait.limit minutes
+export function unheldWaits(ctx, nowMs = clockMs()) {
+  const b = ctx.board();
+  const limit = b.config.get('wait.limit') * 60000;
+  const all = [...unlanded(ctx, b), ...stoppedTwice(ctx, b), ...twins(ctx, b), ...silentAgents(ctx, b, nowMs)];
+  for (const w of all) {
+    w.ms = nowMs - Date.parse(w.since);
+    w.long = howLong(w.ms);
+    w.over = w.ms >= limit;
+    w.line = `${w.what} for ${w.long}`;
+  }
+  return all.sort((x, y) => y.ms - x.ms);
+}
+
+export function mentions(e, id) {
+  if (e.id === id) return true;
+  return Object.entries(e).some(([k, v]) => k !== 'id' && (v === id || (Array.isArray(v) && v.includes(id))));
+}
+
+export function failedCall(l) {
+  return l.state === 'closed' && !!l.outcome?.failed;
+}
+
+// a failed call holds its thing back until something about the thing is written after the call closed
+export function changedSince(b, ids, n) {
+  return b.events.some((e) => e.n > n && e.do !== 'lead.open' && e.do !== 'agent.start' && ids.some((id) => mentions(e, id)));
+}
+
+export function waitCalled(b, w) {
+  return [...b.leads.values()].some((l) => l.situation === 'wait' && l.key === w.key && Date.parse(l.at) >= Date.parse(w.since));
+}
