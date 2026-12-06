@@ -370,11 +370,10 @@ async function crowded(cdp, page) {
   await laneSwipes(cdp, page, main, { x: 0, y: 0 }, 'board');
   await boardPickers(cdp, page);
   if (compact) {
-    for (const id of ['ideas', 'doing', 'checking', 'done']) {
+    for (const id of ['doing', 'checking', 'done']) {
       if (!(await has(main, '[data-k="pc-' + id + '"]'))) continue;
       await click(main, '[data-k="pc-' + id + '"]');
       await audit(cdp, page, 'lane ' + id);
-      if (id === 'ideas') await shot(page, 'board-ideas');
     }
     await click(main, '[data-k="pc-ready"]');
   }

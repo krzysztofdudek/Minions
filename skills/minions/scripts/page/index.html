@@ -1146,9 +1146,6 @@ const S = {
 };
 
 const COLS = [
-  { id: 'requirements', name: 'Requirements', sub: 'agreed; delivered on their own proof or your tick' },
-  { id: 'ideas', name: 'Ideas', sub: 'waiting for your word' },
-  { id: 'considering', name: 'Considering', sub: 'taken in, not yet let in' },
   { id: 'ready', name: 'Ready', sub: 'your order, top first' },
   { id: 'doing', name: 'Doing', sub: '' },
   { id: 'checking', name: 'Checking', sub: 'each waits for one thing' },
@@ -1508,6 +1505,13 @@ function route() {
   const opened = scr === 'live' ? (p[1] === 'card' ? cno(p[2]) : null) : scr === 'board' ? cno(p[1]) : scr === 'plan' ? cno(p[2]) : null;
   if (opened !== S.techFor) { S.inspTech = false; S.techFor = opened; }
   S.around = scr === 'board' && p[1] === 'around';
+  if (scr === 'board' && p[1] && cno(p[1]) != null && planHolds(cno(p[1]))) {
+    const no = cno(p[1]);
+    const g = planLeaves(planGroups()).find((x) => x.entries.some((e) => e.row.no === no));
+    history.replaceState(null, '', '#/' + (g ? planPath(g.key, no) : planPath()));
+    route();
+    return;
+  }
   if (scr === 'board') { if (p[1] && cno(p[1]) != null) { S.sel = cno(p[1]); S.inspTab = ['overview', 'history', 'batch'].includes(p[2]) ? p[2] : 'overview'; loadCard(S.sel); } }
   S.liveCard = null;
   S.liveOpen = null;
@@ -2233,8 +2237,6 @@ function colHtml(col) {
       const pr = b.pr && webUrl(b.pr) ? '<div class="prrow">' + prLink(b.pr, 'btn sm', 'pr-' + esc(b.batch)) + '</div>' : '';
       return '<li><div class="batch">' + bh + pr + '<ul style="display:flex;flex-direction:column;gap:6px">' + cs.map((c) => '<li class="ci">' + cardBtn(c) + '</li>').join('') + '</ul></div></li>';
     }).join('') + '</ul>';
-  } else if (col.id === 'requirements') {
-    inner = '<ul data-list="requirements">' + shown.map((c) => '<li class="ci" data-k="req-' + c.no + '">' + cardBtn(c) + '<ul class="cut" aria-label="Cards that came from requirement ' + c.no + '" style="display:flex;flex-direction:column;gap:2px;padding:4px 10px 2px 22px;font-size:12.5px">' + (c.cut || []).map((x) => '<li><button type="button" class="lnk" data-act="card" data-arg="' + x.no + '" data-k="cut-' + c.no + '-' + x.no + '">' + x.no + ' ' + esc(x.title) + ' <span class="muted">· ' + esc(stateLine({ no: x.no, column: x.column }).text) + (x.earlier ? ' · built to the earlier text' : '') + '</span></button></li>').join('') + '</ul></li>').join('') + '</ul>';
   } else if (col.id === 'ready') {
     inner = '<ol class="ready" data-list="ready">' + shown.map((c) => '<li class="ci"><span class="rk" aria-hidden="true">' + c.place + '</span>' + cardBtn(c, true) + '</li>').join('') + '</ol>';
   } else {
@@ -2250,7 +2252,7 @@ function colHtml(col) {
   return '<section class="col ' + col.id + (col.id === S.phoneCol ? ' cur' : '') + '" data-colid="' + col.id + '" aria-labelledby="col-' + col.id + '"><div class="col-h"><h2 id="col-' + col.id + '">' + col.name + ' <span class="n">' + cnt + '</span></h2><div class="col-s">' + sub + '</div></div><div class="col-b" data-scroll="col-' + col.id + '">' + inner + '</div></section>';
 }
 function emptyCol(id, on, session) {
-  return { requirements: '<span><b>No requirement is agreed.</b></span>', ideas: '<span><b>No ideas wait.</b>Agents and testers file them here.</span>', considering: '<span><b>Nothing is in consideration.</b></span>', ready: '<span><b>Ready is empty.</b>Add a card or accept an idea.</span>', doing: '<span><b>Nothing in work.</b>' + (on ? 'The engine starts the next batch when a card is ready.' : session ? 'A session leads and hands out the next batch.' : 'The engine is off; nothing starts by itself.') + '</span>', checking: '<span><b>Nothing waits for a check.</b></span>', done: '<span><b>Nothing is done yet.</b></span>', parked: '<span><b>Nothing is put away.</b></span>' }[id];
+  return { ready: '<span><b>Ready is empty.</b>Add a card or accept an idea on Plan.</span>', doing: '<span><b>Nothing in work.</b>' + (on ? 'The engine starts the next batch when a card is ready.' : session ? 'A session leads and hands out the next batch.' : 'The engine is off; nothing starts by itself.') + '</span>', checking: '<span><b>Nothing waits for a check.</b></span>', done: '<span><b>Nothing is done yet.</b></span>', parked: '<span><b>Nothing is put away.</b></span>' }[id];
 }
 function aroundCount(L) {
   const st = L.st || {};
@@ -2274,7 +2276,7 @@ function vBoard() {
     '<button type="button" class="tog" data-act="fparked" data-k="f-parked" aria-pressed="' + f.parked + '">' + ic('box') + 'Put away <span class="n">' + L.parkedCount + '</span></button>' +
     '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog" aria-label="Filters' + (nOn ? ', ' + nOn + ' active' : '') + '">' + ic('filter') + 'Filters' + (nOn ? ' <span class="badge">' + nOn + '</span>' : '') + '</button></div>';
   const pill = S.held.board ? '<button type="button" class="pill" data-act="applyb" data-k="pill-b">' + plural(S.held.board, 'update') + ' · show</button>' : '';
-  const cols = COLS.filter((c) => (c.id !== 'parked' || f.parked) && (c.id !== 'considering' || colTotal('considering')) && (c.id !== 'requirements' || colTotal('requirements')));
+  const cols = COLS.filter((c) => c.id !== 'parked' || f.parked);
   let colsHtml;
   if (compact()) {
     const cur = cols.find((c) => c.id === S.phoneCol) || cols.find((c) => c.id === 'ready');
@@ -2494,7 +2496,7 @@ function planRow(e, g, leaves, cls) {
   const text = r.plain || r.title;
   const x = planOf(M()).changes[r.no];
   if (x) cls = (cls ? cls + ' ' : '') + 'chg' + (x.struck ? ' struck' : '');
-  return '<li class="pli' + (cls ? ' ' + cls : '') + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><button type="button" class="prow" data-act="plancard" data-arg="' + esc(g.key) + '|' + r.no + '" data-k="pr-' + esc(g.key) + '-' + r.no + '"' + (S.sel === r.no && S.planGroup === g.key ? ' aria-current="true"' : '') + ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(r.word) + (x ? '. Changed since you last looked: ' + esc(x.kinds.map((k) => PLAN_CHG[k]).join(', ')) : '') + '"><span class="pt"><span class="no">' + r.no + '</span><span class="ptx">' + esc(text) + '</span></span><span class="pm">' + planLine(e, g, leaves) + '</span>' + (cls && /\bdone\b/.test(cls) ? planProof(r, g) : '') + '</button></li>';
+  return '<li class="pli' + (cls ? ' ' + cls : '') + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><button type="button" class="prow" data-act="plancard" data-arg="' + esc(g.key) + '|' + r.no + '" data-k="pr-' + esc(g.key) + '-' + r.no + '"' + (S.sel === r.no && S.planGroup === g.key ? ' aria-current="true"' : '') + ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(r.word) + (x ? '. Changed since you last looked: ' + esc(x.kinds.map((k) => PLAN_CHG[k]).join(', ')) : '') + '"><span class="pt"><span class="no">' + r.no + '</span><span class="ptx">' + esc(text) + '</span></span><span class="pm">' + planLine(e, g, leaves) + '</span>' + planProof(r, g) + '</button></li>';
 }
 function planShown(e) { return !anyFilter() || filtered([Object.assign({}, e.row, { title: e.row.title + ' ' + (e.row.plain || '') })]).length > 0; }
 function planVisible(g) { return !anyFilter() || g.entries.some(planShown); }
@@ -2647,6 +2649,10 @@ function renderPlanList() {
   b.innerHTML = planListHtml();
   restoreView(v);
   planLoadRegs();
+}
+function planHolds(no) {
+  const r = planOf(M()).rows[no];
+  return !!r && (r.kind === 'requirement' || ['idea', 'being considered'].includes(r.word));
 }
 function planPath(group, no) { return 'plan' + (group ? '/' + encodeURIComponent(group) : '') + (no != null ? '/' + no : '') + planParam(); }
 Picker.define('planby', () => {
@@ -4177,7 +4183,7 @@ let suppressClick = false;
 app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || !app.contains(b) || b.closest('#layer')) return;
-  if (b.getAttribute('aria-disabled') === 'true') { e.preventDefault(); if (b.dataset.act === 'closetag') ACT.closetag(); else if (S.screen === 'turn') turnPrimary(); return; }
+  if (b.getAttribute('aria-disabled') === 'true') { e.preventDefault(); if (b.dataset.act === 'closetag') ACT.closetag(b.dataset.arg); else if (S.screen === 'turn') turnPrimary(); return; }
   if (b.tagName === 'INPUT' && b.type === 'checkbox') { ACT[b.dataset.act](b.dataset.arg, b, e); return; }
   e.preventDefault();
   const fn = ACT[b.dataset.act];
@@ -4199,7 +4205,7 @@ function renderColsOnly() {
   if (S.screen !== 'board') return;
   const cols = $('#cols'); if (!cols) return;
   const v = snapshotView();
-  const list = COLS.filter((c) => (c.id !== 'parked' || S.f.parked) && (c.id !== 'considering' || colTotal('considering')) && (c.id !== 'requirements' || colTotal('requirements')));
+  const list = COLS.filter((c) => c.id !== 'parked' || S.f.parked);
   cols.innerHTML = list.map(colHtml).join('');
   restoreView(v);
   fitFacts();
