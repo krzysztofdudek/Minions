@@ -153,6 +153,7 @@ export function cmdTag(ctx) {
     ctx.out(`tag ${tag} declared: ${p.done}/${p.total} done${criteria.length ? ` · ${plural(criteria.length, 'criterion', 'criteria')} of its own` : ''}`);
     return;
   }
+  if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
   return showTag(ctx, tag);
 }
 
