@@ -573,7 +573,7 @@ export class Board {
     const out = [];
     for (const r of this.reviews.values()) {
       if (!r.verdict || r.verdict.n < card.resetN) continue;
-      const inScope = (r.kind === 'batch' && r.batch === bid && bid) || (r.kind === 'debt' && bid && r.covered.includes(bid));
+      const inScope = (r.kind === 'batch' && r.batch === bid && bid) || (r.kind === 'debt' && bid && r.covered.includes(bid)) || this.looksAt(r, card);
       if (!inScope) continue;
       const about = r.verdict.findings.filter((f) => f.confirmed && f.about === card.id);
       let blocked = about.length > 0;
@@ -582,6 +582,10 @@ export class Board {
       out.push({ review: r, blocked });
     }
     return out;
+  }
+
+  looksAt(r, card) {
+    return r.looks.includes(card.id) && Math.max(card.resetN, card.done?.n ?? 0, card.landed?.n ?? 0) < r.n;
   }
 
   seeOk(card) {
@@ -666,8 +670,7 @@ export class Board {
     if (this.cardsOf(card.caused_by).some((c) => c.accepted) || this.cardsOf(card.from_cards).some((c) => c.accepted)) return true;
     const src = card.from ? this.entity(card.from) : null;
     if (src?.kind_ === 'batch') return true;
-    const covered = src?.kind_ === 'review' ? (src.kind === 'batch' ? [src.batch] : src.covered ?? []) : [];
-    return covered.some((id) => this.cardsOf(this.batches.get(id)?.cards).some((c) => c.accepted));
+    return src?.kind_ === 'review' && this.cardsOf(this.reviewScope(src)).some((c) => c.accepted);
   }
 
   isDone(card) {
@@ -1024,7 +1027,15 @@ export class Board {
 
   reviewScope(r) {
     if (r.kind === 'batch') return this.batches.get(r.batch)?.cards ?? [];
-    return r.covered.flatMap((id) => this.batches.get(id)?.cards ?? []);
+    return [...new Set([...r.covered.flatMap((id) => this.batches.get(id)?.cards ?? []), ...r.looks])];
+  }
+
+  reviewBatches(r) {
+    return (r.kind === 'batch' ? [r.batch] : r.covered).map((id) => this.batches.get(id)).filter(Boolean);
+  }
+
+  reviewCards(r) {
+    return [...this.reviewBatches(r).flatMap((x) => this.cardsOf(x.active)), ...this.cardsOf(r.looks)];
   }
 
   debtBatches(repo, area) {
@@ -1040,9 +1051,30 @@ export class Board {
     }));
   }
 
+  // the finished cards whose look no batch in the debt brings; a shown one is left out, since its look removes the branch it is kept on, maybe before a person saw it
+  debtLooks(repo, area) {
+    return this.m(`looks:${repo}:${area}`, () => {
+      const inDebt = new Set(this.debtBatches(repo).flatMap((x) => x.active));
+      return [...this.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && (!area || c.area === area) && !inDebt.has(c.id) && c.landed?.result !== 'show'
+        && this.column(c) === 'checking' && this.waitsForLook(c) && !this.waitsForBlocker(c)).sort(byNo);
+    });
+  }
+
+  waitsForBlocker(card) {
+    return this.reviewsCovering(card).some((x) => x.blocked && x.review.verdict.findings.some((f) => {
+      const fix = f.confirmed && f.about === card.id && f.card ? this.cards.get(f.card) : null;
+      return !!fix && fix.mark !== 'dropped' && !this.isDone(fix);
+    }));
+  }
+
+  debtRepos() {
+    return new Set([null, ...[...this.batches.values()].map((x) => x.repo ?? null), ...[...this.cards.values()].filter((c) => c.done).map((c) => c.repo ?? null)]);
+  }
+
   debt(repo, area) {
     const bs = this.debtBatches(repo, area);
-    return { batches: bs, cards: bs.reduce((s, b) => s + b.active.length, 0), lines: bs.reduce((s, b) => s + (b.landed.lines ?? 0), 0) };
+    const looks = this.debtLooks(repo, area);
+    return { batches: bs, looks, cards: bs.reduce((s, b) => s + b.active.length, looks.length), lines: bs.reduce((s, b) => s + (b.landed.lines ?? 0), 0) };
   }
 
   debtOver(d, factor = 1) {
@@ -1055,7 +1087,8 @@ export class Board {
 
   looksOverdue(d, nowMs = clockMs()) {
     const limit = this.config.get('checkpoint.look') * 60000;
-    return d.batches.flatMap((x) => this.cardsOf(x.active).filter((c) => this.waitsForLook(c) && nowMs - Date.parse(x.landed.at) > limit));
+    const over = (at) => nowMs - Date.parse(at) > limit;
+    return [...d.batches.flatMap((x) => this.cardsOf(x.active).filter((c) => this.waitsForLook(c) && over(x.landed.at))), ...d.looks.filter((c) => over((c.landed ?? c.done).at))];
   }
 
   debtDue(d) {
@@ -1889,7 +1922,7 @@ const HANDLERS = {
   'review.open'(b, e) {
     const r = b.create('review', e, {
       kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, paths: e.paths ?? null, area: e.area ?? null,
-      reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, borrowed: !!e.borrowed, round: e.round ?? 1, passed: e.passed ?? null, merged: e.merged ?? null, verdict: null, covered: [], code: e.code ?? null,
+      reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, borrowed: !!e.borrowed, round: e.round ?? 1, passed: e.passed ?? null, merged: e.merged ?? null, verdict: null, covered: [], looks: Array.isArray(e.looks) ? e.looks : [], code: e.code ?? null,
       opener: e.by, flags: Array.isArray(e.flags) ? e.flags : [],
     });
     if (r.kind === 'batch') {

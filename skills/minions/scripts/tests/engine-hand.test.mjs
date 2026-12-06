@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, codeOf, commitFile, git, until, midday } from './helpers.mjs';
+import { withEnv, script, codeOf, commitFile, git, until, midday, PROCESSES } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { partsProblem } from '../lib/asked.mjs';
 import { Refusal } from '../lib/util.mjs';
@@ -436,7 +436,7 @@ test('engine: the tool\'s own question is shown in English when the lead closes 
   assert.deepEqual(onOwner(e), ['Q1']);
 }));
 
-test('engine: with no lead runner the tool\'s own question is shown in English when no session wrote it in the owner\'s language within stale minutes', withEnv({ env: midday() }, (e) => {
+test('engine: with no lead runner the tool\'s own question is shown in English when no session wrote it in the owner\'s language within stale minutes', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({ env: midday() }, (e) => {
   setup(e);
   e.ok(['set', 'budget.agents.day', '0', '--words', 'w']);
   e.ok(GERMAN);

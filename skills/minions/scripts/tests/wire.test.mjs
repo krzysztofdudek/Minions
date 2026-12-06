@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { testClock } from '../lib/clock.mjs';
-import { withEnv, git } from './helpers.mjs';
+import { withEnv, git, PROCESSES } from './helpers.mjs';
 import { makeServer, listenFree, FONTS_DIR, PAGE_FILE } from '../lib/server.mjs';
 import { encodingOf } from '../lib/wire.mjs';
 
@@ -82,7 +82,7 @@ test('wire: the page, the fonts and the state are compressed; the page and the f
   });
 }));
 
-test('wire: the state is built once while nothing changes and again after the record or the target changes', withEnv({}, async (e) => {
+test('wire: the state is built once while nothing changes and again after the record or the target changes', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, async (e) => {
   e.ok(['init', 'keep it', '--words', 'go']);
   await serving(e.dir, 'token', async (port) => {
     const state = async () => JSON.parse((await get(port, '/state')).body);

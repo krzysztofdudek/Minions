@@ -100,8 +100,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
   if (runnerOf(b, 'lead')) {
     for (const t of consoleThings(ctx)) if (t.kind !== 'stalled' && t.raise) add('lead', null, `a lead call on ${thingLabel(b, t)}: ${t.line}`, t.group ? t.fresh : t.cards);
   }
-  const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
-  for (const repo of repos) {
+  for (const repo of b.debtRepos()) {
     const away = ctx.noCheckout(repo) ? `a checkout of ${repo} here` : null;
     const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
     if (open) {
@@ -110,7 +109,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
       else stall(open, refCards(b, open.id));
     } else {
       const d = b.debt(repo);
-      if (b.debtDue(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, d.batches.flatMap((x) => b.cardsOf(x.active)), away ?? reviewerWait);
+      if (b.debtDue(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, [...d.batches.flatMap((x) => b.cardsOf(x.active)), ...d.looks], away ?? reviewerWait);
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
@@ -324,7 +323,7 @@ function rules(b) {
   const reviews = [...b.reviews.values()].filter((r) => !r.verdict);
   return b.decisionsInForce().filter((d) => !b.decisionReach(d).once).map((d) => {
     const inBatches = batches.filter((x) => b.reaches(d, 'worker', b.cardsOf(x.active))).length;
-    const inReviews = reviews.filter((r) => b.reaches(d, 'reviewer', r.batch ? b.cardsOf(b.batches.get(r.batch)?.active ?? []) : r.covered.flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? [])))).length;
+    const inReviews = reviews.filter((r) => b.reaches(d, 'reviewer', b.reviewCards(r))).length;
     return {
       label: `D${d.no}`, text: d.text, scope: d.scope.map((s) => (s.startsWith('card:') ? `card:${b.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s)),
       boundary: d.boundary, by: d.by, words: d.words ?? null, via: d.via ?? null, at: d.at, accepts: d.accepts, until: d.until ? (b.endDate(d) ?? b.label(d.until)) : null,

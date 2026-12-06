@@ -40,7 +40,7 @@ export function refCards(b, ref) {
   const batch = b.batches.get(ref);
   if (batch) return b.cardsOf(batch.active.length ? batch.active : batch.cards);
   const review = b.reviews.get(ref);
-  if (review) return review.batch ? refCards(b, review.batch) : review.covered.flatMap((id) => refCards(b, id));
+  if (review) return review.batch ? refCards(b, review.batch) : [...review.covered.flatMap((id) => refCards(b, id)), ...b.cardsOf(review.looks)];
   const lead = b.leads.get(ref);
   if (lead) return lead.ref ? refCards(b, lead.ref) : [];
   const q = b.questions.get(ref);
@@ -245,10 +245,9 @@ function outsideText(n) {
 
 export function openReviewList(b) {
   return b.openReviews().map((r) => {
-    const batches = (r.kind === 'batch' ? [r.batch] : r.covered).map((id) => b.batches.get(id)).filter(Boolean);
     return {
       label: b.label(r), kind: r.kind, repo: r.repo, area: r.area ?? null, reviewer: r.reviewer, since: r.at,
-      batches: batches.map((x) => b.label(x)), cards: batches.flatMap((x) => b.cardsOf(x.active).map((c) => c.no)),
+      batches: b.reviewBatches(r).map((x) => b.label(x)), cards: b.reviewCards(r).map((c) => c.no),
       stalled: reviewStalled(b, r) ? stallText(b, r) : null,
     };
   });
@@ -259,7 +258,7 @@ function first(list, n) {
 }
 
 export function openReviewText(r) {
-  const what = r.kind === 'batch' ? `of ${r.batches[0]}` : `of the debt${r.repo ? ` in ${r.repo}` : ''} · covers ${first(r.batches, 8)}`;
+  const what = r.kind === 'batch' ? `of ${r.batches[0]}` : `of the debt${r.repo ? ` in ${r.repo}` : ''}${r.batches.length ? ` · covers ${first(r.batches, 8)}` : ''}`;
   return `${r.label} ${what} · cards ${first(r.cards, 12)} · reviewer ${r.reviewer}${r.stalled ? ` · stalled: ${r.stalled}` : ''}`;
 }
 
@@ -1068,6 +1067,7 @@ export function gate(ctx, tag) {
       debt.cards += n;
       debt.lines += x.landed.lines ?? 0;
     }
+    debt.cards += owed.looks.filter(inScope).length;
   }
   if (debt.cards) {
     reasons.push(`debt ${plural(debt.cards, 'card')}`);
