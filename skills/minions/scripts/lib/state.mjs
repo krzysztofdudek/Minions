@@ -1066,7 +1066,21 @@ export class Board {
   }
 
   toRewrite(q) {
-    return !!this.rewriteWhy(q);
+    const why = this.rewriteWhy(q);
+    return why === 'parts' || (why === 'language' && !this.wordsOverdue(q));
+  }
+
+  // nobody is left to write the tool's own question in the owner's language, or nobody did in time: he then sees the English one rather than none
+  wordsOverdue(q) {
+    if (clockMs() - Date.parse(q.at) >= this.config.get('stale') * 60000) return true;
+    if (this.leads.has(q.about)) return true;
+    const calls = [...this.leads.values()].filter((l) => l.situation === 'word' && l.ref === q.id);
+    return calls.length > 0 && calls.every((l) => {
+      if (l.state !== 'open') return true;
+      if (this.questionsOpen().some((x) => x.by === 'engine' && x.about === l.id)) return true;
+      const runs = [...this.agents.values()].filter((a) => a.ref === l.id && a.role === 'lead' && isAttempt(a));
+      return runs.length >= this.config.get('attempts') && runs.every((a) => a.state !== 'running');
+    });
   }
 
   rewriteWhy(q) {

@@ -4,10 +4,25 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson, writeJson, samePath, pidAlive } from './util.mjs';
 import { REC } from './root.mjs';
+import { realMs } from './clock.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MINE = path.resolve(HERE, '..', 'minions.mjs');
 const codes = new Map();
+
+export const BEAT_MS = 2000;
+export const BEAT_LOST_MS = 20000;
+export const beatFile = (dir) => path.join(dir, 'beat');
+
+// an engine whose beat stopped is gone, whatever process now holds its number
+export function beatLost(dir, pid, h = readJson(path.join(dir, 'holder.json'), null)) {
+  if (!h?.beat || h.pid !== pid) return false;
+  try {
+    return realMs() - fs.statSync(beatFile(dir)).mtimeMs > BEAT_LOST_MS;
+  } catch {
+    return true;
+  }
+}
 
 // Two copies can both report the same version, so a copy is told by its code. Line ends are left out: a Windows checkout of one commit is the same code.
 export function codeAt(script) {
@@ -71,6 +86,7 @@ export function engineCopy(root) {
   }
   if (!pid || !pidAlive(pid)) return null;
   const h = readJson(path.join(dir, 'holder.json'), null);
+  if (beatLost(dir, pid, h)) return null;
   return h && h.pid === pid && h.script ? { script: h.script, code: h.code ?? null } : null;
 }
 

@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { withEnv, makeRepo, SCRIPT, until, stopByCommand } from './helpers.mjs';
 import { installedCopy, newerInstalled, newerVersion, restartWaits } from '../lib/hub.mjs';
+import { driverText, engineDriver, engineLockDir } from '../lib/engine.mjs';
 import { commonDir } from '../lib/git.mjs';
 
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
@@ -61,7 +62,17 @@ test('hub: a restart waits for an engine round and for a landing that run, and g
   // the code folder is the test board: a landing in the repository the tests run from must not count here
   assert.equal(restartWaits([board], board), null);
   fs.writeFileSync(round, JSON.stringify({ at: new Date().toISOString(), busy: process.pid, gap: null }));
+  assert.equal(restartWaits([board], board), null, 'a busy process that holds no engine lock runs no round');
+  const engine = engineLockDir(board);
+  const heldBy = (parent) => fs.writeFileSync(path.join(engine, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'hub', url: null, parent }));
+  fs.mkdirSync(engine);
+  fs.writeFileSync(path.join(engine, 'owner'), `${process.pid}\n`);
+  heldBy(process.ppid);
   assert.match(restartWaits([board], board), /^a round runs on board$/);
+  heldBy(spawnSync(process.execPath, ['-e', '']).pid);
+  assert.equal(restartWaits([board], board), null, 'the engine of a stopped hub runs no round to wait for');
+  assert.equal(driverText(engineDriver(board)), `the engine of a stopped hub (pid ${process.pid})`);
+  heldBy(process.ppid);
   fs.writeFileSync(round, JSON.stringify({ at: new Date().toISOString(), busy: null, gap: null }));
   assert.equal(restartWaits([board], board), null);
   const lock = path.join(commonDir(board), 'minions-land.lock');

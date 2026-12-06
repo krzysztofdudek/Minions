@@ -9,6 +9,7 @@ import { Refusal } from '../lib/util.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
+import { testClock } from '../lib/clock.mjs';
 import { HEAD, WORKER, MARKERS, GO, go, DIES, runner, setup, tick, of, settle, coming, started, LEAD_SEES, stallReview } from './engine-kit.mjs';
 
 test('engine: a review whose reviewer ends as often as attempts allows with no verdict stays with the console when there is no lead runner: the owner is asked nothing; next, owner and health show it stalled', withEnv({}, async (e) => {
@@ -396,6 +397,68 @@ m('edit', brief.match(/edit (\\d+) --plain/)[1], '--plain', 'Strona zapisuje siÄ
   assert.match(brief, /2 .+ is a defect the tool filed itself, and it has no line for the owner yet/);
   assert.match(brief, /edit 2 --plain/);
   assert.equal(of(e, 'question').length, 0);
+}));
+
+const GERMAN = ['add', 'make it', '--plain', 'Die Rechnungsseite wird funktionieren.', '--c', 'it works', '--area', 'a', '--words', 'Bitte macht die Rechnungsseite schneller'];
+const onOwner = (e) => e.json(['owner']).waiting.filter((w) => w.kind === 'question').map((w) => w.label);
+
+test('engine: the tool\'s own question is shown in English once the leads that should write it in the owner\'s language have all ended, and not before', withEnv({ env: midday() }, async (e) => {
+  setup(e);
+  e.ok(['set', 'budget.agents.day', '0', '--words', 'w']);
+  e.ok(['set', 'attempts', '2', '--words', 'w']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', DIES), '--words', 'w']);
+  e.ok(GERMAN);
+  assert.match(tick(e), /L1 word on Q1/);
+  await settle(e);
+  assert.deepEqual(onOwner(e), []);
+  tick(e);
+  await settle(e);
+  tick(e);
+  assert.deepEqual(started(e), ['lead', 'lead']);
+  assert.deepEqual(onOwner(e), ['Q1']);
+  assert.match(e.ok(['show', 'Q1']), /nobody wrote it in his, so he sees it in English until it is rewritten/);
+  assert.match(e.json(['next']).moves.find((m) => m.rewrite).text, /nobody wrote it in his, so he sees it in English until it is$/, 'a session may still write it in his language');
+}));
+
+test('engine: the tool\'s own question is shown in English when the lead closes its call without a rewrite', withEnv({ env: midday() }, async (e) => {
+  setup(e);
+  e.ok(['set', 'budget.agents.day', '0', '--words', 'w']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}m('lead', label, '--note', 'nothing to do');\n`), '--words', 'w']);
+  e.ok(GERMAN);
+  tick(e);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.deepEqual(onOwner(e), ['Q1']);
+}));
+
+test('engine: with no lead runner the tool\'s own question is shown in English when no session wrote it in the owner\'s language within stale minutes', withEnv({ env: midday() }, (e) => {
+  setup(e);
+  e.ok(['set', 'budget.agents.day', '0', '--words', 'w']);
+  e.ok(GERMAN);
+  tick(e);
+  testClock.shift(29 * 60000);
+  assert.deepEqual(onOwner(e), []);
+  testClock.shift(2 * 60000);
+  assert.deepEqual(onOwner(e), ['Q1']);
+}));
+
+test('engine: when the lead runner cannot start, the question that says so and the one it was to write are both shown in English at once', withEnv({ env: midday() }, (e) => {
+  setup(e);
+  e.ok(['set', 'budget.agents.day', '0', '--words', 'w']);
+  e.ok(GERMAN);
+  tick(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', DIES), '--words', 'w']);
+  const ctx = engineCtx(e.dir, e.env());
+  const l = openLead(ctx, 'word', ctx.board().find('question', 1).id);
+  assert.deepEqual(onOwner(e), []);
+  new Tick(ctx).start('lead', l.id, {
+    cards: [], pastBudget: true,
+    prompt: () => {
+      throw new Refusal('the path cannot be carried', 'do: move it');
+    },
+  });
+  assert.deepEqual(onOwner(e).sort(), ['Q1', 'Q2']);
 }));
 
 const READS = `${HEAD}const brief = m('brief', label).stdout;
