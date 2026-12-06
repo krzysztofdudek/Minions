@@ -79,14 +79,16 @@ test('a card needs what this machine reaches: the machine says so in its own loc
   assert.match(e.run(['add', 'bad', '--needs', 'a b/c', '--words', 'w']).err, /a need is one word/);
 }));
 
-test('the page shows the owner\'s own tasks under what he does himself, apart from the queue; a row opens the card, whose sheet offers take, drop and done', () => {
+test('the page shows the owner\'s own tasks as items of For you, each with what it is, why, what waits for it, Done and Not mine; the card\'s sheet offers take, drop and done', () => {
   const page = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(page, /function ownBlock\(L\) \{\n {2}const own = \(\(L\.st && L\.st\.own\) \|\| \[\]\)\.filter\(\(t\) => !S\.hideCards\.has\(t\.no\)\);/);
-  assert.match(page, /What you do yourself · /);
-  assert.match(page, /'<li data-k="own-' \+ t\.no \+ '"><a class="orow" href="#\/board\/' \+ t\.no \+ '"/);
+  assert.match(page, /function ownItem\(t\) \{ return \{ kind: 'task', id: 'task-' \+ t\.no,/);
+  assert.match(page, /\.concat\(\(st\.own \|\| \[\]\)\.filter\(\(t\) => !S\.hideCards\.has\(t\.no\)\)\.map\(ownItem\)/);
+  assert.match(page, /if \(it\.kind === 'task'\) \{\n {4}why = esc\(it\.plain \|\| it\.why/);
+  assert.match(page, /data-act="taskdone" data-k="act-done">' \+ ic\('check'\) \+ 'Done<\/button><button type="button" class="btn" data-act="tasknotmine"/);
+  assert.match(page, /taskdone: \(\) => \{[^]*?holdAct\(\{ do: 'tick', card: n \}/);
+  assert.match(page, /tasknotmine: \(\) => \{[^]*?confirmAct\([^]*?doAct\(\{ do: 'drop', cards: \[n\]/);
   assert.match(page, /if \(col === 'owner'\) \{ if \(c\.accepted\) acts\.push\(\['owndone', 'Done', '', 'check'\]\); else acts\.push\(\['accept', 'Take it', '', 'check'\], \['dropcard', 'Not mine', '', 'drop'\]\); \}/);
   assert.match(page, /owndone: \(a\) => \{ const n = cno\(a\); const name = cardName\(n\); holdAct\(\{ do: 'tick', card: n \}/);
-  assert.match(page, /'<\/ol><p class="qnote">[^\n]*<\/p>' \+ doneBlock\(\) \+ ownBlock\(L\) \+ outsideBlock\(L\)/);
 });
 
 test('a found entry carries for, needs, result and on; a takeover refuses what no worker here may carry; a card this machine cannot reach does not hold its area', withEnv({}, (e) => {

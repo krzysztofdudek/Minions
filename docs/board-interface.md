@@ -9,8 +9,8 @@ One person: the owner of the loop. He opens the board between other work, on a w
 | Job | What he needs | Screen |
 |---|---|---|
 | "Is it working and on track?" | an answer in three seconds, without reading | the rail, on every screen |
-| "What needs me?" | one thing at a time, with everything needed to decide, and one obvious action | Your turn |
-| "What happened while I was away?" | a short account since his last visit | Your turn, header |
+| "What needs me?" | only what he can decide or answer, one item open at a time, with everything needed to decide | For you |
+| "What happened while I was away?" | what landed and what agents decided without asking | Board, Live, Rules |
 | "Steer the work" | add a card, change the order, accept or put away ideas | Board |
 | "Look closer" | one card, one agent, one run, with the evidence | inspector, Live |
 | "Is it drifting?" | the signals of drift and what was recorded in his name | Health, Rules |
@@ -51,7 +51,7 @@ A second reader exists and matters less: an agent session asked "show me the boa
 - Brand: the gold bar and `MINIONS`.
 - Loop: its short name and, under it, its path in small mono type, cut in the middle when long. One server shows one loop, so there is no switcher.
 - Navigation, six items, each with an icon, a label and one indicator:
-  1. **Your turn**: a gold count when something waits.
+  1. **For you**: a gold count of the decisions that wait.
   2. **Board**
   3. **Live**: the number of running agents with a slow pulse.
   4. **Series**
@@ -63,17 +63,17 @@ A second reader exists and matters less: an agent session asked "show me the boa
 
 The rail answers "is it working and on track?" on every screen. It is the only place for global state. Over the engine's state it says who leads the board now (`Leads now: The engine`, `A session` with its name, or `Nobody`); on a phone the same line is in `More`.
 
-Where the rail is too narrow for the engine's words (below 1100 px) and on a phone, `Where the work stands` on Your turn lists the same facts in full: who leads, the engine, the day's budget, an unsynced record and the connection. The narrow rail names every screen under its icon and keeps the engine button, the link to what waits on the owner and, in a failure, the word `Offline` or `Unsynced`.
+Where the rail is too narrow for the engine's words (below 1100 px), its title carries them; on a phone `More` lists them in full: who leads, the engine, the day's budget and the connection. The narrow rail names every screen under its icon and keeps the engine button, the link to what waits on the owner and, in a failure, the word `Offline` or `Unsynced`.
 
-**Header**: a kicker with the screen's name, a title that states the situation in words ("3 things wait on you", "Nothing waits on you"), one line of supporting text, the screen's primary action at the right where the screen has one, then the command button and help.
+**Header**: a kicker with the screen's name, a title that states the situation in words ("3 decisions wait", "Nothing needs you"), one line of supporting text, the screen's primary action at the right where the screen has one, then the command button and help.
 
 **Command palette** (`⌘K`, `Ctrl K` or `/`): one input over a short list. It finds cards by number or words, series, agents and rules, and runs actions: New card, Pause or Resume the engine (asks first), New rule, Show all keys, Go to a screen. Arrow keys move, Enter runs, Esc closes.
 
-**Keys**: `g` then `t`, `b`, `l`, `s`, `r`, `h` go to a screen. `n` opens New card. `j` and `k` move in the focused list. `Enter` opens what is focused; with nothing focused it opens the screen's dialog (New card, Close series, New rule) or what the item of Your turn is about, and it never answers, ticks or accepts. `Esc` closes the inspector, a dialog, the palette. `?` shows all keys. What a person typed is sent from its field or dialog with `⌘ Enter`; `⌘ Z` takes back the last act while its Undo stands.
+**Keys**: `g` then `t`, `b`, `l`, `s`, `r`, `h` go to a screen. `n` opens New card. `j` and `k` move in the focused list. `Enter` opens what is focused; with nothing focused it opens the screen's dialog (New card, Close series, New rule) or what the open item of For you is about, and it never answers, ticks or accepts. `Esc` closes the inspector, a dialog, the palette. `?` shows all keys. What a person typed is sent from its field or dialog with `⌘ Enter`; `⌘ Z` takes back the last act while its Undo stands.
 
 **Addresses**: every screen and every selection has a hash address (`#/turn/2`, `#/board/176`, `#/live/A12`, `#/series/ux-fixes`, `#/health/protection`), so a link opens the same view and Back works.
 
-**Toasts** appear at the bottom centre: what happened, and `Undo` where it applies. A note with `Undo` never covers a button. It hides 10 seconds after it appears (not while the pointer or the focus is on it) and when the owner leaves its screen; the Undo itself stays until his next act, under `Done here today` and on `⌘ Z`. The note of a held act is the one place its Undo can be tapped, so it stays until the act is sent or the note is closed; it hides on another screen and is back when he returns.
+**Toasts** appear at the bottom centre: what happened, and `Undo` where it applies. A note with `Undo` never covers a button. It hides 10 seconds after it appears (not while the pointer or the focus is on it) and when the owner leaves its screen; the Undo itself stays until his next act, under `Done here today` (Around the board) and on `⌘ Z`. The note of a held act is the one place its Undo can be tapped, so it stays until the act is sent or the note is closed; it hides on another screen and is back when he returns.
 
 - **Held, then sent.** An answer, a kept default, a tick, a returned card, the acceptance of one card, taking one into consideration and `Done` on his own task are not sent at once: the page sends the act at his next act, when he closes the note, or once the page has been shown and untouched for 20 seconds, and `Undo` before that records nothing. Any tap, key, scroll or pointer move starts the 20 seconds again. If the page is hidden or left first (another tab, a locked screen), the act is not sent, and the page says so when he returns.
 - **Sent at once, with Undo.** Putting away one card, dropping one card (after a question), bringing a card back, a move in Ready and a new card are recorded at once; `Undo` posts the act that takes it back.
@@ -81,43 +81,26 @@ Where the rail is too narrow for the engine's words (below 1100 px) and on a pho
 
 ## 4. Screens
 
-### 4.1 Your turn
+### 4.1 For you
 
-The home screen whenever something waits. One thing in the middle, the queue on the left, its context on the right.
+The home screen. It holds only what the owner can decide or answer, as one list, and nothing else.
 
-- **Header**: `YOUR TURN` · "3 things wait on you" · "Since your last visit 2 h ago: 9 cards landed · 1 landing came back red and was fixed · 3 acts were recorded in your name (review)". At the right: `1 of 3` with previous and next. The heading, the count over the queue and the `of` of this pager are one number.
-- **Queue** (280 px): ordered by how many cards each item holds, then by age. Each item: an icon for its kind, the title in two lines, and one line of consequence: `holds 2 cards` in gold, or `holds nothing` in gray, and `on its default for 40 min` where a default is in force.
-- **Not yet…** stands beside the kind of every item, and on every task under `What you do yourself`. It opens a sheet with a day, or a card number or a tag, and the owner's words. The item leaves the queue until that day, until that card is done, or until that tag's cards are done; with nothing named it is back the next day. It is held with Undo like an answer. The hub offers the same on every item of its two queues.
-- **Waiting outside** (under the queue, read-only; not in the queue, its count or the header, and shown under the empty state too): the questions to someone outside, each with who it waits on, its default and since when, and the command that records the answer. The owner answers nothing here.
-- **Owed outside** (under Waiting outside, read-only, under the same rules: not in the queue, its count or the header, and shown under the empty state too): the duties owed to a system outside, each with its reference, its text, the moment that made it, since when and its cards. An agent with access to that system does each and marks it; the owner does nothing here.
-- **Stage** (the middle, at most 760 px wide): one item, composed for its kind.
-
-  *Question*: kind, reference, who asks and about what, since when. The question as the title. "Asked because" in one or two lines. A block **Default in force**: what the agents do meanwhile, and since when. The options the asker listed, as large choices with keys `1`, `2`. A text field for the owner's own words. Primary `Answer` (`⌘ Enter`). Secondary `Keep the default`. Tertiary `Open the card` (`O`).
-
-  *Tick*: the exhibit first and large, with tabs when there are several and `Open in a new tab`. Then "Done when": the card's criteria, each with its evidence. Primary `This is it`. Secondary `Not this` (`X`), which opens a field "What is wrong, in your words" and sends the card back to Ready with them.
-
-  *Ideas*: a table of the proposed cards, each with a checkbox, its title, who proposed it, its series, its plain line for the owner under the title, and under that its why in small grey, marked `for agents`. A card without a plain line shows its title and its why as before. None is selected at the start. Primary `Accept selected`, with the number. Secondary `Put away` and `Drop`. Dropping asks first, also one idea; accepting or putting away more than one asks first. The question lists them.
-
-  *Stalled review* (the engine's reviewer ended as often as `attempts` allows without a verdict): who reviews and since when. What happened, and which batch cannot land without a verdict. The commands to type in a terminal; the page cannot restart a reviewer. Primary `Open the batch` (`Enter` or `O`), `Open the card` for a debt review.
-
-  *No checkout* (cards in Ready whose repository has no checkout on this machine, one item per repository): the cards, the repository, and the command that tells the board where it is checked out. Primary `Open the card` (`Enter` or `O`).
-
-  *References* (one item for all the ready cards and cards in work that would go out under no reference or under two, once the board's cards use references): the cards, and the two commands to type in a terminal, `edit --ref` and `edit --out`. It holds nothing. Primary `Open the card` (`Enter` or `O`).
-
-  *Conflict markers* (a batch that came back for them and waits for the owner's word, one item per batch): the batch, its worker, since when and where the markers are. Two commands to type in a terminal: `fine` when they are meant to be there, `takeover` when they are leftovers (`cancel` once no takeover is left). Primary `Open the batch` (`Enter` or `O`).
-
-  *To merge* (a pull request that waits only on the owner's merge, one item per batch): titled with the pull request's number, the batch, its cards, a link, and the last look with who made it and how long ago. One command to type in a terminal: `land`, for after the merge; with the engine on the board finds the merge itself. Primary `Open pull request #<n>`, secondary `Open the batch` (`Enter`). Such a pull request is counted and shown once, as this item.
-
-  *Pull request* (one of the owner's that is still in care, one item per batch, after everything that waits): titled with its number, the batch, its cards, a link, and the last look with who made it and how long ago. Primary `Open the batch` (`Enter`). When nothing else waits, these are not items: the screen says how many pull requests wait for the owner's merge and lists them in one block.
-
-  *Sent back to you by a reviewer or the lead* (a drift note, a budget reached, a protection changed): the fact, the two or three choices as buttons, the first one primary.
-- **Context** (320 px): **Holds**, the cards that wait on this item; **About**, the card, batch and agent involved; **Trace**, the related events in small mono type.
-- After an act the item leaves, the next one takes the stage, the count in the rail drops.
-- **Empty**: "Nothing waits on you." and what is happening instead: "3 agents are working. B7 is running its checks." One button: `Open the board`.
+- **Header**: `FOR YOU` · "3 decisions wait" (`1 decision waits`, `Nothing needs you`), and nothing more: no account of what happened since his last visit, no pager. The heading and the gold count in the rail are one number.
+- **The list** (one column, at most 760 px wide, the same on every screen size): the first item is open, every other one is folded to one row: its question or title, and how much work waits on it (`2 cards wait` in gold, `nothing waits` in gray, `all work waits` for what stopped all work). A tap or `Enter` on a row opens that item in place and folds the one that was open. After an answer, or any other act on the open item, the next item opens. `J` and `K` open the next and the previous item.
+- **Order**: first what has stopped all work, then what holds the most cards, then what has run longest on an assumed answer (a default or what goes on meanwhile), then the oldest.
+- **An open question** shows, in this order and nothing else: what there is to look at first (an exhibit or an address, each a link), the question as the title, its context, the options as large buttons, each with what it leads to, the recommended one first, marked `recommended` and with its reason under it, a field for his own words, `Answer` (`⌘ Enter`) and `Not yet…`, and under them one line of what happens if he does not answer (`If you do not answer, the work goes on with “…”`, or which cards wait). Keys `1`, `2` pick the options in the order shown. An option that names an act of the board says so under it (`Picking it accepts card 12`).
+- **His own task** and **a pull request that waits only on his merge** are items in the same layout: what it is (the title), `Why`, `What waits for it`, and the buttons. A task offers `Done` (his tick, held like an answer), `Not mine…` (drops the card, after a question) and `Not yet…`. A pull request shows its address as a link and offers `Done, I merged it`, which records nothing and takes the item off the list until the board finds the merge and lands the work, with Undo, and `Not yet…`.
+- **What stopped all work** for a reason only he can lift is an item too, first in the list, not a line: agents cannot run for lack of credit or a usage limit (`Why` names since when and when the next try is due; the board tries again by itself), or the engine is off while cards in Ready or in work wait (`Resume the engine…`, which asks first). A daily budget that is used up comes as the engine's question and stands first as well.
+- **Not yet…** is on every item except what stopped all work. It opens a sheet with a day, or a card number or a tag, and the owner's words. The item leaves the list until that day, until that card is done, or until that tag's cards are done; with nothing named it is back the next day. It is held with Undo like an answer. The hub offers the same on every item of its two queues.
+- **Held, then sent**: an answer, `Done` on a task and `Not yet` are held with Undo as the shell says (section 3).
+- **Empty**: "Nothing needs you." and one link, `3 agents are working` (`Nobody is working right now`), that opens Live; `Enter` opens it too.
+- **On a phone** the list is the same single column; an open item reads at 320 px without scrolling sideways, and its buttons stay in the item, not in a bar at the bottom.
+- **What is not here**: where the work stands is in the rail (on a phone in `More`) and on Live; what waits outside, what is owed outside, the pull requests in care, what he put off and what he did here today are under `Around the board` on Board (4.2); the holds, the facts and the trace of an item are in its card.
 
 ### 4.2 Board
 
-- **Header**: `BOARD` · the loop's name · "12 ready · 4 doing · 3 checking". Primary `New card` (`N`).
+- **Header**: `BOARD` · the loop's name · "12 ready · 4 doing · 3 checking". `Around the board`, with a count of what it lists, and primary `New card` (`N`).
+- **Around the board** (`#/board/around`, a page of its own with `Back to the board`): the pull requests in care, each with its area, the batch it stands on, its last look and a link; the questions waiting outside, read-only, each with who it waits on, its default and since when; the duties owed outside, read-only, each with its reference, its text, its moment, since when and its cards; what the owner put off, each with until when, his words and `Bring back`; and `Done here today`, every act of his on this board's page today, on any of his devices, with `Undo` while it can still be taken back. None of it is a decision, so none of it is counted on For you.
 - **Toolbar**: one bar that wraps onto a second line when the screen is narrow. It holds the filters `Series`, `Area` and `Reference` (the last one only when a card carries a reference), a search field (`/` focuses it), `Clear filters` while one is set, a selector for the label shown on cards (`Series`, `Area`, `Reference`, `None`), and a toggle `Put away (6)` that opens the sixth lane. Below 1000 px the filters fold behind a `Filters` button that counts the active ones.
 - **Filters and selectors**: every one of them, here, on the hub and in the rule sheet (`Whom it reaches`), is the same picker. A tap or click opens it once. It holds a search field, the values to tick, the chosen ones as chips that a tap removes, `Clear all` and `Done`. It stays open until a tap outside, `Esc` or `Done`; a change on the board that redraws the page leaves it open with its choice. A filter takes several values at once: a card shows when it matches any of them. A selector of one value closes when the value is picked. Below 760 px the picker opens as a sheet from the bottom. The page keeps the filters and the label after a reload, per board, in that browser.
 - **Five columns** share the width and fill the height. Each has a fixed head with its name and count, and its own scroll.
@@ -127,7 +110,7 @@ The home screen whenever something waits. One thing in the middle, the queue on 
 | Ideas | dashed outline, title, who proposed it | opens the card; `Accept`, `Take into consideration`, `Put away` and `Drop` are there |
 | Ready | its place in the order, title, one badge when blocked, unshaped, a blocker, or carrying a red probe | opens the card, with `Move up`, `Move down` and `Move to top` (the first card has only `Move down`); a mouse can also drag a card within the column (not on a phone). The order is the owner's and the engine takes from the top |
 | Doing | grouped by batch: batch, worker, model, a ticking timer, the agent's last line, `Open pull request #<n>` while it waits in one; under it the batch's cards | the batch head opens its agent in Live; a card opens |
-| Checking | the one thing it waits for: `your tick`, `review`, `probe still red` | opens the card; `Open your tick` goes to the item in Your turn |
+| Checking | the one thing it waits for: `your tick`, `review`, `probe still red` | opens the card; `Open your tick` goes to the item in For you |
 | Done | the newest thirty, each with what the tool saw | opens the card; a link under the column opens the register in Series |
 
 - **A card** is two lines of title at most, the number in mono before it, its state line, and the label chosen for cards. Critical cards carry a small red label; the label is text, not only colour.
@@ -186,7 +169,7 @@ The register. It answers "where does this line of work stand?" and "did this hap
 |---|---|
 | 1440 px and more | full rail; three panes where a screen has three; the inspector beside the columns |
 | 1100 to 1439 px | full rail; the third pane of a screen folds into a tab of the second; the inspector lies over the last columns |
-| 1000 to 1099 px | the rail narrows (92 px), each screen named under its icon, and its state moves to Your turn; two panes at most; board columns keep a minimum of 232 px and the board pane scrolls sideways, snapping to columns |
+| 1000 to 1099 px | the rail narrows (92 px), each screen named under its icon, and its state is in its titles and in `More`; two panes at most; board columns keep a minimum of 232 px and the board pane scrolls sideways, snapping to columns |
 | 760 to 999 px | compact, as below 760 px, with the narrow named rail in place of the bottom bar |
 | below 760 px | compact; the rail becomes a bar at the bottom with five icons (Rules and Health share "More") |
 
@@ -196,7 +179,7 @@ From 1000 px up the board's window itself does not scroll; each lane, pane, pane
 
 - The document scrolls, so the browser's bars can shrink and the page header leaves with the page. One pane at a time.
 - The board shows one lane, picked from the tab row, which stays at the top; a swipe sideways goes to the next lane. The filters open in a sheet.
-- A card, an item of Your turn and an agent's output open as full pages: `Back` at the top, and one bar at the bottom with one main button and `More`, which lists the rest. The page header and the bottom bar of screens are not shown there.
+- A card and an agent's output open as full pages: `Back` at the top, and one bar at the bottom with one main button and `More`, which lists the rest. The page header and the bottom bar of screens are not shown there.
 - An agent's output fills the screen and scrolls inside itself, so that it can follow the newest line.
 - `Back` returns the list to where it was scrolled to.
 
@@ -222,10 +205,10 @@ Golden Dusk:
 sans: Inter      mono: JetBrains Mono
 ```
 
-A kicker in gold mono capitals with a short gold rule before it. Titles in Inter 700 with tight tracking. Labels in mono capitals with wide tracking, in gray. Panels on ink with a one-pixel warm border and 14 px corners. The primary button is gold with ink text; there is one per screen. The stage of Your turn carries a soft shadow and a gold rule on its left edge. Two faint radial glows in the corners of the window, nothing else decorative.
+A kicker in gold mono capitals with a short gold rule before it. Titles in Inter 700 with tight tracking. Labels in mono capitals with wide tracking, in gray. Panels on ink with a one-pixel warm border and 14 px corners. The primary button is gold with ink text; there is one per screen. The open item of For you carries a soft shadow and a gold rule on its left edge. Two faint radial glows in the corners of the window, nothing else decorative.
 
 Motion: 150 to 250 ms, ease-out, for entering and leaving; none for data that only changes value. `prefers-reduced-motion` turns all of it off.
 
 ## 8. Reach
 
-Contrast of text on its ground is 4.5:1 or more; gray2 is used only for text of 12 px and larger that is not needed to act. Every control has a visible focus ring in gold-dim and a name a screen reader can say. Lists are lists, tables are tables, the rail is a navigation landmark, dialogs are dialogs. The live feed is a polite live region; the count of Your turn announces when it grows.
+Contrast of text on its ground is 4.5:1 or more; gray2 is used only for text of 12 px and larger that is not needed to act. Every control has a visible focus ring in gold-dim and a name a screen reader can say. Lists are lists, tables are tables, the rail is a navigation landmark, dialogs are dialogs. The live feed is a polite live region; the count of For you announces when it grows.

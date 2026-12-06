@@ -116,8 +116,8 @@ test('Not yet hides a question or a task of his own until what he names, or unti
 test('the page and the hub offer Not yet on their items, and the hub posts it to the board with its own token', withEnv({ git: false }, async (e) => {
   const page = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(page, /function stageHead\(it, meta\) \{\n.*data-act="notyet"/);
-  for (const stage of ['stQuestion', 'stMerge']) assert.match(page, new RegExp(`function ${stage}\\([^]*?stageHead\\(`), stage);
-  assert.match(page, /function ownBlock\([^]*?data-act="notyettask"/);
+  for (const stage of ['stQuestion', 'stDo']) assert.match(page, new RegExp(`function ${stage}\\([^\\n]*\\n(?:  .*\\n)*?.*data-act="notyet"`), stage);
+  assert.match(page, /notyet: \(\) => \{ const it = curItem\(\); if \(it && it\.kind === 'task'\) ACT\.notyettask\(String\(it\.task\)\)/);
   assert.match(fs.readFileSync(HUB_PAGE, 'utf8'), /data-act="notyet" data-board="/);
   e.ok(['init', 'g', '--words', 'go']);
   const hub = makeHub({ env: { ...e.env, MINIONS_HOME: path.join(e.base, 'home') }, syncEvery: 0 });
