@@ -6,6 +6,9 @@ import { withEnv, script, codeOf, commitFile, git, until, midday } from './helpe
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { partsProblem } from '../lib/asked.mjs';
 import { Refusal } from '../lib/util.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
+import { openLead } from '../lib/briefs.mjs';
 import { HEAD, WORKER, MARKERS, GO, go, DIES, runner, setup, tick, of, settle, coming, started, LEAD_SEES, stallReview } from './engine-kit.mjs';
 
 test('engine: a review whose reviewer ends as often as attempts allows with no verdict stays with the console when there is no lead runner: the owner is asked nothing; next, owner and health show it stalled', withEnv({}, async (e) => {
@@ -61,6 +64,19 @@ test('engine: a review whose reviewer never hands in a verdict opens a lead call
   assert.equal(e.json(['health']).stalled.value, 1);
   tick(e);
   assert.equal(of(e, 'lead.open').length, 1);
+}));
+
+test('a lead on a stalled review that gives it a fresh reviewer names that review as what it made', withEnv({}, async (e) => {
+  setup(e);
+  await stallReview(e);
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  const lead = openLead(ctx, 'stalled', of(e, 'review.open')[0].id);
+  assert.match(e.ok(['brief', `L${lead.no}`]), /--made <D\|Q\|card\|B\|V>/);
+  assert.match(e.run(['lead', `L${lead.no}`, '--made', 'V1', '--note', 'early']).err, /V1 was not written or changed since L1 opened/);
+  e.ok(['review', 'B1']);
+  assert.match(e.ok(['lead', `L${lead.no}`, '--made', 'V1', '--note', 'a fresh reviewer finishes it']), /^L1 closed: made V1 · a fresh reviewer/m);
+  assert.deepEqual(of(e, 'lead.close')[0].outcome, { made: of(e, 'review.open')[0].id });
 }));
 
 const drifts = async (e) => {
