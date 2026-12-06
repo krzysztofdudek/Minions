@@ -814,7 +814,7 @@ export class Board {
   }
 
   needsRepro(card) {
-    return card.kind === 'defect' && !card.criteria.some((c) => c.by === 'run') && this.liveProbes(card).length === 0;
+    return card.kind === 'defect' && !card.unshownWork && !card.criteria.some((c) => c.by === 'run') && this.liveProbes(card).length === 0;
   }
 
   unreproduced(card) {
@@ -1454,7 +1454,7 @@ const HANDLERS = {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null, pick: null,
-      doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, markAt: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
+      doc: null, out: null, considered: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
@@ -1547,6 +1547,7 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n };
+      if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, e);
     }
   },

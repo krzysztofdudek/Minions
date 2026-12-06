@@ -107,6 +107,11 @@ export function unshownWaits(ctx, nowMs = clockMs()) {
   return timed(b, faultWaits(ctx, b), nowMs);
 }
 
+// the card ids of the defects whose fault no command shows here: the lead decides those itself
+export function unshownIds(ctx) {
+  return new Set(unshownWaits(ctx).map((w) => w.ref));
+}
+
 export function allWaits(ctx, nowMs = clockMs()) {
   return [...unheldWaits(ctx, nowMs), ...unshownWaits(ctx, nowMs)].sort((x, y) => y.ms - x.ms);
 }
@@ -126,7 +131,7 @@ function faultWaits(ctx, b) {
   const tips = new Map();
   const out = [];
   for (const c of b.cardsIn('ready')) {
-    if (c.kind !== 'defect' || b.dispatchBlockers(c).length || b.unshaped(c)) continue;
+    if (c.kind !== 'defect' || c.unshownWork || b.dispatchBlockers(c).length || b.unshaped(c)) continue;
     const start = reproStart(ctx, c, tips);
     if (!start) continue;
     const bare = b.needsRepro(c);
