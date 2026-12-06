@@ -650,14 +650,14 @@ export async function ping(rec, ms = 1500) {
 // a server that takes the connection and answers late is busy building its state, not gone
 const BUSY_PING_MS = 60000;
 
-// silent: the recorded process lives and nothing says its server is gone, so the record stays
+// silent: the recorded process lives and nothing says its server is gone, so the record stays; another server answering at its port does not say it either (macOS lets one bind a port a wildcard server holds)
 export async function lookForServer(file) {
   const rec = readJson(file, null);
   if (!rec || !pidAlive(rec.pid)) return {};
   let said = await answer(rec, 1500);
   if (said === 'late' && pidAlive(rec.pid)) said = await answer(rec, BUSY_PING_MS);
   if (said === 'yes') return { running: rec };
-  if (said === 'other' || !rec.id || !rec.port || !pidAlive(rec.pid)) return {};
+  if (!rec.id || !rec.port || !pidAlive(rec.pid)) return {};
   return { silent: rec };
 }
 

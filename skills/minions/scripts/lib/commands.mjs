@@ -101,6 +101,30 @@ export const COMMANDS = {
   help: { usage: 'help [<command>]', root: false, run: helpCmd },
 };
 
+const ALWAYS_FLAGS = new Set(['root', 'record', 'by', 'words', 'file', 'json', 'help', 'version']);
+const EXTRA_FLAGS = { _engine: ['parent', 'via', 'url'] };
+const FLAGS_OF = { edit: ['add'] };
+const allowed = new Map();
+
+export function flagsOf(command) {
+  if (allowed.has(command)) return allowed.get(command);
+  const names = new Set([...ALWAYS_FLAGS, ...(EXTRA_FLAGS[command] ?? [])]);
+  for (const c of [command, ...(FLAGS_OF[command] ?? [])]) for (const m of COMMANDS[c].usage.matchAll(/--([a-z][a-z-]*)/g)) names.add(m[1]);
+  allowed.set(command, names);
+  return names;
+}
+
+const RENAMED = { series: 'tag', tags: 'tag', criterion: 'c', criteria: 'c' };
+
+export function unknownFlag(command, given) {
+  const known = flagsOf(command);
+  const bad = Object.keys(given).filter((f) => !known.has(f));
+  if (!bad.length) return null;
+  const flag = bad[0];
+  const mean = RENAMED[flag] && known.has(RENAMED[flag]) ? RENAMED[flag] : [...known].find((k) => k === `${flag}s` || `${k}s` === flag);
+  return { flag, mean: mean ?? null, all: bad };
+}
+
 function helpCmd(ctx) {
   const name = ctx.args.pos[0];
   if (name && COMMANDS[name]) {

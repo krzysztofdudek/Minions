@@ -926,3 +926,25 @@ test('page: a pull request still in care is no item of For you, so the heading a
   assert.doesNotMatch(build, /openPrItem/);
 });
 
+
+test('page: a state that differs from the last only in its stamp and the seconds a piece has run redraws nothing, but still refreshes the open details', async () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const h = new Function(`
+    let loading = null, loadAgain = false;
+    const calls = []; let next = null;
+    const S = { ready: true, connected: true, stale: false, loadErr: null, data: null, hide: new Set(), hideWords: false, hideCards: new Set(), screen: 'board' };
+    const now = () => 1; const getJson = async () => next; const queueItem = (w) => w; const pendingHides = () => new Set(); const pendingKind = () => false; const PENDING = [];
+    const cardsOfHeld = () => []; const buildModel = (st) => st; const route = () => {};
+    const applyUpdate = (r) => calls.push('redraw ' + r); const refreshDetails = () => calls.push('details');
+    ${['same', 'timeless', 'loadState'].map((n) => pageCode(html, n)).join('\n')}
+    return { S, calls, load: async (st, reason) => { next = st; await loadState(reason); } };`)();
+  const state = (at, secs, line) => ({ n: 4, at, columns: { doing: [{ batch: 'B1', secs, line }] }, agents: [{ label: 'A1', secs }], waiting: [] });
+  await h.load(state('2026-12-06T10:00:00Z', 5, 'a'), 'first');
+  h.calls.length = 0;
+  await h.load(state('2026-12-06T10:00:09Z', 14, 'a'), 'event');
+  assert.deepEqual(h.calls, ['details'], 'only the stamp and the seconds moved: nothing is redrawn');
+  await h.load(state('2026-12-06T10:00:12Z', 17, 'b'), 'event');
+  assert.deepEqual(h.calls, ['details', 'redraw event', 'details'], 'the last line of the agent changed: the board is redrawn');
+  await h.load(state('2026-12-06T10:00:13Z', 18, 'b'), 'act');
+  assert.deepEqual(h.calls.slice(3), ['redraw act', 'details'], 'a change the owner made is always redrawn');
+});
