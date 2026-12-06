@@ -167,8 +167,9 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
     ok(!(await page.$('#plan-b [data-act]:not([data-act="plancard"]):not([data-act="planfold"]):not([data-act="plandone"]):not([data-act="clearf"]):not([data-act="parktag"]):not([data-act="closetag"]):not([data-act="reopentag"])')) && !(await page.$('#hdr .btn.primary')), 'the screen holds no act that changes the board but the ones of a tag\'s register, and each of those asks first');
     if (compact) await page.click('[data-k="f-sheet"]');
     await pick(page, 'planby', 'release');
-    if (compact && await page.$('#layer.on [data-dlg="close"]')) await page.click('#layer.on [data-dlg="close"]');
+    if (compact) ok(!(await page.$('#layer.on')), 'on a phone one Done closes the Filters sheet after Group by');
     await settle(page, 900);
+    if (compact) await shot(page, 'plan-group-done');
     ok(/\?by=release$/.test(await hash(page)), 'the family picked shows in the address: ' + (await hash(page)));
     let gs = await groups();
     ok(gs.length === 13 && gs[12].key === '~none' && /No release/.test(gs[12].head), 'twelve releases and, last, the cards with no release: ' + gs.map((g) => g.key).join(' '));
@@ -234,7 +235,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
       if (clear) await clear.click();
       for (const v of values) { await page.click('.pk-root.on [data-pkv="' + v + '"]'); await sleep(120); }
       await page.click('.pk-root.on .pk-done');
-      if (compact && await page.$('#layer.on [data-dlg="close"]')) await page.click('#layer.on [data-dlg="close"]');
+      if (compact) ok(!(await page.$('#layer.on')), 'on a phone one Done closes the Filters sheet after Group by');
       await settle(page, 900);
     };
     const kids = (key) => page.$$eval('#plan-b .pg[data-group="' + key + '"] > .pkids > .pg', (x) => x.map((g) => ({ key: g.getAttribute('data-group'), open: g.querySelector('.pg-h').getAttribute('aria-expanded') === 'true', head: g.querySelector('.pg-h').textContent })));
