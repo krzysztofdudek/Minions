@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { withEnv, git, script, commitFile, codeOf, trackEvents, SCRIPT, cloneRepo } from './helpers.mjs';
 import { tamperedFile } from '../lib/probes.mjs';
 import { maxNumbers, parseLabel, label } from '../lib/ids.mjs';
@@ -55,6 +55,19 @@ test('a stale lock is taken over; a held lock is waited for', withEnv({}, async 
   assert.equal(code, 0);
   assert.ok(Date.now() - started >= 350);
   assert.equal(e.json(['list', 'cards']).cards.length, 2);
+}));
+
+test('a record lock whose writer was killed is taken over at once, as on Windows when serve --stop ends a server mid-write', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const lock = path.join(e.dir, '.minions', 'local', 'lock');
+  const dead = spawnSync(process.execPath, ['-e', '']).pid;
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'owner'), `${dead}\n${new Date().toISOString()}\nkilledwriter\n`);
+  const started = Date.now();
+  e.ok(['add', 'after a killed writer', '--words', 'w']);
+  assert.ok(Date.now() - started < 8000, `waited ${Date.now() - started} ms`);
+  assert.ok(!fs.existsSync(lock));
+  assert.equal(e.json(['list', 'cards']).cards.length, 1);
 }));
 
 test('two writers: event files merge, a number given twice while the board changed the clone that drives it, as a tool from before the hand-over of numbering wrote it, is reported and renumbered, references resolve', withEnv({}, (e) => {

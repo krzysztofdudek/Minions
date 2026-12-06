@@ -5,7 +5,7 @@ import { runnerOf } from './runners.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
 import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
-import { cardJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, consideredText, onceRulingsAbout } from './views.mjs';
+import { cardJson, changelogJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, consideredText, onceRulingsAbout } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { consoleThings, settles, thingLabel } from './settle.mjs';
 import { criterionText } from './input.mjs';
@@ -434,6 +434,7 @@ export function cardState(ctx, no, { hubbed = false } = {}) {
       ...cardJson(ctx, card), column: b.column(card), plain: card.plain ?? null, why: card.why, words: card.words ?? null, via: card.via ?? null, at: card.at, accepted: acceptReason(ctx, card),
       rank: card.rank, for: card.for ?? null, after: b.cardsOf(card.after).map((c) => c.no), caused_by: b.cardsOf(card.caused_by).map((c) => c.no), from: card.from ? b.label(card.from) : null,
       considered: consideredText(b, card),
+      changelog: changelogJson(card),
       doc: card.doc ?? null,
       far: farCards(ctx, card, { hubbed }),
       linked: Object.fromEntries([['from', b.cameFrom(card)], ['to', b.ledTo(card)], ['related', b.relatedOf(card)]].map(([k, list]) => [k, list.map((c) => ({ no: c.no, title: c.title, column: b.column(c) }))])),
@@ -444,7 +445,7 @@ export function cardState(ctx, no, { hubbed = false } = {}) {
       history: cardEvents(b, card).reverse().map((e) => feedLine(b, e)),
       batch: batch ? {
         label: `B${batch.no}`, state: batch.state, session: holderName(b, batch) ?? (byHand(b, batch) ? sessionName(batch.by, batch.via) : null), atWork: handHeld(b, batch), worker: batch.worker, model: batch.model, branch: batch.branch, worktree: batch.worktree, bring: batch.bring, checkout: checkoutWait(batch), pr: batch.pr?.url ?? null, checks: batch.pr ? b.lastLook(batch)?.gates ?? null : null,
-        runs: [...b.runs.values()].filter((r) => r.batch === batch.id).map((r) => ({ label: `R${r.no}`, text: runLine(b, r) })),
+        runs: [...b.runs.values()].filter((r) => r.batch === batch.id || !!r.group?.includes(batch.id)).map((r) => ({ label: `R${r.no}`, text: runLine(b, r) })),
         reviews: b.batchReviews(batch).map((r) => ({ label: `V${r.no}`, round: r.round, reviewer: r.reviewer, verdict: r.verdict?.verdict ?? null })),
         agents: [...b.agents.values()].filter((a) => a.ref === batch.id).map((a) => ({ label: `A${a.no}`, role: a.role, state: a.state, alive: a.state === 'running' && pidAlive(a.pid) })),
       } : null,

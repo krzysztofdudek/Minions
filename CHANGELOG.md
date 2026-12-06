@@ -79,6 +79,9 @@ What changed between versions of Minions, for the person who runs one version an
 - When a question about replacing, retiring or rewriting a probe comes to the lead, and the lead already ruled one like it, the lead sees that earlier ruling. It then records a rule when the matter is technical, or asks you once, with the rule as option 1, when the matter is yours.
 - With the engine on and `land.auto` on (the default), `minions next` no longer offers `minions land B<n>` for a reported batch: the engine lands it.
 - A worker whose card changes behaviour that a test of the project checks updates that test in the same batch, instead of stopping to ask you, and lists the update in the report with the old and the new expectation. The reviewer checks each update. A weakened check that the card does not change sends the batch back once a probe shows the loss.
+- With the engine on and a hub or server driving it on the same machine, a worker's report no longer waits for other landings. It answers `B3 reported: the engine lands it with the other batches that are ready. Your part is done.`, and the worker ends.
+- The engine lands the reported batches of a repository together. It merges them into one candidate and runs the landing check and the probes on it once. When that is green, all of them land. When it is red, the engine lands them one at a time, in the order they were reported, and only the batch that breaks the check goes back to its worker. A batch that conflicts with another one of the group lands on its own after the group.
+- A reported batch that waits only for the engine to land it, with its landing check green at its reported tip, no longer holds a `wip` slot or its area. The next card of that area can start.
 
 ### Fixed
 

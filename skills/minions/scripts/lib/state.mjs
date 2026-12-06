@@ -70,6 +70,7 @@ export class Board {
     this.fine = new Set();
     this.cleared = new Map();
     this.laters = new Map();
+    this.releases = new Map();
     this.owedLines = new Map();
     this.refStates = new Map();
     this.repointed = new Map();
@@ -218,7 +219,18 @@ export class Board {
   }
 
   slotBatches() {
-    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.prWaits(x));
+    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.prWaits(x) && !this.landsByEngine(x));
+  }
+
+  landsByEngine(batch) {
+    if (batch.state !== 'reported' || !this.engine.on || !this.config.get('land.auto') || this.deliversPr() || batch.here || (batch.result ?? 'merge') !== 'merge') return false;
+    return !this.needsReview(batch) && !this.batchHold(batch) && this.greenTip(batch);
+  }
+
+  greenTip(batch) {
+    const lc = this.config.landCheck();
+    if (!lc) return true;
+    return this.m(`greenTip:${batch.id}:${batch.tip}`, () => [...this.runs.values()].some((r) => r.batch === batch.id && r.commit === batch.tip && r.check === lc && r.configured && r.state === 'done' && r.exit === 0 && !r.dirty && !r.tampered && (!r.detached || r.endCommit === r.commit)));
   }
 
   dispatchSlots() {
@@ -512,8 +524,8 @@ export class Board {
   onTarget(r) {
     if (r.where === 'target') return true;
     if (r.where !== 'landing' || !r.commit) return false;
-    const x = r.batch ? this.batches.get(r.batch) : null;
-    return !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit || (!!x.reverted?.checked && x.reverted.checked === r.commit));
+    const ids = r.batch ? [r.batch] : r.group ?? [];
+    return ids.map((id) => this.batches.get(id)).some((x) => !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit || (!!x.reverted?.checked && x.reverted.checked === r.commit)));
   }
 
   greenAt(card, pred) {
@@ -749,7 +761,7 @@ export class Board {
   }
 
   holdsArea(batch) {
-    return batch.state !== 'reported' || !this.batchHold(batch);
+    return batch.state !== 'reported' || !(this.batchHold(batch) || this.landsByEngine(batch));
   }
 
   usesRefs() {
@@ -1336,7 +1348,7 @@ const HANDLERS = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null, pick: null,
       doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, markAt: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
-      exhibits: [], returns: [], findings: [], proof: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
+      exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
     card.remark = remarkOf(e);
@@ -1376,6 +1388,18 @@ const HANDLERS = {
         const r = b.cards.get(rid);
         if (r && builtToEarlier(c, r)) c.builtTo[rid] = { text: agreedText(r), n: e.n, confirmed: { by: e.by, note: e.note ?? null, n: e.n, at: e.at } };
       }
+    }
+  },
+  'card.changelog'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c && !c.released) c.changelog = e.entry ? { group: e.entry.group, line: e.entry.line, by: e.by, n: e.n, at: e.at } : null;
+  },
+  release(b, e) {
+    const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+    b.releases.set(`${r.repo ?? ''}@${r.version}`, r);
+    for (const id of r.cards) {
+      const c = b.cards.get(id);
+      if (c) c.released = { version: r.version, date: r.date, n: e.n, at: e.at };
     }
   },
   'card.finding'(b, e) {
@@ -1545,6 +1569,7 @@ const HANDLERS = {
       if (r && r.state === 'done') {
         keep.push(id);
         if (c) c.proof = r.proof ?? c.proof;
+        if (c && r.changelog !== undefined && !c.released) c.changelog = r.changelog ? { group: r.changelog.group, line: r.changelog.line, by: e.by, n: e.n, at: e.at } : null;
       } else if (c) {
         c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n };
       }
@@ -1710,7 +1735,7 @@ const HANDLERS = {
   },
   run(b, e) {
     const r = b.create('run', e, {
-      check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, review: e.review ?? null,
+      check: e.check ?? null, cmd: e.cmd ?? null, repo: e.repo ?? null, where: e.where ?? 'other', batch: e.batch ?? null, group: Array.isArray(e.group) ? e.group : null, review: e.review ?? null,
       probe: e.probe ?? null, commit: e.commit ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
       tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null,
