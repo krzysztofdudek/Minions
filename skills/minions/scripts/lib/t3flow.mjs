@@ -186,10 +186,10 @@ export function waiterMain(argv, env = process.env) {
       return 1;
     }
   }
+  if (last.status === 'paused') cancel(env, last.runId, 'its step failed: Minions counts it as a failed attempt and starts a new one itself');
   const result = last.result && typeof last.result === 'object' ? last.result : {};
   const threadId = result.threadId ?? null;
-  const reply = (threadId && lingers(env, threadId, every)) ?? result.reply ?? null;
-  if (last.status === 'paused') cancel(env, last.runId, 'its step failed: Minions counts it as a failed attempt and starts a new one itself');
+  const reply = (threadId ? lingers(env, threadId, every) : null) ?? result.reply ?? null;
   const error = last.status === 'completed' ? null : hint(String(last.detail ?? '') || `the run ended ${last.status}`);
   say({ runId: last.runId, threadId, status: last.status, reply, error });
   return last.status === 'completed' ? 0 : 1;
