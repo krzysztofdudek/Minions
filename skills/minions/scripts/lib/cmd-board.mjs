@@ -1336,7 +1336,9 @@ export function cmdLater(ctx) {
   const item = laterTarget(ctx, target);
   const b = ctx.board();
   if (item.question) refuseSelfWait(ctx, until, b.heldCards(item.question).map((c) => c.id), `Q${item.question.no}`);
-  if (until.card && item.cards.includes(until.card)) throw new Refusal(`${item.name} waits on you about card ${b.cards.get(until.card).no} itself, so it would never come back; nothing is recorded`, ctx.retry('--until <YYYY-MM-DD, another card or a tag>', { drop: ['until'] }));
+  const own = until.card ? [b.cards.get(until.card)] : until.tag ? b.cardsLeft(until.tag) : [];
+  const stuck = own.find((c) => item.cards.includes(c.id));
+  if (stuck) throw new Refusal(`${item.name} waits on you about card ${stuck.no} itself${until.tag ? `, which is in ${until.tag}` : ''}, so it would never come back; nothing is recorded`, ctx.retry('--until <YYYY-MM-DD, another card or tag>', { drop: ['until'] }));
   ctx.append([{ do: 'later', items: item.keys, until }]);
   ctx.out(`${item.name} put off ${untilText(ctx.board(), until)}: it leaves your list until then`);
 }
