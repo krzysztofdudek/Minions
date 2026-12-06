@@ -1547,7 +1547,8 @@ export function cmdAnswer(ctx) {
   if (q.to === 'outside' && !who) throw new Refusal(`Q${q.no} is asked to someone outside: say who gave the answer`, ctx.retry('--who "<who gave it>"', { drop: ['who'] }));
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
-  const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : heldBefore.length ? [`card:${heldBefore.join(',')}`] : ['once'];
+  const about = [...new Set([...heldBefore, ...(q.card ? [q.card] : [])])];
+  const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : about.length ? [`card:${about.join(',')}`] : ['once'];
   const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx.board(), text) : null;
   if (pointed) {
     ctx.append([{ do: 'answer', question: q.id, text, scope, who, points: pointed.id }]);

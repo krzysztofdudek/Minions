@@ -4,7 +4,7 @@ import { byRank, twinText, twinToCancel } from './state.mjs';
 import { askCommand } from './asked.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
-import { numberingWriter } from './ids.mjs';
+import { numberingWriter, splitId } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { pickKey } from './agents.mjs';
@@ -58,8 +58,10 @@ export function boardStill(b) {
   return !b.cardsIn('ready').some((c) => !b.blocked(c) && !b.unshaped(c) && !b.needsRepro(c));
 }
 
+// an agent that ended after this board was read may have handed in work the board does not hold yet: for the engine, whose round records
+// the ends of its own agents and then reads the board again, such an agent is at work until its end is on the record, not until its process is gone
 export function liveAgent(b, ref) {
-  for (const a of b.agents.values()) if (a.ref === ref && a.state === 'running' && pidAlive(a.pid)) return a;
+  for (const a of b.agents.values()) if (a.ref === ref && a.state === 'running' && (splitId(a.id)[0] === b.ender || pidAlive(a.pid))) return a;
   return null;
 }
 
@@ -356,8 +358,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     add(`B${x.no} stands on B${lower.no}, which was ${lower.state}, and holds its work: cancel it so its cards start again from the target`, `${m} cancel B${x.no} --why "B${lower.no}, which it stood on, was ${lower.state}"`, { engine: false });
   }
   for (const x of staleBatches(b).filter((y) => !ctx.awayBatch(y))) add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
-  const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
-  for (const repo of repos) {
+  for (const repo of b.debtRepos()) {
     const d = b.debt(repo);
     const open = [...b.reviews.values()].some((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
     const cmd = ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`);

@@ -272,6 +272,11 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
 - `none`: no review.
   A `[see]` criterion on such a card still needs a `card.see` or a review, so a landed batch that holds an unsatisfied `[see]` criterion is in the debt too.
 
+Every other card in Checking that waits for a look is in the debt by itself, whatever its batch: one finished by hand (`done`), one whose batch was cancelled, one whose batch an earlier review covered without giving the look, and one whose result is only recorded (6.1).
+A card whose result is shown is left out: its look removes the branch it is kept on, so it stays with whoever it is shown to.
+It counts as one card and no lines, its age runs from when it was finished, and the next debt review of its repository (and area) takes it.
+A card that a confirmed blocking finding is about waits for the card filed for that finding instead (7.6, rule 8); when that card is dropped, the next debt review takes it.
+
 A batch takes the strictest requirement among its cards.
 While the debt of an area is over twice a threshold, no new batch is proposed or dispatched in that area.
 

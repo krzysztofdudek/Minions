@@ -43,12 +43,18 @@ function cardHead(b, c, withTags = true) {
   return `${c.no} · ${c.title}   [${bits.join(' · ')}]`;
 }
 
-function lookLines(b, batches) {
-  const waiting = batches.flatMap((x) => b.cardsOf(x.active).filter((c) => b.waitsForLook(c)).map((c) => ({ c, x })));
+function finishedText(b, c) {
+  const x = c.landed ? b.batches.get(c.landed.batch) : null;
+  if (!c.landed) return c.done ? `finished by ${c.done.by} ${ageText(c.done.at)}, not by a landing` : 'not finished now';
+  return `${c.landed.result === 'record' ? 'recorded' : 'landed'} ${ageText(c.landed.at)}${x ? ` (B${x.no})` : ''}`;
+}
+
+function lookLines(b, batches, looks) {
+  const waiting = [...batches.flatMap((x) => b.cardsOf(x.active)), ...looks].filter((c) => b.waitsForLook(c));
   if (!waiting.length) return [];
   return [
     'Each card here waits for a look. This review gives it, unless a confirmed blocking finding is about the card: then the card waits for the card filed for that finding.',
-    ...waiting.map(({ c, x }) => `${cardHead(b, c, false)}   ${c.criteria.filter((cr) => cr.by === 'see').map((cr) => critText(b, cr)).join(' · ')} · landed ${ageText(x.landed.at)} (B${x.no})`),
+    ...waiting.map((c) => `${cardHead(b, c, false)}   ${c.criteria.filter((cr) => cr.by === 'see').map((cr) => critText(b, cr)).join(' · ')} · ${finishedText(b, c)}`),
   ];
 }
 
@@ -297,19 +303,20 @@ export function visitBrief(ctx, batch) {
   return out.join('\n');
 }
 
-function reviewCardLines(ctx, c, review, batch, budget) {
+function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
   const b = ctx.board();
   const lines = [cardHead(b, c, false), ...docLines(ctx, c, budget), ...addedLines(b, c)];
   const items = [];
+  const said = (apart && c.done?.note) || c.proof;
   const pad = (t) => (t.length < 30 ? t.padEnd(30) : t + '  ');
   for (const cr of c.criteria) {
     const t = critText(b, cr);
     if (cr.by === 'run') {
       const check = cr.check || b.config.landCheck();
       const commit = batch ? review.to : c.landed?.checked ?? c.landed?.commit;
-      const r = b.lastRun((x) => x.check === check && x.commit === commit && x.state === 'done' && !x.probe);
-      items.push(`${pad(t)}${r ? `seen: R${r.no} ${check} ${r.exit === 0 ? 'green' : 'RED'} at ${short(r.commit)}` : `not run at ${short(commit)}`}`);
-    } else if (cr.by === 'see') items.push(`${pad(t)}${c.proof ? `said: "${cut(c.proof, 160)}"` : 'said: nothing'}`);
+      const r = apart ? b.runOk(c, check) : b.lastRun((x) => x.check === check && x.commit === commit && x.state === 'done' && !x.probe);
+      items.push(`${pad(t)}${r ? `seen: R${r.no} ${check} ${r.exit === 0 ? 'green' : 'RED'} at ${short(r.commit)}` : apart ? 'not seen green since it was finished' : `not run at ${short(commit)}`}`);
+    } else if (cr.by === 'see') items.push(`${pad(t)}${said ? `said: "${cut(said, 160)}"` : 'said: nothing'}`);
     else items.push(`${pad(t)}${c.ticks.size ? 'ticked by the owner' : 'waits for the owner'}`);
   }
   for (const pid of c.probes) {
@@ -318,7 +325,7 @@ function reviewCardLines(ctx, c, review, batch, budget) {
     const runs = [...b.runs.values()].filter((r) => r.probe === p.id || r.id === p.run);
     const red = runs.find((r) => r.exit !== 0);
     const commit = batch ? review.to : c.landed?.checked ?? c.landed?.commit;
-    const green = runs.find((r) => r.exit === 0 && !r.tampered && r.commit === commit);
+    const green = apart ? b.probeGreen(c, p) : runs.find((r) => r.exit === 0 && !r.tampered && r.commit === commit);
     items.push(`${pad(`probe P${p.no}`)}seen: ${red ? 'red before' : 'not seen red'}, ${green ? `green at ${short(green.commit)}` : 'not green yet'}`);
   }
   if (items.length) {
@@ -360,7 +367,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const debt = review.kind === 'debt';
   const batch = debt ? null : b.batches.get(review.batch);
   const batches = debt ? review.covered.map((id) => b.batches.get(id)) : [batch];
-  const cards = batches.flatMap((x) => b.cardsOf(x.active));
+  const looks = b.cardsOf(review.looks);
+  const cards = b.reviewCards(review);
   const out = [debt ? `# Reviewer brief · review V${review.no} of everything landed since ${short(review.from)}` : `# Reviewer brief · review V${review.no} of batch B${batch.no}`];
   const only = review.paths?.length ? ` -- ${review.paths.map(quote).join(' ')}` : '';
   out.push(`You judge work you did not write. Scope: ${short(review.from)}..${short(review.to)} in ${reviewCheckout(ctx, review)} (\`git diff ${review.from}..${review.to}${only}\`). Change no file there.`);
@@ -374,8 +382,10 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     if (debt) cl.push(`B${x.no}, landed at ${short(x.landed.commit)}:`);
     for (const c of b.cardsOf(x.active)) cl.push(...reviewCardLines(ctx, c, review, debt ? null : x, budget));
   }
+  if (looks.length) cl.push('Outside those batches, each waiting for a look. Its change may be older than the range above: judge it as it stands now, from its criteria and what was said.');
+  for (const c of looks) cl.push(...reviewCardLines(ctx, c, review, null, budget, true), `   ${finishedText(b, c)}`, ...exhibitLines(ctx, c));
   section(out, 'Cards in scope', cl);
-  if (debt) section(out, 'Waiting for a look', lookLines(b, batches));
+  if (debt) section(out, 'Waiting for a look', lookLines(b, batches, looks));
   if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));
   const saw = [];
   const runs = [...b.runs.values()].filter((r) => !r.probe && r.state === 'done' && batches.some((x) => r.batch === x.id || !!r.group?.includes(x.id)) && (debt || r.commit === review.to));
@@ -466,8 +476,7 @@ function driftSituation(ctx, lead) {
   const review = b.reviews.get(lead.ref);
   const entries = review ? driftEntries(review) : [];
   const d = entries[lead.entry - 1] ?? { question: '', options: [] };
-  const batches = review ? (review.kind === 'batch' ? [review.batch] : review.covered).map((id) => b.batches.get(id)).filter(Boolean) : [];
-  const cards = batches.flatMap((x) => b.cardsOf(x.active));
+  const cards = review ? b.reviewCards(review) : [];
   const options = (d.options ?? []).map(splitOption);
   const parts = { text: d.question, context: d.context, options, recommend: d.recommend, because: d.because, meanwhile: d.meanwhile ?? null, nothing: d.meanwhile == null };
   const told = [
@@ -576,8 +585,8 @@ export function leadSituation(ctx, lead) {
   }
   if (lead.situation === 'stalled') {
     const r = b.reviews.get(lead.ref);
-    const batches = r ? (r.kind === 'batch' ? [r.batch] : r.covered).map((id) => b.batches.get(id)).filter(Boolean) : [];
-    const cards = batches.flatMap((x) => b.cardsOf(x.active));
+    const batches = r ? b.reviewBatches(r) : [];
+    const cards = r ? b.reviewCards(r) : [];
     const last = r ? reviewerRuns(b, r).pop() : null;
     const what = r?.kind === 'batch' ? `of batch B${batches[0]?.no ?? '?'}` : 'of the debt';
     return {

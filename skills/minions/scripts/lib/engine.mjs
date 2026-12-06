@@ -162,6 +162,8 @@ const SETTLES_A_ROUND = 10;
 export class Tick {
   constructor(ctx) {
     this.ctx = ctx;
+    ctx.endsAgents = true;
+    ctx.invalidate();
     this.done = [];
     this.started = 0;
     this.stopped = null;
@@ -290,7 +292,7 @@ export class Tick {
   startReviewer(review) {
     const b = this.b;
     const batch = review.batch ? b.batches.get(review.batch) : null;
-    const cards = batch ? b.cardsOf(batch.active) : review.covered.flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? []));
+    const cards = b.reviewCards(review);
     const tries = agentsOn(b, review.id, 'reviewer').length;
     const code = newCode();
     const before = [{ do: 'review.code', review: review.id, code: hashCode(code, review.id) }];
@@ -732,8 +734,7 @@ export class Tick {
 
   *debt() {
     const b = this.b;
-    const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
-    for (const repo of repos) {
+    for (const repo of b.debtRepos()) {
       if (this.away(repo)) continue;
       yield;
       const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
