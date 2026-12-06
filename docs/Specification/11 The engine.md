@@ -98,10 +98,11 @@ Then, in order:
    Over a threshold, or a card has waited for a look longer than `checkpoint.look`, or under it when nothing else can move and the debt holds a card (7.3), and no open debt review for that repository and area: open one and start a reviewer.
    7a.
    **Waits nobody holds** (9).
-   First close each open lead call `wait` on which no lead runs and whose wait has ended (note `what it was raised for no longer waits`).
+   Each open lead call `wait` on which no lead runs and whose wait has ended is closed before the leads of open calls are started (note `what it was raised for no longer waits`).
+   The cards nobody holds (9.1) are looked at last in the round, after Dispatch, so that a card this round takes up gets no call.
    Then, with a `lead` runner set, open a lead call `wait` (`ref` the batch, card or agent, `key` the kind and that ref, `cards`) for each wait that has waited `wait.limit` minutes, and another each time `wait.limit` minutes have passed since the last one closed, up to `attempts`, as in step 6a.
    A card that stopped twice gets one call for each stop.
-   A ready defect that no run shows red on the target (it has no probe and no check of its own, or its probe or check passes there) gets one such call at once, without `wait.limit`: the lead shows its fault with a probe, or asks the owner one question that blocks the card (`--blocks`). While nothing moves the defect it gets another call at once, up to `attempts`; a question that blocks the card holds it out of the wait until he answers.
+   A ready defect that no run shows red on the target (it has no probe and no check of its own, or its probe or check passes there) gets one such call at once, without `wait.limit`: the lead shows its fault with a probe, or decides it itself; only a question about what the product should do goes to the owner, and it blocks the card (`--blocks`). While nothing moves the defect it gets another call at once, up to `attempts`; a question that blocks the card holds it out of the wait until he answers, except one a lead may take back (9.1).
    After that the owner gets one question, as in step 6a, except about a card that stopped twice.
 8. **Shaping.**
    Accepted, unshaped cards and no open `shape` call: open one.
