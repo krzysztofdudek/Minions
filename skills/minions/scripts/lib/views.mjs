@@ -297,7 +297,7 @@ export function digest(ctx, { withRules = true } = {}) {
   lines.push(...holdLines(b));
   const unsynced = b.mode === 'shared' ? unsyncedLine(ctx) : null;
   if (unsynced) lines.push(`${unsynced}     → ${ctx.cmd('sync')}`);
-  lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`);
+  lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.push && h.push.level !== 'ok' ? ` · push: ${h.push.text}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`);
   lines.push('');
   const driven = b.engine.on && (serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env));
   const moves = computeMoves(ctx, { engineOn: Boolean(driven) });
@@ -1352,6 +1352,8 @@ export function feedLine(b, e) {
     case 'lead.close': text = `${L(e.lead)} closed: ${cut(e.note ?? '', 60)}`; break;
     case 'remote.down': text = `${e.remote} cannot be reached${e.repo ? ` in ${e.repo}` : ''}: ${cut(e.said ?? '', 60)}`; level = 'warn'; break;
     case 'remote.up': text = `the remote answers again${e.repo ? ` in ${e.repo}` : ''}`; level = 'ok'; break;
+    case 'push': text = e.state === 'pushed' ? `${short(e.commit)} pushed to ${e.remote}/${e.branch}` : e.state === 'refused' ? `${short(e.commit)} not pushed: ${e.remote}/${e.branch} holds commits ${e.target ?? 'the target'} lacks` : `${short(e.commit)} not pushed to ${e.remote}/${e.branch}: ${cut(e.said ?? '', 60)}`; level = e.state === 'pushed' ? 'ok' : e.state === 'refused' ? 'bad' : 'warn'; break;
+    case 'ci': text = e.state === 'blind' ? `CI on ${e.branch} not followed: ${cut(e.said ?? '', 60)}` : `CI of ${short(e.commit)} on ${e.branch} ${e.state}`; level = e.state === 'green' ? 'ok' : e.state === 'red' ? 'bad' : 'warn'; break;
     case 'batch.retry': text = `${L(e.batch)}: the engine tries its landing again`; break;
     case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;
     case 'batch.revert': text = `${L(e.batch)} reverted`; level = 'bad'; break;

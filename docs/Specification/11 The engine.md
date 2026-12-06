@@ -29,6 +29,15 @@ Then, in order:
    It does not wait for the landing lock: a landing another command holds is tried again on the next tick.
    A batch that could not land is tried again when its batch or the target moves, and `next` says why it waits when uncommitted changes in the target's checkout block it.
    It starts no agent, so it runs with no worker runner set.
+   With `push.branch` set (and `deliver` local), after those landings, for each repository with a checkout here: when the target's tip is not the commit it last pushed there, the engine pushes it to `push.branch` on `deliver.remote`, never forced, and records `push`.
+   Whatever moved the target (its own landing, a `land` by hand, a landing at report time) is pushed on the next round.
+   A remote branch that holds commits the target lacks refuses the push: the engine records `push` with `refused` and asks the owner once for each tip of that remote branch whether to set it straight by hand or to stop pushing (`push.branch none`); a later landing is tried again.
+   A remote that is missing or does not answer records `push` with `failed` and what git said, once; the engine tries again every `remote.pause` minutes.
+   Then it follows the CI of the last commit it pushed: `gh run list --commit <commit>` in the checkout, at most once a minute, until every run of that commit has ended.
+   A run that ended in `failure`, `timed_out` or `startup_failure` makes it read the failing jobs (`gh run view <id> --json jobs`) and the failing tests named in their log (`gh run view <id> --log-failed`: lines `not ok <n> - <name>`, `✖ <name>`, `FAIL <name>`), and file one defect, `CI fails on <branch>: <jobs>`, with the runs' addresses, the jobs and the tests in its why and a plain line in the owner's language; it is an idea an agent filed about commissioned work, which the lead takes, defers or drops. While a card with that title is open, a new red run is recorded against it and files nothing new.
+   It records `ci` with `green` or `red` once for each pushed commit and asks no more about it.
+   Without `gh`, or when `gh` cannot answer, it records `ci` with `blind` and why, once, and `health` says so.
+   It starts no agent.
    2c.
    **Looks.**
    With `pr.status` set: run it for each batch whose pull request is recorded and whose look is due, and record what it answered (7.7.1, item 10).
