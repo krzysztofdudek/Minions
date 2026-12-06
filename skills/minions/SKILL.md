@@ -85,6 +85,14 @@ One question at a time, with your default. A question never stops the work. Neve
 9. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: it has its five parts (see Asking the owner), and `--meanwhile <n>` says which option the work goes on with. He reads it, so write each part the way you write `--plain`; the tool refuses file names, card and batch numbers and the like.
 10. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request. When `minions hub` runs on the machine, it shows every board found under his folder patterns on one page and drives every one whose engine is on, and `minions serve` prints the board's address there instead.
 
+## Shaping a plan with him
+
+When he shapes a whole plan with you (a release, an epic, a line of work) rather than one thing in passing:
+
+- **File and edit freely, work starts on his word only.** While you shape, the cards wait as ideas or in consideration and their requirements are not agreed. Work starts on a card only on his word about that very card: `minions accept <cards> --words "<his words>"`. A card he has not named stays where it is, whatever the plan around it says.
+- **Read `minions plan --changes` before you answer him.** It shows what changed in the plan since he last looked. You cannot press seen for him: he presses it on the Plan himself.
+- **A reply after a change is two or three plain sentences:** what changed and why, the address of the Plan on its changes (the one `minions serve` prints for the board, or the hub's address when `minions hub` serves it), and at most one question. Never retell the plan; he reads it on the Plan.
+
 ## Driving by hand
 
 With the engine off, one turn of yours is: `minions next`, make the first move, read one line.
@@ -142,6 +150,8 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 | one card, what it came from, its document | `minions show <card>` · `show <card> --tree` · `show <card> --doc` · `list cards --from <card>` |
 
 `minions next` and `minions owner` only read too. The moves they print are the console's.
+
+An analysis session that hands a plan back to him follows the same rules as the console in [Shaping a plan with him](#shaping-a-plan-with-him): it reads `minions plan --changes` before it answers, never presses seen for him, and replies in two or three plain sentences with the address of the Plan on its changes and at most one question.
 
 **File with where it came from.**
 
