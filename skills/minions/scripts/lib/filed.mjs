@@ -1,6 +1,7 @@
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
 import { classText } from './cmd-board.mjs';
+import { PICK_ROLES, pickText } from './agents.mjs';
 import { Refusal, cut } from './util.mjs';
 import { filedForRefs } from './refs.mjs';
 import { tagEventText, tickedTag } from './tags.mjs';
@@ -47,6 +48,7 @@ function editText(b, set) {
     title: (v) => `title "${v}"`, why: (v) => `why "${v ?? ''}"`, plain: (v) => `plain line "${v ?? ''}"`, criteria: (v) => `done when ${v.map(criterionText).join('; ') || 'nothing'}`,
     class: (v) => `class ${v}`, difficulty: (v) => `difficulty ${v}`, kind: (v) => `kind ${v}`, area: (v) => `area ${v ?? 'none'}`, tags: (v) => `tags ${v.join(' ') || 'none'}`,
     after: (v) => `after ${nos(v)}`, caused_by: (v) => `caused by ${nos(v)}`, from_cards: (v) => `from cards ${nos(v)}`, related: (v) => `related ${nos(v)}`, far_from: (v) => `from cards of other boards ${v.map(farText).join(' ')}`, far_related: (v) => `related cards of other boards ${v.map(farText).join(' ')}`, from: (v) => `from ${v ? b.label(v) : 'none'}`, repo: (v) => `repo ${v ?? 'none'}`,
+    pick: (v) => `pick ${v ? PICK_ROLES.filter((r) => v[r]).map((r) => `${r} ${pickText(v[r])}`).join(' · ') : 'none'}`,
   };
   return `edited: ${Object.entries(set ?? {}).map(([k, v]) => (show[k] ? show[k](v) : k)).join(' · ')}`;
 }

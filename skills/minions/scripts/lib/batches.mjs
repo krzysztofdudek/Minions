@@ -16,7 +16,7 @@ import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
 import { fold, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel } from './state.mjs';
-import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
+import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords } from './util.mjs';
 
@@ -118,6 +118,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => blockerText(x)).join(', ')}`, ctx.cmd(`show ${bl[0].card ? bl[0].card.no : bl[0].question ? 'Q' + bl[0].question.no : c.no}`));
     if (b.unshaped(c)) throw new Refusal(`card ${c.no} has no criterion and no probe: nobody could tell when it is done`, ctx.cmd(`edit ${c.no} --c "<criterion>"`));
   }
+  const picks = [...new Set(cards.map((c) => pickKey(c)))];
+  if (picks.length > 1) throw new Refusal(`a batch is worked by one agent, and the cards pick different workers: ${picks.map((k) => `${k || 'no pick'} for ${cardsNos(cards.filter((c) => pickKey(c) === k))}`).join(', ')}`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => pickKey(c) === picks[0]))}`));
   const results = [...new Set(cards.map((c) => c.result ?? 'merge'))];
   if (results.length > 1) throw new Refusal(`a batch never mixes where results go: ${results.map((r) => `${r} for ${cardsNos(cards.filter((c) => (c.result ?? 'merge') === r))}`).join(', ')}`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.result ?? 'merge') === results[0]))}`));
   const result = results[0];
@@ -272,7 +274,7 @@ export function spawnLines(ctx, { head: first, model, cards, role, lbl, dir, cod
   const choice = model ? null : chooseAgent(ctx.board(), role, cards);
   return [
     first,
-    `model: ${model ?? (choice.from ? choiceText(choice) : 'your choice; record it with --model')}`,
+    `model: ${model ?? (choice.from ? choiceText(choice) : `your choice; record it with --model${choice.unpicked ? `, as ${choice.unpicked}` : ''}`)}`,
     'Raise a fresh agent with exactly this prompt:',
     prompt ?? workerPrompt(ctx, role, lbl, dir, code),
   ];
