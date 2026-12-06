@@ -20,7 +20,7 @@ import { fold, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCanc
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
-import { runnerOf, refuseWorkflowsOff } from './runners.mjs';
+import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive } from './util.mjs';
@@ -2243,16 +2243,28 @@ export function takeover(ctx, batch, { worker, model, why, hand = false }) {
   });
 }
 
+// stopped before the copy is read: a write after that read would be lost
+// not the agent that makes this call: a worker that reports a batch left with no card cancels it from its own process
+function stopAgentsOn(ctx, batch) {
+  const self = String(ctx.env.MINIONS_AGENT ?? '');
+  const running = [...ctx.board().agents.values()].filter((a) => a.ref === batch.id && a.state === 'running' && `${splitId(a.id)[0]}-A${a.first}` !== self);
+  for (const a of running) stopAgentTree(ctx, a);
+  if (running.length) reconcileAgents(ctx);
+  return running;
+}
+
 export function cancel(ctx, batch, why) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
+  const stopped = stopAgentsOn(ctx, batch);
   dropScopeRefs(b, batch, ctx.repoDir(batch.repo ?? null, { quiet: true }));
   if (batch.busy) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
     if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(b, batch)], { allowFail: true });
   }
   const lines = [`B${batch.no} cancelled: cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
+  for (const a of stopped) lines.push(`${b.label(a)} stopped: it worked on B${batch.no}, which is cancelled`);
   for (const x of b.openBatches().filter((y) => y.on === batch.id)) lines.push(`B${x.no} stands on B${batch.no} and holds its work: it cannot be reported, recorded or landed now; ${ctx.cmd(`cancel B${x.no} --why "B${batch.no}, which it stood on, was cancelled"`)} sends its cards back to Ready to start again from ${targetOf(b, batch.repo ?? null).name}`);
   if (!batch.here && batch.worktree) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
