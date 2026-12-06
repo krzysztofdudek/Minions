@@ -6,6 +6,7 @@ import { withEnv, script, git, commitFile } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { NEXT } from '../lib/store.mjs';
 import { healthDetail } from '../lib/health.mjs';
+import { runner } from './engine-kit.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -388,4 +389,23 @@ test('markers the owner cleared in one file do not let markers in another file l
   const pre = git(e.dir, 'rev-parse', 'main');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 back to you: conflict markers in a\.txt:1, .*b\.txt:1, b\.txt:3: /m);
   assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
+}));
+
+test('a batch reported while the target is red by itself says the engine waits for it, not that it lands with the other batches', withEnv({}, (e) => {
+  redWhenBroken(e);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(e.dir, 'broken.txt', 'from outside\n', 'someone breaks main');
+  commitFile(wt1, 'menu.txt', 'menu\n', '1: menu');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
+  commitFile(wt2, 'footer.txt', 'footer\n', '2: footer');
+  const out = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
+  assert.match(out, /^B2 reported: main is red by itself; the engine lands it after card 3 fixes it\. Your part is done\.$/m);
+  assert.doesNotMatch(out, /the engine lands it with the other batches that are ready/);
+  assert.equal(e.json(['show', 'B2']).state, 'reported');
 }));

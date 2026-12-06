@@ -18,7 +18,7 @@ import { healthDetail } from './health.mjs';
 import { brief } from './briefs.mjs';
 import { exhibitFile, runLogFile } from './carried.mjs';
 import { runnerOf } from './runners.mjs';
-import { engineDriver, driverText } from './engine.mjs';
+import { engineDriver, driverText, orphaned } from './engine.mjs';
 import { readMessages, LIMIT } from './agentlog.mjs';
 import { parseLabel } from './ids.mjs';
 import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync, randomBase36 } from './util.mjs';
@@ -281,7 +281,7 @@ async function runAct(root, act) {
       if (act.plain != null) argv.push('--plain', String(act.plain));
       if (act.c != null || act.criteria != null) {
         const c = criteriaOf(act.c ?? act.criteria);
-        if (c.length) for (const x of c) argv.push('--c', x);
+        if (c.length) for (const x of c) argv.push('--replace-c', x);
       }
       if (act.class != null) argv.push('--class', String(act.class));
       if (act.area != null) argv.push('--area', String(act.area));
@@ -715,7 +715,7 @@ export async function cmdServe(ctx) {
     return { url: running.url, pid: running.pid, port: running.port, started: running.started };
   }
   const driver = engineDriver(ctx.root);
-  if (driver) {
+  if (driver && !orphaned(driver)) {
     ctx.out(`${driverText(driver)} drives this board; nothing more is started${driven}`);
     return { url: driver.url, driver };
   }

@@ -42,7 +42,7 @@
   `show` prints these links as `<name>#<number>`.
   In the hub, the card's page on either board shows each as a link with the other card's title and column, computed from the records as they are then; served by `serve`, or when the hub does not find the other board, it is the plain text `<name>#<number>`.
   `send` leaves them out.
-- `edit <card> [the add flags] [--title "…"] [--after none]`: `--after none` takes every wait off the card and takes no card beside it.
+- `edit <card> [the add flags] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--title "…"] [--after none]`: `--after none` takes every wait off the card and takes no card beside it. `--c` sets the criteria of a card that has none; on a card that has some it refuses and names `--add-c` (adds one) and `--replace-c` (replaces the whole list), so no criterion is dropped silently.
   `--ref` sets the card's whole list of references and `--out` the one it goes out under (6.7).
   All of it or none: when one part is refused, nothing is recorded.
   4.1 says which edits are the owner's.
