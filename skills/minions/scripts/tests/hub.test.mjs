@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand } from './helpers.mjs';
-import { pagePiece } from '../lib/hub.mjs';
+import { pagePiece, hubPage } from '../lib/hub.mjs';
 import { PAGE_FILE } from '../lib/server.mjs';
 
 function raw(url, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
@@ -222,3 +222,22 @@ test('hub: the first screen is the board page\'s own For you: the state carries 
     await stopHub(e, child);
   }
 }));
+
+test('every function the assembled hub page calls is defined in it', () => {
+  const script = hubPage('t').match(/<script>\n([\s\S]*)<\/script>/)[1];
+  const bare = script.replace(/\/\/.*$/gm, '').replace(/'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"/g, "''");
+  const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'typeof', 'await', 'async', 'new', 'else', 'do', 'void', 'delete', 'in', 'of', 'case', 'throw']);
+  const BROWSER = new Set(['EventSource']);
+  const NAME = '[A-Za-z_$][\\w$]*';
+  const called = new Set([...bare.matchAll(new RegExp(`(?<![\\w$.])(${NAME})\\s*\\(`, 'g'))].map((m) => m[1]));
+  const declared = new Set([
+    ...bare.matchAll(new RegExp(`\\b(?:function|const|let|var|class)\\s+(${NAME})`, 'g')),
+    ...bare.matchAll(new RegExp(`,\\s*(${NAME})\\s*=(?!=)`, 'g')),
+  ].map((m) => m[1]));
+  const params = new Set();
+  for (const m of bare.matchAll(new RegExp(`\\(([^()]*)\\)\\s*=>|(${NAME})\\s*=>|function\\s*[\\w$]*\\(([^()]*)\\)`, 'g'))) {
+    for (const p of (m[1] ?? m[3] ?? m[2] ?? '').split(/[,\s=]+/)) if (new RegExp(`^${NAME}$`).test(p)) params.add(p);
+  }
+  const missing = [...called].filter((n) => !KEYWORDS.has(n) && !BROWSER.has(n) && !declared.has(n) && !params.has(n) && !(n in globalThis));
+  assert.deepEqual(missing, []);
+});
