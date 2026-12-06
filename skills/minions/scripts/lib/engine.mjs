@@ -763,7 +763,7 @@ export class Tick {
   *reads() {
     if (!runnerOf(this.b, 'lead')) return;
     for (const q of this.b.questions.values()) {
-      if (this.b.defaultRead(q) !== 'unread' || [...this.b.leads.values()].some((l) => l.situation === 'keeps' && l.ref === q.id)) continue;
+      if (this.b.defaultRead(q) !== 'unread' || [...this.b.leads.values()].some((l) => l.state === 'open' && l.situation === 'keeps' && l.ref === q.id)) continue;
       yield;
       if (!this.canStart()) return;
       this.openLeadCall('keeps', q.id, { cards: this.b.builtUnder(q.id).flatMap((x) => x.active.length ? x.active : x.cards) });
