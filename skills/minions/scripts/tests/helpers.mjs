@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { forgetProcessCaches } from '../lib/util.mjs';
@@ -194,6 +195,35 @@ export function midday(now = Date.now()) {
   const offset = 12 - new Date(now).getUTCHours();
   return { TZ: offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}` };
 }
+
+// A test that fails or hangs may never reach its own stop, so each test file ends every server, hub and engine it started.
+const liveChildren = new Set();
+const alive = (child) => child.exitCode === null && child.signalCode === null;
+
+export function track(child) {
+  liveChildren.add(child);
+  child.once('exit', () => liveChildren.delete(child));
+  return child;
+}
+
+async function endChildren() {
+  const live = [...liveChildren].filter(alive);
+  for (const child of live) {
+    try { child.kill('SIGTERM'); } catch {}
+  }
+  for (let i = 0; i < 200 && live.some(alive); i++) await new Promise((r) => setTimeout(r, 50));
+  for (const child of live) {
+    if (alive(child)) { try { child.kill('SIGKILL'); } catch {} }
+  }
+}
+
+after(endChildren);
+
+process.once('exit', () => {
+  for (const child of liveChildren) {
+    if (alive(child)) { try { child.kill('SIGKILL'); } catch {} }
+  }
+});
 
 export class Env {
   constructor({ git: withGit = true, name = 'repo', processes = false, env = {}, plain = false } = {}) {

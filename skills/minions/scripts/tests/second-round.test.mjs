@@ -5,7 +5,7 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf } from './helpers.mjs';
+import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf, track } from './helpers.mjs';
 import { append } from '../lib/store.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
@@ -254,7 +254,7 @@ test('the first debt review starts at the commit of init', withEnv({}, (e) => {
 }));
 
 function startServer(e, extra = []) {
-  const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() });
+  const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() }));
   return new Promise((resolve, reject) => {
     let out = '';
     child.stdout.on('data', (d) => {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { script, SCRIPT, git, PATIENCE } from './helpers.mjs';
+import { script, SCRIPT, git, PATIENCE, track } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 export const S = JSON.stringify(SCRIPT);
@@ -105,7 +105,7 @@ export const openQuestions = (e) => e.json(['list', 'questions']).questions.filt
 export const coming = (e) => e.json(['board']).next.map((x) => [x.kind, x.label, x.waits]);
 export const started = (e) => of(e, 'agent.start').map((a) => a.role);
 export function serveUntilUrl(e, extra = []) {
-  const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() });
+  const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() }));
   child.said = '';
   child.stderr.on('data', (d) => {
     child.said += d;

@@ -10,6 +10,7 @@ A stand-in agent or check whose running is asserted waits for the test's go, and
 Agents are played by small node scripts used as runners; no test calls a model.
 A command that ends on its own runs inside the test process, with its own folder, environment, input and output; `serve`, `hub`, `hook` and the engine loop start as processes.
 `MINIONS_TEST_PROCESSES=1` starts a process for every command: the check `full` and CI set it, and a parity test runs one script both ways and compares output, exit codes and events.
+A test file ends each server, hub and engine it started when it finishes, whether its tests pass or fail; `scripts/test.sh` then lists any engine or server still alive in its dev container and fails the run.
 The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
 
 Scenarios the suite must hold, each as its own test:

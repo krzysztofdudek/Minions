@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { makeRepo, script, git, SCRIPT, PATIENCE, stopByCommand } from './helpers.mjs';
+import { makeRepo, script, git, SCRIPT, PATIENCE, stopByCommand, track } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 export const S = JSON.stringify(SCRIPT);
@@ -43,7 +43,7 @@ export const rescanned = (hub, fn) => async () => {
 };
 
 export function startHub(e, home, extra = [], { env = {}, script = SCRIPT } = {}) {
-  const child = spawn(process.execPath, [script, 'hub', '--port', '0', ...extra], { cwd: e.base, env: e.env({ MINIONS_HOME: home, ...env }) });
+  const child = track(spawn(process.execPath, [script, 'hub', '--port', '0', ...extra], { cwd: e.base, env: e.env({ MINIONS_HOME: home, ...env }) }));
   let out = '';
   const got = new Promise((resolve, reject) => {
     child.stdout.on('data', (d) => {
