@@ -1508,9 +1508,11 @@ function setCard(card, set) {
 }
 
 function holdFor(from, to) {
-  const add = from.blocks.filter((id) => !to.blocks.includes(id));
-  if (!add.length) return;
-  to.blocks = [...to.blocks, ...add];
+  const addBlocks = from.blocks.filter((id) => !to.blocks.includes(id));
+  const addRefs = from.refs.filter((r) => !to.refs.includes(r));
+  if (!addBlocks.length && !addRefs.length) return;
+  to.blocks = [...to.blocks, ...addBlocks];
+  to.refs = [...to.refs, ...addRefs];
   to.waits = 'held';
   to.meanwhile = null;
   to.default = null;
@@ -2064,6 +2066,8 @@ const HANDLERS = {
       l.state = 'closed';
       l.note = `the owner answered Q${q.no}: ${e.text}`;
       l.closedAt = e.at;
+    }
+    if (l && e.by !== 'engine') {
       const orig = l.situation === 'stuck' ? b.questions.get(l.ref) : null;
       if (orig && !orig.answer) orig.answer = { ...q.answer, via: q.answer.via, relayed: q.id };
     }

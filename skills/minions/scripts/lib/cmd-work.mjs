@@ -2,21 +2,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr, tidyFinished } from './batches.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
-import { brief, visitBrief } from './briefs.mjs';
+import { brief, visitBrief, leadSituation } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
 import { driftEntries } from './drift.mjs';
 import { askedTo } from './cmd-board.mjs';
 import { liveAgent } from './moves.mjs';
-import { waitingThing, thingLabel, tickAsk } from './settle.mjs';
+import { waitingThing, thingLabel, tickAsk, thingAsk, settles, unsettled } from './settle.mjs';
+import { holds, stuckWaits } from './calls.mjs';
+import { escalates, toShape } from './engine.mjs';
 import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
-import { mentions } from './waits.mjs';
+import { mentions, mayStay, unheldWaits, unshownWaits, waitIds } from './waits.mjs';
 import { stopAgentTree, reconcileAgents, runnerOf } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
@@ -340,9 +342,10 @@ export function cmdLead(ctx) {
   }
   if (lead.situation !== 'drift') {
     const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;
+    refuseUnmoved(ctx, lead, made);
     ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: made ? { made: made.id } : { failed: true } }]);
     if (made) ctx.out(`L${lead.no} closed: made ${made.kind_ === 'card' ? `a change to card ${made.no}` : ctx.board().label(made)} · ${cut(note, 120)}`);
-    else ctx.out(`L${lead.no} closed: no record named, a failed call; no lead is raised on the same thing until it changes · ${cut(note, 120)}`);
+    else ctx.out(`L${lead.no} closed: no record named, a failed call · ${cut(note, 120)}`);
     return;
   }
   if (given.length !== 1) throw new Refusal(`a lead call on a drift entry closes with what became of it: give one of --left, --card <n> or --asked <Q>; nothing is recorded`, ctx.retry('--left|--card <n>|--asked <Q>', { drop: given }));
@@ -368,6 +371,32 @@ export function cmdLead(ctx) {
     became = `asked the owner as Q${q.no}`;
   }
   ctx.out(`L${lead.no} closed: ${became} · ${cut(note, 120)}`);
+}
+
+// a call closes once its thing moved or something named holds it: an open question to the owner, or another open batch or card
+function refuseUnmoved(ctx, lead, made) {
+  const b = ctx.board();
+  const held = (ids) => holds(b, made, ids) || b.questionsOpen().some((q) => q.lead === lead.id);
+  const refuse = (what, move) => {
+    throw new Refusal(`L${lead.no} cannot close yet: ${what}; nothing is recorded`, move);
+  };
+  const moves = () => `. What would move it: ${leadSituation(ctx, lead).moves.join(' | ')}. Or close with --made <Q|B|card>: a question to the owner, or another open batch or card, that holds it`;
+  if (lead.situation === 'stuck') {
+    const q = b.questions.get(lead.ref);
+    if (stuckWaits(b, q)) refuse(`Q${q.no}, the question it was raised for, is open, and its worker waits for the answer`, ctx.cmd(`answer Q${q.no} "…"`));
+  } else if (lead.situation === 'wait') {
+    const w = [...unheldWaits(ctx), ...unshownWaits(ctx)].find((x) => x.key === lead.key);
+    if (w && !mayStay(w) && !held(waitIds(w))) refuse(`${w.what}, as when it was raised${moves()}`, w.move);
+  } else if (lead.situation === 'escalated') {
+    const x = b.batches.get(lead.ref);
+    if (escalates(b, x) && !x.takeovers.some((t) => t.n > lead.n) && !held([x.id, ...x.cards])) refuse(`B${x.no} stands where it was${moves()}`, ctx.cmd(`takeover B${x.no} --why "…"`));
+  } else if (lead.situation === 'shape') {
+    const cards = toShape(b).filter((c) => c.n < lead.n);
+    if (cards.length && !held(cards.map((c) => c.id))) refuse(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} still ${cards.length > 1 ? 'have' : 'has'} no criterion${moves()}`, ctx.cmd(`edit ${cards[0].no} --c "…"`));
+  } else if (settles(lead.situation) && lead.situation !== 'tick') {
+    const t = unsettled(ctx, lead, made);
+    if (t) refuse(`${t.line}${moves()}`, t.kind === 'stalled' ? ctx.cmd(t.review.kind === 'batch' ? `review ${b.label(t.review.batch)}` : 'review --debt') : thingAsk(ctx, t));
+  }
 }
 
 const MADE_KINDS = ['decision', 'question', 'card', 'batch', 'review'];

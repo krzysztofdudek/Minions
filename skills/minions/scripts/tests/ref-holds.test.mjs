@@ -179,3 +179,14 @@ test('a batch a question stopped gives up its area while every card still open i
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.worktree }), /B1 landed at/);
   assert.equal(git(e.dir, 'show', 'main:menu.txt'), 'menu');
 }));
+
+test('a question a lead asks on a reference keeps the cards it holds when the lead passes it to the owner, until he answers', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'one', '--c', '[run] green', '--ref', 'jira:A-1', '--words', 'w']);
+  e.ok(['ask', 'Should this wait for the bank?', '--to', 'lead', ...parts({ blocks: 'jira:A-1' })]);
+  e.ok(['ask', 'Should the bank be asked first?', ...parts({})]);
+  assert.match(e.ok(['answer', 'Q1', 'asked the owner: Q2']), /^Q1 answered: asked the owner as Q2, so card 1 waits on Q2 until he answers$/m);
+  assert.match(e.ok(['show', 'Q2']), /^holds: jira:A-1 card 1$/m);
+  assert.match(e.run(['dispatch', '1']).err, /card 1 is blocked by Q2/);
+  assert.match(e.ok(['answer', 'Q2', 'go', '--words', 'go']), /cards 1 free/);
+}));

@@ -7,7 +7,7 @@ import { PRESETS } from '../lib/presets.mjs';
 
 // a stand-in for the T3 runner: after its work it prints the JSON its "thread start --json" prints, with the thread it ran in
 const T3_WORKER = `${WORKER}console.log(JSON.stringify({ threadId: 'th-B1', runId: 'ru-1', status: 'completed', reply: 'reported', error: null }));\n`;
-const T3_LEAD = `${HEAD}console.log(JSON.stringify({ threadId: 'th-' + label, runId: 'ru-2', status: 'completed', reply: 'closed', error: null }));\nm('lead', label, '--note', 'dropped it');\n`;
+const T3_LEAD = `${HEAD}console.log(JSON.stringify({ threadId: 'th-' + label, runId: 'ru-2', status: 'completed', reply: 'closed', error: null }));\nm('drop', '2', '--why', 'not worth doing');\nm('lead', label, '--note', 'dropped it');\n`;
 
 // the settle command of a runner with {thread}: it records the thread it was given
 function settleTo(e) {

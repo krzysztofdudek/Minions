@@ -303,6 +303,48 @@ test('engine: a stuck card raises a lead call, the lead answers it, and a worker
   assert.deepEqual(started(e), ['worker', 'lead', 'worker']);
 }));
 
+test('engine: a stuck call does not close with a decision while its question is open, and the refusal gives the answer command; after the answer the batch\'s worker is started', withEnv({}, async (e) => {
+  setup(e, { worker: STUCK });
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}m('decide', 'sqlite is the database', '--scope', 'card:2');\nm('lead', label, '--made', 'D1', '--note', 'decided');\n`), '--words', 'use the script']);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  assert.match(tick(e), /L1 stuck on Q1\n.*lead lead started on L1/);
+  await settle(e);
+  assert.equal(e.json(['show', 'L1']).state, 'open');
+  const refused = e.run(['lead', 'L1', '--made', 'D1', '--note', 'decided', '--by', 'lead']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.all, /L1 cannot close yet: Q1, the question it was raised for, is open[\s\S]*minions answer Q1/);
+  assert.equal(started(e).filter((r) => r === 'worker').length, 1);
+  e.ok(['answer', 'Q1', 'use sqlite', '--by', 'lead']);
+  e.ok(['lead', 'L1', '--made', 'Q1', '--note', 'answered']);
+  assert.match(tick(e), /worker w1 started on B1/);
+  await settle(e);
+}));
+
+test('engine: a stuck question whose call was closed while it stayed open gets another call, and after attempts calls the owner one question whose answer starts the worker', withEnv({}, async (e) => {
+  setup(e, { worker: STUCK });
+  e.ok(['set', 'attempts', '2', '--words', 'w']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  for (const n of [1, 2]) {
+    assert.match(tick(e), new RegExp(`L${n} stuck on Q1\\n.*lead lead started on L${n}`));
+    await settle(e);
+    const ctx = engineCtx(e.dir, e.env());
+    ctx.append([{ do: 'lead.close', lead: of(e, 'lead.open')[n - 1].id, note: 'decided', outcome: { failed: true } }]);
+  }
+  assert.match(tick(e), /L3 stuck on Q1\n.*Q2 to the owner/);
+  tick(e);
+  assert.deepEqual([started(e).filter((r) => r === 'lead').length, of(e, 'question').length], [2, 2]);
+  e.ok(['answer', 'Q2', 'use sqlite', '--words', 'use sqlite']);
+  assert.match(tick(e), /worker w1 started on B1/);
+  await settle(e);
+}));
+
 test('engine: a stuck call whose question was answered before its lead starts is closed without starting an agent', withEnv({}, async (e) => {
   setup(e, { worker: STUCK });
   e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);

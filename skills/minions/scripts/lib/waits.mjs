@@ -6,6 +6,7 @@ import { twinToCancel } from './state.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { pidAlive, plural } from './util.mjs';
 import { clockMs } from './clock.mjs';
+import { callState } from './calls.mjs';
 
 export function howLong(ms) {
   const min = Math.floor(Math.max(0, ms) / 60000);
@@ -155,17 +156,23 @@ export function failedCall(l) {
   return l.state === 'closed' && !!l.outcome?.failed;
 }
 
-// a failed call holds its thing back until something about the thing is written after the call closed
-export function changedSince(b, ids, n) {
-  return b.events.some((e) => e.n > n && e.do !== 'lead.open' && e.do !== 'agent.start' && ids.some((id) => mentions(e, id)));
+// a silent agent still runs and a card that stopped twice is still in its batch or the queue: a lead that looked may leave them as they are
+export function mayStay(w) {
+  return w.kind === 'stopped' || w.kind === 'silent';
 }
 
-export function waitCalled(b, w) {
-  return [...b.leads.values()].some((l) => l.situation === 'wait' && l.key === w.key && Date.parse(l.at) >= Date.parse(w.since));
+export function waitIds(w) {
+  return [...new Set([w.ref, ...w.cards])];
 }
 
-// from the close, not the opening: what a call writes while it is open is not a change to wait for
-export function faultCalled(b, w) {
-  const ids = [w.ref, ...[...b.questions.values()].filter((q) => q.blocks.includes(w.ref)).map((q) => q.id)];
-  return [...b.leads.values()].some((l) => l.situation === 'wait' && l.key === w.key && (l.state === 'open' || !changedSince(b, ids, l.closedN)));
+// a wait past its limit, or past it again since its last call closed, gets the next call; a defect nothing shows gets it at once
+export function waitState(b, w, nowMs = clockMs()) {
+  const calls = [...b.leads.values()].filter((l) => l.situation === 'wait' && l.key === w.key && (w.kind === 'unshown' || Date.parse(l.at) >= Date.parse(w.since)));
+  const answered = w.kind === 'unshown' ? [...b.questions.values()].filter((q) => q.answer?.by === 'owner' && !q.answer.rewritten && q.blocks.includes(w.ref)) : [];
+  const st = callState(b, calls, waitIds(w), answered.reduce((n, q) => Math.max(n, q.answer.n), 0));
+  if (w.kind === 'stopped') return { ...st, spent: false, raise: w.over && st.raise && !st.closed.length };
+  if (w.kind === 'unshown') return st;
+  const closedAt = st.closed.reduce((at, l) => Math.max(at, Date.parse(l.closedAt)), 0);
+  const due = w.over && nowMs - closedAt >= b.config.get('wait.limit') * 60000;
+  return { ...st, raise: st.raise && due, spent: st.spent && (due || st.open.length > 0) };
 }
