@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, script, SCRIPT, TOOL, stopServer, commitFile, git, PATIENCE, midday } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
+import { computeMoves } from '../lib/moves.mjs';
 import { partsProblem } from '../lib/asked.mjs';
 import { S, HEAD, go, DIES, STUCK, REVIEWER, APPROVE, SEEN, REMOTE, LEAD, runner, setup, tick, of, settle, started } from './engine-kit.mjs';
 
@@ -28,8 +29,60 @@ test('engine: a ready card is dispatched, worked, reported and landed by the run
   assert.equal(of(e, 'batch.open')[0].by, 'engine');
   assert.equal(of(e, 'batch.report')[0].by, 'w1');
   assert.equal(of(e, 'batch.land').length, 1);
+  assert.equal(of(e, 'batch.land')[0].by, 'engine');
   assert.equal(of(e, 'agent.end')[0].state, 'done');
-  assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log'), 'utf8'), /B1 landed at/);
+  assert.match(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log'), 'utf8'), /B1 reported: the engine lands it with the other batches that are ready\. Your part is done\./);
+}));
+
+test('engine: a reported batch that nothing lands is landed on the next round, once its worker has ended', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'land by hand for now']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /B1 dispatched: 1 card\n.*A1 worker w1 started on B1/);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  assert.equal(fs.existsSync(path.join(e.dir, '.minions', 'local', 'reports', of(e, 'batch.open')[0].id)), false);
+  assert.match(e.ok(['next']), /B1 is reported and ready to land/);
+  e.ok(['set', 'land.auto', 'true', '--words', 'land it']);
+  assert.doesNotMatch(computeMoves(engineCtx(e.dir, e.env()), { engineOn: true }).map((x) => x.text).join('\n'), /is reported and ready to land/);
+  assert.match(tick(e), /B1 landed at /);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  assert.equal(of(e, 'batch.land')[0].auto, true);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('engine: a reported batch waits while another landing holds the lock, and lands on the first round after the lock is free', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'land by hand for now']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  e.ok(['set', 'land.auto', 'true', '--words', 'land it']);
+  const lock = path.join(path.resolve(e.dir, git(e.dir, 'rev-parse', '--git-common-dir')), 'minions-land.lock');
+  fs.mkdirSync(lock);
+  fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n${new Date().toISOString()}\nheld\n`);
+  assert.doesNotMatch(tick(e), /landed/);
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  fs.rmSync(lock, { recursive: true, force: true });
+  assert.match(tick(e), /B1 landed at /);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+}));
+
+test('engine: a batch whose report is still being made is left to that report, and the engine lands it once the report has ended', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'land by hand for now']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  e.ok(['set', 'land.auto', 'true', '--words', 'land it']);
+  const marker = path.join(e.dir, '.minions', 'local', 'reports', of(e, 'batch.open')[0].id);
+  fs.mkdirSync(marker, { recursive: true });
+  fs.writeFileSync(path.join(marker, 'owner'), `${process.pid}\n${new Date().toISOString()}\nmade\n`);
+  assert.doesNotMatch(tick(e), /landed/);
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  fs.rmSync(marker, { recursive: true, force: true });
+  assert.match(tick(e), /B1 landed at /);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
 }));
 
 test('engine: a landing its worker records while a round of the engine runs is recorded once, not found again as a landing nobody recorded', withEnv({}, (e) => {

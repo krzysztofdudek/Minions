@@ -394,6 +394,8 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .body.board { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
 .toolbar .srch { flex: 1 1 180px; max-width: 260px; }
+/* On narrow and mid screens, three filter summaries at 260px push the search box onto the second row; 200px keeps it in the first. */
+#app[data-mode="narrow"] .board-filters .pk-t, #app[data-mode="mid"] .board-filters .pk-t { max-width: 200px; }
 .fsheet { padding: 14px 16px 16px; }
 .fsh-h { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .fsh-h h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 650; }
@@ -1214,6 +1216,7 @@ function buildModel(raw) {
   M.queue.forEach((w) => { if (budget && w.kind === 'question' && w.by === 'engine' && /budget|limit/i.test(w.title || '')) w.stop = 'budget'; });
   M.queue.sort(turnOrder);
   M.rules = st.rules || [];
+  M.recordedOnce = st.recordedOnce || [];
   M.words = S.hideWords ? [] : (st.words || []);
   M.decided = S.hideWords ? [] : (st.decided || []);
   return M;
@@ -2271,7 +2274,7 @@ function vBoard() {
   if (S.around) { $('#body').classList.add('one'); return aroundHtml(L); }
   const f = S.f;
   const nOn = filterCount();
-  const tb = '<div class="toolbar" role="toolbar" aria-label="Filters">' +
+  const tb = '<div class="toolbar board-filters" role="toolbar" aria-label="Filters">' +
     Picker.trigger('tag') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
     '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
     (anyFilter() ? '<button type="button" class="btn sm quiet ph-hide" data-act="clearf" data-k="f-clear">Clear filters</button>' : '') +
@@ -2764,7 +2767,7 @@ function mdHtml(src) {
   return out.join('');
 }
 function viaWord(via) { return !via ? '' : via === 'board' ? 'from the board' : via === 'cli' || via === 'console' ? 'from the command line' : 'relayed by ' + via; }
-function inspHistory(c) { return '<section data-k="insp-history"><span class="lbl">History</span>' + ((c.history || []).length ? '<ol class="hist">' + c.history.map((h) => '<li>' + tc(h.at) + '<span>' + esc(noUrl(h.text)) + '</span></li>').join('') + '</ol>' : '<p class="muted">No events yet.</p>') + '</section>'; }
+function inspHistory(c) { return '<section data-k="insp-history"><span class="lbl">History</span>' + ((c.history || []).length ? '<ol class="hist">' + c.history.map((h) => '<li>' + tc(h.at) + '<span>' + esc(noUrl(h.text)) + (h.rule ? ' <button type="button" class="btn quiet" data-act="overturn" data-arg="' + esc(h.rule) + '" aria-haspopup="dialog" data-k="hist-overturn-' + esc(h.rule) + '">Overturn…</button>' : '') + '</span></li>').join('') + '</ol>' : '<p class="muted">No events yet.</p>') + '</section>'; }
 function inspBatch(c) {
   {
     const b = c.batch;
@@ -2807,6 +2810,7 @@ function inspBody(c, readonly, facts) {
   const said = c.said || [];
   if (c.origin || said.length) t += '<section data-k="card-handover"><span class="lbl">Another board</span>' + (c.origin ? '<p>Came from ' + esc(c.origin) + '.</p>' : '') + said.map((s) => '<p>' + esc(s.board) + ' says: <b>' + esc(COLNAME[s.state] || s.state) + '</b>. <span class="muted">This board did not see it. Taken ' + tc(s.at) + '.</span></p>' + [s.proof, s.note].filter(Boolean).concat(s.done_when || []).map((x) => '<p class="muted">' + esc(x) + '</p>').join('')).join('') + '</section>';
   h += '<section><span class="lbl">Done when</span>' + ((c.criteria || []).length ? critList(c.criteria) : noCriterion(c, readonly)) + '</section>';
+  if (c.changelog) h += '<section data-k="card-changelog"><span class="lbl">For the changelog</span><p><b>' + esc(c.changelog.title) + '</b> · ' + esc(c.changelog.line) + '</p><p class="muted" style="font-size:12px;margin-top:4px">' + (c.changelog.released ? 'Went out with version ' + esc(c.changelog.released) + '.' : 'Written into the changelog by the next release; it can still be mended until then.') + '</p></section>';
   const extra = (c.evidence || []).filter((e) => !/^\[/.test(e.text) && !/^probe /.test(e.text));
   if (extra.length) t += '<section><span class="lbl">Also needed</span><ul class="crits">' + extra.map((e) => '<li><span class="ct">' + esc(e.text) + '</span><span></span><span class="cm">' + ev(e.level, '') + '</span></li>').join('') + '</ul></section>';
   if ((c.probes || []).length) t += '<section><span class="lbl">Probes</span>' + c.probes.map((p) => {
@@ -3046,7 +3050,7 @@ function decidedHtml(list) {
     '<ul class="wl" data-list="decided">' + list.map((d) => '<li class="tap" tabindex="0" role="button" aria-haspopup="dialog" data-act="decided" data-arg="' + d.label + '" data-k="decided-' + d.label + '"><div><b>' + esc(d.label) + '</b> ' + esc(d.text) + '</div><div class="how"><b>by ' + esc(whoText(d.by)) + '</b> · ' + esc(d.reach) + ' · ' + tm(d.at) + '</div></li>').join('') + '</ul>';
 }
 function openOverturnDialog(label) {
-  const d = (M().decided || []).find((x) => x.label === label) || (M().rules || []).find((x) => x.label === label);
+  const d = (M().decided || []).find((x) => x.label === label) || (M().rules || []).find((x) => x.label === label) || (M().recordedOnce || []).find((x) => x.label === label);
   if (!d) return;
   const body = '<p style="font-size:14px">' + esc(d.text) + '</p><p class="muted" style="font-size:12.5px">decided by ' + esc(whoText(d.by)) + '</p>' +
     '<label class="flabel" for="ov-words">Your words <small>recorded exactly as typed</small></label><textarea class="field" id="ov-words" rows="2" placeholder="Why it does not hold"></textarea><div class="err" id="ov-err" hidden>Say it in your words.</div>' +
@@ -3055,17 +3059,25 @@ function openOverturnDialog(label) {
   const foot = '<span class="note">' + esc(label) + ' ends. Work built under it and not landed yet is held.</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="overturnsave" data-rule="' + esc(label) + '">Overturn ' + esc(label) + ' · ' + (nb ? plural(nb, 'batch', 'batches') + ' held' : 'no batch built under it is held') + ' <kbd>' + MOD + ' ↵</kbd></button>';
   openLayer(dlgShell('ov', 'Overturn ' + esc(label), '', body, foot), { focus: '#ov-words', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.overturnsave($('[data-dlg="overturnsave"]')); return true; } return false; } });
 }
+function openOnceList() {
+  const list = M().recordedOnce || [];
+  const items = list.map((d) => '<li class="tap" tabindex="0" role="button" aria-haspopup="dialog" data-act="rule" data-arg="' + d.label + '" data-k="once-' + d.label + '"><div><b>' + esc(d.label) + '</b> ' + esc(d.text) + '</div><div class="how"><b>by ' + esc(whoText(d.by)) + '</b> · ' + (d.about ? 'about ' + esc(d.about) + ' · ' : '') + tm(d.at) + '</div></li>').join('');
+  const body = list.length ? '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings that reach nobody. Open one to read it or overturn it. Each one also shows in the history of what it is about.</p><ul class="wl" data-list="once">' + items + '</ul>' : '<p class="muted">No ruling is recorded once.</p>';
+  const foot = '<button type="button" class="btn quiet" data-dlg="close" data-k="once-close">Close <kbd>Esc</kbd></button>';
+  openLayer(dlgShell('once', 'Rulings recorded once', '', body, foot), { focus: '[data-k="once-close"]' });
+}
 function openRuleSheet(label) {
   const L = M();
   const r = (L.rules || []).find((x) => x.label === label);
   const d = (L.decided || []).find((x) => x.label === label);
-  const x = r || d; if (!x) return;
+  const o = (L.recordedOnce || []).find((x) => x.label === label);
+  const x = r || d || o; if (!x) return;
   S.ruleSel = label; history.replaceState(null, '', '#/rules/' + label);
   const words = x.by === 'owner' && x.words ? '<div class="words"><q>' + esc(x.words) + '</q><small>your words, ' + esc(viaWord(x.via) || 'from the command line') + '</small></div>' : '<p class="muted" style="font-size:12.5px;margin-top:6px">Recorded by ' + esc(whoText(x.by)) + ', not in your words.</p>';
   const body = '<p style="font-size:14.5px;line-height:1.5">' + esc(x.text) + '</p>' + words + '<dl class="kv" style="margin-top:12px"><dt>Since</dt><dd>' + tm(x.at) + '</dd><dt>Reaches</dt><dd>' + esc(r ? reachNow(r) : x.reach || '') + '</dd>' + (r && r.boundary ? '<dt>Kind</dt><dd>a boundary, printed first in every brief</dd>' : '') + '</dl>';
   const btn = (k, label2, cls) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-dlg="' + k + '" data-rule="' + esc(label) + '" data-k="rs-' + k + '" aria-haspopup="dialog">' + label2 + '</button>';
-  const theirs = !d && x.by !== 'owner';
-  const foot = '<button type="button" class="btn quiet" data-dlg="close" data-k="rs-close">Close <kbd>Esc</kbd></button>' + (d ? btn('rsoverturn', 'Overturn…', 'primary') : '') + (theirs ? btn('rsoverturn', 'Overturn…', '') : '') + (r && !isOnce(r) && !d ? btn('rsend', 'End…', '') + btn('rsreplace', 'Replace…', 'primary') : '');
+  const theirs = !d && !o && x.by !== 'owner';
+  const foot = '<button type="button" class="btn quiet" data-dlg="close" data-k="rs-close">Close <kbd>Esc</kbd></button>' + (d || o ? btn('rsoverturn', 'Overturn…', 'primary') : '') + (theirs ? btn('rsoverturn', 'Overturn…', '') : '') + (r && !isOnce(r) && !d ? btn('rsend', 'End…', '') + btn('rsreplace', 'Replace…', 'primary') : '');
   openLayer(dlgShell('rs', 'Rule ' + esc(label), esc(ruleGroup(x)), body, foot), { focus: '[data-k="rs-close"]' });
 }
 const GROUP_ORDER = ['Boundaries', 'Everyone', 'Lead', 'Workers', 'Reviewers'];
@@ -3073,14 +3085,16 @@ function vRules() {
   const L = M();
   const rules = L.rules;
   const names = Array.from(new Set(rules.map(ruleGroup)));
-  names.sort((a, b) => { const ia = GROUP_ORDER.indexOf(a), ib = GROUP_ORDER.indexOf(b); if (a === 'Recorded once') return 1; if (b === 'Recorded once') return -1; return (ia < 0 ? 50 : ia) - (ib < 0 ? 50 : ib) || a.localeCompare(b); });
+  names.sort((a, b) => { const ia = GROUP_ORDER.indexOf(a), ib = GROUP_ORDER.indexOf(b); return (ia < 0 ? 50 : ia) - (ib < 0 ? 50 : ib) || a.localeCompare(b); });
   const ruleHtml = (r) => {
     return '<li class="rule' + (r.boundary ? ' boundary' : '') + '" tabindex="0" role="button" aria-haspopup="dialog" data-act="rule" data-arg="' + r.label + '" data-k="rule-' + r.label + '" data-rule="' + r.label + '"' + (S.ruleSel === r.label ? ' aria-current="true"' : '') + '><span class="rid">' + r.label + '</span><span class="rt">' + esc(r.text) + (r.accepts ? ' <span class="mk">accepts ' + esc(r.accepts) + '</span>' : '') + (r.until ? ' <span class="mk">until ' + esc(r.until) + '</span>' : '') + '</span>' +
       (r.by === 'owner' && r.words ? '<span class="rw"><q>' + esc(r.words) + '</q></span>' : '<span class="rw muted" style="font-size:12.5px">recorded by ' + esc(whoText(r.by)) + ', not in your words</span>') +
       '<span class="rm"><span>' + dayLabel(ms(r.at)) + ' · ' + esc(r.by === 'owner' ? viaWord(r.via) || 'from the command line' : 'by ' + whoText(r.by)) + '</span><span class="reach">' + esc(reachNow(r)) + '</span></span></li>';
   };
-  const why = { Boundaries: 'what no agent ever does', 'Recorded once': 'answers and notes that reach no brief' };
-  const main = '<section class="pane" aria-label="Rules in force"><div class="pane-b rules-b" data-scroll="rules" data-list="rules">' + (rules.length ? names.map((g) => { const rs = rules.filter((r) => ruleGroup(r) === g); return '<div class="rgroup"><h2 class="lbl">' + esc(g) + ' <span class="n">' + rs.length + (why[g] ? ' · ' + why[g] : '') + '</span></h2><ul>' + rs.map(ruleHtml).join('') + '</ul></div>'; }).join('') : '<div class="empty" style="padding:40px 18px"><span><b>No rule is in force.</b>A rule you add here reaches the next brief of everyone it names.</span></div>') + '</div></section>';
+  const why = { Boundaries: 'what no agent ever does' };
+  const onceN = (L.recordedOnce || []).length;
+  const onceLink = onceN ? '<p style="padding:12px 16px 0"><button type="button" class="btn quiet" data-act="oncelist" data-k="rules-once" aria-haspopup="dialog">rulings recorded once: ' + onceN + '</button></p>' : '';
+  const main = '<section class="pane" aria-label="Rules in force"><div class="pane-b rules-b" data-scroll="rules" data-list="rules">' + (rules.length ? names.map((g) => { const rs = rules.filter((r) => ruleGroup(r) === g); return '<div class="rgroup"><h2 class="lbl">' + esc(g) + ' <span class="n">' + rs.length + (why[g] ? ' · ' + why[g] : '') + '</span></h2><ul>' + rs.map(ruleHtml).join('') + '</ul></div>'; }).join('') : '<div class="empty" style="padding:40px 18px"><span><b>No rule is in force.</b>A rule you add here reaches the next brief of everyone it names.</span></div>') + onceLink + '</div></section>';
   const fresh = L.words;
   const WHAT = { 'card.add': 'filed a card', 'card.accept': 'accepted cards', 'card.mark': 'marked cards', 'card.rank': 'moved a card', 'card.edit': 'edited a card', 'card.return': 'sent a card back', decision: 'a rule', answer: 'an answer', tick: 'a tick', series: 'a tag', tag: 'a tag', engine: 'the engine', config: 'a setting', goal: 'the goal', fine: 'a protection change is fine', 'probe.retire': 'retired a probe', init: 'started the board', close: 'closed the board', 'card.done': 'declared cards done', 'card.see': 'looked at cards', stop: 'stopped an agent', 'agent.end': 'stopped an agent', seen: 'marked as seen' };
   const what = (w) => String(w.what || '').split(', ').map((x) => WHAT[x] || x).join(', ');
@@ -3619,6 +3633,7 @@ const ACT = {
   reopentag: (a) => askReopenTag(a),
   replacerule: (a) => openRuleDialog(M().rules.find((r) => r.label === a)),
   rule: (a) => openRuleSheet(a),
+  oncelist: () => openOnceList(),
   decided: (a) => openRuleSheet(a),
   overturn: (a) => openOverturnDialog(a),
   endrule: (a) => {

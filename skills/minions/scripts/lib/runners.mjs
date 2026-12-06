@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT, BIN } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
-import { PRESETS } from './presets.mjs';
+import { PRESETS, RETIRED } from './presets.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { limitInLog, limitOf } from './credit.mjs';
@@ -71,9 +71,11 @@ export function agentEnv(root, name, base = process.env) {
 function resolveWindows(program, env) {
   if (path.isAbsolute(program) || program.includes('\\') || program.includes('/')) return program;
   const exts = String(env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+  // a name without an extension is never run as it stands: npm puts a shell script for sh beside its .cmd
+  const tries = path.extname(program) ? ['', ...exts] : exts;
   for (const dir of String(env[pathKey(env)] ?? '').split(path.delimiter)) {
     if (!dir) continue;
-    for (const ext of ['', ...exts]) {
+    for (const ext of tries) {
       const f = path.join(dir, program + ext);
       try {
         if (fs.statSync(f).isFile()) return f;
@@ -436,7 +438,7 @@ function preset(ctx, name) {
 
 function writeTable(ctx, name, roles) {
   const p = PRESETS[name];
-  const shipped = new Set(Object.values(PRESETS).flatMap((x) => Object.values(x.table)));
+  const shipped = new Set([...Object.values(PRESETS).flatMap((x) => Object.values(x.table)), ...RETIRED]);
   const written = [];
   const kept = [];
   for (const role of roles) {

@@ -165,6 +165,7 @@ The control room. It answers "what is running right now, and what is it doing?"
 - **Opens from**: the header of Board (on a phone, `More`). No dot or count calls the owner here.
 - **Header**: `RULES` · "What you decided" · "7 in force · 2 boundaries". Primary `New rule`.
 - **Rules** (the main pane): **Boundaries** first, then groups by whom the rule reaches: Everyone, Lead, Workers, Reviewers, a tag, a card. Each rule: its text; the owner's words under it, in quotes, with the day and how they arrived (`from the board`, `relayed by the lead in chat`); whom it reaches right now ("in the briefs of 2 open batches"). A rule opens a sheet with its text, words and reach; `Replace…` and `End…` are there, and ending asks first. Both say that the work built under the rule is kept.
+- **Rulings recorded once** (a ruling that reaches nobody, such as a note with `--scope once` or an answer to a question) are not on Rules. Under the list, `rulings recorded once: N` opens them, each with `Overturn…`. A ruling about a card, a question, a batch or a review also shows in the history of the card it concerns, with `Overturn…`.
 - **In your name** (360 px): everything recorded as the owner's since his last visit: the words, what they became, how they arrived, when. One button `I have seen these…`, which asks first. This is the audit against invented quotes, so it lists acts from chat and acts from the board alike. Plan has the same button: one press clears this list and the marks of change on Plan.
 
 ### 4.6 Health

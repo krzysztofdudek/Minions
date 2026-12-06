@@ -93,6 +93,14 @@ When he shapes a whole plan with you (a release, an epic, a line of work) rather
 - **Read `minions plan --changes` before you answer him.** It shows what changed in the plan since he last looked. You cannot press seen for him: he presses it on the Plan himself.
 - **A reply after a change is two or three plain sentences:** what changed and why, the address of the Plan on its changes, and at most one question. That address is the one `minions serve` prints for the board with `#/plan/changes` added (on the hub, the hub's address with `#/b/<board>/plan/changes`); the bare address opens For you, not the changes. Never retell the plan; he reads it on the Plan.
 
+## Cutting a release
+
+The changelog lives on the cards: each worker gives its card's line in its report, and no batch edits `CHANGELOG.md` (the landing refuses one that does). At a release, after `minions gate` is ready:
+
+1. `minions release <version>` prints the version's section from the lines of the cards it carries, with what `CHANGELOG.md` already holds under `Unreleased`, and writes nothing.
+2. A reviewer who wrote none of it judges that text by the changelog rules. Mend a line on its card with `minions changelog <card> "<group>: <line>"`, or `--none`.
+3. Show him the final section whole; with his yes, `minions release <version> --write --words "<his yes>"` writes it. Commit it with the version and tag it.
+
 ## Driving by hand
 
 With the engine off, one turn of yours is: `minions next`, make the first move, read one line.
@@ -171,7 +179,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **Take an idea into consideration** while you look into it: `minions consider <cards> --note "…"`. It lets nothing into work. `--back` returns it to Ideas.
 
-**Record your rulings** with their reach: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. It is yours, under your name, and the briefs in that scope print it; `card:` also reaches every card that came from those cards. Without a scope the tool refuses it and names the scopes; `--scope once` records it for nobody. A ruling that changes what the owner sees or gets is not for `decide`: ask it as a question to him with `--meanwhile <your choice>` and `--card <card>`, so it holds at once and he can answer against it. Your rulings stand in Rules and in `minions list decisions`, and he can overturn one: `minions overturn D<n> --words "…" ["<what holds instead>"]`. An overturn sends unlanded work built under the ruling back; ending or replacing a rule (`--replaces`) keeps that work.
+**Record your rulings** with their reach: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. It is yours, under your name, and the briefs in that scope print it; `card:` also reaches every card that came from those cards. Without a scope the tool refuses it and names the scopes; `--scope once` records it for nobody. A ruling that changes what the owner sees or gets is not for `decide`: ask it as a question to him with `--meanwhile <your choice>` and `--card <card>`, so it holds at once and he can answer against it. Your rulings that reach someone stand in Rules and in `minions list decisions`. A ruling that reaches nobody (`--scope once`) stands under `rulings recorded once` on Rules and under the card, question, batch or review it is about. He can overturn any of them: `minions overturn D<n> --words "…" ["<what holds instead>"]`. An overturn sends unlanded work built under the ruling back; ending or replacing a rule (`--replaces`) keeps that work.
 
 **Ask.** Someone outside: `minions ask "<question>" --to outside --who "<who>" --default "<what happens meanwhile>"`, and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<one question>?"` with its five parts and `--card <card>`, written the way you write `--plain`.
 
@@ -229,6 +237,7 @@ D2 recorded: reaches the lead · replaces D1
 | hand over | `send` · `take` |
 | review | `review` · `verdict` · `see` · `tick` · `return` · `confirm` (a card built to a requirement's earlier text) |
 | watch | `owner` · `health` · `stats` · `gate` · `serve` · `fine` · `stop` |
+| release | `changelog` (a card's line) · `release` (the version's section of `CHANGELOG.md`) |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |
 | bring a Jarl loop over | `import jarl <loop folder> --dry`, then the same with `--kind <jarl kind>=<card kind>` and his words; run again, it also brings the cards up to date with the loop |
 

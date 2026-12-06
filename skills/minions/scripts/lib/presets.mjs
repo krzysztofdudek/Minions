@@ -1,8 +1,11 @@
-const LOOKED = '2026-12-05';
+const LOOKED = '2026-12-06';
+
+// Defaults that presets shipped before: a board still holding one of them takes the current default on `runner set`.
+export const RETIRED = ['sonnet effort=medium', 'claude-sonnet-5-5 provider=claudeAgent effort=medium'];
 
 const T3_TABLE = {
   mechanical: 'claude-haiku-5-5 provider=claudeAgent effort=low',
-  ordinary: 'claude-sonnet-5-5 provider=claudeAgent effort=medium',
+  ordinary: 'claude-haiku-5-5 provider=claudeAgent effort=max',
   hard: 'claude-opus-5-5 provider=claudeAgent effort=high',
   hardest: 'claude-opus-5-5 provider=claudeAgent effort=max',
 };
@@ -19,7 +22,7 @@ export const PRESETS = {
     limit: "You've hit your \\w+ limit",
     verified: true,
     looked: LOOKED,
-    table: { mechanical: 'haiku effort=low', ordinary: 'sonnet effort=medium', hard: 'opus effort=high', hardest: 'opus effort=max' },
+    table: { mechanical: 'haiku effort=low', ordinary: 'haiku effort=max', hard: 'opus effort=high', hardest: 'opus effort=max' },
   },
   codex: {
     cmd: 'codex exec --sandbox workspace-write --json --skip-git-repo-check --model {model} -c model_reasoning_effort={effort} {prompt}',
