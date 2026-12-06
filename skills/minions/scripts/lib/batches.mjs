@@ -747,7 +747,10 @@ function reportBatch(ctx, batch, data) {
   }
   if (engineLands(ctx)) {
     const hold = b.batchHold(batch);
-    lines.push(hold ? `B${batch.no} reported: card ${hold.card.no} is held by Q${hold.question.no}; the engine lands it after the answer. Your part is done.` : `B${batch.no} reported: the engine lands it with the other batches that are ready. Your part is done.`);
+    const wait = b.heldByTarget(batch) ? b.targetWait(batch.repo ?? null) : null;
+    if (hold) lines.push(`B${batch.no} reported: card ${hold.card.no} is held by Q${hold.question.no}; the engine lands it after the answer. Your part is done.`);
+    else if (wait) lines.push(`B${batch.no} reported: ${b.branchOf(batch.repo ?? null)} is red by itself; the engine lands it after card ${wait.card.no} fixes it. Your part is done.`);
+    else lines.push(`B${batch.no} reported: the engine lands it with the other batches that are ready. Your part is done.`);
     return { lines, batch };
   }
   if (b.config.get('land.auto')) {
