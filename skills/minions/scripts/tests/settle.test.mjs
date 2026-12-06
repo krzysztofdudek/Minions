@@ -175,3 +175,31 @@ m('lead', label, '--note', 'nothing to do');
   assert.match(e.ok(['lead', 'L1', '--note', 'the owner is asked about the tick']), /^L1 closed: /m);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
 }));
+
+test('a no to a tag\'s tick, or an answer in free words, is acted on: the lead files a card for what is missing and closes its call with it; once that card is done the owner is asked about the tag again', withEnv({}, async (e) => {
+  const FILES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
+if (label === 'L1') {
+m('add', 'the export', '--c', 'the export opens', '--tag', 'rel');
+m('lead', label, '--note', 'filed the export he says is missing', '--made', '2');
+} else m('lead', label, '--note', 'nothing to do');
+`;
+  setup(e, FILES);
+  e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
+  e.ok(['add', 'one', '--c', 'it works', '--tag', 'rel', '--words', 'w']);
+  e.ok(['done', '1', '--words', 'w']);
+  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts(), '--tag', 'rel']);
+  e.ok(['answer', 'Q1', 'no, the export is missing', '--words', 'no, the export is missing']);
+  assert.match(tick(e), /L1 tick\n/);
+  await settle(e);
+  const first = brief(e, 'L1');
+  assert.match(first, /The owner answered Q1 about it: "no, the export is missing"; act on what he said\./);
+  assert.match(first, /add "<what is missing>" --c "<what he can check>" --tag rel/);
+  assert.equal(e.json(['show', 'L1']).state, 'closed', 'the call closed with the card it filed for his answer');
+  assert.doesNotMatch(tick(e), /L\d+ tick/, 'the tag waits for that card, which is not done yet');
+  e.ok(['done', '2', '--words', 'w']);
+  assert.match(tick(e), /L2 tick\n/, 'once that card is done, the owner is asked about the tag again');
+  await settle(e);
+  const again = brief(e, 'L2');
+  assert.match(again, /^The tag rel is open, and 1 criterion of the owner waits for his tick: "it ships"\.$/m);
+  assert.doesNotMatch(again, /act on what he said/, 'his answer to the earlier question was acted on already');
+}));
