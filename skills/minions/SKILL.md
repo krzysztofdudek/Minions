@@ -91,7 +91,7 @@ When he shapes a whole plan with you (a release, an epic, a line of work) rather
 
 - **File and edit freely, work starts on his word only.** While you shape, the cards wait as ideas or in consideration and their requirements are not agreed. Work starts on a card only on his word about that very card: `minions accept <cards> --words "<his words>"`. A card he has not named stays where it is, whatever the plan around it says.
 - **Read `minions plan --changes` before you answer him.** It shows what changed in the plan since he last looked. You cannot press seen for him: he presses it on the Plan himself.
-- **A reply after a change is two or three plain sentences:** what changed and why, the address of the Plan on its changes (the one `minions serve` prints for the board, or the hub's address when `minions hub` serves it), and at most one question. Never retell the plan; he reads it on the Plan.
+- **A reply after a change is two or three plain sentences:** what changed and why, the address of the Plan on its changes, and at most one question. That address is the one `minions serve` prints for the board with `#/plan/changes` added (on the hub, the hub's address with `#/b/<board>/plan/changes`); the bare address opens For you, not the changes. Never retell the plan; he reads it on the Plan.
 
 ## Driving by hand
 
