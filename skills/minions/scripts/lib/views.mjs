@@ -207,6 +207,10 @@ export function mergesText(m) {
   return `${plural(m.count, 'pull request')} to merge${m.areas.length ? `, holding ${plural(m.areas.length, 'area')}` : ''}`;
 }
 
+export function holdsText(refs, nos) {
+  return [...refs, nos.length ? `${nos.length > 1 ? 'cards' : 'card'} ${nos.join(' ')}` : ''].filter(Boolean).join(' ');
+}
+
 export function outsideItems(ctx) {
   const b = ctx.board();
   return b.questionsOpen().filter((q) => q.to === 'outside').map((q) => {
@@ -214,7 +218,7 @@ export function outsideItems(ctx) {
     return {
       kind: 'outside', label: `Q${q.no}`, title: q.text, who: q.who, default: q.default, options: q.options, since: q.at, holds: cards.length, ref: q.id, cards, by: q.by,
       card: q.card ? b.cards.get(q.card)?.no ?? null : null,
-      line: `Q${q.no} to ${q.who}: ${q.text} (default since ${q.at}: ${q.default})${cards.length ? ` · holds ${cards.join(' ')}` : ''}`,
+      line: `Q${q.no} to ${q.who}: ${q.text} (default since ${q.at}: ${q.default})${cards.length ? ` · holds ${holdsText([], cards)}` : ''}`,
       cmd: `${ctx.m} answer Q${q.no} "…" --who "…"`,
     };
   });
@@ -623,7 +627,7 @@ export function cmdShow(ctx) {
       if (ent.waits === 'option') out.push(`in force since ${ent.at}`);
       if (ent.review) out.push(`drift seen by ${b.label(ent.review)}`);
       if (ent.detail) out.push(`for agents: ${ent.detail}`);
-      if (ent.blocks.length || ent.refs.length) out.push(`holds: ${[...ent.refs, ...b.heldCards(ent).map((c) => c.no)].join(' ')}`);
+      if (ent.blocks.length || ent.refs.length) out.push(`holds: ${holdsText(ent.refs, b.heldCards(ent).map((c) => c.no))}`);
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
       json = { ...json, text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrite: b.toRewrite(ent), answer: ent.answer, to: ent.to, who: ent.who };
@@ -830,7 +834,7 @@ export function ownerItems(ctx) {
   for (const q of b.ownerQuestions()) {
     const held = b.heldCards(q).map((c) => c.no);
     const parts = partsJson(b, q);
-    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(b, q) : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `Q${q.no}: ${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length || q.refs.length ? ` · holds ${[...q.refs, ...held].join(' ')}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…" --words "…"`, remark: q.remark?.url ?? null });
+    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(b, q) : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `Q${q.no}: ${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length || q.refs.length ? ` · holds ${holdsText(q.refs, held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…"${q.options.length ? ' --pick <n>' : ''} --words "…"`, remark: q.remark?.url ?? null });
   }
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y) && !b.laterOf(`merge:${y.id}`))) {
     const cards = b.cardsOf(x.active).map((c) => c.no);

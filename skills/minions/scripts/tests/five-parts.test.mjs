@@ -148,7 +148,7 @@ test('show, list questions, owner, board json carry the five parts; an older que
   assert.deepEqual([p.recommend, p.because, p.waits.kind, p.waits.option, p.complete], [1, 'it is the colour customers already know from the logo', 'meanwhile', 1, true]);
   assert.equal(e.json(['list', 'questions']).questions.find((q) => q.label === 'Q1').parts.recommend, 1);
   const owner = e.ok(['owner']);
-  assert.match(owner, /^1\. Q1: Which colour should the invoice page use\?   → minions answer Q1 "…" --words "…"\n   context: The invoice page is plain grey today/m);
+  assert.match(owner, /^1\. Q1: Which colour should the invoice page use\?   → minions answer Q1 "…" --pick <n> --words "…"\n   context: The invoice page is plain grey today/m);
   assert.match(owner, /^   recommended: option 1, because it is the colour customers already know from the logo$/m);
   assert.equal(e.json(['owner']).waiting[0].parts.options[1].choice, 'bone');
   assert.equal(e.json(['board']).waiting[0].parts.because, 'it is the colour customers already know from the logo');
