@@ -7,7 +7,7 @@ import { withEnv, script, SCRIPT, TOOL, stopServer, commitFile, git, PATIENCE, m
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { computeMoves } from '../lib/moves.mjs';
 import { partsProblem } from '../lib/asked.mjs';
-import { S, HEAD, go, DIES, STUCK, REVIEWER, APPROVE, SEEN, REMOTE, LEAD, runner, setup, tick, of, settle, started } from './engine-kit.mjs';
+import { S, HEAD, go, DIES, STUCK, STUCK_THEN_HELD, REVIEWER, APPROVE, SEEN, REMOTE, LEAD, runner, setup, tick, of, settle, started, openQuestions } from './engine-kit.mjs';
 
 test('engine: a ready card is dispatched, worked, reported and landed by the running server with no other command', withEnv({}, async (e) => {
   setup(e);
@@ -341,4 +341,50 @@ test('engine: a reached daily budget stops new agents and asks the owner once', 
   const st = e.json(['board']);
   assert.deepEqual(st.board.budget.agents, { used: 1, limit: 1 });
   assert.match(st.board.engine.why, /the daily budget of agents is used|no server runs the engine/);
+}));
+
+test('engine: with wip 1, a batch that waits on an answer lets the engine dispatch a ready card of another area', withEnv({}, async (e) => {
+  setup(e, { worker: STUCK_THEN_HELD });
+  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', 'three', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  e.ok(['set', 'wip', '1', '--words', 'one at a time']);
+  tick(e);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  assert.match(tick(e), /B2 dispatched: 1 card/);
+  assert.equal(e.json(['show', '3']).column, 'doing');
+  go(e, 'B2');
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', '3']).column, 'done');
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+}));
+
+test('engine: a batch that waits on an answer gives up its slot; after the answer its worker goes on in its own checkout once a slot is free, before new cards start', withEnv({}, async (e) => {
+  setup(e, { worker: STUCK_THEN_HELD });
+  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', 'three', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', 'four', '--c', 'works', '--area', 'api', '--words', 'w']);
+  e.ok(['set', 'wip', '1', '--words', 'one at a time']);
+  tick(e);
+  await settle(e);
+  assert.match(tick(e), /B2 dispatched: 1 card/);
+  for (const q of openQuestions(e)) e.ok(['answer', q, 'use sqlite', '--words', 'use sqlite']);
+  const held = tick(e);
+  assert.doesNotMatch(held, /dispatched|started on B1/);
+  assert.equal(e.json(['show', '4']).column, 'ready');
+  go(e, 'B2');
+  await settle(e);
+  const back = tick(e);
+  assert.match(back, /worker w1 started on B1/);
+  assert.doesNotMatch(back, /dispatched/);
+  await settle(e);
+  tick(e);
+  go(e, 'B3');
+  await settle(e);
+  tick(e);
+  assert.deepEqual(['1', '2', '3', '4'].map((n) => e.json(['show', n]).column), ['done', 'done', 'done', 'done']);
+  assert.ok(fs.existsSync(path.join(e.dir, 'work-B1.txt')) && fs.existsSync(path.join(e.dir, 'answered.txt')), 'the worker went on in the batch\'s own checkout and branch');
 }));
