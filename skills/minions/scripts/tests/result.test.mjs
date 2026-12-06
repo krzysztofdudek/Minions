@@ -158,16 +158,17 @@ test('a record whose copy holds commits keeps the copy and says so', withEnv({},
   assert.ok(fs.existsSync(wt));
 }));
 
-test('cancel of a record removes its copy and says so, or keeps one that holds commits', withEnv({}, (e) => {
+test('cancel of a record removes its copy and says so, and keeps the commit of one that holds a commit on a ref', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'analyse', '--result', 'record', '--c', '[see] ok', '--words', 'w']);
   const empty = wtOf(e.ok(['dispatch', '1']));
   assert.ok(e.ok(['cancel', 'B1', '--why', 'no']).includes(`removed the worktree ${empty}`));
   assert.ok(!fs.existsSync(empty));
   const held = wtOf(e.ok(['dispatch', '1']));
-  commitFile(held, 'notes.md', 'n\n', '1: notes');
-  assert.ok(e.ok(['cancel', 'B2', '--why', 'no']).includes(`the worktree ${held} stays: it holds 1 commit`));
-  assert.ok(fs.existsSync(held));
+  const notes = commitFile(held, 'notes.md', 'n\n', '1: notes');
+  assert.ok(e.ok(['cancel', 'B2', '--why', 'no']).includes(`removed the worktree ${held}; its 1 commit is kept under refs/minions/`));
+  assert.ok(!fs.existsSync(held));
+  assert.match(git(e.dir, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/minions/'), new RegExp(`/B2-unlanded ${notes}$`, 'm'));
 }));
 
 test('cancel of a record keeps a copy that holds uncommitted work and names it', withEnv({}, (e) => {

@@ -81,6 +81,7 @@ export const COMMANDS = {
   ended: { usage: 'ended <B|V|L> --said "<what its platform printed last>"', run: lazy(W, 'cmdEnded') },
   takeover: { usage: 'takeover <B> [--worker <name>] [--model "<text>"] [--hand] --why "…"', booleans: ['hand'], run: lazy(W, 'cmdTakeover') },
   cancel: { usage: 'cancel <B> --why "…"', run: lazy(W, 'cmdCancel') },
+  tidy: { usage: 'tidy [--dry]', booleans: ['dry'], run: lazy(W, 'cmdTidy') },
   run: { usage: 'run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]', booleans: ['detach'], run: lazy(W, 'cmdRun') },
   runs: { usage: 'runs', read: true, run: lazy(W, 'cmdRuns') },
   log: { usage: 'log <R|A> [--tail <n>] [--grep <pattern>] [--raw] [--all]', booleans: ['raw', 'all'], read: true, run: lazy(W, 'cmdLog') },

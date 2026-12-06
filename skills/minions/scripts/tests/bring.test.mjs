@@ -425,16 +425,18 @@ test('bring: the skill says when to dispatch with --bring', () => {
   assert.match(hand, /first `minions brief` takes its checkout/);
 });
 
-test('bring: cancel keeps an adopted checkout that holds commits, and doctor names it', withEnv({}, (e) => {
+test('bring: cancel removes an adopted checkout and its branch, keeps its commit on a ref, and doctor names nothing', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'make it', '--c', 'it works', '--words', 'w']);
   e.ok(['dispatch', '1', '--bring']);
   const wt = own(e, 'kept');
   e.ok(['brief', 'B1'], { cwd: wt });
-  commitFile(wt, 'half.txt', 'x\n', '1: half of it');
-  assert.ok(e.ok(['cancel', 'B1', '--why', 'not now']).includes(`the worktree ${wt} and the branch kept stay: they hold 1 commit`));
-  assert.ok(fs.existsSync(wt));
-  assert.ok(e.ok(['doctor']).includes(`worktree of no open batch: ${wt} (kept)`));
+  const half = commitFile(wt, 'half.txt', 'x\n', '1: half of it');
+  assert.ok(e.ok(['cancel', 'B1', '--why', 'not now']).includes('removed the worktree and the branch kept; its 1 commit is kept under refs/minions/'));
+  assert.ok(!fs.existsSync(wt));
+  assert.equal(git(e.dir, 'branch', '--list', 'kept'), '');
+  assert.match(git(e.dir, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/minions/'), new RegExp(`/B1-unlanded ${half}$`, 'm'));
+  assert.doesNotMatch(e.ok(['doctor']), /worktree of no open batch/);
 }));
 
 test('bring: in a linked worktree the copy of a shared record is not the record; the tool uses the main checkout\'s', withEnv({}, (e) => {

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr } from './batches.mjs';
+import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr, tidyFinished } from './batches.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
 import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
@@ -102,6 +102,10 @@ export function cmdTakeover(ctx) {
 export function cmdCancel(ctx) {
   const batch = batchArg(ctx);
   cancel(ctx, batch, ctx.args.get('why')).forEach((l) => ctx.out(l));
+}
+
+export function cmdTidy(ctx) {
+  tidyFinished(ctx, { dry: ctx.args.has('dry') }).forEach((l) => ctx.out(l));
 }
 
 export function cmdRun(ctx) {
