@@ -153,3 +153,22 @@ test('the tags of a family are listed in the order of their numbers', withEnv({ 
   assert.match(e.ok(['list', 'tags']), /release:0\.2\.0.*\n.*release:0\.9\.0.*\n.*release:0\.10\.0.*\n.*release:0\.11\.0/);
   assert.match(e.run(['add', '--plain', PLAIN, 'b', '--tag', 'release:0.12.0']).err, /release:0\.2\.0, release:0\.9\.0, release:0\.10\.0, release:0\.11\.0/);
 }));
+
+test('a tag with a space or a comma in its name is refused where it is filed, since no rule or card list could name it', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'q1', '--words', 'w']);
+  const before = e.events().length;
+  for (const args of [
+    ['add', 'c', '--tag', 'next release', '--words', 'w'],
+    ['add', 'c', '--tag', 'one,two', '--words', 'w'],
+    ['add', 'c', '--tag', 'release:0.3 beta', '--words', 'w'],
+    ['edit', '1', '--tag', 'a b', '--words', 'w'],
+    ['tag', 'next release', '--title', 't', '--words', 'w'],
+  ]) {
+    const r = e.run(args);
+    assert.equal(r.code, 1, args.join(' '));
+    assert.match(r.err, /a tag is refused: .*a space or a comma.*nothing is recorded/, args.join(' '));
+  }
+  assert.equal(e.events().length, before);
+  e.ok(['add', 'b', '--c', '[see] ok', '--tag', 'next-release', '--words', 'w']);
+}));

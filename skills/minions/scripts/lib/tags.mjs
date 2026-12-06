@@ -23,6 +23,7 @@ export function tagProblem(raw) {
   const s = String(raw);
   const { family, name } = parts(s.replace(PREFIX, ''));
   const said = `"${cut(s, 60)}"`;
+  if (/[\s,]/.test(s.replace(PREFIX, ''))) return `${said} holds a space or a comma, and a rule or a card list reads those as the end of a name: write the name in one word`;
   if (family == null) return name.trim() ? null : `${said} has no name`;
   if (!family) return `${said} has an empty family: write <family>:<name>, or the name alone`;
   if (!FAMILY.test(family)) return `${said}: a family is one word of letters, digits, dots, dashes or underscores that starts with a letter`;
