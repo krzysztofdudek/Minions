@@ -12,6 +12,18 @@ const TOOL_TAGS = new Set(['blocker', 'flaky']);
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
 export const MARKERS_REVIEWED = 'conflict markers a reviewer cleared: ';
 
+const REMOVED_TEST_LINES = /^(deleted test lines: .+) \(-(\d+) \+\d+\)$/;
+
+export function coveredBy(answered, item) {
+  if (answered.includes(item)) return true;
+  const m = REMOVED_TEST_LINES.exec(item);
+  if (!m) return false;
+  return answered.some((a) => {
+    const n = REMOVED_TEST_LINES.exec(a);
+    return n !== null && n[1] === m[1] && Number(m[2]) <= Number(n[2]);
+  });
+}
+
 const NO_ATTEMPT = new Set(['limit', 'gap', 'remote']);
 
 export function isAttempt(a) {
@@ -830,7 +842,7 @@ export class Board {
 
   flagAnswered(ref, items = null) {
     const answered = this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten);
-    if (items && !items.every((i) => answered.some((d) => d.items.includes(i)))) return null;
+    if (items && !items.every((i) => answered.some((d) => coveredBy(d.items, i)))) return null;
     return answered.pop() ?? null;
   }
 
