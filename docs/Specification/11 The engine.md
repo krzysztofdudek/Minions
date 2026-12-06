@@ -24,10 +24,16 @@ Then, in order:
    With `deliver pr` and the engine on: find the work of each batch in an open pull request in the fetched target and land it (7.7.1, item 9).
    It starts no agent, so it runs before the budget stop of step 2 and with no worker runner set.
    2b.
+   **Reported batches that nothing lands.**
+   With `deliver` local, `land.auto` on and the engine on: land each reported batch that needs no review, waits for neither a question nor a red target, and has no live worker and no report of it in progress, as `land` does (7.7).
+   It does not wait for the landing lock: a landing another command holds is tried again on the next tick.
+   A batch that could not land is tried again when its batch or the target moves, and `next` says why it waits when uncommitted changes in the target's checkout block it.
+   It starts no agent, so it runs with no worker runner set.
+   2c.
    **Looks.**
    With `pr.status` set: run it for each batch whose pull request is recorded and whose look is due, and record what it answered (7.7.1, item 10).
    It starts no agent either.
-   2c.
+   2d.
    **Visits.**
    For each batch that waits for its pull request, no agent runs on it and a visit is due (7.7.1, item 10): start a visit.
    It needs the worker runner and is held by credit and the budgets as any agent; it is no worker, so `wip` does not hold it, and it is no attempt.
