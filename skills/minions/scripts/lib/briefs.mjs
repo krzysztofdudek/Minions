@@ -527,7 +527,7 @@ export function leadSituation(ctx, lead) {
       text: `Worker ${batch?.worker ?? '?'} of batch B${batch?.no ?? '?'} stopped on card ${card?.no ?? '?'}: "${q?.text ?? ''}".`,
       again: again ? `A question of this kind was ruled before, and this one may be the same: ${cut(decisionLine(b, again), 300)}. If it is, this is its second time, and a rule answers it, not one more ruling.` : null,
       moves: [
-        `look at the rulings made so far before you rule: ${ctx.cmd('list decisions')}`,
+        `look at the rulings made so far before you rule: ${ctx.cmd('list decisions --all')}`,
         `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}`,
         `pass it to the owner when it is his: ${ownerAsk(ctx, `--blocks ${card?.no}`)}, then ${ctx.cmd(`answer Q${q?.no} "asked the owner: <Q2>"`)}`,
         ...(again ? [
