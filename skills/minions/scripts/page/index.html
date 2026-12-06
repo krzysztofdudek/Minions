@@ -2275,7 +2275,7 @@ function vBoard() {
     '<button type="button" class="tog" data-act="fparked" data-k="f-parked" aria-pressed="' + f.parked + '">' + ic('box') + 'Put away <span class="n">' + L.parkedCount + '</span></button>' +
     '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog" aria-label="Filters' + (nOn ? ', ' + nOn + ' active' : '') + '">' + ic('filter') + 'Filters' + (nOn ? ' <span class="badge">' + nOn + '</span>' : '') + '</button></div>';
   const pill = S.held.board ? '<button type="button" class="pill" data-act="applyb" data-k="pill-b">' + plural(S.held.board, 'update') + ' · show</button>' : '';
-  const cols = COLS.filter((c) => (c.id !== 'parked' || f.parked)));
+  const cols = COLS.filter((c) => c.id !== 'parked' || f.parked);
   let colsHtml;
   if (compact()) {
     const cur = cols.find((c) => c.id === S.phoneCol) || cols.find((c) => c.id === 'ready');
@@ -4204,7 +4204,7 @@ function renderColsOnly() {
   if (S.screen !== 'board') return;
   const cols = $('#cols'); if (!cols) return;
   const v = snapshotView();
-  const list = COLS.filter((c) => (c.id !== 'parked' || S.f.parked)));
+  const list = COLS.filter((c) => c.id !== 'parked' || S.f.parked);
   cols.innerHTML = list.map(colHtml).join('');
   restoreView(v);
   fitFacts();
