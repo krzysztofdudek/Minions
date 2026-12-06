@@ -19,6 +19,7 @@ import {
   PAGE_DIR, PAGE_FILE, PICKER_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
+import { seatsView, machineCap, capSetting } from './seats.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
 import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath } from './util.mjs';
 import { commonDir } from './git.mjs';
@@ -177,7 +178,7 @@ function hubSignature(roots) {
   }).join('\n');
 }
 
-export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map()) {
+export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map(), env = process.env) {
   const boards = roots.map((root) => {
     const sig = hubSignature([root]);
     const hit = cache.get(root);
@@ -189,14 +190,14 @@ export function hubState(roots, cache = new Map(), patterns = [], hubPid = proce
   for (const k of cache.keys()) if (!roots.includes(k)) cache.delete(k);
   const order = (x, y) => y.holds - x.holds || String(x.since ?? '').localeCompare(String(y.since ?? ''));
   return {
-    at: nowIso(), patterns, machine: machineStands(boards),
+    at: nowIso(), patterns, machine: machineStands(boards, machineName(env), seatsView(env)),
     later: boards.flatMap((b) => b.later),
     boards: boards.map(({ items: _i, later: _l, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
     items: boards.flatMap((b) => b.items).sort(order),
   };
 }
 
-export function machineStands(boards, name = machineName()) {
+export function machineStands(boards, name = machineName(), seats = null) {
   const read = boards.filter((b) => b.stands);
   const counts = Object.fromEntries(STANDS.map((k) => [k, read.reduce((n, b) => n + (b.stands.counts[k] ?? 0), 0)]));
   const waits = counts.owner + read.reduce((n, b) => n + (b.stops ?? 0), 0);
@@ -234,13 +235,14 @@ export function machineStands(boards, name = machineName()) {
   const driven = read.filter((b) => b.engine?.driver?.here).length;
   const head = [
     agents ? `${plural(agents, 'agent')} at work` : 'no agent at work',
+    seats?.cap != null ? `${seats.running} of ${seats.cap} at once on this machine${seats.waiting.length ? `, ${seats.waiting.map((w) => w.name).join(', ')} ${seats.waiting.length === 1 ? 'waits' : 'wait'} for a seat` : ''}` : null,
     waits ? `${plural(waits, 'thing')} ${waits === 1 ? 'waits' : 'wait'} on you` : 'nothing waits on you',
     counts.credit ? 'out of credit' : null,
     off ? `engine off on ${plural(off, 'board')} with work left` : null,
     heldBy('undriven') ? `nothing drives ${plural(heldBy('undriven'), 'board')}` : null,
     counts.away ? 'a place this machine cannot reach' : null,
   ].filter(Boolean).join(' · ').replace(/^n/, 'N');
-  return { name, on, line: `${name} stands on ${line}${also.length ? ` · also ${also.join(', ')}` : ''}`, head, counts, agents, driven, stale };
+  return { name, on, line: `${name} stands on ${line}${also.length ? ` · also ${also.join(', ')}` : ''}`, head, counts, agents, driven, stale, seats };
 }
 
 function framed(headers) {
@@ -284,6 +286,14 @@ function engineWanted(root, cache, env) {
   return v;
 }
 
+// a signal on Windows ends a process outright, before the engine lets go of its lock; the end of its input reaches it on every system,
+// and it stops once its round ends
+export function endEngine(child) {
+  try {
+    child.stdin.end();
+  } catch {}
+}
+
 export function makeDriver({ env = process.env, log = () => {} } = {}) {
   const engines = new Map();
   const wanted = new Map();
@@ -292,7 +302,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
 
   const stop = (root) => {
     const e = engines.get(root);
-    if (e?.child && e.child.exitCode == null && e.child.signalCode == null) e.child.kill();
+    if (e?.child && e.child.exitCode == null && e.child.signalCode == null) endEngine(e.child);
   };
 
   const start = (root) => {
@@ -336,7 +346,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
 
   const close = () => {
     const kids = [...engines.values()].map((e) => e.child).filter(Boolean);
-    for (const c of kids) c.kill();
+    for (const c of kids) endEngine(c);
     return Promise.all(kids.map((c) => (c.exitCode != null || c.signalCode != null ? null : new Promise((r) => c.once('exit', r)))));
   };
 
@@ -440,7 +450,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       if (p === '/state') {
         if (url.searchParams.has('scan')) scan();
         else fresh();
-        return sendPacked(res, JSON.stringify(hubState(roots, cache, patternsOf(env), process.pid, driver?.processes())));
+        return sendPacked(res, JSON.stringify(hubState(roots, cache, patternsOf(env), process.pid, driver?.processes(), env)));
       }
       if (p === '/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', ...NO_FRAMES });
@@ -493,6 +503,140 @@ function driveText(b) {
   return e.driver.here ? 'driven by this hub' : `driven by ${e.driver.text}`;
 }
 
+export const CODE_DIR = path.dirname(SCRIPT);
+const CODE_EVERY = 2000;
+const RESTART = 75;
+const PLUGIN = 'minions@minions-marketplace';
+const PLUGIN_ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
+
+export function codeSignature(dir = CODE_DIR) {
+  const files = [path.join(dir, 'minions.mjs')];
+  try {
+    for (const f of fs.readdirSync(path.join(dir, 'lib'), { recursive: true })) if (String(f).endsWith('.mjs')) files.push(path.join(dir, 'lib', String(f)));
+  } catch {}
+  return files.sort().map((f) => {
+    try {
+      const st = fs.statSync(f);
+      return `${f}:${st.size}:${st.mtimeMs}`;
+    } catch {
+      return `${f}:-`;
+    }
+  }).join('\n');
+}
+
+function lockPid(dir) {
+  try {
+    return Number(fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0]) || null;
+  } catch {
+    return null;
+  }
+}
+
+// a landing into the repository the code runs from writes the new code file by file, and a round cut by the restart ends halfway:
+// the hub restarts only between them
+export function restartWaits(roots, dir = CODE_DIR) {
+  for (const root of roots) {
+    const r = readJson(localDir(root, 'engine.round.json'), null);
+    if (r?.busy && pidAlive(r.busy)) return `a round runs on ${path.basename(root)}`;
+  }
+  for (const c of new Set([...roots, dir].map((d) => commonDir(d)).filter(Boolean))) {
+    const pid = lockPid(path.join(c, 'minions-land.lock'));
+    if (pid && pidAlive(pid)) return `a landing runs in ${path.basename(path.dirname(c))}`;
+  }
+  return null;
+}
+
+function versionOf(dir) {
+  return readJson(path.join(dir, 'plugin.json'), {}).version ?? null;
+}
+
+// a version that does not read as x.y.z is never newer; a release is newer than its own prerelease
+export function newerVersion(a, b) {
+  const read = (v) => {
+    const m = /^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(String(v ?? ''));
+    return m ? { core: m.slice(1, 4).map(Number), pre: m[4] ?? null } : null;
+  };
+  const x = read(a);
+  const y = read(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] > y.core[i];
+  if (x.pre === y.pre) return false;
+  if (x.pre == null || y.pre == null) return x.pre == null;
+  return x.pre.localeCompare(y.pre, undefined, { numeric: true }) > 0;
+}
+
+// the copy of the plugin the owner installed, when it lies in the same folder of the cache as the copy this hub runs from:
+// a hub run from a checkout keeps its own code
+export function installedCopy(env = process.env, own = PLUGIN_ROOT) {
+  const claude = env.CLAUDE_CONFIG_DIR || path.join(env.HOME || env.USERPROFILE || os.homedir(), '.claude');
+  const dir = readJson(path.join(claude, 'plugins', 'installed_plugins.json'), {})?.plugins?.[PLUGIN]?.[0]?.installPath;
+  if (!dir || samePath(dir, own) || !samePath(path.dirname(dir), path.dirname(own))) return null;
+  const script = path.join(dir, 'skills', 'minions', 'scripts', 'minions.mjs');
+  return fs.existsSync(script) ? { dir, script, version: versionOf(dir) } : null;
+}
+
+export function newerInstalled(env = process.env, own = PLUGIN_ROOT) {
+  const copy = installedCopy(env, own);
+  return copy && newerVersion(copy.version, versionOf(own)) ? copy : null;
+}
+
+// a new file is restarted on only once it has stayed the same for one look, so a checkout that writes many files is not caught halfway;
+// a newer installed copy of the plugin is restarted on at once
+function watchCode(roots, say, restart, env) {
+  const code = codeSignature();
+  let seen = code;
+  let told = null;
+  return setInterval(() => {
+    const now = codeSignature();
+    const steady = now === seen;
+    seen = now;
+    const newer = newerInstalled(env);
+    if (!newer && (now === code || !steady)) return;
+    const waits = restartWaits(roots());
+    if (waits) {
+      if (told !== waits) say(newer ? `the plugin is now ${newer.version}: the hub restarts once nothing runs (${waits})` : `the hub's code changed: it restarts once nothing runs (${waits})`);
+      told = waits;
+      return;
+    }
+    say(newer ? `the plugin is now ${newer.version}: the hub restarts on it` : `the hub's code changed: the hub restarts on it`);
+    restart();
+  }, CODE_EVERY);
+}
+
+function argsWithPort(port) {
+  const argv = process.argv.slice(2);
+  const kept = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--port') i++;
+    else if (!argv[i].startsWith('--port=')) kept.push(argv[i]);
+  }
+  return [...kept, '--port', String(port)];
+}
+
+// the first hub process stays and runs each new one, so the terminal, its signals and whoever waits for the hub keep the same process
+async function runRestarts(ctx, port) {
+  const env = { ...process.env, MINIONS_HUB_RESTART: String(process.pid) };
+  let child = null;
+  const pass = () => {
+    try { child?.kill('SIGTERM'); } catch {}
+  };
+  process.on('SIGINT', pass);
+  process.on('SIGTERM', pass);
+  if (process.platform === 'win32') process.on('SIGBREAK', pass);
+  for (;;) {
+    child = spawn(process.execPath, [...process.execArgv, newerInstalled(env)?.script ?? SCRIPT, ...argsWithPort(port)], { stdio: 'inherit', env, windowsHide: true });
+    const code = await new Promise((r) => {
+      child.once('error', () => r(1));
+      child.once('exit', (c, sig) => r(c ?? (sig ? 1 : 0)));
+    });
+    if (code !== RESTART) {
+      ctx.exitCode = code;
+      setTimeout(() => process.exit(code), 2000).unref();
+      return null;
+    }
+  }
+}
+
 export async function runningHub(env = process.env) {
   return runningServer(hubFile(env));
 }
@@ -542,110 +686,29 @@ function findCmd(ctx) {
   throw new UsageError(`hub find takes add, remove or list, got ${verb}`, `${ctx.m} hub find list`);
 }
 
-// the exit code of a hub that asks the process above it to start the newest installed copy again
-const RESTART = 75;
-const VERSION_EVERY = 2000;
-const PLUGIN = 'minions@minions-marketplace';
-const PLUGIN_ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
-
-function versionOf(dir) {
-  return readJson(path.join(dir, 'plugin.json'), {}).version ?? null;
-}
-
-// a version that does not read as x.y.z is never newer; a release is newer than its own prerelease
-export function newerVersion(a, b) {
-  const read = (v) => {
-    const m = /^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(String(v ?? ''));
-    return m ? { core: m.slice(1, 4).map(Number), pre: m[4] ?? null } : null;
-  };
-  const x = read(a);
-  const y = read(b);
-  if (!x || !y) return false;
-  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] > y.core[i];
-  if (x.pre === y.pre) return false;
-  if (x.pre == null || y.pre == null) return x.pre == null;
-  return x.pre.localeCompare(y.pre, undefined, { numeric: true }) > 0;
-}
-
-// the copy of the plugin the owner installed, when it lies in the same folder of the cache as the copy this hub runs from:
-// a hub run from a checkout keeps its own code
-export function installedCopy(env = process.env, own = PLUGIN_ROOT) {
-  const claude = env.CLAUDE_CONFIG_DIR || path.join(env.HOME || env.USERPROFILE || os.homedir(), '.claude');
-  const dir = readJson(path.join(claude, 'plugins', 'installed_plugins.json'), {})?.plugins?.[PLUGIN]?.[0]?.installPath;
-  if (!dir || samePath(dir, own) || !samePath(path.dirname(dir), path.dirname(own))) return null;
-  const script = path.join(dir, 'skills', 'minions', 'scripts', 'minions.mjs');
-  return fs.existsSync(script) ? { dir, script, version: versionOf(dir) } : null;
-}
-
-export function newerInstalled(env = process.env, own = PLUGIN_ROOT) {
-  const copy = installedCopy(env, own);
-  return copy && newerVersion(copy.version, versionOf(own)) ? copy : null;
-}
-
-function lockHolder(dir) {
-  try {
-    return Number(fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0]) || null;
-  } catch {
-    return null;
+function agentsCmd(ctx) {
+  const env = ctx.env;
+  const [, value, ...extra] = ctx.args.pos;
+  if (extra.length) throw new UsageError(`hub agents takes one value, got ${ctx.args.pos.slice(1).join(' ')}`, `${ctx.m} hub agents 4`);
+  if (value != null) {
+    const none = value === 'none';
+    const n = Number(value);
+    if (!none && !(Number.isInteger(n) && n >= 0 && String(value).trim() !== '')) throw new UsageError(`hub agents takes a whole number or none, got ${value}`, `${ctx.m} hub agents 4`);
+    capSetting(env, none ? null : n);
   }
-}
-
-// a round or a landing that runs holds a restart back: a round would start over halfway, a landing would be left half written
-export function restartWaits(roots) {
-  for (const root of roots) {
-    const round = readJson(localDir(root, 'engine.round.json'), null);
-    if (round?.busy && pidAlive(round.busy)) return `a round runs on ${path.basename(root)}`;
-  }
-  for (const common of new Set(roots.map((root) => commonDir(root)).filter(Boolean))) {
-    const pid = lockHolder(path.join(common, 'minions-land.lock'));
-    if (pid && pidAlive(pid)) return `a landing runs in ${path.basename(path.dirname(common))}`;
-  }
-  return null;
-}
-
-function argsWithPort(port) {
-  const argv = process.argv.slice(2);
-  const kept = [];
-  for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--port') i++;
-    else if (!argv[i].startsWith('--port=')) kept.push(argv[i]);
-  }
-  return [...kept, '--port', String(port)];
-}
-
-// the process that was started stays and runs each hub after it, so the terminal, its signals and whoever waits for the hub keep the same process
-async function runRestarts(ctx, port) {
-  const childEnv = { ...process.env, MINIONS_HUB_RESTART: String(process.pid) };
-  let child = null;
-  let passed = false;
-  const pass = () => {
-    passed = true;
-    try {
-      child?.kill('SIGTERM');
-    } catch {}
-  };
-  process.on('SIGINT', pass);
-  process.on('SIGTERM', pass);
-  if (process.platform === 'win32') process.on('SIGBREAK', pass);
-  let code = RESTART;
-  while (code === RESTART && !passed) {
-    const script = installedCopy(childEnv)?.script ?? SCRIPT;
-    child = spawn(process.execPath, [...process.execArgv, script, ...argsWithPort(port)], { stdio: 'inherit', env: childEnv, windowsHide: true });
-    code = await new Promise((r) => {
-      child.once('error', () => r(1));
-      child.once('exit', (c, sig) => r(c ?? (sig ? 1 : 0)));
-    });
-  }
-  ctx.exitCode = code === RESTART ? 0 : code;
-  setTimeout(() => process.exit(ctx.exitCode), 2000).unref();
-  return null;
+  const v = seatsView(env);
+  ctx.out(v.cap == null ? `no limit: every board's engine raises agents up to its own wip · ${plural(v.running, 'agent')} at once now` : v.text);
+  for (const w of v.waiting) ctx.out(`- ${w.name} waits for a seat since ${w.since}`);
+  ctx.out(`settings: ${settingsFile(env)}`);
+  return { cap: machineCap(env), running: v.running, waiting: v.waiting };
 }
 
 export async function cmdHub(ctx) {
   const a = ctx.args;
   const env = ctx.env;
   if (a.pos[0] === 'find') return findCmd(ctx);
-  if (a.pos.length) throw new UsageError(`hub takes find, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
+  if (a.pos[0] === 'agents') return agentsCmd(ctx);
+  if (a.pos.length) throw new UsageError(`hub takes find, agents, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
   const file = hubFile(env);
   const { running, silent } = await lookForServer(file);
   if (a.bool('status')) {
@@ -655,10 +718,11 @@ export async function cmdHub(ctx) {
       return { running: false };
     }
     const roots = findBoards(patternsOf(env), env);
-    const st = hubState(roots, new Map(), patternsOf(env), running.pid);
+    const st = hubState(roots, new Map(), patternsOf(env), running.pid, new Map(), env);
     ctx.out(running.url);
     ctx.out(`holds ${plural(roots.length, 'board')}, drives ${st.machine.driven} · patterns in ${settingsFile(env)}`);
     ctx.out(st.machine.line);
+    if (st.machine.seats.cap != null) ctx.out(st.machine.seats.text);
     for (const b of st.boards) ctx.out(`- ${b.name}: ${b.error ? `cannot be read: ${b.error}` : `${driveText(b)} · stands on ${b.stands.line}`}`);
     for (const x of st.machine.stale) ctx.out(`stale: ${x.boardName}: ${x.text}   → ${x.move}`);
     return { url: running.url, pid: running.pid, port: running.port, started: running.started, boards: roots.length, machine: st.machine, stands: st.boards.map((b) => ({ key: b.key, name: b.name, engine: b.engine, stands: b.stands })) };
@@ -715,29 +779,17 @@ export async function cmdHub(ctx) {
     const stop = (why) => {
       if (stopping) return;
       stopping = true;
-      clearInterval(watch);
+      clearInterval(code);
       const cur = readJson(file, null);
       if (cur?.pid === process.pid) fs.rmSync(file, { force: true });
       server.closeAllConnections?.();
       const closed = new Promise((r) => server.close(r));
       const engines = Promise.race([driver.close(), new Promise((r) => setTimeout(r, 5000).unref())]);
       Promise.all([closed, engines]).then(() => resolve(why));
-      // a restart listens on the same address, so it waits until that address is free
+      // a restart listens on the same port, so it waits until the port is free
       if (why !== 'restart') setTimeout(() => resolve(why), 5000).unref();
     };
-    let told = null;
-    const watch = setInterval(() => {
-      const next = newerInstalled(env);
-      if (!next) return;
-      const waits = restartWaits(hub.boards());
-      if (waits) {
-        if (told !== waits) say(`the plugin is now ${next.version}: the hub restarts once nothing runs (${waits})`);
-        told = waits;
-        return;
-      }
-      say(`the plugin is now ${next.version}: the hub restarts on it`);
-      stop('restart');
-    }, VERSION_EVERY);
+    const code = watchCode(hub.boards, say, () => stop('restart'), env);
     for (const sig of ['SIGINT', 'SIGTERM', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])]) process.once(sig, () => stop('stop'));
   });
   if (ended !== 'restart') return null;

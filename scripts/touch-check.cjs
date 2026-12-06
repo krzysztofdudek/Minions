@@ -304,8 +304,6 @@ async function boardPickers(cdp, page) {
   await click(main, '.pk-root.on .pk-done');
   ok(!(await pk(main)).on, 'area picker: Done closes it');
   if (compact) {
-    ok(/2/.test(await main.locator('#layer [data-pk="area"] .pk-n').textContent()), 'filters: the area button counts two');
-    await shut(page);
     ok(/2/.test(await main.locator('[data-k="f-sheet"] .badge').textContent()), 'filters: the Filters button counts two active filters');
   } else {
     ok(/2/.test(await main.locator('[data-pk="area"] .pk-n').textContent()), 'filters: the area button counts two');
@@ -318,7 +316,10 @@ async function boardPickers(cdp, page) {
   await sleep(1200);
   ok(await page.evaluate(() => window.__minions.S.f.areas.join(' ')) === 'area-1 area-2', 'filters: the choice survives a reload');
   await watchPicker(main);
-  if (compact) await click(main, '[data-k="f-sheet"]');
+  if (compact) {
+    await click(main, '[data-k="f-sheet"]');
+    ok(/2/.test(await main.locator('#layer [data-pk="area"] .pk-n').textContent()), 'filters: the area button counts two after a reload');
+  }
   await click(main, '[data-pk="tag"]:visible');
   ok((await pk(main)).on, 'tag picker: one tap opens it');
   const sfit = await panelFits(main);

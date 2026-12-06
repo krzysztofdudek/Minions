@@ -19,7 +19,7 @@ import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
 import { driftEntries } from './drift.mjs';
 import { flagLines } from './flags.mjs';
 import { isAttempt } from './state.mjs';
-import { lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
+import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { settles, settleSituation } from './settle.mjs';
 
 const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he opens the Plan where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
@@ -41,6 +41,15 @@ function critText(b, c) {
 function cardHead(b, c, withTags = true) {
   const bits = [c.class, c.area ? `area ${c.area}` : null, withTags && c.tags.length ? c.tags.join(' ') : null].filter(Boolean);
   return `${c.no} · ${c.title}   [${bits.join(' · ')}]`;
+}
+
+function lookLines(b, batches) {
+  const waiting = batches.flatMap((x) => b.cardsOf(x.active).filter((c) => b.waitsForLook(c)).map((c) => ({ c, x })));
+  if (!waiting.length) return [];
+  return [
+    'Each card here waits for a look. This review gives it, unless a confirmed blocking finding is about the card: then the card waits for the card filed for that finding.',
+    ...waiting.map(({ c, x }) => `${cardHead(b, c, false)}   ${c.criteria.filter((cr) => cr.by === 'see').map((cr) => critText(b, cr)).join(' · ')} · landed ${ageText(x.landed.at)} (B${x.no})`),
+  ];
 }
 
 export const BRIEF_DOCS = 8000;
@@ -354,6 +363,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     for (const c of b.cardsOf(x.active)) cl.push(...reviewCardLines(ctx, c, review, debt ? null : x, budget));
   }
   section(out, 'Cards in scope', cl);
+  if (debt) section(out, 'Waiting for a look', lookLines(b, batches));
   if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));
   const saw = [];
   const runs = [...b.runs.values()].filter((r) => !r.probe && r.state === 'done' && batches.some((x) => r.batch === x.id || !!r.group?.includes(x.id)) && (debt || r.commit === review.to));
@@ -517,7 +527,7 @@ export function leadSituation(ctx, lead) {
       text: `Worker ${batch?.worker ?? '?'} of batch B${batch?.no ?? '?'} stopped on card ${card?.no ?? '?'}: "${q?.text ?? ''}".`,
       again: again ? `A question of this kind was ruled before, and this one may be the same: ${cut(decisionLine(b, again), 300)}. If it is, this is its second time, and a rule answers it, not one more ruling.` : null,
       moves: [
-        `look at the rulings made so far before you rule: ${ctx.cmd('list decisions')}`,
+        `look at the rulings made so far before you rule: ${ctx.cmd('list decisions --all')}`,
         `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}`,
         `pass it to the owner when it is his: ${ownerAsk(ctx, `--blocks ${card?.no}`)}, then ${ctx.cmd(`answer Q${q?.no} "asked the owner: <Q2>"`)}`,
         ...(again ? [

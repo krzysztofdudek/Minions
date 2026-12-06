@@ -42,8 +42,8 @@ export const rescanned = (hub, fn) => async () => {
   return fn();
 };
 
-export function startHub(e, home, extra = []) {
-  const child = spawn(process.execPath, [SCRIPT, 'hub', '--port', '0', ...extra], { cwd: e.base, env: e.env({ MINIONS_HOME: home }) });
+export function startHub(e, home, extra = [], { env = {}, script = SCRIPT } = {}) {
+  const child = spawn(process.execPath, [script, 'hub', '--port', '0', ...extra], { cwd: e.base, env: e.env({ MINIONS_HOME: home, ...env }) });
   let out = '';
   const got = new Promise((resolve, reject) => {
     child.stdout.on('data', (d) => {
@@ -95,4 +95,16 @@ export async function agentsDone(dirs) {
     const ev = eventsOf(d);
     return ev.filter((x) => x.do === 'agent.start').every((a) => ev.some((x) => x.do === 'agent.end' && x.agent === a.id) || !pidAlive(a.pid));
   }));
+}
+
+// Windows ends a process outright on a signal, before any handler runs: a process started with this env does the same on every system
+export function windowsSignals(e) {
+  const file = path.join(e.base, 'scripts', 'windows-signals.cjs');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `for (const name of ['on', 'once', 'addListener', 'prependListener', 'prependOnceListener']) {
+  const was = process[name].bind(process);
+  process[name] = (ev, fn) => (ev === 'SIGTERM' ? process : was(ev, fn));
+}
+`);
+  return { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require ${JSON.stringify(file)}`.trim() };
 }

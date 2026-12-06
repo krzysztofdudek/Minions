@@ -58,17 +58,18 @@ test('hub: a restart waits for an engine round and for a landing that run, and g
   makeRepo(board);
   const round = path.join(board, '.minions', 'local', 'engine.round.json');
   fs.mkdirSync(path.dirname(round), { recursive: true });
-  assert.equal(restartWaits([board]), null);
+  // the code folder is the test board: a landing in the repository the tests run from must not count here
+  assert.equal(restartWaits([board], board), null);
   fs.writeFileSync(round, JSON.stringify({ at: new Date().toISOString(), busy: process.pid, gap: null }));
-  assert.match(restartWaits([board]), /^a round runs on board$/);
+  assert.match(restartWaits([board], board), /^a round runs on board$/);
   fs.writeFileSync(round, JSON.stringify({ at: new Date().toISOString(), busy: null, gap: null }));
-  assert.equal(restartWaits([board]), null);
+  assert.equal(restartWaits([board], board), null);
   const lock = path.join(commonDir(board), 'minions-land.lock');
   fs.mkdirSync(lock);
   fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n`);
-  assert.match(restartWaits([board]), /^a landing runs in board$/);
+  assert.match(restartWaits([board], board), /^a landing runs in board$/);
   fs.rmSync(lock, { recursive: true, force: true });
-  assert.equal(restartWaits([board]), null);
+  assert.equal(restartWaits([board], board), null);
 }));
 
 test('hub: a hub started from an installed plugin restarts on the newer copy when the plugin updates, on the same address', withEnv({ git: false }, async (e) => {
