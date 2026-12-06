@@ -274,7 +274,7 @@ export function spawnLines(ctx, { head: first, model, cards, role, lbl, dir, cod
   const choice = model ? null : chooseAgent(ctx.board(), role, cards);
   return [
     first,
-    `model: ${model ?? (choice.from ? choiceText(choice) : `your choice; record it with --model${choice.unpicked ? `, as ${choice.unpicked}` : ''}`)}`,
+    `model: ${model ?? (choice.from ? choiceText(choice) : 'your choice; record it with --model')}`,
     'Raise a fresh agent with exactly this prompt:',
     prompt ?? workerPrompt(ctx, role, lbl, dir, code),
   ];
