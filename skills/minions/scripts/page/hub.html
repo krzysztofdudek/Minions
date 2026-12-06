@@ -255,12 +255,17 @@ function filters() {
     (S.filter.some((k) => S.boardsWaiting.includes(k)) ? '<button type="button" class="btn quiet" data-act="clear" data-k="clear">Show all</button>' : '') +
     '<span class="count">' + S.queue.length + ' of ' + S.total + '</span></div>';
 }
+function stIdea(w) {
+  return '<article class="stage" aria-labelledby="stage-title">' + boardLine(w) + '<h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(w)) + '</h2>' +
+    '<section class="sec"><h3 class="lbl">Why</h3><p>It waits for your word on its board: accept it, put it away or drop it there.</p></section>' +
+    '<footer class="st-acts"><a class="btn primary" href="#/b/' + encodeURIComponent(w.board) + '" data-k="act-open-board">Open the board</a></footer></article>';
+}
 function turnHtml() {
   const d = S.data;
   if (!d) return S.err ? '<p class="none">The hub did not answer: ' + esc(S.err) + '</p>' : '<p class="muted">Loading the boards…</p>';
   const it = curItem();
   if (!it) return filters() + '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing needs you.</h2><a class="btn" href="#/boards" data-k="empty-boards">' + plural(d.boards.length, 'board') + '</a></div></div>';
-  const rows = S.queue.map((w) => (w === it ? '<li class="fi open" data-k="fi-open">' + (w.kind === 'question' ? stQuestion(w) : stDo(w)) + '</li>' : waitRow(w))).join('');
+  const rows = S.queue.map((w) => (w === it ? '<li class="fi open" data-k="fi-open">' + (w.kind === 'question' ? stQuestion(w) : w.kind === 'idea' ? stIdea(w) : stDo(w)) + '</li>' : waitRow(w))).join('');
   return filters() + '<div class="fwrap"><ol class="flist" data-list="queue" aria-label="What waits for your decision">' + rows + '</ol></div>';
 }
 
