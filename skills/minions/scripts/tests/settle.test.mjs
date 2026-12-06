@@ -205,3 +205,30 @@ m('lead', label, '--note', 'filed the export he says is missing', '--made', '2')
   assert.match(again, /^The tag rel is open, and 1 criterion of the owner waits for his tick: "it ships"\.$/m);
   assert.doesNotMatch(again, /act on what he said/, 'his answer to the earlier question was acted on already');
 }));
+
+test('a free answer to a card\'s tick is acted on the same way: the lead files a card caused by the card, and its tick comes back once that card is done', withEnv({}, async (e) => {
+  const FILES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
+if (label === 'L1') {
+m('add', 'the list', '--c', 'the list shows the export', '--caused-by', '1', '--plain', 'Without the list the screen is empty.');
+m('accept', '2', '--note', 'the list finishes the screen he has not ticked');
+m('lead', label, '--note', 'filed the list he says is missing', '--made', '2');
+} else m('lead', label, '--note', 'nothing to do');
+`;
+  setup(e, FILES);
+  e.ok(['add', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
+  e.ok(['ask', 'Does the new screen look right on your phone?', ...parts(), '--card', '1']);
+  e.ok(['answer', 'Q1', 'no, the list is empty', '--words', 'no, the list is empty']);
+  assert.match(tick(e), /L1 tick on 1/);
+  await settle(e);
+  const first = brief(e, 'L1');
+  assert.match(first, /The owner answered Q1 about it: "no, the list is empty"; act on what he said\./);
+  assert.match(first, /add "<what is missing>" --c "<what he can check>" --caused-by 1 --plain/);
+  assert.equal(e.json(['show', 'L1']).state, 'closed', 'the call closed with the card it filed for his answer');
+  assert.deepEqual(moves(e).filter((x) => x.settle), [], 'the card\'s tick waits for the card it filed, which is not done yet');
+  e.ok(['done', '2', '--words', 'w']);
+  assert.match(tick(e), /L2 tick on 1/, 'once that card is done, the owner is asked about the card again');
+  await settle(e);
+  const again = brief(e, 'L2');
+  assert.match(again, /^Card 1 \(the new screen\) is done, and 1 criterion of the owner waits for his tick: "it looks right on the phone"\.$/m);
+  assert.doesNotMatch(again, /act on what he said/);
+}));

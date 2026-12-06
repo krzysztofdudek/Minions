@@ -95,9 +95,14 @@ export function consoleThings(ctx, { forOwner = false } = {}) {
     if (writtenUp(b, t)) continue;
     const after = calls.filter((l) => l.n > since(t));
     const ids = [...new Set([...(t.ref ? [t.ref] : []), ...t.about.map((c) => c.id)])];
-    // a tick a call closed on comes back once something about it is written after that call closed
-    const held = (l) => (failedCall(l) || t.kind === 'tick') && changedSince(b, ids, l.closedN);
-    if (after.some((l) => l.state === 'closed' && !held(l))) continue;
+    // a tick whose call filed a card for his answer waits for that card, and comes back once the card is done
+    const closedSettles = (l) => {
+      if (l.state !== 'closed') return false;
+      const filed = t.kind === 'tick' ? b.cards.get(l.outcome?.made) : null;
+      if (filed) return !(filed.landed || filed.done || filed.mark === 'dropped');
+      return !(failedCall(l) && changedSince(b, ids, l.closedN));
+    };
+    if (after.some(closedSettles)) continue;
     const open = after.filter((l) => l.state === 'open');
     const answer = t.kind === 'tick' && after.some((l) => l.state === 'closed') ? null : lastAnswer(b, t);
     out.push({ ...t, open, fresh: open.length ? [] : t.cards, answer });
