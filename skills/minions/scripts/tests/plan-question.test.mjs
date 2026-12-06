@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { withEnv } from './helpers.mjs';
+import { withEnv, readSpec } from './helpers.mjs';
 import { PAGE_FILE } from '../lib/server.mjs';
 import { pagePiece, hubPage } from '../lib/hub.mjs';
 
@@ -90,7 +90,7 @@ test('the skill and the spec say how a plan made without the owner is closed', (
   assert.match(skill, /A plan made without him is closed with one question per tag he plans by/);
   assert.match(skill, /--look plan:<tag>/);
   assert.match(skill, /--act "<n> accept <cards>"/);
-  const spec = fs.readFileSync(new URL('docs/spec.md', root), 'utf8');
+  const spec = readSpec();
   assert.match(spec, /`plan:<tag>`, the Plan of a tag, or `plan-changes`/);
   assert.match(spec, /picking the option accepts exactly those: a card filed after that is not let in by it/);
   assert.match(spec, /the Plan of a tag and the changes of the Plan open in place/);

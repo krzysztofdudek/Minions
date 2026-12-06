@@ -1,0 +1,269 @@
+## 10. The board page and its server
+
+### 10.1 Server
+
+`serve [--port <n>] [--host <h>] [--drive]` starts one process for this record: the HTTP server, and the engine when `--drive` is given or the `engine` event says on.
+Default host `127.0.0.1`, default port the first free one from 4517.
+It writes `local/server.json`, prints the URL, and runs until stopped.
+`serve --stop` stops it and records the engine as off (`stopped the server at <url>; the engine is off`), also when no server runs, so a later plain `serve`, which a console runs to show the board, starts no agent; only `serve --drive` or `engine on` with the owner's words turns it on again.
+`serve --status` prints the URL or `not running`.
+A second `serve` for the same record prints the running one's URL and exits.
+With `--drive` it first turns the engine on, under the same conditions as for the first, and says so after the URL (`; the engine is on now`, or `; the engine was on already`): the running server's engine picks it up.
+
+Nothing runs in the background unless someone starts `serve`.
+
+| Route | Answer |
+|---|---|
+| `GET /` | the page |
+| `GET /icon.svg` | the page's icon, `image/svg+xml` |
+| `GET /state` | the JSON of 10.2 |
+| `GET /events` | a server-sent event stream; one `change` event whenever the record's event files or a run's or agent's log change (file watching with a 2 s polling fallback), carrying the highest `n` |
+| `GET /done`, `POST /done` | what was done on the page today, kept by the board in `local/done.json` for two days, so every browser lists the same; `POST` takes the token like `/act` and either adds one entry (`{ "add": … }`) or marks one (`{ "mark": { "id", "state": "undone" or "gone" } }`), and an open page gets a `done` event |
+| `GET /log/<R or A>?tail=<n>` | the tail of a run's or an agent's output as text |
+| `GET /log/<A>?as=messages&after=<line>` | an agent's output as messages, from the line after `after`: `{ "next": <last line read>, "items": [ { "line", "kind", "title", "text", "raw", "service" } ] }` (11.2) |
+| `GET /exhibit/<card>/<file>` | an exhibit file; the JSON gives its address relative to the page, `exhibit/<card>/<file>` |
+| `POST /act` | one owner action as JSON `{ "do": "<action>", … }`; the answer is `{ "ok": true, "said": "<the tool's answer line>" }` or `{ "ok": false, "said": "<refusal>" }` |
+
+Actions, each recorded `by: "owner"`, `via: "board"`, with `words` the text the owner typed, or the label of the button when he typed none: `answer` (`q`, `text`, `pick`: the option he picked, from 1, whose act the board then does, 7.2), `keep` (`q`: the default stays, as the pick of the option the work goes on with), `later` (`item`: the item's `item` in `waiting`; `until`: a date, a card or a tag, or none for the next day), `tick` (`card`, `index`), `return` (`card`, `text`), `accept` (`cards`), `drop` (`cards`, `text`), `park` and `unpark` (`cards` or `tag`), `move` (`card`, `before` or `top`), `add` (the card fields), `decide` (`text`, `scope`), `engine` (`on`), `stop` (`agent`), `fine` (`label`), `seen`, `tag` (`tag`, `state`: `closed`, `open`; an earlier page sent it as `series`, which is still accepted), and what else the page's builder adds for the design's acts.
+
+The server acts for the owner, so it makes sure a request comes from its own page:
+
+- It binds to the loopback address unless told otherwise, and answers only requests whose `Host` header names the loopback (`127.0.0.1`, `localhost`, `[::1]`) or a name given with `--allow-host <name>` (for a share under another name).
+  Others get 403.
+  This also stops a foreign site that points its own name at the loopback address.
+- The server makes a token at start and writes it into the page it serves.
+  `POST /act` needs the token in the header `X-Minions-Token`, a JSON content type, and, when the browser sends an `Origin`, an origin whose host is the request's `Host`.
+  The server sends no CORS headers, so a page of another site can neither read the token nor send the header.
+- An exhibit is served with `Content-Security-Policy: sandbox allow-scripts` and `X-Content-Type-Options: nosniff`: a page an agent attached runs apart from the board and cannot act on it.
+  The page shows exhibits in a sandboxed frame.
+- The `add` action takes no probe.
+  Probes are registered from the command line.
+- Every answer but an exhibit carries `X-Frame-Options: DENY` and `Content-Security-Policy: frame-ancestors 'none'`, so no other site can put the board in a frame and steer the owner's clicks.
+  An exhibit carries `frame-ancestors 'self'` beside its sandbox.
+- A name or address given with `--host` is allowed as a `Host` too, so the address `serve` prints always answers.
+- `serve --stop` ends the server and the engine it started, on every system, and returns only when both are gone, so the record's folder can be removed right after.
+- `serve --status` and `serve --stop` do not trust a recorded process number alone: `server.json` also holds a random id that `GET /ping` returns, and they ask it first, at the address `serve` printed.
+  A server that does not answer is not called gone while its process lives: `--status` prints `no answer from <url>; its process <pid> still runs`, and `--stop` fails, keeps `server.json` and says what to do (it still records the engine as off).
+  When another server answers at that address, the recorded one is gone.
+  `hub --status` and `hub --stop` do the same with `hub.json`.
+
+### 10.1.1 One page for every board of the machine
+
+`hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>]` starts one process that serves every board it finds, with the same code and page as `serve`, and drives every one of them whose record says the engine is on, and carries every shared record it holds with `sync` (7.12).
+It finds boards under folder patterns kept in the user's own settings, `settings.json` in `$MINIONS_HOME`, else `$XDG_CONFIG_HOME/minions` or `~/.config/minions` (`%APPDATA%\minions` on Windows), under `hub.find`.
+`hub find add <pattern>`, `hub find remove <pattern>` and `hub find list` change and show them; `list` gives the number of boards each finds.
+A pattern names folders: `~` is the home folder, `*` and `?` match within one folder name, `**` any depth up to eight (never into `.git`, `node_modules` or a hidden folder).
+A matched folder that holds a record is a board; a worktree's copy of a record counts as its main checkout's.
+The hub looks again every 5 seconds, so a record made after it started appears.
+It listens on one fixed port: `--port`, else `hub.port` in the settings, else 4516; when that port is taken it refuses, and names the hub there when it is one (`another hub runs on port 4516: <url> (pid <n>)`).
+It writes `hub.json` beside the settings (`pid`, `port`, `url`, `started`, `id`), prints the URL, and runs until stopped.
+It keeps no state of its own: the settings and the records are all it reads, so it fits a user service (the guide gives the lines for Linux and macOS; the tool installs none).
+`hub --status` prints the URL, the number of boards it holds and drives, the machine's line of what the work stands on, one line per board (`- <name>: <who drives it> · stands on <line>`) and the stale work with its moves, or `not running`; `hub --stop` ends it and every engine it started, and records nothing: each board's engine stays on in its record, and the next `hub` goes on from there.
+A second `hub` with the same settings prints the running one's URL.
+`hub agents <n>` sets `hub.agents` in the settings: at most that many agents run at once on the machine, over every board whose engine reads those settings; `hub agents none` removes it, and `hub agents` alone prints the limit, the agents running and the boards waiting.
+Every engine takes a seat in `agents.json` beside the settings, under a lock, before it dispatches or starts an agent; a seat stays taken while the agent's process lives.
+An engine that finds no seat starts nothing more in that round and joins the line; it leaves the line at the end of a round in which it was not refused.
+A free seat goes to the waiting board that holds the fewest seats, then to the one given a seat longest ago, then to the one that has waited longest.
+While a board waits, its next moves wait for `a seat on this machine (<running> of <n> agents at once)`, its line of what the work stands on says so, its health has the indicator `seats` (`agents at once on this machine`), and the hub's first line and `hub --status` show the seats taken and the boards waiting.
+
+**Driving.**
+At every look (every 5 seconds) the hub starts, for each board whose last `engine` event says on, an engine process of its own (`_engine --root <board> --parent <hub pid> --via hub --url <board's address in the hub>`), the same engine `serve` starts (11), so a board whose tick is slow never delays another.
+Each line an engine prints goes to the hub's output after the board's folder name.
+When a board's engine is turned off, its record is no longer found, or it is driven on another machine, the hub stops that board's engine.
+While an agent or a run that this record started is still open, a board turned off or moved keeps its engine, or gets one, until their ends are recorded; such an engine starts no work.
+An engine that ends before 30 seconds is started again after a pause that doubles from 2 seconds up to a minute.
+
+**One driver per board.**
+An engine holds `local/engine.lock` while it runs and writes there `holder.json` (`pid`, `via`: `hub` or `serve`, `url`, `parent`, `machine`, `started`).
+The hub starts no engine for a board whose lock a live process holds.
+`serve` on a board whose engine another live process holds prints `<the hub at <address> | a server at <address>> (pid <n>) drives this board; nothing more is started` and starts nothing; with `--drive` it still turns the engine on first.
+An engine that cannot take the lock because a live process holds it prints who holds it and ends.
+A lock that names no live holder (one being taken, or left by a process stopped while it took it) is waited for, up to 15 s, and then taken.
+
+**The machine that drives a shared board.**
+`engine on` and `serve --drive` record the machine's name in the `engine` event (`machine`): `machine` in the settings, else the host name.
+On a board started with `--shared`, an engine on a machine of another name makes no move, not even the reconciling of agents and runs, and prints `the engine of this shared board runs on <machine>: this machine does not drive it; the owner's words move it here (engine on --words "…")`; the engine's `why` is `it runs on <machine>` and `lead` is `the engine on <machine>`.
+An engine on a shared board whose record names no machine writes its own name there.
+Such a claim by the engine counts only while the board is on and names no machine, so it never outranks the owner's own move, whatever order the records meet in.
+`engine on` with the owner's words on that machine moves it (`engine on: moved here from <machine>`).
+
+**What the work stands on.**
+Each board in `/state` carries `stands`: `on` (`owner`, `gates`, `credit`, `outside`, `away` or `nothing`), `line`, `counts` (things on the owner, pull requests waited for, credit, questions outside, repositories with no checkout here), `agents` at work and `stale` (each stale batch and stalled review with `label`, `text` and its `move`).
+With the engine off the board stands on the owner.
+With it on: credit when agents cannot run for credit or a daily budget, nothing while agents work or work is starting, else the first of the owner, the gates, people outside and a place this machine cannot reach that holds anything; the others that hold something follow after `· also`.
+The owner's count is what his queue holds (7.3); a board that stands on nothing while things wait for whoever leads it says so (`nothing on the owner: 2 things wait for whoever leads the board`, with the engine off `nothing on the owner: the engine is off; 2 things wait for whoever leads the board`), so a board never says it waits on him for what an agent has to write first.
+`machine` in `/state` gives the same for the machine (`name`, `on`, `line`, `head`, `counts`, `agents`, `driven`, `stale`): `<name> stands on <line> · holds <k> of <n> boards`, where only boards whose engine is on decide what it stands on.
+The first line of the hub page's `Boards` screen is `head` of `machine`, a short form without the machine's name (`8 agents at work · 39 things wait on you`, then credit, boards with the engine off or undriven, and a place that cannot be reached, each only when it holds), with the stale work under it; each board's card carries its own.
+
+| Route | Answer |
+|---|---|
+| `GET /` | the hub page |
+| `GET /state` | `{ "at", "patterns", "machine", "boards": [ { "key", "name", "root", "url", "goal", "columns": { "<column>": <count> }, "batches", "lead": { "who", "line", "at" }, "waiting", "stops", "engine": { "on", "machine", "elsewhere", "driver": { "via", "url", "pid", "here", "text" }, "process" }, "stands", "tags", "turn", "error" } ], "later": [put off…], "items": [item…] }` (`later` is listed board by board in the order of `boards`, and within a board as `owner` lists it: questions, then pull requests, then his own tasks, each in the order the board holds them; the second at which each was put off never orders it, so two things put off in the same second always stand the same way); `?scan` looks for boards first and starts or stops their engines before it answers; `process` is the pid of the engine process this hub runs for the board, or `null` |
+| `GET /events` | a `change` event whenever a board appears, goes, or its record, runs, agents or server change |
+| `* /b/<key>/…` | the routes of 10.1 for that board, answered by the board server's own code; `/b/<key>` moves to `/b/<key>/` |
+
+A board's `key` is its folder name with a short hash of its path.
+`lead` says who leads the board now, by the same answer as the board's own page (10.2): the engine (on another machine for a shared board driven there), else the sessions that hold work or open reviews, else nobody, which with the engine on says that nothing drives it.
+A board whose record cannot be read carries `error` with the reason and holds no items; the others are not affected.
+
+An item is one thing that waits on the owner, with its board.
+`items` holds, for every board, the entries of `waiting` (10.2: questions with their five parts, and pull requests that wait only on his merge) and his own tasks (`kind` `task`, with `holds` the number of cards that wait for it and `waits` their numbers), each with `board`, `boardName`, `titles` (the titles of the cards it names, by number), `roles` (the role of whoever wrote it) and `open` (the hub address that opens it, `#/b/<key>/turn/<id>`).
+Nothing else is an item: no idea, card in consideration or agreed requirement unless a question was written about it, nothing that waits for whoever leads a board (7.3) and nothing put off.
+`items` is ordered by `holds`, highest first, then by `since`.
+The hub counts a board's stops in `stops`: an engine that is off with work left, and credit that is used up.
+Its `waiting` is the items plus those stops.
+The page does not add them.
+`turn` holds what the stops are made of: `engine` (`on`, `why`), `engineAt`, `wip`, `holds`, `lead`, `ready` and `doing`.
+
+The page's first screen is the board page's `For you` (10.2) across every board: the same list, layout, order, keys and held acts, with the board's name on each row and over the open item.
+A board filter stands above the list only while its items come from more than one board.
+Every act is posted as that board's own act (`answer` with the `pick`, `tick`, `drop`, `later`, `engine`) to `/b/<key>/act`, with the token the hub page carries, so it is recorded on that board and does what the option says; a refusal is shown on the page.
+The second screen, `Boards` (`#/boards`), holds the machine's first line with the stale work and its moves, the boards, and what he put off, with `Bring back`.
+The hub puts its page together when it serves it, from the board page's own style and code.
+A board opens in a frame under the hub's bar, with every act of its own page; its acts reach only its record.
+The guards of 10.1 hold for the hub and for every board in it: the `Host` check, the token of the hub page and of each board page, the JSON and origin checks of `POST /act`, the exhibit sandbox.
+The hub page carries `frame-ancestors 'none'`; a board's answers inside the hub carry `X-Frame-Options: SAMEORIGIN` and `frame-ancestors 'self'`, so only the hub frames them.
+The board page reaches its server by relative addresses, so the same page works at `/` and under `/b/<key>/`.
+
+`serve` on a board that a running hub holds prints `the hub holds this board: <address>` and starts nothing, unless `--drive` is given or the board's engine is on.
+
+### 10.2 State JSON
+
+`board --json` and `GET /state` return one object:
+
+```
+{ "n": <highest n>, "at": "<time>",
+  "board": { "goal", "root", "loop", "mode", "intake", "target", "landCheck",
+             "engine": { "on", "idle", "why", "waitsOnOwner": <how many things in the owner's queue hold work: questions that hold cards, his own tasks that hold cards, pull requests he merges> }, "lead": { "who": "engine|session|nobody", "sessions": [<name>] }, "budget": { "agents", "tokens", "usd", each as { "used", "limit" } }, "credit", "holds": [ … 11.4 ] },
+  "tags": [ { "tag", "family" (null without one), "title", "declared", "done", "total", "state", "notes": ["1 rule pinned", …] } … every tag that exists; a tag with criteria or a title is `declared` ],
+  "families": [ "<family>", … every family a tag of the board has, by name ],
+  "plan": { "tags": [ { "tag", "family" (null without one), "title", "state": "open|parked|closed", "criteria", "hold" } … every tag that exists ],
+            "cards": [ { "no", "plain", "kind", "column", "word", "tags", "refs", "area", "after", "from", "to", "waits": [ { "card" } or { "text" } ], "look" } … every card ],
+            "changes": { "since", "start", "counts": { "new", "reworded", "moved", "state", "dropped" }, "others": { "rules", "settings", "engine", "other" },
+                         "cards": [ { "no", "kinds", "reworded", "diff", "more", "moved", "states", "was", "struck", "before", "n", "at" } … the newest first ] } },
+  "columns": { "ideas": [card…], "considering": [card… with "plain", "exhibits": [ { "file", "caption", "url" } ], "considered"], "ready": [card…], "doing": [ { "batch", "session", "worker", "model", "secs", "line", "alive", "cards": [card…] } ],
+               "checking": [card…], "done": { "count", "latest": [card…30] }, "parked": { "count", "latest": [card…10] } },
+  "reviews": [ { "label", "kind": "batch|debt", "repo", "area", "reviewer", "since", "batches": ["B1", …], "cards": [<no>, …] } … every open review ],
+  "handed": [ { "batch", "text", "worker", "session", "model", "at", "cards": [<no>], "line" } … every batch a session handed out and still holds ],
+  "waiting": [ { "kind": "question|merge", "item" (what `later` takes), "label", "title", "default", "options", "parts" (a question), "since", "holds": <cards held>, "exhibits": […], "ref", "cards", "by", "card" } ],
+  "settle": [ { "kind": "tick|ideas|considering|markers|refs|away|stalled", "line", "cards": [<no>], "lead": "L<n>" (its open lead call) or null, "console": <true when no lead will take it> } … what waits for whoever leads the board (7.3) ],
+  "outside": [ { "label", "title", "who", "default", "since", "holds", "cards", "line", "cmd" } ],
+  "order": [<no>, … every card not started, in the whole order (6.1) ],
+  "own": [ { "no", "title", "plain", "why", "proposed", "by", "since", "holds": [<no>…], "refs", "from", "related", "place" } … the owner's own tasks not done ],
+  "requirements": [ card… with "plain", "column" (`agreed`, `delivered`), "line", "done", "seen", "delivered", "delivered_by", "cut_finished", "changed", "diff", "cut": [ { "no", "title", "column", "earlier" } ] ],
+  "merges": { "count", "areas": ["<area>", …], "batches": [ { "batch", "url", "base", "area", "repo", "on", "cards": [<no>] } ] },
+  "owed": [ { "label", "no", "ref", "system", "key", "moment", "when", "text", "since", "cards", "state", "closed" } ],
+  "agents": [ { "label", "by": "engine|session", "role", "on", "model", "secs", "tokens", "line", "alive" } ],
+  "health": { each indicator of 9 as { "value", "level": "ok|warn|bad|plain", "detail" } },
+  "words": [ { "words", "what", "via", "at" } ],
+  "feed": [ { "at", "text", "level" } … the last 50 events as lines ] }
+```
+
+`plan` is what the screen Plan reads (10.3).
+Its `cards` hold every card of the board: first the cards in work and in Checking, then the cards not started in the whole order (6.1), then the done, delivered and dropped ones (a card put away keeps its place in the order).
+A row leaves out a field that is empty (no plain line, no area, no tags, `kind` `task`, `look` 0) and takes its title from `titles`.
+`word` is its state in one word: `idea`, `being considered`, `agreed`, `changed since agreed`, `ready` (the owner's own task once his; `idea` while proposed), `in work`, `checking`, `done`, `delivered`, `put away`, `dropped`.
+`after` holds the cards it waits for that are not dropped, `from` and `to` its links both ways (`to` without dropped cards: for a requirement, the cards cut from it).
+`waits` says what holds it: `{ "card": 12 }` for a card it waits for, `{ "text" }` for anything else (`the answer to Q3`, `requirement 12 to be agreed again`, `your tick`, `a look by someone else`, `a green run of fast`, `probe P4 to pass`, `your agreement again`, `you to do it`, `a criterion`).
+`look` counts its exhibits.
+A tag's `criteria` counts its own criteria and `hold` those ticked.
+
+`plan.changes` is what changed in the shape of the plan since the owner's last `seen` from the board (4.1).
+`since` is when he pressed it, null with none, and then `start` is true and the baseline is the board at `init`.
+Each card that changed has `kinds`, one or more of:
+
+- `new`: the card was filed since;
+- `reworded`: its title, plain line, criteria or document changed; `reworded` names those parts, and `diff` holds the lines before and after as `show` prints a requirement changed since agreed (`- ` before, `+ ` after; `more` counts the lines left out past 40);
+- `moved`: its place in the order, its tags, the requirement it was cut from or the cards it waits for changed; `moved` names which (`order`, `tags`, `requirement`, `after`);
+- `state`: it was taken into consideration, accepted (a requirement: agreed, or agreed again), returned, put away or brought back; `states` names which;
+- `dropped`: it was dropped.
+
+`was` holds the earlier values of what changed: `title`, `plain`, `criteria`, `doc`, `place` (`{ "after": <card> }` or `{ "first": true }`, among the cards whose place did not change), `tags`, `requirement`, `after` and `word`, the card's state word then.
+A card that goes into work, lands or gets done is not a change of the plan: only its `word` changes.
+Nor is what the worker of its open batch writes on it, such as the document a report hands in; `reworded` measures the card as last seen against every other edit since.
+A card dropped or put away since has `struck`; a dropped one also has `before`, the card not started that it stood before in the order (null at the end), so the page keeps it at its place.
+`n` and `at` are those of the last event that changed it, and `cards` is ordered by them, the newest first.
+`counts` counts the cards by kind, and `others` counts the owner's acts since the same `seen` that are not changes of the plan: rules, settings, the engine and the rest.
+
+A card in the JSON: `{ "no", "title", "class", "kind", "area", "tags", "refs", "by", "blocked", "unshaped", "evidence": [ { "level": "seen|said|pending|failed", "text" } ], "links": { "from", "to", "related" } }`, where `links` holds the numbers of the cards it came from, the cards that came from it, and the related cards.
+A card not started also has `place`, its place in the whole order (6.1), which `order` lists in full, also the cards put away that `parked.latest` leaves out.
+A card taken from another board also has `origin` (one line naming the board and its card there), and a card another board has answered about has `said` (`[{ board, state, proof, note, done_when, at }]`, 7.10).
+`seen` is what the tool observed green, `failed` what it observed red, `said` what an agent or the owner stated, `pending` what is still missing.
+`waiting` is ordered by `holds`, highest first, and holds nothing that is put off until later (7.2); `own` leaves such a task out too.
+`outside` holds the open questions to someone outside (7.2), in the order they were asked, each with `who` and its default; they are never in `waiting`.
+`owed` holds the open duties owed outside (6.8), the oldest first, each with the filled text, `when` (the moment in words) and the numbers of the cards that carried the reference; they are never in `waiting` either.
+`waiting` holds only what waits on the owner himself: questions in the five parts and pull requests that wait only on his merge.
+Ticks, ideas, cards in consideration, batches held for conflict markers, cards with no one reference, cards with no checkout here and stalled reviews are in `settle`, never in `waiting`.
+
+**Who is at work.**
+A batch is held by the session that handed it out on the same condition under which the engine leaves it alone (11.1, step 5).
+While it is, it is listed in `handed`, its `doing` entry names the `session` (`null` otherwise), `next` prints `running: B1 · cards … · worker … · led by the session <name>, which handed it out` and `next --json` carries `handed`.
+The session's name is who dispatched; for a dispatch in the owner's words, who relayed them.
+`lead` says who leads: `engine` when it is on and a server or the hub runs it, or a shared board is driven on another machine; else `session` when sessions hold batches, or reviews they opened within `stale` and without a verdict; else `nobody`.
+While a session leads with the engine off, what is coming next waits for `the session to hand it out` (a dispatch) or `the session`, unless it waits for something nearer, and never for the engine; an entry for a held batch carries `hand: true` and keeps its own reason.
+
+### 10.3 The page
+
+The page is an application of four screens, designed in `docs/board-interface.md`, which is part of this contract: For you, Plan, Board and Live, in a fixed shell that never scrolls as a whole, and two screens that open from the header of Board (on a phone from More): Rules and Health.
+They carry no dot and no count; only For you (the decisions that wait) and Live (the agents at work) count in the navigation.
+The register of a tag is a part of Plan (below).
+The old addresses open the right thing: `#/series/<tag>` opens that tag on Plan and `#/series` opens Plan; no label, message or address the page shows says series.
+For you is one list of what the owner can decide or answer and nothing else: the questions to him, his own tasks, the pull requests that wait only on his merge, and what stopped all work for a reason only he can lift (agents cannot run for lack of credit, or the engine is off while cards in Ready or in work wait; a used daily budget is the engine's question).
+The first item is open and the others are folded to their question and how many cards wait on them; after an act on the open item the next one opens.
+They are ordered by what stopped all work, then by how many cards each holds, then by how long each has run on an assumed answer, then by age.
+Its header says how many decisions wait and nothing more; it gives no account since the last visit.
+An open question shows what to look at first, the question, its context, its options with what each leads to (the recommended one first and marked), a field for his own words, `Not yet…` and what happens if he does not answer.
+A task and a pull request show what it is, why and what waits for it; a task offers `Done` (a tick) and `Not mine` (a drop, asked first), and a pull request its address as a link and `Done, I merged it`, which records nothing and hides it until the board lands it.
+With nothing to decide it says so, with the number of agents at work as a link to Live.
+The questions to someone outside (read-only, with who each waits on and its default), the duties owed outside (read-only, each with its reference, its text, its moment and since when), the pull requests in care, what the owner put off (with `Bring back`) and what was done on the page today (with Undo) are under `Around the board` on Board, and none of them is counted on For you.
+
+- One HTML file with inline CSS and JS, served by the server, with no request to another host.
+  The two fonts (Inter and JetBrains Mono, both under the SIL Open Font License) ship in `page/fonts/` with their licence files and are served from `/fonts/`.
+- It loads `/state`, renders, listens on `/events` and loads `/state` again on every `change`.
+  Timers of running agents tick locally between changes.
+  A list the owner is pointing at or has a selection in does not reorder under him: changes wait behind the "updates" pill of the design.
+- Every act posts to `/act` and shows the tool's answer line as a toast.
+  A tap or a click on a card, a row or a tile only opens it; weighty acts ask first (the design names them).
+  Undo, where the design offers it, shows no countdown and stands until the next act or until its note is closed.
+  The note hides after 10 seconds and when the screen is left; the note of a held act stays until its act is posted and hides only while another screen is open.
+  `drop` asks first, also for one card.
+  The page holds `answer`, `keep`, `tick` of a card, `return`, `consider` of one card and `accept` of one card, and posts the held act at the next act, when the note is closed, or once the page has been visible and without a pointer, key, wheel, touch or input event for 20 seconds; Undo before that posts nothing, and a page that is hidden or left drops what it holds and says so when it is back.
+  Other acts are posted at once, and Undo posts the act that takes it back (`park` and `drop` of cards → `unpark`, `unpark` → `park`, `move` ↔ the earlier place, `add` → `drop`); for the engine, a tag and the putting away or drop of several cards, Undo first asks the counted question of the opposite act.
+- The state object of 10.2 grows by what the screens need, and `board --json` stays equal to `/state`: `reviews` (the open ones, each with `stalled`, the text of 9 or `null`) and `away` (for each repository with no checkout here: `repo`, the numbers of its `cards` in Ready, `since` the oldest was filed); a change of what `repo add` recorded reaches an open page like a change of the record; for Live, `next` (what the engine would start and what each waits for; it names no review opened by hand; a review that has used its `attempts` appears as its lead call `stalled` until one is open, and a batch out of `attempts` or `rounds` as its lead call and not as its worker, a lead call that no agent will take waits for an answer from the owner, or for `whoever leads the board` when it is one of the things of 7.3, and a worker over `wip` waits for a free slot) and `finished` (agents ended today with their outcome, and what sessions finished today without an agent record: a batch they handed out, once reported or cancelled, and a review they opened, once it has its verdict; each says `by`, `engine` or `session`) and `landings` (the last ten, each with `by`); for Rules, `rules` (every decision in force: text, scope, the owner's words, `via`, when, whom it reaches now) ; for the register of a tag on Plan, `GET /state?tag=<tag>` returns its register rows; for the inspector, `GET /state?card=<no>` returns one card with its criteria and evidence, its links to cards of other boards (`far`: `rel` `from`, `to` or `related`, `name`, `no`, and in the hub `url`, `title`, `column`), probes, exhibits, history and batch.
+- The Board screen filters by reference beside tags and area, the search matches references, a card's label can show them, and the inspector lists a card's references.
+  The filter offers the references the cards on the page carry; `show ref` answers for every card.
+- The card panel shows a card's document under Document, rendered from its markdown (headings, paragraphs, lists, quotes, tables, code, bold, italic, and links only to `http` and `https` addresses).
+  Every character of the document is escaped before it is rendered: no tag, script or handler in it runs.
+- A question's things to look at stand under "Look at this first" on its item of For you and of the hub.
+  An exhibit or an address is a link; the Plan of a tag and the changes of the Plan open in place, as the list of the cards the Plan holds for that tag (each with its number, title, plain line and state) or of the cards it marks as changed (each with the kinds of its change), with a link to the Plan screen on the same group.
+- Every item of For you except what stopped all work offers `Not yet…` (the `later` act).
+  The rulings agents made without asking that reach someone are on Rules, each with Overturn.
+  A ruling that reaches nobody is not on Rules: `rulings recorded once: N` under the list opens those, and a ruling about a card, a question, a batch or a review shows in the history of the card it concerns, with Overturn.
+- The sheet of the owner's own task offers `Take it` and `Not mine` while proposed (accept, drop), and `Done` once his (a tick).
+  While proposed it is an idea of Plan and opens there (10.3); once his it opens on Board.
+- The Board screen shows only what is ready, going, being checked or done: the columns Ready, Doing, Checking and Done, and the lane Put away behind its toggle.
+  Ideas, cards in consideration and requirements live on Plan (10.3): their sheet opens from there with the acts of an idea (accept, take into consideration, put away, drop) and of a requirement, each asking first, and an address `#/board/<card>` of one of them opens it on Plan.
+  A card the owner files stands in Ready; one filed as an idea shows on Plan.
+  The header of Board counts its own columns only.
+- For you does not list ideas or cards in consideration: they wait for whoever leads the board (7.3), and the owner meets them on Plan.
+- The screen Plan shows every card that is not done as one outline, grouped by up to three levels the owner picks, in the order he ticks them: a tag family from `families`, `Request` (one group per reference, with where the whole of it stands; a card with several references stands under each) or `Area` (one group per area; as the innermost level the rows are one flat list in the order of work, and each row names the requirement its card was cut from); with none picked the groups are the tags with no family.
+  Under each group of a level the next level groups its cards.
+  One group per tag, under its title; a card with two tags of the family, or with several references, stands under each and says so.
+  The cards with nothing of a level stand in a last group named for it (`No release`, `No request`, `No area`, `Without a plain tag`).
+  In a group of the innermost level stand its requirements with the cards cut from it indented under them, then its other cards, in the order work would be taken and each after the cards of the group it waits for; a card built to the earlier text of its requirement (6.1) says so on its row until someone confirms it; done cards fold into one line per group, and cards put away or dropped show only behind a toggle.
+  A group's head says its title, how many of its cards are done, the others counted by state in words and, for a tag with criteria, how many of them hold; a closed tag's group starts folded.
+  The group of a tag with criteria, or put away, opens on its register: the title, the criteria with their ticks, the rules pinned to it, and, for each card of the tag, its state, evidence, landing and proof, with `Close tag…`, `Reopen tag…`, `Put away…` and `Bring back…`, each asking first and saying how many cards it touches.
+  A row opens the card's sheet; the screen has no act of its own.
+  Search and the filters of Board work there, and changes wait behind the updates pill while the pointer is on it.
+  A strip at its top counts the changes of `plan.changes` by kind and says since when (since the board started, when the owner has no `seen` yet).
+  A changed row carries its marks: `new`, `reworded` with the parts, `moved` with where it was, its new state with the state it was in, `dropped`.
+  A row dropped or put away since stays struck through at its place until the next `seen`.
+  A folded group's head says how many changes it holds.
+  A tap on a changed row opens its sheet with what changed, and for a reworded row each changed part before and after.
+  `Show only these` lists the changed rows flat, the newest first.
+  `I have seen these…` is the act of Rules (4.1): it asks first, records `seen`, clears the marks and ends the list of what was recorded in his name.
+  That is the only act of the screen.
+  Under the strip one line counts his other acts recorded since then (rules, settings, the engine) and links to Rules.
+  Its addresses are `#/plan`, `#/plan/changes`, `#/plan/<group>`, `#/plan/<group>/<card>` and `#/plan/changes/<card>`, with `?by=<level>,<level>`; the levels picked are kept per board in that browser.
+  Below 760 px the groups are folded to their title, their rows counted by state and their changes; a tap opens a group as a page with Back, and a row opens its card as a page with Back; the strip of changes stays at the top while the list scrolls.
+- The page's texts are English.

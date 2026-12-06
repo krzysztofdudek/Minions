@@ -1,0 +1,313 @@
+## 6. The board
+
+### 6.1 Cards
+
+Fields: `title`, `why`, `plain`, `criteria`, `class` (`routine`, `standard`, `critical`; default `standard`), `difficulty` (`mechanical`, `ordinary`, `hard`, `hardest`; default `ordinary`; how hard the work is, which chooses the agent to start (11.2), while `class` is the risk, which chooses the review), `kind` (`task`, `defect`, `idea`, `requirement`; default `task`), `area` (free text, the territory key), `tags` (any number, several of one family included; their form is in 6.5), `after` (cards that must be done first), `caused_by` (cards whose work caused this defect), `from` (the decision, review, batch, run or question it comes from), `from_cards` (the cards it came from: an analysis from the idea it analyses, a task from a meeting item), `related` (cards linked with no direction: an issue from a meeting hung on a task), `repo` (name; default the record's own repository), `rank` (the card's place in the one order of all cards; lower is earlier, and a column lists its cards in that order), `refs` (the things outside the card is about, 6.7), `for` (`owner`: the owner's own task, below), `needs` (names of what a machine must reach to work the card, below), `doc` (a document in markdown, at most 20 000 characters: what an analysed item says beyond its title, its why and its criteria, such as the examples that make a requirement checkable), `pick` (who works the card: `worker` and `reviewer`, each `{model, provider, options, why, data}`, written by `pick`, 11.2; absent is none).
+
+The **whole order** is one line through every card not started, whatever its column: an idea, a card in consideration, a requirement not delivered, a card in Ready, the owner's own task, a card put away.
+A card in work, landed, declared done or dropped has no place in it, and neither has a delivered requirement.
+A card's place counts from 1.
+`move` sets it (7.2), and `board --json` gives it (10.2).
+Ready is taken from in this order, so moving a card that is not accepted leaves the order of Ready as it was.
+
+`plain` is the line for the owner; `title` and `why` are for agents.
+It is one to three sentences in the language of the owner's own words on this board: what goes wrong or what he gains, when he would meet it, and what he loses if it is not done; no file, function or setting names, no card or batch numbers, none of the tool's own terms.
+A card filed without the owner's words needs one (`add --plain`, key `plain` in a list), and so does every `found` entry of a report (7.5) and every finding of a verdict (7.6), since any of them can become a card.
+Without it, or with one that holds what the owner does not read (a backtick, a card or batch number, a label such as `B12`, a file name, a command flag, a function call), or longer than 500 characters, the call is refused, records nothing, and prints the corrected command or what to add to the file.
+The owner's own cards need none.
+Anybody may set `--plain` alone on a card that exists, without the owner's words, even the worker of the card's open batch.
+The cards the tool files by itself (a flaky check, a target red by itself) carry a plain line the tool writes.
+A card without one is shown as before.
+
+A question to the owner is read by him too, and he gets only what he can decide: could he answer it from knowing the product alone?
+What needs the code, the tool or the board to answer is the agent's or the lead's.
+A question to him has five parts, each a field of the `question` event (3.4): the question itself, ending with one question mark and holding no other; its context (`--context`), what he needs to know to answer; two to four options (`--option "<choice> => <what it leads to>"`); the option recommended (`--recommend <n>`) with its reason (`--because`); and what happens meanwhile, exactly one of: the work goes on with option `<n>` (`--meanwhile <n>`; its choice is the question's default, 7.2), the named cards or references wait (`--blocks`), or nothing waits (`--nothing-waits`).
+It may name things to look at (`--look`, several): an exhibit of a card, written `<card>/<file>` as `show` lists it, an http or https address, the Plan of a tag (`plan:<tag>`, a tag that is on the board) or the changes of the Plan (`plan-changes`); anything else, or an exhibit the card does not have, is refused.
+`show` and the state give a Plan look with what it opens: the cards of the tag as the Plan lists them now (`cards` with `no`, `title`, `plain`, `word`, and `accepted`, how many are past ideas), or the cards the Plan marks as changed (`cards` with their `kinds`, and `counts`, `since`, `start`).
+When `ask` to the owner comes without his words, it is refused when a part is missing, when there are fewer than two or more than four options, when an option does not say what it leads to, when the question does not end with a question mark or holds two, when the recommendation or `--meanwhile` names no option, when `--default` stands in place of `--meanwhile`, and when any part fails the check above.
+The refusal names the part, records nothing, and prints the `ask` command to complete, with what was given filled in and placeholders for the rest.
+Each `drift` entry of a verdict carries the same parts and is checked the same way (7.6).
+A question to the lead or to someone outside is not checked; one the owner asks with his words is recorded with whatever parts he gives.
+
+An open question to the owner that an agent or the tool asked without the five parts (one asked before this rule) is not shown to him: the page, the hub, the count of questions on the `on the owner` line and what waits on him in `owner` leave it out; `owner` and that line count it among what is still to be written up.
+`next` lists it for the console as a move, `Q<n> was asked without its five parts: the owner does not see it until it is rewritten`, with the `ask … --rewrites Q<n>` command filled in with its text, its default as the first option and what it holds.
+`ask --rewrites Q<n>` asks the new question and closes the old one with the answer `rewritten as Q<m>`; the new question keeps the old one's card, lead call, cause and review.
+Only such a question is rewritten: one with its five parts, one the owner asked, or one to the lead or outside is refused.
+`list questions` marks it `to rewrite: asked without its five parts`, and `show` says that the owner does not see it.
+
+The tool's own questions to the owner have the same five parts: a reached daily budget, a runner that cannot start, a lead call that no lead decides (no lead runner, or `attempts` leads ended without a decision; never one on a drift entry, 8.4), and the takeover limit (the engine asks it, and `takeover` prints the whole `ask` command for it).
+Each is fixed wording in Polish or in English: the question says what he decides, the context says why it comes to him and quotes the plain line of one of its cards (its title when it has none and the title passes the check; nothing when neither passes), each option says where it leads, and one is recommended with its reason.
+A takeover question and a lead call on a stuck worker hold their cards.
+The others hold no card, but work waits on them all the same, so each names the option that stands meanwhile: waiting for tomorrow, leaving the work of the helper that cannot start where it is, leaving work that failed as it is, leaving finished work unchecked, or leaving work without criteria unstarted (a third option of the last two).
+That option is not a default: the question has none, no batch is built under it, and an answer against it sends no work back.
+A test checks that each passes the check an agent's question passes.
+It is Polish when the owner's latest words, the ones `His words` quotes, hold a Polish letter or two common Polish words, and English otherwise; the English budget question is `Today's limit on <helpers started, model use or spending> is reached: raise it, or wait for tomorrow?`.
+Labels, card numbers and a runner's error stay out of the text: the question keeps them as `detail`, which `show Q<n>` prints as `for agents: …` and the engine's log shows.
+The engine asks once for each runner failure (its batch or review and its error) and once for each takeover limit reached, whatever the words of the question.
+
+The worker's, the reviewer's and the lead's briefs say how to write it and quote the owner's latest words of four words or more (`His words: "…"`, cut to 140 characters; words that did not come from the page's buttons first), so the agent sees his language; with no such words the quote is left out.
+
+Column of a card, derived:
+
+| Column | When |
+|---|---|
+| `ideas` | not accepted, and not in consideration |
+| `considering` | not accepted, and taken into consideration with `consider`, or a card that came from it (`from_cards`) is in Doing. An idea is taken in to be analysed before the owner lets it in; it holds nothing and nobody works it |
+| `ready` | accepted, in no open batch, not landed, not declared done. It is **blocked** while a card in `after` is not done or an open question names it in `blocks`. It is **unshaped** while it has no criterion and no probe |
+| `doing` | in an open batch that has not landed |
+| `checking` | landed or declared done, and something is still missing: a criterion, a probe, or a review the policy requires before the card counts |
+| `done` | landed or declared done, and every criterion and probe is satisfied |
+| `owner` | the owner's own task (`for: owner`), not done: proposed while not accepted, his once accepted |
+| `agreed` | a requirement (below) that is accepted and not delivered |
+| `delivered` | a requirement that is accepted, not changed since agreed, and either ticked by the owner since it was last agreed, or cut to the end (`cut --finished`) with every card that came from it (`from_cards`) and is not dropped done and its own `[run]` and `[see]` criteria proven on the target (below) |
+| `parked` | marked deferred, or under a tag that is put away |
+| `dropped` | marked so |
+
+A **requirement** (`--kind requirement`) is something to agree on, never work for a worker: the tasks cut from it are (`add "<task>" --from <requirement>`).
+It moves through `ideas` and `considering` as an idea does; accepting it, by the same means that let a card into Ready (the owner's words, or a decision whose `accepts` matches it), puts it in `agreed` instead of Ready.
+It is never in a batch: `dispatch` and `land --here` refuse it with `card 12 is a requirement: it is agreed, never worked; the cards cut from it are worked` and the move `add "<a task cut from it>" --from 12`; `done` refuses it (`it is delivered when cutting it is finished and its own criteria are proven on the target, or by the owner's tick`, with the move `cut 12 --finished --note "…"`); no proposal of `next` holds it, so the engine never takes it.
+A card that waits `after` a requirement waits until it is delivered; a delivered requirement counts as done in a tag.
+
+Agreeing a requirement **pins its text**: the record keeps what it was agreed on, which is its title, its plain line, its criteria (with the check of each `[run]` one) and its document.
+Any of them may change later (`edit 12 --title`, `--plain`, `--c`, `--doc`); a change by an agent makes the requirement **changed since agreed**: its line says so, `show` prints `changed since agreed: its cards not started wait until the owner agrees it again (minions accept 12 --words "…")` and under it the difference, line by line (`- ` the agreed line, `+ ` the line now, each part as `title: …`, `for the owner: …`, `criterion: [run:fast] …` and the lines of the document after `document:`, 40 lines at most, then `minions show 12 --doc`), and the board state carries `changed` and `diff`.
+While it is changed, every card cut from it that is not in a batch, landed or done is held (`blocked by: requirement 12, changed since agreed`): `dispatch` and `land --here` refuse it, as they refuse a card that waits for an answer.
+Every card cut from it that was in a batch, landed or done when the text changed is **built to the earlier text** (`show 14`: `built to the earlier text of requirement 12: someone confirms it holds to the text as it reads now (minions confirm 14 --note "…")`) until someone who did not work it confirms it (`confirm 14 --note "<what you compared>"`); a card that comes back to Ready loses the mark, since it is built again: returned by the owner, its batch cancelled, reported stuck or missing, left out of a merged pull request, or its landing reverted.
+Every change of the agreed text also takes back the mark that cutting it is finished, since that mark was given for the earlier text.
+`accept 12 --words "…"` on a changed requirement agrees it again: the text as it reads now becomes the agreed text and its held cards are free; its line names `cut 12 --finished` when the mark is gone.
+A change the owner makes himself (`edit 12 … --words "…"`) is agreed at once, and only that change: the parts he set (title, plain line, criteria or document) become agreed as he set them, while a change an agent made to another part still waits, shown with its difference, until he agrees it (`accept`).
+His change still marks the started cards built to the earlier text and takes back the cut mark.
+`next` shows a changed requirement (`requirement 12 changed since agreed: …`, the owner's move) and each card built to an earlier text (`card 14 was built to the earlier text of requirement 12: …`, `confirm 14`), also once the owner's tick delivered the requirement; the engine takes neither.
+
+A requirement is **delivered** only on its own proof, never by a count of the cards cut from it.
+It is delivered when the owner ticks it (`tick 12 --words "…"`, after it was last agreed), or when all of these hold: cutting it is marked finished (`cut 12 --finished --note "<why nothing more is cut from it>"`; `cut 12 --open --why "…"` takes the mark back), every card cut from it that is not dropped is done and none is built to the earlier text, and each of its own criteria is proven after the last of these moments (its agreement, the mark, the landing or `done` of each card cut from it, the owner's return of it): a `[run]` criterion by a green run of its check on the target, a `[see]` criterion by a `see` of the requirement by someone who worked or declared done no card cut from it, an `[owner]` criterion by his tick.
+A requirement with no `[run]` or `[see]` criterion of its own is delivered only by the owner's tick.
+A change since agreed takes delivered away until it is agreed again.
+Its line in `add`, `accept`, `show` (`requirement: agreed · …`), `list cards` and `board` gives, in this order: `changed since agreed` when it is; how it was delivered (`by the owner's tick` or `its own criteria proven on the target`); beside it, never instead, how many cards came from it, how many of them are done and how many have a proof the tool saw (a green run of a `[run]` criterion or a green probe): `2 cards came from it: 1 done, 1 with a proof the tool saw`, `nothing cut from it yet`, or `2 cards came from it, all done`; how many are built to the earlier text; and, while it is agreed and not changed, what it still lacks: `cutting not finished`, `its own criteria not proven on the target`, or `no [run] or [see] criterion of its own: only the owner's tick delivers it`.
+`show` gives its own criteria under `done when:` with what proves each, and `cutting finished: <who>: <note>`; the board state carries `delivered_by` (`proof`, `tick`), `cut_finished`, and for each card cut from it `earlier`.
+
+The **owner's own task** (`--for owner`) is work only he can do (only he reaches production) or an action an agent proposes to him.
+It is never dispatched (`card 12 is the owner's own task: he does it himself, and nobody is sent to it`, with the move `tick 12 --words "…"`) and no proposal holds it, so the engine never takes it.
+Filed with his words it is his at once.
+An agent may file one without his words: it carries its plain line (6.1) and what it is about (its `why`, a card in `from` or `related`, or a reference), otherwise it is refused and nothing is recorded; it is then **proposed** and waits in the column `owner` until he takes it (`accept`) or drops it (`drop … --words`; dropping or putting away an owner's task is his, accepted or not).
+No rule of 6.2 but his words or `accept` lets it in.
+`tick 12 --words "…"` closes it: it records his acceptance when it was proposed, the tick of its `[owner]` criteria when it has any, and `card.done`; `done 12` closes it only with his words.
+A card that waits `after` it is held until it is closed.
+`owner` lists these under `what you do yourself:`, apart from the questions and the ideas, one line each with the cards it holds and the move (`take it: … accept 12 · not yours: … drop 12` while proposed, `when it is done: … tick 12` once his), and under it its plain line; `next` counts them in `on the owner` (`2 tasks of your own`); the board state carries them as `own`.
+
+A card **needs** what a machine must reach to work it (`--needs <name>`, several; a name is one word of letters, digits, `.`, `-` and `_`): the test environment that only one virtual machine reaches.
+What a machine reaches is said on that machine and kept in its own `local/reach.json` (`{ "reach": ["test-vm"] }`), never in the record, since a shared record is read on machines that reach different things: `reach <name>…` adds, `reach --drop <name>` removes, `reach` lists.
+`dispatch` refuses a card whose needs this machine lacks (`this machine cannot reach test-vm: card 21 stays in Ready`, with the move `reach test-vm` for a machine that does), proposals keep cards with different needs apart, the engine skips such a proposal, `next` names what is missing (`card 21 stays in Ready: it needs test-vm, which this machine cannot reach → minions reach test-vm`; a batch that came back after this machine stopped reaching its need: `B4 came back: …; it waits for a machine that reaches test-vm`, a move the engine does not take), the engine's plan shows it waiting for `a machine that reaches test-vm`, and `show` marks each need this machine cannot reach.
+Such a card does not hold its area: proposals set it apart before they keep one group per area, so the other cards of that area are still offered and dispatched.
+`takeover` refuses a batch whose cards need what this machine does not reach, or hold a card no worker may carry (a requirement, the owner's own task), and the engine starts no worker again on such a batch; its plan shows that worker waiting for `a machine that reaches test-vm`.
+A card in an open batch becomes a requirement or the owner's own task, changes what it needs, or changes where its result goes only after the batch is cancelled: `edit` refuses it with the `cancel` move.
+`land --here` refuses a card whose needs this machine lacks, as `dispatch` does.
+An agent does not file the owner's own task as done (`add --done`): only his words close it.
+
+A `found` entry of a report (7.5), and a finding of a verdict (7.6), carries `kind`, `for`, `needs`, `result` and `on` as a card does (a confirmed blocker of a debt review stays a defect); a value a card would refuse refuses the report, and nothing is recorded.
+An owner's task found this way comes from the batch, which says what it is about, and is proposed.
+
+A card says where its **result** goes (`--result`): `merge` (the default: the work lands on the target, 7.7), `show` (the work is kept on a branch for someone to look at, and nothing is merged) or `record` (only what the report hands in is recorded: a document, an exhibit, a found card).
+A batch never mixes them: `dispatch` refuses cards whose results differ, and proposals keep them apart.
+A record is made from a copy of the target as it stands, or of the branch `--on <branch>` names (`--on` goes only with `record`; all cards of one batch name the same).
+Changing where an accepted card's result goes, what it needs, or whether it is the owner's own task is the owner's, as changing its kind is.
+Neither `show` nor `record` is worked in place (`--here`) or attached with `land --here`.
+
+- **show.**
+  The batch works on a branch of its own as a merging one does.
+  Its report is refused when it hands in no exhibit that is a file in its worktree and no address in `links` (`B3 is shown, not merged, and its report gives nothing to look at`), and nothing is recorded.
+  When it would land, the tool keeps the reported tip under the branch `minions/<loop>/show-B<no>-<slug>`, removes the worktree and the batch's own branch as a landing does, merges nothing, runs no landing check, and answers `B3 shown: its work is kept on the branch <name>, to look at: <links>; nothing was merged into main · 21 checking`.
+  `show` of the card names the branch.
+  Its cards wait in Checking until someone who is not their author looks (`see` by another, or a review of the batch that found no confirmed blocker about the card), and for the owner's tick where a criterion is his; a `[run]` criterion is satisfied by a green run of its check in the batch at the reported tip.
+  When every card of the batch is done or dropped, the next command that writes removes the kept branch and records `batch.sweep`, unless the owner said `keep B3 --words "…"` first.
+- **record.**
+  The batch's worktree is a detached copy of the target's tip, or of the `--on` branch; a worker who brings its own checkout (7.4.1) makes its branch from that branch.
+  Its report is taken with uncommitted files, since nothing of it lands, and is refused when it holds no document, no exhibit and no found card.
+  A card's entry in the report may carry `doc` (markdown, the same limits as 6.1), which the tool records as the card's document; a report of a batch with another result that carries one is refused.
+  When it would land, the tool merges nothing, runs no landing check, removes the copy (it leaves a checkout that holds commits beyond its base, and says so) and answers `B3 recorded: nothing was merged into main · 21 checking`.
+- With `deliver pr`, a show or a record whose cards wait on a card in an open pull request stands on that batch as a merging one does (7.7.1): the show's branch and the record's copy start from that pull request's branch, and the brief and `dispatch` say it makes no pull request of its own.
+  A record that names `--on` and also waits on an open pull request is refused, since one copy cannot be both.
+- The landing check does not run for either, and neither moves the target, whatever any check says.
+  Reviews follow the card's class as for any batch (6.6): `before` holds the batch until a review of its branch passes; neither joins the review debt, since nothing of them reaches the target, so a `[see]` criterion of theirs needs a `see` or a review of the batch.
+
+### 6.2 Acceptance: what lets a card into Ready
+
+A card is accepted at `card.add` when one of these holds:
+
+1. the owner filed it (`--words`, or the board page);
+2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered.
+   Where it was found is one of: `from` a review that has handed in its verdict; `from` a batch that holds an accepted card and has reported; `from` a red run of a configured check or of a standing probe on the target (that run is then what the tool saw, and no probe is needed); or `caused_by` a card that is accepted and has landed.
+   The work must be work the owner let in himself: the card the defect is charged to (`caused_by`) was accepted under rule 1, 3 or 4 or by `accept`, not under this rule, and a defect charged to no card needs that of every card in the scope of the review or batch it comes `from`.
+   So a defect found in the fix of a defect waits in `ideas`, however well it is shown: work the owner did not ask for makes no more work by itself.
+   A red run of a configured check or of a standing probe on the target is exempt, because that is the owner's own guard failing.
+   A defect that nobody could show with a failing command waits in `ideas` like any other proposal: a reviewer or a worker can always find one more thing, and only the owner decides whether it is worked;
+3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, `ref:<system>` (a card that carries a reference of that system, 6.7; `ref:<system>:<key>` names one), `from:remark` (a card filed from a remark on a pull request, 7.7.1 item 12), joined by spaces meaning "and");
+4. intake is `open` and its kind is not `idea` or `requirement`.
+
+Otherwise it waits in `ideas` until `minions accept`.
+A card in `considering` waits the same way: it leaves by `accept`, `defer` or `drop`, exactly as an idea does.
+Under `closed` intake rules 2 and 3 do not apply either; a confirmed blocker of a debt review then waits in `ideas` too, first in what waits on the owner, marked as holding the release.
+
+Acceptance is decided when the card is filed.
+A later `edit` of its kind, `from` or `caused_by` does not accept it.
+
+A defect accepted under rule 2 and filed with no class is `routine`: the probe or the check that showed it decides whether it is fixed, so below `strict` its landing is not reviewed again (6.6).
+It is `critical` when a card it is charged to is critical.
+
+### 6.3 Criteria
+
+A criterion is one line with a marker that says who or what proves it:
+
+| Marker | Proved by | Satisfied when |
+|---|---|---|
+| `[run]`, `[run:<check>]` (aliases `[test]`, `[check]`) | an observed run | a run of that check (the landing check when none is named) with exit 0, `expect: pass`, on a clean tree, at the landing commit of the card or at a later commit of the target that contains it. A tree is clean when no tracked file has an uncommitted change; files git does not track do not count. A run with no commit proves nothing |
+| `[see]` (aliases `[read]`, `[review]`) | judgement by someone who is not the author | a review whose scope contains the card's landing ended with no confirmed blocking finding about the card, or a `card.see` by someone other than the worker of its batch |
+| `[owner]` | the owner | a `tick` |
+
+A line with no marker reads as `[run]` when a landing check is configured and as `[see]` otherwise, and the tool says so (`read as:`).
+
+`[owner]` is only for what needs the owner's eyes or his judgement.
+What a check, a command or someone's look can observe is a `[run]` or a `[see]` criterion.
+An `[owner]` criterion also says what he looks at and where.
+
+`[run:<check>]` names a configured check.
+On a card declared done with `done`, which has no landing commit, `[run]` is satisfied by a green run of that check on a clean tree at the tip of the target of the card's repository, made after the declaration.
+
+### 6.4 Probes
+
+A probe is one shell command that exits non-zero while the thing its card describes is wrong.
+
+- `probe <card> "<command>"` registers one.
+  The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires a non-zero exit.
+  A probe that passes is refused: `the probe passes already: it shows nothing`.
+  When the fix of the card is in already (a card reopened after it landed), `--at <commit>` runs the probe in a checkout of that commit, made for the run and removed after it, and requires the non-zero exit there; `probe.add` keeps the commit as `at`.
+  Timeout 300 s.
+- The worker of the open batch that holds the card cannot register a probe for it.
+- A probe command names its files with the placeholder `{probes}` (`node {probes}/V2-k3f9a0qz/back-pin.mjs`), which the tool replaces with the record's `probes` directory on the machine that runs it.
+  Those files are hashed (sha256) at registration.
+  A file the command names there must exist at registration; a missing one is refused.
+  Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+- A review keeps its probe files in `probes/V<n>-<writer>/`: its number, then the writer id of the clone that opened it, taken from the id of its `review.open` event.
+  Two clones of a shared record can each open a review V2 before their records meet; their folders differ, so neither writes over the other's files.
+  The reviewer brief names the folder.
+- A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
+- A probe of a done card is **standing**.
+  Standing probes run at every landing (`land.probes: all`).
+  A standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`.
+- `probe retire <P> --why "…" --words "…"` takes one off guard.
+  Owner only.
+- A standing probe whose act a card deliberately changes is replaced by that card's worker, in its report, under `probe_twins`: `{"replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path of each file, outside the checkout>"], "at": "<a commit before the fix P7 guards>", "why": "…"}`.
+  The tool copies each file into `probes/B<n>/` (the batch's first number), runs the twin in a checkout of `at` made for the run and removed after it, where it must fail, and in the batch's worktree, where it must pass; otherwise the report is refused.
+  It refuses a probe that is not standing in the batch's repository, one of a card of the batch (that one must pass), one named twice, a file that does not exist, an `at` that is no commit, and a command that names a file under `{probes}` that is not there.
+  At the landing the replaced probe is left out of the standing probes and the twin runs in its place, on `M`; red, the batch goes back (`the twin of P7 fails after the merge`).
+  When the batch lands the twin is registered on the card the old probe guards, with its red run, `at` and its green run at the landing, and the old probe is retired by the batch's worker: `replaced by its twin P12 in B3: <why>`; the answer says `P7 retired: its twin P12 guards card 41 now`.
+  A standing probe that turns red and is not named there still sends the batch back.
+  The retired probe is a change to what protects (9); every review of the batch lists the replacement to judge (8.2).
+- `add … --probe "<command>"` files a card and registers its probe in one call.
+  Finders of defects (testers, reviewers) are expected to file that way.
+
+### 6.5 Tags
+
+A tag exists when a card carries it or when it has a title, criteria or a state of its own.
+A card can carry any number of the tags that exist, several of one family included: the tool sets no limit of one `release:` tag per card.
+
+A tag is `<name>` or `<family>:<name>`, such as `ux`, `release:0.3.0`, `epic:plan` or `client:jb`.
+Families are free.
+A family is one word of letters, digits, dots, dashes and underscores that starts with a letter, and is recorded in lower case; the name is everything after the first colon, with its case kept.
+A tag with an empty family or an empty name is refused, and nothing is recorded.
+`tag:` in front of a tag is the prefix that says a tag follows, never a family: it is taken off wherever a tag is given.
+Every command, list of cards, report and file that gives a tag follows these rules.
+A tag the record holds already is also found as it is written there, so a tag filed before families existed keeps working.
+
+A new tag is the owner's.
+`add`, bulk `add`, `edit` and the `found` entries of a report refuse a tag that the board does not have yet unless the call carries his words.
+The refusal lists the tags that exist, grouped by family when any has one (`the tags that exist, by family: release (release:0.3.0) · no family (ux)`), and says to ask him.
+A refused list or report records nothing.
+With his words a new tag starts and needs no title or criteria.
+The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's words.
+
+- `tag <tag> [--title "…"] [--c "<criterion>"]… --words "…"` gives a tag the owner cares about as a whole a title and criteria of its own.
+  While it is not closed it has a progress line in the digest, and the owner closes it (`tag <tag> --close --words "…"`) or reopens it (`--reopen`).
+  Agents can do neither.
+  A release is a tag of the family `release` with criteria.
+- `tag <tag> --park [--why "…"]` puts the whole tag away: its cards that are not done show as parked and nobody works them.
+  `--unpark` brings it back.
+- `tag <tag>` with nothing else prints what `show <tag>` prints (7.3).
+  `tag` alone lists the tags that have a title, criteria or a state of their own.
+  The commands that earlier versions had for this are refused with the command to run in their place, and record nothing.
+- A tag's own `[owner]` criterion is its closing question, and it comes only when its cards are: while a card of the tag that is not dropped has neither landed nor been declared done, the criterion is listed neither for the owner nor for whoever leads the board (7.3).
+  `gate` still counts it under `ticks`.
+  He may tick it earlier on his own (`tick <tag>`).
+- A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag.
+- A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`.
+- `list tags [--family <f>]` shows the tags by family (7.3).
+
+### 6.6 Review policy
+
+| Mode | routine | standard | critical |
+|---|---|---|---|
+| `fast` | none | none | before |
+| `balanced` | none | checkpoint | before |
+| `strict` | checkpoint | before | before |
+
+- `before`: the batch does not land until a review of it has ended with no confirmed blocking finding, or every blocking finding had a probe and every probe now passes.
+- `checkpoint`: the batch lands at once and joins the **review debt**.
+  A debt review (7.6) pays the debt.
+  A card whose `[see]` criterion has waited longer than `checkpoint.look` starts one as well, whatever the count.
+- `none`: no review.
+  A `[see]` criterion on such a card still needs a `card.see` or a review, so a landed batch that holds an unsatisfied `[see]` criterion is in the debt too.
+
+A batch takes the strictest requirement among its cards.
+While the debt of an area is over twice a threshold, no new batch is proposed or dispatched in that area.
+
+### 6.7 References to things outside
+
+A card can say which things outside the board it is about: a ticket of a tracker, a meeting, a mail.
+A reference is a name and a key, `<system>:<key>`, such as `jira:ABC-12` or `meet:2026-12-01-planning`.
+The tool never contacts the system (1.1): it records the reference, answers what the board holds for it, and keeps nothing else about the thing outside.
+
+- The system is one word that starts with a letter (letters, digits, `.`, `-`, `_`), recorded in lower case; the key is everything after the first `:`, spaces at its ends set aside.
+  A reference with no system or no key is refused, and the call records nothing.
+- A card carries any number of references, and one reference is carried by any number of cards: one ticket gives many cards, and one card can come from several tickets.
+- `add --ref`, the key `refs` (or `ref`) of a card in a list and of a `found` entry of a report (7.5), set them at filing.
+  `edit <card> --ref …` sets the card's whole list; `--ref ""` empties it.
+  A reference is not a gate: changing one needs nobody's words, and the worker of the card's open batch still does not edit its cards (7.2).
+- Where the whole of one thing outside stands, from the cards that carry it, dropped cards set aside: `nothing accepted` while none of them is accepted, `all done` when every one is done, `in work` otherwise; `all dropped` when only dropped cards carry it, `no card carries it` when none does.
+- A pass that feeds the board from outside (a schedule of the owner's, 1.1) asks the board before it files: `filed --ref` (7.3) names the cards already filed for a reference, in any column, dropped included.
+  `add --once` refuses a card that has the same title (6.1's comparison of titles) and shares a reference with a card in any column, dropped and done included; a list that holds one such card, or two such cards, files nothing.
+- A card goes out under one reference.
+  With one reference, it is that one.
+  With several, `--out` of `add` or `edit` (the key `out` of a card in a list) names one of them; naming any other is refused, and a choice that is no longer among the card's references counts for nothing.
+  Once any card that is not dropped carries a reference, the cards in `ready` and `doing` whose result is merged and that would go out under none, or under one of two or more with none chosen, are one item for the owner in `owner`, `next`, the session start, `board --json` and the page.
+  The item stops no work.
+- A question holds references as it holds cards: `ask --blocks <system>:<key>` holds every card that carries the reference, those that come to carry it later included, until it is answered.
+- A held card is neither started nor merged; a result that is only shown or recorded is not a merge.
+  A batch with a card that an open question holds does not land: `land` and the automatic landing refuse and name the question, and with `deliver pr` the tool makes no check for a pull request.
+  A batch that stands on a held one (7.7.1, item 8) is held with it.
+  Work the remote target holds already is recorded as landed.
+
+### 6.8 What is owed outside
+
+When cards move, a system outside may owe a change that the tool does not make (1.1): a ticket moved to In Progress, closed, opened again.
+The owner's table says when such a change is owed and in what words; the board records it as a duty and keeps it until a caller that has access to that system marks it.
+
+- A line of the table names a system, a moment and a text: `owed <system> <moment> "<text>" --words "…"`.
+  The moments: `enter:<column>`, the first card that carries a reference enters the column while none of its cards was in it; `leave:<column>`, the last one leaves it; `done`, every card that carries it is done, dropped cards set aside (the stand `all done` of 6.7); `back`, a card that carries it goes back, by `return` or by a `revert` of its batch.
+  A system has one line for each moment; setting it again replaces the text, `--off` takes it off.
+  In the text `{ref}`, `{key}` and `{system}` are replaced with the reference, its key and its system.
+  The table is a protection: every change of it needs the owner's words (4.1).
+  `owed` alone prints it.
+- After every command that records something, after every act on the board page and at every pass of the engine, the tool compares where each reference of a system in the table stands, the columns its cards occupy and whether all of them are done, with where it stood at the last comparison, and and works out what the system should be in now.
+  A reference holds one open duty at most, never a queue: when a moment comes, its duty replaces the open one, which the tool closes as skipped; a duty with the same text as the open one is not recorded again.
+  When several moments come at once, `done` wins over `back`, `back` over `enter:`, `enter:` over `leave:`, and of two columns the further one (`ideas`, `considering`, `ready`, `doing`, `checking`, `done`).
+  A line for entering or leaving a column owes nothing while cards still stand in a further column that has an `enter:` line.
+  An open duty of a `done` line is withdrawn when the cards are no longer all done.
+  A change of which cards carry a reference (`edit --ref`) records no duty: the tool only notes where the reference stands afterwards, and withdraws the open duty of a `done` line when the cards are no longer all done, as for any other change.
+  A line owes again only after its state was left and reached again: a reference whose cards go back to `ready` and enter `doing` again owes the move again, once its earlier duty is closed or replaced.
+  A reference that no card carries any more owes nothing for leaving.
+- A new line does not reach back: a reference that stands in the line's state when it is set owes nothing until it leaves that state and reaches it again, and the command names those references.
+  A reference filed later starts from nothing, so its first card entering a column is that column's moment.
+- `duties [--all]` lists the open duties, the oldest first, one line each: `O3 jira:ABC-12: "Move ABC-12 to In Progress" · the first card entered doing · since <time> · cards 12 14`; `--all` adds the closed ones with who closed them.
+  `duty done <n> --note "<what was done outside>"` and `duty skip <n> --why "…"` close one; anybody may, with no words, since the one who has access does it.
+  The tool closes a duty by itself only to replace or withdraw it, as above, and never contacts the system.
+  An open duty stays open when its line is taken off.
+- An open duty never waits on the owner: `next`, `owner`, the session start, `board --json` and the page show the duties apart from what waits on him (7.3, 10.2, 10.3, 12).

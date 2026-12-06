@@ -14,6 +14,13 @@ export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
 export const TOOL = `node ${SCRIPT.split(path.sep).join('/')}`;
 export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 
+export function readSpec() {
+  const docs = path.resolve(HERE, '..', '..', '..', '..', 'docs');
+  const index = fs.readFileSync(path.join(docs, 'spec.md'), 'utf8');
+  const parts = [...index.matchAll(/^- \[[^\]]+\]\((Specification\/[^)]+)\)$/gm)].map((m) => fs.readFileSync(path.join(docs, decodeURIComponent(m[1])), 'utf8'));
+  return [index, ...parts].join('\n');
+}
+
 // how long a test waits for an event before it calls it missing: a busy machine runs a whole agent round in tens of seconds
 export const PATIENCE = 180000;
 
