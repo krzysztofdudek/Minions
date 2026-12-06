@@ -7,7 +7,7 @@ import { engineDriver } from '../lib/engine.mjs';
 import { CODE_DIR } from '../lib/hub.mjs';
 import { commonDir } from '../lib/git.mjs';
 import { readJson, pidAlive } from '../lib/util.mjs';
-import { raw, startHub, stopHub, until, home, board } from './hub-drive-kit.mjs';
+import { raw, startHub, stopHub, until, home, board, windowsKill } from './hub-drive-kit.mjs';
 
 // the hub runs from a copy of the code, so changing it here restarts no other test's hub
 function codeCopy(e) {
@@ -25,14 +25,29 @@ const pinged = async (url) => {
   }
 };
 
-async function changedHub(e) {
+async function changedHub(e, env = {}) {
   const h = home(e, 'home', { hub: { find: [path.join(e.base, 'boards', '*')] } });
   const alpha = board(e, 'alpha');
   const code = codeCopy(e);
-  const hub = await startHub(e, h, [], { script: path.join(code, 'minions.mjs') });
+  const hub = await startHub(e, h, [], { script: path.join(code, 'minions.mjs'), env });
   await until('the hub drives alpha', () => engineDriver(alpha)?.parent === hub.child.pid);
   return { h, alpha, code, hub };
 }
+
+test('hub: a stop ends the first hub process too, when the stopped hub ends with exit code 1 as Windows ends a killed process', withEnv({ git: false }, async (e) => {
+  const { h, code, hub } = await changedHub(e, windowsKill(e));
+  try {
+    fs.appendFileSync(path.join(code, 'lib', 'engine.mjs'), '\n');
+    await until(() => `the hub restarts\nthe hub said:\n${hub.out()}`, async () => {
+      const pid = hubPid(h);
+      return pid && pid !== hub.child.pid && (await pinged(hub.url)) === pid ? pid : null;
+    });
+  } finally {
+    await stopHub(e, h, hub.child);
+  }
+  assert.equal(hub.child.exitCode, 0, 'the first hub process ends once the hub is stopped');
+  assert.ok(!fs.existsSync(path.join(h, 'hub.json')));
+}));
 
 test('hub: when its code changes on disk, the hub restarts on it between rounds, serves on the same port and drives its boards again', withEnv({ git: false }, async (e) => {
   const { h, alpha, code, hub } = await changedHub(e);
