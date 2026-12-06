@@ -114,6 +114,53 @@ function cardsNos(cards) {
   return cards.map((c) => c.no).join(' ');
 }
 
+function reproRefusal(text, tryLine, card) {
+  const r = new Refusal(text, tryLine);
+  r.reproduction = card;
+  return r;
+}
+
+function reproducedAt(ctx, card, repoDir, start) {
+  const b = ctx.board();
+  const probes = b.liveProbes(card);
+  const checks = new Set(card.criteria.filter((c) => c.by === 'run').map((c) => c.check || b.landCheckName()));
+  const runs = [...b.runs.values()];
+  const atStart = (r) => r.state === 'done' && !r.dirty && !r.tampered && (start == null ? r.commit == null : r.commit === start);
+  if (runs.some((r) => atStart(r) && r.exit !== 0 && (r.probe ? probes.some((p) => p.id === r.probe) : checks.has(r.check)))) return true;
+  const fresh = probes.filter((p) => !runs.some((r) => atStart(r) && r.probe === p.id));
+  if (!fresh.length) return false;
+  let dir = ctx.root;
+  let wt = null;
+  if (repoDir && start) {
+    wt = worktreePath(ctx, repoDir, `${b.loop}-repro-${card.no}`);
+    if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt}, then run the dispatch again`);
+    fs.mkdirSync(path.dirname(wt), { recursive: true });
+    git(repoDir, ['worktree', 'add', '-q', '--detach', wt, start]);
+    dir = wt;
+  }
+  try {
+    return fresh.some((p) => {
+      const r = runProbe(ctx, p, dir, { expect: 'fail', where: 'target' });
+      return r.state === 'done' && r.exit !== 0 && !r.tampered;
+    });
+  } finally {
+    if (wt) removeWorktree(ctx, repoDir, wt, null);
+  }
+}
+
+function refuseUnreproduced(ctx, cards, { repoDir, start }) {
+  for (const c of cards) {
+    if (c.kind !== 'defect') continue;
+    const b = ctx.board();
+    const branch = b.branchOf(c.repo ?? null);
+    const tryLine = ctx.cmd(`probe ${c.no} "<a command that fails on ${branch} now>"`);
+    const un = b.unreproduced(c);
+    if (un) throw reproRefusal(`card ${c.no} is a defect its worker could not reproduce (B${un.batch.no}): it is not given to a worker again until a probe that shows its fault is added`, tryLine, c);
+    if (b.needsRepro(c)) throw reproRefusal(`card ${c.no} is a defect with nothing a command can run to show its fault: no probe and no check of its own, so no worker is given it`, tryLine, c);
+    if (!reproducedAt(ctx, c, repoDir, start)) throw reproRefusal(`card ${c.no} is a defect with no reproduction red on ${branch} now, so no worker is given it`, tryLine, c);
+  }
+}
+
 export function dispatch(ctx, cards, { worker, model, here, bring, force } = {}) {
   const b = ctx.board();
   if (here && bring) throw new Refusal('--here works in the target checkout and --bring in a checkout the worker brings: pick one', ctx.retry('', { drop: ['bring'] }));
@@ -174,6 +221,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   const lines = [];
   const t = here ? null : copyOf ? onBranch(ctx, repoDir, copyOf) : freshTarget(ctx, repoDir, { repo });
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
+  refuseUnreproduced(ctx, cards, { repoDir, start: here ? base : on ? on.tip : t.tip });
   const [ev] = ctx.append([(prev, nextNo) => {
     const no = nextNo('batch');
     const w = worker ?? `w${no}`;
@@ -322,7 +370,8 @@ function normReport(ctx, batch, data, docs = {}) {
       const words = String(val.note ?? '').split(/\s+/).filter(hasWords).length;
       if (words < STUCK_NOTE_WORDS) throw reportRefusal(ctx, `card ${card.no} is stuck with ${words ? `a note of ${words} ${words === 1 ? 'word' : 'words'}` : 'no note'}: its note is the question that stops the card, in at least ${STUCK_NOTE_WORDS} words that say what is undecided (such as "which price the bundle shows: the list price or the discount?")`);
     }
-    out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined };
+    if (val.reproduced === false && (val.state !== 'stuck' || card.kind !== 'defect')) throw reportRefusal(ctx, `card ${card.no}: "reproduced": false goes with a defect reported stuck, and its note says what was tried`);
+    out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined, reproduced: val.reproduced === false ? false : undefined };
     if (val.doc != null) {
       if ((batch.result ?? 'merge') !== 'record') throw reportRefusal(ctx, `card ${card.no}: a document comes in the report only from a batch whose result is record; B${batch.no}'s is ${batch.result ?? 'merge'}`);
       const bad = docProblem(val.doc);
