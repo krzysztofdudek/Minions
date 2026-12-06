@@ -154,8 +154,19 @@ async function doAct(body, opts) {
   if (!r.ok) refused(r, actWhat(body));
   else {
     const said = typeof opts.text === 'function' ? opts.text(r) : opts.text;
-    if (said) doneAdd(said, opts.undo, opts.undone, null, null, body.board);
-    const undo = opts.ask || (opts.undo ? () => doAct({ board: body.board, ...opts.undo }, { text: opts.undone }) : null);
+    const id = said ? doneAdd(said, opts.undo, opts.undone, opts.expect, null, body.board) : null;
+    const undoOwn = async () => {
+      endUndo();
+      const u = await post({ board: body.board, ...opts.undo });
+      if (!u.ok) { refused(u, actWhat(body)); await loadState(); return; }
+      if (id) {
+        const token = document.querySelector('meta[name="minions-token"]').content;
+        fetch('/b/' + encodeURIComponent(body.board) + '/done', { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify({ mark: { id, state: 'undone' } }) }).catch(() => { /* the toast still says it */ });
+      }
+      if (opts.undone) toast(opts.undone, null);
+      await loadState();
+    };
+    const undo = opts.ask || (opts.undo ? undoOwn : null);
     toast(said, undo);
   }
   await loadState();
@@ -376,7 +387,7 @@ const ACT = {
     const it = curItem(); if (!it || it.kind !== 'task') return;
     const n = it.task, name = cardName(n) + ' of ' + it.boardName;
     confirmAct({ title: 'Not yours: drop card ' + n + '?', body: '<p style="font-size:14px">' + esc(it.title) + ' leaves the board ' + esc(it.boardName) + '.' + (it.held.length ? ' ' + esc(cap(cardsWord(it.held).toLowerCase())) + ' no longer wait' + (it.held.length === 1 ? 's' : '') + ' for it.' : '') + '</p>', yes: 'Drop card ' + n, icon: 'drop',
-      run: () => { leaveItem(it); doAct({ board: it.board, do: 'drop', cards: [n], words: 'Not mine' }, { undo: { do: 'unpark', cards: [n] }, text: 'Dropped ' + name + ': it is not yours.', undone: 'Undone: ' + name + ' is yours again.' }); focusStage(); } });
+      run: () => { leaveItem(it); doAct({ board: it.board, do: 'drop', cards: [n], words: 'Not mine' }, { undo: { do: 'unpark', cards: [n] }, expect: { card: n, cols: ['dropped'] }, text: 'Dropped ' + name + ': it is not yours.', undone: 'Undone: ' + name + ' is yours again.' }); focusStage(); } });
   },
   mergedone: () => {
     const it = curItem(); if (!it || it.kind !== 'merge') return;
