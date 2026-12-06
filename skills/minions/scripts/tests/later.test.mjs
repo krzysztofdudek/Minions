@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, parts } from './helpers.mjs';
+import { withEnv, script, commitFile, parts, git } from './helpers.mjs';
 import { act, listenFree, PAGE_FILE } from '../lib/server.mjs';
 import { makeHub, HUB_PAGE } from '../lib/hub.mjs';
 import { localDay } from '../lib/util.mjs';
@@ -144,4 +144,26 @@ test("a lead's choice asked as a question is in force at once, and an answer aga
   assert.match(e.ok(['show', 'B1']), /^B1 back: Q1 was answered against the default it was built under/m);
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   assert.equal(e.run(['land', 'B1']).code, 1);
+}));
+
+test('Not yet hides a pull request that waits for his merge, and the work stays as it is', withEnv({}, (e) => {
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'clone', '-q', '--bare', e.dir, origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  git(e.dir, 'fetch', '-q', 'origin');
+  const chk = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${chk}`]);
+  e.ok(['set', 'deliver', 'pr', '--words', 'w']);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'page.txt', 'the page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  e.ok(['pr', 'B1', '--seen', '--gates', 'green', '--mergeable', 'yes']);
+  assert.deepEqual(waiting(e), ['merge:B1']);
+  assert.match(e.ok(['later', 'B1', '--until', FUTURE, '--words', 'after the demo']), /^B1 put off until 2999-01-01: /m);
+  assert.deepEqual(waiting(e), []);
+  assert.deepEqual(e.json(['owner']).merges.count, 0);
+  assert.deepEqual(later(e), [['merge', 'B1', { day: FUTURE }, 'until 2999-01-01']]);
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
 }));
