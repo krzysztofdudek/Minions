@@ -66,7 +66,7 @@ export async function until(what, fn, ms = PATIENCE) {
   for (;;) {
     const v = await fn();
     if (v) return v;
-    if (Date.now() > end) throw new Error(`timed out: ${what}`);
+    if (Date.now() > end) throw new Error(`timed out: ${typeof what === 'function' ? what() : what}`);
     await new Promise((r) => setTimeout(r, 150));
   }
 }

@@ -221,7 +221,7 @@ const tick = () => {
 tick();
 JS
 m set wip 2 >/dev/null
-m set runner.worker.cmd "node $tmp/agent.mjs {prompt}" --words "A stand-in worker for the demo: it only prints lines." >/dev/null
+m set runner.worker.cmd "node \"$tmp/agent.mjs\" {prompt}" --words "A stand-in worker for the demo: it only prints lines." >/dev/null
 m set runner.worker.output claude-stream --words "Read the stand-in's lines as a stream." >/dev/null
 
 echo "board: $repo"

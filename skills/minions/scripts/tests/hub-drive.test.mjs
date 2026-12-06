@@ -75,7 +75,10 @@ test('hub drives every board whose engine is on, each in an engine process of it
 
     e.ok(['add', 'beta later', '--c', 'works', '--area', 'b2', '--words', 'w'], { cwd: beta });
     hub = await startHub(e, h1);
-    await until('beta goes on after the restart', () => column(e, beta, 2) === 'done');
+    await until(() => {
+      const last = eventsOf(beta).slice(-8).map((x) => `${x.do}${x.text ? `: ${x.text}` : ''}`).join(' | ');
+      return `beta goes on after the restart\nbeta's engine: ${JSON.stringify(engineDriver(beta))}\nbeta's last events: ${last}\nthe hub said:\n${hub.out()}`;
+    }, () => column(e, beta, 2) === 'done');
     assert.equal(engineDriver(alpha).parent, hub.child.pid);
   } finally {
     fs.writeFileSync(path.join(e.base, 'boards', 'release-alpha'), '');

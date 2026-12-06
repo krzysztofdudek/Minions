@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, SCRIPT, stopServer, commitFile, git, PATIENCE } from './helpers.mjs';
+import { withEnv, script, SCRIPT, stopServer, commitFile, git, PATIENCE, midday } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { partsProblem } from '../lib/asked.mjs';
 import { S, HEAD, go, DIES, STUCK, REVIEWER, APPROVE, SEEN, REMOTE, LEAD, runner, setup, tick, of, settle, started } from './engine-kit.mjs';
@@ -142,7 +142,7 @@ test('engine: a reviewer in the engine\'s own session gets its code only in the 
   assert.equal(e.json(['show', 'B1']).state, 'landed');
 }));
 
-test('engine: with runner.reviewer.session remote the prompt carries --code and --root, and a reviewer with none of the engine\'s environment hands in its verdict with them', withEnv({}, async (e) => {
+test('engine: with runner.reviewer.session remote the prompt carries --code and --root, and a reviewer with none of the engine\'s environment hands in its verdict with them', withEnv({ plain: true }, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'remote.mjs', REMOTE), '--words', 'use the script']);
   assert.equal(e.run(['set', 'runner.reviewer.session', 'remote']).code, 1);
@@ -226,7 +226,7 @@ test('engine: a stuck card raises a lead call, the lead answers it, the card is 
   assert.equal(e.json(['show', '2']).column, 'done');
 }));
 
-test('engine: a reached daily budget stops new agents and asks the owner once', withEnv({}, async (e) => {
+test('engine: a reached daily budget stops new agents and asks the owner once', withEnv({ env: midday() }, async (e) => {
   setup(e);
   e.ok(['set', 'budget.agents.day', '1', '--words', 'one a day']);
   e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);

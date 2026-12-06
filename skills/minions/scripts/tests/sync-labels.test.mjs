@@ -199,7 +199,7 @@ test('what a clone that does not drive the board opens takes a label until the d
     assert.doesNotMatch(m.ok(['next']), /renumber|duplicate/);
   }
 
-  const inbox = gaia.ok(['brief', 'B2']).match(/^(\S+Bgaia-b1\.json)$/m)?.[1];
+  const inbox = gaia.ok(['brief', 'B2']).match(/^(.+Bgaia-b1\.json)$/m)?.[1];
   assert.ok(inbox, 'the brief keeps the report file its worker was told first');
   fs.writeFileSync(inbox, JSON.stringify({ cards: { 2: { state: 'done', proof: 'ran it' } }, not_covered: 'nothing' }));
   assert.match(gaia.ok(['report', 'Bgaia-b1']), /^B2 landed/m);
@@ -220,7 +220,7 @@ test('what a clone that does not drive the board opens takes a label until the d
     assert.equal(m.json(['show', 'Vgaia-v1']).label, 'V2');
     assert.match(m.ok(['show', 'V2']), /\br-gaia\b/);
   }
-  const verdictFile = gaia.ok(['brief', 'V2', '--code', codeOf(gaiaReview)]).match(/^(\S+Vgaia-v1\.json)$/m)?.[1];
+  const verdictFile = gaia.ok(['brief', 'V2', '--code', codeOf(gaiaReview)]).match(/^(.+Vgaia-v1\.json)$/m)?.[1];
   assert.ok(verdictFile, 'the reviewer brief keeps the verdict file its reviewer was told first');
   fs.writeFileSync(verdictFile, JSON.stringify({ findings: [], covered: 'everything', not_covered: 'nothing' }));
   assert.match(gaia.ok(['verdict', 'Vgaia-v1', '--code', codeOf(gaiaReview)]), /^V2 /m);

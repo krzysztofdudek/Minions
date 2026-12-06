@@ -95,6 +95,23 @@ export function tmpDir(prefix = 'minions-test-') {
   return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 }
 
+// for a test whose subject needs paths with no space (the tool carries only those in a runner's prompt, and falls back to the system's temporary folder for an inbox), when the system's temporary folder holds one
+function plainTmpDir(prefix = 'minions-test-') {
+  for (let dir = fs.realpathSync.native(os.tmpdir()); ; dir = path.dirname(dir)) {
+    if (!/\s/.test(dir)) {
+      try {
+        return fs.realpathSync.native(fs.mkdtempSync(path.join(dir, prefix)));
+      } catch {}
+    }
+    if (path.dirname(dir) === dir) throw new Error(`no folder above ${os.tmpdir()} without a space takes a test folder`);
+  }
+}
+
+// the checkout a batch or a review opened, read from the line that opened it: its path may hold spaces
+export function wtOf(out) {
+  return out.match(/^[BV]\d+ open: .* · (.+)$/m)[1];
+}
+
 export function git(cwd, ...args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
@@ -163,10 +180,19 @@ export function node(code) {
   return `node -e "${code.replace(/"/g, '\\"')}"`;
 }
 
+// a time zone in which it is now about noon, so a test that counts days does not see one end under it
+export function midday(now = Date.now()) {
+  const offset = 12 - new Date(now).getUTCHours();
+  return { TZ: offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}` };
+}
+
 export class Env {
-  constructor({ git: withGit = true, name = 'repo', processes = false } = {}) {
+  constructor({ git: withGit = true, name = 'repo', processes = false, env = {}, plain = false } = {}) {
     this.processes = processes;
-    this.base = tmpDir();
+    this.base = plain ? plainTmpDir() : tmpDir();
+    const tmp = path.join(this.base, 'tmp');
+    if (plain) fs.mkdirSync(tmp);
+    this.fixed = plain ? { TMPDIR: tmp, TMP: tmp, TEMP: tmp, ...env } : env;
     this.dir = path.join(this.base, name);
     if (withGit) makeRepo(this.dir);
     else fs.mkdirSync(this.dir, { recursive: true });
@@ -179,7 +205,7 @@ export class Env {
     delete base.MINIONS_DIR;
     delete base.MINIONS_BY;
     delete base.MINIONS_REVIEW_CODE;
-    const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), ...extra };
+    const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), ...this.fixed, ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
     return e;
   }

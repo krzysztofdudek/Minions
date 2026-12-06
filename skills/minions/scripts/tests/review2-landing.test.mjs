@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, git } from './helpers.mjs';
+import { withEnv, script, commitFile, git, wtOf } from './helpers.mjs';
 
 function probeFile(e, rel, code) {
   const f = path.join(e.dir, '.minions', 'probes', ...rel.split('/'));
@@ -15,7 +15,7 @@ test('a probe that writes an output file into the working folder does not leave 
   e.ok(['add', 'export button', '--c', '[run] green', '--words', 'add an export button']);
   probeFile(e, 'p/export.mjs', "import fs from 'node:fs';\nfs.writeFileSync('probe-output.txt', 'ran\\n');\nprocess.exit(fs.existsSync('export.txt') ? 0 : 1);\n");
   e.ok(['probe', '1', 'node {probes}/p/export.mjs']);
-  const wt = e.ok(['dispatch', '1']).match(/· (\S+)$/m)[1];
+  const wt = wtOf(e.ok(['dispatch', '1']));
   fs.rmSync(path.join(wt, 'probe-output.txt'), { force: true });
   commitFile(wt, 'export.txt', 'export\n', '1: export button');
   const rep = e.ok(['report', 'B1', '--done', 'all', '--note', 'added'], { cwd: wt });
@@ -27,7 +27,7 @@ test('a red landing leaves the worker\'s worktree on its branch with its commits
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nfs.writeFileSync('README.md', 'scribbled by the check\\n');\nprocess.exit(fs.existsSync('target.txt') && fs.existsSync('work.txt') ? 1 : 0);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
-  const wt = e.ok(['dispatch', '1']).match(/· (\S+)$/m)[1];
+  const wt = wtOf(e.ok(['dispatch', '1']));
   const branch = git(wt, 'rev-parse', '--abbrev-ref', 'HEAD');
   const tip = commitFile(wt, 'work.txt', 'work\n', '1: work');
   const target = commitFile(e.dir, 'target.txt', 'target\n', 'side work on the target');
@@ -44,7 +44,7 @@ test('a landing whose target moved under it merges again on the new tip and neve
   const mover = script(e, 'move.mjs', `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nif (!fs.existsSync(${JSON.stringify(marker)})) {\n  fs.writeFileSync(${JSON.stringify(marker)}, 'x');\n  fs.writeFileSync(${JSON.stringify(path.join(e.dir, 'other.txt'))}, 'other\\n');\n  spawnSync('git', ['-C', ${JSON.stringify(e.dir)}, 'add', 'other.txt']);\n  spawnSync('git', ['-C', ${JSON.stringify(e.dir)}, 'commit', '-q', '-m', 'other work lands meanwhile']);\n}\nprocess.exit(0);\n`);
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${mover}`]);
   e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
-  const wt = e.ok(['dispatch', '1']).match(/· (\S+)$/m)[1];
+  const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
   const rep = e.ok(['report', 'B1', '--done', 'all', '--note', 'done'], { cwd: wt });
   assert.match(rep, /main moved while B1 was checked: merging again/);
