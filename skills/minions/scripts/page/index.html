@@ -1526,6 +1526,7 @@ function route() {
     if (by != null) S.planBy = P.families.includes(by) ? by : '';
     else if (p[1] && P.tags[p[1]]) S.planBy = P.tags[p[1]].family || '';
     savePlanPrefs();
+    if (prev !== 'plan') S.planShownGroup = null;
     S.planGroup = p[1] || null;
     if (p[1] && S.planGroup !== S.planShownGroup) { if (planFolded({ key: p[1], info: P.tags[p[1]] })) S.planFold[p[1]] = false; S.planScroll = p[1]; }
     S.planShownGroup = S.planGroup;
@@ -3379,7 +3380,7 @@ const ACT = {
   ideasconsider: () => ideasDo('consider'),
   ideasdrop: () => ideasDo('drop'),
   card: (a) => { if (suppressClick) return; go('board/' + a); },
-  plancard: (a) => { const i = a.lastIndexOf('|'); go(planPath(a.slice(0, i), a.slice(i + 1))); },
+  plancard: (a) => { const i = a.lastIndexOf('|'); S.planShownGroup = a.slice(0, i); go(planPath(a.slice(0, i), a.slice(i + 1))); },
   planfold: (a) => { const P = planOf(M()); S.planFold[a] = !planFolded({ key: a, info: P.tags[a] }); renderPlanList(); },
   plandone: (a) => { S.planDone[a] = !S.planDone[a]; renderPlanList(); },
   planaway: () => { S.planAway = !S.planAway; savePlanPrefs(); render(); if ($('#fsh-t')) refreshFilters(); },

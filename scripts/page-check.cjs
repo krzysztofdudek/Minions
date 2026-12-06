@@ -156,8 +156,12 @@ const SCREENS = [['turn', 't'], ['board', 'b'], ['plan', 'p'], ['live', 'l'], ['
     if (!compact) { await page.click('[data-k="p-away"]'); await settle(page, 500); ok((await away()) === 2, 'the toggle shows the card put away and the dropped one: ' + (await away())); await page.click('[data-k="p-away"]'); await settle(page, 300); }
     await noScroll(page, 'plan');
     await shot(page, 'plan');
-    await page.click('#plan-b .pg[data-group="release:0.4"] .prow');
+    const tapped = await page.$('#plan-b .pg[data-group="release:0.4"] .prow');
+    await tapped.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => document.getElementById('plan-b').scrollTop);
+    await tapped.click();
     await settle(page, 900);
+    if (!compact) ok(Math.abs((await page.evaluate(() => document.getElementById('plan-b').scrollTop)) - before) < 2, 'opening a card does not move the list under the pointer');
     ok(/^#\/plan\/release%3A0\.4\/\d+\?by=release$/.test(await hash(page)) || /^#\/plan\/release:0\.4\/\d+\?by=release$/.test(await hash(page)), 'a row opens the card in its address: ' + (await hash(page)));
     ok(!!(await until(() => page.$('#insp [data-k="insp-state"]'))), 'a tap on a row opens the card\'s sheet');
     await shot(page, 'plan-card');
