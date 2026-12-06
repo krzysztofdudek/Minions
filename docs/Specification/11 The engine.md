@@ -25,7 +25,7 @@ Then, in order:
    It starts no agent, so it runs before the budget stop of step 2 and with no worker runner set.
    2b.
    **Reported batches that nothing lands.**
-   With `deliver` local, `land.auto` on and the engine on: land each reported batch that needs no review, waits for neither a question nor a red target, and has no live worker and no report of it in progress, as `land` does (7.7).
+   With `deliver` local, `land.auto` on and the engine on: land each reported batch that needs no review, waits for neither a question nor a red target, and has no live worker and no report of it in progress: two or more of one repository together, and each one that leaves alone, in report order, as `land` does (7.7, Landing together).
    It does not wait for the landing lock: a landing another command holds is tried again on the next tick.
    A batch that could not land is tried again when its batch or the target moves, and `next` says why it waits when uncommitted changes in the target's checkout block it.
    It starts no agent, so it runs with no worker runner set.
@@ -63,11 +63,16 @@ Then, in order:
    **What waits for whoever leads the board** (7.3).
    First close each open lead call of the kinds `tick`, `ideas`, `considering`, `markers`, `refs` and `away` on which no lead runs and whose thing no longer waits or is settled (`lead.close`, note `what it was raised for no longer waits`).
    Then, with a `lead` runner set, open a lead call for each such thing that is not settled and has no call open (one per card ticked, tag, card in consideration, batch with markers and repository with no checkout; one for all the waiting ideas that no call holds yet, and one for the cards with no one reference that no call holds yet), recording what it was raised for (`ref`, or `key` and `cards`), and start a lead on it (stalled reviews get theirs in step 3).
-   A thing a call was raised for is not raised again while that call is open or after it was closed; a call raised for some ideas leaves the ideas filed later to a call of their own.
+   A thing a call was raised for is not raised again while that call is open or after it was closed, except after a failed call (8.4) once something about the thing was written after that call closed (its card edited, moved, answered about); a call raised for some ideas leaves the ideas filed later to a call of their own.
    A lead that ends `attempts` times without closing the call leaves it open and the move with the console (7.3); the engine asks the owner nothing about it.
    With no `lead` runner it opens no call for them.
 7. **Debt.**
    Over a threshold, or under it when nothing else can move and the debt holds a card (7.3), and no open debt review for that repository and area: open one and start a reviewer.
+   7a.
+   **Waits nobody holds** (9).
+   First close each open lead call `wait` on which no lead runs and whose wait has ended (note `what it was raised for no longer waits`).
+   Then, with a `lead` runner set, open a lead call `wait` (`ref` the batch, card or agent, `key` the kind and that ref, `cards`) for each wait that has waited `wait.limit` minutes, once for each wait: a call opened after the wait began holds it, whatever became of that call.
+   A lead that ends `attempts` times without closing the call leaves the move with the console; the owner is asked nothing about it.
 8. **Shaping.**
    Accepted, unshaped cards and no open `shape` call: open one.
 9. **Dispatch.**

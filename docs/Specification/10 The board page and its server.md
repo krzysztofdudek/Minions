@@ -232,7 +232,8 @@ The questions to someone outside (read-only, with who each waits on and its defa
 - A question's things to look at stand under "Look at this first" on its item of For you and of the hub.
   An exhibit or an address is a link; the Plan of a tag and the changes of the Plan open in place, as the list of the cards the Plan holds for that tag (each with its number, title, plain line and state) or of the cards it marks as changed (each with the kinds of its change), with a link to the Plan screen on the same group.
 - Every item of For you except what stopped all work offers `Not yet…` (the `later` act).
-  The rulings agents made without asking are on Rules, each with Overturn.
+  The rulings agents made without asking that reach someone are on Rules, each with Overturn.
+  A ruling that reaches nobody is not on Rules: `rulings recorded once: N` under the list opens those, and a ruling about a card, a question, a batch or a review shows in the history of the card it concerns, with Overturn.
 - The sheet of the owner's own task offers `Take it` and `Not mine` while proposed (accept, drop), and `Done` once his (a tick).
   While proposed it is an idea of Plan and opens there (10.3); once his it opens on Board.
 - The Board screen shows only what is ready, going, being checked or done: the columns Ready, Doing, Checking and Done, and the lane Put away behind its toggle.

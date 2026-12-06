@@ -54,7 +54,11 @@ full: <command> (heavy: do not run it)
 
 ## How you work
 1. Commit as you go. Start each commit message with the card number: "21: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use `git stash`: all worktrees share one list. To set work aside, commit it.
-2. Prove through the tool. `minions run fast` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.
+2. Prove through the tool.
+   `minions run fast` runs the check and records what it printed.
+   A red run is information: fix the cause.
+   Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}.
+   Any other test that is wrong stays as it is, and the report says so.
 3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. For something a person sees, attach an exhibit: a screenshot or an HTML page.
 4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner's word.
    Each found entry carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool. His words: "<the owner's latest words>". Give each found entry a difficulty, how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find).
@@ -143,6 +147,8 @@ Then run: minions verdict V2
 
 When the brief lists changes to what protects (7.6), a rule follows the rules on findings: `Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. Doubt it when it loosens what protects the owner without a reason the cards give: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`, and the JSON example gains `"flags": [{"flag": "B3", "clear": "<why it is right>"}, {"flag": "P2", "doubt": "<one plain line for the owner>"}]`, with the labels of the first two listed.
 
+When the last report of a batch lists test rewrites (8.1), the brief lists each one under `What the tool saw`, after the not-covered line, as `- <test> in <file> (B<n>): was <old>; now <new>` (a debt review lists those of every batch it covers, 8.3), and a rule follows rule 5: `Test rewrites: judge each one listed under What the tool saw. A rewrite is right when its new expectation asserts the same act the old one guarded, changed only as its cards change it. One that loosens a check, or drops what it guarded for something the cards do not change, is a finding: it blocks with a probe that fails now, and without one it is a card with "blocks": false. In a round after changes, judge each rewrite those changes touched. Name each rewrite you judged in "covered".` The drift rule of 8.3 then takes the next number.
+
 The probe folder in rule 3 is the review's number and the writer id of the clone that opened it, `V<n>-<writer>` (6.4), so two clones that each open a review V2 keep their probe files apart.
 
 When the batch holds a critical card, rule 4 gains one sentence: `This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.`
@@ -178,9 +184,15 @@ A card you file carries "plain": <the same rule and the owner's words as in 8.1>
 
 ## Rules in force for you
 ## Finish
-minions lead L4 --note "<what you decided and why, one line>"
+minions lead L4 --made <D|Q|card|B> --note "<what you decided and why, one line>"
+Without --made the call counts as failed.
 Your last message is the tool's answer line and nothing else.
 ```
+
+A lead names the record its call made with `--made`: a decision, a question, a card it changed or a batch it landed or cancelled, written or changed after the call opened; anything else is refused and records nothing (`<ref> was not written or changed since L4 opened: …`).
+A hand-in without `--made` closes the call as a failed call (`L4 closed: no record named, a failed call; no lead is raised on the same thing until it changes · <note>`): `show L4` says `made: nothing named, a failed call`, `health` counts it, and the engine raises no call on the same thing until something about it is written after the call closed (11.1, step 6a).
+A `drift` or `doubt` call names what became of it its own way, below, and takes no `--made`.
+A call the engine closes because its thing no longer waits is no failed call.
 
 Situations and their moves:
 
@@ -198,7 +210,10 @@ Situations and their moves:
 | `away` | `Cards <no> <title>: <plain line>; … stay in Ready: no checkout of <name> is recorded on this machine, so no worker starts on them.` | record where it is checked out when it is on this machine (`minions repo add <name> <its folder>`); when getting it needs the owner: `ask … --blocks <cards>` |
 
 The situations `tick`, `ideas`, `considering`, `markers`, `refs`, `away` and `stalled` are what waits for whoever leads the board (7.3).
-Their brief opens What you may do with: `Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. The tool asks him nothing about it by itself: what you leave unsettled stays with whoever leads the board.` When the owner answered a question about it after an earlier call was settled, the situation ends with `The owner answered Q<n> about it: "<answer>"; act on what he said.` | `drift` | `Review <V> saw work that went beyond what was asked (drift entry <i> of <k>): "<question>" <context> Option 1: <choice> => <what it leads to>. … The reviewer recommends option <n>, because <why>. Things stay with option <n> meanwhile.` (or `Nothing waits for it.`) `Cards the review covered: <numbers and titles>. The owner has not been asked.` | leave it and record why (`minions lead <L> --left --note "<why, one line>"` records the ruling, which reaches nobody and names the review); file the fix as a card (`minions add "<title>" --c "<criterion>" --plain "…" --from <V>`, then `minions lead <L> --card <its number> --note "…"`); ask the owner, only when the drift goes against words of his that the record holds or changes what he sees or gets (the `ask` command filled in with the reviewer's parts, then `minions lead <L> --asked <Q> --note "…"`) | | `doubt` | `Reviewer <r> in <V> doubts a change to what protects, <B or P>: <what changed>. The reviewer's line for the owner: "<line>". Cards: <numbers and titles>. The flag stays open until the owner answers.` | ask the owner one question in the five parts, keep the change or file the card that restores what protected, things staying with keeping it meanwhile (the `ask` command, then `minions lead <L> --asked <Q> --note "…"`); the call closes no other way |
+Their brief opens What you may do with: `Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. The tool asks him nothing about it by itself: what you leave unsettled stays with whoever leads the board.` When the owner answered a question about it after an earlier call was settled, the situation ends with `The owner answered Q<n> about it: "<answer>"; act on what he said.`
+| `drift` | `Review <V> saw work that went beyond what was asked (drift entry <i> of <k>): "<question>" <context> Option 1: <choice> => <what it leads to>. … The reviewer recommends option <n>, because <why>. Things stay with option <n> meanwhile.` (or `Nothing waits for it.`) `Cards the review covered: <numbers and titles>. The owner has not been asked.` | leave it and record why (`minions lead <L> --left --note "<why, one line>"` records the ruling, which reaches nobody and names the review); file the fix as a card (`minions add "<title>" --c "<criterion>" --plain "…" --from <V>`, then `minions lead <L> --card <its number> --note "…"`); ask the owner, only when the drift goes against words of his that the record holds or changes what he sees or gets (the `ask` command filled in with the reviewer's parts, then `minions lead <L> --asked <Q> --note "…"`) |
+| `wait` | `Nobody holds this: <what>, since <time> (<how long>). Cards: <numbers and titles>.` (`What this call was raised for no longer waits on the board.` once it ended) | by kind: land the batch, or cancel it when its work is no longer wanted; read the questions the card stopped on and record the rule its next worker follows; cancel the later of two batches; read what a silent agent printed last, stopping it being the owner's; for every kind, write it up for the owner when it is his |
+| `doubt` | `Reviewer <r> in <V> doubts a change to what protects, <B or P>: <what changed>. The reviewer's line for the owner: "<line>". Cards: <numbers and titles>. The flag stays open until the owner answers.` | ask the owner one question in the five parts, keep the change or file the card that restores what protected, things staying with keeping it meanwhile (the `ask` command, then `minions lead <L> --asked <Q> --note "…"`); the call closes no other way |
 
 What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money.
 
@@ -210,7 +225,7 @@ While the engine is on and a lead runner can still take it, the engine does; oth
 
 ### 8.5 Budgets
 
-The static text of a brief stays under 2750 characters; the cards' documents are not static text and have their own budget (8.1).
+The static text of a worker's brief stays under 3000 characters, that of a reviewer's or a lead's brief under 2750; the cards' documents are not static text and have their own budget (8.1).
 A test asserts it.
 The digest of `next` for a board of 200 cards stays under 3000 characters.
 A test asserts it.

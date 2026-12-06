@@ -166,7 +166,9 @@ boundaries and rules for you:
   A question filed for a remark (7.7.1 item 12) says so in its line: `· the remark <address> on the pull request of B3: you answer it there`.
   A board waits on them, not on an agent: the engine's state says so when nothing else moves (`waits on the owner: 2 pull requests to merge`).
   When any card is in consideration, the `cards:` line names them after the ideas (`4 ideas · 2 considering · …`); with none, it reads as before.
-  Decisions made without asking him are not counted on that line: `list decisions` and the board page show them.
+  Decisions made without asking him are not counted on that line.
+  `list decisions` shows them, and the board page shows those that reach someone.
+  A ruling that reaches nobody shows in `list decisions` only with `--all`, and under the card, question, batch or review it is about.
   **What waits for whoever leads the board.**
   Ticks of the owner's criteria, the ideas, each card in consideration, each batch held for its conflict markers, the cards that would go out under no reference or under two (6.7), the cards in Ready whose repository has no checkout here (7.4), and each stalled review are not items of what waits on the owner, in `owner`, `board --json`, the page or the hub.
   Each is a move of the console, to settle or to write up for the owner as one question in the five parts, with the command that asks: `card 12 waits for the owner's tick on 1 criterion: settle it, or write it up for the owner → minions ask "<one question>?" --context "…" --option … --recommend <n> --because "…" --nothing-waits --card 12 [--look <card>/<exhibit>]`, and for a tag `--tag <tag>` in place of `--card` (refused for a tag that was never given a title or criteria, closed or put away); the others hold their cards with `--blocks <cards>`.
@@ -365,6 +367,7 @@ A batch can live in theirs.
              "22": "done",
              "25": { "state": "stuck", "note": "needs a decision: which price the bundle shows, the list or the discount?" } },
   "not_covered": "what the proof does not show",
+  "test_rewrites": [ { "test": "…", "file": "…", "old": "…", "new": "…" } ],
   "found": [ { "title": "…", "plain": "<for the owner>", "why": "…", "kind": "defect", "area": "ui/board", "probe": "<command>", "refs": ["<system>:<key>"], "requirement": 12 },
              { "title": "…", "plain": "<for the owner>", "why": "…", "adds_to": 17 } ],
   "exhibits": [ { "card": 21, "path": "shots/pin.png", "caption": "the pin after Back" } ],
@@ -375,13 +378,15 @@ A batch can live in theirs.
   A report is taken only from where the batch lives: any folder of the checkout that is its worktree, whether the tool made it or the batch adopted it.
   A batch opened with `--here` is reported from its place, the target checkout, or the record's folder when that is a plain folder.
   From anywhere else `report` is refused, `--root` or not, with where the batch lives (`B3 lives in <worktree>, on branch <branch>: its report is taken only from there`), and nothing is recorded.
-  The tool: refuses when the worktree has uncommitted changes (`try:` names them); refuses when `found` is not a list or one of its entries is not well formed: each is an object with a `title` and a `plain` line (6.1); `why`, `plain`, `area` and `probe` are one string each; `class`, `kind` and `difficulty` are values a card takes (6.1); `tags` is one string, read as one tag, or a list of strings; each line of `criteria` is a string; `refs` (or `ref`) is one reference or a list of them, each `<system>:<key>` (6.7); `from` and `related` name cards, as one string or a list (the entry comes from the batch already, so `from` takes no other label), and every card they name exists; `doc` is one string of markdown of at most 20 000 characters; `requirement` names a card that is a requirement; `adds_to` names a card that exists, is not dropped, is not landed, declared done or delivered (its work is finished and nobody works it again, so the entry is a card of its own) and is not a card of this batch, and goes with no `probe` (a defect one command shows is a card of its own); refuses when a `found` entry carries a tag that does not exist (6.5); refuses a `stuck` card whose note is missing or holds fewer than three words, since that note becomes the question to the lead.
+  The tool: refuses when the worktree has uncommitted changes (`try:` names them); refuses when `test_rewrites` is not a list of objects that each hold `test`, `file`, `old` and `new` as one string; refuses when `found` is not a list or one of its entries is not well formed: each is an object with a `title` and a `plain` line (6.1); `why`, `plain`, `area` and `probe` are one string each; `class`, `kind` and `difficulty` are values a card takes (6.1); `tags` is one string, read as one tag, or a list of strings; each line of `criteria` is a string; `refs` (or `ref`) is one reference or a list of them, each `<system>:<key>` (6.7); `from` and `related` name cards, as one string or a list (the entry comes from the batch already, so `from` takes no other label), and every card they name exists; `doc` is one string of markdown of at most 20 000 characters; `requirement` names a card that is a requirement; `adds_to` names a card that exists, is not dropped, is not landed, declared done or delivered (its work is finished and nobody works it again, so the entry is a card of its own) and is not a card of this batch, and goes with no `probe` (a defect one command shows is a card of its own); refuses when a `found` entry carries a tag that does not exist (6.5); refuses a `stuck` card whose note is missing or holds fewer than three words, since that note becomes the question to the lead.
   A refused report records nothing.
   Then it records the report; adds each `found` entry with `adds_to` to that card instead of filing one (`added to 17: <title>`; `show 17` gives `added by a finding of B3 (w3): <title>: <why>`, the brief of a worker or a reviewer of card 17 gives `added by a finding of B3: <title>: <why>` under its head line, the board state carries it in the card's `findings` and the page's card shows it under `Added by findings`); files every other `found` entry as a card `from` this batch (with its probe, when given and red), with the `area` it names and no area when it names none, never the area of the batch's cards, and cut from the requirement it names (`from_cards`, 6.1), so the requirement is not delivered while the finding is open; copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns `stuck` and missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card.
   A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free.
   Then:
   - runs every probe of the batch's cards in the worktree; a probe that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail;
   - when a review before landing is required and none has passed: `B3 reported: waits for a review. Your part is done.` The console sees the review among its moves; the worker is not told how to open one;
+  - otherwise, when the engine lands (`land.auto` on, `deliver` local, the engine on and driven by a server or the hub on this machine): `B3 reported: the engine lands it with the other batches that are ready. Your part is done.`, or, while a question holds one of its cards, `B3 reported: card 21 is held by Q4; the engine lands it after the answer. Your part is done.`.
+    The report waits for no landing; the engine lands the batch (7.7, Landing together);
   - otherwise, when `land.auto` is on, lands (7.7) and prints the result;
   - otherwise `B3 reported: ready to land (minions land B3)`.
 
@@ -550,7 +555,22 @@ A batch that has a worktree lands in that worktree, so the target is never touch
 
 A stop at any point leaves the target either before the landing, or at `M` with green runs recorded.
 Every command that takes the landing lock first looks at the target's tip for a merge commit with this loop's trailers and no `batch.land`, and records it.
+When the green run at that merge checked a group (below), the merges of the group's other batches under it on the target's first parents are recorded with it, oldest first.
 A merge commit of another loop is that loop's to record.
+
+**Landing together.**
+With the engine on, `land.auto` on and `deliver` local, the engine lands the reported batches (11.1, step 2b).
+When two or more of one repository are ready, it takes the landing lock without waiting and lands them as one candidate.
+In a worktree of its own at the target's tip, `<loop>-landing` under the `worktrees` pattern, it merges each batch's reported tip on the one before it, in report order, with the merge message and trailers of step 3.
+A batch whose merge conflicts or leaves conflict markers stays out of the candidate, and so does one that `land` would refuse or treat apart: one that waits for a review or a question, stands on another open batch, has a twin, left work of a card on its branch, is busy, holds uncommitted changes or has no worktree.
+The landing check and the probes run once, on the last merge, recorded with `where: landing` and `group` naming the batches.
+Green: the target moves to the last merge, and each batch records its own `batch.land` with its merge commit, `checked` the last merge, its own protection changes, and the same run.
+The answer is `B1 B2 B3 landed together at abc1234 · fast green in 41 s (R14) · probes 63/63`, then each batch's line of step 6.
+Red: nothing is charged and the target is not touched (`B1 B2 B3 together: landing check fast RED (R14); main was not touched; they land one at a time`).
+Then every batch left out of a green candidate, or every batch of a red one, lands alone as `land` does, in report order, so a red group lands its good batches and sends back the one that breaks it, with its own red run.
+A batch reported while the candidate is checked is not in it; it lands on a later tick.
+A reported batch that waits only for the engine to land it, and whose landing check is green at its reported tip (a run in its own worktree at that commit), holds neither its `wip` slot nor its area.
+Without the engine, or with the engine driven on another machine, a report lands as above.
 
 A batch opened with `--here` has no worktree: it lands by recording the range from its base to the current HEAD and running the landing check and the probes in place.
 The tracked files must have no uncommitted change; otherwise the batch stays reported with kind `busy`.

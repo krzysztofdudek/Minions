@@ -16,7 +16,8 @@ What changed between versions of Minions, for the person who runs one version an
 - A reviewer's `drift` entries in a verdict are now objects with the same five parts, not lines of text. A verdict with a plain line under `drift` is refused.
 - An open question to you asked before this version, without the five parts, no longer shows on the board page, and `minions owner` lists it only as still to be written up. `minions next` lists it with the `minions ask … --rewrites Q<n>` command that replaces it.
 - `minions board --json` and `minions owner --json` no longer list ticks, ideas, cards in consideration, batches held for conflict markers or cards with no one reference under `waiting`, and `owner --json` no longer has `away`. A script that reads them finds them under `settle` in `minions board --json`, or under `to_write_up` in `owner --json`.
-- `minions owner` no longer prints the rulings agents made without asking, what was recorded in your name, what landed or the health numbers. Run `minions list decisions`, `minions filed --all`, `minions list batches` and `minions health` for them.
+- `minions owner` no longer prints the rulings agents made without asking, what was recorded in your name, what landed or the health numbers. Run `minions list decisions --all`, `minions filed --all`, `minions list batches` and `minions health` for them.
+- `minions list decisions` no longer lists a ruling that reaches nobody or a ruling that has ended. `--all` lists them too. A script of yours that reads the list and expects them has to add `--all`.
 - The `waiting` list of `minions owner --json` now holds your own tasks too, as items of kind `task`. A script that treats every item there as a question or a pull request has to skip them.
 - With no `lead` runner set, a review whose reviewer keeps ending without a verdict no longer becomes a question to you. `minions next` lists it as a move for whoever leads the board.
 - A script of yours that reads the hub's `/state` finds one list under `items` in place of `queues.himself` and `queues.ready`. Ideas, cards in consideration and agreed requirements are no longer in it.
@@ -66,7 +67,8 @@ What changed between versions of Minions, for the person who runs one version an
 - The filters on the board page (tag, area, reference) and the board filter of the hub now take several values at once, with a search field and the chosen values shown as chips. The board page and the hub keep them after a reload, in the same browser. Below 1000 px wide the board's filters sit behind a `Filters` button that counts the active ones.
 - What you tick for a whole tag is written up for you only once every card of the tag that is not dropped has landed or been declared done.
 - A decision of the lead that changes what you see or get now reaches you as a question that already runs on the lead's choice. Answer against it and the work built under it goes back.
-- The header of the board page no longer counts rulings made without asking. They stay on Rules, and `minions list decisions` now prints the command that overturns each.
+- The header of the board page no longer counts rulings made without asking. Rules lists the rulings that reach someone, and `minions list decisions` now prints the command that overturns each.
+- A ruling that reaches nobody, such as a note recorded with `--scope once` or your answer to a question, is no longer on Rules. `rulings recorded once: N` under Rules lists them. A card's history, and `minions show <card>`, list the ones that concern that card, with `Overturn…` on each one still in force.
 - The note with `Undo` on the board page now hides after 10 seconds or when you leave the screen. You can still take the act back under `Done here today`, which `Around the board` on the Board screen opens. The note of an answer or another decision that is not recorded yet stays until it is, and comes back when you return to its screen.
 - `Drop` on the board page now asks first, also for one card.
 - The first card of Ready no longer offers `Move up` and `Move to top`.
@@ -76,6 +78,10 @@ What changed between versions of Minions, for the person who runs one version an
 - The hub filters by board, and shows the filter only while items of more than one board wait. Its tag and reference filters are gone.
 - When a question about replacing, retiring or rewriting a probe comes to the lead, and the lead already ruled one like it, the lead sees that earlier ruling. It then records a rule when the matter is technical, or asks you once, with the rule as option 1, when the matter is yours.
 - With the engine on and `land.auto` on (the default), `minions next` no longer offers `minions land B<n>` for a reported batch: the engine lands it.
+- A worker whose card changes behaviour that a test of the project checks updates that test in the same batch, instead of stopping to ask you, and lists the update in the report with the old and the new expectation. The reviewer checks each update. A weakened check that the card does not change sends the batch back once a probe shows the loss.
+- With the engine on and a hub or server driving it on the same machine, a worker's report no longer waits for other landings. It answers `B3 reported: the engine lands it with the other batches that are ready. Your part is done.`, and the worker ends.
+- The engine lands the reported batches of a repository together. It merges them into one candidate and runs the landing check and the probes on it once. When that is green, all of them land. When it is red, the engine lands them one at a time, in the order they were reported, and only the batch that breaks the check goes back to its worker. A batch that conflicts with another one of the group lands on its own after the group.
+- A reported batch that waits only for the engine to land it, with its landing check green at its reported tip, no longer holds a `wip` slot or its area. The next card of that area can start.
 
 ### Fixed
 

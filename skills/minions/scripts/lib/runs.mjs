@@ -151,8 +151,9 @@ export function withoutCode(env) {
   return out;
 }
 
+// Node on Windows passes a child the first of case-insensitive duplicates in sorted order
 export function pathKey(env) {
-  return Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
+  return Object.keys(env).filter((k) => k.toUpperCase() === 'PATH').sort()[0] ?? 'PATH';
 }
 
 export function withAgentEnv(base, set, bin) {
@@ -248,7 +249,7 @@ export function runCommand(ctx, o) {
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
-        do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, review: o.review ?? undefined,
+        do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
         probe: o.probe ?? undefined, commit, dirty, state: 'running', pid: child.pid, expect: o.expect ?? 'pass', not_covered: o.notCovered ?? undefined,
       };
     }]);
@@ -282,7 +283,7 @@ export function runCommand(ctx, o) {
   const tail = tailLines(output);
   const log = sha256File(tmpLog);
   const [ev] = ctx.append([(prev, nextNo) => ({
-    do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, review: o.review ?? undefined,
+    do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
     not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, log,
   })]);

@@ -82,7 +82,8 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.match(e.ok(['show', 'D3']), /^overturns D1$/m);
   assert.match(e.ok(['show', '3']), /^ {2}D1 \(lead\): dates stay as written \(about card 1, which it came from\) · ended by D3$/m);
   assert.deepEqual(e.json(['board']).decided, []);
-  assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\): dates stay as written \(ended\)$/m);
+  assert.doesNotMatch(e.ok(['list', 'decisions']), /dates stay as written/);
+  assert.match(e.ok(['list', 'decisions', '--all']), /^D1 \(lead\): dates stay as written \(ended\)$/m);
   assert.equal(e.run(['overturn', 'D1', '--words', 'again']).code, 1);
   e.ok(['decide', 'one per line', '--scope', 'area:d']);
   assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D4']);
@@ -107,7 +108,7 @@ test('the board page keeps the rulings decided without asking on Rules, offers t
   assert.equal(st.decided[0].label, 'D1');
   assert.equal(st.since.decided, undefined);
   assert.doesNotMatch(html, /function sinceLine\(/, 'For you gives no account since the last visit, so it names no rulings');
-  assert.match(html, /const theirs = !d && x\.by !== 'owner';/);
+  assert.match(html, /const theirs = !d && !o && x\.by !== 'owner';/);
 }));
 
 test('a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out', withEnv({}, (e) => {
