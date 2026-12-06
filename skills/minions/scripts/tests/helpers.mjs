@@ -106,7 +106,8 @@ process.once('exit', () => fs.rmSync(own, { recursive: true, force: true }));
 
 // git in the tests and in every process they start reads no settings of the machine or the runner: identity, line endings and signing are the tests' own
 const gitConfig = path.join(own, 'gitconfig');
-fs.writeFileSync(gitConfig, '[user]\n\tname = Test\n\temail = test@example.com\n[core]\n\tautocrlf = false\n[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n');
+// automatic maintenance runs in the background after a commit and changes .git while a test copies or removes it
+fs.writeFileSync(gitConfig, '[user]\n\tname = Test\n\temail = test@example.com\n[core]\n\tautocrlf = false\n[commit]\n\tgpgsign = false\n[tag]\n\tgpgsign = false\n[init]\n\tdefaultBranch = main\n[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n');
 process.env.GIT_CONFIG_GLOBAL = gitConfig;
 process.env.GIT_CONFIG_NOSYSTEM = '1';
 
@@ -128,10 +129,20 @@ function templateRepo() {
   return dir;
 }
 
+// fs.cpSync of Node 22 on Windows loses a destination path with letters outside ASCII
+function copyTree(from, to) {
+  fs.mkdirSync(to, { recursive: true });
+  for (const entry of fs.readdirSync(from, { withFileTypes: true })) {
+    const src = path.join(from, entry.name);
+    const dest = path.join(to, entry.name);
+    if (entry.isDirectory()) copyTree(src, dest);
+    else fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);
+  }
+}
+
 // a copy of one repository made per test file: on macOS and Windows every git start is slow
 export function makeRepo(dir) {
-  fs.mkdirSync(path.dirname(dir), { recursive: true });
-  fs.cpSync(templateRepo(), dir, { recursive: true, errorOnExist: true, force: false });
+  copyTree(templateRepo(), dir);
   return dir;
 }
 
