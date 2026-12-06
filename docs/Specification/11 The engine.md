@@ -29,6 +29,15 @@ Then, in order:
    It does not wait for the landing lock: a landing another command holds is tried again on the next tick.
    A batch that could not land is tried again when its batch or the target moves, and `next` says why it waits when uncommitted changes in the target's checkout block it.
    It starts no agent, so it runs with no worker runner set.
+   With `push.branch` set (and `deliver` local), after those landings, for each repository with a checkout here: when the target's tip is not the commit it last pushed there, the engine pushes it to `push.branch` on `deliver.remote`, never forced, and records `push`.
+   Whatever moved the target (its own landing, a `land` by hand, a landing at report time) is pushed on the next round.
+   A remote branch that holds commits the target lacks refuses the push: the engine records `push` with `refused` and asks the owner once for each tip of that remote branch whether to set it straight by hand or to stop pushing (`push.branch none`); a later landing is tried again.
+   A remote that is missing or does not answer records `push` with `failed` and what git said, once; the engine tries again every `remote.pause` minutes.
+   Then it follows the CI of the last commit it pushed: `gh run list --commit <commit>` in the checkout, at most once a minute, until every run of that commit has ended.
+   A run that ended in `failure`, `timed_out` or `startup_failure` makes it read the failing jobs (`gh run view <id> --json jobs`) and the failing tests named in their log (`gh run view <id> --log-failed`: lines `not ok <n> - <name>`, `✖ <name>`, `FAIL <name>`), and file one defect, `CI fails on <branch>: <jobs>`, with the runs' addresses, the jobs and the tests in its why and a plain line in the owner's language; it is an idea an agent filed about commissioned work, which the lead takes, defers or drops. While a card with that title is open, a new red run is recorded against it and files nothing new.
+   It records `ci` with `green` or `red` once for each pushed commit and asks no more about it.
+   Without `gh`, or when `gh` cannot answer, it records `ci` with `blind` and why, once, and `health` says so.
+   It starts no agent.
    2c.
    **Looks.**
    With `pr.status` set: run it for each batch whose pull request is recorded and whose look is due, and record what it answered (7.7.1, item 10).
@@ -55,6 +64,7 @@ Then, in order:
    It is a thing that waits for whoever leads the board (7.3, step 6a): `next` offers `B3 came back for conflict markers in <file:line, …>: settle it, or write it up for the owner → minions ask …` and, after it, `B3: when they are leftovers, a fresh worker takes it over → minions takeover B3 --worker <name> --why "…"` (`no takeover is left: cancel it → minions cancel B3 --why "…"` once it was taken over `takeovers` times), what is coming next lists its worker as waiting for `a word on its conflict markers, from whoever leads the board`, and it is not counted among what waits on the owner.
 5. **Dead workers.**
    An open, unreported batch whose agent ended or was lost: start a worker again (it counts as an attempt).
+   A batch that waits because a card of it stopped on a question (7.5) gets no worker while a question holds one of its cards; after the answer it gets one in the same checkout, which counts as no attempt.
    A batch that a session dispatched by hand is held by the worker that session raised, which the record does not know: until it reports for the first time, is taken over or cancelled, or goes stale by `stale` (9), the engine starts no worker on it, and what is coming next shows its worker waiting for `the worker <by> handed it to by hand, until it reports or goes stale (…)`.
    Once the engine has started an agent on it, it is the engine's.
 6. **Stuck cards.**
@@ -86,7 +96,7 @@ Then, in order:
     Only what holds work in his queue counts there (questions that hold cards, his own tasks that hold cards, pull requests he merges); when nothing does and things wait for whoever leads the board, `why` says `nothing to start: 2 things wait for whoever leads the board`.
 
 A lead call starts a `lead` runner.
-Without a `lead` runner, a situation `stuck`, `escalated` or `shape` becomes a question to the owner, once; a `drift` or `doubt` call (opened by a verdict, 7.6) does not, and waits for the console (8.4); the situations of what waits for whoever leads the board (step 6a, and `stalled`) never become one either.
+Without a `lead` runner, a situation `stuck`, `escalated` or `shape` becomes a question to the owner, once; a `drift` or `doubt` call (opened by a verdict, 7.6) does not, and waits for the console (8.4); a `word` call is opened only with a `lead` runner and never becomes one (6.1), nor does a `keeps` call, opened only with a `lead` runner for an answer whose words the tool does not read against its default, which stays in force meanwhile (7.2); the situations of what waits for whoever leads the board (step 6a, and `stalled`) never become one either.
 
 The engine starts at most one agent per batch, review or lead call at a time, and never more than `wip` workers.
 

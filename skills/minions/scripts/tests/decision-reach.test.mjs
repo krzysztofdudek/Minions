@@ -1,4 +1,4 @@
-import { keepsDefault } from '../lib/state.mjs';
+import { keepsDefault, readsDefault } from '../lib/state.mjs';
 import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -179,7 +179,7 @@ test('replacing or ending a rule holds no batch built under it: the work is kept
   assert.match(html, /ends and the new one takes its place\. Work built under it is kept\./);
 }));
 
-test('an answer that keeps the default in other words holds nothing; a yes that changes it holds what was built under it', withEnv({}, (e) => {
+test('an answer that keeps the default in other words, picking its option, holds nothing; a yes that changes it holds what was built under it', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
@@ -187,7 +187,7 @@ test('an answer that keeps the default in other words holds nothing; a yes that 
   e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' }), '--card', '2']);
   e.ok(['dispatch', '1']);
   e.ok(['dispatch', '2']);
-  assert.doesNotMatch(e.ok(['answer', 'Q1', 'zostaw', '--words', 'zostaw']), /built under|the default was in force/);
+  assert.doesNotMatch(e.ok(['answer', 'Q1', 'lass es so', '--pick', '1', '--words', 'lass es so']), /built under|the default was in force/);
   assert.equal(e.json(['show', 'B1']).state, 'open');
   const but = e.ok(['answer', 'Q2', 'yes, but in blue', '--words', 'yes, but in blue']);
   assert.match(but, /^B2 \(cards 2\) was built under it: held, back to its worker$/m);
@@ -197,19 +197,83 @@ test('an answer that keeps the default in other words holds nothing; a yes that 
   assert.match(moves, /Q2 answered against its default/);
 }));
 
-test('the Polish default of the tool\'s own drift question is kept by a Polish "leave it" in other words, not by one that changes it', () => {
-  for (const answer of ['zostawić jak jest', 'zostaw', 'zostaw jak jest', 'zostaw to jak jest.', 'bez zmian', 'niech zostanie']) assert.equal(keepsDefault('zostawić jak jest', answer), true, answer);
-  for (const answer of ['zostaw, ale popraw stopkę', 'zostaw jak było', 'usuń to']) assert.equal(keepsDefault('zostawić jak jest', answer), false, answer);
+test('a pick keeps the default exactly when it picks the default option, in any language; words in another language keep it only word for word', () => {
+  assert.equal(keepsDefault('alles so lassen', 'ja, lass es so', 'alles so lassen'), true);
+  assert.equal(keepsDefault('alles so lassen', 'ja', 'die Farbe ändern'), false);
+  assert.equal(keepsDefault('leave it', 'no, change it', 'leave it'), true, 'the pick says it, whatever the words around it');
+  assert.equal(keepsDefault('alles so lassen', 'alles so lassen: passt'), true);
+  assert.equal(keepsDefault('alles so lassen', 'lass es so'), false, 'the tool reads no other language than English; such an answer is read by whoever leads the board');
 });
 
-test('a default that leaves things as they are is kept by the same in other words, in English and Polish, but not by an answer that asks for something else', () => {
+test('a default that leaves things as they are is kept by the same in other words, but not by an answer that asks for something else', () => {
   for (const answer of ['leave it as is', 'keep it as is', 'leave it as it is']) assert.equal(keepsDefault('leave it', answer), true, answer);
-  for (const answer of ['niech tak zostanie', 'zostaw to tak jak jest', 'zostawmy to', 'zostawić jak jest']) assert.equal(keepsDefault('zostawić jak jest', answer), true, answer);
   for (const answer of ['leave it as it was', 'keep the old footer', 'leave it, fix the footer', 'keep it as is, but in blue']) assert.equal(keepsDefault('leave it', answer), false, answer);
-  for (const answer of ['niech tak zostanie, ale popraw stopkę', 'zostawmy to, zmień kolor', 'zostaw jak było']) assert.equal(keepsDefault('zostawić jak jest', answer), false, answer);
   assert.equal(keepsDefault('gold', 'gold'), true);
   assert.equal(keepsDefault('gold', 'blue'), false);
 });
+
+test('an answer that the English words do not settle is read by whoever leads the board: until then the default stays in force and nothing is sent back', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['ask', 'the footer changed without a request: keep it?', ...parts({ meanwhile: 'zostawić jak jest' }), '--card', '1']);
+  e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' }), '--card', '2']);
+  const w1 = wtOf(e.ok(['dispatch', '1']));
+  e.ok(['dispatch', '2']);
+  const kept = e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
+  assert.match(kept, /^whether these words keep the default \("zostawić jak jest"\) is for whoever leads the board to read: until then the default stays in force and nothing is sent back \(minions answer Q1 --read keeps\|against --note "<how his words say it>"\)$/m);
+  assert.doesNotMatch(kept, /built under|the default was in force/);
+  e.ok(['answer', 'Q2', 'lieber blau', '--words', 'lieber blau']);
+  assert.deepEqual(['B1', 'B2'].map((x) => e.json(['show', x]).state), ['open', 'open']);
+  let next = e.ok(['next']);
+  assert.doesNotMatch(next, /answered against its default/);
+  assert.match(next, /Q1 was answered in words the tool does not read against its default \("niech tak zostanie" to "zostawić jak jest"\): read whether they keep it; until then it stays in force → minions answer Q1 --read keeps\|against --note "…"/);
+  assert.equal(e.run(['answer', 'Q1', '--read', 'keeps', '--note', 'he keeps it'], { cwd: w1 }).code, 1, 'a worker does not read the owner\'s words');
+  assert.match(e.run(['answer', 'Q1', '--read', 'keeps']).all, /say in --note how his words/);
+  assert.match(e.ok(['answer', 'Q1', '--read', 'keeps', '--note', 'niech tak zostanie means leave it as it is']), /^Q1: "niech tak zostanie" keeps its default \("zostawić jak jest"\): nothing is sent back$/m);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+  assert.match(e.run(['answer', 'Q1', '--read', 'against', '--note', 'x']).all, /Q1's answer is read already: it keeps its default/);
+  const against = e.ok(['answer', 'Q2', '--read', 'against', '--note', 'lieber blau asks for blue']);
+  assert.match(against, /^the default was in force since .+: file what must be undone \(minions add … --kind defect --from Q2\)$/m);
+  assert.match(against, /^B2 \(cards 2\) was built under it: held, back to its worker$/m);
+  next = e.ok(['next']);
+  assert.doesNotMatch(next, /Q1 answered against its default|does not read against its default/);
+  assert.match(next, /Q2 answered against its default/);
+}));
+
+test('an answer is read against its default in English words, by another option word for word, or not at all', () => {
+  const others = ['change course'];
+  assert.equal(readsDefault('leave it', 'leave it as is', null, others), 'keeps');
+  assert.equal(readsDefault('leave it', 'change course', null, others), 'against');
+  assert.equal(readsDefault('blue', 'no, red', null, others), 'against');
+  assert.equal(readsDefault('blue', 'yes, but in red', null, others), 'against');
+  assert.equal(readsDefault('blue', 'keep the old one', null, others), 'against');
+  for (const answer of ['red', 'niech tak zostanie', 'zostawmy to', 'lass es so']) assert.equal(readsDefault('zostawić jak jest', answer, null, others), null, answer);
+  assert.equal(readsDefault('zostawić jak jest', 'zmień to', 'zostawić jak jest', others), 'keeps', 'a pick settles it in any language');
+  assert.equal(readsDefault('zostawić jak jest', 'zostaw', 'change course', others), 'against');
+});
+
+test('an open question with its five parts and a default can be written again, in another language: the old one closes as rewritten, the default stays in force, and the batches built under it hold nothing', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['ask', 'Which colour should the page use?', ...parts({ meanwhile: 'gold' }), '--card', '1']);
+  e.ok(['dispatch', '1']);
+  assert.match(e.ok(['show', 'B1']), /^built under: Q1$/m);
+  const out = e.ok(['ask', 'Welche Farbe soll die Seite haben?', '--context', 'Die Seite ist heute grau.', '--option', 'Gold => die Seite passt zum Logo', '--option', 'Knochenweiß => die Seite bleibt ruhig', '--recommend', '1', '--because', 'die Kunden kennen die Farbe schon', '--meanwhile', '1', '--card', '1', '--rewrites', 'Q1']);
+  assert.match(out, /^Q2 asked to the owner: holds nothing; meanwhile: Gold · rewrites Q1, which is closed$/m);
+  assert.doesNotMatch(out, /built under|held|back to its worker/);
+  assert.match(e.ok(['list', 'questions']), /^Q1 to the owner: Which colour should the page use\? · rewritten as Q2$/m);
+  assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label), ['Q2']);
+  const q2 = e.json(['show', 'Q2']);
+  assert.equal(q2.default, 'Gold');
+  assert.equal(q2.rewrites, 'Q1');
+  assert.match(e.ok(['show', 'Q2']), /^built under its default: B1 \(open\)$/m);
+  assert.equal(e.json(['show', 'B1']).state, 'open', 'no batch is held or sent back');
+  assert.doesNotMatch(e.ok(['next']), /answered against its default/);
+  const ans = e.ok(['answer', 'Q2', 'Knochenweiß', '--pick', '2', '--words', 'Knochenweiß']);
+  assert.match(ans, new RegExp(`the default was in force since ${e.events().find((x) => x.do === 'question').at.replace(/[.]/g, '\\.')}`), 'it was in force since the first question was asked');
+  assert.match(ans, /^B1 \(cards 1\) was built under it: held, back to its worker$/m);
+}));
 
 test('a default that names no card is built under by no batch: an answer against it sends no work back', withEnv({}, (e) => {
   setup(e);

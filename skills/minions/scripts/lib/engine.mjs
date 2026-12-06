@@ -10,7 +10,7 @@ import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
-import { LANGS, ownerLang, budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
+import { budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
@@ -21,6 +21,7 @@ import { enginePlan } from './live.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
+import { pushBranch, pushTarget, pushRefusedQuestion, followCi } from './pushes.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
@@ -28,7 +29,7 @@ import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
-import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal, localDay, processCache } from './util.mjs';
+import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, short, Refusal, localDay, processCache } from './util.mjs';
 import { clockMs, clockNow, realMs } from './clock.mjs';
 
 export const TICK_SECS = 15;
@@ -177,17 +178,18 @@ export class Tick {
     return this.ctx.noCheckout(repo) || !!remoteDown(this.b, repo);
   }
 
-  canStart() {
-    if (this.stopped || this.full) return false;
+  canStart(pastBudget = false) {
+    if (this.full || (this.stopped && !(pastBudget && BUDGETS.includes(this.stopped)))) return false;
     const c = creditOut(this.b);
     if (c && (c.trying || clockMs() < c.next)) {
       this.stopped = 'credit';
       return false;
     }
+    if (pastBudget) return true;
     const x = budgetReached(this.b);
     if (x) {
       this.stopped = x;
-      if (leftToStart(this.ctx)) this.askOnce(budgetQuestion(ownerLang(this.b), x), { day: true, same: budgetTexts(x) });
+      if (leftToStart(this.ctx)) this.askOnce(budgetQuestion(x), { day: true, same: budgetTexts(x) });
       return false;
     }
     return true;
@@ -199,7 +201,7 @@ export class Tick {
     const today = localDay(clockNow());
     const sameBlocks = (q) => q.blocks.length === blocks.length && blocks.every((id) => q.blocks.includes(id));
     const asked = [...b.questions.values()].some((q) => {
-      if (day && (localDay(q.at) !== today || q.answer?.by === 'engine')) return false;
+      if (day && (localDay(q.at) !== today || b.lastOf(q).answer?.by === 'engine')) return false;
       if (lead) return q.lead === lead;
       if (about && q.about) return q.about === about && q.detail === detail;
       return q.n > since && same.includes(q.text) && sameBlocks(q);
@@ -214,8 +216,9 @@ export class Tick {
     const kinds = new Map(BUDGETS.flatMap((k) => budgetTexts(k).map((t) => [t, k])));
     const today = localDay(clockNow());
     for (const q of this.b.questionsOpen()) {
-      if (q.by !== 'engine' || !kinds.has(q.text)) continue;
-      const kind = kinds.get(q.text);
+      const first = this.b.originOf(q);
+      if (first.by !== 'engine' || !kinds.has(first.text)) continue;
+      const kind = kinds.get(first.text);
       const why = localDay(q.at) !== today ? 'a new day began'
         : !usedUp(budgetUse(this.b), kind) ? `the daily budget of ${kind} is no longer used up`
         : leftToStart(this.ctx) ? null : 'nothing is left to start';
@@ -231,8 +234,8 @@ export class Tick {
     return id;
   }
 
-  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key, seat }) {
-    if (!seat && !this.canStart()) return null;
+  start(role, ref, { name, cwd, cards, attempt, code, before, repo, gitRef, bring, prompt, key, seat, pastBudget }) {
+    if (!seat && !this.canStart(pastBudget)) return null;
     const taken = seat ?? this.seat(ref);
     if (!taken) return null;
     let a;
@@ -260,7 +263,7 @@ export class Tick {
       });
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
-      this.askOnce(cannotStartQuestion(ownerLang(this.b), role, cards ?? []), { about: ref, detail: `the ${role} runner cannot start on ${lbl}: ${e.message}` });
+      this.askOnce(cannotStartQuestion(role, cards ?? []), { about: ref, detail: `the ${role} runner cannot start on ${lbl}: ${e.message}` });
       this.stopped = this.stopped ?? 'runner';
       return null;
     }
@@ -317,15 +320,15 @@ export class Tick {
     const tries = agentsOn(b, lead.id, 'lead').length;
     if (leadStarts(b, lead.id)) {
       const s = leadSituation(this.ctx, lead);
-      this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1 });
+      this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1, pastBudget: lead.situation === 'word' });
       return;
     }
-    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation) || lead.situation === 'wait') return;
+    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation) || ['wait', 'word', 'keeps'].includes(lead.situation)) return;
     const s = leadSituation(this.ctx, lead);
     const runner = !!runnerOf(b, 'lead');
     const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
     const blocks = lead.situation === 'stuck' ? s.cards.map((c) => c.id) : [];
-    this.askOnce(decisionQuestion(ownerLang(b), lead.situation, { runner, tries, asked: s.asked }, s.cards), { lead: lead.id, blocks, detail: `L${lead.no} needs a decision and ${why}: ${s.text}` });
+    this.askOnce(decisionQuestion(lead.situation, { runner, tries, asked: s.asked }, s.cards), { lead: lead.id, blocks, detail: `L${lead.no} needs a decision and ${why}: ${s.text}` });
   }
 
   openLeadCall(situation, ref, more) {
@@ -338,7 +341,7 @@ export class Tick {
     const b = this.b;
     if (batch.takeovers.length >= b.config.get('takeovers')) {
       this.askOnce(takeoverQuestion(b, batch), {
-        blocks: [...batch.active], since: batch.n, same: LANGS.map((l) => takeoverQuestion(b, batch, l).text), about: batch.id,
+        blocks: [...batch.active], since: batch.n, about: batch.id,
         detail: `B${batch.no} (cards ${b.cardsOf(batch.active).map((c) => c.no).join(' ')}) came back after ${plural(batch.takeovers.length, 'takeover')}, the most takeovers allows`,
       });
       return;
@@ -475,6 +478,23 @@ export class Tick {
     return true;
   }
 
+  // after the landings of a round: the target's tip goes to push.branch, then the CI run of what was pushed is followed
+  pushes() {
+    const b = this.b;
+    if (!pushBranch(b)) return;
+    const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
+    for (const repo of repos) {
+      if (this.ctx.noCheckout(repo)) continue;
+      const r = pushTarget(this.ctx, repo, { pause: this.b.config.get('remote.pause') });
+      if (r?.line) this.say(r.line);
+      if (r?.state === 'refused') {
+        this.askOnce(pushRefusedQuestion(r), { about: `push:${repo ?? ''}`, detail: `${r.target} not pushed: ${r.remote}/${r.branch} at ${short(r.theirs ?? r.tip)} holds commits ${r.target} lacks` });
+      }
+      const ci = followCi(this.ctx, repo);
+      if (ci) this.say(ci);
+    }
+  }
+
   looks() {
     const b = this.b;
     if (!b.config.get('pr.status')) return;
@@ -558,7 +578,7 @@ export class Tick {
     for (const batch of b.openBatches()) {
       if (batch.state === 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch)) continue;
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
-      if (liveAgent(b, batch.id) || handHeld(b, batch)) continue;
+      if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
         this.escalate(batch);
@@ -583,6 +603,36 @@ export class Tick {
 
   leads() {
     for (const l of this.b.leads.values()) if (l.state === 'open') this.raiseLead(l);
+  }
+
+  // the tool's own questions are English; for an owner who writes in another language a lead writes each in his, and may start past the daily budget, since the budget question is one of them
+  words() {
+    for (const l of this.b.leads.values()) {
+      if (l.state !== 'open' || l.situation !== 'word' || liveAgent(this.b, l.id)) continue;
+      const q = this.b.questions.get(l.ref);
+      if (q && this.b.rewriteWhy(q) === 'language') {
+        this.raiseLead(l);
+        continue;
+      }
+      this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'its question no longer waits to be written in the owner\'s language' }]);
+      this.say(`L${l.no} closed: its question no longer waits to be written in the owner's language`);
+    }
+    if (!runnerOf(this.b, 'lead')) return;
+    for (const q of this.b.questionsOpen()) {
+      if (this.b.rewriteWhy(q) !== 'language' || [...this.b.leads.values()].some((l) => l.situation === 'word' && l.ref === q.id)) continue;
+      if (!this.canStart(true)) return;
+      this.openLeadCall('word', q.id, { cards: this.b.heldCards(q).map((c) => c.id) });
+    }
+  }
+
+  // the tool reads an answer against its default only in English words; anything else a lead reads, while the default stays in force
+  reads() {
+    if (!runnerOf(this.b, 'lead')) return;
+    for (const q of this.b.questions.values()) {
+      if (this.b.defaultRead(q) !== 'unread' || [...this.b.leads.values()].some((l) => l.situation === 'keeps' && l.ref === q.id)) continue;
+      if (!this.canStart()) return;
+      this.openLeadCall('keeps', q.id, { cards: this.b.builtUnder(q.id).flatMap((x) => x.active.length ? x.active : x.cards) });
+    }
   }
 
   settle() {
@@ -736,14 +786,20 @@ export class Tick {
     this.remotes();
     this.merged();
     this.landings();
+    this.pushes();
     this.looks();
     if (!runnerOf(b, 'worker')) return this.result('no worker runner');
-    if (!this.canStart()) return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
+    if (!this.canStart()) {
+      this.words();
+      return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
+    }
     this.visits();
     this.reviews();
     this.backs();
     this.stuck();
     this.leads();
+    this.words();
+    this.reads();
     this.settle();
     this.waits();
     this.debt();

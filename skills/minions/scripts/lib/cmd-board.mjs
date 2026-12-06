@@ -21,7 +21,7 @@ import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { decisionLine, laterTarget, showTag } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
-import { changedSinceAgreed, builtToEarlier, keepsDefault, blockerText, byRank } from './state.mjs';
+import { changedSinceAgreed, builtToEarlier, readsDefault, blockerText, byRank } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -1346,7 +1346,7 @@ export function cmdAsk(ctx) {
     old = ctx.resolve(a.get('rewrites'), ['question']);
     if (to !== 'owner') throw new Refusal(`--rewrites gives a question to the owner its five parts: this one is to the ${to}`, ctx.retry('', { drop: ['to'] }));
     if (old.answer) throw new Refusal(`Q${old.no} is answered already: there is nothing to rewrite`, ctx.cmd(`show Q${old.no}`));
-    if (!b.toRewrite(old)) throw new Refusal(`Q${old.no} is not a question to rewrite: ${old.to !== 'owner' ? `it is to the ${old.to}` : old.by === 'owner' ? 'the owner asked it himself' : 'it has its five parts'}`, ctx.cmd(`show Q${old.no}`));
+    if (old.to !== 'owner' || old.by === 'owner') throw new Refusal(`Q${old.no} is not a question to rewrite: ${old.to !== 'owner' ? `it is to the ${old.to}` : 'the owner asked it himself'}`, ctx.cmd(`show Q${old.no}`));
   }
   const notBeforeRaw = a.has('not-before') ? String(a.get('not-before')).trim() : null;
   if (notBeforeRaw != null && to !== 'owner') throw new Refusal(`--not-before keeps a question from the owner until later: this question is to the ${to}`, ctx.retry('', { drop: ['not-before'] }));
@@ -1460,12 +1460,37 @@ function settlePick(ctx, q, raw) {
   r.lines.forEach((l) => ctx.out(l));
 }
 
+function againstLines(ctx, q, held) {
+  ctx.out(`the default was in force since ${ctx.board().originOf(q).at}: file what must be undone (${ctx.m} add … --kind defect --from Q${q.no})`);
+  held.lines.forEach((l) => ctx.out(l));
+}
+
+function settleRead(ctx, q, rest) {
+  const raw = String(ctx.args.get('read') ?? '').trim();
+  const usage = `${ctx.m} answer Q${q.no} --read keeps|against --note "<how his words say it>"`;
+  if (!['keeps', 'against'].includes(raw)) throw new UsageError(`--read is keeps or against, not "${raw}"`, usage);
+  if (rest.length) throw new Refusal(`--read rules on the answer Q${q.no} has; it takes no answer of its own`, usage);
+  if (!q.answer) throw new Refusal(`Q${q.no} is not answered yet: there are no words to read`, ctx.cmd(`show Q${q.no}`));
+  const b = ctx.board();
+  const now = b.defaultRead(q);
+  if (now !== 'unread') throw new Refusal(`Q${q.no}'s answer is read already: ${now === 'keeps' ? 'it keeps its default' : now === 'against' ? 'it goes against its default' : 'it has no default to keep'}`, ctx.cmd(`show Q${q.no}`));
+  if (ctx.who.by !== 'owner' && ctx.who.by !== 'lead') throw new Refusal(`whether the owner's words keep a default is read by whoever leads the board, not by ${ctx.who.by}`, ctx.cmd(`show Q${q.no}`));
+  const note = ctx.args.get('note')?.trim();
+  if (!note) throw new Refusal(`say in --note how his words "${cut(q.answer.text, 60)}" keep or change the default`, ctx.retry('--note "<how his words say it>"', { drop: ['note'] }));
+  const keeps = raw === 'keeps';
+  const held = keeps ? { events: [], lines: [] } : heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`);
+  ctx.append([{ do: 'answer.read', question: q.id, keeps, note }, ...held.events]);
+  ctx.out(`Q${q.no}: "${cut(q.answer.text, 60)}" ${keeps ? `keeps its default ("${cut(q.default, 60)}"): nothing is sent back` : `goes against its default ("${cut(q.default, 60)}")`}`);
+  if (!keeps) againstLines(ctx, q, held);
+}
+
 export function cmdAnswer(ctx) {
   const a = ctx.args;
   const [qText, ...rest] = a.pos;
   if (!qText) throw new UsageError('answer needs the question and the answer', `${ctx.m} answer <Q> "<answer>"`);
   const q = ctx.resolve(qText, ['question']);
   const pickRaw = a.has('pick') ? String(a.get('pick')).trim() : null;
+  if (a.has('read')) return settleRead(ctx, q, rest);
   if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope …`));
   if (q.to === 'owner') ctx.requireOwner(`the answer to Q${q.no}`);
@@ -1478,7 +1503,8 @@ export function cmdAnswer(ctx) {
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : ['once'];
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
-  const against = !!q.default && !keepsDefault(q.default, text);
+  const read = q.default ? readsDefault(q.default, text, pick ? q.options[pick - 1] : null, q.options.filter((c) => c !== q.default)) : 'keeps';
+  const against = read === 'against';
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const [, d] = ctx.append([
     { do: 'answer', question: q.id, text, scope, who, pick: pick ?? undefined },
@@ -1493,10 +1519,8 @@ export function cmdAnswer(ctx) {
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
   (r.lines ?? []).forEach((l) => ctx.out(l));
   if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);
-  if (against) {
-    ctx.out(`the default was in force since ${q.at}: file what must be undone (${ctx.m} add … --kind defect --from Q${q.no})`);
-    held.lines.forEach((l) => ctx.out(l));
-  }
+  if (against) againstLines(ctx, q, held);
+  if (!read) ctx.out(`whether these words keep the default ("${cut(q.default, 60)}") is for whoever leads the board to read: until then the default stays in force and nothing is sent back (${ctx.m} answer Q${q.no} --read keeps|against --note "<how his words say it>")`);
   if (scope.length && !scope.includes('once')) {
     const nb = ctx.board();
     overlapLines(nb, nb.decisions.get(d.id)).forEach((l) => ctx.out(l));

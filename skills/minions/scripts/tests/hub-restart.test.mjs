@@ -72,3 +72,24 @@ test('hub: a hub whose code changed does not restart while a landing holds its l
     await stopHub(e, h, hub.child);
   }
 }));
+
+test('hub: a new hub whose code does not load is reported, and the same address serves again once the code loads', withEnv({ git: false }, async (e) => {
+  const { h, alpha, code, hub } = await changedHub(e);
+  const file = path.join(code, 'lib', 'engine.mjs');
+  const good = fs.readFileSync(file, 'utf8');
+  try {
+    fs.writeFileSync(file, `${good}\nexport const broken = ;\n`);
+    await until(() => `the hub reports the new hub's failure\nthe hub said:\n${hub.out()}`, () => /the hub ended with exit 1: it starts again once its code changes/.test(hub.out()));
+    fs.writeFileSync(file, good);
+    const next = await until(() => `the hub starts again once its code loads\nthe hub said:\n${hub.out()}`, async () => {
+      const pid = hubPid(h);
+      return pid && pid !== hub.child.pid && (await pinged(hub.url)) === pid && engineDriver(alpha)?.parent === pid ? pid : null;
+    });
+    assert.match(hub.out(), /the hub's code changed: the hub starts again/);
+    assert.equal(hub.child.exitCode, null, 'the first hub process stays and runs the new one');
+    assert.ok(pidAlive(next));
+  } finally {
+    await stopHub(e, h, hub.child);
+  }
+  assert.ok(!fs.existsSync(path.join(h, 'hub.json')));
+}));

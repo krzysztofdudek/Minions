@@ -9,6 +9,7 @@ import { landedItems, unjudgedItems, flagSettled, doubtWaiting, settledText, dou
 import { allWaits, failedCall } from './waits.mjs';
 import { clockMs } from './clock.mjs';
 import { seatsView } from './seats.mjs';
+import { pushHealth } from './pushes.mjs';
 import { median, plural, short, realpath, Refusal, processCache } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
@@ -259,6 +260,7 @@ export function health(ctx) {
       label: 'agents at once on this machine', text: `${seats.running} of ${seats.cap}${seats.waiting.length ? ` · waiting for a seat: ${seats.waiting.map((w) => w.name).join(', ')}` : ''}`, detail: '', cmd: `${m} hub agents`,
     },
   };
+  const push = pushHealth(b, m);
   const out = {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
@@ -279,6 +281,7 @@ export function health(ctx) {
     ...damaged,
     ...requirements,
     ...seated,
+    ...(push ? { push } : {}),
   };
   if (lag) {
     for (const x of [out.side_work, out.probes]) {

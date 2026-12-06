@@ -47,7 +47,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
   const attempts = b.config.get('attempts');
   const reviewerWait = runnerOf(b, 'reviewer') ? null : 'a reviewer runner';
   const add = (kind, label, text, cards = [], waits = null, more = {}) => out.push({ kind, label, text, cards: cards.map((c) => c.no), waits, ...more });
-  const leadWait = (ref, situation) => (leadStarts(b, ref) ? null : settles(situation) || situation === 'wait' ? 'whoever leads the board' : 'an answer from the owner');
+  const leadWait = (ref, situation) => (leadStarts(b, ref) ? null : settles(situation) || ['wait', 'word', 'keeps'].includes(situation) ? 'whoever leads the board' : 'an answer from the owner');
   const stall = (r, cards) => {
     if (reviewStalled(b, r) && !stallCalled(b, r)) add('lead', `V${r.no}`, `a lead call on V${r.no}: its reviewer ended without a verdict`, cards, leadWait(r.id, 'stalled'));
   };
@@ -82,6 +82,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
       continue;
     }
     if (handHeld(b, x)) add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, handHeldText(b, x), { hand: true });
+    else if (b.answerWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the answer to Q${b.answerWait(x).question.no}`);
     else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `a word on its conflict markers, from whoever leads the board`);
     else if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
     else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);

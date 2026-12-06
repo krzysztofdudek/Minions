@@ -110,3 +110,46 @@ test('hub: a hub started from an installed plugin restarts on the newer copy whe
     await stopByCommand(e, hub, ['hub', '--stop'], { cwd: e.base, env });
   }
 }));
+
+test('hub: a plugin update onto a copy that does not load is reported, and the hub starts on that copy once it loads, on the same address', withEnv({ git: false }, async (e) => {
+  const cache = path.join(e.base, 'cache');
+  const old = copyOf(cache, '0.2.0');
+  const next = copyOf(cache, '0.2.1');
+  const file = path.join(next.dir, 'skills', 'minions', 'scripts', 'lib', 'engine.mjs');
+  const good = fs.readFileSync(file, 'utf8');
+  const claude = path.join(e.base, 'claude');
+  installed(claude, old);
+  const env = e.env({ CLAUDE_CONFIG_DIR: claude });
+  const record = path.join(e.base, 'home', 'hub.json');
+  const pidOf = () => {
+    try {
+      return JSON.parse(fs.readFileSync(record, 'utf8')).pid;
+    } catch {
+      return null;
+    }
+  };
+  let said = '';
+  const hub = spawn(process.execPath, [old.script, 'hub', '--port', '0'], { cwd: e.base, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  hub.stdout.on('data', (d) => (said += d));
+  hub.stderr.on('data', (d) => (said += d));
+  const urls = () => [...said.matchAll(/^(http:\/\/\S+)$/gm)].map((m) => m[1]);
+  try {
+    const url = await until('the hub prints its address', () => urls()[0]);
+    const before = await until('the hub records itself', pidOf);
+    fs.writeFileSync(file, `${good}\nexport const broken = ;\n`);
+    installed(claude, next);
+    await until('the hub reports the copy that does not load', () => /the hub ended with exit 1: it starts again once its code changes/.test(said));
+    fs.writeFileSync(file, good);
+    const after = await until('the hub starts on the mended copy', () => {
+      const pid = pidOf();
+      return pid && pid !== before ? pid : null;
+    });
+    await until('the new hub prints its address', () => urls()[1]);
+    assert.equal(urls()[1], url, 'the new hub listens on the same address');
+    assert.equal((await fetch(new URL('/state', url))).status, 200);
+    const cmd = commandOf(after);
+    if (cmd) assert.ok(cmd.includes(next.script), cmd);
+  } finally {
+    await stopByCommand(e, hub, ['hub', '--stop'], { cwd: e.base, env });
+  }
+}));

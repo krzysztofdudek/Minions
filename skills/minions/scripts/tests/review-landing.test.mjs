@@ -32,7 +32,7 @@ test('revert does not sweep the owner\'s staged changes in the target checkout i
   assert.deepEqual(files, ['banner.txt']);
 }));
 
-test('a batch whose cards all came back stuck does not keep its area and its wip slot', withEnv({}, (e) => {
+test('a batch whose cards all stopped on questions keeps its area, its wip slot and its cards while it waits, and after the answers its worker goes on in it', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
@@ -41,11 +41,16 @@ test('a batch whose cards all came back stuck does not keep its area and its wip
   const inbox = path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json');
   fs.writeFileSync(inbox, JSON.stringify({ cards: { 1: { state: 'stuck', note: 'which menu, the top or the side one?' }, 2: { state: 'stuck', note: 'which footer, the short or the long one?' } } }));
   e.ok(['report', 'B1'], { cwd: wt });
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  assert.match(e.ok(['next']), /^\d+\. B1 waits: card 1 waits on the answer to Q1; its worker continues in the same checkout after the answer/m);
+  e.ok(['add', 'header', '--c', '[run] green', '--area', 'ui', '--words', 'header']);
+  assert.match(e.run(['dispatch', '3']).err, /area ui is held by B1/);
   e.ok(['answer', 'Q1', 'the top menu']);
   e.ok(['answer', 'Q2', 'the short footer']);
-  assert.equal(e.json(['show', 'B1']).label, 'B1');
-  const r = e.run(['dispatch', '1', '2']);
-  assert.equal(r.code, 0, r.all);
+  assert.match(e.run(['dispatch', '1', '2']).err, /card 1 is doing, not ready/);
+  assert.match(e.ok(['next']), /B1 came back: cards 1 2 stopped on a question to the lead, and it is answered/);
+  const brief = e.ok(['brief', 'B1'], { cwd: wt });
+  assert.match(brief, /## What came back\n- card 1 stopped on Q1: "which menu, the top or the side one\?" Answer: "the top menu"\n- card 2 stopped on Q2: "which footer, the short or the long one\?" Answer: "the short footer"\n/);
 }));
 
 test('a landing while the owner has an unrelated uncommitted edit in the target checkout leaves the card done or the batch busy, not stuck in checking', withEnv({}, (e) => {

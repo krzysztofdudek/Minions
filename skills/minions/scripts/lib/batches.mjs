@@ -661,11 +661,16 @@ function reportBatch(ctx, batch, data) {
     }
   }
   const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
+  const waiting = stuckEvents.map((q) => q.card).filter((id) => cards[id].reproduced !== false);
+  const wait = waiting.length ? [(written) => ({ do: 'batch.fail', batch: batch.id, kind: 'question', detail: `card${waiting.length > 1 ? 's' : ''} ${b.cardsOf(waiting).map((c) => c.no).join(' ')} stopped on a question to the lead`, card: waiting[0], questions: written.filter((w) => w.do === 'question').map((w) => w.id), commit: tip ?? undefined })] : [];
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined }, ...docEdits, ...stuckEvents, ...wait]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);
-  for (const q of stuckEvents) lines.push(`card ${b.cards.get(q.card).no} back in Ready, held by a question to the lead`);
+  for (const q of stuckEvents) {
+    const no = b.cards.get(q.card).no;
+    lines.push(waiting.includes(q.card) ? `card ${no} waits in B${batch.no} on a question to the lead; after the answer a worker continues it in ${wt}, on branch ${batch.branch ?? 'its branch'}` : `card ${no} back in Ready, held by a question to the lead`);
+  }
   const missing = batch.cards.filter((id) => !cards[id] && !batch.active.includes(id) && b.cards.get(id)?.stuck?.state === 'missing');
   if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);
   const adds = found.filter((f) => f.addsTo);
@@ -706,6 +711,10 @@ function reportBatch(ctx, batch, data) {
   }
   b = ctx.board();
   batch = b.batches.get(batch.id);
+  if (waiting.length) {
+    lines.push(`B${batch.no} waits for the answer, with its branch and checkout; nothing lands before the next report. Your part is done.`);
+    return { lines, batch };
+  }
   if (!batch.active.length) {
     const end = cancel(ctx, batch, 'the report left no card in the batch');
     lines.push(`B${batch.no} ended: no card is done; its cards are back in Ready`, ...end.slice(1));
@@ -1420,7 +1429,7 @@ export function leftCommits(b, batch, dir, tip) {
 }
 
 export function leftText(b, l) {
-  return `card ${l.card.no} ${l.to ? `went to ${b.label(l.to)}` : 'came back to Ready as stuck'}, and its work is still on this branch: ${l.commits.map((c) => `${short(c.sha)} ${cut(c.subject, 60)}`).join(', ')}; take it out (git revert --no-edit ${l.commits.map((c) => short(c.sha)).join(' ')}), commit, report again`;
+  return `card ${l.card.no} ${l.to ? `went to ${b.label(l.to)}` : `came back to Ready as ${l.why}`}, and its work is still on this branch: ${l.commits.map((c) => `${short(c.sha)} ${cut(c.subject, 60)}`).join(', ')}; take it out (git revert --no-edit ${l.commits.map((c) => short(c.sha)).join(' ')}), commit, report again`;
 }
 
 function leftBack(ctx, batch, gone) {

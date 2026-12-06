@@ -69,8 +69,8 @@ test('a stuck card becomes a question to the lead; the lead brief states the sit
   fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note: 'postgres or sqlite?' }, 2: 'done' } }));
   const out = e.ok(['report', 'B1'], { cwd: wt });
-  assert.match(out, /card 1 back in Ready, held by a question to the lead/);
-  assert.match(out, /B1 reported: ready to land/);
+  assert.match(out, /card 1 waits in B1 on a question to the lead/);
+  assert.match(out, /B1 waits for the answer, with its branch and checkout/);
   const q = e.json(['show', 'Q1']);
   assert.equal(q.text, 'postgres or sqlite?');
   assert.equal(e.json(['show', '1']).blocked, true);
@@ -81,7 +81,7 @@ test('a stuck card becomes a question to the lead; the lead brief states the sit
   assert.match(brief, /^# Lead brief · L1\nYou decide one thing on the board "the goal of the board" and then stop\. You write no code\./);
   assert.match(brief, /## Situation\nWorker w1 of batch B1 stopped on card 1: "postgres or sqlite\?"\./);
   assert.match(brief, /- answer it yourself when it is yours to decide: minions answer Q1 "…"/);
-  assert.match(brief, /## Finish\nminions lead L1 --made <D\|Q\|card\|B> --note "<what you decided and why, one line>"\nWithout --made the call counts as failed\./);
+  assert.match(brief, /## Finish\nminions lead L1 --made <D\|Q\|card\|B\|V> --note "<what you decided and why, one line>"\nWithout --made the call counts as failed\./);
   e.ok(['answer', 'Q1', 'sqlite']);
   assert.match(e.ok(['lead', 'L1', '--made', 'Q1', '--note', 'sqlite: one file is enough']), /L1 closed: made Q1 · sqlite/);
   assert.equal(e.json(['show', '1']).blocked, false);

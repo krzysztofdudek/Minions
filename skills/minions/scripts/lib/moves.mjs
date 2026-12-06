@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { byRank, twinText, twinToCancel, keepsDefault } from './state.mjs';
+import { byRank, twinText, twinToCancel } from './state.mjs';
 import { askCommand } from './asked.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
@@ -78,6 +78,10 @@ export function backReason(b, batch) {
   if (f.kind === 'ruling') return f.detail;
   if (f.kind === 'below') return f.detail;
   if (f.kind === 'left') return f.detail;
+  if (f.kind === 'question') {
+    const w = b.answerWait(batch);
+    return w ? `card ${w.card.no} waits on the answer to Q${w.question.no}` : `${f.detail}, and it is answered`;
+  }
   if (f.kind === 'changelog') return `it edits ${f.detail ?? 'the changelog'}: the line goes on the card, and the release writes the file`;
   if (f.kind === 'markers') return `conflict markers in ${f.detail}${batch.markersFine?.n > f.n ? ' (the owner let them land as they are: report again)' : ''}`;
   return f.kind;
@@ -127,7 +131,7 @@ function changedAt(root, file) {
 export function isStale(b, x, nowMs = clockMs()) {
   const limit = b.config.get('stale') * 60 * 1000;
   if (!b.isOpenBatch(x) || x.state === 'reported') return false;
-  if (liveAgent(b, x.id)) return false;
+  if (liveAgent(b, x.id) || b.answerWait(x)) return false;
   if (nowMs - Date.parse(x.lastEventAt) < limit) return false;
   if (!x.worktree || x.here) return true;
   const seen = checkoutSeen(b, x.worktree);
@@ -211,8 +215,19 @@ export function rewriteMoves(ctx) {
   const b = ctx.board();
   return b.questionsOpen().filter((x) => b.toRewrite(x)).map((q) => {
     const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
-    return { cards: b.heldCards(q).map((c) => c.no), text: `Q${q.no} was asked without its five parts: the owner does not see it until it is rewritten`, cmd: askCommand(ctx, { text: q.text, options: [...(q.default && !q.options.includes(q.default) ? [{ choice: q.default, leads: null }] : []), ...q.options.map((choice, i) => ({ choice, leads: q.leads[i] }))], held }, [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`]) };
+    const extra = [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`];
+    if (b.rewriteWhy(q) === 'language') return { cards: b.heldCards(q).map((c) => c.no), text: `Q${q.no} is the tool's own question, in English, and the owner's words on this board are in another language: he does not see it until it is written in his`, cmd: askCommand(ctx, rewriteParts(b, q), extra) };
+    return { cards: b.heldCards(q).map((c) => c.no), text: `Q${q.no} was asked without its five parts: the owner does not see it until it is rewritten`, cmd: askCommand(ctx, { text: q.text, options: [...(q.default && !q.options.includes(q.default) ? [{ choice: q.default, leads: null }] : []), ...q.options.map((choice, i) => ({ choice, leads: q.leads[i] }))], held }, extra) };
   });
+}
+
+export function rewriteParts(b, q) {
+  const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
+  return {
+    text: q.text, context: q.context, options: q.options.map((choice, i) => ({ choice, leads: q.leads[i] })), recommend: q.recommend, because: q.because,
+    meanwhile: q.waits === 'option' ? q.meanwhile : null, held: q.waits === 'held' ? held : null, nothing: q.waits === 'nothing' || (q.waits === 'held' && !held),
+    look: q.look.map((l) => l.exhibit ?? l.url ?? (l.plan ? `plan:${l.plan}` : l.changes ? 'plan-changes' : null)).filter(Boolean),
+  };
 }
 
 export function consoleMoves(ctx, t) {
@@ -239,8 +254,9 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const add = (text, cmd, opts = {}) => moves.push({ text, cmd, ...opts });
 
   for (const q of b.questions.values()) {
-    if (!q.answer || q.answer.by !== 'owner' || !q.default) continue;
-    if (keepsDefault(q.default, q.answer.text)) continue;
+    const read = b.defaultRead(q);
+    if (read === 'unread') add(`Q${q.no} was answered in words the tool does not read against its default ("${cut(q.answer.text, 40)}" to "${cut(q.default, 40)}"): read whether they keep it; until then it stays in force`, `${m} answer Q${q.no} --read keeps|against --note "…"`, { engine: false });
+    if (read !== 'against' || q.answer.by !== 'owner') continue;
     const filed = [...b.cards.values()].some((c) => c.from === q.id);
     if (!filed) add(`Q${q.no} answered against its default: "${cut(q.answer.text, 40)}"`, `${m} show Q${q.no}`, { owner: true, engine: false });
   }
@@ -266,6 +282,11 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const x of b.openBatches()) {
     if (x.state !== 'back' || ctx.awayBatch(x)) continue;
     if (b.markersWaiting(x)) continue;
+    const wait = b.answerWait(x);
+    if (wait) {
+      add(`B${x.no} waits: ${backReason(b, x)}; its worker continues in the same checkout after the answer`, `${m} show Q${wait.question.no}`, { engine: true });
+      continue;
+    }
     const lack = ctx.lacks(b.cardsOf(x.active));
     if (lack.length) {
       add(`B${x.no} came back: ${backReason(b, x)}; it waits for a machine that reaches ${lack.join(' and ')}`, `${m} show B${x.no}`, { engine: false });

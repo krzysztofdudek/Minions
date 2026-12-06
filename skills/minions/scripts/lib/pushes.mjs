@@ -1,0 +1,214 @@
+import { spawnSync } from 'node:child_process';
+import { git, remoteGit, revParse } from './git.mjs';
+import { launchSpec } from './runners.mjs';
+import { fileCards } from './cmd-board.mjs';
+import { realMs } from './clock.mjs';
+import { cut, short, plural, processCache } from './util.mjs';
+
+const triedAt = processCache();
+const polledAt = processCache();
+const POLL_MS = 60 * 1000;
+const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
+const MOST_TESTS = 20;
+
+const keyOf = (repo) => repo ?? '';
+const firstLine = (r) => cut(String(r.err || r.out || r.error?.message || '').trim().split('\n')[0] ?? '', 200);
+
+export function pushBranch(b) {
+  return b.config.get('deliver') === 'pr' ? null : b.config.get('push.branch');
+}
+
+function remoteSha(b, dir, remote, branch) {
+  const r = remoteGit(b, dir, ['ls-remote', remote, `refs/heads/${branch}`]);
+  return r.ok ? r.out.split(/\s/)[0] || null : null;
+}
+
+// a non-fast-forward is refused by the remote itself: the push is never forced
+function refusedPush(r) {
+  return /^!\s.*\[(?:rejected|remote rejected)\].*\((?:non-fast-forward|fetch first|stale info)\)/m.test(r.out) || /\[rejected\]/.test(r.err);
+}
+
+export function pushTarget(ctx, repo, { pause }) {
+  const b = ctx.board();
+  const branch = pushBranch(b);
+  const target = b.branchOf(repo);
+  const dir = ctx.repoDir(repo, { quiet: true });
+  if (!branch || !target || !dir) return null;
+  const tip = revParse(dir, `refs/heads/${target}`);
+  if (!tip) return null;
+  const remote = b.config.get('deliver.remote');
+  const last = b.pushes.get(keyOf(repo));
+  const same = last && last.commit === tip && last.branch === branch && last.remote === remote;
+  if (same && last.state !== 'failed') return null;
+  const tryKey = `${ctx.root}\0${keyOf(repo)}\0${tip}\0${branch}`;
+  if (triedAt.has(tryKey) && realMs() - triedAt.get(tryKey) < pause * 60 * 1000) return null;
+  triedAt.set(tryKey, realMs());
+  const record = (state, extra = {}) => {
+    if (same && last.state === state && last.said === (extra.said ?? null)) return null;
+    ctx.append([{ do: 'push', repo: repo ?? undefined, remote, branch, target, commit: tip, state, ...extra }]);
+    return state;
+  };
+  if (!git(dir, ['remote', 'get-url', remote], { allowFail: true }).ok) {
+    return record('failed', { said: `there is no remote ${remote} in ${dir}` }) && { state: 'failed', line: `${target} not pushed: there is no remote ${remote} in ${dir}` };
+  }
+  const r = remoteGit(b, dir, ['push', '--porcelain', remote, `${tip}:refs/heads/${branch}`]);
+  if (r.ok) {
+    record('pushed');
+    return { state: 'pushed', line: `${target} at ${short(tip)} pushed to ${remote}/${branch}` };
+  }
+  if (refusedPush(r)) {
+    const theirs = remoteSha(b, dir, remote, branch);
+    record('refused', { theirs: theirs ?? undefined });
+    return { state: 'refused', theirs, remote, branch, target, tip, line: `${target} at ${short(tip)} not pushed: ${remote}/${branch}${theirs ? ` at ${short(theirs)}` : ''} holds commits ${target} lacks, and the engine never forces a push` };
+  }
+  const said = firstLine(r);
+  return record('failed', { said }) && { state: 'failed', line: `${target} not pushed to ${remote}/${branch}: ${said}` };
+}
+
+export function pushRefusedQuestion({ remote, branch, target }) {
+  return {
+    text: `The copy of the main line of work on GitHub (${remote}/${branch}) holds changes this one lacks, so pushing after each landing stopped: set it straight by hand, or stop pushing?`,
+    context: `After each landing the tool pushes ${target} there, so that the tests on the other systems run on it. Someone added something there that is not here, and the tool never overwrites anything there.`,
+    options: [
+      { choice: 'set it straight by hand', leads: 'you or a helper make it hold only what is here, and the next landing is pushed again' },
+      { choice: 'stop pushing', leads: 'nothing goes to GitHub after a landing until you name a place again' },
+    ],
+    recommend: 1,
+    because: 'until then the tests on the other systems do not see new work',
+  };
+}
+
+function gh(ctx, dir, args) {
+  const env = { ...process.env, ...ctx.env };
+  const launch = launchSpec(['gh', ...args], env);
+  const r = spawnSync(launch.argv[0], launch.argv.slice(1), { cwd: dir, env, encoding: 'utf8', timeout: 60000, windowsHide: true, windowsVerbatimArguments: launch.verbatim, maxBuffer: 64 * 1024 * 1024 });
+  return { ok: !r.error && r.status === 0, out: r.stdout ?? '', err: String(r.stderr || r.error?.message || '').trim(), missing: r.error?.code === 'ENOENT' };
+}
+
+function parseJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+const LOG_PREFIX = /^[^\t]*\t[^\t]*\t(?:﻿)?\d{4}-\d\d-\d\dT[\d:.]+Z ?/;
+const TEST_LINES = [
+  /^\s*not ok \d+ - (.+?)\s*(?:#.*)?$/,
+  /^\s*✖ (.+?)(?: \(\d+(?:\.\d+)?m?s\))?\s*$/,
+  /^\s*(?:FAIL|FAILED)[:\s]+(.+?)\s*$/,
+];
+
+export function failedTests(log) {
+  const out = [];
+  for (const raw of String(log).split(/\r?\n/)) {
+    const line = raw.replace(LOG_PREFIX, '');
+    for (const re of TEST_LINES) {
+      const m = re.exec(line);
+      if (!m) continue;
+      const name = m[1].trim();
+      if (name && !/^failing tests:?$/i.test(name) && !out.includes(name)) out.push(name);
+      break;
+    }
+    if (out.length >= MOST_TESTS) break;
+  }
+  return out;
+}
+
+function defectPlain(branch) {
+  return `The automatic tests on GitHub (${branch}) fail on the latest work. Until that is fixed, the next release may not work for some people, for example on another system.`;
+}
+
+function fileDefect(ctx, repo, push, failed) {
+  const b = ctx.board();
+  const jobs = [...new Set(failed.flatMap((f) => f.jobs))];
+  const tests = [...new Set(failed.flatMap((f) => f.tests))];
+  const title = `CI fails on ${push.branch}: ${cut(jobs.length ? jobs.join(', ') : failed.map((f) => f.name).join(', '), 120)}`;
+  const open = [...b.cards.values()].find((c) => c.title === title && (c.repo ?? null) === (repo ?? null) && !['done', 'dropped'].includes(b.column(c)));
+  if (open) return { card: open, again: true };
+  const why = [
+    `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ')}`,
+    jobs.length ? `failing jobs: ${jobs.join(', ')}` : null,
+    tests.length ? `failing tests: ${tests.join('; ')}` : 'no failing test was named in the log: read the failed steps of the jobs',
+  ].filter(Boolean).join('. ');
+  const [res] = fileCards(ctx, [{
+    title, plain: defectPlain(push.branch), why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [], repo: repo ?? undefined,
+  }], { silent: true });
+  return { card: res.card, again: false };
+}
+
+export function followCi(ctx, repo) {
+  const b = ctx.board();
+  const push = b.pushes.get(keyOf(repo));
+  if (!pushBranch(b) || push?.state !== 'pushed') return null;
+  const seen = b.cis.get(keyOf(repo));
+  if (seen?.commit === push.commit && seen.state !== 'blind') return null;
+  const dir = ctx.repoDir(repo, { quiet: true });
+  if (!dir) return null;
+  const pollKey = `${ctx.root}\0${keyOf(repo)}\0${push.commit}`;
+  if (polledAt.has(pollKey) && realMs() - polledAt.get(pollKey) < POLL_MS) return null;
+  polledAt.set(pollKey, realMs());
+  const record = (ev) => {
+    const [e] = ctx.append([{ do: 'ci', repo: repo ?? undefined, commit: push.commit, branch: push.branch, ...ev }]);
+    return e;
+  };
+  const blind = (said) => {
+    if (seen?.state === 'blind' && seen.said === said) return null;
+    record({ state: 'blind', said });
+    return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} not followed: ${said}`;
+  };
+  const list = gh(ctx, dir, ['run', 'list', '--commit', push.commit, '--json', 'databaseId,name,workflowName,status,conclusion,url', '--limit', '50']);
+  if (list.missing) return blind('gh is not installed on this machine');
+  if (!list.ok) return blind(`gh run list ended with an error: ${cut(list.err.split('\n')[0] ?? '', 160)}`);
+  const runs = parseJson(list.out);
+  if (!Array.isArray(runs)) return blind('gh run list answered something the tool does not read');
+  if (!runs.length || runs.some((r) => r.status !== 'completed')) return null;
+  const failed = runs.filter((r) => FAILED.has(r.conclusion)).map((r) => {
+    const view = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--json', 'jobs']);
+    const jobs = (parseJson(view.out)?.jobs ?? []).filter((j) => FAILED.has(j.conclusion)).map((j) => String(j.name));
+    const log = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--log-failed']);
+    return { id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests: failedTests(log.out) };
+  });
+  const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
+  if (!failed.length) {
+    record({ state: 'green', runs: shown });
+    return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green: ${plural(runs.length, 'run')}`;
+  }
+  const { card, again } = fileDefect(ctx, repo, push, failed);
+  record({ state: 'red', runs: shown, jobs: [...new Set(failed.flatMap((f) => f.jobs))], tests: [...new Set(failed.flatMap((f) => f.tests))], card: card.id });
+  return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: ${again ? `card ${card.no} holds it already` : `filed card ${card.no}: ${card.title}`}`;
+}
+
+export function pushHealth(b, m) {
+  const branch = pushBranch(b);
+  if (!branch) return null;
+  const remote = b.config.get('deliver.remote');
+  const p = b.pushes.get('');
+  const c = b.cis.get('');
+  const where = `${remote}/${branch}`;
+  let level = 'ok';
+  let text;
+  if (!p) text = `nothing pushed to ${where} yet`;
+  else if (p.state === 'refused') {
+    level = 'bad';
+    text = `not pushed: ${where}${p.theirs ? ` at ${short(p.theirs)}` : ''} holds commits ${p.target} lacks`;
+  } else if (p.state === 'failed') {
+    level = 'warn';
+    text = `not pushed to ${where}: ${p.said}`;
+  } else {
+    text = `${short(p.commit)} pushed to ${where}`;
+    const ci = c?.commit === p.commit ? c : null;
+    if (c?.state === 'blind') {
+      level = 'warn';
+      text += ` · CI not followed: ${c.said}`;
+    } else if (!ci) text += ' · CI not concluded yet';
+    else if (ci.state === 'green') text += ' · CI green';
+    else {
+      level = 'warn';
+      const card = b.cards.get(ci.card);
+      text += ` · CI red${card ? `, card ${card.no}` : ''}`;
+    }
+  }
+  return { value: p?.state ?? 'none', level, label: 'push after landing', text, detail: '', cmd: `${m} health` };
+}

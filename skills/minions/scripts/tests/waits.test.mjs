@@ -31,7 +31,7 @@ test('a lead that hands in without naming a record is a failed call: health coun
   e.ok(['consider', '1', '--note', 'worth a look']);
   assert.match(tick(e), /L1 considering on 1/);
   await settle(e);
-  assert.match(brief(e, 'L1'), /^minions lead L1 --made <D\|Q\|card\|B> --note "<what you decided and why, one line>"\nWithout --made the call counts as failed\.$/m);
+  assert.match(brief(e, 'L1'), /^minions lead L1 --made <D\|Q\|card\|B\|V> --note "<what you decided and why, one line>"\nWithout --made the call counts as failed\.$/m);
   const l1 = e.json(['show', 'L1']);
   assert.equal(l1.state, 'closed');
   assert.equal(l1.failed, true);
@@ -100,16 +100,17 @@ test('a card that stopped twice on a question shows in health with how long and 
   e.ok(['engine', 'off', '--words', 'by hand']);
   e.ok(['add', 'pick a db', '--c', '[run] it works', '--area', 'db', '--words', 'w']);
   const inbox = path.join(e.dir, '.minions', 'local', 'inbox');
-  const stop = (label, note) => {
-    const wt = wtOf(e.ok(['dispatch', '1']));
+  let wt = null;
+  const stop = (note) => {
+    wt ??= wtOf(e.ok(['dispatch', '1']));
     fs.mkdirSync(inbox, { recursive: true });
-    fs.writeFileSync(path.join(inbox, `${label}.json`), JSON.stringify({ cards: { 1: { state: 'stuck', note } } }));
-    e.ok(['report', label], { cwd: wt });
+    fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note } } }));
+    e.ok(['report', 'B1'], { cwd: wt });
   };
-  stop('B1', 'postgres or sqlite?');
+  stop('postgres or sqlite?');
   e.ok(['answer', 'Q1', 'sqlite']);
   assert.deepEqual(waits(e), [], 'one stop is no wait');
-  stop('B2', 'postgres or sqlite, again?');
+  stop('postgres or sqlite, again?');
   const [w] = waits(e);
   assert.equal(w.kind, 'stopped');
   assert.match(w.text, /^card 1 stopped 2 times on a question \(Q1 Q2\) for under a minute, since \S+ → minions decide "<the rule that answers it>" --scope worker --scope area:db$/);

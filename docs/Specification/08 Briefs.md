@@ -186,12 +186,12 @@ A card you file carries "plain": <the same rule and the owner's words as in 8.1>
 
 ## Rules in force for you
 ## Finish
-minions lead L4 --made <D|Q|card|B> --note "<what you decided and why, one line>"
+minions lead L4 --made <D|Q|card|B|V> --note "<what you decided and why, one line>"
 Without --made the call counts as failed.
 Your last message is the tool's answer line and nothing else.
 ```
 
-A lead names the record its call made with `--made`: a decision, a question, a card it changed or a batch it landed or cancelled, written or changed after the call opened; anything else is refused and records nothing (`<ref> was not written or changed since L4 opened: …`).
+A lead names the record its call made with `--made`: a decision, a question, a card it changed, a batch it landed or cancelled, or a review it gave a fresh reviewer, written or changed after the call opened; anything else is refused and records nothing (`<ref> was not written or changed since L4 opened: …`).
 A hand-in without `--made` closes the call as a failed call (`L4 closed: no record named, a failed call; no lead is raised on the same thing until it changes · <note>`): `show L4` says `made: nothing named, a failed call`, `health` counts it, and the engine raises no call on the same thing until something about it is written after the call closed (11.1, step 6a).
 A `drift` or `doubt` call names what became of it its own way, below, and takes no `--made`.
 A call the engine closes because its thing no longer waits is no failed call.

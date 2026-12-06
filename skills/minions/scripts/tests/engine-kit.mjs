@@ -25,10 +25,12 @@ export const GO = `const go = path.join(process.env.MINIONS_ROOT, '..', 'go-' + 
 export const SLOW = `${HEAD}${GO}${WORKER.slice(HEAD.length)}`;
 export const go = (e, label) => fs.writeFileSync(path.join(e.base, `go-${label}`), '');
 export const DIES = `${HEAD}process.exit(1);\n`;
-export const STUCK = `${HEAD}fs.writeFileSync('work.txt', 'x\\n');
+export const STUCK = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
+fs.writeFileSync(fs.existsSync(once) ? 'answered.txt' : 'work.txt', 'x\\n');
 git('add', '-A');
 git('commit', '-q', '-m', 'work');
-if (label === 'B1') {
+if (label === 'B1' && !fs.existsSync(once)) {
+  fs.writeFileSync(once, '');
   fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done', 2: { state: 'stuck', note: 'which database, postgres or sqlite?' } } }));
   m('report', 'B1');
 } else m('report', label, '--done', 'all');

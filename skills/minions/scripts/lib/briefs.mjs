@@ -8,13 +8,13 @@ import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom, lef
 import { probesDir, runLine } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { replaceable, twinFolder, twinLines } from './twins.mjs';
-import { backReason } from './moves.mjs';
+import { backReason, rewriteParts } from './moves.mjs';
 import { decisionLine } from './views.mjs';
 import { reviewerRuns, stallText } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog } from './changelog.mjs';
-import { plainHowLine } from './plain.mjs';
+import { plainHowLine, ownerSample } from './plain.mjs';
 import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
 import { driftEntries } from './drift.mjs';
 import { flagLines } from './flags.mjs';
@@ -143,6 +143,14 @@ function leftLines(b, batch) {
   });
 }
 
+function answeredLines(b, batch, f) {
+  const first = Math.min(...(f.questions ?? []).map((id) => b.questions.get(id)?.n ?? f.n), f.n);
+  const qs = [...b.questions.values()].filter((q) => q.n >= first && q.blocks.some((id) => batch.active.includes(id))).sort((x, y) => x.n - y.n);
+  const lines = qs.map((q) => `- card ${b.cardsOf(q.blocks).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer: "${cut(q.answer.text, 400)}"` : 'Not answered yet.'}`);
+  lines.push('- the work committed before the question is on your branch: continue from it, commit, report every card again');
+  return lines;
+}
+
 export function workerBrief(ctx, batch) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
@@ -197,6 +205,7 @@ export function workerBrief(ctx, batch) {
       else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again. If nothing you built depends on it, report without a new commit and say why under "ruling"`);
       else if (f.kind === 'conflict') back.push(`- conflict with ${targetOf(b, batch.repo ?? null).name} in ${f.detail}: merge ${targetOf(b, batch.repo ?? null).name} into your branch, resolve, commit, report again`);
       else if (f.kind === 'changelog') back.push(`- it edits ${f.detail}: take that change out (git checkout ${targetOf(b, batch.repo ?? null).name} -- ${f.detail}, then commit), put the line on the card in the report, report again`);
+      else if (f.kind === 'question') back.push(...answeredLines(b, batch, f));
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
     }
@@ -579,6 +588,8 @@ export function leadSituation(ctx, lead) {
       ],
     };
   }
+  if (lead.situation === 'word') return wordSituation(ctx, lead);
+  if (lead.situation === 'keeps') return keepsSituation(ctx, lead);
   if (lead.situation === 'wait') return waitSituation(ctx, lead);
   if (lead.situation === 'drift') return driftSituation(ctx, lead);
   if (lead.situation === 'doubt') return doubtSituation(ctx, lead);
@@ -589,6 +600,40 @@ export function leadSituation(ctx, lead) {
     moves: [
       `give each card criteria, a class, a difficulty and an area: ${ctx.cmd(`edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --difficulty … --area …`)}. The difficulty is ${DIFFICULTY_HOW}. A criterion is \`[owner]\` only for what needs his eyes or his judgement; what a check, a command or someone's look can observe is \`[run]\` or \`[see]\`. An \`[owner]\` criterion also says what he looks at and where.`,
       `ask the owner where his intent is not clear from his words: ${ownerAsk(ctx)}`,
+    ],
+  };
+}
+
+function wordSituation(ctx, lead) {
+  const b = ctx.board();
+  const q = b.questions.get(lead.ref);
+  const cards = q ? b.heldCards(q) : [];
+  if (!q || b.rewriteWhy(q) !== 'language') return { cards, text: 'The question this call was raised for no longer waits to be written in the owner\'s language.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
+  const said = ownerSample(b);
+  const extra = [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`];
+  return {
+    cards,
+    text: `Q${q.no} is the tool's own question to the owner, in English, and his words on this board are in another language${said ? `: "${said}"` : ''}. He does not see it until it is written in his language.`,
+    moves: [
+      `write the same question in the language of his words, part by part: the question, its context, each option and where it leads, the reason for the recommendation; keep the recommended option and what happens meanwhile as they are: ${askCommand(ctx, rewriteParts(b, q), extra)}, then ${ctx.cmd(`lead L${lead.no} --made <the new Q> --note "<one line>"`)}`,
+    ],
+  };
+}
+
+function keepsSituation(ctx, lead) {
+  const b = ctx.board();
+  const q = b.questions.get(lead.ref);
+  const cards = q ? b.cardsOf(b.builtUnder(q.id).flatMap((x) => (x.active.length ? x.active : x.cards))) : [];
+  if (!q || b.defaultRead(q) !== 'unread') return { cards, text: 'The answer this call was raised for is read already.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it is read already"`)}`] };
+  const built = b.builtUnder(q.id);
+  const options = q.options.map((o, i) => `${i + 1}. ${o}${o === q.default ? ' (the default)' : ''}`).join('; ');
+  const read = (how) => ctx.cmd(`answer Q${q.no} --read ${how} --note "<how his words say it>"`);
+  return {
+    cards,
+    text: `Q${q.no} asked: "${q.text}"${options ? ` Its options: ${options}.` : ''} Meanwhile it runs on its default: "${q.default}". The answer is "${q.answer.text}"${q.answer.who ? `, from ${q.answer.who}` : ''}. The tool reads only English words for whether an answer keeps a default, and these it cannot settle, so the default stays in force and nothing is sent back until they are read.${built.length ? ` Built under the default: ${built.map((x) => `B${x.no} (${x.state})`).join(', ')}; an answer against it sends what is not landed back to its worker.` : ''}`,
+    moves: [
+      `when his words keep the default (they say to leave it, or name the default in other words): ${read('keeps')}`,
+      `when they choose anything else, or change the default: ${read('against')}`,
     ],
   };
 }
@@ -621,7 +666,7 @@ export function leadBrief(ctx, lead) {
   const ruling = `A decision of yours that changes what the owner sees or gets is a question to him that already runs on your choice: ask it with its five parts, give the option you chose as --meanwhile <n> and the card it is about as --card <card> (${ownerAsk(ctx, `--meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}). Your choice is in force at once, and an answer against it sends back what was built under it. Any other ruling of yours is a decision with its reach: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}.`;
   section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
   section(out, 'Rules in force for you', dec.rules);
-  const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : `lead L${lead.no} --made <D|Q|card|B> --note "<what you decided and why, one line>"`;
+  const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : `lead L${lead.no} --made <D|Q|card|B|V> --note "<what you decided and why, one line>"`;
   const made = ['drift', 'doubt'].includes(lead.situation) ? [] : ['Without --made the call counts as failed.'];
   out.push('', '## Finish', ctx.cmd(finish), ...made, "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');

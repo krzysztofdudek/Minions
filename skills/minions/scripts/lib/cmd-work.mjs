@@ -345,14 +345,13 @@ export function cmdLead(ctx) {
   ctx.out(`L${lead.no} closed: ${became} · ${cut(note, 120)}`);
 }
 
-const MADE_KINDS = ['decision', 'question', 'card', 'batch'];
+const MADE_KINDS = ['decision', 'question', 'card', 'batch', 'review'];
 
-// what a lead's hand-in names must have been written or changed after its call opened: a decision, a question, a card change or a batch it landed or cancelled
 function madeRecord(ctx, lead, token) {
   const ent = ctx.resolve(String(token ?? ''), MADE_KINDS);
   const b = ctx.board();
   if (!b.events.some((e) => e.n > lead.n && e.do !== 'lead.close' && mentions(e, ent.id))) {
-    throw new Refusal(`${b.label(ent)} was not written or changed since L${lead.no} opened: --made names the record this call made, a decision, a question, a card change or a landing; nothing is recorded`, ctx.retry('--made <D|Q|card|B>', { drop: ['made'] }));
+    throw new Refusal(`${b.label(ent)} was not written or changed since L${lead.no} opened: --made names the record this call made, a decision, a question, a card change, a landing or a review it gave a fresh reviewer; nothing is recorded`, ctx.retry('--made <D|Q|card|B|V>', { drop: ['made'] }));
   }
   return ent;
 }
