@@ -37,6 +37,7 @@ const FIXED = {
   'merge.by': { def: 'owner', values: ['owner', 'worker'] },
   'checkpoint.cards': { def: 15, type: 'int' },
   'checkpoint.lines': { def: 2000, type: 'int' },
+  'checkpoint.look': { def: 1440, type: 'int' },
   'checkpoint.check': {},
   rounds: { def: 2, type: 'int' },
   attempts: { def: 3, type: 'int' },

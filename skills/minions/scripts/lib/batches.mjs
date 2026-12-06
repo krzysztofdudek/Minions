@@ -916,7 +916,7 @@ function doneLine(ctx, batch) {
 function debtLine(ctx, repo) {
   const b = ctx.board();
   const d = b.debt(repo);
-  if (!b.debtOver(d)) return null;
+  if (!b.debtDue(d)) return null;
   return `debt ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}: review due (${ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`)})`;
 }
 
