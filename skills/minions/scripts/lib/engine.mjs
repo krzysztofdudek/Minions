@@ -5,7 +5,7 @@ import { Ctx } from './context.mjs';
 import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
-import { reconcileAgents, startAgent, runnerOf } from './runners.mjs';
+import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode } from './batches.mjs';
 import { LANGS, ownerLang, budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
@@ -131,6 +131,28 @@ export function leadStarts(b, ref) {
   return !!runnerOf(b, 'lead') && agentsOn(b, ref, 'lead').length < b.config.get('attempts');
 }
 
+// the work an agent was raised for is in: a worker's batch has landed or been dropped, a lead's call has closed and asked the owner nothing still open, a reviewer's verdict is recorded
+function handedIn(b, a) {
+  if (a.role === 'worker') return ['landed', 'cancelled'].includes(b.batches.get(a.ref)?.state);
+  if (a.role === 'lead') {
+    const l = b.leads.get(a.ref);
+    const asked = l?.outcome?.question ? b.questions.get(l.outcome.question) : null;
+    return l?.state === 'closed' && !(asked && !asked.answer);
+  }
+  if (a.role === 'reviewer') return (b.reviews.get(a.ref)?.verdict?.n ?? 0) > a.n;
+  return false;
+}
+
+function agentLog(ctx, a) {
+  try {
+    return fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+const SETTLES_A_ROUND = 10;
+
 export class Tick {
   constructor(ctx) {
     this.ctx = ctx;
@@ -253,9 +275,21 @@ export class Tick {
     });
   }
 
+  // a stuck call is raised for its question: one answered before the call starts needs no agent, so the call is closed here
+  answeredBeforeStart(lead) {
+    if (lead.situation !== 'stuck') return false;
+    this.ctx.invalidate();
+    const q = this.b.questions.get(lead.ref);
+    if (!q?.answer) return false;
+    this.ctx.append([{ do: 'lead.close', lead: lead.id, note: 'its question was answered before the lead started' }]);
+    this.say(`L${lead.no} closed: its question was answered before the lead started`);
+    return true;
+  }
+
   raiseLead(lead) {
+    if (liveAgent(this.b, lead.id)) return;
+    if (this.answeredBeforeStart(lead)) return;
     const b = this.b;
-    if (liveAgent(b, lead.id)) return;
     const tries = agentsOn(b, lead.id, 'lead').length;
     if (leadStarts(b, lead.id)) {
       const s = leadSituation(this.ctx, lead);
@@ -310,6 +344,23 @@ export class Tick {
       } finally {
         release();
       }
+    }
+  }
+
+  // a finished agent's thread is settled once its work is in (see handedIn), through its runner's settle command when the runner has one
+  threads() {
+    let left = SETTLES_A_ROUND;
+    for (const a of this.b.agents.values()) {
+      if (left <= 0) return;
+      if (a.settled || a.state !== 'done' || !handedIn(this.b, a)) continue;
+      const runner = runnerOf(this.b, a.role);
+      if (!runner?.settle) continue;
+      const end = threadEnd(runner.output, agentLog(this.ctx, a));
+      const kept = !end ? 'no thread is in its log' : end.status !== 'completed' || end.error ? `its thread ended ${end.status ?? 'without a status'}` : null;
+      if (!kept) left--;
+      const r = kept ? { ok: false, said: kept } : settleThread(this.ctx, runner, end.thread);
+      this.ctx.append([{ do: 'agent.settle', agent: a.id, thread: end?.thread ?? null, ok: r.ok, said: cut(r.said, 200) || undefined }]);
+      this.say(`${this.b.label(a)} ${r.ok ? 'thread settled' : `thread not settled${r.said ? `: ${cut(r.said, 120)}` : ''}`}`);
     }
   }
 
@@ -571,6 +622,7 @@ export class Tick {
     const given = giveNumbers(this.ctx);
     if (given.length) this.say(`numbered: ${given.join(', ')}`);
     this.reconcile();
+    this.threads();
     this.withdrawBudgetQuestions();
     const b = this.b;
     if (!b.engine.on) return this.result('off');

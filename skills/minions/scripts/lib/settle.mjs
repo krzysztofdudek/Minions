@@ -147,10 +147,19 @@ export function thingMove(ctx, t) {
   return { text: `${t.line}: settle it, or write it up for the owner`, cmd: thingAsk(ctx, t) };
 }
 
+function thingOf(things, lead) {
+  return things.find((x) => x.open.some((l) => l.id === lead.id)) ?? things.find((x) => matches(lead, x)) ?? null;
+}
+
+// the thing a call was raised for, for as long as it still waits on the board
+export function waitingThing(ctx, lead) {
+  return thingOf(consoleThings(ctx), lead);
+}
+
 export function settleSituation(ctx, lead) {
   const b = ctx.board();
   const things = consoleThings(ctx);
-  const t = things.find((x) => x.open.some((l) => l.id === lead.id)) ?? things.find((x) => matches(lead, x)) ?? null;
+  const t = thingOf(things, lead);
   const cards = t ? t.cards.filter((c) => !t.group || (lead.cards ?? []).includes(c.id)) : b.cardsOf(lead.cards ?? []);
   if (!t) return { cards, text: `What this call was raised for no longer waits on the board.`, moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const plainOf = (c) => `${c.no} ${c.title}${holdsRelease(b, c) ? ` (a confirmed blocker of ${b.label(c.from)}: it holds the release)` : ''}${c.plain ? `: ${c.plain.replace(/[.!?]+$/, '')}` : ''}`;

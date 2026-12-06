@@ -1889,6 +1889,10 @@ const HANDLERS = {
     a.endAt = e.at;
     a.endN = e.n;
   },
+  'agent.settle'(b, e) {
+    const a = b.agents.get(e.agent);
+    if (a) a.settled = { ok: !!e.ok, thread: e.thread ?? null, said: e.said ?? null, n: e.n, at: e.at };
+  },
   'remote.down'(b, e) {
     const key = e.repo ?? '';
     b.remotes.set(key, { since: b.remotes.get(key)?.since ?? e.at, at: e.at, n: e.n, remote: e.remote, said: e.said });

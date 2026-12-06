@@ -40,7 +40,7 @@ export function splitTemplate(tmpl) {
   return out;
 }
 
-const PLACEHOLDERS = /\{(prompt|dir|root|model|provider|effort|options|log|usage|repo|ref|title)(?::([^{}]*))?\}/g;
+const PLACEHOLDERS = /\{(prompt|dir|root|model|provider|effort|options|log|usage|repo|ref|title|thread)(?::([^{}]*))?\}/g;
 
 export function buildArgv(tmpl, vars) {
   const parts = splitTemplate(tmpl);
@@ -117,8 +117,30 @@ export function runnerOf(b, asked) {
   const role = asked === 'visit' ? 'worker' : asked;
   const cmd = b.config.get(`runner.${role}.cmd`);
   if (!cmd) return null;
-  const runner = { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200, session: b.config.get(`runner.${role}.session`) ?? 'local' };
+  const runner = { cmd, usage: b.config.get(`runner.${role}.usage`) ?? 'none', output: b.config.get(`runner.${role}.output`) ?? 'text', timeout: b.config.get(`runner.${role}.timeout`) ?? 7200, session: b.config.get(`runner.${role}.session`) ?? 'local', settle: b.config.get(`runner.${role}.settle`) || null };
   return { ...runner, limit: limitOf(b.config, role, runner) };
+}
+
+// the thread a runner printed for an agent, and how its turn ended: the last object with a thread id in the agent's log
+export function threadEnd(reader, text) {
+  let found = null;
+  for (const m of readMessages(reader, text).items) {
+    let o;
+    try {
+      o = JSON.parse(m.raw);
+    } catch {
+      continue;
+    }
+    if (typeof o?.threadId === 'string' && o.threadId) found = { thread: o.threadId, status: typeof o.status === 'string' ? o.status : null, error: o.error ?? null };
+  }
+  return found;
+}
+
+// the runner's settle command names its thread with {thread}; a runner without one settles nothing
+export function settleThread(ctx, runner, thread) {
+  const argv = buildArgv(runner.settle, { thread });
+  const r = spawnSync(argv[0], argv.slice(1), { env: { ...process.env, ...ctx.env }, encoding: 'utf8', timeout: 30000, windowsHide: true });
+  return { ok: r.status === 0, said: r.error ? r.error.message : `${r.stdout ?? ''}${r.stderr ?? ''}`.trim() };
 }
 
 export function agentPidFile(ctx, a) {
@@ -340,6 +362,7 @@ function preset(ctx, name) {
     setConfig(ctx, `runner.${r}.output`, p.output);
     setConfig(ctx, `runner.${r}.session`, p.session ?? 'local');
     if (p.limit || ctx.board().config.get(`runner.${r}.limit`)) setConfig(ctx, `runner.${r}.limit`, p.limit ?? '');
+    if (p.settle || ctx.board().config.get(`runner.${r}.settle`)) setConfig(ctx, `runner.${r}.settle`, p.settle ?? '');
     quiet.push(...ctx.lines.splice(save));
   }
   const bring = p.bring && roles.includes('worker');

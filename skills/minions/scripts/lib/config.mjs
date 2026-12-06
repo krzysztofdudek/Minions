@@ -74,6 +74,7 @@ const PATTERNS = [
   [/^runner\.(worker|reviewer|lead)\.timeout$/, { def: 7200, type: 'int' }],
   [/^runner\.(worker|reviewer|lead)\.session$/, { def: 'local', values: ['local', 'remote'] }],
   [/^runner\.(worker|reviewer|lead)\.limit$/, {}],
+  [/^runner\.(worker|reviewer|lead)\.settle$/, {}],
 ];
 
 export function keySpec(key) {
