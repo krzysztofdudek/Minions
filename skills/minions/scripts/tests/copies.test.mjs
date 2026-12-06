@@ -1,0 +1,89 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { withEnv, SCRIPT } from './helpers.mjs';
+import { engineLoop } from '../lib/engine.mjs';
+import { engineTool } from '../lib/batches.mjs';
+import { Refusal } from '../lib/util.mjs';
+
+const SCRIPTS = path.dirname(SCRIPT);
+
+function copyTool(e, name, { change = false } = {}) {
+  const dir = path.join(e.base, name, 'skills', 'minions', 'scripts');
+  fs.cpSync(SCRIPTS, dir, { recursive: true, filter: (f) => !f.startsWith(path.join(SCRIPTS, 'tests')) });
+  if (change) fs.appendFileSync(path.join(dir, 'lib', 'util.mjs'), '\nexport const ANOTHER_BUILD = 1;\n');
+  return path.join(dir, 'minions.mjs');
+}
+
+function runFrom(e, script, args) {
+  const r = spawnSync(process.execPath, [script, ...args], { cwd: e.dir, env: e.env(), encoding: 'utf8' });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
+const shown = (f) => f.split(path.sep).join('/');
+const READS = (e) => [['show', '1'], ['next'], ['brief', 'B1'], ['health'], ['owner']];
+
+async function withEngine(e, fn) {
+  const ac = new AbortController();
+  const loop = engineLoop(e.dir, { signal: ac.signal, log: () => {}, via: 'test' });
+  try {
+    return await fn();
+  } finally {
+    ac.abort();
+    await loop;
+  }
+}
+
+test('while an engine runs, a write from a copy of minions whose code differs is refused with the engine\'s tool, also at the same version; a copy of the same code and every read pass', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'one', '--c', 'works', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const other = copyTool(e, 'other build', { change: true });
+  const same = copyTool(e, 'same build');
+  await withEngine(e, async () => {
+    assert.equal(runFrom(e, other, ['--version']).out, runFrom(e, SCRIPT, ['--version']).out);
+    const before = e.events().length;
+    const r = runFrom(e, other, ['add', 'two', '--c', 'works', '--words', 'w']);
+    assert.equal(r.code, 1);
+    assert.equal(e.events().length, before);
+    assert.equal(r.err, `minions: an engine runs this board from another copy of minions (${shown(SCRIPT)}), whose code differs from this one (${shown(other)}): nothing is recorded\ntry: node ${SCRIPT} add two --c works --words w\n`);
+    const fromSame = runFrom(e, same, ['add', 'three', '--c', 'works', '--words', 'w']);
+    assert.equal(fromSame.code, 0, fromSame.err);
+    assert.equal(fromSame.err, '');
+    for (const args of READS(e)) {
+      const read = runFrom(e, other, args);
+      assert.equal(read.code, 0, `${args.join(' ')}: ${read.err}`);
+      assert.doesNotMatch(read.err, /copy of minions|warning/, args.join(' '));
+    }
+  });
+  assert.deepEqual(e.json(['list', 'cards']).cards.map((c) => c.title).sort(), ['one', 'three']);
+}));
+
+test('with no engine running, a write from a copy whose code differs from the last writer\'s is recorded with one warning naming both copies; reads say nothing', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'one', '--c', 'works', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const other = copyTool(e, 'other build', { change: true });
+  for (const args of READS(e)) {
+    const read = runFrom(e, other, args);
+    assert.equal(read.code, 0, `${args.join(' ')}: ${read.err}`);
+    assert.doesNotMatch(read.err, /copy of minions|warning/, args.join(' '));
+  }
+  const r = runFrom(e, other, ['add', 'two', '--c', 'works', '--words', 'w']);
+  assert.equal(r.code, 0, r.err);
+  assert.equal(r.err, `minions: warning: this copy of minions (${shown(other)}) runs other code than the copy that last wrote to this record (${shown(SCRIPT)})\n`);
+  assert.ok(e.json(['list', 'cards']).cards.some((c) => c.title === 'two'));
+  assert.equal(runFrom(e, other, ['add', 'three', '--c', 'works', '--words', 'w']).err, '');
+}));
+
+test('a prompt names a tool whose path holds a space in single quotes, which a shell runs as it stands; a path with a single quote is refused', { skip: process.platform === 'win32' }, withEnv({}, (e) => {
+  const spaced = copyTool(e, 'Jan Kowalski');
+  const tool = engineTool(spaced);
+  assert.equal(tool, `node '${shown(spaced)}'`);
+  const r = spawnSync('sh', ['-c', `${tool} --version`], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^minions \d/);
+  assert.throws(() => engineTool(path.join(e.base, "O'Brien", 'minions.mjs')), (err) => err instanceof Refusal && /single quote/.test(err.message));
+}));
