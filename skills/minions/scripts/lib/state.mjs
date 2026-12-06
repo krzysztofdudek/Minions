@@ -760,7 +760,7 @@ export class Board {
   }
 
   holdsOn(card) {
-    return [...this.questions.values()].filter((q) => !q.answer && (q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r))));
+    return this.questionsOpen().filter((q) => q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r)));
   }
 
   heldCards(q) {
@@ -1111,7 +1111,24 @@ export class Board {
   }
 
   questionsOpen() {
-    return [...this.questions.values()].filter((q) => !q.answer);
+    return [...this.questions.values()].filter((q) => this.awaitsAnswer(q));
+  }
+
+  awaitsAnswer(q) {
+    return !q.answer && !this.withdrawnOf(q);
+  }
+
+  withdrawnOf(q) {
+    return this.m(`withdrawn:${q.id}`, () => {
+      const held = this.heldAll(q);
+      if (q.answer || !held.length || !held.every((c) => ['done', 'delivered', 'dropped'].includes(this.column(c)))) return null;
+      return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
+    });
+  }
+
+  heldAll(q) {
+    const byRef = q.refs.length ? [...this.cards.values()].filter((c) => !q.blocks.includes(c.id) && q.refs.some((r) => c.refs.includes(r))).sort(byNo) : [];
+    return [...this.cardsOf(q.blocks), ...byRef];
   }
 
   toRewrite(q) {

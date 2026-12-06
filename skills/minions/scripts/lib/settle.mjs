@@ -73,7 +73,7 @@ function finished(c) {
 }
 
 function writtenUp(b, t) {
-  const open = ownerQuestionsOn(b, t).filter((q) => !q.answer);
+  const open = ownerQuestionsOn(b, t).filter((q) => b.awaitsAnswer(q));
   if (t.kind === 'tick') return open.length > 0;
   return t.about.length > 0 && t.about.every((c) => open.some((q) => q.blocks.includes(c.id)));
 }

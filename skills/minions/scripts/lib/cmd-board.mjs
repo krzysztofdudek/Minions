@@ -1526,7 +1526,7 @@ function settleRead(ctx, q, rest) {
 function ownerQuestionPointedAt(b, text) {
   const m = /^asked the owner:?\s*Q(\d+)\.?$/i.exec(String(text).trim());
   const q = m ? [...b.questions.values()].find((x) => x.no === Number(m[1])) : null;
-  return q?.to === 'owner' && !q.answer ? q : null;
+  return q?.to === 'owner' && b.awaitsAnswer(q) ? q : null;
 }
 
 export function cmdAnswer(ctx) {
@@ -1538,6 +1538,8 @@ export function cmdAnswer(ctx) {
   if (a.has('read')) return settleRead(ctx, q, rest);
   if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope …`));
+  const withdrawn = ctx.board().withdrawnOf(q);
+  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer; it comes back when a card it holds is reopened`, ctx.cmd(`show Q${q.no}`));
   if (q.to === 'owner') ctx.requireOwner(`the answer to Q${q.no}`);
   if (pickRaw != null && q.to !== 'owner') throw new Refusal(`--pick is the owner's pick of an option: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['pick'] }));
   const pick = pickRaw != null ? pickArg(ctx, q, pickRaw) : null;
