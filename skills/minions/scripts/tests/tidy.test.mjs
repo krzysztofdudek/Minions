@@ -150,3 +150,14 @@ test('tidy keeps the checkout and the branch that an open batch took over from a
   assert.ok(fs.existsSync(path.join(wt, 'half.txt')));
   assert.deepEqual(branchesOf(e), ['main', 'thread']);
 }));
+
+test('cancel keeps the commits made on a detached checkout when the branch holds none of them', withEnv({}, (e) => {
+  start(e);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  git(wt, 'checkout', '-q', '--detach');
+  const made = commitFile(wt, 'two.txt', '2\n', '1: detached, the branch holds no commit');
+  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^removed the worktree and the branch .*; its 1 commit is kept under refs\/minions\/.*\/B1-unlanded$/m);
+  assert.ok(!fs.existsSync(wt));
+  assert.deepEqual(branchesOf(e), ['main']);
+  assert.match(refsOf(e), new RegExp(`/B1-unlanded ${made}$`, 'm'));
+}));
