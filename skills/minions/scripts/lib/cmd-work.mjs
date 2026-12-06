@@ -304,6 +304,17 @@ export function cmdVerdict(ctx) {
   r.lines.forEach((l) => ctx.out(l));
 }
 
+function filedForAnswer(ctx, t) {
+  if (!t.answer || !ctx.args.has('made')) return null;
+  let card;
+  try {
+    card = ctx.resolve(ctx.args.get('made'), ['card']);
+  } catch {
+    return null;
+  }
+  return ctx.board().events.some((e) => e.n > t.answer.answer.n && e.do !== 'lead.close' && mentions(e, card.id)) ? card : null;
+}
+
 export function cmdLead(ctx) {
   const lead = ctx.resolve(ctx.args.pos[0] ?? '', ['lead']);
   if (lead.state !== 'open') throw new Refusal(`L${lead.no} is closed already`, ctx.cmd(`show L${lead.no}`));
@@ -325,7 +336,7 @@ export function cmdLead(ctx) {
   }
   if (lead.situation === 'tick') {
     const t = waitingThing(ctx, lead);
-    if (t) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}; nothing is recorded`, tickAsk(ctx, t));
+    if (t && !filedForAnswer(ctx, t)) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}${t.answer ? ', or file a card for what he says is missing and close with --made <card>' : ''}; nothing is recorded`, tickAsk(ctx, t));
   }
   if (lead.situation !== 'drift') {
     const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;

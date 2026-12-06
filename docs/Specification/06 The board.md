@@ -199,6 +199,9 @@ A probe is one shell command that exits non-zero while the thing its card descri
   Those files are hashed (sha256) at registration.
   A file the command names there must exist at registration; a missing one is refused.
   Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+- A probe command that names the main checkout by its absolute path, outside `{probes}`, is refused on a card not yet landed.
+  The refusal says to write the command against `{dir}`, the checkout the probe runs in: the main checkout gets the change only when the batch lands.
+  A probe in a worker's report is not refused, since the report is already recorded: its card is filed without the probe, and the report says why.
 - A review keeps its probe files in `probes/V<n>-<writer>/`: its number, then the writer id of the clone that opened it, taken from the id of its `review.open` event.
   Two clones of a shared record can each open a review V2 before their records meet; their folders differ, so neither writes over the other's files.
   The reviewer brief names the folder.

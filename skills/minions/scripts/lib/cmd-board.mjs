@@ -6,7 +6,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes } from './probes.mjs';
+import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -530,6 +530,11 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
         probeNote = `${probeMissingText(missing)}; card filed without it`;
         probe = null;
       }
+    }
+    if (probe && namesMainCheckout(ctx.root, probe)) {
+      if (!inp.probeOpts) throw mainCheckoutRefusal(ctx.root);
+      probeNote = `${mainCheckoutText(ctx.root)}; card filed without it: ${MAIN_CHECKOUT_WAY}`;
+      probe = null;
     }
     const shapeless = inp.fallback && !criteria.length;
     if (shapeless && !probe) ev.criteria = [resolvedCriterion(ev.title)];

@@ -175,3 +175,60 @@ m('lead', label, '--note', 'nothing to do');
   assert.match(e.ok(['lead', 'L1', '--note', 'the owner is asked about the tick']), /^L1 closed: /m);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
 }));
+
+test('a no to a tag\'s tick, or an answer in free words, is acted on: the lead files a card for what is missing and closes its call with it; once that card is done the owner is asked about the tag again', withEnv({}, async (e) => {
+  const FILES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
+if (label === 'L1') {
+m('add', 'the export', '--c', 'the export opens', '--tag', 'rel', '--caused-by', '1', '--plain', 'Without the export you cannot show the release to users.');
+m('accept', '2', '--note', 'the export finishes the release he has not ticked');
+m('lead', label, '--note', 'filed the export he says is missing', '--made', '2');
+} else m('lead', label, '--note', 'nothing to do');
+`;
+  setup(e, FILES);
+  e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
+  e.ok(['add', 'one', '--c', 'it works', '--tag', 'rel', '--words', 'w']);
+  e.ok(['done', '1', '--words', 'w']);
+  e.ok(['ask', 'Does release 1 ship well enough for you?', ...parts(), '--tag', 'rel']);
+  e.ok(['answer', 'Q1', 'no, the export is missing', '--words', 'no, the export is missing']);
+  assert.match(tick(e), /L1 tick\n/);
+  await settle(e);
+  const first = brief(e, 'L1');
+  assert.match(first, /The owner answered Q1 about it: "no, the export is missing"; act on what he said\./);
+  assert.match(first, /add "<what is missing>" --c "<what he can check>" --tag rel/);
+  assert.equal(e.json(['show', 'L1']).state, 'closed', 'the call closed with the card it filed for his answer');
+  assert.equal(e.json(['show', '2']).column, 'ready', 'the card finishes work he commissioned, so it goes into Ready');
+  assert.deepEqual(moves(e).filter((x) => x.settle), [], 'the tag waits for that card, which is not done yet');
+  e.ok(['done', '2', '--words', 'w']);
+  assert.match(tick(e), /L2 tick\n/, 'once that card is done, the owner is asked about the tag again');
+  await settle(e);
+  const again = brief(e, 'L2');
+  assert.match(again, /^The tag rel is open, and 1 criterion of the owner waits for his tick: "it ships"\.$/m);
+  assert.doesNotMatch(again, /act on what he said/, 'his answer to the earlier question was acted on already');
+}));
+
+test('a free answer to a card\'s tick is acted on the same way: the lead files a card caused by the card, and its tick comes back once that card is done', withEnv({}, async (e) => {
+  const FILES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
+if (label === 'L1') {
+m('add', 'the list', '--c', 'the list shows the export', '--caused-by', '1', '--plain', 'Without the list the screen is empty.');
+m('accept', '2', '--note', 'the list finishes the screen he has not ticked');
+m('lead', label, '--note', 'filed the list he says is missing', '--made', '2');
+} else m('lead', label, '--note', 'nothing to do');
+`;
+  setup(e, FILES);
+  e.ok(['add', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
+  e.ok(['ask', 'Does the new screen look right on your phone?', ...parts(), '--card', '1']);
+  e.ok(['answer', 'Q1', 'no, the list is empty', '--words', 'no, the list is empty']);
+  assert.match(tick(e), /L1 tick on 1/);
+  await settle(e);
+  const first = brief(e, 'L1');
+  assert.match(first, /The owner answered Q1 about it: "no, the list is empty"; act on what he said\./);
+  assert.match(first, /add "<what is missing>" --c "<what he can check>" --caused-by 1 --plain/);
+  assert.equal(e.json(['show', 'L1']).state, 'closed', 'the call closed with the card it filed for his answer');
+  assert.deepEqual(moves(e).filter((x) => x.settle), [], 'the card\'s tick waits for the card it filed, which is not done yet');
+  e.ok(['done', '2', '--words', 'w']);
+  assert.match(tick(e), /L2 tick on 1/, 'once that card is done, the owner is asked about the card again');
+  await settle(e);
+  const again = brief(e, 'L2');
+  assert.match(again, /^Card 1 \(the new screen\) is done, and 1 criterion of the owner waits for his tick: "it looks right on the phone"\.$/m);
+  assert.doesNotMatch(again, /act on what he said/);
+}));
