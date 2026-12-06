@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, until } from './helpers.mjs';
+import { withEnv, script, until, midday } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { HEAD, GO, SLOW, go, DIES, APPROVE, runner, setup, tick, of, settle, budgetOfOne, openQuestions, coming, started } from './engine-kit.mjs';
 
@@ -107,7 +107,7 @@ test('engine: an agent whose wrapper dies before it records the agent is still s
   }
 }));
 
-test('engine: the budget question is withdrawn when nothing is left to start, and asked again when something is', withEnv({}, async (e) => {
+test('engine: the budget question is withdrawn when nothing is left to start, and asked again when something is', withEnv({ env: midday() }, async (e) => {
   budgetOfOne(e);
   e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
@@ -129,7 +129,7 @@ test('engine: the budget question is withdrawn when nothing is left to start, an
   assert.deepEqual(openQuestions(e), ['Q2']);
 }));
 
-test('engine: a used budget on a board with nothing to start asks nothing', withEnv({}, async (e) => {
+test('engine: a used budget on a board with nothing to start asks nothing', withEnv({ env: midday() }, async (e) => {
   budgetOfOne(e);
   e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   tick(e);
@@ -139,7 +139,7 @@ test('engine: a used budget on a board with nothing to start asks nothing', with
   assert.deepEqual(openQuestions(e), []);
 }));
 
-test('engine: the budget question is withdrawn when a new day begins', withEnv({}, async (e) => {
+test('engine: the budget question is withdrawn when a new day begins', withEnv({ env: midday() }, async (e) => {
   budgetOfOne(e);
   e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
@@ -158,7 +158,7 @@ test('engine: the budget question is withdrawn when a new day begins', withEnv({
   assert.deepEqual(openQuestions(e), []);
 }));
 
-test('engine: the budget question is withdrawn as soon as its limit is no longer reached', withEnv({}, async (e) => {
+test('engine: the budget question is withdrawn as soon as its limit is no longer reached', withEnv({ env: midday() }, async (e) => {
   budgetOfOne(e);
   e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);

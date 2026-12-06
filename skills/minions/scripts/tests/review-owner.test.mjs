@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { withEnv, script, commitFile, git, SCRIPT } from './helpers.mjs';
+import { withEnv, script, commitFile, git, SCRIPT, wtOf } from './helpers.mjs';
 
 
 test('--by owner without --words is not the owner: the goal stays', withEnv({ git: false }, (e) => {
@@ -59,7 +59,7 @@ test('the worker cannot lower its card\'s class to land a critical card without 
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   e.ok(['add', 'payment rounding', '--class', 'critical', '--c', '[run] green', '--area', 'pay', '--words', 'fix the rounding']);
   const out = e.ok(['dispatch', '1']);
-  const wt = out.match(/· (\S+)$/m)[1];
+  const wt = wtOf(out);
   commitFile(wt, 'pay.txt', 'rounded\n', '1: round');
   e.run(['edit', '1', '--class', 'routine'], { cwd: wt });
   const rep = e.run(['report', 'B1', '--done', 'all', '--note', 'done'], { cwd: wt });

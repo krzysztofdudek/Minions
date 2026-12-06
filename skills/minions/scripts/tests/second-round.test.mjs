@@ -5,11 +5,10 @@ import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer } from './helpers.mjs';
+import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf } from './helpers.mjs';
 import { append } from '../lib/store.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
-const wtOf = (out) => out.match(/· (\S+)$/m)[1];
 
 function okCheck(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);

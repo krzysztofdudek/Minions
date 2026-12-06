@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, git } from './helpers.mjs';
+import { withEnv, script, commitFile, git, wtOf } from './helpers.mjs';
 
 
 test('a red landing check that touches a file of the merge still leaves the target exactly at pre', withEnv({}, (e) => {
@@ -11,7 +11,7 @@ test('a red landing check that touches a file of the merge still leaves the targ
   commitFile(e.dir, 'lock.txt', 'v1\n', 'lock file');
   const pre = git(e.dir, 'rev-parse', 'HEAD');
   e.ok(['add', 'add a dependency', '--c', '[run] green', '--words', 'add the dependency']);
-  const wt = e.ok(['dispatch', '1']).match(/· (\S+)$/m)[1];
+  const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'lock.txt', 'v2\n', '1: new dependency');
   const rep = e.run(['report', 'B1', '--done', 'all', '--note', 'added'], { cwd: wt });
   assert.equal(git(e.dir, 'rev-parse', 'HEAD'), pre, rep.all);
@@ -37,7 +37,7 @@ test('a batch whose cards all came back stuck does not keep its area and its wip
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
   e.ok(['add', 'footer', '--c', '[run] green', '--area', 'ui', '--words', 'footer']);
-  const wt = e.ok(['dispatch', '1', '2']).match(/· (\S+)$/m)[1];
+  const wt = wtOf(e.ok(['dispatch', '1', '2']));
   const inbox = path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json');
   fs.writeFileSync(inbox, JSON.stringify({ cards: { 1: { state: 'stuck', note: 'which menu, the top or the side one?' }, 2: { state: 'stuck', note: 'which footer, the short or the long one?' } } }));
   e.ok(['report', 'B1'], { cwd: wt });
@@ -52,7 +52,7 @@ test('a landing while the owner has an unrelated uncommitted edit in the target 
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   e.ok(['add', 'about page', '--c', '[run] the landing check is green', '--words', 'add an about page']);
-  const wt = e.ok(['dispatch', '1']).match(/· (\S+)$/m)[1];
+  const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'about.txt', 'about\n', '1: about');
   fs.appendFileSync(path.join(e.dir, 'README.md'), 'a note the owner is still writing\n');
   const rep = e.run(['report', 'B1', '--done', 'all', '--note', 'added'], { cwd: wt });

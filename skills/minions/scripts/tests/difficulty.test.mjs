@@ -36,7 +36,7 @@ test('difficulty: a found entry carries it; a batch takes the hardest card; a re
   e.ok(['add', 'one', '--c', '[see] ok', '--difficulty', 'mechanical', '--class', 'critical', ...words]);
   e.ok(['add', 'two', '--c', '[see] ok', '--difficulty', 'ordinary', ...words]);
   const out = e.ok(['dispatch', '1', '2']);
-  assert.deepEqual(lines(out), ['model: w-ordinary · effort=low · from agents.worker.ordinary']);
+  assert.deepEqual(lines(out), ['model: w-ordinary · effort=low · from agents.worker.ordinary, as no card has a worker pick']);
   const wt = out.match(/^B1 open: .* · (.+)$/m)[1];
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({
@@ -47,7 +47,7 @@ test('difficulty: a found entry carries it; a batch takes the hardest card; a re
   assert.equal(show(e, 3), 'hardest');
   const review = e.ok(['review', 'B1']);
   assert.ok(codeOf(review));
-  assert.deepEqual(lines(review), ['model: r-hard · provider=p1 · effort=high · from agents.reviewer.hard']);
+  assert.deepEqual(lines(review), ['model: r-hard · provider=p1 · effort=high · from agents.reviewer.hard, as no card has a reviewer pick']);
   assert.match(e.ok(['takeover', 'B1', '--why', 'again', '--model', 'mine']), /^model: mine$/m);
 }));
 
@@ -72,7 +72,7 @@ test('difficulty: a board with only models keys is read by class as before, also
   const config = e.json(['config']);
   assert.equal(config['agents.worker.mechanical'], undefined);
   assert.equal(config['agents.reviewer.hard'], PRESETS.claude.table.hard);
-  assert.deepEqual(lines(e.ok(['dispatch', '1'])), ['model: old-big · from models.worker.critical']);
+  assert.deepEqual(lines(e.ok(['dispatch', '1'])), ['model: old-big · from models.worker.critical, as no card has a worker pick']);
 }));
 
 test('difficulty: every preset ships a full table with the day it was looked at; a preset replaces shipped lines and keeps the user\'s own', withEnv({}, (e) => {
@@ -114,7 +114,7 @@ test('difficulty: the engine starts what the table names for the batch and says 
   e.ok(['add', 'one', '--c', '[see] ok', '--difficulty', 'hard', ...words]);
   e.ok(['engine', 'on', ...words]);
   const out = e.ok(['_engine', '--once']);
-  assert.match(out, /A1 worker w1 started on B1 · model: big · provider=p1 · effort=high · from agents\.worker\.hard · the runner command takes no provider/);
+  assert.match(out, /A1 worker w1 started on B1 · model: big · provider=p1 · effort=high · from agents\.worker\.hard, as no card has a worker pick · the runner command takes no provider/);
   assert.deepEqual((await jsonWhenWhole(seen)).slice(1), ['--model', 'big', '--effort', 'high']);
   const result = path.join(e.dir, '.minions', 'local', 'agents', 'A1.result.json');
   await until('A1 ended', () => fs.existsSync(result) || e.events().some((x) => x.do === 'agent.end'));

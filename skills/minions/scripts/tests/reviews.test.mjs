@@ -3,14 +3,13 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, wtOf } from './helpers.mjs';
 
 function setup(e) {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('BROKEN') ? 1 : 0);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${chk}`]);
 }
 
-const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 function inbox(e, label, data) {
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
@@ -117,7 +116,7 @@ test('debt accrues, a debt review clears it, its blocker leads Ready with the pr
   assert.equal(e.run(['review', '--debt', '--reviewer', 'w1']).code, 1);
   const d = e.ok(['review', '--debt']);
   assert.match(d, /V1 open: the debt of 2 batches \(2 cards, \d+ lines\)/);
-  const wt = d.match(/ · (\S+)$/m)[1];
+  const wt = wtOf(d);
   assert.ok(fs.existsSync(wt));
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^# Reviewer brief · review V1 of everything landed since [0-9a-f]{7}$/m);

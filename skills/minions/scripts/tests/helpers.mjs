@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
@@ -95,6 +96,23 @@ export function tmpDir(prefix = 'minions-test-') {
   return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 }
 
+// for a test whose subject needs paths with no space (the tool carries only those in a runner's prompt, and falls back to the system's temporary folder for an inbox), when the system's temporary folder holds one
+function plainTmpDir(prefix = 'minions-test-') {
+  for (let dir = fs.realpathSync.native(os.tmpdir()); ; dir = path.dirname(dir)) {
+    if (!/\s/.test(dir)) {
+      try {
+        return fs.realpathSync.native(fs.mkdtempSync(path.join(dir, prefix)));
+      } catch {}
+    }
+    if (path.dirname(dir) === dir) throw new Error(`no folder above ${os.tmpdir()} without a space takes a test folder`);
+  }
+}
+
+// the checkout a batch or a review opened, read from the line that opened it: its path may hold spaces
+export function wtOf(out) {
+  return out.match(/^[BV]\d+ open: .* · (.+)$/m)[1];
+}
+
 export function git(cwd, ...args) {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
@@ -163,10 +181,19 @@ export function node(code) {
   return `node -e "${code.replace(/"/g, '\\"')}"`;
 }
 
+// a time zone in which it is now about noon, so a test that counts days does not see one end under it
+export function midday(now = Date.now()) {
+  const offset = 12 - new Date(now).getUTCHours();
+  return { TZ: offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}` };
+}
+
 export class Env {
-  constructor({ git: withGit = true, name = 'repo', processes = false } = {}) {
+  constructor({ git: withGit = true, name = 'repo', processes = false, env = {}, plain = false } = {}) {
     this.processes = processes;
-    this.base = tmpDir();
+    this.base = plain ? plainTmpDir() : tmpDir();
+    const tmp = path.join(this.base, 'tmp');
+    if (plain) fs.mkdirSync(tmp);
+    this.fixed = plain ? { TMPDIR: tmp, TMP: tmp, TEMP: tmp, ...env } : env;
     this.dir = path.join(this.base, name);
     if (withGit) makeRepo(this.dir);
     else fs.mkdirSync(this.dir, { recursive: true });
@@ -179,7 +206,7 @@ export class Env {
     delete base.MINIONS_DIR;
     delete base.MINIONS_BY;
     delete base.MINIONS_REVIEW_CODE;
-    const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), ...extra };
+    const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), ...this.fixed, ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
     return e;
   }
@@ -188,7 +215,22 @@ export class Env {
       const r = runInside(args, { cwd, env: this.env(env), input });
       if (r) return r;
     }
-    const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', input, env: this.env(env) });
+    // input over the size of the socket buffer that Node passes it through hung a whole test file on macOS with Node 20:
+    // the command reads it from a file, as from a shell's redirect
+    const file = input == null ? null : path.join(own, `input-${randomUUID()}`);
+    let fd = null;
+    if (file) {
+      fs.writeFileSync(file, input);
+      fd = fs.openSync(file, 'r');
+    }
+    let r;
+    try {
+      r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', stdio: [fd ?? 'pipe', 'pipe', 'pipe'], env: this.env(env), timeout: PATIENCE, killSignal: 'SIGKILL' });
+    } finally {
+      if (fd != null) fs.closeSync(fd);
+      if (file) fs.rmSync(file, { force: true });
+    }
+    if (r.error?.code === 'ETIMEDOUT') throw new Error(`minions ${args.join(' ')} did not end within ${PATIENCE / 1000} s and was killed\n${r.stdout ?? ''}${r.stderr ?? ''}`);
     const res = { code: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
     res.all = res.out + res.err;
     return res;

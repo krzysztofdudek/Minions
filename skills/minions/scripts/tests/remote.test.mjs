@@ -105,14 +105,14 @@ function board(e, dir) {
   return { run, ok, events, of, settle, tick, json: (args) => JSON.parse(ok([...args, '--json'])) };
 }
 
-test('remote: a lead in another session, on a board that is not the top of the main checkout, gets --root and every command of its brief carries it', withEnv({}, async (e) => {
+test('remote: a lead in another session, on a board that is not the top of the main checkout, gets --root and every command of its brief carries it', withEnv({ plain: true }, async (e) => {
   const dir = path.join(e.dir, 'board');
   fs.mkdirSync(dir);
   const b = board(e, dir);
   const seen = path.join(e.base, 'lead.json');
   b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   b.ok(['set', 'runner.worker.cmd', `${script(e, 'stuck.mjs', STUCK)} {prompt}`, '--words', 'w']);
-  b.ok(['set', 'runner.lead.cmd', `${script(e, 'lead.mjs', away(LEAD_PART))} {repo} {ref} ${seen} {prompt}`, '--words', 'w']);
+  b.ok(['set', 'runner.lead.cmd', `${script(e, 'lead.mjs', away(LEAD_PART))} {repo} {ref} ${quote(seen)} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.lead.session', 'remote', '--words', 'w']);
   b.ok(['engine', 'on', '--words', 'drive']);
   b.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
@@ -144,12 +144,12 @@ test('remote: a worker brief read with --root prints its run and report commands
   assert.match(plain, /^Then run: minions report B1$/m);
 }));
 
-test('remote: a reviewer in another session, at a path with a space, gets no --root, finds the record from its checkout and hands in its verdict through an inbox path with no space', withEnv({ name: 'my repo' }, async (e) => {
+test('remote: a reviewer in another session, at a path with a space, gets no --root, finds the record from its checkout and hands in its verdict through an inbox path with no space', withEnv({ name: 'my repo', plain: true }, async (e) => {
   const b = board(e, e.dir);
   const seen = path.join(e.base, 'reviewer.json');
   b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   b.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'w']);
-  b.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', away(REVIEWER_PART))} {repo} {ref} ${seen} {prompt}`, '--words', 'w']);
+  b.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', away(REVIEWER_PART))} {repo} {ref} ${quote(seen)} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.reviewer.session', 'remote', '--words', 'w']);
   b.ok(['engine', 'on', '--words', 'drive']);
   b.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
@@ -166,14 +166,14 @@ test('remote: a reviewer in another session, at a path with a space, gets no --r
   assert.equal(b.json(['show', 'V1']).verdict.verdict, 'approve');
 }));
 
-test('remote: a reviewer in another session on a board in a folder whose name holds spaces gets --record, and every command of its brief carries it', withEnv({ name: 'my repo' }, async (e) => {
+test('remote: a reviewer in another session on a board in a folder whose name holds spaces gets --record, and every command of its brief carries it', withEnv({ name: 'my repo', plain: true }, async (e) => {
   const dir = path.join(e.dir, 'Topics', '2026.12.04 - Minions Skill');
   fs.mkdirSync(dir, { recursive: true });
   const b = board(e, dir);
   const seen = path.join(e.base, 'reviewer.json');
   b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   b.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'w']);
-  b.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', away(REVIEWER_PART))} {repo} {ref} ${seen} {prompt}`, '--words', 'w']);
+  b.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', away(REVIEWER_PART))} {repo} {ref} ${quote(seen)} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.reviewer.session', 'remote', '--words', 'w']);
   b.ok(['engine', 'on', '--words', 'drive']);
   b.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
@@ -194,7 +194,7 @@ test('remote: a worker that brings its own checkout is started on a board in a f
   const b = board(e, dir);
   const seen = path.join(e.base, 'worker.txt');
   b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  b.ok(['set', 'runner.worker.cmd', `${script(e, 'seen.mjs', "import fs from 'node:fs';\nfs.writeFileSync(process.argv[2], process.argv[3]);\n")} ${seen} {prompt}`, '--words', 'w']);
+  b.ok(['set', 'runner.worker.cmd', `${script(e, 'seen.mjs', "import fs from 'node:fs';\nfs.writeFileSync(process.argv[2], process.argv[3]);\n")} ${quote(seen)} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.worker.session', 'remote', '--words', 'w']);
   b.ok(['set', 'dispatch.bring', 'true', '--words', 'w']);
   b.ok(['engine', 'on', '--words', 'drive']);
@@ -215,7 +215,7 @@ test('remote: a worker that brings its own checkout is started on a board in a f
   assert.match(unknown.err, /knows no record named no-such\ndo: /);
 }));
 
-test('remote: a runner template without {prompt} gets the prompt on standard input, and the review code is in no file of the record while the reviewer runs', withEnv({}, async (e) => {
+test('remote: a runner template without {prompt} gets the prompt on standard input, and the review code is in no file of the record while the reviewer runs', withEnv({ plain: true }, async (e) => {
   const b = board(e, e.dir);
   const seen = path.join(e.base, 'reviewer.json');
   const held = path.join(e.base, 'held.json');
@@ -225,7 +225,7 @@ fs.writeFileSync(${JSON.stringify(held)}, JSON.stringify(files));
 `;
   b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   b.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'w']);
-  b.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', away(spy + REVIEWER_PART))} {repo} {ref} ${seen}`, '--words', 'w']);
+  b.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', away(spy + REVIEWER_PART))} {repo} {ref} ${quote(seen)}`, '--words', 'w']);
   b.ok(['set', 'runner.reviewer.session', 'remote', '--words', 'w']);
   b.ok(['engine', 'on', '--words', 'drive']);
   b.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
