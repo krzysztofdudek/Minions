@@ -2774,7 +2774,8 @@ function inspBatch(c) {
 }
 function noCriterion(c, readonly) {
   if (c.column === 'owner') return '<p class="muted">No criterion. This task is yours, and it is done when you say so.</p>';
-  return '<p class="muted">No criterion yet, so the card is unshaped. A card needs one before an agent takes it.' + (c.column === 'ready' && !readonly ? ' <button type="button" class="lnk" data-act="edit" data-arg="' + c.no + '">Add one</button>' : '') + '</p>';
+  const inWork = ['doing', 'checking', 'done', 'parked', 'dropped'].includes(c.column);
+  return '<p class="muted">No criterion yet, so the card is unshaped. ' + (inWork ? 'No agent takes it until it has one.' : 'A card needs one before an agent takes it.') + (c.column === 'ready' && !readonly ? ' <button type="button" class="lnk" data-act="edit" data-arg="' + c.no + '">Add one</button>' : '') + '</p>';
 }
 function planChangedSection(no) {
   const x = planOf(M()).changes[no];
