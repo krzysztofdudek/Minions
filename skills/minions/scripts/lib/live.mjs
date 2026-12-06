@@ -5,7 +5,7 @@ import { runnerOf } from './runners.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
 import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
-import { cardJson, exhibitUrl, evidence, feedLine, ownerItems, outsideItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
+import { cardJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, consideredText } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { consoleThings, settles, thingLabel } from './settle.mjs';
 import { criterionText } from './input.mjs';
@@ -159,7 +159,7 @@ export function engineStatus(ctx) {
   const held = heldByOwner(ctx);
   if (idle && !why && held.total) why = `waits on the owner: ${held.text}`;
   if (idle && !why) {
-    const waiting = ownerItems(ctx).length;
+    const waiting = ownerItems(ctx).length + ownTasks(b).length;
     const settle = consoleThings(ctx).length;
     why = waiting ? `nothing to start: ${plural(waiting, 'thing')} ${waiting === 1 ? 'waits' : 'wait'} on the owner` : settle ? `nothing to start: ${plural(settle, 'thing')} ${settle === 1 ? 'waits' : 'wait'} for whoever leads the board` : 'nothing to start';
   }
@@ -181,7 +181,7 @@ export function standsOn(ctx) {
   const remotes = holds(b).filter((h) => h.kind === 'remote');
   const counts = {
     credit: credit || budget ? 1 : 0,
-    owner: ownerItems(ctx).length,
+    owner: ownerItems(ctx).length + ownTasks(b).length,
     gates: b.openBatches().filter((x) => prText(b, x)).length,
     outside: outsideItems(ctx).length,
     away: away.length + remotes.length,
