@@ -117,3 +117,44 @@ test('an engine\'s claim of a shared board fills only a record that names no mac
   write('cccccccc', top + 2, 'owner', { on: false });
   assert.deepEqual(machine(), [false, null]);
 }));
+
+test('the machine line and a board count the owner\'s own tasks as the hub\'s list does: one number for what waits on him', withEnv({ git: false }, async (e) => {
+  const mixed = board(e, 'mixed', { engine: false });
+  e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: mixed });
+  e.ok(['add', 'Send the letter yourself', '--for', 'owner', '--plain', 'The letter only goes out when you send it.', '--words', 'w'], { cwd: mixed });
+  const summary = boardSummary(mixed);
+  assert.equal(summary.waiting, 2, 'the list holds the question and the task');
+  assert.equal(summary.stands.counts.owner, summary.waiting);
+  assert.equal(summary.stands.line, 'the owner: the engine is off, 2 things wait on the owner');
+  const m = machineStands([summary], 'box');
+  assert.match(m.head, /2 things wait on you/);
+  assert.equal(m.counts.owner, summary.items.length);
+
+  const only = board(e, 'only', { engine: false });
+  e.ok(['add', 'Post the cheque', '--for', 'owner', '--plain', 'Only you can post it.', '--words', 'w'], { cwd: only });
+  const alone = boardSummary(only);
+  assert.equal(alone.stands.counts.owner, 1);
+  assert.equal(alone.stands.on, 'owner');
+}));
+
+test('a pull request still in care is no thing waiting on the owner: the hub list, its board tile and the machine line count alike, and the gates stay a count of their own', withEnv({ git: false }, async (e) => {
+  const care = board(e, 'care');
+  const origin = path.join(e.base, 'care-origin.git');
+  git(e.base, 'clone', '-q', '--bare', care, origin);
+  git(care, 'remote', 'add', 'origin', origin);
+  git(care, 'fetch', '-q', 'origin');
+  e.ok(['engine', 'off'], { cwd: care });
+  e.ok(['set', 'deliver', 'pr', '--words', 'pull requests'], { cwd: care });
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w'], { cwd: care });
+  const wt = e.ok(['dispatch', '1', '--by', 'w1'], { cwd: care }).match(/^B\d+ open: .* · (.+)$/m)[1];
+  commitFile(wt, 'page.txt', 'the page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: care });
+  e.ok(['add', 'Send the letter yourself', '--for', 'owner', '--plain', 'The letter only goes out when you send it.', '--words', 'w'], { cwd: care });
+  const summary = boardSummary(care);
+  assert.equal(summary.stands.counts.gates, 1);
+  assert.equal(summary.stands.counts.owner, 2);
+  assert.equal(summary.waiting, 2);
+  assert.equal(summary.items.length, 2);
+  assert.match(machineStands([summary], 'box').head, /2 things wait on you/);
+}));

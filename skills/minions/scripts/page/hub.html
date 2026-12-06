@@ -140,7 +140,13 @@ async function post(body) {
     return { ok: false, said: 'the hub did not answer: ' + e.message };
   }
 }
-function doneAdd() {}
+function doneAdd(text, undo, undone, expect, asked, board) {
+  if (!board) return null;
+  const e = { id: now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), text, undo: undo || null, undone: undone || null, expect: expect || null, asked: asked || null };
+  const token = document.querySelector('meta[name="minions-token"]').content;
+  fetch('/b/' + encodeURIComponent(board) + '/done', { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify({ add: e }) }).catch(() => { /* the toast still says it */ });
+  return e.id;
+}
 async function doAct(body, opts) {
   opts = opts || {};
   endUndo();
@@ -148,6 +154,7 @@ async function doAct(body, opts) {
   if (!r.ok) refused(r, actWhat(body));
   else {
     const said = typeof opts.text === 'function' ? opts.text(r) : opts.text;
+    if (said) doneAdd(said, opts.undo, opts.undone, null, null, body.board);
     const undo = opts.ask || (opts.undo ? () => doAct({ board: body.board, ...opts.undo }, { text: opts.undone }) : null);
     toast(said, undo);
   }
