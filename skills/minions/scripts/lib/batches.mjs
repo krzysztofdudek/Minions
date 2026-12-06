@@ -41,10 +41,12 @@ export function runnerRoot(ctx) {
 const PATH_SAFE = /^[A-Za-z0-9.,:_/-]+$/;
 
 // A remote agent finds `minions` on its own PATH, which can be another installation: the prompt names this one.
-export function engineTool() {
-  const file = SCRIPT.split(path.sep).join('/');
-  if (!PATH_SAFE.test(file)) throw new Refusal(`the Minions tool sits at ${file}, a path a prompt cannot carry (it takes letters, digits and . , : - _ /), so no agent can be told to run the tool that raised it`, 'do: put the Minions checkout or installation in a folder whose path has only those characters');
-  return `node ${file}`;
+// A path with a space or a letter outside ASCII goes in single quotes, which a POSIX shell and PowerShell both read as they stand and cmd.exe passes on.
+export function engineTool(script = SCRIPT) {
+  const file = script.split(path.sep).join('/');
+  if (PATH_SAFE.test(file)) return `node ${file}`;
+  if (/['\x00-\x1f\x7f]/.test(file)) throw new Refusal(`the Minions tool sits at ${file}, a path a prompt cannot carry (it holds a single quote or a control character), so no agent can be told to run the tool that raised it`, 'do: put the Minions checkout or installation in a folder whose path has no single quote');
+  return `node '${file}'`;
 }
 
 export function rootArg(ctx, repoDir, { runner = false, always = false } = {}) {
