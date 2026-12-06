@@ -2650,7 +2650,7 @@ function vPlan() {
   const L = M();
   const f = S.f;
   const nOn = filterCount();
-  const tb = '<div class="toolbar" role="toolbar" aria-label="Grouping and filters">' + Picker.trigger('planby') +
+  const tb = '<div class="toolbar board-filters" role="toolbar" aria-label="Grouping and filters">' + Picker.trigger('planby') +
     Picker.trigger('tag') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
     '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
     (anyFilter() ? '<button type="button" class="btn sm quiet ph-hide" data-act="clearf" data-k="f-clear">Clear filters</button>' : '') +

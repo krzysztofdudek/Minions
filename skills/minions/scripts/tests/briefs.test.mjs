@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, BIN, parts } from './helpers.mjs';
+import { withEnv, script, commitFile, BIN, SCRIPT, parts } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
@@ -136,6 +136,19 @@ test('hook session-start: nothing without a record, a valid envelope per platfor
     assert.match(text, /\nGoal: the goal of the board\nTags: rel 0\/0\nBoundaries:\n- D1 \(owner: "nie"\): never push\ncards: /);
     assert.match(text, /Use the minions skill for how to work the board\. Never work a card that is not in Ready\. Never change the goal, the intake or a protection without the owner's words\.\nThe tool: minions$/);
     assert.ok(text.length <= 6000);
+  }
+}));
+
+test('hook session-start: with no minions on PATH, every line names the tool by its full command and none by the short name', withEnv({}, (e) => {
+  setup(e);
+  const long = `node "${SCRIPT}"`;
+  const r = e.run(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }), cwd: e.base, env: { PATH: process.env.PATH } });
+  assert.equal(r.code, 0);
+  const text = JSON.parse(r.out).hookSpecificOutput.additionalContext;
+  assert.doesNotMatch(text, /minions below is/);
+  assert.match(text, new RegExp(`\\nThe tool: ${long.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+  for (const line of text.split('\n')) {
+    if (/\bminions \w/.test(line)) assert.ok(line.includes(long) || line.includes('minions skill'), line);
   }
 }));
 
