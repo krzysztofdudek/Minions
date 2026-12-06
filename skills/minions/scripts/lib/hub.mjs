@@ -613,27 +613,66 @@ function argsWithPort(port) {
   return [...kept, '--port', String(port)];
 }
 
+function nextScript(env) {
+  return newerInstalled(env)?.script ?? SCRIPT;
+}
+
+function codeOf(script) {
+  return `${script}\n${codeSignature(path.dirname(script))}`;
+}
+
+function codeChangedFrom(before, env, stopped) {
+  return new Promise((resolve) => {
+    let seen = codeOf(nextScript(env));
+    const look = setInterval(() => {
+      if (stopped()) {
+        clearInterval(look);
+        resolve(false);
+        return;
+      }
+      const now = codeOf(nextScript(env));
+      const steady = now === seen;
+      seen = now;
+      if (steady && now !== before) {
+        clearInterval(look);
+        resolve(true);
+      }
+    }, CODE_EVERY);
+  });
+}
+
 // the first hub process stays and runs each new one, so the terminal, its signals and whoever waits for the hub keep the same process
-async function runRestarts(ctx, port) {
+async function runRestarts(ctx, port, say) {
   const env = { ...process.env, MINIONS_HUB_RESTART: String(process.pid) };
   let child = null;
+  let stopping = false;
   const pass = () => {
+    stopping = true;
     try { child?.kill('SIGTERM'); } catch {}
   };
   process.on('SIGINT', pass);
   process.on('SIGTERM', pass);
   if (process.platform === 'win32') process.on('SIGBREAK', pass);
+  const end = (code) => {
+    ctx.exitCode = code;
+    setTimeout(() => process.exit(code), 2000).unref();
+    return null;
+  };
   for (;;) {
-    child = spawn(process.execPath, [...process.execArgv, newerInstalled(env)?.script ?? SCRIPT, ...argsWithPort(port)], { stdio: 'inherit', env, windowsHide: true });
-    const code = await new Promise((r) => {
-      child.once('error', () => r(1));
-      child.once('exit', (c, sig) => r(c ?? (sig ? 1 : 0)));
+    const script = nextScript(env);
+    const before = codeOf(script);
+    child = spawn(process.execPath, [...process.execArgv, script, ...argsWithPort(port)], { stdio: 'inherit', env, windowsHide: true });
+    const { code, signal } = await new Promise((r) => {
+      child.once('error', () => r({ code: 1, signal: null }));
+      child.once('exit', (c, sig) => r({ code: c, signal: sig }));
     });
-    if (code !== RESTART) {
-      ctx.exitCode = code;
-      setTimeout(() => process.exit(code), 2000).unref();
-      return null;
-    }
+    if (stopping) return end(0);
+    if (code === RESTART) continue;
+    // a stop may come as a kill: stopPid gives the hub five seconds to end, then kills it
+    if (signal || code === 0) return end(code ?? 1);
+    say(`the hub ended with exit ${code}: it starts again once its code changes`);
+    if (!(await codeChangedFrom(before, env, () => stopping))) return end(0);
+    say(`the hub's code changed: the hub starts again`);
   }
 }
 
@@ -798,6 +837,6 @@ export async function cmdHub(ctx) {
     setTimeout(() => process.exit(RESTART), 2000).unref();
     return null;
   }
-  return runRestarts(ctx, port);
+  return runRestarts(ctx, port, say);
 }
 
