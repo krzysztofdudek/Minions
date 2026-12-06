@@ -21,10 +21,10 @@ test('the worker of an open batch edits none of its cards; on an accepted card o
   assert.equal(e.run(['edit', '1', '--c', '[run] it builds', '--c', '[see] it looks fine']).code, 1);
   assert.equal(e.run(['edit', '1', '--kind', 'idea']).code, 1);
   assert.equal(e.run(['edit', '1', '--class', 'routine']).code, 1);
-  e.ok(['edit', '1', '--c', '[run] it builds and starts', '--c', '[see] it reads well', '--c', '[run] it has a title']);
+  e.ok(['edit', '1', '--replace-c', '[run] it builds and starts', '--replace-c', '[see] it reads well', '--replace-c', '[run] it has a title']);
   e.ok(['edit', '1', '--class', 'critical']);
   assert.equal(e.json(['show', '1']).class, 'critical');
-  e.ok(['edit', '1', '--c', '[see] it reads well', '--words', 'only the reading matters']);
+  e.ok(['edit', '1', '--replace-c', '[see] it reads well', '--words', 'only the reading matters']);
   assert.equal(e.events().filter((x) => x.do === 'card.edit').pop().by, 'owner');
   e.ok(['add', '--plain', 'The owner would lose time.', 'an idea of an agent']);
   e.ok(['edit', '2', '--kind', 'defect', '--c', '[see] x']);

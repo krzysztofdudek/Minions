@@ -249,7 +249,7 @@ test('a lead that ends without showing the fault leaves its defect alone until t
   assert.doesNotMatch(tick(e), /L\d+ wait/);
   assert.doesNotMatch(tick(e), /L\d+ wait/);
   assert.equal(waitCalls(e).length, 1, 'nothing about card 1 changed: no second call');
-  e.ok(['edit', '1', '--c', '[see] the search box stays on its row and on a phone', '--words', 'add the phone']);
+  e.ok(['edit', '1', '--replace-c', '[see] the search box stays on its row and on a phone', '--words', 'add the phone']);
   assert.match(tick(e), /L2 wait on 1\b/, 'the card changed after the failed call: a new call');
   await settle(e);
   assert.equal(waitCalls(e).length, 2);

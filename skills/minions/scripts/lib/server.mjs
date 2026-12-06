@@ -281,7 +281,7 @@ async function runAct(root, act) {
       if (act.plain != null) argv.push('--plain', String(act.plain));
       if (act.c != null || act.criteria != null) {
         const c = criteriaOf(act.c ?? act.criteria);
-        if (c.length) for (const x of c) argv.push('--c', x);
+        if (c.length) for (const x of c) argv.push('--replace-c', x);
       }
       if (act.class != null) argv.push('--class', String(act.class));
       if (act.area != null) argv.push('--area', String(act.area));
