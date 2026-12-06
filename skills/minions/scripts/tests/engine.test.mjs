@@ -226,6 +226,23 @@ test('engine: a stuck card raises a lead call, the lead answers it, the card is 
   assert.equal(e.json(['show', '2']).column, 'done');
 }));
 
+test('engine: a stuck call whose question was answered before its lead starts is closed without starting an agent', withEnv({}, async (e) => {
+  setup(e, { worker: STUCK });
+  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  assert.equal(of(e, 'question')[0].to, 'lead');
+  assert.match(tick(e), /L1 stuck on Q1/);
+  e.ok(['answer', 'Q1', 'use sqlite', '--words', 'use sqlite']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
+  const t = tick(e);
+  assert.match(t, /L1 closed: its question was answered before the lead started/);
+  assert.doesNotMatch(t, /lead lead started on L1/);
+  assert.equal(of(e, 'agent.start').filter((a) => a.role === 'lead').length, 0);
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+}));
+
 test('engine: a reached daily budget stops new agents and asks the owner once', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'budget.agents.day', '1', '--words', 'one a day']);

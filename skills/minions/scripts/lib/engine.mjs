@@ -253,9 +253,21 @@ export class Tick {
     });
   }
 
+  // a stuck call is raised for its question: one answered before the call starts needs no agent, so the call is closed here
+  answeredBeforeStart(lead) {
+    if (lead.situation !== 'stuck') return false;
+    this.ctx.invalidate();
+    const q = this.b.questions.get(lead.ref);
+    if (!q?.answer) return false;
+    this.ctx.append([{ do: 'lead.close', lead: lead.id, note: 'its question was answered before the lead started' }]);
+    this.say(`L${lead.no} closed: its question was answered before the lead started`);
+    return true;
+  }
+
   raiseLead(lead) {
+    if (liveAgent(this.b, lead.id)) return;
+    if (this.answeredBeforeStart(lead)) return;
     const b = this.b;
-    if (liveAgent(b, lead.id)) return;
     const tries = agentsOn(b, lead.id, 'lead').length;
     if (leadStarts(b, lead.id)) {
       const s = leadSituation(this.ctx, lead);
