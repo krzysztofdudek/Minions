@@ -76,7 +76,7 @@ export function engineCopy(root) {
 
 export function toolCommand(script) {
   const s = String(script);
-  if (/^[A-Za-z0-9_\-./:\\=@,+%]+$/.test(s)) return `node ${s}`;
+  if (/^[A-Za-z0-9_\-./:=@,+%]+$/.test(s)) return `node ${s}`;
   if (!/['\x00-\x1f\x7f]/.test(s)) return `node '${s}'`;
   return `node "${s.replace(/(["$`])/g, '\\$1')}"`;
 }

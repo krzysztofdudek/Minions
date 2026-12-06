@@ -21,6 +21,7 @@ import { enginePlan } from './live.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
+import { pushBranch, pushTarget, pushRefusedQuestion, followCi } from './pushes.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
@@ -28,7 +29,7 @@ import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
-import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, Refusal, localDay, processCache } from './util.mjs';
+import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, short, Refusal, localDay, processCache } from './util.mjs';
 import { clockMs, clockNow, realMs } from './clock.mjs';
 
 export const TICK_SECS = 15;
@@ -477,6 +478,23 @@ export class Tick {
     return true;
   }
 
+  // after the landings of a round: the target's tip goes to push.branch, then the CI run of what was pushed is followed
+  pushes() {
+    const b = this.b;
+    if (!pushBranch(b)) return;
+    const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
+    for (const repo of repos) {
+      if (this.ctx.noCheckout(repo)) continue;
+      const r = pushTarget(this.ctx, repo, { pause: this.b.config.get('remote.pause') });
+      if (r?.line) this.say(r.line);
+      if (r?.state === 'refused') {
+        this.askOnce(pushRefusedQuestion(ownerLang(this.b), r), { about: `push:${repo ?? ''}`, detail: `${r.target} not pushed: ${r.remote}/${r.branch} at ${short(r.theirs ?? r.tip)} holds commits ${r.target} lacks` });
+      }
+      const ci = followCi(this.ctx, repo);
+      if (ci) this.say(ci);
+    }
+  }
+
   looks() {
     const b = this.b;
     if (!b.config.get('pr.status')) return;
@@ -768,6 +786,7 @@ export class Tick {
     this.remotes();
     this.merged();
     this.landings();
+    this.pushes();
     this.looks();
     if (!runnerOf(b, 'worker')) return this.result('no worker runner');
     if (!this.canStart()) {

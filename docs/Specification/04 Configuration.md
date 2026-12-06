@@ -23,7 +23,7 @@ Configuration is the fold of `config` events over these defaults.
 | `deliver` | `local` | how work reaches the target: `local` (the tool moves the target after the landing check, 7.7) or `pr` (through pull requests into the target on the remote, 7.7.1) |
 | `deliver.remote` | `origin` | the remote whose target branch a board with `deliver pr` fetches and looks in |
 | `sync.push` | `false` | the owner's: `sync` pushes a shared record's line (7.12); off, it commits and fetches only |
-| `push.branch` | none | the owner's: the branch on `deliver.remote` that the target's tip is pushed to after each landing, such as `next`; `none` pushes nothing; `main` on the remote moves only at a release |
+| `push.branch` | none | the owner's: the branch on `deliver.remote` that the engine pushes the target's tip to after each landing, such as `next`, and whose CI it follows (11.1, step 2b); `none` pushes nothing; `main` on the remote moves only at a release; with `deliver pr` nothing is pushed |
 | `sync.keep` | `30` | days a picture, run log or probe file of finished or retired work stays on a shared record's line (7.12) |
 | `pr.depth` | `2` | with `deliver pr`, the most batches in one stack of pull requests, each standing on the one below (7.7.1, item 8); `1` stacks nothing |
 | `pr.open` | `3` | with `deliver pr`, the most batches that wait for their pull request at once (green at the reported tip, recorded or not); while that many wait, nothing new is dispatched (7.7.1, item 10) |

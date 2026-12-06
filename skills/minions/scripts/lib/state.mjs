@@ -77,6 +77,8 @@ export class Board {
     this.refStates = new Map();
     this.repointed = new Map();
     this.remotes = new Map();
+    this.pushes = new Map();
+    this.cis = new Map();
     this.oracle = null;
     this.memo = new Map();
   }
@@ -2035,6 +2037,12 @@ const HANDLERS = {
   },
   'remote.up'(b, e) {
     b.remotes.delete(e.repo ?? '');
+  },
+  push(b, e) {
+    b.pushes.set(e.repo ?? '', { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, at: e.at, n: e.n });
+  },
+  ci(b, e) {
+    b.cis.set(e.repo ?? '', { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, runs: e.runs ?? [], jobs: e.jobs ?? [], tests: e.tests ?? [], card: e.card ?? null, at: e.at, n: e.n });
   },
   'batch.retry'(b, e) {
     const batch = b.batches.get(e.batch);
