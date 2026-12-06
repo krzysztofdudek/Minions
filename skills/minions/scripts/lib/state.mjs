@@ -1485,9 +1485,11 @@ function setCard(card, set) {
 }
 
 function holdFor(from, to) {
-  const add = from.blocks.filter((id) => !to.blocks.includes(id));
-  if (!add.length) return;
-  to.blocks = [...to.blocks, ...add];
+  const addBlocks = from.blocks.filter((id) => !to.blocks.includes(id));
+  const addRefs = from.refs.filter((r) => !to.refs.includes(r));
+  if (!addBlocks.length && !addRefs.length) return;
+  to.blocks = [...to.blocks, ...addBlocks];
+  to.refs = [...to.refs, ...addRefs];
   to.waits = 'held';
   to.meanwhile = null;
   to.default = null;
