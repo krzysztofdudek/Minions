@@ -389,6 +389,12 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .empty-turn .ring { width: 56px; height: 56px; margin: 0 auto 18px; border-radius: 50%; border: 2px solid var(--gold-dim); display: grid; place-items: center; color: var(--gold); }
 .empty-turn h2 { font-size: 24px; letter-spacing: -.02em; margin-bottom: 8px; }
 .empty-turn p { color: var(--gray); font-size: 14px; margin-bottom: 22px; }
+.dayline { max-width: 760px; margin: 0 auto 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); text-align: left; }
+.dayline > .lbl { display: block; margin-bottom: 8px; }
+.dayline .dl-say { font-size: 14px; line-height: 1.5; color: var(--bone); margin: 0 0 8px; }
+.dayline .dl-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--gray); min-width: 0; }
+.dayline .dl-what { flex: none; width: 9.5em; font: 600 max(11px, var(--t-min, 0px))/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--gray2); }
+.dayline .dl-card { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bone); }
 .foldtabs { display: flex; align-items: center; gap: 8px; flex: none; }
 
 .body.board { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
@@ -1872,15 +1878,23 @@ function vTurn() {
   const L = M();
   const q = queue();
   $('#body').classList.add('one');
+  const day = dayIntakeHtml(L.st && L.st.intake);
   if (!q.length) {
     const n = atWork(L);
-    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing needs you.</h2><a class="btn" href="#/live" data-k="empty-live">' + (n ? plural(n, 'agent') + (n === 1 ? ' is' : ' are') + ' working' : 'Nobody is working right now') + ' <kbd>↵</kbd></a></div></div>';
+    return day + '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing needs you.</h2><a class="btn" href="#/live" data-k="empty-live">' + (n ? plural(n, 'agent') + (n === 1 ? ' is' : ' are') + ' working' : 'Nobody is working right now') + ' <kbd>↵</kbd></a></div></div>';
   }
   const it = curItem();
   S.stageKey = stageKey(it);
   const pill = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
-  return '<div class="fwrap" data-scroll="turn" data-hold="queue"><div class="pane-h fhead">' + pill + '</div><ol class="flist" data-list="queue" aria-label="What waits for your decision">' +
+  return '<div class="fwrap" data-scroll="turn" data-hold="queue"><div class="pane-h fhead">' + pill + '</div>' + day + '<ol class="flist" data-list="queue" aria-label="What waits for your decision">' +
     q.map((w) => (w === it ? '<li class="fi open" data-k="fi-open">' + stageHtml(w) + '</li>' : waitRow(w))).join('') + '</ol></div>';
+}
+function dayIntakeHtml(i) {
+  if (!i) return '';
+  const did = { taken: 'Taken into Ready', put: 'Put away', dropped: 'Dropped' };
+  const rows = i.cards.map((c) => '<li class="dl-row" data-k="dl-' + c.no + '"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
+    (c.undo ? '<button type="button" class="btn sm quiet" data-act="' + (c.undo === 'drop' ? 'dropcard' : 'unpark') + '" data-arg="' + c.no + '" data-k="dl-undo-' + c.no + '" aria-label="Undo: ' + esc((c.undo === 'drop' ? 'drop' : 'bring back') + ' card ' + c.no) + '">Undo</button>' : '') + '</li>').join('');
+  return '<section class="dayline" aria-labelledby="dl-h"><h2 class="lbl" id="dl-h">' + esc(i.label) + '</h2>' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '<ul class="olist">' + rows + '</ul></section>';
 }
 function stageKey(it) { if (!it) return ''; const c = it.card && S.card[it.card]; return it.id + '|' + (c && c.data ? 'd' : '') + '|' + (it.cards || []).join(',') + (it.review ? '|' + it.review.stalled : '') + (it.where ? '|' + it.where + '|' + it.leftovers : ''); }
 function renderTurnSides() {
