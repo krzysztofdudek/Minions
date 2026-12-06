@@ -2,8 +2,25 @@ import { findCommand, parseArgs } from './args.mjs';
 import { COMMANDS, loadModule, loadedModule, unknownFlag } from './commands.mjs';
 import { Ctx, ownName } from './context.mjs';
 import { Refusal, UsageError, VERSION } from './util.mjs';
+import { thisCopy, sameCopy, engineCopy, lastWriter, toolCommand, shown } from './copies.mjs';
 
 const ALONGSIDE = ['./store.mjs', './runs.mjs', './owed.mjs', './moves.mjs', './batches.mjs'];
+// the engine and a server write through their own process; the copy check is for the commands an agent or a person runs beside them
+const OWN_WRITERS = new Set(['_engine', 'serve']);
+
+// A copy of the tool whose code differs from the running engine's could record what the engine's code reads otherwise.
+function copyCheck(ctx, command, spec) {
+  if (spec.read || OWN_WRITERS.has(command)) return null;
+  const mine = thisCopy();
+  const engine = engineCopy(ctx.root);
+  if (engine) {
+    if (sameCopy(mine, engine)) return null;
+    throw new Refusal(`an engine runs this board from another copy of minions (${shown(engine.script)}), whose code differs from this one (${shown(mine.script)}): nothing is recorded`, `${toolCommand(engine.script)}${ctx.retry().slice(ctx.m.length)}`);
+  }
+  const last = lastWriter(ctx.root);
+  if (!last || sameCopy(mine, last)) return null;
+  return `minions: warning: this copy of minions (${shown(mine.script)}) runs other code than the copy that last wrote to this record (${shown(last.script)})`;
+}
 
 function commandOf(argv) {
   const { name, index } = findCommand(argv);
@@ -37,6 +54,7 @@ export function cli(argv, { cwd, env, stdin }) {
   const rest = index >= 0 ? [...argv.slice(0, index), ...argv.slice(index + 1)] : argv;
   let ctx;
   let warning = null;
+  let copyWarning = null;
   const fail = (e) => {
     if (ctx?.lines.length && !ctx.json) process.stdout.write(ctx.lines.join('\n') + '\n');
     if (e instanceof Refusal) {
@@ -51,6 +69,7 @@ export function cli(argv, { cwd, env, stdin }) {
     try {
       if (ctx.wrote && spec.root !== false) loadedModule('./owed.mjs').sweepOwed(ctx);
       if (ctx.wrote && spec.root !== false) for (const l of loadedModule('./batches.mjs').sweepShown(ctx)) if (!ctx.json) ctx.out(l);
+      if (copyWarning) process.stderr.write(copyWarning + '\n');
       if (!ctx.quiet) {
         if (warning && !ctx.json) process.stdout.write(warning + '\n');
         if (ctx.json) process.stdout.write(JSON.stringify(result ?? { ok: true, said: ctx.said ?? null }) + '\n');
@@ -79,6 +98,7 @@ export function cli(argv, { cwd, env, stdin }) {
         const { awaitsFirstSync, unsyncedClone } = loadedModule('./store.mjs');
         if (awaitsFirstSync(root)) throw unsyncedClone(root);
       }
+      copyWarning = copyCheck(ctx, command, spec);
       loadedModule('./runs.mjs').reconcileRuns(ctx);
       loadedModule('./owed.mjs').sweepOwed(ctx);
       warning = loadedModule('./moves.mjs').dupWarning(ctx.board(), ctx.m);

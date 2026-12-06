@@ -8,7 +8,7 @@ import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
 import { openLeadEvent } from './briefs.mjs';
-import { spawnLines, worktreePath, land, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
+import { spawnLines, worktreePath, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
 import { boardFolder } from './health.mjs';
@@ -380,7 +380,13 @@ export function verdict(ctx, review, data, code) {
     return { lines, verdict: word };
   }
   lines.unshift(`V${review.no} approve: B${batch.no}${filedText}${driftText}`);
-  if (nb.state === 'reported' && b.config.get('land.auto')) {
+  if (nb.state === 'reported' && engineLands(ctx)) {
+    const hold = b.batchHold(nb);
+    const wait = b.heldByTarget(nb) ? b.targetWait(nb.repo ?? null) : null;
+    if (hold) lines.push(`B${batch.no} waits: card ${hold.card.no} is held by Q${hold.question.no}; the engine lands it after the answer`);
+    else if (wait) lines.push(`B${batch.no} waits: ${b.branchOf(nb.repo ?? null)} is red by itself; card ${wait.card.no} fixes it (${ctx.cmd(`show ${wait.card.no}`)})`);
+    else lines.push(`B${batch.no} approved: the engine lands it with the other batches that are ready`);
+  } else if (nb.state === 'reported' && b.config.get('land.auto')) {
     try {
       lines.push(...land(ctx, nb, { auto: true }).lines);
     } catch (e) {

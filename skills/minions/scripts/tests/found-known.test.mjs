@@ -10,7 +10,7 @@ const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 test('a worker\'s brief lists the open defects as known; a finding adds to a card that exists, has no area unless it names one, and may name the requirement it is about', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--words', 'agreed']);
-  e.ok(['add', 'the totals are off by a cent', '--kind', 'defect', '--area', 'billing', '--plain', PLAIN, '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'the totals are off by a cent', '--kind', 'defect', '--area', 'billing', '--plain', PLAIN, '--probe', "node -e \"process.exit(require('fs').existsSync('fixed.txt')?0:1)\"", '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', 'an old defect, fixed', '--kind', 'defect', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '3', '--note', 'fixed']);
   e.ok(['see', '3', '--note', 'looked', '--by', 'tester']);

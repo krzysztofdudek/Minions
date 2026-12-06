@@ -181,6 +181,15 @@ test('when wip is full, next says which ready cards stay and why', withEnv({}, (
   assert.doesNotMatch(e.ok(['next']), /wip is/);
 }));
 
+test('a setting with no default is cleared back to none, and the board shows it so', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'budget.agents.day', '3', '--words', 'three a day']);
+  assert.equal(e.json(['config'])['budget.agents.day'], 3);
+  assert.match(e.ok(['set', 'budget.agents.day', 'none', '--words', 'no limit']), /^budget\.agents\.day = \(none\) \(was 3\)$/m);
+  assert.equal(e.json(['config'])['budget.agents.day'], null);
+  assert.match(e.ok(['config']), /^budget\.agents\.day = \(none\)$/m);
+}));
+
 test('a card of a bulk add keeps its own series, named tags or tag, over the series of the defaults', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   for (const tag of ['shared', 'own']) e.ok(['tag', tag, '--title', tag, '--words', 'w']);

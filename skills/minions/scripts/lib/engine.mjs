@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { CONSOLE_LEADS } from './flags.mjs';
 import path from 'node:path';
 import { Ctx } from './context.mjs';
+import { thisCopy } from './copies.mjs';
 import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
@@ -620,10 +621,13 @@ export class Tick {
   }
 
   dispatches() {
+    const unreproduced = new Set();
     for (;;) {
       const b = this.b;
       if (!b.dispatchSlots()) return;
-      const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) }).find((x) => !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
+      const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
+        .map((x) => ({ ...x, cards: x.cards.filter((c) => !unreproduced.has(c.id)) }))
+        .find((x) => x.cards.length && !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
       if (!p) return;
       if (!this.canStart()) return;
       const here = !this.ctx.repoDir(p.repo, { quiet: true });
@@ -632,6 +636,10 @@ export class Tick {
         batch = dispatch(this.ctx, p.cards, { here }).batch;
       } catch (e) {
         if (!(e instanceof Refusal)) throw e;
+        if (e.reproduction) {
+          unreproduced.add(e.reproduction.id);
+          continue;
+        }
         this.say(`could not dispatch ${p.cards.map((c) => c.no).join(' ')}: ${e.message}`);
         this.blocked = e.message;
         return;
@@ -793,7 +801,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     log(`another engine runs for this record${d ? `: ${driverText(d)}` : ''}`);
     return null;
   }
-  writeJson(path.join(engineLockDir(root), 'holder.json'), { pid: process.pid, via, url, parent: parent ?? null, machine: machineName(), started: nowIso() });
+  writeJson(path.join(engineLockDir(root), 'holder.json'), { pid: process.pid, via, url, parent: parent ?? null, machine: machineName(), started: nowIso(), ...thisCopy() });
   let timer = null;
   let pending = false;
   let running = false;

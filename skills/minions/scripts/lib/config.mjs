@@ -90,6 +90,7 @@ export function parseValue(key, raw) {
   const spec = keySpec(key);
   if (!spec) return { error: `there is no setting ${key}` };
   let v = raw;
+  if (raw === 'none' && spec.def === undefined && !spec.entry && !spec.values?.includes('none')) return { value: null };
   if (spec.entry) {
     const { error } = parseEntry(raw);
     if (error) return { error: `${key} holds a model and options such as provider=<id> effort=<level>: ${error}` };
