@@ -59,7 +59,18 @@ function takeExclusive(lock, check) {
 export async function execMain(arg) {
   const spec = readJson(execSpecFile(arg), null);
   if (!spec) return 2;
-  const release = spec.lock ? (spec.handover && adoptLock(spec.lock, spec.handover)) || takeExclusive(spec.lock, spec.check) : null;
+  let release = null;
+  if (spec.lock && spec.handover) {
+    // the command that started this one holds the lock until this one ends: waiting for it here would never end
+    release = adoptLock(spec.lock, spec.handover);
+    if (!release) {
+      fs.appendFileSync(spec.log, `minions: could not take over the exclusive lock of check ${spec.check} from the command that started it: the check did not run\n`);
+      writeResult(spec.result, { exit: 1, signal: null, timedOut: false, secs: 0 });
+      return 0;
+    }
+  } else if (spec.lock) {
+    release = takeExclusive(spec.lock, spec.check);
+  }
   const started = realMs();
   // the engine started this wrapper as the leader of its own group: an agent kept in that group can be stopped through the recorded pid even when the wrapper dies before it writes the agent's
   const inGroup = !!spec.group && process.platform !== 'win32';
