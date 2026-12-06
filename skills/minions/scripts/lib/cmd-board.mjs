@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
-import { REC, isRecord } from './root.mjs';
+import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
@@ -35,6 +35,13 @@ export function cmdInit(ctx) {
   if (!goal) throw new UsageError('init needs the goal', `${ctx.m} init "<goal in the owner's words>" --words "<the owner's exact words>"`);
   ctx.requireOwner('starting a board');
   const root = realpath(a.get('root') ? path.resolve(ctx.cwd, a.get('root')) : ctx.cwd);
+  const inForce = boardInForce(root);
+  if (inForce) {
+    throw new Refusal(
+      `${root} is in a working copy of a repository that has its board already: the board in force here is ${inForce}; nothing is written`,
+      `do: work on that board from here as it is; for a throwaway board, make a repository of its own in a temporary folder (git init <folder>) and name that folder in every command: ${ctx.m} init "<goal>" --words "<the owner's exact words>" --root <folder>`,
+    );
+  }
   if (isRecord(root)) throw new Refusal(`a record exists at ${path.join(root, REC)}`, ctx.cmd('next'));
   const shared = a.bool('shared');
   const intake = a.get('intake');

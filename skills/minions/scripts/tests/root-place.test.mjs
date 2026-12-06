@@ -86,6 +86,47 @@ test('a record kept in git is found in the main checkout from the same folder of
   assert.deepEqual(found(path.join(e.dir, 'Topics', 'temat ó')), { root: topic, how: 'parent' });
 }));
 
+test('init in a working copy whose main checkout has the board at the same place is refused, writes nothing and names the board in force', withEnv({ name: 'repo z ą' }, (e) => {
+  const init = (...more) => ['init', 'a trial', '--words', 'go', ...more];
+  const copy = (name) => {
+    const dir = path.join(e.base, name);
+    git(e.dir, 'worktree', 'add', '-q', dir, '-b', name);
+    return fs.realpathSync.native(dir);
+  };
+  const refused = (r, dir, board) => {
+    assert.equal(r.code, 1, r.all);
+    assert.ok(r.err.includes(`the board in force here is ${board}; nothing is written\n`), r.err);
+    assert.match(r.err, /^do: .*throwaway board.*temporary folder.*--root <folder>$/m);
+    assert.ok(!fs.existsSync(path.join(dir, '.minions')), dir);
+  };
+
+  const free = copy('free');
+  e.ok(init(), { cwd: free });
+  assert.deepEqual(found(free), { root: free, how: 'parent' });
+
+  const root = fs.realpathSync.native(e.dir);
+  e.ok(['init', 'the board', '--words', 'go']);
+  const linked = copy('linked');
+  refused(e.run(init(), { cwd: linked }), linked, root);
+  refused(e.run(init('--root', linked), { cwd: e.base }), linked, root);
+  refused(e.run(init('--shared'), { cwd: linked }), linked, root);
+
+  const topic = path.join('Topics', 'temat ó');
+  fs.mkdirSync(path.join(e.dir, topic), { recursive: true });
+  e.ok(init(), { cwd: path.join(e.dir, topic) });
+  refused(e.run(init('--root', path.join(linked, topic)), { cwd: e.base }), path.join(linked, topic), path.join(root, topic));
+  fs.mkdirSync(path.join(linked, 'another topic'));
+  e.ok(init(), { cwd: path.join(linked, 'another topic') });
+
+  const pointed = copy('pointed');
+  const elsewhere = record(path.join(e.base, 'elsewhere'));
+  writeRootPointer(pointed, elsewhere);
+  refused(e.run(init(), { cwd: pointed }), pointed, elsewhere);
+
+  const again = e.run(init());
+  assert.ok(again.err.includes(`a record exists at ${path.join(root, '.minions')}`), again.err);
+}));
+
 test('a command finds its place with one git call in a checkout and in a linked checkout', withEnv({ name: 'repo z ą' }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const linked = path.join(e.base, 'linked ż');
