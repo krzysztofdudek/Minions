@@ -5,6 +5,7 @@ import { tickedTag } from './tags.mjs';
 import { splitOption, partsComplete } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
+import { clockMs } from './clock.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
@@ -786,6 +787,25 @@ export class Board {
     return card.criteria.length === 0 && card.probes.filter((p) => !this.probes.get(p)?.retired).length === 0;
   }
 
+  liveProbes(card) {
+    return card.probes.map((id) => this.probes.get(id)).filter((p) => p && !p.retired);
+  }
+
+  needsRepro(card) {
+    return card.kind === 'defect' && !card.criteria.some((c) => c.by === 'run') && this.liveProbes(card).length === 0;
+  }
+
+  unreproduced(card) {
+    let found = null;
+    for (const batch of this.batches.values()) {
+      for (const r of batch.reports) {
+        if (r.cards?.[card.id]?.reproduced === false && (!found || r.n > found.report.n)) found = { batch, report: r };
+      }
+    }
+    if (!found) return null;
+    return this.liveProbes(card).some((p) => p.n > found.report.n) ? null : found;
+  }
+
   cardsIn(column) {
     return [...this.cards.values()].filter((c) => this.column(c) === column).sort(byRank);
   }
@@ -991,7 +1011,7 @@ export class Board {
       if (area && b.area !== area) return false;
       if (b.landed.req === 'checkpoint') return true;
       if (b.landed.req === 'none') {
-        return this.cardsOf(b.active).some((c) => c.criteria.some((cr) => cr.by === 'see') && !this.seeOk(c));
+        return this.cardsOf(b.active).some((c) => this.waitsForLook(c));
       }
       return false;
     }));
@@ -1004,6 +1024,19 @@ export class Board {
 
   debtOver(d, factor = 1) {
     return d.cards > factor * this.config.get('checkpoint.cards') || d.lines > factor * this.config.get('checkpoint.lines');
+  }
+
+  waitsForLook(card) {
+    return card.criteria.some((cr) => cr.by === 'see') && !this.seeOk(card);
+  }
+
+  looksOverdue(d, nowMs = clockMs()) {
+    const limit = this.config.get('checkpoint.look') * 60000;
+    return d.batches.flatMap((x) => this.cardsOf(x.active).filter((c) => this.waitsForLook(c) && nowMs - Date.parse(x.landed.at) > limit));
+  }
+
+  debtDue(d) {
+    return this.debtOver(d) || this.looksOverdue(d).length > 0;
   }
 
   questionsOpen() {
@@ -1506,7 +1539,9 @@ const HANDLERS = {
     b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0], ...(e.board ? { board: e.board } : {}) });
   },
   'probe.add'(b, e) {
-    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null });
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, batch: e.batch ?? null });
+    const green = e.green ? b.runs.get(e.green) : null;
+    if (green && !green.probe) green.probe = p.id;
     const c = b.cards.get(e.card);
     if (!c) return;
     c.probes.push(p.id);
@@ -1520,7 +1555,7 @@ const HANDLERS = {
   },
   'probe.retire'(b, e) {
     const p = b.probes.get(e.probe);
-    if (p) p.retired = { why: e.why, by: e.by, words: e.words, n: e.n, at: e.at };
+    if (p) p.retired = { why: e.why, by: e.by, words: e.words, n: e.n, at: e.at, twin: e.twin ?? null };
   },
   'batch.open'(b, e) {
     const cards = e.cards ?? [];
@@ -1552,7 +1587,7 @@ const HANDLERS = {
   'batch.report'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
+    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
     if (e.on_tip) batch.onTip = e.on_tip;

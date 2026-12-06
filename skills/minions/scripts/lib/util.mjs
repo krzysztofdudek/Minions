@@ -242,7 +242,7 @@ export function plural(n, one, many) {
 
 export const OWNERLESS_MS = 10000;
 
-export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false, onWait } = {}) {
+export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false, lost = null, onWait } = {}) {
   ensureDir(path.dirname(dir));
   const start = realMs();
   let delay = 10;
@@ -266,6 +266,7 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
         if ((readOwner(dir) ?? '').split('\n')[2] === token) fs.rmSync(dir, { recursive: true, force: true });
       };
       release.token = token;
+      release.held = () => (readOwner(dir) ?? '').split('\n')[2] === token;
       return release;
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
@@ -279,7 +280,7 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       // a process killed between making the lock and naming itself in it leaves a lock nobody holds
       if (pidCheck) {
         const owner = (seen ?? '').split('\n')[0];
-        if (owner ? !pidAlive(Number(owner)) : age > OWNERLESS_MS) stale = true;
+        if (owner ? !pidAlive(Number(owner)) || !!lost?.(dir, Number(owner)) : age > OWNERLESS_MS) stale = true;
       }
     } catch (e) {
       if (e.code === 'ENOENT') continue;

@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readJson, writeJson, samePath, quote, pidAlive } from './util.mjs';
+import { readJson, writeJson, samePath, pidAlive } from './util.mjs';
 import { REC } from './root.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -75,7 +75,10 @@ export function engineCopy(root) {
 }
 
 export function toolCommand(script) {
-  return `node ${quote(script)}`;
+  const s = String(script);
+  if (/^[A-Za-z0-9_\-./:\\=@,+%]+$/.test(s)) return `node ${s}`;
+  if (!/['\x00-\x1f\x7f]/.test(s)) return `node '${s}'`;
+  return `node "${s.replace(/(["$`])/g, '\\$1')}"`;
 }
 
 export function shown(script) {

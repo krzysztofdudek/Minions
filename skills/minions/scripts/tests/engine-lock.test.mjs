@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { withEnv, SCRIPT, stopServer, until, PATIENCE } from './helpers.mjs';
 import { readJson, OWNERLESS_MS, pidAlive } from '../lib/util.mjs';
-import { engineLoop } from '../lib/engine.mjs';
+import { engineLoop, engineDriver, BEAT_MS, BEAT_LOST_MS } from '../lib/engine.mjs';
 import { S, setup, of, settle, started, serveUntilUrl } from './engine-kit.mjs';
 
 test('engine: serve --stop turns the engine off, a plain serve then starts no agent, and serve --drive turns it on again', withEnv({}, async (e) => {
@@ -151,5 +151,44 @@ test('engine: an engine started by a hub ends and lets go of its lock when the h
     hub.kill('SIGKILL');
     reused.kill('SIGKILL');
     if (engine && pidAlive(engine)) process.kill(engine, 'SIGKILL');
+  }
+}));
+
+test('engine: a lock whose engine stopped beating is free though a living process has its number, and an engine takes it at once', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'off']);
+  const lock = path.join(e.dir, '.minions', 'local', 'engine.lock');
+  const reused = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const gone = spawnSync(process.execPath, ['-e', '']).pid;
+  try {
+    fs.mkdirSync(lock);
+    fs.writeFileSync(path.join(lock, 'owner'), `${reused.pid}\n`);
+    fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: reused.pid, via: 'hub', url: null, parent: gone, beat: BEAT_MS }));
+    fs.writeFileSync(path.join(lock, 'beat'), '');
+    assert.equal(engineDriver(e.dir)?.pid, reused.pid, 'an engine that beats holds its lock');
+    const left = (Date.now() - BEAT_LOST_MS - 5000) / 1000;
+    fs.utimesSync(path.join(lock, 'beat'), left, left);
+    assert.equal(engineDriver(e.dir), null, 'the board does not look driven by the process that took the number');
+
+    const ac = new AbortController();
+    const said = [];
+    const started = Date.now();
+    const loop = engineLoop(e.dir, { signal: ac.signal, log: (l) => said.push(l), via: 'test' });
+    try {
+      assert.ok(Date.now() - started < OWNERLESS_MS, 'it waited as for a lock nobody holds');
+      assert.equal(Number(fs.readFileSync(path.join(lock, 'owner'), 'utf8').split('\n')[0]), process.pid);
+      assert.deepEqual(said.filter((l) => /another engine/.test(l)), []);
+      assert.equal(readJson(path.join(lock, 'holder.json'), {}).beat, BEAT_MS);
+      const first = fs.statSync(path.join(lock, 'beat')).mtimeMs;
+      await until('the engine beats', () => fs.statSync(path.join(lock, 'beat')).mtimeMs > first, BEAT_MS * 5);
+      assert.equal(engineDriver(e.dir)?.pid, process.pid);
+    } finally {
+      ac.abort();
+      await loop;
+    }
+    assert.ok(!fs.existsSync(lock));
+    assert.ok(pidAlive(reused.pid));
+  } finally {
+    reused.kill('SIGKILL');
   }
 }));

@@ -743,7 +743,10 @@ export async function cmdServe(ctx) {
     throw new Refusal(`cannot listen on ${host}:${port ?? FIRST_PORT}: ${e.code ?? e.message}`, ctx.retry('--port <another port>', { drop: ['port'] }));
   }
   const url = `http://${shown}:${port}/`;
-  const engine = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--via', 'serve', '--url', url], { cwd: root, stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true, env: process.env });
+  // as the hub's: Windows ends a child that is not detached together with the server, halfway through its round with its locks held
+  const engine = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--parent-pipe', '--via', 'serve', '--url', url], {
+    cwd: root, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true, detached: process.platform === 'win32', env: process.env,
+  });
   const engineGone = new Promise((r) => engine.once('exit', r));
   writeJson(file, { pid: process.pid, engine: engine.pid, port, url, started: nowIso(), id });
   process.stdout.write(`${url}\n`);
@@ -751,7 +754,7 @@ export async function cmdServe(ctx) {
   setImmediate(() => { try { state.warm(); } catch {} });
   await new Promise((resolve) => {
     const stop = () => {
-      try { engine.kill(); } catch {}
+      try { engine.stdin.end(); } catch {}
       const cur = readJson(file, null);
       if (cur?.pid === process.pid) fs.rmSync(file, { force: true });
       server.closeAllConnections?.();

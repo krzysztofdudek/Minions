@@ -23,6 +23,7 @@ Configuration is the fold of `config` events over these defaults.
 | `deliver` | `local` | how work reaches the target: `local` (the tool moves the target after the landing check, 7.7) or `pr` (through pull requests into the target on the remote, 7.7.1) |
 | `deliver.remote` | `origin` | the remote whose target branch a board with `deliver pr` fetches and looks in |
 | `sync.push` | `false` | the owner's: `sync` pushes a shared record's line (7.12); off, it commits and fetches only |
+| `push.branch` | none | the owner's: the branch on `deliver.remote` that the target's tip is pushed to after each landing, such as `next`; `none` pushes nothing; `main` on the remote moves only at a release |
 | `sync.keep` | `30` | days a picture, run log or probe file of finished or retired work stays on a shared record's line (7.12) |
 | `pr.depth` | `2` | with `deliver pr`, the most batches in one stack of pull requests, each standing on the one below (7.7.1, item 8); `1` stacks nothing |
 | `pr.open` | `3` | with `deliver pr`, the most batches that wait for their pull request at once (green at the reported tip, recorded or not); while that many wait, nothing new is dispatched (7.7.1, item 10) |
@@ -32,6 +33,7 @@ Configuration is the fold of `config` events over these defaults.
 | `merge.by` | `owner` | who merges the pull requests of the record's own repository: `owner` or `worker`, the worker that stays with the pull request (7.7.1, item 11); `merge.by.<name>` says it for the repository `repo add` named so, `owner` by default as well |
 | `checkpoint.cards` | `15` | review debt threshold in cards |
 | `checkpoint.lines` | `2000` | review debt threshold in changed lines |
+| `checkpoint.look` | `1440` | minutes a card may wait for someone's look (a `[see]` criterion, 6.3) before a debt review starts, whatever the debt's count (6.6, 7.6, 11.1) |
 | `checkpoint.check` | `full` when `checks.full` exists | check expected green at the tip for the release gate |
 | `rounds` | `2` | most review rounds on one batch |
 | `attempts` | `3` | most times one batch comes back to its worker before the lead is called; a landing conflict with a tip of the target the batch has not met before is not counted |

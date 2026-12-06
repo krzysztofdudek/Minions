@@ -195,6 +195,13 @@ A probe is one shell command that exits non-zero while the thing its card descri
   A standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`.
 - `probe retire <P> --why "…" --words "…"` takes one off guard.
   Owner only.
+- A standing probe whose act a card deliberately changes is replaced by that card's worker, in its report, under `probe_twins`: `{"replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path of each file, outside the checkout>"], "at": "<a commit before the fix P7 guards>", "why": "…"}`.
+  The tool copies each file into `probes/B<n>/` (the batch's first number), runs the twin in a checkout of `at` made for the run and removed after it, where it must fail, and in the batch's worktree, where it must pass; otherwise the report is refused.
+  It refuses a probe that is not standing in the batch's repository, one of a card of the batch (that one must pass), one named twice, a file that does not exist, an `at` that is no commit, and a command that names a file under `{probes}` that is not there.
+  At the landing the replaced probe is left out of the standing probes and the twin runs in its place, on `M`; red, the batch goes back (`the twin of P7 fails after the merge`).
+  When the batch lands the twin is registered on the card the old probe guards, with its red run, `at` and its green run at the landing, and the old probe is retired by the batch's worker: `replaced by its twin P12 in B3: <why>`; the answer says `P7 retired: its twin P12 guards card 41 now`.
+  A standing probe that turns red and is not named there still sends the batch back.
+  The retired probe is a change to what protects (9); every review of the batch lists the replacement to judge (8.2).
 - `add … --probe "<command>"` files a card and registers its probe in one call.
   Finders of defects (testers, reviewers) are expected to file that way.
 
@@ -245,6 +252,7 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
 - `before`: the batch does not land until a review of it has ended with no confirmed blocking finding, or every blocking finding had a probe and every probe now passes.
 - `checkpoint`: the batch lands at once and joins the **review debt**.
   A debt review (7.6) pays the debt.
+  A card whose `[see]` criterion has waited longer than `checkpoint.look` starts one as well, whatever the count.
 - `none`: no review.
   A `[see]` criterion on such a card still needs a `card.see` or a review, so a landed batch that holds an unsatisfied `[see]` criterion is in the debt too.
 

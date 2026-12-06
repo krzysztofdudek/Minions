@@ -6,6 +6,7 @@ import { MARKERS_REVIEWED } from './state.mjs';
 import { landedItems, unjudgedItems, flagSettled, doubtWaiting, settledText, doubtText } from './flags.mjs';
 import { unheldWaits, failedCall } from './waits.mjs';
 import { clockMs } from './clock.mjs';
+import { seatsView } from './seats.mjs';
 import { median, plural, short, Refusal, processCache } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
@@ -237,6 +238,13 @@ export function health(ctx) {
   const conflicts = conflictFiles(b);
   const cost = probeCost(b);
   const calls = leadCalls(b);
+  const seats = seatsView(ctx.env);
+  const seated = seats.cap == null ? {} : {
+    seats: {
+      value: seats.running, cap: seats.cap, waiting: seats.waiting.map((w) => w.name), here: seats.waiting.some((w) => w.root === ctx.root), level: seats.full ? 'warn' : 'ok',
+      label: 'agents at once on this machine', text: `${seats.running} of ${seats.cap}${seats.waiting.length ? ` · waiting for a seat: ${seats.waiting.map((w) => w.name).join(', ')}` : ''}`, detail: '', cmd: `${m} hub agents`,
+    },
+  };
   const out = {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
@@ -255,6 +263,7 @@ export function health(ctx) {
     words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the last seen`, cmd: `${m} owner` },
     ...damaged,
     ...requirements,
+    ...seated,
   };
   if (lag) {
     for (const x of [out.side_work, out.probes]) {
@@ -455,6 +464,8 @@ export function healthDetail(ctx, key) {
     items = conflictFiles(b).map((f) => ({ label: f.file, text: plural(f.n, 'conflict'), n: f.n }));
   } else if (key === 'lead_calls') {
     items = leadCalls(b).failed.map((l) => ({ label: `L${l.no}`, situation: l.situation, text: `${l.situation}${l.ref ? ` on ${b.label(l.ref)}` : ''}: ${l.note ?? ''}`, at: l.closedAt }));
+  } else if (key === 'seats') {
+    items = seatsView(ctx.env).waiting.map((w) => ({ label: w.name, root: w.root, since: w.since, here: w.root === ctx.root }));
   } else if (key === 'words') {
     items = b.ownerWords(b.seen?.n ?? 0).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
   }

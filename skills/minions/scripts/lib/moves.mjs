@@ -19,7 +19,7 @@ export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
   const slots = b.dispatchSlots();
   const pr = b.deliversPr();
-  const cards = b.cardsIn('ready').filter((c) => !b.dispatchBlockers(c).length && !b.unshaped(c));
+  const cards = b.cardsIn('ready').filter((c) => !b.dispatchBlockers(c).length && !b.unshaped(c) && !b.needsRepro(c));
   const groups = new Map();
   for (const c of cards.sort(byRank)) {
     const area = c.area ?? null;
@@ -47,7 +47,7 @@ export function proposals(b, { every = false, lacks = () => [] } = {}) {
 
 export function boardStill(b) {
   if (b.openBatches().length) return false;
-  return !b.cardsIn('ready').some((c) => !b.blocked(c) && !b.unshaped(c));
+  return !b.cardsIn('ready').some((c) => !b.blocked(c) && !b.unshaped(c) && !b.needsRepro(c));
 }
 
 export function liveAgent(b, ref) {
@@ -329,15 +329,19 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const open = [...b.reviews.values()].some((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
     const cmd = ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`);
     if (open) continue;
-    if (ctx.noCheckout(repo) && (b.debtOver(d) || (d.cards && boardStill(b)))) {
+    const overdueLooks = b.looksOverdue(d);
+    if (ctx.noCheckout(repo) && (b.debtDue(d) || (d.cards && boardStill(b)))) {
       add(`the debt of ${plural(d.cards, 'card')} in ${repo} waits for a review: no checkout of ${repo} here`, `${m} repo add ${repo} <its folder>`, { engine: false });
       continue;
     }
     if (b.debtOver(d)) add(`review debt is over the threshold${repo ? ` in ${repo}` : ''}: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, cmd, { engine: reviewer });
+    else if (overdueLooks.length) add(`${plural(overdueLooks.length, 'card')} ${overdueLooks.length > 1 ? 'have' : 'has'} waited for a look longer than ${b.config.get('checkpoint.look')} min${repo ? ` in ${repo}` : ''}: review the debt`, cmd, { engine: reviewer });
     else if (d.cards && boardStill(b)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${repo ? ` in ${repo}` : ''}: review it so the board can finish`, cmd, { engine: reviewer });
   }
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });
+  const bare = b.cardsIn('ready').filter((c) => b.needsRepro(c));
+  if (bare.length) add(`${bare.length} ready defect card${bare.length > 1 ? 's have' : ' has'} nothing a command can run to show its fault: ${bare.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} probe ${bare[0].no} "<a command that fails now>"`);
   const offered = proposals(b, { every: true, lacks: (cs) => ctx.lacks(cs) });
   for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && ctx.lacks(x.cards).length)) {
     const nos = p.cards.map((c) => c.no).join(' ');

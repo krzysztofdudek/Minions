@@ -1164,7 +1164,8 @@ const HEALTH = [
   { id: 'defaults', key: 'defaults', name: 'Defaults in force' },
   { id: 'red', key: 'landings', name: 'Red landings, conflicts, reverts' },
   { id: 'stalled', key: 'stalled', name: 'Stalled work' },
-  { id: 'damaged', key: 'damaged', name: 'Damaged record lines', whenPresent: true }
+  { id: 'damaged', key: 'damaged', name: 'Damaged record lines', whenPresent: true },
+  { id: 'seats', key: 'seats', name: 'Agents at once on this machine', whenPresent: true }
 ];
 
 function waitsOf(c, st) {
@@ -1278,6 +1279,7 @@ function healthTiles(M) {
     if (d.id === 'defaults') { t.line = x.value ? (x.detail || '').split(', ').slice(0, 2).map((s) => s.replace(/ since .*/, '')).join(', ') + ' running on ' + (x.value === 1 ? 'its default' : 'their defaults') : 'every question has an answer'; t.word = x.value ? 'waits on you' : 'fine'; if (x.value) t.level = 'you'; }
     if (d.id === 'red') { const conf = x.conflicts || 0, rev = x.reverts || 0; t.value = String((x.value || 0) + conf + rev); t.line = 'red ' + (x.value || 0) + ' · conflicts ' + conf + ' · reverts ' + rev; t.word = (x.value || conf || rev) ? 'see the detail' : 'fine'; if (t.level === 'warn') t.level = 'plain'; }
     if (d.id === 'stalled') { t.line = x.value ? 'open batches with no agent, commit or event: ' + (x.detail || '') : 'no open batch has gone quiet'; t.word = x.value ? 'needs a look' : 'fine'; }
+    if (d.id === 'seats') { t.value = x.value + ' of ' + x.cap; t.line = (x.waiting || []).length ? 'waiting for a seat: ' + x.waiting.join(', ') : x.value >= x.cap ? 'every seat is taken; no board waits' : 'a board may raise ' + plural(x.cap - x.value, 'more agent'); t.word = x.here ? 'this board waits' : x.value >= x.cap ? 'full' : 'fine'; t.level = x.here ? 'warn' : 'plain'; }
     if (d.id === 'damaged') { t.line = plural(x.value, 'line') + ' of the record cannot be read, so what ' + (x.value === 1 ? 'it' : 'they') + ' held is missing'; t.word = 'needs a look'; }
     if (x.lag) { t.line += ' · ' + x.lag; if (t.word === 'fine' || t.word === 'none yet') t.word = 'behind'; }
     return t;
@@ -2648,7 +2650,7 @@ function vPlan() {
   const L = M();
   const f = S.f;
   const nOn = filterCount();
-  const tb = '<div class="toolbar" role="toolbar" aria-label="Grouping and filters">' + Picker.trigger('planby') +
+  const tb = '<div class="toolbar board-filters" role="toolbar" aria-label="Grouping and filters">' + Picker.trigger('planby') +
     Picker.trigger('tag') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
     '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
     (anyFilter() ? '<button type="button" class="btn sm quiet ph-hide" data-act="clearf" data-k="f-clear">Clear filters</button>' : '') +
@@ -2676,7 +2678,7 @@ function planPath(group, no) { return 'plan' + (group ? '/' + encodeURIComponent
 Picker.define('planby', () => {
   const P = planOf(M());
   const full = planBys().length >= PLAN_LEVELS;
-  return { label: 'Group by', all: 'Tags with no family', multi: true, empty: 'Nothing to group by.', value: planBys(), onChange: (v) => { S.planBy = v.slice(0, PLAN_LEVELS); savePlanPrefs(); go(planPath(), true); },
+  return { label: 'Group by', all: 'Tags with no family', multi: true, empty: 'Nothing to group by.', value: planBys(), onChange: (v) => { S.planBy = v.slice(0, PLAN_LEVELS); savePlanPrefs(); go(planPath(), true); }, onDone: closeFilterSheet,
     options: P.families.map((x) => ({ value: x, label: x, note: 'the tags of this family' + (full ? ' · up to ' + PLAN_LEVELS + ' levels' : '') })).concat([{ value: PLAN_REQ, label: 'Request', note: 'the references of the cards' + (full ? ' · up to ' + PLAN_LEVELS + ' levels' : '') }, { value: PLAN_AREA, label: 'Area', note: 'the area of the cards' + (full ? ' · up to ' + PLAN_LEVELS + ' levels' : '') }]) };
 });
 
@@ -2988,7 +2990,7 @@ function engineHtml(L) {
   const on = !!(b.engine || {}).on;
   const lands = L.st.landings || [];
   return '<section><div class="engst"><span class="lamp ' + e[0] + '" aria-hidden="true"></span><div>' + e[1] + '<small>' + esc(e[3] || '') + (b.engineAt ? ' · ' + (on ? 'on since ' : 'off since ') + (sameDay(ms(b.engineAt), now()) ? clock(ms(b.engineAt)) : dayLabel(ms(b.engineAt))) : '') + '</small></div></div>' +
-    '<dl class="kvl"><dt>Worker slots</dt><dd>' + (L.running.filter((a) => a.role === 'worker').length + L.handed.length) + ' of ' + (b.wip || 0) + '</dd><dt>Reviews running</dt><dd>' + L.running.filter((a) => a.role === 'reviewer').length + '</dd><dt>Attempts per batch</dt><dd>' + (b.attempts || 0) + '</dd><dt>Review mode</dt><dd>' + esc(b.mode || '') + '</dd><dt>Landing check</dt><dd>' + esc(b.landCheck || 'none') + '</dd></dl></section>' +
+    '<dl class="kvl"><dt>Worker slots</dt><dd>' + (L.running.filter((a) => a.role === 'worker').length + L.handed.length) + ' of ' + (b.wip || 0) + '</dd><dt>Reviews running</dt><dd>' + L.running.filter((a) => a.role === 'reviewer').length + '</dd><dt>Attempts per batch</dt><dd>' + (b.attempts || 0) + '</dd><dt>Review mode</dt><dd>' + esc(b.mode || '') + '</dd><dt>Landing check</dt><dd>' + esc(b.landCheck || 'none') + '</dd><dt>Push after landing</dt><dd>' + esc(b.push || 'none') + '</dd></dl></section>' +
     '<section><h3 class="lbl">Budget today</h3>' + meter('Agents started', bd.agents, (x) => String(x)) + meter('Tokens', bd.tokens, tok) + meter('Cost', bd.usd, (x) => '$' + Number(x).toFixed(2)) + '</section>' +
     '<section><h3 class="lbl">Today</h3><div class="nums"><div><b>' + t.landed + '</b><span>batch' + (t.landed === 1 ? '' : 'es') + ' landed</span></div><div><b>' + t.cards + '</b><span>card' + (t.cards === 1 ? '' : 's') + ' done</span></div><div><b>' + t.red + '</b><span>red landing' + (t.red === 1 ? '' : 's') + '</span></div></div></section>' +
     '<section><h3 class="lbl">Landings</h3>' + (lands.length ? '<ul class="lands titled">' + lands.map((l) => '<li>' + ev(l.ok ? 'seen' : 'failed', '', ' ') + '<span class="bt" title="' + esc(l.detail || '') + '"><b>' + aboutHtml(l.cards, 'A landing') + '</b><small class="nm">' + esc([l.batch, cardsTag(l.cards), l.commit, l.ok ? 'landed' : l.kind === 'conflict' ? 'conflict' : 'came back ' + l.kind, l.check ? (l.check.name || '') + ' ' + (l.check.green ? 'green' : 'red') : '', l.by ? startedWord(l) : ''].filter(Boolean).join(' · ')) + '</small></span>' + tc(l.at) + '</li>').join('') + '</ul>' : '<p class="muted" style="font-size:13px">Nothing has landed yet.</p>') + '</section>';
@@ -3154,6 +3156,7 @@ function healthDetail(t) {
   if (t.id === 'red') return items.length ? '<ul class="lands">' + items.map((l) => '<li>' + ev(l.kind === 'revert' ? 'failed' : l.landed ? 'seen' : 'failed', '', ' ') + '<span class="mono">' + esc(l.label) + '</span><span class="mono">' + esc(l.run || '') + '</span><span class="muted" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + esc(l.detail || '') + '">' + esc(l.kind === 'revert' ? 'reverted' : l.kind === 'conflict' ? 'conflict' : 'came back ' + l.kind) + (l.landed ? ' · landed later' : '') + '</span>' + tc(l.at) + '</li>').join('') + '</ul><p class="muted" style="font-size:12.5px;margin-top:10px">A red landing leaves the target untouched: the batch goes back to its worker.</p>' : hEmpty('No landing came back red.', 'Conflicts and reverts would show here too.');
   if (t.id === 'probes') return items.length ? '<p style="font-size:13.5px">' + plural(items.length, 'probe') + ' guard done cards and run at every landing.</p><ul class="hlist" style="margin-top:10px">' + items.map((p) => '<li>' + ev(p.state === 'green' ? 'seen' : p.state === 'red' ? 'failed' : 'pending', '', ' ') + '<span class="mono" style="font-size:12px">' + esc(p.label) + '</span><span>' + (p.card ? '<a class="lnk" style="border:0" href="#/board/' + p.card.no + '">card ' + p.card.no + ' · ' + esc(p.card.title) + '</a>' : '') + '<br><span class="muted" style="font-size:12px">' + esc(p.state === 'unknown' ? 'not run at the tip yet' : p.state + ' at the tip (' + p.run + ')') + '</span></span></li>').join('') + '</ul>' : hEmpty('No probe stands guard yet.', 'A probe of a done card runs at every later landing.');
   if (t.id === 'outside') return items.length ? '<p style="font-size:13.5px">Commits on the target that no landing and no card carries:</p><ul class="hlist" style="margin-top:10px">' + items.map((c) => '<li><span class="mono" style="font-size:12px">' + esc(c.commit) + '</span><span>' + esc(c.subject || '') + (c.at ? ' <span class="muted">· ' + tc(c.at) + '</span>' : '') + '</span></li>').join('') + '</ul>' : hEmpty('Every commit belongs to a card.', 'The tool compares the target with the landings of the board.');
+  if (t.id === 'seats') return '<p style="font-size:13.5px">The hub’s settings let ' + plural((d.indicator || {}).cap || 0, 'agent') + ' run at once on this machine, over every board it drives. A free seat goes to the waiting board that holds the fewest, then to the one that has waited longest.</p>' + (items.length ? '<ul class="hlist" style="margin-top:10px">' + items.map((w) => '<li><span class="mono" style="font-size:12px">' + esc(w.label) + (w.here ? ' (this board)' : '') + '</span><span>waits for a seat since ' + tc(w.since) + '</span></li>').join('') + '</ul>' : hEmpty('No board waits for a seat.', 'A board whose agents the limit holds back shows here.'));
   if (t.id === 'damaged') return '<p style="font-size:13.5px">The board is shown without these lines:</p><ul class="hlist" style="margin-top:10px">' + items.map((l) => '<li><span class="mono" style="font-size:12px">' + esc(l.file) + '</span><span>line ' + l.line + '</span></li>').join('') + '</ul>';
   if (t.id === 'stalled') return items.length ? items.map((b) => '<div class="hitem"><h3>' + aboutHtml(b.cards.map((c) => c.no), 'A batch') + ' <span class="muted mono" style="font-size:max(11.5px, var(--t-min, 0px))">' + esc(b.label + (b.worker ? ' · worker ' + b.worker : b.reviewer ? ' · reviewer ' + b.reviewer : '')) + '</span></h3><p>No agent, commit or event since ' + tc(b.since) + '</p><p>' + cardsInline(b.cards) + '</p></div>').join('') : hEmpty('Nothing has stalled.', plural(M().running.length, 'agent') + ' alive; every open batch moved recently or has a live agent.');
   return '';

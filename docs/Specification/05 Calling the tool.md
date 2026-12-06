@@ -37,6 +37,7 @@ minions <command> [arguments] [--root <dir>] [--record <id>] [--by <name>] [--wo
 - **Own name.**
   When the tool prints a command for an agent to run, it prints `minions …` if a `minions` on `PATH` resolves to this installation, and `node "<absolute path>/minions.mjs" …` otherwise.
   An output of several lines (a digest, `owner`, `health`) says the long form once, in a first line `minions below is: node "<absolute path>/minions.mjs"`, and writes `minions` in the rest.
+  The session start is the exception: where `minions` on `PATH` does not resolve to this installation, it writes the long form in every line and has no first line, since the console runs each command as written.
   A brief and a visit never shorten: they print the long form in every command when `minions` on `PATH` is another installation, since the agent that reads them runs each command as written.
   A prompt the engine hands an agent names the tool the engine runs, as `node <absolute path>/minions.mjs`, never the bare name, because a remote agent finds `minions` on its own `PATH`.
   A path with a space or another character outside letters, digits and `. , : - _ /` (a folder such as `Jan Kowalski` on Windows) goes in single quotes, `node '<absolute path>/minions.mjs'`, which a POSIX shell and PowerShell both read as they stand; only a path that holds a single quote or a control character stops the agent from starting, and the owner is asked.

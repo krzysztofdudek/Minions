@@ -8,7 +8,6 @@ import { parseCards } from './input.mjs';
 import { CLASSES, KINDS, DOC_MAX, normDoc, docProblem, cardLine, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { refsOf } from './refs.mjs';
-import { tagsOf } from './tags.mjs';
 import { evidence } from './views.mjs';
 import { Refusal, UsageError, cut, ensureDir, hasWords, plural, quote } from './util.mjs';
 import { exhibitFile } from './carried.mjs';
@@ -281,7 +280,7 @@ function readHandover(ctx, file) {
     return {
       id: id(c.id, at, 'id'), no: cardNo(c.no), title, why: str(c.why, at, 'why'), plain: str(c.plain, at, 'plain'), criteria,
       class: one(c.class, CLASSES, 'class'), difficulty: one(c.difficulty, DIFFICULTIES, 'difficulty'), kind: one(c.kind, KINDS, 'kind'),
-      area: str(c.area, at, 'area') || null, tags: tagsOf([], strings(c.tags, at, 'tags').map(oneLine), (problem) => bad(`${at}: ${problem}`)), repo: str(c.repo, at, 'repo') || null,
+      area: str(c.area, at, 'area') || null, tags: [...new Set(strings(c.tags, at, 'tags').map(oneLine).filter(Boolean))], repo: str(c.repo, at, 'repo') || null,
       refs, out, doc: doc ? normDoc(doc) : null, ...links,
       for: c.for ?? null, needs: [...new Set(needs)], result: result === 'merge' ? null : result, on,
       linked: Object.fromEntries(Object.entries(linked).filter(([k, v]) => CARD_ID.test(k) && obj(v)).map(([k, v]) => [k, { no: cardNo(v.no), title: oneLine(str(v.title, at, 'title') ?? ''), origin: origin(v.origin, at) }])),

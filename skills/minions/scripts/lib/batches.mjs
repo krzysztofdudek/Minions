@@ -7,6 +7,7 @@ import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf } from './git.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
+import { twinEntries, proveTwins, twinsOf, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
 import { farParts, boardKey } from './boards.mjs';
@@ -117,6 +118,53 @@ function cardsNos(cards) {
   return cards.map((c) => c.no).join(' ');
 }
 
+function reproRefusal(text, tryLine, card) {
+  const r = new Refusal(text, tryLine);
+  r.reproduction = card;
+  return r;
+}
+
+function reproducedAt(ctx, card, repoDir, start) {
+  const b = ctx.board();
+  const probes = b.liveProbes(card);
+  const checks = new Set(card.criteria.filter((c) => c.by === 'run').map((c) => c.check || b.landCheckName()));
+  const runs = [...b.runs.values()];
+  const atStart = (r) => r.state === 'done' && !r.dirty && !r.tampered && (start == null ? r.commit == null : r.commit === start);
+  if (runs.some((r) => atStart(r) && r.exit !== 0 && (r.probe ? probes.some((p) => p.id === r.probe) : checks.has(r.check)))) return true;
+  const fresh = probes.filter((p) => !runs.some((r) => atStart(r) && r.probe === p.id));
+  if (!fresh.length) return false;
+  let dir = ctx.root;
+  let wt = null;
+  if (repoDir && start) {
+    wt = worktreePath(ctx, repoDir, `${b.loop}-repro-${card.no}`);
+    if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt}, then run the dispatch again`);
+    fs.mkdirSync(path.dirname(wt), { recursive: true });
+    git(repoDir, ['worktree', 'add', '-q', '--detach', wt, start]);
+    dir = wt;
+  }
+  try {
+    return fresh.some((p) => {
+      const r = runProbe(ctx, p, dir, { expect: 'fail', where: 'target' });
+      return r.state === 'done' && r.exit !== 0 && !r.tampered;
+    });
+  } finally {
+    if (wt) removeWorktree(ctx, repoDir, wt, null);
+  }
+}
+
+function refuseUnreproduced(ctx, cards, { repoDir, start }) {
+  for (const c of cards) {
+    if (c.kind !== 'defect') continue;
+    const b = ctx.board();
+    const branch = b.branchOf(c.repo ?? null);
+    const tryLine = ctx.cmd(`probe ${c.no} "<a command that fails on ${branch} now>"`);
+    const un = b.unreproduced(c);
+    if (un) throw reproRefusal(`card ${c.no} is a defect its worker could not reproduce (B${un.batch.no}): it is not given to a worker again until a probe that shows its fault is added`, tryLine, c);
+    if (b.needsRepro(c)) throw reproRefusal(`card ${c.no} is a defect with nothing a command can run to show its fault: no probe and no check of its own, so no worker is given it`, tryLine, c);
+    if (!reproducedAt(ctx, c, repoDir, start)) throw reproRefusal(`card ${c.no} is a defect with no reproduction red on ${branch} now, so no worker is given it`, tryLine, c);
+  }
+}
+
 export function dispatch(ctx, cards, { worker, model, here, bring, force } = {}) {
   const b = ctx.board();
   if (here && bring) throw new Refusal('--here works in the target checkout and --bring in a checkout the worker brings: pick one', ctx.retry('', { drop: ['bring'] }));
@@ -177,6 +225,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   const lines = [];
   const t = here ? null : copyOf ? onBranch(ctx, repoDir, copyOf) : freshTarget(ctx, repoDir, { repo });
   if (t && !t.tip) throw noTarget(ctx, t, repoDir);
+  refuseUnreproduced(ctx, cards, { repoDir, start: here ? base : on ? on.tip : t.tip });
   const [ev] = ctx.append([(prev, nextNo) => {
     const no = nextNo('batch');
     const w = worker ?? `w${no}`;
@@ -325,7 +374,8 @@ function normReport(ctx, batch, data, docs = {}) {
       const words = String(val.note ?? '').split(/\s+/).filter(hasWords).length;
       if (words < STUCK_NOTE_WORDS) throw reportRefusal(ctx, `card ${card.no} is stuck with ${words ? `a note of ${words} ${words === 1 ? 'word' : 'words'}` : 'no note'}: its note is the question that stops the card, in at least ${STUCK_NOTE_WORDS} words that say what is undecided (such as "which price the bundle shows: the list price or the discount?")`);
     }
-    out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined };
+    if (val.reproduced === false && (val.state !== 'stuck' || card.kind !== 'defect')) throw reportRefusal(ctx, `card ${card.no}: "reproduced": false goes with a defect reported stuck, and its note says what was tried`);
+    out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined, reproduced: val.reproduced === false ? false : undefined };
     if (val.state === 'done' && 'changelog' in val) {
       const cl = parseChangelog(val.changelog);
       if (cl.error) throw reportRefusal(ctx, `card ${card.no}: ${cl.error}`);
@@ -547,6 +597,9 @@ function reportBatch(ctx, batch, data) {
   const cards = normReport(ctx, batch, data, docs);
   const links = linkEntries(ctx, data.links);
   const rewrites = testRewriteEntries(ctx, data.test_rewrites);
+  const twinsGiven = twinEntries(ctx, batch, data.probe_twins, wt, (what) => {
+    throw reportRefusal(ctx, what);
+  });
   if (result === 'show' && !links.length && !exhibits.some((x) => fs.existsSync(path.resolve(wt, x.path)) && fs.statSync(path.resolve(wt, x.path)).isFile())) {
     throw reportRefusal(ctx, `B${batch.no} is shown, not merged, and its report gives nothing to look at: hand in an exhibit (a file in ${wt}) or a link in "links"`);
   }
@@ -564,6 +617,7 @@ function reportBatch(ctx, batch, data) {
   if (ruled?.commit && ruled.commit === tip && ruled.n > (batch.reports.at(-1)?.n ?? 0) && !ruling) {
     throw reportRefusal(ctx, `B${batch.no} came back because ${ruled.detail}, and ${short(tip)} is the work it came back with: read ${ctx.cmd(`brief B${batch.no}`)}, change what you built under the old ruling and commit; if nothing you built depends on it, say why under "ruling" in the report`);
   }
+  const twins = proveTwins(ctx, batch, twinsGiven, wt);
   const stack = inGit ? stackOnReport(ctx, batch, wt, tip) : {};
   const who = { by: batch.worker };
   const stuckEvents = [];
@@ -574,7 +628,7 @@ function reportBatch(ctx, batch, data) {
     }
   }
   const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base }, ...docEdits, ...stuckEvents]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);
@@ -690,7 +744,9 @@ function verifyLanding(ctx, batch, dir, { where = 'landing', skipOwn = false, gr
     const p = nb.probes.get(pid);
     if (p && !p.retired && !own.includes(p)) own.push(p);
   }
-  const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(repo).filter((p) => !own.includes(p)) : [];
+  const twins = skipOwn ? [] : members.flatMap((x) => twinsOf(x).map((t) => ({ x, t })));
+  const replaced = new Set(twins.map(({ t }) => t.probe));
+  const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(repo).filter((p) => !own.includes(p) && !replaced.has(p.id) && !(skipOwn && members.some((x) => p.batch === x.id))) : [];
   const list = skipOwn ? standing : [...own, ...standing];
   out.probes.total = list.length;
   for (const p of list) {
@@ -703,6 +759,18 @@ function verifyLanding(ctx, batch, dir, { where = 'landing', skipOwn = false, gr
         : { kind: 'guard', run: r, text: `P${p.no} (card ${card.no}: ${card.title}) fails after this change`, detail: `P${p.no}` };
       return out;
     }
+    out.probes.green++;
+  }
+  out.twins = new Map();
+  for (const { x, t } of twins) {
+    const r = runTwin(ctx, x, t, dir, where, of);
+    out.probes.total++;
+    if (r.exit !== 0 || r.tampered) {
+      const old = nb.probes.get(t.probe);
+      out.red = { kind: 'probe', run: r, text: `the twin of P${old?.no} fails after the merge`, detail: `the twin of P${old?.no}` };
+      return out;
+    }
+    out.twins.set(twinKey(x, t), r);
     out.probes.green++;
   }
   return out;
@@ -848,7 +916,7 @@ function doneLine(ctx, batch) {
 function debtLine(ctx, repo) {
   const b = ctx.board();
   const d = b.debt(repo);
-  if (!b.debtOver(d)) return null;
+  if (!b.debtDue(d)) return null;
   return `debt ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}: review due (${ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`)})`;
 }
 
@@ -867,7 +935,7 @@ function uncommitted(ctx, batch) {
 
 function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, keep = false, dirty = [], away = null }) {
   ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect: prot.items, lines: prot.lines }]);
-  const lines = [];
+  const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(ctx.board(), batch)], { allowFail: true });
   dropScopeRefs(ctx.board(), batch, repoDir);
   if (away) lines.push(`its checkout ${batch.worktree}${batch.branch ? ' and its branch stay' : ' stays'} on ${away}`);
@@ -896,20 +964,20 @@ export function moveTarget(ctx, repoDir, commit, from, repo = null) {
   const b = ctx.board();
   const tc = checkoutOf(repoDir, b.branchOf(repo));
   if (!tc) {
-    const r = git(repoDir, ['update-ref', targetRef(b), commit, from], { allowFail: true });
+    const r = git(repoDir, ['update-ref', targetRef(b, repo), commit, from], { allowFail: true });
     if (r.ok) return { ok: true };
-    return { ok: false, moved: revParse(repoDir, targetRef(b)) !== from, err: r.err };
+    return { ok: false, moved: revParse(repoDir, targetRef(b, repo)) !== from, err: r.err };
   }
   if (head(tc) !== from) return { ok: false, moved: true };
   const r = git(tc, ['merge', '--ff-only', '-q', commit], { allowFail: true });
   if (r.ok) return { ok: true, checkout: tc };
-  return { ok: false, moved: revParse(repoDir, targetRef(b)) !== from, checkout: tc, err: (r.err || r.out).split('\n').filter(Boolean).slice(0, 4).join(' ') };
+  return { ok: false, moved: revParse(repoDir, targetRef(b, repo)) !== from, checkout: tc, err: (r.err || r.out).split('\n').filter(Boolean).slice(0, 4).join(' ') };
 }
 
 export function recoverLanding(ctx, repoDir, repo = null) {
   const b = ctx.board();
   if (!b.branchOf(repo)) return [];
-  const tip = revParse(repoDir, targetRef(b));
+  const tip = revParse(repoDir, targetRef(b, repo));
   const info = tip ? commitInfo(repoDir, tip) : null;
   if (!info || info.parents.length < 2 || info.trailers['Minions-Loop'] !== b.loop) return [];
   const said = parseLabel(String(info.trailers['Minions-Batch'] ?? ''));

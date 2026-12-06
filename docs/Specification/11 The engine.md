@@ -67,7 +67,7 @@ Then, in order:
    A lead that ends `attempts` times without closing the call leaves it open and the move with the console (7.3); the engine asks the owner nothing about it.
    With no `lead` runner it opens no call for them.
 7. **Debt.**
-   Over a threshold, or under it when nothing else can move and the debt holds a card (7.3), and no open debt review for that repository and area: open one and start a reviewer.
+   Over a threshold, or a card has waited for a look longer than `checkpoint.look`, or under it when nothing else can move and the debt holds a card (7.3), and no open debt review for that repository and area: open one and start a reviewer.
    7a.
    **Waits nobody holds** (9).
    First close each open lead call `wait` on which no lead runs and whose wait has ended (note `what it was raised for no longer waits`).

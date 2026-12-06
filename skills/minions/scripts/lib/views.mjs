@@ -1242,7 +1242,7 @@ export function boardJson(ctx) {
   return {
     n: b.n, at: nowIso(),
     board: {
-      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), target: b.target, landCheck: cfg.landCheck(),
+      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), target: b.target, landCheck: cfg.landCheck(), push: cfg.get('push.branch'),
       engine: engineStatus(ctx), lead: boardLead(ctx), engineAt: b.engine.at ?? null, wip: cfg.get('wip'), attempts: cfg.get('attempts'), seen: b.seen ? b.seen.at : null,
       budget: budgetUse(b),
       credit: creditJson(b),

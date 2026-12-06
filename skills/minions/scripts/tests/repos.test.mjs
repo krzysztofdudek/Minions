@@ -186,3 +186,19 @@ test('repo add refuses a name that merge.by.<name> cannot carry, and records not
   e.ok(['set', 'merge.by.web-app', 'worker', '--words', 'they merge']);
   assert.equal(e.json(['config'])['merge.by.web-app'], 'worker');
 }));
+
+test('a landing in a repository whose target has another name moves that target, and the default target stays where it is', withEnv({}, (e) => {
+  const other = makeRepo(path.join(e.base, 'other'));
+  const check = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['repo', 'add', 'other', other]);
+  git(other, 'branch', 'trunk');
+  e.ok(['set', 'target.other', 'trunk', '--words', 'other lands on trunk']);
+  e.ok(['add', 'other page', '--c', '[run] the page is in the repository', '--area', 'ui', '--repo', 'other', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const mainBefore = git(other, 'rev-parse', 'main');
+  commitFile(wt, 'page.txt', 'page\n', '1: page');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed at [0-9a-f]{7} · fast green/m);
+  assert.equal(git(other, 'rev-parse', 'trunk'), e.events().find((x) => x.do === 'batch.land').commit);
+  assert.equal(git(other, 'rev-parse', 'main'), mainBefore);
+}));
