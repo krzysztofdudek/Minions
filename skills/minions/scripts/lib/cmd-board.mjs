@@ -1471,6 +1471,7 @@ function settleRead(ctx, q, rest) {
   if (!['keeps', 'against'].includes(raw)) throw new UsageError(`--read is keeps or against, not "${raw}"`, usage);
   if (rest.length) throw new Refusal(`--read rules on the answer Q${q.no} has; it takes no answer of its own`, usage);
   if (!q.answer) throw new Refusal(`Q${q.no} is not answered yet: there are no words to read`, ctx.cmd(`show Q${q.no}`));
+  if (q.answer.by === 'engine') throw new Refusal(`Q${q.no} was withdrawn by the engine: there are no words of the owner to read`, ctx.cmd(`show Q${q.no}`));
   const b = ctx.board();
   const now = b.defaultRead(q);
   if (now !== 'unread') throw new Refusal(`Q${q.no}'s answer is read already: ${now === 'keeps' ? 'it keeps its default' : now === 'against' ? 'it goes against its default' : 'it has no default to keep'}`, ctx.cmd(`show Q${q.no}`));

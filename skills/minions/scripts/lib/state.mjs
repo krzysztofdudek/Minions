@@ -6,6 +6,7 @@ import { splitOption, partsComplete } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
 import { ownerReadsEnglish } from './plain.mjs';
+import { inEnglish } from './english.mjs';
 import { clockMs } from './clock.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
@@ -1089,7 +1090,7 @@ export class Board {
   }
 
   defaultRead(q) {
-    if (!q?.default || !q.answer || q.answer.rewritten) return null;
+    if (!q?.default || !q.answer || q.answer.rewritten || q.answer.by === 'engine') return null;
     if (q.answer.ruled) return q.answer.ruled.keeps ? 'keeps' : 'against';
     const choice = q.answer.pick ? q.options[q.answer.pick - 1] : null;
     return readsDefault(q.default, q.answer.text, choice, q.options.filter((c) => c !== q.default)) ?? 'unread';
@@ -1321,32 +1322,40 @@ function saysKeep(s) {
   return left !== s && !ASKS_OTHER.test(left);
 }
 
+const plainWords = (s) => String(s ?? '').toLowerCase().replace(/’/g, '\'').replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
+const CLAUSE = /\s*[,;:–—]\s*|\.\s+|\s+-\s+/;
+
+// one clause in another language may hold the change he asks for
+function addsNothing(rest, said) {
+  return !ASKS_OTHER.test(rest) && rest.split(CLAUSE).every((c) => !c.trim() || c.trim() === said || inEnglish(c, true));
+}
+
 export function keepsDefault(fallback, answer, choice = null) {
-  const plain = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
-  if (choice != null) return plain(choice) === plain(fallback);
-  const text = plain(answer);
-  const said = plain(fallback);
-  const yes = /^(yes|ok)\b(.*)$/.exec(text);
-  if (yes) return !ASKS_OTHER.test(yes[2]);
+  if (choice != null) return plainWords(choice) === plainWords(fallback);
+  const text = plainWords(answer);
+  const said = plainWords(fallback);
+  if (said && text === said) return true;
+  const yes = /^(yes|ok)(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
+  if (yes) return addsNothing(yes[2], said) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said));
   if (said && text.startsWith(said)) {
     const rest = text.slice(said.length);
-    if (!rest) return true;
-    if (/^\s*[,;:\u2013\u2014-]/.test(rest) || /^\.\s/.test(rest)) return !ASKS_OTHER.test(rest);
+    if (/^\s*[,;:–—-]/.test(rest) || /^\.\s/.test(rest)) return addsNothing(rest.replace(/^[\s.-]+/, ''), said);
   }
-  const [head, ...more] = text.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
-  const [saidHead] = said.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
-  return saysKeep(head) && saysKeep(saidHead) && !ASKS_OTHER.test(more.join(' '));
+  const [head, ...more] = text.split(CLAUSE);
+  const [saidHead] = said.split(CLAUSE);
+  return saysKeep(head) && inEnglish(head, true) && saysKeep(saidHead) && addsNothing(more.join(', '), said);
 }
 
 const KEEP_WORD = new RegExp(KEEP_WORDS.source, 'iu');
 
+// words are weighed only when both the answer and the default are in English: "leave it" may be just what a default in another language says
 export function readsDefault(fallback, answer, choice = null, others = []) {
-  const plain = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
   if (keepsDefault(fallback, answer, choice)) return 'keeps';
   if (choice != null) return 'against';
-  const text = plain(answer);
-  if (others.some((o) => plain(o) === text) || /^(yes|ok)\b/.test(text) || ASKS_OTHER.test(text) || KEEP_WORD.test(text)) return 'against';
-  return null;
+  const text = plainWords(answer);
+  if (others.some((o) => plainWords(o) === text)) return 'against';
+  if (!inEnglish([fallback, ...others].join(' ')) || !inEnglish(text, true)) return null;
+  return ASKS_OTHER.test(text) || KEEP_WORD.test(text) ? 'against' : null;
 }
 
 export function builtToEarlier(card, requirement) {

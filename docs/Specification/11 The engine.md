@@ -21,6 +21,7 @@ Then, in order:
    Every tick, the engine on or off, first withdraws that question when a new day has begun, when the budget it names is no longer used up (the owner raised or removed the limit), or when nothing is left that the engine would start: an `answer` by `engine` whose text begins `withdrawn:`.
    Work that appears later the same day brings the question back.
    `stats` does not count a withdrawn question as answered.
+   A withdrawal is nobody's answer: it is not read against the question's default, raises no `keeps` call, and `answer --read` on it is refused.
    2a.
    **Merged pull requests.**
    With `deliver pr` and the engine on: find the work of each batch in an open pull request in the fetched target and land it (7.7.1, item 9).
