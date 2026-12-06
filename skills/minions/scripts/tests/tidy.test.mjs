@@ -53,15 +53,15 @@ test('tidy takes the checkouts and branches of finished batches, keeps the check
   const b3 = opened(e, 3);
 
   const dry = e.ok(['tidy', '--dry']);
-  assert.match(dry, /^B1 landed: would remove the worktree .* and the branch .*$/m);
-  assert.match(dry, new RegExp(`^B2 cancelled: would remove the worktree .* and the branch .*; its 1 commit would be kept under refs/minions/.*/B2-unlanded$`, 'm'));
+  assert.match(dry, /^B1 landed: would remove the worktree and the branch .*$/m);
+  assert.match(dry, new RegExp(`^B2 cancelled: would remove the worktree and the branch .*; its 1 commit would be kept under refs/minions/.*/B2-unlanded$`, 'm'));
   assert.match(dry, /^would clear 2 finished batches · 0 checkouts kept · open batches with a checkout here: 1 of 1$/m);
   assert.ok(fs.existsSync(b1.worktree) && fs.existsSync(b2.worktree));
   assert.equal(checkoutsOf(e), 4);
 
   const out = e.ok(['tidy']);
-  assert.match(out, /^B1 landed: removed the worktree .* and the branch .*$/m);
-  assert.match(out, /^B2 cancelled: removed the worktree .* and the branch .*; its 1 commit is kept under refs\/minions\/.*\/B2-unlanded$/m);
+  assert.match(out, /^B1 landed: removed the worktree and the branch .*$/m);
+  assert.match(out, /^B2 cancelled: removed the worktree and the branch .*; its 1 commit is kept under refs\/minions\/.*\/B2-unlanded$/m);
   assert.match(out, /^cleared 2 finished batches · 0 checkouts kept · open batches with a checkout here: 1 of 1$/m);
   assert.ok(!fs.existsSync(b1.worktree) && !fs.existsSync(b2.worktree));
   assert.ok(fs.existsSync(wt3));
@@ -83,14 +83,27 @@ test('tidy keeps a checkout that holds uncommitted changes and names what it hol
   assert.match(e.ok(['tidy']), /^cleared 0 finished batches · 1 checkout kept · open batches with a checkout here: 0 of 0$/m);
 }));
 
-test('tidy keeps the checkout and branch of a landed batch whose worker committed after its report, and says so', withEnv({}, (e) => {
+test('tidy takes the checkout and branch of a landed batch whose worker committed after its report, and keeps that commit under a ref', withEnv({}, (e) => {
   start(e);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const made = commitFile(wt, 'one.txt', '1\n', '1: one');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const b1 = leftBehind(e, 1, made);
   const later = commitFile(b1.worktree, 'later.txt', '2\n', '1: after the report');
-  assert.match(e.ok(['tidy']), /^B1 landed: kept the worktree .* and the branch .*: 1 commit on .* came after the report and did not land$/m);
+  assert.match(e.ok(['tidy', '--dry']), /^B1 landed: would remove the worktree and the branch .*; 1 commit on .* came after the report and did not land, and would be kept under refs\/minions\/.*\/B1-unlanded$/m);
   assert.ok(fs.existsSync(b1.worktree));
-  assert.equal(git(e.dir, 'rev-parse', `refs/heads/${b1.branch}`).trim(), later);
+  assert.match(e.ok(['tidy']), /^B1 landed: removed the worktree and the branch .*; 1 commit on .* came after the report and did not land, and is kept under refs\/minions\/.*\/B1-unlanded$/m);
+  assert.ok(!fs.existsSync(b1.worktree));
+  assert.deepEqual(branchesOf(e), ['main']);
+  assert.match(refsOf(e), new RegExp(`/B1-unlanded ${later}$`, 'm'));
+}));
+
+test('cancel keeps a checkout that holds uncommitted changes, whatever its result', withEnv({}, (e) => {
+  start(e);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'one.txt', '1\n', '1: one');
+  fs.writeFileSync(path.join(wt, 'scratch.txt'), 'not committed\n');
+  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^the worktree .* and the branch .* stay: they hold 1 commit and uncommitted changes in scratch\.txt$/m);
+  assert.ok(fs.existsSync(path.join(wt, 'scratch.txt')));
+  assert.equal(branchesOf(e).length, 2);
 }));

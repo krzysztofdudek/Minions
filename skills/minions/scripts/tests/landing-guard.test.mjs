@@ -13,7 +13,7 @@ function okCheck(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
 }
 
-test('a commit added to the branch after the report does not land: the landing merges the reported tip and keeps the branch', withEnv({}, (e) => {
+test('a commit added to the branch after the report does not land: the landing merges the reported tip, and the checkout and branch go while the late commit is kept under a reference', withEnv({}, (e) => {
   okCheck(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
   e.ok(['add', 'about page', '--c', '[run] green', '--class', 'critical', '--area', 'a', '--words', 'add it']);
@@ -24,14 +24,16 @@ test('a commit added to the branch after the report does not land: the landing m
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 reported: ready to land/);
   const late = commitFile(wt, 'late.txt', 'not reported\n', '1: after the report');
   const out = e.ok(['land', 'B1']);
+  const loop = e.events().find((x) => x.do === 'init').loop;
   assert.match(out, /^B1 landed at /m);
-  assert.match(out, new RegExp(`^1 commit on ${branch} came after the report and did not land; the branch and .+ stay$`, 'm'));
+  assert.match(out, new RegExp(`^removed the worktree and the branch ${branch}; 1 commit on ${branch} came after the report and did not land, and is kept under refs/minions/${loop}/B1-unlanded$`, 'm'));
   const landed = git(e.dir, 'rev-parse', 'main');
   assert.equal(git(e.dir, 'rev-parse', 'main^2'), reported);
   assert.ok(fs.existsSync(path.join(e.dir, 'about.txt')));
   assert.ok(!fs.existsSync(path.join(e.dir, 'late.txt')));
-  assert.equal(git(e.dir, 'rev-parse', `refs/heads/${branch}`), late);
-  assert.equal(git(wt, 'branch', '--show-current'), branch);
+  assert.ok(!fs.existsSync(wt), 'its checkout is gone');
+  assert.equal(git(e.dir, 'branch', '--list', branch), '', 'and so is its branch');
+  assert.equal(git(e.dir, 'rev-parse', `refs/minions/${loop}/B1-unlanded`), late);
   assert.equal(e.events().find((x) => x.do === 'batch.land').commit, landed);
 }));
 
@@ -293,7 +295,7 @@ test('an approving verdict on a batch that waits for a red target answers its ap
   assert.equal(e.json(['show', 'B2']).state, 'reported');
 }));
 
-test('recording a landing that a stop interrupted keeps the branch and the worktree when commits came after the report', withEnv({}, (e) => {
+test('recording a landing that a stop interrupted removes the checkout and branch when commits came after the report, and keeps those commits under a reference', withEnv({}, (e) => {
   okCheck(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
   e.ok(['add', 'half', '--c', '[run] green', '--area', 'c', '--words', 'half']);
@@ -310,11 +312,11 @@ test('recording a landing that a stop interrupted keeps the branch and the workt
   git(e.dir, 'merge', '--ff-only', '-q', merge);
   const out = e.ok(['land', 'B1']);
   assert.match(out, /^found a landing of B1 that was not recorded: recorded it$/m);
-  assert.match(out, new RegExp(`^1 commit on ${branch} came after the report and did not land; the branch and .+ stay$`, 'm'));
+  assert.match(out, new RegExp(`^removed the worktree and the branch ${branch}; 1 commit on ${branch} came after the report and did not land, and is kept under refs/minions/${loop}/B1-unlanded$`, 'm'));
   assert.equal(e.events().find((x) => x.do === 'batch.land').commit, merge);
-  assert.ok(fs.existsSync(wt));
-  assert.equal(git(e.dir, 'rev-parse', `refs/heads/${branch}`), late);
-  assert.equal(git(wt, 'branch', '--show-current'), branch);
+  assert.ok(!fs.existsSync(wt));
+  assert.equal(git(e.dir, 'branch', '--list', branch), '', 'the branch is gone');
+  assert.equal(git(e.dir, 'rev-parse', `refs/minions/${loop}/B1-unlanded`), late);
 }));
 
 test('conflict markers that are meant to be there are a protection change: the owner clears them with fine and the batch lands', withEnv({}, (e) => {
