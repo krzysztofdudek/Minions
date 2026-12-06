@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { git, head, dirtyFiles, topLevel } from './git.mjs';
-import { dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File } from './util.mjs';
+import { adoptLock, dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File } from './util.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
@@ -59,7 +59,7 @@ function takeExclusive(lock, check) {
 export async function execMain(arg) {
   const spec = readJson(execSpecFile(arg), null);
   if (!spec) return 2;
-  const release = spec.lock ? takeExclusive(spec.lock, spec.check) : null;
+  const release = spec.lock ? (spec.handover && adoptLock(spec.lock, spec.handover)) || takeExclusive(spec.lock, spec.check) : null;
   const started = realMs();
   // the engine started this wrapper as the leader of its own group: an agent kept in that group can be stopped through the recorded pid even when the wrapper dies before it writes the agent's
   const inGroup = !!spec.group && process.platform !== 'win32';
@@ -183,10 +183,10 @@ function execOnce(ctx, { cmd, cwd, timeout, lock, check, log }) {
   const dir = ownerOnlyDir(ctx.local('runs'));
   const specFile = path.join(dir, `.x-${token}.json`);
   const resultFile = path.join(dir, `.x-${token}.result.json`);
-  // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process
+  // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process; the wrapper then takes the lock over, since it and its check can outlive this process when it is killed
   const release = lock ? takeExclusive(lock, check) : null;
   try {
-    writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check }, { mode: 0o600 });
+    writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token }, { mode: 0o600 });
     spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   } finally {
     if (release) release();
