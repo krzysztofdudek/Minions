@@ -94,6 +94,7 @@ while [ $i -le 14 ]; do
   node "$cli" add "An idea on board $i" --kind idea --by w1 --plain "It saves a step. Without it you do it by hand." --root "$tmp/boards/other-$i" >/dev/null
   i=$((i + 1))
 done
+node "$cli" add "Send the invoice of the other board yourself" --for owner --plain "The invoice only goes out when you send it." --words "mine" --root "$tmp/boards/other-1" >/dev/null
 
 node "$cli" hub find add "$tmp/boards/*" >/dev/null
 node "$cli" hub --port $((port + 1)) --host 0.0.0.0 > "$tmp/hub.log" 2>&1 &

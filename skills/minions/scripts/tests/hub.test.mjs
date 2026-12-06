@@ -5,6 +5,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand } from './helpers.mjs';
+import { pagePiece } from '../lib/hub.mjs';
+import { PAGE_FILE } from '../lib/server.mjs';
 
 function raw(url, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
   const u = new URL(url);
@@ -76,7 +78,7 @@ test('hub find: patterns live in the user\'s own settings, find boards by folder
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(e.base, 'home', 'settings.json'), 'utf8')).hub.find, [deep]);
 }));
 
-test('hub: one page lists every board with its goal, columns, lead and waiting; the queues hold only what waits on the owner himself, over all boards; a record made later appears; an unreadable one is listed with its reason', withEnv({ git: false }, async (e) => {
+test('hub: one page lists every board with its goal, columns, lead and waiting; the one list holds only what waits on the owner himself, over all boards, in the shape its page shows; a record made later appears; an unreadable one is listed with its reason', withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
   e.ok(['tag', 'pay', '--title', 'Pay', '--words', 'w'], { cwd: alpha });
   e.ok(['add', 'first idea', '--plain', 'the owner reads this', '--tag', 'pay', '--ref', 'jira:AB-1', '--by', 'w9'], { cwd: alpha });
@@ -101,7 +103,7 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
     const page = await raw(url);
     assert.equal(page.status, 200);
     assert.equal(page.headers['x-frame-options'], 'DENY');
-    assert.match(page.body, /Yours to do/);
+    assert.doesNotMatch(page.body, /Yours to do|Yours to make ready|__BOARD_(CODE|STYLE)__/);
     const d = await state(url);
     const names = d.boards.map((b) => b.name).sort();
     assert.deepEqual(names, ['alpha', 'beta', 'broken']);
@@ -112,21 +114,21 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
     assert.equal(a.lead.line, 'nobody');
     const bad = d.boards.find((b) => b.name === 'broken');
     assert.ok(bad.error, 'an unreadable record carries its reason');
-    const q = d.queues.himself.find((i) => i.kind === 'question');
+    assert.equal(d.queues, undefined);
+    const q = d.items.find((i) => i.kind === 'question');
     assert.equal(q.boardName, 'alpha');
-    assert.equal(q.plain, 'Which colour?');
+    assert.equal(q.title, 'Which colour?');
     assert.equal(q.default, 'gold');
     assert.equal(q.open, `#/b/${a.key}/turn/Q1`);
     const b = d.boards.find((x) => x.name === 'beta');
     assert.equal(b.waiting, 0, 'a tick waits for whoever leads the board to write it up first');
-    assert.deepEqual([...d.queues.himself, ...d.queues.ready].map((i) => [i.boardName, i.kind]), [['alpha', 'question']]);
+    assert.deepEqual(d.items.map((i) => [i.boardName, i.kind]), [['alpha', 'question']], 'ideas are no items');
     assert.equal(a.stands.counts.owner, 1);
     assert.equal(b.stands.counts.owner, 0);
     assert.equal(b.stands.line, 'nothing on the owner: the engine is off; 1 thing waits for whoever leads the board');
     const ex = await raw(url, { path: `/b/${b.key}/exhibit/1/shot.png` });
     assert.equal(ex.status, 200);
     assert.equal(ex.body, 'png');
-    assert.ok(d.queues.himself.every((x, i, all) => i === 0 || all[i - 1].holds >= x.holds));
     const gamma = board(e, 'gamma', 'gamma goal');
     e.ok(['add', 'late idea', '--plain', 'late', '--by', 'w9'], { cwd: gamma });
     const later = await until(async () => (await state(url, '?scan')).boards.find((b) => b.name === 'gamma'));
@@ -176,6 +178,46 @@ test('hub: a board\'s own page opens inside the hub, its acts reach only that bo
     assert.equal(served.code, 0, served.all);
     assert.match(served.out, new RegExp(`the hub holds this board: ${url.replace(/[.]/g, '\\.')}b/${a}/`));
     assert.ok(!fs.existsSync(path.join(alpha, '.minions', 'local', 'server.json')));
+  } finally {
+    await stopHub(e, child);
+  }
+}));
+
+test('hub: the first screen is the board page\'s own For you: the state carries the five parts, the owner\'s tasks and what a stopped board needs, and an answer picked there is recorded on its board with the act', withEnv({ git: false }, async (e) => {
+  const alpha = board(e, 'alpha', 'alpha goal');
+  e.ok(['add', 'a colour logo', '--kind', 'idea', '--plain', 'the logo in colour', '--by', 'w9'], { cwd: alpha });
+  e.ok(['add', 'sign the contract', '--for', 'owner', '--plain', 'only you can sign', '--words', 'mine'], { cwd: alpha });
+  e.ok(['add', 'a requirement', '--kind', 'requirement', '--plain', 'what you get', '--words', 'need it'], { cwd: alpha });
+  e.ok(['ask', 'Colour logo?', '--context', 'Offices print in grey.', '--option', 'yes => as the brand book', '--option', 'no => it prints cleanly', '--recommend', '1', '--because', 'the brand', '--nothing-waits', '--act', '1 accept 1', '--words', 'ask'], { cwd: alpha });
+  const beta = board(e, 'beta', 'beta goal');
+  e.ok(['add', 'some work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: beta });
+  e.ok(['hub', 'find', 'add', path.join(e.base, 'boards', '*')], { cwd: e.base });
+  const { child, url } = await startHub(e);
+  try {
+    const d = await state(url);
+    assert.deepEqual(d.items.map((i) => [i.boardName, i.kind, i.label]).sort(), [['alpha', 'question', 'Q1'], ['alpha', 'task', '2']]);
+    const q = d.items.find((i) => i.kind === 'question');
+    assert.deepEqual([q.parts.context, q.parts.options.map((o) => o.choice), q.parts.recommend, q.parts.because, q.parts.waits.kind], ['Offices print in grey.', ['yes', 'no'], 1, 'the brand', 'nothing']);
+    assert.match(q.parts.options[0].act.text, /accepts card 1/);
+    assert.equal(d.items.find((i) => i.kind === 'task').plain, 'only you can sign');
+    const b = d.boards.find((x) => x.name === 'beta');
+    assert.equal(b.turn.engine.on, false);
+    assert.deepEqual(b.turn.ready.map((c) => [c.no, c.title, c.blocked, c.unshaped]), [[1, 'some work', false, false]]);
+
+    const page = (await raw(url)).body;
+    const script = page.match(/<script>\n([\s\S]*)<\/script>/)[1];
+    new Function(script);
+    const source = fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n');
+    for (const name of ['stQuestion', 'stDo', 'waitRow', 'turnOrder', 'stopItems', 'holdAct', 'openNotYet']) assert.ok(script.includes(pagePiece(source, name)), `${name} is the board page's own`);
+    const stops = new Function(`${['ms', 'sessionLeads', 'stopItems'].map((n) => pagePiece(source, n)).join('\n')}\nreturn stopItems;`)();
+    assert.deepEqual(stops({ st: { board: b.turn }, lead: { who: b.turn.lead }, ready: b.turn.ready, doing: [{ cards: b.turn.doing }] }).map((x) => [x.id, x.held]), [['stop-engine', [1]]]);
+
+    const token = page.match(/<meta name="minions-token" content="([a-z0-9]+)">/)[1];
+    const answer = await raw(url, { method: 'POST', path: `/b/${q.board}/act`, headers: { 'content-type': 'application/json', 'x-minions-token': token, origin: `http://127.0.0.1:${new URL(url).port}` }, body: JSON.stringify({ do: 'answer', q: 'Q1', text: 'yes', words: 'yes', pick: 1 }) });
+    assert.equal(answer.status, 200, answer.body);
+    assert.match(e.ok(['show', 'Q1'], { cwd: alpha }), /answered by owner/);
+    assert.match(e.ok(['show', '1'], { cwd: alpha }), /^ready · /m);
+    assert.deepEqual((await state(url, '?scan')).items.map((i) => i.kind), ['task']);
   } finally {
     await stopHub(e, child);
   }

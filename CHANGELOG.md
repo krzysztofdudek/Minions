@@ -18,6 +18,7 @@ What changed between versions of Minions, for the person who runs one version an
 - `minions owner` no longer prints the rulings agents made without asking, what was recorded in your name, what landed or the health numbers. Run `minions list decisions`, `minions filed --all`, `minions list batches` and `minions health` for them.
 - The `waiting` list of `minions owner --json` now holds your own tasks too, as items of kind `task`. A script that treats every item there as a question or a pull request has to skip them.
 - With no `lead` runner set, a review whose reviewer keeps ending without a verdict no longer becomes a question to you. `minions next` lists it as a move for whoever leads the board.
+- A script of yours that reads the hub's `/state` finds one list under `items` in place of `queues.himself` and `queues.ready`. Ideas, cards in consideration and agreed requirements are no longer in it.
 
 ### Added
 
@@ -27,8 +28,8 @@ What changed between versions of Minions, for the person who runs one version an
 - `minions list tags` shows your tags grouped by family, with the title, state, card count in each column and the rules that reach the tag. `--family release` shows one family. `minions board --json` now lists the families under `families`.
 - You can let reviewers judge flagged protection changes, such as deleted test lines, an added skip, a large file or a retired probe: `minions set review.clears true --words "…"`. Each reviewer's brief then lists the changes it has to judge. Its verdict clears each one with a reason, or doubts it in one plain line. A cleared change leaves the count in `minions health` and stays listed there with the reviewer's name and reason. A doubt reaches you as one question: keep the change, or file a card that restores what it removed. The change stays flagged until you answer. Your `fine` still clears any flag, and a reviewer never judges a change from a batch it worked on.
 - `minions health protection` lists each protection change and who cleared it, or which question it waits on.
-- You can put off a question, a pull request that waits for your merge or a task of your own. `Not yet…` on the board page takes a day, or the card or tag it waits for, and your words, and the hub offers it for questions and pull requests. The item leaves your list until then. With nothing named it comes back the next day. From the command line it is `minions later <item> --until <date, card or tag> --words "…"`. A card or a tag that cannot be done while the item waits for you is refused.
-- What you put off is listed under `Around the board` on the Board screen, on the hub, in `minions owner` and in `minions board --json` under `later`. `Bring back`, or `minions later <item> --back --words "…"`, returns an item to your list at once.
+- You can put off a question, a pull request that waits for your merge or a task of your own. `Not yet…` on the board page takes a day, or the card or tag it waits for, and your words, and the hub offers it on the same items. The item leaves your list until then. With nothing named it comes back the next day. From the command line it is `minions later <item> --until <date, card or tag> --words "…"`. A card or a tag that cannot be done while the item waits for you is refused.
+- What you put off is listed under `Around the board` on the Board screen, on the hub's `Boards` screen, in `minions owner` and in `minions board --json` under `later`. `Bring back`, or `minions later <item> --back --words "…"`, returns an item to your list at once.
 - `minions ask … --not-before <date, card or tag>` records a question now and shows it to you later. It holds what it holds in the meantime. `minions owner --json` lists it under `later`, and `minions gate` says until when it is put off.
 - Worker and reviewer briefs now list the questions about their cards that run on a default while you have not answered.
 
@@ -48,7 +49,7 @@ What changed between versions of Minions, for the person who runs one version an
 - A reviewer's `drift` entry no longer reaches you as a question by itself. The lead decides it: leave it and record why, file the fix as a card, or ask you when it goes against your words or changes what you see or get. With no lead runner, or with the engine off, it waits in `minions next`. The lead closes it with `minions lead L<n> --note "…"` and one of `--left`, `--card <n>` or `--asked <Q>`, and `minions show V<n>` says what became of each entry.
 - The narrow side rail names every screen and no longer shows cut-off words. On a wide screen the bottom of the rail says the same in fuller words, such as `Agents started today` and `Page updated 15 s ago`.
 - When a session drives the board by hand, the Minions skill now has it raise each agent by a means that outlives the session's turn and gives the agent its own checkout, such as a thread in T3 Code. A subagent is left for platforms with nothing else. Your own rules on raising agents come first. What a helper hands in is read from the board, not from the message the platform shows when it ends.
-- The filters on the board page (series, area, reference) and on the hub (board, series, reference) now take several values at once, with a search field and the chosen values shown as chips. The board page and the hub keep them after a reload, in the same browser. Below 1000 px wide the board's filters sit behind a `Filters` button that counts the active ones.
+- The filters on the board page (series, area, reference) and the board filter of the hub now take several values at once, with a search field and the chosen values shown as chips. The board page and the hub keep them after a reload, in the same browser. Below 1000 px wide the board's filters sit behind a `Filters` button that counts the active ones.
 - What you tick for a whole tag is written up for you only once every card of the tag that is not dropped has landed or been declared done.
 - A decision of the lead that changes what you see or get now reaches you as a question that already runs on the lead's choice. Answer against it and the work built under it goes back.
 - The header of the board page no longer counts rulings made without asking. They stay on Rules, and `minions list decisions` now prints the command that overturns each.
@@ -56,8 +57,9 @@ What changed between versions of Minions, for the person who runs one version an
 - `Drop` on the board page now asks first, also for one card.
 - The first card of Ready no longer offers `Move up` and `Move to top`.
 - A pull request that is not ready to merge is listed under `Around the board` on the Board screen, apart from what waits for your decision.
-- The first line of the hub's page now reads like `8 agents at work · 39 things wait on you`, without the machine's name. `minions hub --status` prints what it printed before.
-- On the hub, an item's tags sit on a line of their own.
+- The first screen of the hub is now `For you`, laid out like a board's: one list of what waits on you across every board, each item with its board's name. You answer, mark your task done, put an item off or resume a stopped engine right there. The board's name opens the item on its board.
+- The boards, the stale work and what you put off are on a second screen of the hub, `Boards`. Its first line reads like `8 agents at work · 39 things wait on you`, without the machine's name. `minions hub --status` prints what it printed before.
+- The hub filters by board, and shows the filter only while items of more than one board wait. Its series and reference filters are gone.
 
 ### Fixed
 
