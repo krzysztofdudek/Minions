@@ -2633,7 +2633,7 @@ function noCriterion(c, readonly) {
   return '<p class="muted">No criterion yet, so the card is unshaped. A card needs one before an agent takes it.' + (c.column === 'ready' && !readonly ? ' <button type="button" class="lnk" data-act="edit" data-arg="' + c.no + '">Add one</button>' : '') + '</p>';
 }
 function planChangedSection(no) {
-  const x = S.screen === 'plan' ? planOf(M()).changes[no] : null;
+  const x = planOf(M()).changes[no];
   if (!x) return '';
   const w = x.was || {};
   const kv = [];
@@ -2648,7 +2648,7 @@ function inspBody(c, readonly, facts) {
   if (c.words) words.push('<div class="words"><q>' + esc(c.words) + '</q><small>your words when you filed it, ' + esc(viaWord(c.via)) + '</small></div>');
   (c.returns || []).forEach((r) => words.push('<div class="words"><q>' + esc(r.words) + '</q><small>you sent it back · ' + tc(r.at) + '</small></div>'));
   const why = c.plain ? '<span class="lbl">For you</span><p data-k="card-plain">' + esc(c.plain) + '</p>' + (c.why ? '<span class="lbl" style="margin-top:12px">Why, for agents</span><p class="muted" data-k="card-why">' + esc(c.why) + '</p>' : '') : '<span class="lbl">Why</span><p>' + (c.why ? esc(c.why) : '<span class="muted">No reason recorded.</span>') + '</p>';
-  let h = planChangedSection(c.no) + '<section>' + why + words.join('') + (c.accepted && c.column !== 'owner' && c.for !== 'owner' ? '<p class="muted" style="font-size:12px;margin-top:8px">' + (c.column === 'ready' ? 'In Ready by: ' : 'Let into Ready by: ') + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + '</section>';
+  let h = (S.screen === 'plan' ? planChangedSection(c.no) : '') + '<section>' + why + words.join('') + (c.accepted && c.column !== 'owner' && c.for !== 'owner' ? '<p class="muted" style="font-size:12px;margin-top:8px">' + (c.column === 'ready' ? 'In Ready by: ' : 'Let into Ready by: ') + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + '</section>';
   let t = '';
   const lk = c.linked || {};
   const far = c.far || [];
@@ -3523,7 +3523,7 @@ const ACT = {
     const what = [nw ? plural(nw, 'act') + ' in your name' : '', nd ? plural(nd, 'ruling') + ' decided without asking' : ''].filter(Boolean).join(' and ');
     const marks = nc ? 'The marks of ' + plural(nc, 'change') + ' on Plan clear' + (what ? ', and ' + what + ' leave the list of what was recorded in your name' : '') + '.' : cap(what) + ' leave the list of what was recorded in your name.';
     confirmAct({ title: 'Mark these as seen?', body: '<p style="font-size:14px">' + esc(marks) + ' The record keeps them; only the mark of what you have seen moves.</p>',
-      yes: 'Mark ' + ([nc ? plural(nc, 'change') : '', nw ? plural(nw, 'act') : '', nd ? plural(nd, 'ruling') : ''].filter(Boolean).join(' and ') || 'everything') + ' as seen', icon: 'check',
+      yes: 'Mark ' + [nw ? plural(nw, 'act') : '', nd ? plural(nd, 'ruling') : '', nc ? plural(nc, 'change') : ''].filter(Boolean).join(' and ') + ' as seen', icon: 'check',
       run: () => doAct({ do: 'seen' }, { text: 'Marked ' + ([nc ? plural(nc, 'change') + ' on Plan' : '', what].filter(Boolean).join(' and ') || 'everything') + ' as seen.' }) });
   },
   htile: (a) => { go('health/' + a); },
