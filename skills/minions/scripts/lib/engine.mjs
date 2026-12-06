@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import { CONSOLE_LEADS } from './flags.mjs';
 import path from 'node:path';
 import { Ctx } from './context.mjs';
+import { thisCopy } from './copies.mjs';
 import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
@@ -793,7 +794,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     log(`another engine runs for this record${d ? `: ${driverText(d)}` : ''}`);
     return null;
   }
-  writeJson(path.join(engineLockDir(root), 'holder.json'), { pid: process.pid, via, url, parent: parent ?? null, machine: machineName(), started: nowIso() });
+  writeJson(path.join(engineLockDir(root), 'holder.json'), { pid: process.pid, via, url, parent: parent ?? null, machine: machineName(), started: nowIso(), ...thisCopy() });
   let timer = null;
   let pending = false;
   let running = false;

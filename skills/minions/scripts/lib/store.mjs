@@ -3,6 +3,7 @@ import path from 'node:path';
 import { REC } from './root.mjs';
 import { compareEvents, maxNumbers, KINDS, KIND_BY_DO, numberingWriter, labelBlock, LABEL_BLOCK, aliasPrefix, aliasSeq, aliasStem } from './ids.mjs';
 import { machineName } from './machine.mjs';
+import { noteWriter } from './copies.mjs';
 import { dirLock, ensureDir, nowIso, randomBase36, Refusal, hasWords } from './util.mjs';
 
 export const NEXT = '+';
@@ -199,7 +200,10 @@ export function appendWith(root, who, build, env = process.env) {
       written.push(ev);
     }
     ensureDir(path.dirname(file));
-    if (written.length) fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + written.map((e) => JSON.stringify(e)).join('\n') + '\n');
+    if (written.length) {
+      fs.appendFileSync(file, (endsOpen(file) ? '\n' : '') + written.map((e) => JSON.stringify(e)).join('\n') + '\n');
+      noteWriter(root);
+    }
     return written;
   });
 }
