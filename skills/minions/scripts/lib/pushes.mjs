@@ -117,6 +117,11 @@ export function failedTests(log) {
   return out;
 }
 
+function landedSinceGreen(b, repo, push) {
+  const green = b.events.findLast((e) => e.do === 'ci' && e.state === 'green' && (e.repo ?? null) === (repo ?? null) && e.branch === push.branch)?.n ?? 0;
+  return [...b.cards.values()].filter((c) => c.landed && c.landed.n > green && c.landed.n < push.n && (b.batches.get(c.landed.batch)?.repo ?? null) === (repo ?? null)).sort((x, y) => x.no - y.no);
+}
+
 function fileDefect(ctx, repo, push, failed) {
   const b = ctx.board();
   const jobs = [...new Set(failed.flatMap((f) => f.jobs))];
@@ -130,7 +135,7 @@ function fileDefect(ctx, repo, push, failed) {
     tests.length ? `failing tests: ${tests.join('; ')}` : 'no failing test was named in the log: read the failed steps of the jobs',
   ].filter(Boolean).join('. ');
   const [res] = fileCards(ctx, [{
-    title, why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [], repo: repo ?? undefined,
+    title, why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: landedSinceGreen(b, repo, push).map((c) => String(c.no)), repo: repo ?? undefined,
   }], { silent: true, plainByLead: true });
   return { card: res.card, again: false };
 }

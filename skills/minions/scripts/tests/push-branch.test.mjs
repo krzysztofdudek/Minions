@@ -155,3 +155,22 @@ test('push: without gh the CI is not followed and health says so once', withEnv(
   assert.equal(of(e, 'ci')[0].said, 'gh is not installed on this machine');
   assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI not followed: gh is not installed on this machine/);
 }));
+
+test('push: a red CI run names the cards that landed since the last green run as its source, and the lead takes the defect with a note: no question goes to the owner', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const gh = fakeGh(e, 'pending');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', gh.env);
+  gh.set('failure');
+  const red = e.ok(['_engine', '--once'], { env: gh.env });
+  assert.match(red, /is red: filed card 2: CI fails on next/);
+  const card = e.json(['show', '2']);
+  assert.equal(card.kind, 'defect');
+  assert.equal(card.column, 'ideas');
+  assert.match(e.ok(['show', '2']), /^caused by: 1$/m, 'the work that landed since the last green run is its source');
+  assert.doesNotMatch(e.ok(['owner']), /CI fails/, 'the owner is not asked about a fault in work he accepted');
+  assert.match(e.ok(['accept', '2', '--note', 'a fault in work the owner accepted']), /accepted 2: ready/);
+  assert.equal(e.json(['show', '2']).column, 'ready');
+  assert.equal(of(e, 'question').length, 0, 'no question goes to the owner');
+}));
