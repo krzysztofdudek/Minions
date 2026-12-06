@@ -17,7 +17,7 @@ import { refsArg, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
-import { DIFFICULTIES } from './agents.mjs';
+import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { decisionLine, laterTarget, showTag } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing } from './optacts.mjs';
@@ -877,6 +877,40 @@ export function cmdEdit(ctx) {
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
   notes.forEach((n) => ctx.out(n));
+}
+
+const PICK_DATA = /^\d{4}-\d{2}-\d{2}$/;
+
+export function cmdPick(ctx) {
+  const a = ctx.args;
+  const b = ctx.board();
+  const cards = parseCards(ctx, a.pos);
+  const given = PICK_ROLES.filter((r) => a.has(r));
+  if (a.bool('clear') && given.length) throw new UsageError('--clear takes the pick away: give it alone', ctx.retry('', { drop: given }));
+  if (!a.bool('clear') && !given.length) throw new UsageError('pick needs --worker, --reviewer or both', ctx.retry('--worker "<model> provider=<p> effort=<level>, because <why>" --reviewer "<model> provider=<p> effort=<level>, because <why>" --data <the day of the model data>'));
+  const data = a.get('data');
+  if (given.length && !PICK_DATA.test(String(data ?? ''))) throw new UsageError('--data is the day of the model data the pick was taken from, as yyyy-mm-dd: the model-choice skill gives it under its table', ctx.retry('--data <yyyy-mm-dd>', { drop: ['data'] }));
+  const picks = {};
+  for (const role of given) {
+    const r = parsePick(a.get(role), data);
+    if (r.error) throw new Refusal(`--${role}: ${r.error}; nothing is recorded`, ctx.retry());
+    picks[role] = r.pick;
+  }
+  for (const c of cards) {
+    if (notToWorker(c)) throw new Refusal(`card ${c.no} is ${c.kind === 'requirement' ? 'a requirement' : "the owner's own task"}: no agent is sent to it, so it takes no pick`, ctx.cmd(`show ${c.no}`));
+    const ob = b.inOpenBatch(c) ? b.batchOf(c) : null;
+    if (ob && ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not pick for its own cards`, `do: say it in the report of B${ob.no}`);
+  }
+  ctx.append(cards.map((c) => {
+    const pick = a.bool('clear') ? null : { ...(c.pick ?? {}), ...picks };
+    return { do: 'card.edit', card: c.id, set: { pick } };
+  }));
+  const nb = ctx.board();
+  for (const c of cards) {
+    const now = nb.cards.get(c.id);
+    const was = PICK_ROLES.filter((r) => c.pick?.[r] && (a.bool('clear') || picks[r])).map((r) => `${r} was ${pickText(c.pick[r])}`);
+    ctx.out(`${c.no} ${now.pick ? `picked: ${PICK_ROLES.filter((r) => now.pick[r]).map((r) => `${r} ${pickText(now.pick[r])}`).join(' · ')}` : 'has no pick: agents.<role>.<difficulty> chooses'}${was.length ? ` (${was.join(' · ')})` : ''}`);
+  }
 }
 
 export function cmdAccept(ctx) {
