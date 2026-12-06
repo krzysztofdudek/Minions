@@ -11,7 +11,7 @@ import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
-import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
+import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample, openPlainCall } from './plain.mjs';
 import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
 import { refsArg, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily } from './tags.mjs';
@@ -23,6 +23,7 @@ import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } f
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { changedSinceAgreed, builtToEarlier, readsDefault, blockerText, byRank } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
+import { unshownIds } from './waits.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -485,7 +486,7 @@ function refuseOwnTaskWithoutWhat(ctx, inputs) {
   });
 }
 
-export function fileCards(ctx, inputs, { silent = false } = {}) {
+export function fileCards(ctx, inputs, { silent = false, plainByLead = false } = {}) {
   const results = [];
   for (const inp of inputs) {
     const b = ctx.board();
@@ -528,6 +529,7 @@ export function fileCards(ctx, inputs, { silent = false } = {}) {
     const items = [ev];
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
     const [added] = ctx.append(items);
+    if (plainByLead) openPlainCall(ctx, added.id);
     let card = ctx.board().cards.get(added.id);
     if (probe) {
       const r = registerProbe(ctx, card, probe, { ...(inp.probeOpts ?? {}), filed: true });
@@ -931,9 +933,20 @@ function dayLine(ctx, leadIntake) {
   return { line: ctx.args.get('line') };
 }
 
+// the lead takes a defect that no command can show into work on its note: the owner gets it in the daily line
+function takeUnshownIntoWork(ctx, cards) {
+  const shown = unshownIds(ctx);
+  const other = cards.filter((c) => c.kind !== 'defect' || c.unshownWork || !shown.has(c.id));
+  if (other.length) throw new Refusal(`card${other.length > 1 ? 's' : ''} ${other.map((c) => c.no).join(' ')} ${other.length > 1 ? 'are' : 'is'} in Ready, and the lead takes into work only a defect that no command can show here: nothing is recorded`, ctx.cmd(`show ${other[0].no}`));
+  leadNote(ctx);
+  ctx.append([{ do: 'card.accept', cards: cards.map((c) => c.id), note: ctx.args.get('note'), unshown: true, ...dayLine(ctx, true) }]);
+  ctx.out(`taken into work without a shown fault: ${cards.map((c) => c.no).join(' ')}`);
+}
+
 export function cmdAccept(ctx) {
   const b = ctx.board();
   const cards = parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
+  if (ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => b.column(c) === 'ready')) return takeUnshownIntoWork(ctx, cards);
   const intake = ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
   if (intake) leadNote(ctx);
   else ctx.requireOwner('accepting cards');
@@ -1030,7 +1043,10 @@ export function cmdMark(ctx, forced) {
   if (!state) throw new UsageError('mark needs dropped, deferred or open', ctx.retry('dropped --why "…"'));
   const b = ctx.board();
   const cards = parseCards(ctx, pos);
-  const accepted = cards.filter((c) => c.accepted || c.for === 'owner');
+  const leadShown = ctx.who.by === 'lead' && state !== 'open' ? unshownIds(ctx) : new Set();
+  const leadCards = cards.filter((c) => c.kind === 'defect' && c.for !== 'owner' && leadShown.has(c.id));
+  if (leadCards.length && !hasWords(a.get('why'))) throw new UsageError(`card${leadCards.length > 1 ? 's' : ''} ${leadCards.map((c) => c.no).join(' ')} ${leadCards.length > 1 ? 'are' : 'is'} a defect that no command can show: the lead puts it away or drops it only with its reason, so --why needs words`, ctx.retry('--why "<why no command can show it, and what it decides>"', { drop: ['why'] }));
+  const accepted = cards.filter((c) => (c.accepted || c.for === 'owner') && !leadCards.includes(c));
   if (accepted.length) ctx.requireOwner(`${{ dropped: 'dropping', deferred: 'putting away', open: 'reopening' }[state]} the accepted card${accepted.length > 1 ? 's' : ''} ${accepted.map((c) => c.no).join(' ')}`);
   for (const c of cards) {
     if (b.inOpenBatch(c)) {
@@ -1478,6 +1494,7 @@ function settleRead(ctx, q, rest) {
   if (!['keeps', 'against'].includes(raw)) throw new UsageError(`--read is keeps or against, not "${raw}"`, usage);
   if (rest.length) throw new Refusal(`--read rules on the answer Q${q.no} has; it takes no answer of its own`, usage);
   if (!q.answer) throw new Refusal(`Q${q.no} is not answered yet: there are no words to read`, ctx.cmd(`show Q${q.no}`));
+  if (q.answer.by === 'engine') throw new Refusal(`Q${q.no} was withdrawn by the engine: there are no words of the owner to read`, ctx.cmd(`show Q${q.no}`));
   const b = ctx.board();
   const now = b.defaultRead(q);
   if (now !== 'unread') throw new Refusal(`Q${q.no}'s answer is read already: ${now === 'keeps' ? 'it keeps its default' : now === 'against' ? 'it goes against its default' : 'it has no default to keep'}`, ctx.cmd(`show Q${q.no}`));

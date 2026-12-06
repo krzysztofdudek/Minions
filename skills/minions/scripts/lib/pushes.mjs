@@ -117,10 +117,6 @@ export function failedTests(log) {
   return out;
 }
 
-function defectPlain(branch) {
-  return `The automatic tests on GitHub (${branch}) fail on the latest work. Until that is fixed, the next release may not work for some people, for example on another system.`;
-}
-
 function fileDefect(ctx, repo, push, failed) {
   const b = ctx.board();
   const jobs = [...new Set(failed.flatMap((f) => f.jobs))];
@@ -134,8 +130,8 @@ function fileDefect(ctx, repo, push, failed) {
     tests.length ? `failing tests: ${tests.join('; ')}` : 'no failing test was named in the log: read the failed steps of the jobs',
   ].filter(Boolean).join('. ');
   const [res] = fileCards(ctx, [{
-    title, plain: defectPlain(push.branch), why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [], repo: repo ?? undefined,
-  }], { silent: true });
+    title, why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [], repo: repo ?? undefined,
+  }], { silent: true, plainByLead: true });
   return { card: res.card, again: false };
 }
 

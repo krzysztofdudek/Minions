@@ -121,6 +121,8 @@ test('push: a failed CI run of the pushed commit files one defect naming its fai
   const card = e.json(['show', '2']);
   assert.equal(card.kind, 'defect');
   assert.equal(card.column, 'ideas', 'the lead decides it, as any idea an agent files about commissioned work');
+  assert.equal(card.plain, null, 'the tool writes no line of its own');
+  assert.equal(of(e, 'lead.open').filter((l) => l.situation === 'plain').length, 0, 'an idea gets its line with the other ideas that lack one');
   assert.match(card.title, /^CI fails on next: test \(windows-latest\)$/);
   assert.match(card.why, /failing tests: landing keeps the tip; hub restarts on a new plugin/);
   assert.match(card.why, /https:\/\/github\.com\/o\/r\/actions\/runs\/7/);
@@ -139,7 +141,12 @@ test('push: without gh the CI is not followed and health says so once', withEnv(
   const empty = path.join(e.base, 'no-gh');
   fs.mkdirSync(empty);
   const node = path.dirname(process.execPath);
-  const env = { PATH: [empty, node, ...e.env().PATH.split(path.delimiter).filter((d) => !fs.existsSync(path.join(d, process.platform === 'win32' ? 'gh.exe' : 'gh')))].join(path.delimiter) };
+  const exe = (name) => (process.platform === 'win32' ? `${name}.exe` : name);
+  const dirs = e.env().PATH.split(path.delimiter);
+  const kept = dirs.filter((d) => !fs.existsSync(path.join(d, exe('gh'))));
+  const gitDir = dirs.find((d) => fs.existsSync(path.join(d, exe('git'))));
+  if (gitDir && !kept.includes(gitDir)) fs.symlinkSync(fs.realpathSync(path.join(gitDir, exe('git'))), path.join(empty, exe('git')));
+  const env = { PATH: [empty, node, ...kept].join(path.delimiter) };
   const said = await landCard(e, 'make it', env);
   assert.match(said, /pushed to origin\/next/);
   assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'));
