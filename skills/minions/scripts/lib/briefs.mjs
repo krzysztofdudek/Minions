@@ -206,7 +206,7 @@ export function workerBrief(ctx, batch) {
   const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"${docPart}}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"${docPart}}}`;
   out.push('', '## How you work',
     `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use \`git stash\`: all worktrees share one list. To set work aside, commit it.`,
-    `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.`,
+    `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
     '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. For something a person sees, attach an exhibit: a screenshot or an HTML page.',
     '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
@@ -353,6 +353,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     const nc = x.reports[x.reports.length - 1]?.not_covered;
     if (nc) saw.push(`Not covered, as the worker said: ${nc}`);
   }
+  const rewrites = batches.flatMap((x) => (x.reports[x.reports.length - 1]?.test_rewrites ?? []).map((t) => ({ x, t })));
+  if (rewrites.length) saw.push(`Test rewrites the worker reported, each to judge (${rewrites.length}):`, ...rewrites.map(({ x, t }) => `- ${t.test} in ${t.file} (B${x.no}): was ${cut(t.old, 200)}; now ${cut(t.new, 200)}`));
   const flags = b.config.get('review.clears') ? flagLines(b, review) : [];
   if (flags.length) saw.push(`Changes to what protects, not cleared (${flags.length}); you judge each one:`, ...flags.map((l) => `- ${l}`));
   section(out, 'What the tool saw', saw);
@@ -391,6 +393,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   }
   if (known.length) how.push('   To add to one of those cards, give the finding "adds_to": <its number> and "blocks": false.');
   let k = 6;
+  if (rewrites.length) how.push(`${k++}. Test rewrites: judge each one listed under What the tool saw. A rewrite is right when its new expectation asserts the same act the old one guarded, changed only as its cards change it. One that loosens a check, or drops what it guarded for something the cards do not change, is a finding: it blocks with a probe that fails now, and without one it is a card with "blocks": false. In a round after changes, judge each rewrite those changes touched. Name each rewrite you judged in "covered".`);
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
   if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. Doubt it when it loosens what protects the owner without a reason the cards give: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;

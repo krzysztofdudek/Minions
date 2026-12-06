@@ -248,3 +248,31 @@ test('the briefs ask for a difficulty: the worker for each found entry, the revi
   const lead = openLead(libCtx(e), 'shape', null);
   assert.match(e.ok(['brief', `L${lead.no}`]), /give each card criteria, a class, a difficulty and an area: .*--difficulty … --area …\. The difficulty is how hard the work is: mechanical \(one obvious way\)/);
 }));
+
+test('a worker brief asks for each repository test its cards deliberately change to be rewritten and listed, on a board with no rules', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'flags card', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const wb = e.ok(['brief', 'B1']);
+  assert.doesNotMatch(wb, /## Rules in force for you/);
+  assert.match(wb, /except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as \{test, file, old, new\}\./);
+  assert.match(wb, /Any other test that is wrong stays as it is, and the report says so\./);
+}));
+
+test('a report keeps the test rewrites it lists and refuses a malformed one; the reviewer brief lists them to judge', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'flags card', '--c', 'works', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'flags.txt', 'flags\n', '1: flags');
+  const cards = { 1: { state: 'done', proof: 'flags.txt' } };
+  const bad = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards, test_rewrites: [{ test: 'a bare flag is refused', file: 'test/flags.test.mjs', new: 'exit code 0' }] }) });
+  assert.equal(bad.code, 1);
+  assert.match(bad.err, /test rewrite entry 1: old is one string; nothing is recorded/);
+  const rewrite = { test: 'a bare flag is refused', file: 'test/flags.test.mjs', old: 'exit code 1', new: 'exit code 0, the flag read as on' };
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards, not_covered: 'nothing else', test_rewrites: [rewrite] }) });
+  e.ok(['review', 'B1']);
+  const vb = e.ok(['brief', 'V1']);
+  assert.match(vb, /Test rewrites the worker reported, each to judge \(1\):\n- a bare flag is refused in test\/flags\.test\.mjs \(B1\): was exit code 1; now exit code 0, the flag read as on/);
+  assert.match(vb, /Test rewrites: judge each one listed under What the tool saw\. A rewrite is right when its new expectation asserts the same act the old one guarded/);
+  assert.match(vb, /Name each rewrite you judged in "covered"\./);
+}));
