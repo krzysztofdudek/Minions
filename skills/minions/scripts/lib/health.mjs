@@ -463,7 +463,7 @@ export function healthDetail(ctx, key) {
   } else if (key === 'debt') {
     const d = b.debt(null);
     items = d.batches.map((x) => ({ label: `B${x.no}`, lines: x.landed.lines ?? 0, at: x.landed.at, commit: short(x.landed.commit), cards: b.cardsOf(x.active).map(cardRef) }));
-    items.push(...d.looks.map((c) => ({ label: String(c.no), look: true, text: 'waits only for a look, outside the batches in the debt', at: (c.landed ?? c.done).at, cards: [cardRef(c)] })));
+    items.push(...d.looks.map((c) => ({ label: String(c.no), look: true, text: 'waits for a look, outside the batches in the debt', at: (c.landed ?? c.done).at, cards: [cardRef(c)] })));
   } else if (key === 'probes') {
     const tip = targetTip(ctx);
     items = b.standingProbes(null).map((p) => {

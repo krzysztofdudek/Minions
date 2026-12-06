@@ -383,7 +383,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     if (debt) cl.push(`B${x.no}, landed at ${short(x.landed.commit)}:`);
     for (const c of b.cardsOf(x.active)) cl.push(...reviewCardLines(ctx, c, review, debt ? null : x, budget));
   }
-  if (looks.length) cl.push('Outside those batches, each waiting only for a look. Its change may be older than the range above: judge it as it stands now, from its criteria and what was said.');
+  if (looks.length) cl.push('Outside those batches, each waiting for a look. Its change may be older than the range above: judge it as it stands now, from its criteria and what was said.');
   for (const c of looks) cl.push(...reviewCardLines(ctx, c, review, null, budget, true), `   ${finishedText(b, c)}`, ...exhibitLines(ctx, c));
   section(out, 'Cards in scope', cl);
   if (debt) section(out, 'Waiting for a look', lookLines(b, batches, looks));
