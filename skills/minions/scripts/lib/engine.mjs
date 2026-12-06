@@ -1126,10 +1126,11 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   let pending = false;
   let running = false;
   let stopped = false;
+  let paused = false;
   let lastStop = null;
   const watchers = [];
   const tick = async () => {
-    if (stopped) return;
+    if (stopped || paused) return;
     if (!release.held()) {
       log(`another engine took the lock ${engineLockDir(root)}: this one stops`);
       stop();
@@ -1143,7 +1144,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     try {
       const r = await engineRound(engineCtx(root), lander, () => {
         if (parent && !pidAlive(parent)) stop();
-        return stopped;
+        return stopped || paused;
       }, log);
       const said = r?.stop === 'elsewhere' ? elsewhereText(r.machine) : null;
       if (said && said !== lastStop) log(said);
@@ -1213,6 +1214,11 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     if (signal) signal.addEventListener('abort', stop, { once: true });
     if (parentPipe) {
       for (const ev of ['end', 'close', 'error']) parentPipe.once(ev, stop);
+      // all a hub ever writes is the pause before its restart; the lock stays held, or a report made meanwhile would land its batch itself
+      parentPipe.once('data', () => {
+        paused = true;
+        lander.stop();
+      });
       parentPipe.resume();
     }
     if (parent) {
