@@ -75,6 +75,7 @@ What changed between versions of Minions, for the person who runs one version an
 - The boards, the stale work and what you put off are on a second screen of the hub, `Boards`. Its first line reads like `8 agents at work · 39 things wait on you`, without the machine's name. `minions hub --status` prints what it printed before.
 - The hub filters by board, and shows the filter only while items of more than one board wait. Its tag and reference filters are gone.
 - When a question about replacing, retiring or rewriting a probe comes to the lead, and the lead already ruled one like it, the lead sees that earlier ruling. It then records a rule when the matter is technical, or asks you once, with the rule as option 1, when the matter is yours.
+- With the engine on and `land.auto` on (the default), `minions next` no longer offers `minions land B<n>` for a reported batch: the engine lands it.
 
 ### Fixed
 
@@ -93,6 +94,8 @@ What changed between versions of Minions, for the person who runs one version an
 - A card left stuck on a question you had already answered still got a lead, which only closed the call with a note that nothing was new. The engine now closes that call itself, and no agent runs for it.
 - A card reported stuck and given to a new batch stayed listed in its old batch, and the old batch's landing still carried that card's earlier work, so it came back with a conflict. The old batch now drops the card, and its landing goes back to its worker until the card's commits are reverted on its branch.
 - An agent the engine started could run another copy of `minions` instead of the one that started it, when the other copy came first on its PATH. Its brief and its report then went through that other copy.
+- With the engine on and `land.auto` on (the default), a batch that a worker reported and nothing landed waited for hours, until someone ran `minions land B<n>`. The engine now lands it by itself, once its worker has ended and no other landing is running.
+- `minions next` said that a batch was ready to land while uncommitted changes in the target's checkout blocked its landing. It now says what blocks the batch.
 
 ## 0.2.0 (2026-12-05)
 
