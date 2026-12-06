@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv } from './helpers.mjs';
 import { engineDriver } from '../lib/engine.mjs';
 import { CODE_DIR } from '../lib/hub.mjs';
-import { commonDir } from '../lib/git.mjs';
+import { landLock } from '../lib/batches.mjs';
 import { readJson, pidAlive } from '../lib/util.mjs';
 import { raw, startHub, stopHub, until, home, board, windowsKill } from './hub-drive-kit.mjs';
 
@@ -68,22 +68,21 @@ test('hub: when its code changes on disk, the hub restarts on it between rounds,
 
 test('hub: a hub whose code changed does not restart while a landing holds its lock, and restarts once it ends', withEnv({ git: false }, async (e) => {
   const { h, alpha, code, hub } = await changedHub(e);
-  const landing = path.join(commonDir(alpha), 'minions-land.lock');
+  let release = () => {};
   try {
-    fs.mkdirSync(landing);
-    fs.writeFileSync(path.join(landing, 'owner'), `${process.pid}\n`);
+    release = landLock({ invalidate() {} }, alpha, { waitMs: 30000 });
     fs.appendFileSync(path.join(code, 'lib', 'engine.mjs'), '\n');
     await until(() => `the hub says it waits for the landing\nthe hub said:\n${hub.out()}`, () => /the hub's code changed: it restarts once nothing runs \(a landing runs in alpha\)/.test(hub.out()));
     await new Promise((r) => setTimeout(r, 5000));
     assert.equal(hubPid(h), hub.child.pid, 'the hub restarted while a landing held its lock');
     assert.equal(await pinged(hub.url), hub.child.pid);
-    fs.rmSync(landing, { recursive: true, force: true });
+    release();
     await until(() => `the hub restarts once the landing ends\nthe hub said:\n${hub.out()}`, async () => {
       const pid = hubPid(h);
       return pid && pid !== hub.child.pid && (await pinged(hub.url)) === pid;
     });
   } finally {
-    fs.rmSync(landing, { recursive: true, force: true });
+    release();
     await stopHub(e, h, hub.child);
   }
 }));
