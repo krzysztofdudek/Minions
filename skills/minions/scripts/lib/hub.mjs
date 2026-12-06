@@ -20,7 +20,8 @@ import {
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
-import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural } from './util.mjs';
+import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath } from './util.mjs';
+import { commonDir } from './git.mjs';
 import { clockNow, realMs } from './clock.mjs';
 
 export { userDir, patternsOf, expandPattern, matchDirs, findBoards, boardKey };
@@ -541,6 +542,105 @@ function findCmd(ctx) {
   throw new UsageError(`hub find takes add, remove or list, got ${verb}`, `${ctx.m} hub find list`);
 }
 
+// the exit code of a hub that asks the process above it to start the newest installed copy again
+const RESTART = 75;
+const VERSION_EVERY = 2000;
+const PLUGIN = 'minions@minions-marketplace';
+const PLUGIN_ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
+
+function versionOf(dir) {
+  return readJson(path.join(dir, 'plugin.json'), {}).version ?? null;
+}
+
+// a version that does not read as x.y.z is never newer; a release is newer than its own prerelease
+export function newerVersion(a, b) {
+  const read = (v) => {
+    const m = /^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/.exec(String(v ?? ''));
+    return m ? { core: m.slice(1, 4).map(Number), pre: m[4] ?? null } : null;
+  };
+  const x = read(a);
+  const y = read(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < 3; i++) if (x.core[i] !== y.core[i]) return x.core[i] > y.core[i];
+  if (x.pre === y.pre) return false;
+  if (x.pre == null || y.pre == null) return x.pre == null;
+  return x.pre.localeCompare(y.pre, undefined, { numeric: true }) > 0;
+}
+
+// the copy of the plugin the owner installed, when it lies in the same folder of the cache as the copy this hub runs from:
+// a hub run from a checkout keeps its own code
+export function installedCopy(env = process.env, own = PLUGIN_ROOT) {
+  const claude = env.CLAUDE_CONFIG_DIR || path.join(env.HOME || env.USERPROFILE || os.homedir(), '.claude');
+  const dir = readJson(path.join(claude, 'plugins', 'installed_plugins.json'), {})?.plugins?.[PLUGIN]?.[0]?.installPath;
+  if (!dir || samePath(dir, own) || !samePath(path.dirname(dir), path.dirname(own))) return null;
+  const script = path.join(dir, 'skills', 'minions', 'scripts', 'minions.mjs');
+  return fs.existsSync(script) ? { dir, script, version: versionOf(dir) } : null;
+}
+
+export function newerInstalled(env = process.env, own = PLUGIN_ROOT) {
+  const copy = installedCopy(env, own);
+  return copy && newerVersion(copy.version, versionOf(own)) ? copy : null;
+}
+
+function lockHolder(dir) {
+  try {
+    return Number(fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0]) || null;
+  } catch {
+    return null;
+  }
+}
+
+// a round or a landing that runs holds a restart back: a round would start over halfway, a landing would be left half written
+export function restartWaits(roots) {
+  for (const root of roots) {
+    const round = readJson(localDir(root, 'engine.round.json'), null);
+    if (round?.busy && pidAlive(round.busy)) return `a round runs on ${path.basename(root)}`;
+  }
+  for (const common of new Set(roots.map((root) => commonDir(root)).filter(Boolean))) {
+    const pid = lockHolder(path.join(common, 'minions-land.lock'));
+    if (pid && pidAlive(pid)) return `a landing runs in ${path.basename(path.dirname(common))}`;
+  }
+  return null;
+}
+
+function argsWithPort(port) {
+  const argv = process.argv.slice(2);
+  const kept = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === '--port') i++;
+    else if (!argv[i].startsWith('--port=')) kept.push(argv[i]);
+  }
+  return [...kept, '--port', String(port)];
+}
+
+// the process that was started stays and runs each hub after it, so the terminal, its signals and whoever waits for the hub keep the same process
+async function runRestarts(ctx, port) {
+  const childEnv = { ...process.env, MINIONS_HUB_RESTART: String(process.pid) };
+  let child = null;
+  let passed = false;
+  const pass = () => {
+    passed = true;
+    try {
+      child?.kill('SIGTERM');
+    } catch {}
+  };
+  process.on('SIGINT', pass);
+  process.on('SIGTERM', pass);
+  if (process.platform === 'win32') process.on('SIGBREAK', pass);
+  let code = RESTART;
+  while (code === RESTART && !passed) {
+    const script = installedCopy(childEnv)?.script ?? SCRIPT;
+    child = spawn(process.execPath, [...process.execArgv, script, ...argsWithPort(port)], { stdio: 'inherit', env: childEnv, windowsHide: true });
+    code = await new Promise((r) => {
+      child.once('error', () => r(1));
+      child.once('exit', (c, sig) => r(c ?? (sig ? 1 : 0)));
+    });
+  }
+  ctx.exitCode = code === RESTART ? 0 : code;
+  setTimeout(() => process.exit(ctx.exitCode), 2000).unref();
+  return null;
+}
+
 export async function cmdHub(ctx) {
   const a = ctx.args;
   const env = ctx.env;
@@ -590,7 +690,8 @@ export async function cmdHub(ctx) {
     syncEvery = Number(a.get('sync-every'));
     if (!Number.isFinite(syncEvery) || syncEvery < 0) throw new UsageError(`--sync-every is a number of seconds, got ${a.get('sync-every')}`, ctx.retry(`--sync-every ${SYNC_EVERY}`, { drop: ['sync-every'] }));
   }
-  const driver = makeDriver({ env, log: (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`) });
+  const say = (l) => process.stdout.write(`${clockNow().toISOString().slice(11, 19)} ${l}\n`);
+  const driver = makeDriver({ env, log: say });
   const hub = makeHub({ env, allowHosts, driver, syncEvery: syncEvery * 1000 });
   const { server, id } = hub;
   try {
@@ -609,19 +710,42 @@ export async function cmdHub(ctx) {
   driver.begin(url);
   driver.pass(hub.boards());
   ctx.quiet = true;
-  await new Promise((resolve) => {
-    const stop = () => {
+  const ended = await new Promise((resolve) => {
+    let stopping = false;
+    const stop = (why) => {
+      if (stopping) return;
+      stopping = true;
+      clearInterval(watch);
       const cur = readJson(file, null);
       if (cur?.pid === process.pid) fs.rmSync(file, { force: true });
       server.closeAllConnections?.();
       const closed = new Promise((r) => server.close(r));
-      Promise.all([closed, driver.close()]).then(() => resolve());
-      setTimeout(resolve, 5000).unref();
+      const engines = Promise.race([driver.close(), new Promise((r) => setTimeout(r, 5000).unref())]);
+      Promise.all([closed, engines]).then(() => resolve(why));
+      // a restart listens on the same address, so it waits until that address is free
+      if (why !== 'restart') setTimeout(() => resolve(why), 5000).unref();
     };
-    process.once('SIGINT', stop);
-    process.once('SIGTERM', stop);
-    if (process.platform === 'win32') process.once('SIGBREAK', stop);
+    let told = null;
+    const watch = setInterval(() => {
+      const next = newerInstalled(env);
+      if (!next) return;
+      const waits = restartWaits(hub.boards());
+      if (waits) {
+        if (told !== waits) say(`the plugin is now ${next.version}: the hub restarts once nothing runs (${waits})`);
+        told = waits;
+        return;
+      }
+      say(`the plugin is now ${next.version}: the hub restarts on it`);
+      stop('restart');
+    }, VERSION_EVERY);
+    for (const sig of ['SIGINT', 'SIGTERM', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])]) process.once(sig, () => stop('stop'));
   });
-  return null;
+  if (ended !== 'restart') return null;
+  if (env.MINIONS_HUB_RESTART === String(process.ppid)) {
+    ctx.exitCode = RESTART;
+    setTimeout(() => process.exit(RESTART), 2000).unref();
+    return null;
+  }
+  return runRestarts(ctx, port);
 }
 
