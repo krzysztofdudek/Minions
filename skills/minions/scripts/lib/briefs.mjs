@@ -11,6 +11,7 @@ import { decisionLine } from './views.mjs';
 import { reviewerRuns, stallText } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
+import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog } from './changelog.mjs';
 import { plainHowLine } from './plain.mjs';
 import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
 import { driftEntries } from './drift.mjs';
@@ -183,6 +184,7 @@ export function workerBrief(ctx, batch) {
       else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no})${tail}`);
       else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again. If nothing you built depends on it, report without a new commit and say why under "ruling"`);
       else if (f.kind === 'conflict') back.push(`- conflict with ${targetOf(b, batch.repo ?? null).name} in ${f.detail}: merge ${targetOf(b, batch.repo ?? null).name} into your branch, resolve, commit, report again`);
+      else if (f.kind === 'changelog') back.push(`- it edits ${f.detail}: take that change out (git checkout ${targetOf(b, batch.repo ?? null).name} -- ${f.detail}, then commit), put the line on the card in the report, report again`);
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
     }
@@ -203,11 +205,14 @@ export function workerBrief(ctx, batch) {
   section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
   const n1 = cards[0]?.no ?? 1;
   const docPart = batch.result === 'record' ? ', "doc": "…"' : '';
-  const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"${docPart}}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"${docPart}}}`;
+  const logged = (batch.result ?? 'merge') === 'merge' && hasChangelog(batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }));
+  const logPart = logged ? ', "changelog": {"group": "fixed", "line": "…"}' : '';
+  const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"${docPart}${logPart}}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"${docPart}${logPart}}}`;
   out.push('', '## How you work',
     `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use \`git stash\`: all worktrees share one list. To set work aside, commit it.`,
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records what it printed. A red run is information: fix the cause. Never weaken, skip or delete a test or a check to get green. If a test is wrong, leave it and say so in the report.`,
     '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. For something a person sees, attach an exhibit: a screenshot or an HTML page.',
+    ...(logged ? [`   Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
     '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect you can show with one failing command gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
     ...findingLines(b, cards, known),
@@ -296,6 +301,7 @@ function reviewCardLines(ctx, c, review, batch, budget) {
     lines.push('   done when:');
     items.forEach((t, i) => lines.push(`   ${i + 1}. ${t}`));
   }
+  if (c.changelog) lines.push(`   changelog line: ${changelogText(c.changelog)}`);
   return lines;
 }
 
@@ -383,7 +389,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     else if (passed) how.push(`V${passed.no} approved this batch at ${short(at)}; it came back and its worker committed again. Judge the commits since ${short(at)} in full: anything in them may block.`);
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
-      '2. Look first at what was only said: the proof lines and the [see] criteria.',
+      `2. Look first at what was only said: the proof lines and the [see] criteria.${cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review)) ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.` : ''}`,
       `3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits non-zero while the defect exists. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>, so the fix is checked by running them again on any machine.`,
       rule4,
       `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. With a probe that fails now it goes straight to Ready; without one it waits for the owner's word.${known.length ? ' Do not report again what stands under Known already.' : ''}`,

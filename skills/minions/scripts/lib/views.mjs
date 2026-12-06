@@ -34,6 +34,7 @@ import { clockMs } from './clock.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
+import { changelogText, groupTitle } from './changelog.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -377,6 +378,10 @@ export function evidence(ctx, card) {
   return ev;
 }
 
+export function changelogJson(card) {
+  return card.changelog ? { group: card.changelog.group, title: groupTitle(card.changelog.group), line: card.changelog.line, by: card.changelog.by, released: card.released?.version ?? null } : null;
+}
+
 export function cardJson(ctx, card) {
   const b = ctx.board();
   return {
@@ -522,6 +527,7 @@ export function cmdShow(ctx) {
       if (c.batch) out.push(`batch: ${batchLine(ctx, b.batches.get(c.batch))}`);
       if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from B${b.batches.get(c.stuck.batch)?.no}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
       if (c.proof) out.push(`proof: ${c.proof}`);
+      if (c.changelog) out.push(`changelog: ${changelogText(c.changelog)}${c.released ? ` (released in ${c.released.version})` : ` (${ctx.m} changelog ${c.no} "<group>: <line>" mends it before the release)`}`);
       if (c.from) out.push(`from: ${b.label(c.from)}`);
       if (c.remark) out.push(`from the remark ${c.remark.url} on the pull request of ${b.label(c.remark.batch)}`);
       if (c.caused_by.length) out.push(`caused by: ${b.cardsOf(c.caused_by).map((x) => x.no).join(' ')}`);
@@ -534,7 +540,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
+      json = { ...json, ...cardJson(ctx, c), changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
       break;
     }
     case 'batch': {
@@ -1311,6 +1317,8 @@ export function feedLine(b, e) {
     case 'answer.act': text = `${L(e.question)}: ${e.pick ? `the act of option ${e.pick} ${e.refused ? `was not done: ${cut(e.refused, 60)}` : 'done'}` : 'no act of its options is done'} by ${who(e.by)}`; break;
     case 'card.accept': text = `${who(e.by)} accepted ${(e.cards ?? []).map(L).join(' ')}`; break;
     case 'card.consider': text = e.back ? `${who(e.by)} took ${(e.cards ?? []).map(L).join(' ')} out of consideration` : `${who(e.by)} took ${(e.cards ?? []).map(L).join(' ')} into consideration${e.note ? `: ${cut(e.note, 60)}` : ''}`; break;
+    case 'card.changelog': text = e.entry ? `${L(e.card)} changelog line by ${who(e.by)}: ${cut(e.entry.line, 60)}` : `${L(e.card)} carries no changelog line, said ${who(e.by)}`; break;
+    case 'release': text = `version ${e.version} written into the changelog by ${who(e.by)}: ${plural((e.cards ?? []).length, 'card')}`; level = 'ok'; break;
     case 'card.done': text = `${(e.cards ?? []).map(L).join(' ')} declared done by ${who(e.by)}`; break;
     case 'card.return': text = `${L(e.card)} returned by the owner`; level = 'warn'; break;
     case 'exhibit': text = `exhibit for ${L(e.card)}: ${e.file}`; break;

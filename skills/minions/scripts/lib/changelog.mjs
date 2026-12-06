@@ -1,0 +1,208 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { git, topLevel } from './git.mjs';
+import { parseCards } from './input.mjs';
+import { clockNow } from './clock.mjs';
+import { Refusal, UsageError, cut, hasWords, plural } from './util.mjs';
+
+export const CHANGELOG = 'CHANGELOG.md';
+
+// The order and the headings the owner's changelog rules give a version's section.
+export const GROUPS = [
+  { key: 'upgrade', title: 'Before you upgrade' },
+  { key: 'added', title: 'Added' },
+  { key: 'changed', title: 'Changed' },
+  { key: 'fixed', title: 'Fixed' },
+  { key: 'removed', title: 'Removed' },
+  { key: 'deprecated', title: 'Deprecated' },
+  { key: 'security', title: 'Security' },
+];
+
+export const GROUPS_TEXT = GROUPS.map((g) => g.key).join(', ');
+const NAMES = new Map(GROUPS.flatMap((g) => [[g.key, g.key], [g.title.toLowerCase(), g.key]]));
+const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+export function groupTitle(key) {
+  return GROUPS.find((g) => g.key === key)?.title ?? key;
+}
+
+export function changelogText(entry) {
+  return entry ? `${groupTitle(entry.group)}: ${entry.line}` : null;
+}
+
+export function parseChangelog(value) {
+  if (value == null || (typeof value === 'string' && value.trim().toLowerCase() === 'none')) return { entry: null };
+  let group;
+  let line;
+  if (typeof value === 'string') {
+    const m = /^([^:]+):\s*([\s\S]*)$/.exec(value.trim());
+    if (!m) return { error: `the changelog line starts with its group and a colon ("fixed: …"), one of ${GROUPS_TEXT}` };
+    [, group, line] = m;
+  } else if (typeof value === 'object' && !Array.isArray(value)) {
+    ({ group, line } = value);
+    if (typeof group !== 'string' || typeof line !== 'string') return { error: `the changelog entry is {"group": "<${GROUPS.map((g) => g.key).join('|')}>", "line": "…"}` };
+  } else return { error: 'the changelog entry is an object with "group" and "line", or null for none' };
+  const key = NAMES.get(group.trim().toLowerCase());
+  if (!key) return { error: `the changelog group is one of ${GROUPS_TEXT}, got "${cut(group.trim(), 40)}"` };
+  const text = line.replace(/\s+/g, ' ').trim().replace(/^-\s+/, '');
+  if (!hasWords(text)) return { error: 'the changelog line holds no words: say who meets the change and what changed for them' };
+  return { entry: { group: key, line: text } };
+}
+
+export function today() {
+  const d = clockNow();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function trimBlank(lines) {
+  let s = 0;
+  let e = lines.length;
+  while (s < e && !lines[s].trim()) s++;
+  while (e > s && !lines[e - 1].trim()) e--;
+  return lines.slice(s, e);
+}
+
+function splitSections(text) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const head = [];
+  const sections = [];
+  for (const l of lines) {
+    if (/^## /.test(l)) sections.push({ heading: l, body: [] });
+    else if (sections.length) sections.at(-1).body.push(l);
+    else head.push(l);
+  }
+  return { head, sections };
+}
+
+function versionOf(heading) {
+  return /^##\s+(\S+)/.exec(heading)?.[1] ?? null;
+}
+
+function splitGroups(body) {
+  const intro = [];
+  const groups = [];
+  for (const l of body) {
+    if (/^### /.test(l)) groups.push({ title: l.slice(4).trim(), lines: [] });
+    else if (groups.length) groups.at(-1).lines.push(l);
+    else intro.push(l);
+  }
+  return { intro: trimBlank(intro), groups: groups.map((g) => ({ ...g, lines: trimBlank(g.lines) })) };
+}
+
+export function releaseSection(base, version, date, entries) {
+  const { intro, groups } = splitGroups(base ?? []);
+  const byTitle = new Map(groups.map((g) => [g.title.toLowerCase(), g]));
+  const out = [`## ${version} (${date})`, ''];
+  if (intro.length) out.push(...intro, '');
+  const known = new Set();
+  for (const g of GROUPS) {
+    known.add(g.title.toLowerCase());
+    const had = byTitle.get(g.title.toLowerCase())?.lines ?? [];
+    const present = new Set(had.map((l) => l.trim()));
+    const fresh = entries.filter((x) => x.group === g.key).map((x) => `- ${x.line}`).filter((l) => !present.has(l));
+    if (!had.length && !fresh.length) continue;
+    out.push(`### ${g.title}`, '', ...had, ...fresh, '');
+  }
+  for (const g of groups) if (!known.has(g.title.toLowerCase()) && g.lines.length) out.push(`### ${g.title}`, '', ...g.lines, '');
+  return out;
+}
+
+export function writeRelease(text, version, date, entries) {
+  const { head, sections } = splitSections(text ?? '');
+  const at = sections.findIndex((s) => versionOf(s.heading) === version);
+  const open = at >= 0 ? at : sections.findIndex((s) => /^unreleased$/i.test(versionOf(s.heading) ?? ''));
+  const section = releaseSection(open >= 0 ? sections[open].body : [], version, date, entries);
+  const rest = sections.map((s) => [s.heading, ...s.body]);
+  if (open >= 0) rest[open] = section;
+  else rest.unshift(section);
+  const top = trimBlank(head).length ? trimBlank(head) : ['# Changelog'];
+  const parts = [top, ...rest.map(trimBlank)];
+  return { text: `${parts.map((p) => p.join('\n')).join('\n\n')}\n`, section, from: open >= 0 ? versionOf(sections[open].heading) : null };
+}
+
+export function changelogTouched(dir, from, to) {
+  if (!dir || !from || !to) return false;
+  const r = git(dir, ['diff', '--name-only', `${from}...${to}`, '--', CHANGELOG], { allowFail: true });
+  return r.ok && !!r.out.trim();
+}
+
+export function changelogMerged(dir, tip, commit) {
+  const r = git(dir, ['diff', '--name-only', tip, commit, '--', CHANGELOG], { allowFail: true });
+  return r.ok && !!r.out.trim();
+}
+
+export function releasedIn(b, batch) {
+  return [...b.releases.values()].find((r) => r.batch === batch.id) ?? null;
+}
+
+export function changelogRefusal(ctx, batch) {
+  return `B${batch.no} edits ${CHANGELOG}, and a batch does not: a card's line for the changelog goes on the card, in the report ("changelog": {"group": "fixed", "line": "…"}), and the release writes ${CHANGELOG} once from the cards it carries`;
+}
+
+export function changelogUndo(batch, target) {
+  return `take the change to ${CHANGELOG} out of ${batch.branch ?? 'the branch'} (git checkout ${target} -- ${CHANGELOG}, then commit), put the line on the card in the report, report again`;
+}
+
+export function cmdChangelog(ctx) {
+  const a = ctx.args;
+  const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
+  const b = ctx.board();
+  const none = a.bool('none');
+  const given = a.pos.slice(1).join(' ');
+  const usage = ctx.cmd(`changelog ${card.no} "<group>: <who meets the change and what changed for them>"`);
+  if (none && given) throw new UsageError('--none takes the line away: give it alone', ctx.cmd(`changelog ${card.no} --none`));
+  if (!none && !given) throw new UsageError(`changelog needs the line, its group one of ${GROUPS_TEXT}, or --none`, usage);
+  const r = none ? { entry: null } : parseChangelog(given);
+  if (r.error) throw new Refusal(`${r.error}; nothing is recorded`, usage);
+  if (card.released) throw new Refusal(`card ${card.no}'s line went out with version ${card.released.version}, and a released section is not changed`, `do: say what is wrong in the next version's section, on the card that changes it`);
+  const ob = b.inOpenBatch(card) ? b.batchOf(card) : null;
+  if (ob && ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker gives the line in the report`, `do: put "changelog": {"group": "…", "line": "…"} under card ${card.no} in the report of B${ob.no}`);
+  ctx.append([{ do: 'card.changelog', card: card.id, entry: r.entry }]);
+  ctx.out(r.entry ? `${card.no} changelog: ${changelogText(r.entry)}` : `${card.no} carries no changelog line`);
+}
+
+function carried(b, version, repo) {
+  return [...b.cards.values()]
+    .filter((c) => c.changelog && (c.landed || c.done) && !c.mark && (c.repo ?? null) === (repo ?? null) && (!c.released || c.released.version === version))
+    .sort((x, y) => (typeof x.no === 'number' && typeof y.no === 'number' ? x.no - y.no : String(x.no).localeCompare(String(y.no))));
+}
+
+export function cmdRelease(ctx) {
+  const a = ctx.args;
+  const b = ctx.board();
+  const version = String(a.pos[0] ?? '').replace(/^v/, '');
+  if (!VERSION.test(version)) throw new UsageError('release needs the version, such as 0.3.0', ctx.cmd('release <version> [--date <yyyy-mm-dd>]'));
+  const date = a.has('date') ? String(a.get('date')) : today();
+  if (!DAY.test(date)) throw new UsageError('--date is yyyy-mm-dd', ctx.retry('--date <yyyy-mm-dd>', { drop: ['date'] }));
+  const repo = a.get('repo') || null;
+  const write = a.bool('write');
+  if (write) ctx.requireOwner(`writing version ${version} into ${CHANGELOG}`);
+  const top = topLevel(ctx.cwd) ?? ctx.repoDir(repo, { quiet: true });
+  if (!top) throw new Refusal('this folder is not in a git repository', `do: run it in a checkout of the repository the version is for`);
+  const file = path.join(top, CHANGELOG);
+  const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  const cards = carried(b, version, repo);
+  const res = writeRelease(text, version, date, cards.map((c) => c.changelog));
+  const json = { version, date, file, from: res.from, cards: cards.map((c) => ({ no: c.no, group: c.changelog.group, line: c.changelog.line })), section: res.section.join('\n') };
+  const batch = ctx.batchHere();
+  if (write) {
+    fs.writeFileSync(file, res.text);
+    ctx.append([{ do: 'release', version, date, cards: cards.map((c) => c.id), batch: batch?.id ?? undefined, repo: repo ?? undefined }]);
+  }
+  if (ctx.json) return { ...json, written: write };
+  ctx.out(res.section.join('\n').trimEnd());
+  ctx.out('');
+  ctx.out(`${plural(cards.length, 'card')} carr${cards.length === 1 ? 'ies' : 'y'} a line: ${cards.map((c) => c.no).join(' ') || 'none'}${res.from ? `; the section starts from what ${CHANGELOG} holds under ${res.from === version ? version : res.from}` : ''}`);
+  if (write) {
+    ctx.out(`${file}: version ${version} written${batch ? `; B${batch.no} lands it` : ''}`);
+    ctx.out('next: commit it with the version, then tag it');
+  } else {
+    ctx.out(`nothing is written. Before the release: a reviewer who wrote none of it judges this text by the changelog rules, the lines are mended on their cards (${ctx.cmd('changelog <card> "<group>: <line>"')}), and the owner gives his yes to the final text.`);
+    ctx.out(`then: ${ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''} --write --words "<the owner's yes>"`)}`);
+  }
+}
+
+export function hasChangelog(dir) {
+  return !!dir && fs.existsSync(path.join(dir, CHANGELOG));
+}
