@@ -4,7 +4,7 @@ import { byRank, twinText, twinToCancel } from './state.mjs';
 import { askCommand } from './asked.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
-import { numberingWriter } from './ids.mjs';
+import { numberingWriter, splitId } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { pickKey } from './agents.mjs';
@@ -14,7 +14,7 @@ import { landsAfter, turnText } from './turns.mjs';
 import { unshownWaits } from './waits.mjs';
 import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
-import { consoleThings, thingMove } from './settle.mjs';
+import { consoleThings, missingMove, thingMove } from './settle.mjs';
 import { clockMs } from './clock.mjs';
 
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
@@ -58,8 +58,10 @@ export function boardStill(b) {
   return !b.cardsIn('ready').some((c) => !b.blocked(c) && !b.unshaped(c) && !b.needsRepro(c));
 }
 
+// an agent that ended after this board was read may have handed in work the board does not hold yet: for the engine, whose round records
+// the ends of its own agents and then reads the board again, such an agent is at work until its end is on the record, not until its process is gone
 export function liveAgent(b, ref) {
-  for (const a of b.agents.values()) if (a.ref === ref && a.state === 'running' && pidAlive(a.pid)) return a;
+  for (const a of b.agents.values()) if (a.ref === ref && a.state === 'running' && (splitId(a.id)[0] === b.ender || pidAlive(a.pid))) return a;
   return null;
 }
 
@@ -243,7 +245,7 @@ export function consoleMoves(ctx, t) {
     const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
     return [{ text: `${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}`, cmd: l ? `${m} show L${l.no}` : `${m} ${again}` }];
   }
-  const moves = [thingMove(ctx, t)];
+  const moves = [missingMove(ctx, t), thingMove(ctx, t)].filter(Boolean);
   if (t.kind === 'markers') {
     const out = leftoverMove(b, t.batch);
     moves.push({ text: `B${t.batch.no}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}`, cmd: `${m} ${out.args}` });
