@@ -7,11 +7,13 @@ import { engineDriver } from '../lib/engine.mjs';
 import { CODE_DIR } from '../lib/hub.mjs';
 import { landLock } from '../lib/batches.mjs';
 import { readJson, pidAlive } from '../lib/util.mjs';
-import { raw, startHub, stopHub, until, home, board, windowsKill, eventsOf, agentsDone, HEAD, WORK } from './hub-drive-kit.mjs';
+import { raw, startHub, stopHub, until, home, board, windowsKill, eventsOf, agentsDone, HEAD, WORK, S } from './hub-drive-kit.mjs';
+
+const codeDir = (e) => path.join(e.base, 'code', 'scripts');
 
 // the hub runs from a copy of the code, so changing it here restarts no other test's hub
 function codeCopy(e) {
-  const dir = path.join(e.base, 'code', 'scripts');
+  const dir = codeDir(e);
   fs.cpSync(CODE_DIR, dir, { recursive: true, filter: (f) => path.relative(CODE_DIR, f).split(path.sep)[0] !== 'tests' });
   return dir;
 }
@@ -111,7 +113,8 @@ test('hub: a new hub whose code does not load is reported, and the same address 
 test('hub: with reported batches always waiting to land, a hub whose code changed restarts after the landing it is in, lands the rest on the new code, and no agent is stopped or started twice', withEnv({ git: false }, async (e) => {
   const at = (name) => path.join(e.base, name);
   const go = (name) => fs.writeFileSync(at(name), '');
-  const worker = `${HEAD}${waitForGo('@').replace('"@"', `path.join(${JSON.stringify(e.base)}, 'report-' + label)`)}${WORK}`;
+  // the agents hand in with the copy the hub runs from: the tool refuses another one whose code differs
+  const worker = `${HEAD.replace(S, () => JSON.stringify(path.join(codeDir(e), 'minions.mjs')))}${waitForGo('@').replace('"@"', `path.join(${JSON.stringify(e.base)}, 'report-' + label)`)}${WORK}`;
   const { h, alpha, code, hub } = await changedHub(e, {}, worker);
   const all = ['B1', 'B2', 'B3', 'B4'];
   const checks = () => (fs.existsSync(at('checks')) ? fs.readFileSync(at('checks'), 'utf8').split('\n').filter(Boolean).map(Number) : []);
@@ -129,19 +132,19 @@ if (first) ${waitForGo(at('land'))}else ${waitForGo(at('land-rest'))}`);
     go('report-B1');
     await until(said('the engine lands B1'), () => checks().length === 1);
     go('report-B2');
-    go('report-B3');
-    await until(said('B2 and B3 wait to land'), () => did('agent.end').length === 3);
+    await until(said('B2 waits to land'), () => did('batch.report').length === 2);
     fs.appendFileSync(path.join(code, 'lib', 'engine.mjs'), '\n');
     await until(said('the hub waits for the landing'), () => /the hub's code changed: it restarts once nothing runs/.test(hub.out()));
+    go('report-B3');
+    await until(said('B3 reports while the engine is paused, and waits to land'), () => did('batch.report').length === 3);
     assert.equal(hubPid(h), hub.child.pid, 'the hub restarted during the landing');
     go('land');
     await until(said('the next landing starts'), () => checks().length === 2);
     assert.equal(checks()[0], hub.child.pid);
     assert.notEqual(checks()[1], hub.child.pid, said('the old hub went on to the next landing')());
     assert.equal(did('batch.land').length, 1, 'only the landing it was in ended before the restart');
-    const last = did('agent.start').filter((a) => !did('agent.end').some((x) => x.agent === a.id));
-    assert.equal(last.length, 1);
-    assert.ok(pidAlive(last[0].pid), 'the agent at work goes on over the restart');
+    const b4 = did('batch.open').find((x) => x.no === 4).id;
+    assert.ok(pidAlive(did('agent.start').find((a) => a.ref === b4).pid), 'the agent at work goes on over the restart');
     go('land-rest');
     go('report-B4');
     await until(said('every batch lands'), () => did('batch.land').length === 4);

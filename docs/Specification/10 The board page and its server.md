@@ -79,7 +79,8 @@ The hub starts no engine for a board whose lock a live process holds.
 `serve` on a board whose engine another live process holds prints `<the hub at <address> | a server at <address>> (pid <n>) drives this board; nothing more is started` and starts nothing; with `--drive` it still turns the engine on first.
 An engine that cannot take the lock because a live process holds it prints who holds it and ends.
 An engine whose hub or server is gone (its input ended, or the parent's process is dead), or that gets SIGTERM, ends after the step it is in (11.1) and lets go of the lock; until then it is named `the engine of a stopped hub (pid <n>)`, and a new hub starts its own engine once the lock is free.
-A hub whose code changed waits for a round only when the engine that holds the lock makes it and that engine's hub or server lives; a landing it always waits for.
+A hub whose code changed, or whose plugin has a newer installed copy, first pauses its engines: each ends the step and the landing it is in, begins no other round or landing, and keeps its lock; the hub starts no engine meanwhile, restarts once nothing runs, and the new hub's engines go on with the agents at work and the batches that wait.
+It waits for a round only when the engine that holds the lock makes it and that engine's hub or server lives; a landing it always waits for.
 A lock that names no live holder (one being taken, or left by a process stopped while it took it) is waited for, up to 15 s, and then taken.
 
 **The machine that drives a shared board.**
