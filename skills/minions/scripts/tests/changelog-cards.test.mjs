@@ -165,3 +165,20 @@ test('a batch that edited CHANGELOG.md lands once it takes the file back as the 
   assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input }), /B1 landed at/);
   assert.match(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), /Something old, said better\./);
 }));
+
+test('a card landed by hand is asked for its line for the release notes when it lands, and the release carries the line once it is given', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'export', '--plain', 'You cannot export the list.', '--c', '[see] it exports', '--area', 'b', '--words', 'w']);
+  e.ok(['changelog', '2', 'added: You can export the list as CSV.']);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'totals.txt', 'right\n', 'totals by hand');
+  commitFile(e.dir, 'export.txt', 'csv\n', 'export by hand');
+  const landed = e.ok(['land', '--here', '1', '2', '--since', start]);
+  assert.match(landed, /^B1 landed at [0-9a-f]{7} · /m);
+  assert.match(landed, /^card 1 has no changelog line, so the release notes will leave it out: minions changelog 1 "<group>: <line>", or minions changelog 1 --none if nobody using the product notices$/m);
+  assert.doesNotMatch(landed, /^card 2 has no changelog line/m);
+  assert.match(e.ok(['release', '0.3.0', '--date', '2026-12-07']), /^1 card carries a line: 2/m);
+  e.ok(['changelog', '1', 'fixed: A total on an invoice adds up to the cent.']);
+  assert.match(e.ok(['release', '0.3.0', '--date', '2026-12-07']), /^2 cards carry a line: 1 2/m);
+}));
