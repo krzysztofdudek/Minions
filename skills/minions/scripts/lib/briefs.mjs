@@ -224,7 +224,7 @@ export function workerBrief(ctx, batch) {
     '',
     `Then run: ${ctx.cmd(`report B${batch.no}`)}`,
     '',
-    '7. The tool answers: landed, back to you with the reason, waiting for a review, or left to the engine to land; if back, fix and report again. Your last message is the tool\'s last answer line and nothing else.');
+    '7. The tool answers: landed, back to you with the reason, or waiting for a review; if back, fix and report again. Your last message is the tool\'s last answer line and nothing else.');
   return out.join('\n');
 }
 
