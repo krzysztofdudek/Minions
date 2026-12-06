@@ -182,7 +182,7 @@ export function hubState(roots, cache = new Map(), patterns = [], hubPid = proce
   const order = (x, y) => y.holds - x.holds || String(x.since ?? '').localeCompare(String(y.since ?? ''));
   return {
     at: nowIso(), patterns, machine: machineStands(boards),
-    later: boards.flatMap((b) => b.later).sort((x, y) => String(x.since).localeCompare(String(y.since))),
+    later: boards.flatMap((b) => b.later),
     boards: boards.map(({ items: _i, later: _l, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
     items: boards.flatMap((b) => b.items).sort(order),
   };
