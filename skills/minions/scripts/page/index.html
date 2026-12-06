@@ -3570,7 +3570,8 @@ function notDoneText(body, r) {
   return i < 0 ? null : 'Answered ' + body.q + ', and the board did not do what the option asks: ' + whyNot(said.slice(i + 13)) + '. It is left for your console.';
 }
 function answeredText(body, oa, r) {
-  return notDoneText(body, r) || 'Answered ' + body.q + ', and the board ' + (oa.past || oa.text) + ' in your name.';
+  const n = /option \d+ [^:\n]+: (\d+ of the \d+ it named let in(?:, \d+ accepted already)?)/.exec((r && r.said) || '');
+  return notDoneText(body, r) || 'Answered ' + body.q + ', and the board ' + (oa.past || oa.text) + ' in your name' + (n ? ' (' + n[1] + ')' : '') + '.';
 }
 function askBringBack(sel, word) {
   const name = cardsName(sel);

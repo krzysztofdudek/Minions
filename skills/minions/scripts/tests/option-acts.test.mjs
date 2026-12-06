@@ -63,7 +63,7 @@ test('the owner\'s pick on the page records the answer and the act by him, via t
   ask(e, ['--act', '1 accept 1']);
   const r = await act(e.dir, { do: 'answer', q: 'Q1', text: 'take them', words: 'take them', pick: 1 });
   assert.equal(r.ok, true, r.said);
-  assert.equal(r.said, 'Q1 answered with option 1: recorded as D1 · option 1 accepts card 1');
+  assert.equal(r.said, 'Q1 answered with option 1: recorded as D1 · option 1 accepts card 1: 1 of the 1 it named let in');
   const [answer] = acts(e, 'answer');
   const [accept] = acts(e, 'card.accept');
   assert.deepEqual([answer.pick, answer.by, answer.via, answer.words], [1, 'owner', 'board', 'take them']);
@@ -79,7 +79,7 @@ test('answer --pick on the command line does the same act; an option with no act
   board(e);
   ask(e, ['--act', '1 accept 1 2']);
   const out = e.ok(['answer', 'Q1', '--pick', '1', '--words', 'yes, both']);
-  assert.match(out, /^Q1 answered with option 1: recorded as D1 · option 1 accepts cards 1 2$/m);
+  assert.match(out, /^Q1 answered with option 1: recorded as D1 · option 1 accepts cards 1 2: 2 of the 2 it named let in$/m);
   assert.match(out, /^accepted 1 2: ready/m);
   assert.equal(acts(e, 'answer')[0].text, 'take them');
   ask(e, ['--act', '1 drop 1']);
@@ -122,7 +122,7 @@ test('an answer in words to a question whose options carry acts records only the
   assert.match(out, /its options carry acts, and no option was picked/);
   assert.deepEqual(acts(e, 'card.accept'), []);
   assert.match(e.ok(['next']), /Q1 was answered in his own words, and its options carry acts: an answer to act on \("only the page, not the mail"; option 1 accepts card 1, option 2 drops cards 1 2\) → minions answer Q1 --pick <n>\|none --words "only the page, not the mail"/);
-  assert.match(e.ok(['answer', 'Q1', '--pick', '1', '--words', 'only the page, not the mail']), /^Q1: option 1 accepts card 1$/m);
+  assert.match(e.ok(['answer', 'Q1', '--pick', '1', '--words', 'only the page, not the mail']), /^Q1: option 1 accepts card 1: 1 of the 1 it named let in$/m);
   assert.equal(acts(e, 'card.accept')[0].words, 'only the page, not the mail');
   assert.doesNotMatch(e.ok(['next']), /Q1/);
   ask(e, ['--act', '1 accept 2']);
@@ -188,6 +188,7 @@ test('page: an option shows its act; a weighty act asks first with its own Undo;
   assert.doesNotMatch(t, /minions |--|`/);
   assert.equal(h.notDoneText({ do: 'answer', q: 'Q2' }, { said: 'Q2 answered: recorded as D2' }), null);
   assert.equal(h.answeredText({ do: 'answer', q: 'Q1' }, { text: 'accepts cards 1 2', past: 'accepted cards 1 2' }, { said: 'Q1 answered with option 1: recorded as D1 · option 1 accepts cards 1 2' }), 'Answered Q1, and the board accepted cards 1 2 in your name.');
+  assert.equal(h.answeredText({ do: 'answer', q: 'Q1' }, { text: 'accepts cards 1 2 3', past: 'accepted cards 1 2 3' }, { said: 'Q1 answered with option 1: recorded as D1 · option 1 accepts cards 1 2 3: 2 of the 3 it named let in, 1 accepted already' }), 'Answered Q1, and the board accepted cards 1 2 3 in your name (2 of the 3 it named let in, 1 accepted already).');
   const stage = code('stQuestion');
   assert.match(stage, /Picking it ' \+ esc\(optAct\(i\)\.text\)/, 'each option shows the act it carries');
   assert.match(html, /if \(oa && oa\.weighty\) \{\n\s+const own = actUndo\(oa\);\n\s+confirmAct\(/, 'a weighty act asks first');
