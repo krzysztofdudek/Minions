@@ -243,6 +243,47 @@ test('engine: a worker over the limit of workers is coming only when a slot is f
   assert.deepEqual(coming(e), [['worker', 'B1', null], ['worker', 'B2', 'a free slot']]);
 }));
 
+test('engine: cancelling a batch ends the worker running on it, and what the worker had not committed stays in its copy', withEnv({}, async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const DRAFTER = `${HEAD}fs.writeFileSync('draft.txt', 'half done\\n');\nfs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
+  setup(e, { worker: DRAFTER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await until('the worker wrote its pid', () => fs.existsSync(pids));
+  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  assert.ok(pidAlive(first));
+  const copy = e.json(['show', 'B1']).worktree;
+  try {
+    assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /B1 cancelled: cards 1 back in Ready\nA1 stopped: it worked on B1, which is cancelled/);
+    assert.equal(e.json(['show', 'B1']).state, 'cancelled');
+    await until('the worker is gone', () => !pidAlive(first), 5000);
+    assert.equal(of(e, 'agent.end').pop().state, 'lost');
+    assert.equal(fs.readFileSync(path.join(copy, 'draft.txt'), 'utf8'), 'half done\n');
+  } finally {
+    if (pidAlive(first)) process.kill(first, 'SIGKILL');
+  }
+}));
+
+test('engine: a worker that cancels its own batch is not stopped by its own cancel', withEnv({}, async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
+  setup(e, { worker: SLEEPER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await until('the worker wrote its pid', () => fs.existsSync(pids));
+  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const writer = of(e, 'agent.start')[0].id.split('.')[0];
+  try {
+    const out = e.ok(['cancel', 'B1', '--why', 'not now'], { env: { MINIONS_AGENT: `${writer}-A1` } });
+    assert.match(out, /B1 cancelled: cards 1 back in Ready/);
+    assert.doesNotMatch(out, /stopped/);
+    assert.equal(e.json(['show', 'B1']).state, 'cancelled');
+    assert.ok(pidAlive(first));
+  } finally {
+    if (pidAlive(first)) process.kill(first, 'SIGKILL');
+  }
+}));
+
 // the engine reads the board, its agent hands in and ends, and only then the round asks whether that agent still runs
 async function endsDuringRound(e, label) {
   const round = new Tick(engineCtx(e.dir, e.env()));
