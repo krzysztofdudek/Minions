@@ -622,7 +622,8 @@ function addToCard(ctx, card, inp) {
   const refs = (inp.refs ?? []).filter((r) => !card.refs.includes(r));
   if (refs.length) for (const r of [...card.refs, ...refs]) flags.push('--ref', r);
   if (!criteria.length && !flags.length) criteria.push('<criterion>');
-  if (criteria.length) for (const c of [...card.criteria.map(criterionText), ...criteria]) flags.push('--c', c);
+  const critFlag = card.criteria.length ? '--add-c' : '--c';
+  for (const c of criteria) flags.push(critFlag, c);
   for (const name of ['words', 'by']) if (ctx.args.has(name)) flags.push(`--${name}`, ctx.args.get(name));
   return ctx.cmd(`edit ${card.no} ${flags.map(quote).join(' ')}`);
 }
@@ -737,7 +738,7 @@ function editNeedsOwner(b, card, set) {
   return null;
 }
 
-const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'out', 'for', 'needs', 'result', 'on', 'probe'];
+const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'out', 'for', 'needs', 'result', 'on', 'probe'];
 
 function linkTargets(ctx, card, tokens, flag) {
   const b = ctx.board();
@@ -822,7 +823,16 @@ export function cmdEdit(ctx) {
     if (problem) throw plainRefusal(`card ${card.no}`, problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
     set.plain = String(a.get('plain')).trim();
   }
+  if (a.has('c') && card.criteria.length) {
+    throw new Refusal(`card ${card.no} already has ${card.criteria.length} criteri${card.criteria.length === 1 ? 'on' : 'a'}: --c would not say whether to add or replace them, so nothing is recorded`,
+      `do: add one with ${ctx.cmd(`edit ${card.no} --add-c "<criterion>"`)}, or replace the whole list with ${ctx.cmd(`edit ${card.no} --replace-c "<criterion>"`)} (repeat the flag for each criterion)`);
+  }
   if (a.has('c')) set.criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
+  if (a.has('replace-c')) set.criteria = parseCriteria(ctx, a.all('replace-c'), b.config.landCheck());
+  if (a.has('add-c')) {
+    const added = parseCriteria(ctx, a.all('add-c'), b.config.landCheck()).filter((c) => !card.criteria.some((old) => sameCriterion(old, c)));
+    if (added.length) set.criteria = [...card.criteria, ...added];
+  }
   if (a.has('class')) {
     if (!CLASSES.includes(a.get('class'))) throw new Refusal(`class is routine, standard or critical, got ${a.get('class')}`, ctx.retry());
     set.class = a.get('class');

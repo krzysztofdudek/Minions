@@ -115,7 +115,7 @@ test('an agent cannot bring a card the owner dropped back into Ready', withEnv({
 test('an agent cannot replace the owner\'s [owner] criterion and finish the card without his tick', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'landing page copy', '--c', '[owner] I like the wording', '--words', 'write the landing page copy']);
-  e.run(['edit', '1', '--c', '[see] the wording reads well']);
+  e.run(['edit', '1', '--replace-c', '[see] the wording reads well']);
   e.ok(['done', '1', '--note', 'written']);
   e.run(['see', '1', '--note', 'reads well', '--by', 'r2']);
   assert.notEqual(e.json(['show', '1']).column, 'done');
