@@ -1106,7 +1106,7 @@ export function addExhibit(ctx, card, src, caption, extra = {}) {
 
 const SCOPE_WORDS = ['lead', 'all', 'worker', 'reviewer', 'once'];
 
-function parseScopes(ctx, list) {
+export function parseScopes(ctx, list) {
   const out = [];
   for (const s of list) {
     for (const part of String(s).split(/\s+/).filter(Boolean)) {
@@ -1317,7 +1317,7 @@ export function cmdAsk(ctx) {
     if (!Number.isInteger(m) || m < 1 || m > parts.options.length) throw new Refusal(`--meanwhile names the option the work goes on with: give one from 1 to ${parts.options.length}${parts.options.length ? '' : ' (there is no --option)'}`, ctx.retry());
     if (a.has('default')) throw new Refusal('--meanwhile and --default both say what happens meanwhile: give one', ctx.retry('', { drop: ['default'] }));
   }
-  parts.acts = parts.actSpecs.length ? parseActs(ctx, parts.actSpecs, parts.options.length) : undefined;
+  parts.acts = parts.actSpecs.length ? parseActs(ctx, parts.actSpecs, parts.options.length, parts.options.map((o) => o.choice)) : undefined;
   let remark = null;
   if (a.has('remark')) {
     if (to !== 'owner') throw new Refusal(`a remark on a pull request is the owner's to answer: it goes --to owner, not to the ${to}`, ctx.retry('', { drop: ['to'] }));

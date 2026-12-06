@@ -23,6 +23,7 @@ export function actInPlace(b, act) {
     case 'engine': return !!b.engine?.on;
     case 'overturn': return !b.decisionInForce(b.decisions.get(act.rule));
     case 'fine': return b.fine?.has?.(act.ref) ?? false;
+    case 'rule': return [...b.decisions.values()].some((d) => d.text === act.text && [...d.scope].sort().join(' ') === [...act.scope].sort().join(' '));
     default: return false;
   }
 }

@@ -407,8 +407,8 @@ export function openLead(ctx, situation, ref, more) {
   return ctx.board().leads.get(ev.id);
 }
 
-function ownerAsk(ctx, waits = '--meanwhile <n>|--nothing-waits', question = '<one question>?') {
-  return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" ${waits}`);
+function ownerAsk(ctx, waits = '--meanwhile <n>|--nothing-waits', question = '<one question>?', more = '') {
+  return ctx.cmd(`ask "${question}" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" ${waits}${more}`);
 }
 
 function driftSituation(ctx, lead) {
@@ -458,6 +458,22 @@ function doubtSituation(ctx, lead) {
   };
 }
 
+const CHECK_NAMED = /\bP\d+\b|\bprobes?\b|\bstanding checks?\b/i;
+const CHECK_CHANGED = /\b(?:replac|retir|rewrit|chang|remov|swap)/i;
+const checkKind = (text) => CHECK_NAMED.test(text ?? '') && CHECK_CHANGED.test(text ?? '');
+
+function earlierRuling(b, q) {
+  if (!checkKind(q.text)) return null;
+  return [...b.decisions.values()]
+    .filter((d) => d.by === 'lead' && d.answers && d.answers !== q.id && checkKind(b.questions.get(d.answers)?.text))
+    .sort((x, y) => y.n - x.n)[0] ?? null;
+}
+
+function placeOf(card) {
+  if (card.area) return `area:${card.area}`;
+  return card.tags.length ? `tag:${card.tags[0]}` : null;
+}
+
 export function leadSituation(ctx, lead) {
   const b = ctx.board();
   if (settles(lead.situation) && lead.situation !== 'stalled') return settleSituation(ctx, lead);
@@ -465,13 +481,21 @@ export function leadSituation(ctx, lead) {
     const q = b.questions.get(lead.ref);
     const card = q ? b.cards.get(q.card ?? q.blocks[0]) : null;
     const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
+    const again = q ? earlierRuling(b, q) : null;
+    const scopes = ['lead', ...(card && placeOf(card) ? [placeOf(card)] : [])];
     return {
       cards: card ? [card] : [],
       asked: q?.text ?? null,
       text: `Worker ${batch?.worker ?? '?'} of batch B${batch?.no ?? '?'} stopped on card ${card?.no ?? '?'}: "${q?.text ?? ''}".`,
+      again: again ? `A question of this kind was ruled before, and this one may be the same: ${cut(decisionLine(b, again), 300)}. If it is, this is its second time, and a rule answers it, not one more ruling.` : null,
       moves: [
+        `look at the rulings made so far before you rule: ${ctx.cmd('list decisions')}`,
         `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}`,
         `pass it to the owner when it is his: ${ownerAsk(ctx, `--blocks ${card?.no}`)}, then ${ctx.cmd(`answer Q${q?.no} "asked the owner: <Q2>"`)}`,
+        ...(again ? [
+          `on the second time, when it is technical: answer it as above and record the rule too, so that the next question of this kind follows it: ${ctx.cmd(`decide "<the rule, in plain words>" ${scopes.map((s) => `--scope ${s}`).join(' ')}`)}`,
+          `on the second time, when it is his (a consent, a ban, a change in what he gets): pass it to him instead, with the rule as option 1; the text of option 1 is recorded as written, and picking it records the rule: ${ownerAsk(ctx, `--blocks ${card?.no}`, '<one question>?', ` --act "1 rule ${scopes.join(' ')}"`)}, then ${ctx.cmd(`answer Q${q?.no} "asked the owner: <Q2>"`)}`,
+        ] : []),
       ],
     };
   }
@@ -535,7 +559,7 @@ export function leadBrief(ctx, lead) {
   const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`];
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
-  section(out, 'Situation', [s.text]);
+  section(out, 'Situation', [s.text, ...(s.again ? [s.again] : [])]);
   const ruling = `A decision of yours that changes what the owner sees or gets is a question to him that already runs on your choice: ask it with its five parts, give the option you chose as --meanwhile <n> and the card it is about as --card <card> (${ownerAsk(ctx, `--meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}). Your choice is in force at once, and an answer against it sends back what was built under it. Any other ruling of yours is a decision with its reach: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}.`;
   section(out, 'What you may do', [...(settles(lead.situation) ? [SETTLE_HOW] : []), ...(['ideas', 'considering'].includes(lead.situation) ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "What is the owner's and never the lead's: the goal, a protection, the intake, anything that leaves the machine, money."]);
   section(out, 'Rules in force for you', dec.rules);

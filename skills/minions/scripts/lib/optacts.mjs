@@ -10,11 +10,11 @@ import { hasSeries, gone, actInPlace } from './inplace.mjs';
 const NAMES = [
   ['put away', 'park'], ['bring back', 'unpark'], ['engine on', 'engine'],
   ['accept', 'accept'], ['tick', 'tick'], ['return', 'return'], ['drop', 'drop'],
-  ['fine', 'fine'], ['restore', 'restore'], ['overturn', 'overturn'], ['done', 'done'],
+  ['fine', 'fine'], ['restore', 'restore'], ['overturn', 'overturn'], ['done', 'done'], ['rule', 'rule'],
 ];
 const SPOKEN = Object.fromEntries(NAMES.map(([n, d]) => [d, n]));
 
-export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, restore <batch or probe>, overturn <decision>, engine on, or done <card of the owner\'s own task>';
+export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, restore <batch or probe>, overturn <decision>, rule <lead, all, worker, reviewer, area:<a> or tag:<t>> (the option\'s choice is recorded as a rule for them), engine on, or done <card of the owner\'s own task>';
 
 const nos = (b, ids) => ids.map((id) => b.cards.get(id)?.no).filter((n) => n != null);
 const cardsWord = (list) => `${list.length === 1 ? 'card' : 'cards'} ${list.join(' ')}`;
@@ -30,7 +30,7 @@ function seriesOf(ctx, token) {
   return hasSeries(ctx.board(), tag) ? tag : null;
 }
 
-function parseOne(ctx, n, name, rest) {
+function parseOne(ctx, n, name, rest, choice) {
   const b = ctx.board();
   const tokens = splitTokens(rest ? [rest] : []);
   const cards = (what = 'cards') => parseCards(ctx, tokens, { what }).map((c) => c.id);
@@ -82,6 +82,12 @@ function parseOne(ctx, n, name, rest) {
       const d = ctx.resolve(tokens[0], ['decision']);
       return { do: name, rule: d.id };
     }
+    case 'rule': {
+      if (tokens.some((t) => /^card:/i.test(t))) throw new Refusal('a rule names whom it reaches, an area or a tag, not a card');
+      const scope = B.parseScopes(ctx, tokens);
+      if (!scope.some((s) => s !== 'once')) throw new Refusal('a rule needs whom it reaches: lead, all, worker or reviewer, with an area or a tag if it is narrower; once reaches nobody');
+      return { do: name, scope, text: choice };
+    }
     case 'engine':
       if (tokens.length) throw new Refusal('engine on names nothing more');
       return { do: name };
@@ -90,7 +96,7 @@ function parseOne(ctx, n, name, rest) {
   }
 }
 
-export function parseActs(ctx, specs, count) {
+export function parseActs(ctx, specs, count, choices = []) {
   const acts = Array.from({ length: count }, () => null);
   for (const raw of specs) {
     const s = String(raw ?? '').trim();
@@ -103,7 +109,7 @@ export function parseActs(ctx, specs, count) {
     const hit = NAMES.find(([name]) => body.toLowerCase() === name || body.toLowerCase().startsWith(`${name} `));
     if (!hit) throw refuse(ctx, n, `"${body.split(/\s+/)[0]}" is not one of the acts`);
     try {
-      acts[n - 1] = parseOne(ctx, n, hit[1], body.slice(hit[0].length).trim());
+      acts[n - 1] = parseOne(ctx, n, hit[1], body.slice(hit[0].length).trim(), choices[n - 1]);
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       throw refuse(ctx, n, e.message);
@@ -113,7 +119,7 @@ export function parseActs(ctx, specs, count) {
 }
 
 export function actSpec(b, act) {
-  const what = act.cards ? nos(b, act.cards).join(' ') : act.tag ? `tag:${act.tag}` : act.ref ? b.label(act.ref) : act.rule ? b.label(act.rule) : '';
+  const what = act.cards ? nos(b, act.cards).join(' ') : act.tag ? `tag:${act.tag}` : act.ref ? b.label(act.ref) : act.rule ? b.label(act.rule) : act.scope ? act.scope.join(' ') : '';
   return [SPOKEN[act.do], what, act.index != null ? String(act.index + 1) : ''].filter(Boolean).join(' ');
 }
 
@@ -132,6 +138,7 @@ function phrase(b, act, form) {
     case 'overturn': return `${v('overturns', 'overturning', 'overturned')} ${b.label(act.rule)}`;
     case 'engine': return `${v('turns', 'turning', 'turned')} the engine on`;
     case 'done': return `${v('marks', 'marking', 'marked')} ${c}, your own task, done`;
+    case 'rule': return `${v('records', 'recording', 'recorded')} a rule for ${act.scope.join(' ')}`;
     default: return act.do;
   }
 }
@@ -214,6 +221,7 @@ function argvOf(b, act, words, via) {
     case 'overturn': return ['overturn', 'cmdOverturn', [b.label(act.rule), ...w]];
     case 'engine': return ['engine', 'cmdEngine', ['on', ...w]];
     case 'done': return ['done', 'cmdDone', [c[0], '--note', words, ...w]];
+    case 'rule': return ['decide', 'cmdDecide', [act.text, ...act.scope.flatMap((s) => ['--scope', s]), ...w]];
     default: throw new Refusal(`${act.do} is not an act`);
   }
 }
