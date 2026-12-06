@@ -54,6 +54,7 @@ main { max-width: 1440px; margin: 0 auto; padding: 22px 24px 48px; }
 
 .queues { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; }
 .queue > header { display: flex; align-items: baseline; gap: 10px; margin: 0 2px 10px; }
+.queue.off { margin-top: 24px; }
 .queue > header h2 { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
 .queue > header p { font-size: 12.5px; color: var(--gray); }
 .queue > header .n { margin-left: auto; font: 600 12px var(--mono); color: var(--ink); background: var(--gold); border-radius: 20px; padding: 0 8px; }
@@ -157,7 +158,7 @@ dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 1
 <script src="/picker.js"></script>
 <script>
 'use strict';
-const S = { data: null, err: null, connected: false, filter: { board: [], series: [], ref: [] }, opts: { board: [], series: [], ref: [] }, open: {}, frameSrc: '' };
+const S = { data: null, err: null, connected: false, filter: { board: [], series: [], ref: [] }, opts: { board: [], series: [], ref: [] }, open: {}, refused: {}, frameSrc: '' };
 const F_KEY = 'minions:hub-filters';
 function loadFilters() {
   let v = null;
@@ -258,6 +259,21 @@ function queue(id, title, sub, list) {
   return '<section class="queue" aria-labelledby="q-' + id + '"><header><h2 id="q-' + id + '">' + esc(title) + '</h2><p>' + esc(sub) + '</p><span class="n' + (shown.length ? '' : ' zero') + '">' + shown.length + '</span></header>' +
     (shown.length ? '<ol class="items">' + shown.map(item).join('') + '</ol>' : '<p class="empty">' + (list.length ? 'Nothing here under these filters.' : 'Nothing waits on you here.') + '</p>') + '</section>';
 }
+const OFF_KIND = { question: 'question', merge: 'to merge', task: 'your task' };
+function putOffItem(it) {
+  const key = it.board + ':' + it.item;
+  const head = it.kind === 'merge' ? it.title : it.item + ' · ' + it.title;
+  return '<li class="item" data-board="' + esc(it.board) + '">' +
+    '<div class="meta"><a class="chip bd" href="#/b/' + encodeURIComponent(it.board) + '" title="Open the board">' + esc(it.boardName) + '</a><span class="chip kind">' + esc(OFF_KIND[it.kind] || it.kind) + '</span><span>' + esc(it.text) + '</span></div>' +
+    '<h3>' + esc(head) + '</h3>' + (it.words && it.words !== 'Not yet' ? '<p class="def"><b>Your words:</b> ' + esc(it.words) + '</p>' : '') +
+    (S.refused[key] ? '<p class="def" role="alert">' + esc(S.refused[key]) + '</p>' : '') +
+    '<div class="acts"><button type="button" class="btn" data-act="back" data-board="' + esc(it.board) + '" data-arg="' + esc(it.item) + '">Bring back</button></div></li>';
+}
+function putOff(list) {
+  const shown = list.filter(passes);
+  if (!shown.length) return '';
+  return '<section class="queue off" aria-labelledby="q-off"><header><h2 id="q-off">Put off by you</h2><p>Each comes back by itself when its time comes</p><span class="n zero">' + shown.length + '</span></header><ol class="items">' + shown.map(putOffItem).join('') + '</ol></section>';
+}
 function boardCard(b) {
   if (b.error) return '<li class="board bad"><div class="h"><b>' + esc(b.name) + '</b></div><p class="why">Cannot be read: ' + esc(b.error) + '</p><p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></li>';
   const cols = COLS.map((c) => '<span>' + c + ' <b>' + (b.columns[c] || 0) + '</b></span>').join('');
@@ -279,7 +295,7 @@ function renderHome() {
   }
   if (!d.patterns.length) h += '<div class="hint"><p>The hub looks for boards in no folder yet. Tell it where, on this machine:</p><p style="margin-top:8px"><code>minions hub find add "~/repos/*/*"</code></p></div>';
   h += filters(d);
-  h += '<div class="queues">' + queue('himself', 'Yours to do', 'Questions, ticks and tasks only you can settle', d.queues.himself) + queue('ready', 'Yours to make ready', 'Ideas, cards in consideration and agreed requirements', d.queues.ready) + '</div>';
+  h += '<div class="queues">' + queue('himself', 'Yours to do', 'Questions, ticks and tasks only you can settle', d.queues.himself) + queue('ready', 'Yours to make ready', 'Ideas, cards in consideration and agreed requirements', d.queues.ready) + '</div>' + putOff(d.later || []);
   const bad = d.boards.filter((b) => b.error).length;
   h += '<section class="boards" aria-labelledby="h-boards"><header><h2 id="h-boards">Boards</h2><span class="muted">' + plural(d.boards.length, 'board') + (bad ? ' · ' + bad + ' cannot be read' : '') + '</span></header>' +
     (d.boards.length ? '<ul class="blist">' + d.boards.map(boardCard).join('') + '</ul>' : '<p class="empty">No board was found under ' + (d.patterns.length ? esc(d.patterns.join(', ')) : 'any pattern') + '.</p>') + '</section>';
@@ -314,11 +330,21 @@ function saveNotYet() {
   const body = { do: 'later', item: later.item };
   if (day || on) body.until = day || on;
   if (words.trim()) body.words = words;
-  const token = document.querySelector('meta[name="minions-token"]').content;
-  fetch('/b/' + encodeURIComponent(later.board) + '/act', { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(body) })
-    .then((res) => res.json())
-    .then((r) => { if (!r.ok) { nyRefused('Not recorded: ' + String(r.said).split('; nothing is recorded')[0] + '.'); return; } $('notyet').close(); load(); })
+  postAct(later.board, body)
+    .then((r) => { if (!r.ok) { nyRefused(saidWhy(r)); return; } $('notyet').close(); load(); })
     .catch((e) => nyRefused('Not recorded: ' + e.message));
+}
+
+function postAct(board, body) {
+  const token = document.querySelector('meta[name="minions-token"]').content;
+  return fetch('/b/' + encodeURIComponent(board) + '/act', { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(body) }).then((res) => res.json());
+}
+const saidWhy = (r) => 'Not recorded: ' + String(r.said).split('; nothing is recorded')[0] + '.';
+function bringBack(t) {
+  const board = t.getAttribute('data-board'), item = t.getAttribute('data-arg');
+  const key = board + ':' + item;
+  const say = (text) => { if (text) S.refused[key] = text; else delete S.refused[key]; load(); };
+  postAct(board, { do: 'later', item, back: true }).then((r) => say(r.ok ? null : saidWhy(r))).catch((e) => say('Not recorded: ' + e.message));
 }
 
 let loading = null, again = false;
@@ -343,6 +369,7 @@ document.addEventListener('click', (e) => {
   if (a === 'notyet') openNotYet(t);
   if (a === 'ny-close') $('notyet').close();
   if (a === 'ny-save') saveNotYet();
+  if (a === 'back') bringBack(t);
   if (a === 'clear') setFilter({ board: [], series: [], ref: [] });
   if (a === 'more') { const k = t.getAttribute('data-arg'); S.open[k] = !S.open[k]; renderHome(); }
 });

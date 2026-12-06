@@ -47,7 +47,7 @@ export const COMMANDS = {
   overturn: { usage: 'overturn <D> --words "…" ["<what holds instead>"]', run: lazy(B, 'cmdOverturn') },
   ask: { usage: 'ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--meanwhile <n> | --blocks <cards or references> | --nothing-waits) [--look <card>/<exhibit>|<http address>]… [--not-before <a date, a card or a tag>] [--act "<option> <act> <what it acts on>"]… [--card <card> | --tag <tag>] [--rewrites <Q>] [--remark <address> --from <B>]   or   ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>"] [--option "<a choice>"]… [--blocks <cards or references>]', booleans: ['nothing-waits'], run: lazy(B, 'cmdAsk') },
   answer: { usage: 'answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>]   or, on an answer that left an act open, answer <Q> --pick <n>|none --words "…"', run: lazy(B, 'cmdAnswer') },
-  later: { usage: 'later <Q|B|card> [--until <a date, a card or a tag>] --words "…"', run: lazy(B, 'cmdLater') },
+  later: { usage: 'later <Q|B|card> [--until <a date, a card or a tag> | --back] --words "…"', booleans: ['back'], run: lazy(B, 'cmdLater') },
   done: { usage: 'done <cards> --note "…"', run: lazy(B, 'cmdDone') },
   see: { usage: 'see <cards> --note "<what you looked at>"', run: lazy(B, 'cmdSee') },
   confirm: { usage: 'confirm <cards> --note "<what you compared>"', run: lazy(B, 'cmdConfirm') },

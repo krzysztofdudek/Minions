@@ -1331,14 +1331,27 @@ export function cmdLater(ctx) {
   const a = ctx.args;
   const [target, ...more] = a.pos;
   if (!target || more.length) throw new UsageError('later needs one item that waits on the owner', `${ctx.m} later <Q|B|card> --words "…"`);
-  ctx.requireOwner('putting an item off');
+  const back = a.has('back');
+  if (back && a.has('until')) throw new UsageError('later takes --back or --until, not both', `${ctx.m} later ${target} --back --words "…"`);
+  ctx.requireOwner(back ? 'bringing an item back' : 'putting an item off');
+  if (back) return bringBack(ctx, target);
   const until = a.has('until') ? parseUntil(ctx, a.get('until'), 'until') : { day: tomorrow() };
   const item = laterTarget(ctx, target);
   const b = ctx.board();
   if (item.question) refuseSelfWait(ctx, until, b.heldCards(item.question).map((c) => c.id), `Q${item.question.no}`);
-  if (until.card && item.cards.includes(until.card)) throw new Refusal(`${item.name} waits on you about card ${b.cards.get(until.card).no} itself, so it would never come back; nothing is recorded`, ctx.retry('--until <YYYY-MM-DD, another card or a tag>', { drop: ['until'] }));
+  const own = until.card ? [b.cards.get(until.card)] : until.tag ? b.cardsLeft(until.tag) : [];
+  const stuck = own.find((c) => item.cards.includes(c.id));
+  if (stuck) throw new Refusal(`${item.name} waits on you about card ${stuck.no} itself${until.tag ? `, which is in ${until.tag}` : ''}, so it would never come back; nothing is recorded`, ctx.retry('--until <YYYY-MM-DD, another card or tag>', { drop: ['until'] }));
   ctx.append([{ do: 'later', items: item.keys, until }]);
   ctx.out(`${item.name} put off ${untilText(ctx.board(), until)}: it leaves your list until then`);
+}
+
+function bringBack(ctx, target) {
+  const item = laterTarget(ctx, target, 'to bring back');
+  const b = ctx.board();
+  if (!item.keys.some((k) => b.laterOf(k))) throw new Refusal(`${item.name} is not put off; nothing is recorded`, ctx.cmd('owner'));
+  ctx.append([{ do: 'later', items: item.keys, until: { day: localDay() }, back: true }]);
+  ctx.out(`${item.name} is back on your list`);
 }
 
 function pickArg(ctx, q, raw, { none = false } = {}) {

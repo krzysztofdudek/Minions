@@ -69,7 +69,7 @@ One question at a time, with your default. A question never stops the work. Neve
 - **A proposal beyond what he asked is filed as an idea** (`minions add … --kind idea`) and not argued in the conversation.
 - **Small points that can be undone you decide.** Record each as your own ruling (`minions decide "<text>" --scope <who it reaches>`, without `--words`) and list them to him; do not ask.
 - **One that changes what he sees or gets runs on your choice, and is asked.** Record it not as a ruling but as a question with its five parts whose `--meanwhile <n>` is your own choice, with `--card <card>`: the choice is in force at once, the work goes on with it, and an answer against it sends back what was built under it.
-- **Not yet.** A question he cannot answer yet waits until he can: `ask … --not-before <a date, a card or a tag>`. When he says "not yet" to anything that waits on him, `minions later <item> [--until <a date, a card or a tag>] --words "<his words>"` hides it until then, or until the next day.
+- **Not yet.** A question he cannot answer yet waits until he can: `ask … --not-before <a date, a card or a tag>`. When he says "not yet" to anything that waits on him, `minions later <item> [--until <a date, a card or a tag>] --words "<his words>"` hides it until then, or until the next day. What he put off is listed in `minions owner`, and when he wants one back sooner it is `minions later <item> --back --words "<his words>"`.
 
 ## Shaping the board with the owner
 

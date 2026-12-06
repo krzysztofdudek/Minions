@@ -254,9 +254,9 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .stands .stat dd { margin: 0; color: var(--bone); overflow-wrap: anywhere; }
 .stands .stat .warn dd { color: var(--amber); }
 .empty-turn ~ .stands, .empty-turn ~ .outside { max-width: 640px; width: calc(100% - 16px); margin-left: auto; margin-right: auto; }
-.done-today .olist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; background: rgba(255,255,255,.018); }
-.done-today .olist li .oc { grid-column: 1; }
-.done-today .olist li .btn { grid-column: 2; grid-row: 1 / span 2; }
+.done-today .olist li, .put-off .olist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: center; background: rgba(255,255,255,.018); }
+.done-today .olist li .oc, .put-off .olist li .oc { grid-column: 1; }
+.done-today .olist li .btn, .put-off .olist li .btn { grid-column: 2; grid-row: 1 / span 2; }
 .qi .qc b { font-weight: 500; color: var(--gold); }
 .qnote { margin-top: auto !important; padding: 12px 18px 14px; font-size: 12px; color: var(--gray); line-height: 1.5; }
 .outside { margin: 6px 8px 0; padding: 12px 10px 4px; border-top: 1px solid var(--border); }
@@ -1724,6 +1724,13 @@ function ownBlock(L) {
       (t.plain ? '<span class="oc">' + esc(t.plain) + '</span>' : '') + (t.holds.length ? '<span class="oc">Holds ' + t.holds.join(', ') + '</span>' : '') + '</a><button type="button" class="btn sm quiet" data-act="notyettask" data-arg="' + t.no + '" data-k="own-notyet-' + t.no + '" aria-haspopup="dialog">Not yet…</button></li>').join('') +
     '</ul><p class="onote">Nobody is sent to these: you do them. Open one to take it, drop it or mark it done; the cards that wait after it then move on.</p></section>';
 }
+function laterBlock(L) {
+  const list = (L.st && L.st.later) || [];
+  if (!list.length) return '';
+  return '<section class="outside put-off" aria-labelledby="po-h" data-k="put-off"><h2 class="lbl" id="po-h">Put off by you · ' + list.length + '</h2><ul class="olist">' +
+    list.map((x) => '<li data-k="po-' + esc(x.label) + '"><span class="dt"><b>' + esc(x.label) + '</b> ' + esc(x.title) + '</span><span class="oc">' + esc(cap(x.text)) + (x.words && x.words !== 'Not yet' ? ' · your words: “' + esc(x.words) + '”' : '') + '</span><button type="button" class="btn sm quiet" data-act="laterback" data-arg="' + esc(x.label) + '" data-k="po-back-' + esc(x.label) + '" aria-label="Bring back ' + esc(x.label) + '">Bring back</button></li>').join('') +
+    '</ul><p class="onote">Each comes back by itself when its time comes.</p></section>';
+}
 function outsideBlock(L) {
   const out = (L.st && L.st.outside) || [];
   if (!out.length) return '';
@@ -1777,12 +1784,12 @@ function vTurn() {
   if (!q.length) {
     $('#body').classList.add('one');
     const mg = mergesOf(L.st);
-    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>' + (mg.count ? plural(mg.count, 'pull request') + ' wait' + (mg.count === 1 ? 's' : '') + ' for your merge.' : 'Nothing waits on you.') + '</h2><p>New questions appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + standsHtml(L) + doneBlock() + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L);
+    return '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>' + (mg.count ? plural(mg.count, 'pull request') + ' wait' + (mg.count === 1 ? 's' : '') + ' for your merge.' : 'Nothing waits on you.') + '</h2><p>New questions appear here first.</p><a class="btn primary" href="#/board" data-k="empty-board">Open the board <kbd>↵</kbd></a></div></div>' + standsHtml(L) + doneBlock() + ownBlock(L) + outsideBlock(L) + laterBlock(L) + owedBlock(L) + mergesBlock(L);
   }
   const it = curItem();
   const pillQ = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
   const list = '<section class="pane" aria-labelledby="q-h" data-hold="queue"><div class="pane-b" data-scroll="queue" style="display:flex;flex-direction:column">' + standsHtml(L) + '<div class="pane-h"><h2 class="lbl" id="q-h">Waits on you</h2><span class="n">' + q.length + '</span><span class="grow"></span>' + pillQ + '</div>' +
-    '<ol class="qlist" data-list="queue">' + q.map((w) => waitRow(w, compact() ? null : it)).join('') + '</ol><p class="qnote">First what holds the most cards, then the oldest. <span class="keyhint"><kbd>J</kbd> <kbd>K</kbd> move.</span></p>' + doneBlock() + ownBlock(L) + outsideBlock(L) + owedBlock(L) + mergesBlock(L) + '</div></section>';
+    '<ol class="qlist" data-list="queue">' + q.map((w) => waitRow(w, compact() ? null : it)).join('') + '</ol><p class="qnote">First what holds the most cards, then the oldest. <span class="keyhint"><kbd>J</kbd> <kbd>K</kbd> move.</span></p>' + doneBlock() + ownBlock(L) + outsideBlock(L) + laterBlock(L) + owedBlock(L) + mergesBlock(L) + '</div></section>';
   const ctx = '<aside class="pane ctx" aria-label="Context of this item"><div class="pane-b" data-scroll="ctx">' + ctxHtml(it) + '</div></aside>';
   S.stageKey = stageKey(it);
   if (S.mode === 'wide') return list + '<div class="stage-col"><div class="stage-wrap" data-scroll="stage">' + stageHtml(it) + '</div></div>' + ctx;
@@ -2732,7 +2739,7 @@ function actWhat(b) {
   const list = (b.cards != null ? [].concat(b.cards) : b.card != null ? [b.card] : []).map((x) => cno(x)).filter((x) => x != null);
   const nm = list.length ? cardsName(list) : 'the card';
   switch (b.do) {
-    case 'later': return 'put it off';
+    case 'later': return b.back ? 'bring ' + b.item + ' back' : 'put it off';
     case 'answer': return 'send your answer to ' + b.q;
     case 'keep': return 'keep the default of ' + b.q;
     case 'tick': return list.length ? 'record your tick on ' + nm : 'tick the series ' + b.card;
@@ -3025,6 +3032,7 @@ const ACT = {
     focusStage();
   },
   notyet: () => openNotYet(curItem()),
+  laterback: (a) => doAct({ do: 'later', item: a, back: true }, { text: 'Brought ' + a + ' back.' }),
   notyettask: (a) => { const t = ((M().st || {}).own || []).find((x) => String(x.no) === String(a)); if (t) openNotYet({ item: String(t.no), title: t.title, task: t.no }); },
   opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || it.kind === 'merge' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.series) go('series/' + encodeURIComponent(it.series)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
   extab: (a) => { const it = curItem(); S.exIdx[it.id] = +a; render(); },

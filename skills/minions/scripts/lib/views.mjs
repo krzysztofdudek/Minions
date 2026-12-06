@@ -143,13 +143,13 @@ export function ownerCounts(b) {
 }
 
 function laterCandidates(b) {
-  const questions = b.questionsOpen().filter((q) => q.to === 'owner' && !b.toRewrite(q)).map((q) => ({ kind: 'question', key: `q:${q.id}`, label: `Q${q.no}`, title: q.text, question: q, cards: [] }));
+  const questions = b.questionsOpen().filter((q) => q.to === 'owner' && !b.toRewrite(q)).map((q) => ({ kind: 'question', key: `q:${q.id}`, label: `Q${q.no}`, title: q.text, question: q, cards: [], about: [...b.heldCards(q).map((c) => c.id), ...(q.card ? [q.card] : [])] }));
   const prs = b.prBatches().filter((x) => b.ownerMerges(x)).map((x) => ({ kind: 'merge', key: `merge:${x.id}`, label: `B${x.no}`, title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, cards: x.active }));
   const tasks = b.cardsIn('owner').map((c) => ({ kind: 'task', key: `task:${c.id}`, label: String(c.no), title: c.title, cards: [c.id] }));
   return [...questions, ...prs, ...tasks];
 }
 
-export function laterTarget(ctx, target) {
+export function laterTarget(ctx, target, lacking = 'to put off') {
   const b = ctx.board();
   const word = String(target).trim();
   const p = parseLabel(word);
@@ -157,7 +157,7 @@ export function laterTarget(ctx, target) {
   const label = b.label(ctx.resolve(word, [kind === 'task' ? 'card' : p.kind]));
   const found = laterCandidates(b).find((x) => x.kind === kind && x.label === label);
   const name = kind === 'task' ? `card ${label}` : label;
-  if (!found) throw new Refusal(`${name} waits on you with nothing to put off; nothing is recorded`, ctx.cmd('owner'));
+  if (!found) throw new Refusal(`${name} waits on you with nothing ${lacking}; nothing is recorded`, ctx.cmd('owner'));
   return { name, keys: [found.key], cards: found.cards, question: found.question ?? null };
 }
 
@@ -167,6 +167,14 @@ function laterItems(b) {
     if (!l) return [];
     const until = l.until.card ? { card: b.cards.get(l.until.card)?.no ?? null } : l.until;
     return [{ kind: x.kind, label: x.label, title: x.title, until, text: untilText(b, l.until), words: l.words, since: l.at }];
+  });
+}
+
+export function putOffItems(b) {
+  const mine = new Map(laterCandidates(b).filter((x) => b.laterOf(x.key)?.put).map((x) => [`${x.kind}:${x.label}`, x]));
+  return laterItems(b).filter((x) => mine.has(`${x.kind}:${x.label}`)).map((x) => {
+    const c = mine.get(`${x.kind}:${x.label}`);
+    return { ...x, cards: [...new Set(c.about ?? c.cards)].map((id) => b.cards.get(id)?.no).filter((no) => no != null) };
   });
 }
 
@@ -832,14 +840,14 @@ export function ownerItems(ctx) {
 
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
-  'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
+  'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
   tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
 };
 
 export function actsText(what) {
   const counts = new Map();
   for (const x of what.map(actName)) counts.set(x, (counts.get(x) ?? 0) + 1);
-  return [...counts].map(([x, n]) => (n === 1 ? x : plural(n, ...(COUNTED[x] ?? [`${x} act`])))).join(', ');
+  return [...counts].map(([x, n]) => (n === 1 ? (x === 'later.back' ? COUNTED[x][0] : x) : plural(n, ...(COUNTED[x] ?? [`${x} act`])))).join(', ');
 }
 
 export function awayCards(ctx) {
@@ -904,6 +912,11 @@ export function cmdOwner(ctx) {
       ctx.out(`- ${ownTaskLine(ctx, t)}`);
       if (t.card.plain) ctx.out(`  ${t.card.plain}`);
     }
+  }
+  const put = putOffItems(b);
+  if (put.length) {
+    ctx.out('put off by you:');
+    for (const x of put) ctx.out(`- ${x.label} ${cut(x.title.replace(/\s+/g, ' '), 100)} · ${x.text}   → bring it back: ${ctx.m} later ${x.label} --back --words "…"`);
   }
   if (writeUp.length) {
     ctx.out('to be written up for you, by whoever leads the board:');
@@ -1128,6 +1141,7 @@ export function boardJson(ctx) {
     order: b.wholeOrder().map((c) => c.no),
     own: ownJson(b),
     outside: outsideItems(ctx),
+    later: putOffItems(b),
     merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
@@ -1182,7 +1196,7 @@ export function feedLine(b, e) {
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
     case 'question': text = `Q${e.no} to ${askedTo(e)}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
-    case 'later': text = `${who(e.by)} put ${plural((e.items ?? []).length, 'item')} off ${untilText(b, e.until)}`; break;
+    case 'later': text = e.back ? `${who(e.by)} brought ${plural((e.items ?? []).length, 'item')} back` : `${who(e.by)} put ${plural((e.items ?? []).length, 'item')} off ${untilText(b, e.until)}`; break;
     case 'answer': text = `${L(e.question)} answered by ${who(e.by)}${e.who ? ` (given by ${e.who})` : ''}${e.pick ? ` with option ${e.pick}` : ''}: ${cut(e.text, 60)}${e.refused ? ` · its act was not done: ${cut(e.refused, 60)}` : ''}`; break;
     case 'answer.act': text = `${L(e.question)}: ${e.pick ? `the act of option ${e.pick} ${e.refused ? `was not done: ${cut(e.refused, 60)}` : 'done'}` : 'no act of its options is done'} by ${who(e.by)}`; break;
     case 'card.accept': text = `${who(e.by)} accepted ${(e.cards ?? []).map(L).join(' ')}`; break;
