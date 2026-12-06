@@ -1372,14 +1372,18 @@ function saysKeep(s) {
 const plainWords = (s) => String(s ?? '').toLowerCase().replace(/’/g, '\'').replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
 const CLAUSE = /\s*[,;:–—]\s*|\.\s+|\s+-\s+/;
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const sayingRe = (s, flags) => new RegExp(`(?<!\\p{L})${escapeRe(s)}(?!\\p{L})`, flags);
+const withoutSaid = (s, said) => (said ? s.replace(sayingRe(said, 'giu'), ' ') : s);
+
 // one clause in another language may hold the change he asks for
 function addsNothing(rest, said, others) {
-  return !ASKS_OTHER.test(rest) && !namesOther(rest, others) && rest.split(CLAUSE).every((c) => !c.trim() || c.trim() === said || inEnglish(c, true));
+  const left = withoutSaid(rest, said);
+  return !ASKS_OTHER.test(left) && !namesOther(left, others) && left.split(CLAUSE).every((c) => !c.trim() || inEnglish(c, true));
 }
 
 function namesOther(s, others) {
-  const named = others.map(plainWords).filter(Boolean);
-  return s.split(CLAUSE).some((c) => named.includes(c.trim()));
+  return others.map(plainWords).some((o) => !!o && sayingRe(o, 'iu').test(s));
 }
 
 export function keepsDefault(fallback, answer, choice = null, others = []) {
@@ -1388,7 +1392,9 @@ export function keepsDefault(fallback, answer, choice = null, others = []) {
   const said = plainWords(fallback);
   if (said && text === said) return true;
   const yes = /^(yes|ok)(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
-  if (yes) return !namesOther(yes[2], others) && (addsNothing(yes[2], said, others) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said, others)));
+  if (yes) return addsNothing(yes[2], said, others) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said, others));
+  const no = /^no(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
+  if (no && said && withoutSaid(no[1], said) !== no[1] && addsNothing(no[1], said, others)) return true;
   if (said && text.startsWith(said)) {
     const rest = text.slice(said.length);
     if (/^\s*[,;:–—-]/.test(rest) || /^\.\s/.test(rest)) return addsNothing(rest.replace(/^[\s.-]+/, ''), said, others);
