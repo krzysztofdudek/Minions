@@ -142,6 +142,14 @@ function leftLines(b, batch) {
   });
 }
 
+function answeredLines(b, batch, f) {
+  const first = Math.min(...(f.questions ?? []).map((id) => b.questions.get(id)?.n ?? f.n), f.n);
+  const qs = [...b.questions.values()].filter((q) => q.n >= first && q.blocks.some((id) => batch.active.includes(id))).sort((x, y) => x.n - y.n);
+  const lines = qs.map((q) => `- card ${b.cardsOf(q.blocks).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer: "${cut(q.answer.text, 400)}"` : 'Not answered yet.'}`);
+  lines.push('- the work committed before the question is on your branch: continue from it, commit, report every card again');
+  return lines;
+}
+
 export function workerBrief(ctx, batch) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
@@ -196,6 +204,7 @@ export function workerBrief(ctx, batch) {
       else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again. If nothing you built depends on it, report without a new commit and say why under "ruling"`);
       else if (f.kind === 'conflict') back.push(`- conflict with ${targetOf(b, batch.repo ?? null).name} in ${f.detail}: merge ${targetOf(b, batch.repo ?? null).name} into your branch, resolve, commit, report again`);
       else if (f.kind === 'changelog') back.push(`- it edits ${f.detail}: take that change out (git checkout ${targetOf(b, batch.repo ?? null).name} -- ${f.detail}, then commit), put the line on the card in the report, report again`);
+      else if (f.kind === 'question') back.push(...answeredLines(b, batch, f));
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
     }

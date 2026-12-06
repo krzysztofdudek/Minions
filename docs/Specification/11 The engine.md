@@ -55,6 +55,7 @@ Then, in order:
    It is a thing that waits for whoever leads the board (7.3, step 6a): `next` offers `B3 came back for conflict markers in <file:line, …>: settle it, or write it up for the owner → minions ask …` and, after it, `B3: when they are leftovers, a fresh worker takes it over → minions takeover B3 --worker <name> --why "…"` (`no takeover is left: cancel it → minions cancel B3 --why "…"` once it was taken over `takeovers` times), what is coming next lists its worker as waiting for `a word on its conflict markers, from whoever leads the board`, and it is not counted among what waits on the owner.
 5. **Dead workers.**
    An open, unreported batch whose agent ended or was lost: start a worker again (it counts as an attempt).
+   A batch that waits because a card of it stopped on a question (7.5) gets no worker while a question holds one of its cards; after the answer it gets one in the same checkout, which counts as no attempt.
    A batch that a session dispatched by hand is held by the worker that session raised, which the record does not know: until it reports for the first time, is taken over or cancelled, or goes stale by `stale` (9), the engine starts no worker on it, and what is coming next shows its worker waiting for `the worker <by> handed it to by hand, until it reports or goes stale (…)`.
    Once the engine has started an agent on it, it is the engine's.
 6. **Stuck cards.**

@@ -201,6 +201,6 @@ test('a card reported as stuck needs a note of at least three words, and that no
   assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
   assert.equal(e.json(['show', 'B1']).state, 'open');
   const question = 'Which price should the bundle show: the list price or the discount?';
-  assert.match(e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: { state: 'stuck', note: question } } }) }), /card 1 back in Ready, held by a question to the lead/);
+  assert.match(e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: { state: 'stuck', note: question } } }) }), /card 1 waits in B1 on a question to the lead/);
   assert.equal(e.events().filter((x) => x.do === 'question').at(-1).text, question);
 }));

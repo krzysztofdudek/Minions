@@ -276,7 +276,7 @@ test('engine: a card that waits for a look longer than checkpoint.look gets a de
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 
-test('engine: a stuck card raises a lead call, the lead answers it, the card is dispatched again', withEnv({}, async (e) => {
+test('engine: a stuck card raises a lead call, the lead answers it, and a worker goes on with it in the same batch and checkout', withEnv({}, async (e) => {
   setup(e, { worker: STUCK });
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD), '--words', 'use the script']);
   e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
@@ -291,10 +291,16 @@ test('engine: a stuck card raises a lead call, the lead answers it, the card is 
   await settle(e);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
   assert.match(e.ok(['show', 'Q1']), /answered by lead: use sqlite/);
-  assert.match(tick(e), /B2 dispatched: 1 card/);
+  const t3 = tick(e);
+  assert.doesNotMatch(t3, /B2 dispatched/);
+  assert.match(t3, /A3 worker w1 started on B1/);
   await settle(e);
   tick(e);
   assert.equal(e.json(['show', '2']).column, 'done');
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(of(e, 'batch.open').length, 1);
+  assert.equal(of(e, 'batch.cancel').length, 0);
+  assert.deepEqual(started(e), ['worker', 'lead', 'worker']);
 }));
 
 test('engine: a stuck call whose question was answered before its lead starts is closed without starting an agent', withEnv({}, async (e) => {

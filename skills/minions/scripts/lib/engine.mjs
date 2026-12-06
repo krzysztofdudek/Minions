@@ -558,7 +558,7 @@ export class Tick {
     for (const batch of b.openBatches()) {
       if (batch.state === 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch)) continue;
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
-      if (liveAgent(b, batch.id) || handHeld(b, batch)) continue;
+      if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
         this.escalate(batch);

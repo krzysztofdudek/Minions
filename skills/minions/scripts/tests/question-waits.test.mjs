@@ -1,0 +1,104 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, git, commitFile, wtOf } from './helpers.mjs';
+import { HEAD, setup, tick, of, settle, coming, started } from './engine-kit.mjs';
+
+const TWICE = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'once-' + label);
+const inbox = path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json');
+if (!fs.existsSync(once)) {
+  fs.writeFileSync(once, '');
+  fs.writeFileSync('first.txt', 'first\\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', '1: first half');
+  fs.writeFileSync(inbox, JSON.stringify({ cards: { 1: { state: 'stuck', note: 'which menu, the top or the side one?' } } }));
+  m('report', label);
+} else {
+  const brief = m('brief', label).stdout;
+  const head = spawnSync('git', ['log', '--format=%s'], { encoding: 'utf8' }).stdout;
+  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'seen-' + label + '.json'), JSON.stringify({ cwd: process.cwd(), first: fs.existsSync('first.txt'), head, brief }));
+  fs.writeFileSync('second.txt', 'second\\n');
+  git('add', '-A');
+  git('commit', '-q', '-m', '1: second half');
+  m('report', label, '--done', 'all', '--note', 'both halves');
+}
+`;
+
+test('a question on the only card of a batch keeps the batch open with its branch and checkout; after the answer the next worker goes on in that batch from the earlier commits', withEnv({}, async (e) => {
+  setup(e, { worker: TWICE });
+  e.ok(['set', 'attempts', '1', '--words', 'one try']);
+  e.ok(['add', 'menu', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  const b1 = e.json(['show', 'B1']);
+  assert.equal(b1.state, 'back');
+  assert.deepEqual(b1.cards, [1]);
+  assert.ok(fs.existsSync(path.join(b1.worktree, 'first.txt')));
+  assert.equal(git(e.dir, 'rev-parse', '--verify', '-q', b1.branch).length > 0, true);
+  assert.equal(e.json(['show', '1']).column, 'doing');
+  assert.equal(of(e, 'batch.cancel').length, 0);
+  assert.deepEqual(coming(e).filter((x) => x[0] === 'worker'), [['worker', 'B1', 'the answer to Q1']]);
+  assert.match(e.ok(['next']), /B1 waits: card 1 waits on the answer to Q1; its worker continues in the same checkout after the answer/);
+  assert.equal(e.json(['health']).stalled.value, 0);
+  e.ok(['answer', 'Q1', 'the top menu']);
+  const t = tick(e);
+  assert.match(t, /A2 worker w1 started on B1/);
+  assert.doesNotMatch(t, /B2 dispatched|lead call/);
+  await settle(e);
+  const seen = JSON.parse(fs.readFileSync(path.join(e.base, 'seen-B1.json'), 'utf8'));
+  assert.equal(path.resolve(seen.cwd), path.resolve(b1.worktree));
+  assert.equal(seen.first, true);
+  assert.match(seen.head, /^1: first half$/m);
+  assert.match(seen.brief, /## What came back\n- card 1 stopped on Q1: "which menu, the top or the side one\?" Answer: "the top menu"\n/);
+  assert.match(seen.brief, /## Already done here\n[0-9a-f]+ 1: first half/);
+  tick(e);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(fs.readFileSync(path.join(e.dir, 'first.txt'), 'utf8'), 'first\n');
+  assert.equal(fs.readFileSync(path.join(e.dir, 'second.txt'), 'utf8'), 'second\n');
+  assert.equal(of(e, 'batch.open').length, 1);
+  assert.deepEqual(started(e), ['worker', 'worker']);
+}));
+
+test('a batch of two cards where one waits on an answer keeps the other card\'s work, and both land together after the answer', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', 'footer', '--c', '[run] green', '--area', 'ui', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1', '2']));
+  commitFile(wt, 'menu.txt', 'menu\n', '1: menu');
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done', 2: { state: 'stuck', note: 'which footer, the short or the long one?' } } }) });
+  assert.match(out, /^card 2 waits in B1 on a question to the lead; after the answer a worker continues it in .+, on branch \S+$/m);
+  assert.match(out, /^B1 waits for the answer, with its branch and checkout; nothing lands before the next report\. Your part is done\.$/m);
+  assert.doesNotMatch(out, /landed|B1 ended/);
+  assert.equal(fs.existsSync(path.join(e.dir, 'menu.txt')), false);
+  const b1 = e.json(['show', 'B1']);
+  assert.equal(b1.state, 'back');
+  assert.deepEqual(b1.cards, [1, 2]);
+  assert.deepEqual(b1.left, []);
+  assert.equal(e.json(['show', '1']).column, 'doing');
+  assert.equal(e.json(['show', '2']).column, 'doing');
+  assert.match(e.run(['dispatch', '2', '--force']).err, /card 2 is doing, not ready/);
+  e.ok(['answer', 'Q1', 'the short footer']);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /## What came back\n- card 2 stopped on Q1: "which footer, the short or the long one\?" Answer: "the short footer"\n/);
+  commitFile(wt, 'footer.txt', 'footer\n', '2: footer');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 landed at .* · cards 1 2 /);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'menu.txt'), 'utf8'), 'menu\n');
+  assert.equal(fs.readFileSync(path.join(e.dir, 'footer.txt'), 'utf8'), 'footer\n');
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(e.json(['show', '2']).column, 'done');
+  assert.equal(of(e, 'batch.open').length, 1);
+}));
+
+test('a defect its worker could not reproduce still leaves its batch for Ready, to wait for a probe', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', 'the menu jumps', '--kind', 'defect', '--probe', `node -e "process.exit(require('fs').existsSync('fixed.txt')?0:1)"`, '--area', 'ui', '--words', 'w']);
+  e.ok(['add', 'footer', '--c', '[run] green', '--area', 'ui', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1', '2']));
+  commitFile(wt, 'footer.txt', 'footer\n', '2: footer');
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'the steps of the card show no fault', reproduced: false }, 2: 'done' } }) });
+  assert.match(out, /card 1 back in Ready, held by a question to the lead/);
+  assert.doesNotMatch(out, /waits for the answer/);
+  assert.notEqual(e.json(['show', '1']).column, 'doing');
+}));
