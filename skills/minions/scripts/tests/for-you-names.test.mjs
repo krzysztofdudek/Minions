@@ -22,7 +22,7 @@ function board(e) {
   e.ok(['add', 'Send the invoice by e-mail', '--c', '[see] it arrives', '--words', 'send it']);
   e.ok(['ask', 'Which mail service sends the invoices?', '--context', 'Invoices go out by e-mail.', '--option', 'the built-in one => at once', '--option', 'the firm server => its own address', '--recommend', '2', '--because', 'customers trust it', '--blocks', '2']);
   e.ok(['add', 'The header reads like paper', '--c', '[owner] the header reads like the paper invoice', '--done', '--words', 'check the header']);
-  e.ok(['ask', 'Does the header read like the paper invoice?', '--context', 'Only you can say.', '--option', 'it does => done', '--option', 'it does not => back', '--recommend', '1', '--because', 'it matches', '--nothing-waits', '--card', '3']);
+  e.ok(['ask', 'Does the header read like the paper invoice?', '--context', 'Only you can say.', '--option', 'it does => done', '--option', 'it does not => back', '--act', '1 tick 3', '--act', '2 return 3', '--recommend', '1', '--because', 'it matches', '--nothing-waits', '--card', '3']);
   e.ok(['add', 'A dark theme', '--kind', 'idea', '--plain', 'The page glares at night.']);
   e.ok(['add', 'Sign the contract with the printer', '--for', 'owner', '--c', '[owner] signed', '--words', 'I sign it myself']);
 }
