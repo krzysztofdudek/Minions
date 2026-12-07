@@ -1175,9 +1175,17 @@ export class Board {
     return this.m(`withdrawn:${q.id}`, () => {
       if (q.answer) return null;
       const held = this.heldAll(q);
-      if (!this.allFinished(held)) return this.decidedOnTag(q);
-      return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
+      if (this.allFinished(held)) return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
+      return this.decidedOnCard(q) ?? this.decidedOnTag(q);
     });
+  }
+
+  decidedOnCard(q) {
+    const c = q.waits === 'nothing' && q.card && !q.blocks.length && !q.refs.length ? this.cards.get(q.card) : null;
+    if (!c) return null;
+    if (c.returns.some((r) => r.n > q.n)) return { cards: [c.no], why: `card ${c.no} was sent back after the question was asked` };
+    if (c.tickN?.all > q.n) return { cards: [c.no], why: `card ${c.no} was ticked after the question was asked` };
+    return null;
   }
 
   // a question about a tag that nothing waits on leaves the owner's list once he ticks the whole tag after it was asked
