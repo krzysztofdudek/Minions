@@ -2341,9 +2341,12 @@ function revertPr(ctx, batch, why, repoDir, named) {
       );
       return lines;
     } finally {
-      const removed = made ? removeWorktree(ctx, repoDir, wt, keep ? null : branch) : null;
+      const removed = made ? removeWorktree(ctx, repoDir, wt, null) : null;
+      try { fs.rmSync(wt, { recursive: true, force: true }); } catch {}
+      git(repoDir, ['worktree', 'prune'], { allowFail: true });
+      if (made && !keep) git(repoDir, ['branch', '-D', branch], { allowFail: true });
       if (fs.existsSync(wt)) lines.push(removed ?? `the checkout ${wt} stays on the disk`);
-      recordCheckout(repoDir, wt, false);
+      else recordCheckout(repoDir, wt, false);
     }
   } catch (e) {
     throw withLines(e, lines);
