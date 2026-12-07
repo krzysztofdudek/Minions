@@ -2468,6 +2468,7 @@ const HANDLERS = {
     if (!r || r.verdict) return;
     r.code = e.code ?? null;
     if (e.by !== 'engine') r.opener = e.by;
+    if (e.taken) r.taken = true;
   },
   engine(b, e) {
     if (!engineApplies(b.engine, e)) return;
