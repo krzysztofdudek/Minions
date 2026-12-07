@@ -136,7 +136,7 @@ test('the interface has no language setting: config lists none, set refuses it, 
 
 test('with no land.check set, the first check a board was given is the landing check, and init names it', withEnv({}, (e) => {
   const out = e.ok(['init', 'g', '--words', 'go', '--check', 'test=node -e 0', '--check', 'fast=node -e 0']);
-  assert.match(out, /^checks test \(landing\), fast · /m);
+  assert.match(out, /^checks test \(before a landing\), fast \(before a release\) · standing probes every 5 landings · /m);
   assert.doesNotMatch(out, /no landing check/);
   assert.equal(e.json(['config'])['land.check'], 'test');
   e.ok(['set', 'land.check', 'fast', '--words', 'w']);

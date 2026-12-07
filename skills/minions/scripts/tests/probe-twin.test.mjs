@@ -85,6 +85,7 @@ test('a worker replaces a standing probe its card deliberately changes: the batc
 
 test('a standing probe a batch turns red without naming a twin still sends the batch back', withEnv({}, (e) => {
   standingAbout(e);
+  e.ok(['set', 'probes.when', 'landing', '--words', 'the standing probes guard every landing']);
   e.ok(['set', 'review.critical', 'none', '--words', 'no review here']);
   const wt = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt, 'about.txt', 'version two\n', '2: version two');
@@ -477,6 +478,7 @@ function landFile(e, no, file, text) {
 
 test('a revert of a batch that brought no commit is refused, and records nothing, when a probe it brings back fails on the target', withEnv({}, (e) => {
   const before = guardedAbout(e, "has('about.txt', 'version one') && !has('banner.txt')");
+  e.ok(['set', 'probes.when', 'landing', '--words', 'the standing probes guard every landing']);
   replaceWithoutCommit(e, 2, before);
   landFile(e, 3, 'banner.txt', 'a banner\n');
 
