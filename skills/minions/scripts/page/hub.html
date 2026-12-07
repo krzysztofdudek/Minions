@@ -121,12 +121,11 @@ a.chip.bd { color: var(--gold); border-color: rgba(248,215,148,.25); }
   <div class="layer" id="layer"></div>
   <div class="sr" id="announce" aria-live="polite"></div>
 </div>
-<script src="/picker.js"></script>
 <script>
 'use strict';
 const S = {
-  data: null, err: null, connected: false, ready: false, screen: 'turn', mode: 'wide', turnId: null, turnShown: null, ans: {}, hide: new Set(), hideCards: new Set(), dropped: null, card: {},
-  MS: { cards: {}, st: { titles: {}, roles: {} } }, queue: [], total: 0, boardsWaiting: [], filter: [], options: [], refused: {}, frameSrc: '',
+  data: null, err: null, connected: false, ready: false, screen: 'turn', mode: 'wide', turnId: null, turnShown: null, hide: new Set(), hideCards: new Set(), dropped: null, card: {},
+  MS: { cards: {}, st: { titles: {}, roles: {} } }, queue: [], total: 0, refused: {}, frameSrc: '', folds: new Set(),
 };
 /*__BOARD_CODE__*/
 
@@ -195,12 +194,8 @@ function rebuild() {
   const all = d.items.map(inBoard).concat(d.boards.flatMap(boardStops)).filter((w) => !S.hide.has(w.id));
   all.forEach((w) => { const t = (boardOf(w.board) || {}).turn; if (t && w.kind === 'question' && w.by === 'engine' && /^the daily budget of .+ is used$/.test(t.engine.why || '') && /budget|limit/i.test(w.title || '')) w.stop = 'budget'; });
   all.sort(turnOrder);
-  S.boardsWaiting = [...new Set(all.map((w) => w.board))];
   S.total = all.length;
-  const chosen = S.boardsWaiting.length > 1 ? S.filter.filter((k) => S.boardsWaiting.includes(k)) : [];
-  S.options = S.boardsWaiting.map((k) => { const n = all.filter((w) => w.board === k).length; return { value: k, label: all.find((w) => w.board === k).boardName, note: plural(n, 'thing') + ' waiting' }; })
-    .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
-  S.queue = chosen.length ? all.filter((w) => chosen.includes(w.board)) : all;
+  S.queue = all;
 }
 function queue() { return S.queue; }
 function curItem() {
@@ -218,15 +213,6 @@ function leaveItem(it) {
 }
 function restoreTurn(id) { return () => select(id); }
 
-const FILTER_KEY = 'minions:hub-boards';
-try { const v = JSON.parse(localStorage.getItem(FILTER_KEY) || '[]'); if (Array.isArray(v)) S.filter = v.filter((x) => typeof x === 'string'); } catch (e) { S.filter = []; }
-function setFilter(v) {
-  S.filter = v;
-  try { localStorage.setItem(FILTER_KEY, JSON.stringify(v)); } catch (e) { /* a private window keeps the choice for this visit only */ }
-  rebuild();
-  render();
-}
-Picker.define('hub-board', () => ({ label: 'Board', all: 'All boards', empty: 'Nothing waits.', multi: true, value: S.filter, options: S.options, onChange: setFilter }));
 
 function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/');
@@ -246,37 +232,26 @@ function renderTop() {
   const tab = (screen, href, label, count) => '<a href="' + href + '" data-k="tab-' + screen + '"' + (r.screen === screen ? ' aria-current="page"' : '') + '>' + label + (count ? ' <span class="badge">' + count + '</span>' : '') + '</a>';
   $('#top').innerHTML = '<a class="brand" href="#/"><i></i><b>MINIONS</b><span>' + esc(location.hostname) + ' · ' + plural(n, 'board') + '</span></a><nav class="screens" aria-label="Screens">' + tab('turn', '#/', 'For you', S.total) + tab('boards', '#/boards', 'Boards', 0) + '</nav><span class="grow"></span>' + conn;
 }
-function header(kicker, title) {
-  $('#hdr').innerHTML = '<div class="ht"><div class="kicker">' + kicker + '</div><h1 id="h1" tabindex="-1">' + title + '</h1></div>';
-}
-function filters() {
-  if (S.boardsWaiting.length < 2) return '';
-  return '<div class="filters" role="group" aria-label="Filters">' + Picker.trigger('hub-board') +
-    (S.filter.some((k) => S.boardsWaiting.includes(k)) ? '<button type="button" class="btn quiet" data-act="clear" data-k="clear">Show all</button>' : '') +
-    '<span class="count">' + S.queue.length + ' of ' + S.total + '</span></div>';
-}
-function stIdea(w) {
-  const plain = (w.plains || {})[w.card];
-  return '<article class="stage" aria-labelledby="stage-title">' + boardLine(w) + '<h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(w)) + '</h2>' +
-    '<section class="sec"><h3 class="lbl">Why</h3>' + (plain ? '<p data-k="idea-plain">' + esc(plain) + '</p>' : '') + '<p class="muted" style="margin-top:10px">It waits for your word on its board: accept it, put it away or drop it there.</p></section>' +
-    (w.why ? '<section class="sec"><h3 class="lbl">Why, for agents</h3><p class="muted" data-k="idea-why">' + esc(w.why) + '</p></section>' : '') +
-    '<footer class="st-acts"><a class="btn primary" href="#/b/' + encodeURIComponent(w.board) + '" data-k="act-open-board">Open the board</a></footer></article>';
+function header(kicker, title, sub) {
+  $('#hdr').innerHTML = '<div class="ht"><div class="kicker">' + kicker + '</div><h1 id="h1" tabindex="-1">' + title + '</h1>' + (sub ? '<div class="sub">' + sub + '</div>' : '') + '</div>';
 }
 function turnHtml() {
   const d = S.data;
   if (!d) return S.err ? '<p class="none">The hub did not answer: ' + esc(S.err) + '</p>' : '<p class="muted">Loading the boards…</p>';
   const it = curItem();
   const day = dayBoards(d.boards);
-  if (!it) return filters() + day + '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing needs you.</h2><a class="btn" href="#/boards" data-k="empty-boards">' + plural(d.boards.length, 'board') + '</a></div></div>';
-  const rows = S.queue.map((w) => (w === it ? '<li class="fi open" data-k="fi-open">' + (w.kind === 'question' ? stQuestion(w) : w.kind === 'idea' ? stIdea(w) : stDo(w)) + '</li>' : waitRow(w))).join('');
-  return filters() + day + '<div class="fwrap"><ol class="flist" data-list="queue" aria-label="What waits for your decision">' + rows + '</ol></div>';
+  const under = putOffHtml(d.later || []) + todayHtml(d.answered || []);
+  const rest = under ? '<div class="flist under">' + under + '</div>' : '';
+  if (!it) return day + '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing needs you.</h2><a class="lnk" href="#/boards" data-k="empty-boards">' + plural(d.boards.length, 'board') + '</a></div></div>' + rest;
+  const rows = S.queue.map((w) => (w === it ? '<li class="fi open" data-k="fi-open">' + stageHtml(w) + '</li>' : waitRow(w))).join('');
+  return day + '<div class="fwrap"><ol class="flist" data-list="queue" aria-label="What waits for your decision">' + rows + '</ol>' + rest + '</div>';
 }
 function dayBoards(boards) {
   const did = { taken: 'Taken into Ready', put: 'Put away', dropped: 'Dropped' };
   return boards.filter((b) => b.intake).map((b) => {
     const i = b.intake;
     const rows = i.cards.map((c) => '<li class="dl-row"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
-      (c.undo ? '<button type="button" class="btn sm quiet" data-act="' + (c.undo === 'drop' ? 'dropDay' : 'backDay') + '" data-board="' + esc(b.key) + '" data-name="' + esc(b.name) + '" data-arg="' + c.no + '" aria-label="Undo: ' + esc((c.undo === 'drop' ? 'drop' : 'bring back') + ' card ' + c.no + ' of ' + b.name) + '">Undo</button>' : '') + '</li>').join('');
+      (c.undo ? '<span class="dl-say-to">to undo: <code>' + esc(c.no + ': ' + (c.undo === 'drop' ? 'drop' : 'bring back')) + '</code></span>' : '') + '</li>').join('');
     return '<section class="dayline" aria-label="' + esc(i.label + ' · ' + b.name) + '"><h2 class="lbl">' + esc(i.label) + ' · ' + esc(b.name) + '</h2><div class="dl-list" data-dl="' + esc(b.key) + '">' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '<ul class="olist">' + rows + '</ul></div></section>';
   }).join('');
 }
@@ -340,7 +315,7 @@ function render() {
   const turn = r.screen === 'turn';
   const total = S.queue.length;
   $('#hdr').hidden = !turn;
-  if (turn) header('For you', !S.data ? 'Loading the boards…' : total ? plural(total, 'decision') + ' wait' + (total === 1 ? 's' : '') : 'Nothing needs you');
+  if (turn) header('For you', !S.data ? 'Loading the boards…' : total ? plural(total, 'decision') + ' wait' + (total === 1 ? 's' : '') : 'Nothing needs you', 'Read here. Answer to an agent in the chat, by the name on each one.');
   $('#body').className = turn ? 'body turn one' : 'page';
   $('#body').innerHTML = turn ? turnHtml() : boardsHtml();
   for (const el of document.querySelectorAll('#body .dl-list')) if (days.has(el.getAttribute('data-dl'))) el.scrollTop = days.get(el.getAttribute('data-dl'));
@@ -355,75 +330,9 @@ function render() {
   S.turnShown = shown;
 }
 
-function actUndo(a, board) {
-  const again = (title, yes, body, done) => () => confirmAct({ title, yes, run: () => doAct(Object.assign({ board }, body), { text: done }) });
-  if (a.do === 'engine') return { ask: again('Pause the engine again?', 'Pause the engine', { do: 'engine', on: false }, 'Paused the engine: nothing new starts.'), body: { do: 'engine', on: true }, note: 'Undo offers to pause the engine again.' };
-  if (a.tag && (a.do === 'park' || a.do === 'unpark')) {
-    const park = a.do === 'park';
-    const what = (park ? 'Bring back' : 'Put away') + ' the tag ' + a.tag;
-    return { ask: again(what + '?', what, { do: park ? 'unpark' : 'park', tag: a.tag }, (park ? 'Brought back' : 'Put away') + ' the tag ' + a.tag + '.'), body: { do: a.do, tag: a.tag }, note: 'Undo offers to ' + (park ? 'bring the tag back' : 'put the tag away again') + '.' };
-  }
-  if ((a.do === 'park' || a.do === 'drop') && (a.cards || []).length > 1) {
-    const n = plural(a.cards.length, 'card');
-    return { ask: again('Bring back ' + n + '?', 'Bring back ' + n, { do: 'unpark', cards: a.cards.slice() }, 'Brought back ' + n + '.'), body: { do: a.do, cards: a.cards.slice() }, note: 'Undo offers to bring the cards back.' };
-  }
-  return { ask: null, body: null, note: '' };
-}
 
 const ACT = {
-  choose: (i) => { const it = curItem(); if (!it || !(it.options || [])[+i]) return; const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' }); st.choice = st.choice === +i ? null : +i; render(); },
-  answer: () => {
-    const it = curItem(); if (!it || it.kind !== 'question') return;
-    const st = S.ans[it.id] || {};
-    const typed = (st.text || '').trim();
-    const chosen = st.choice !== null && st.choice !== undefined ? st.choice : null;
-    const picked = chosen !== null ? it.options[chosen] : '';
-    if (!typed && !picked) { hint((it.options || []).length ? 'Pick an option or type your words first.' : 'Type your answer first.'); return; }
-    const said = typed ? st.text : picked;
-    const body = { board: it.board, do: 'answer', q: it.label, text: said, words: said };
-    if (chosen !== null) body.pick = chosen + 1;
-    const p = it.parts && it.parts.complete ? it.parts : null;
-    const oa = chosen !== null && p && p.options[chosen] ? p.options[chosen].act : null;
-    const id = it.id, name = it.label + ' of ' + it.boardName;
-    if (oa && oa.weighty) {
-      const own = actUndo(oa, it.board);
-      confirmAct({ title: 'Answer ' + name + ' with “' + picked + '”?', sub: 'Picking it ' + oa.text,
-        body: '<p style="font-size:14px">Your answer is recorded, and the board ' + esc(oa.text) + ' in your name. It touches ' + esc(oa.weighty) + '.</p>' + (own.note ? '<p class="muted" style="font-size:12.5px;margin-top:8px">' + esc(own.note) + '</p>' : ''),
-        yes: 'Answer · ' + cap(oa.text), icon: 'check',
-        run: () => { leaveItem(it); delete S.ans[id]; if (own.body) body.undoAs = own.body; doAct(body, { ask: own.ask, text: (r) => answeredText(body, oa, r) }); focusStage(); } });
-      return;
-    }
-    leaveItem(it);
-    holdAct(body, 'Answered ' + name + (oa ? ', and the board ' + oa.text : '') + ': it goes to ' + (whoText(it.by) || 'the asker') + ' in your words ' + SENT_WHEN, { hide: id, restore: restoreTurn(id), after: () => { delete S.ans[id]; }, what: 'your answer to ' + name, undone: 'your answer to ' + name + ' was not sent; the question waits again' });
-    focusStage();
-  },
-  notyet: () => openNotYet(curItem()),
-  taskdone: () => {
-    const it = curItem(); if (!it || it.kind !== 'task') return;
-    const name = cardName(it.task) + ' of ' + it.boardName;
-    leaveItem(it);
-    holdAct({ board: it.board, do: 'tick', card: it.task }, 'Marked ' + name + ' done. Recorded ' + SENT_WHEN, { hide: it.id, restore: restoreTurn(it.id), what: 'marking ' + name + ' done', undone: name + ' stays yours to do' });
-    focusStage();
-  },
-  tasknotmine: () => {
-    const it = curItem(); if (!it || it.kind !== 'task') return;
-    const n = it.task, name = cardName(n) + ' of ' + it.boardName;
-    confirmAct({ title: 'Not yours: drop card ' + n + '?', body: '<p style="font-size:14px">' + esc(it.title) + ' leaves the board ' + esc(it.boardName) + '.' + (it.held.length ? ' ' + esc(cap(cardsWord(it.held).toLowerCase())) + ' no longer wait' + (it.held.length === 1 ? 's' : '') + ' for it.' : '') + '</p>', yes: 'Drop card ' + n, icon: 'drop',
-      run: () => { leaveItem(it); doAct({ board: it.board, do: 'drop', cards: [n], words: 'Not mine' }, { undo: { do: 'unpark', cards: [n] }, expect: { card: n, cols: ['dropped'] }, text: 'Dropped ' + name + ': it is not yours.', undone: 'Undone: ' + name + ' is yours again.' }); focusStage(); } });
-  },
-  mergedone: () => {
-    const it = curItem(); if (!it || it.kind !== 'merge') return;
-    leaveItem(it);
-    S.hide.add(it.id); rebuild(); render();
-    toast('Marked ' + prName(it.url) + ' merged here. Nothing is recorded: the board lands its work once it finds it merged.', () => { S.hide.delete(it.id); rebuild(); select(it.id); render(); toast('Undone: ' + prName(it.url) + ' waits for your merge again.'); });
-    focusStage();
-  },
-  engine: () => {
-    const it = curItem(); if (!it || it.stop !== 'engine') return;
-    confirmAct({ title: 'Resume the engine of ' + it.boardName + '?', body: '<p>The engine starts agents by itself again: up to ' + plural(it.wip || 0, 'worker') + ' at once, top of Ready first. ' + (it.free ? plural(it.free, 'card') + ' in Ready can be taken now.' : 'Nothing in Ready can be taken now.') + '</p>',
-      yes: 'Resume · ' + plural(it.free, 'ready card') + ', up to ' + (it.wip || 0) + ' at once', icon: 'play',
-      run: () => doAct({ board: it.board, do: 'engine', on: true }, { ask: actUndo({ do: 'engine' }, it.board).ask, text: 'Resumed the engine of ' + it.boardName + ': it starts agents by itself again.' }) });
-  },
+  ffold: (key) => { if (S.folds.has(key)) S.folds.delete(key); else S.folds.add(key); render(); },
   back: (item, el) => {
     const board = el.getAttribute('data-board');
     const key = board + ':' + item;
@@ -432,31 +341,6 @@ const ACT = {
       loadState();
     });
   },
-  dropDay: (n, el) => {
-    const board = el.getAttribute('data-board'), name = el.getAttribute('data-name'), no = Number(n);
-    confirmAct({ title: 'Drop card ' + no + '?', body: '<p style="font-size:14px">It leaves the board ' + esc(name) + '.</p>', yes: 'Drop card ' + no, icon: 'drop',
-      run: () => doAct({ board, do: 'drop', cards: [no] }, { text: 'Dropped card ' + no + ' of ' + name + '.' }) });
-  },
-  backDay: (n, el) => {
-    const board = el.getAttribute('data-board'), no = Number(n);
-    doAct({ board, do: 'unpark', cards: [no] }, { text: 'Brought back card ' + no + ' of ' + el.getAttribute('data-name') + '.' });
-  },
-  clear: () => setFilter([]),
-};
-DLG.notyetsave = () => {
-  const it = DLG._later; if (!it) return;
-  const day = $('#ny-day').value;
-  const on = $('#ny-on').value.trim();
-  if (day && on) { $('#ny-err').hidden = false; return; }
-  const words = $('#ny-words').value;
-  const body = { board: it.board, do: 'later', item: it.item };
-  if (day || on) body.until = day || on;
-  if (words.trim()) body.words = words;
-  DLG._later = null;
-  closeLayer(true);
-  leaveItem(it);
-  holdAct(body, 'Put off until ' + (day || (on ? on + ' is done' : 'tomorrow')) + ': it is recorded ' + SENT_WHEN, { hide: it.id, restore: restoreTurn(it.id), what: 'putting it off', undone: 'it was not put off; it waits for you again' });
-  focusStage();
 };
 
 $('#toast-u').addEventListener('click', doUndo);
@@ -483,14 +367,6 @@ $('#body').addEventListener('click', (e) => {
   const f = ACT[t.getAttribute('data-act')];
   if (f) f(t.getAttribute('data-arg'), t);
 });
-$('#body').addEventListener('input', (e) => {
-  if (e.target.id !== 'ans-text') return;
-  const it = curItem(); if (!it) return;
-  const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' });
-  st.text = e.target.value;
-  const b = app.querySelector('[data-act="answer"]');
-  if (b) { if (st.choice !== null || st.text.trim()) b.removeAttribute('aria-disabled'); else b.setAttribute('aria-disabled', 'true'); }
-});
 document.addEventListener('keydown', (e) => {
   const a = document.activeElement;
   if (layerOpen()) {
@@ -501,7 +377,6 @@ document.addEventListener('keydown', (e) => {
   }
   const mod = e.metaKey || e.ctrlKey;
   if (mod && (e.key === 'z' || e.key === 'Z') && !isTyping(a)) { if (doUndo()) e.preventDefault(); return; }
-  if (mod && e.key === 'Enter') { if (a && a.id === 'ans-text') { e.preventDefault(); ACT.answer(); } return; }
   if (e.key === 'Escape') { if (isTyping(a)) a.blur(); else if (S.screen !== 'turn') location.hash = '#/'; return; }
   if (mod || e.altKey || isTyping(a) || S.screen !== 'turn') return;
   const it = curItem(); if (!it) return;
@@ -509,7 +384,7 @@ document.addEventListener('keydown', (e) => {
   if (k === 'j' || k === 'k') {
     const next = S.queue[S.queue.indexOf(it) + (k === 'j' ? 1 : -1)];
     if (next) { e.preventDefault(); select(next.id); render(); focusStage(); }
-  } else if (it.kind === 'question' && /^[1-9]$/.test(k) && optOrder(it)[+k - 1] != null) { e.preventDefault(); ACT.choose(String(optOrder(it)[+k - 1])); }
+  }
 });
 
 let loading = null, again = false;
