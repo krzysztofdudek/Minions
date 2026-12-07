@@ -197,7 +197,7 @@ function waitLines(ctx, waits) {
   if (!waits.length) return [];
   return [
     `${plural(waits.length, 'card')} wait${waits.length === 1 ? 's' : ''} for the release (a probe reads ${CHANGELOG}): ${waits.map((w) => w.card.no).join(' ')}`,
-    ...waits.map((w) => `  ${w.card.no} · ${w.probes.map((p) => `P${p.no}`).join(' ')} · ${w.card.changelog ? `to mend: ${changelogText(w.card.changelog)}` : `no line yet: ${ctx.cmd(`changelog ${w.card.no} "<group>: <line>"`)}`}`),
+    ...waits.map((w) => `  ${w.card.no} · ${w.probes.map((p) => `P${p.no}`).join(' ')} · written by hand, not by the release · ${w.card.changelog ? `to mend: ${changelogText(w.card.changelog)}` : `no line yet: ${ctx.cmd(`changelog ${w.card.no} "<group>: <line>"`)}`}`),
   ];
 }
 
@@ -231,14 +231,18 @@ export function cmdRelease(ctx) {
   ctx.out('');
   ctx.out(`${plural(cards.length, 'card')} carr${cards.length === 1 ? 'ies' : 'y'} a line: ${cards.map((c) => c.no).join(' ') || 'none'}${res.from ? `; the section starts from what ${CHANGELOG} holds under ${res.from === version ? version : res.from}` : ''}`);
   for (const line of waitLines(ctx, waits)) ctx.out(line);
+  const passed = (x) => x.run.exit === 0 && !x.run.tampered;
+  const again = ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`);
   if (write) {
     ctx.out(`${file}: version ${version} written${batch ? `; B${batch.no} lands it` : ''}`);
-    ctx.out('next: commit it with the version, then tag it');
-    for (const x of ran) ctx.out(`P${x.probe.no} of card ${x.card.no}: ${x.run.exit === 0 && !x.run.tampered ? 'green' : 'RED'} (R${x.run.no})`);
+    for (const x of ran) ctx.out(`P${x.probe.no} of card ${x.card.no}: ${passed(x) ? 'green' : 'RED'} (R${x.run.no})`);
+    const red = ran.filter((x) => !passed(x));
+    for (const x of red) ctx.out(`card ${x.card.no} waits for the release and its check is red: mend ${CHANGELOG} by hand until P${x.probe.no} passes (${x.probe.cmd})`);
+    ctx.out(red.length ? `next: do not tag ${version} yet; mend ${CHANGELOG} as above, then run the release again: ${again}` : 'next: commit it with the version, then tag it');
   } else {
     ctx.out(`nothing is written. Before the release: a reviewer who wrote none of it judges this text by the changelog rules, the lines are mended on their cards (${ctx.cmd('changelog <card> "<group>: <line>"')}), and the owner gives his yes to the final text.`);
     const where = batch && !a.has('batch') ? `; run it in the project folder ${ctx.root}, not in the batch's checkout` : '';
-    ctx.out(`then: ${ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`)}${where}`);
+    ctx.out(`then: ${again}${where}`);
   }
 }
 
