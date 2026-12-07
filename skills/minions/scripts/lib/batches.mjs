@@ -786,7 +786,7 @@ function verifyLanding(ctx, batch, dir, how = {}) {
   return whileChecking(ctx, () => runLandingChecks(ctx, batch, dir, how));
 }
 
-function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null } = {}) {
+function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null, returning = [] } = {}) {
   const b = ctx.board();
   const members = group ?? [batch];
   const repo = members[0].repo ?? null;
@@ -811,7 +811,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   const twins = skipOwn ? [] : members.flatMap((x) => twinsOf(x).map((t) => ({ x, t })));
   const replaced = new Set(twins.map(({ t }) => t.probe));
   const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(repo).filter((p) => !own.includes(p) && !replaced.has(p.id) && !(skipOwn && members.some((x) => p.batch === x.id))) : [];
-  const list = skipOwn ? standing : [...own.filter((p) => !replaced.has(p.id)), ...standing];
+  const list = skipOwn ? [...standing, ...returning] : [...own.filter((p) => !replaced.has(p.id)), ...standing];
   out.probes.total = list.length;
   for (const p of list) {
     const r = runProbe(ctx, p, dir, { expect: 'pass', where, ...of });
@@ -2275,6 +2275,16 @@ export function landHere(ctx, cards, { since } = {}) {
   return land(ctx, batch, { auto: false });
 }
 
+function returnedProbes(b, batch) {
+  const out = [];
+  for (const t of b.probes.values()) {
+    if (t.batch !== batch.id || !t.replaces || t.retired) continue;
+    const old = b.probes.get(t.replaces);
+    if (old && old.retired?.twin === t.id) out.push(old);
+  }
+  return out;
+}
+
 function undoTwins(ctx, batch) {
   const b = ctx.board();
   const lines = [];
@@ -2323,7 +2333,7 @@ export function revert(ctx, batch, why, { named = null } = {}) {
       }
       git(wt, ['commit', '-q', '-m', cut(`Revert B${batch.no}: ${why ?? ''}`, 72), '-m', `Minions-Batch: B${batch.no}\nMinions-Loop: ${b.loop}`]);
       const commit = head(wt);
-      const v = verifyLanding(ctx, batch, wt, { skipOwn: true });
+      const v = verifyLanding(ctx, batch, wt, { skipOwn: true, returning: returnedProbes(ctx.board(), batch) });
       if (v.red) throw new Refusal(`B${batch.no} not reverted: ${v.red.text} on the revert; ${b.branchOf(batch.repo ?? null)} was not touched`, `do: look at the output (${ctx.cmd(`log R${v.red.run.no}`)}), then decide what to file`);
       const move = moveTarget(ctx, repoDir, commit, tip, batch.repo ?? null);
       if (!move.ok) throw new Refusal(`B${batch.no} not reverted: ${move.moved ? `${b.branchOf(batch.repo ?? null)} moved meanwhile` : `uncommitted changes in ${move.checkout} overlap the revert`}`, `do: ${move.moved ? 'run the revert again' : 'commit or put aside those changes, then run the revert again'}`);
@@ -2437,7 +2447,7 @@ function revertPr(ctx, batch, why, repoDir, named) {
       const c = git(wt, ['commit', '-q', '-m', cut(`Revert B${batch.no}: ${why ?? ''}`, 72), '-m', `Minions-Batch: B${batch.no}\nMinions-Loop: ${b.loop}`], { allowFail: true });
       if (!c.ok) throw new Refusal(`B${batch.no} not reverted: ${t.name} at ${short(t.tip)} holds none of its change any more`, `do: ask the owner how to take B${batch.no} back`);
       const commit = head(wt);
-      const v = verifyLanding(ctx, batch, wt, { skipOwn: true });
+      const v = verifyLanding(ctx, batch, wt, { skipOwn: true, returning: returnedProbes(ctx.board(), batch) });
       if (v.red) throw new Refusal(`B${batch.no} not reverted: ${v.red.text} on the revert; nothing was kept`, `do: look at the output (${ctx.cmd(`log R${v.red.run.no}`)}), then decide what to file`);
       ctx.append([{ do: 'batch.reverting', batch: batch.id, commit, branch, why, run: v.check?.id }]);
       keep = true;
