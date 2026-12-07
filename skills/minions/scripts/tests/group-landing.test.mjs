@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { withEnv, script, git, commitFile, codeOf, SCRIPT, wtOf, PATIENCE } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { landTogether, checkApart } from '../lib/batches.mjs';
@@ -273,9 +274,14 @@ test('landing checkouts: a landing that crashed leaves its folder behind; the ne
   fs.writeFileSync(check, `import fs from 'node:fs';\n${logged}\nprocess.kill(Number(fs.readFileSync(${JSON.stringify(pidFile)}, 'utf8')), 'SIGKILL');\nprocess.exit(0);\n`);
   const lib = path.join(path.dirname(SCRIPT), 'lib');
   const lander = path.join(e.base, 'lander.mjs');
-  fs.writeFileSync(lander, `import fs from 'node:fs';\nimport { engineCtx } from ${JSON.stringify(path.join(lib, 'engine.mjs'))};\nimport { landTogether } from ${JSON.stringify(path.join(lib, 'batches.mjs'))};\nfs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nconst ctx = engineCtx(${JSON.stringify(e.dir)}, process.env);\nlandTogether(ctx, [...ctx.board().batches.values()]);\n`);
+  fs.writeFileSync(lander, `import fs from 'node:fs';\nimport { engineCtx } from ${JSON.stringify(pathToFileURL(path.join(lib, 'engine.mjs')).href)};\nimport { landTogether } from ${JSON.stringify(pathToFileURL(path.join(lib, 'batches.mjs')).href)};\nfs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nconst ctx = engineCtx(${JSON.stringify(e.dir)}, process.env);\nlandTogether(ctx, [...ctx.board().batches.values()]);\n`);
   const crash = spawnSync(process.execPath, [lander], { encoding: 'utf8', env: e.env(), timeout: PATIENCE });
-  assert.equal(crash.signal, 'SIGKILL', `${crash.stdout}${crash.stderr}`);
+  if (process.platform === 'win32') {
+    // Windows reports no signal for a killed process; without a logged folder, a lander that never starts a landing would pass.
+    assert.ok(crash.status !== 0 && folders().length > 0, `${crash.stdout}${crash.stderr}`);
+  } else {
+    assert.equal(crash.signal, 'SIGKILL', `${crash.stdout}${crash.stderr}`);
+  }
   const [left] = folders();
   assert.ok(left && fs.existsSync(left), 'the crashed landing left its folder behind');
   fs.writeFileSync(check, `import fs from 'node:fs';\n${logged}\nprocess.exit(0);\n`);
