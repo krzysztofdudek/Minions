@@ -375,6 +375,7 @@ test('a debt review whose checkout git cannot remove keeps its dev container', {
   git(e.dir, 'worktree', 'lock', wt);
   const docker = stubDocker(e, { id1: wt });
   const v = verdictWithDocker(e, opened, docker);
+  assert.match(v, /^V1 findings: 1 batch leaves the debt/m);
   assert.match(v, new RegExp(`^the checkout ${wt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} stays: `, 'm'));
   assert.ok(fs.existsSync(wt));
   assert.deepEqual(docker.calls('rm'), []);
