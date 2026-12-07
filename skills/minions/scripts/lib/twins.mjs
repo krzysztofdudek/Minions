@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, revParse } from './git.mjs';
 import { runCommand, probesDir } from './runs.mjs';
-import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, PROBE_TIMEOUT } from './probes.mjs';
+import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
 import { worktreePath, removeWorktree } from './batches.mjs';
 import { parseLabel } from './ids.mjs';
 import { twinsOf } from './state.mjs';
@@ -97,6 +97,7 @@ export function proveTwins(ctx, batch, entries, wt) {
       removeWorktree(ctx, t.repoDir, twt, null);
     }
     if (red.exit === 0) throw new Refusal(`${at} passes at ${short(t.at)} too (R${red.no}): it shows nothing there; nothing is recorded`, `do: give under "at" a commit before the fix P${t.probe.no} guards, where the twin fails, then ${ctx.retry()}`);
+    if (!showsFault(red)) throw new Refusal(`${at} shows nothing at ${short(t.at)} (R${red.no}): ${unrunText(red)}; nothing is recorded`, `do: make the twin exit 1 at a commit before the fix P${t.probe.no} guards and another code when it cannot look, then ${ctx.retry()}`);
     const green = twinRun(ctx, batch, t, wt, { where: 'batch', expect: 'pass' });
     if (green.exit !== 0) throw new Refusal(`${at} fails on your tip (R${green.no}); nothing is recorded`, `do: fix the twin or the work, then ${ctx.retry()}`);
     out.push({ probe: t.probe.id, cmd: t.cmd, files, at: t.at, why: t.why, red: red.id, green: green.id, own: t.own });
