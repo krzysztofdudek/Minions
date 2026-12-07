@@ -194,6 +194,20 @@ test('the review code: verdict and brief need the code of the review; the worker
   assert.equal(e.events().find((x) => x.do === 'review.verdict').by, 'r1');
 }));
 
+test('a debt review asked for again while one is open brings that review again and opens no second one', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'one', '--c', '[see] reads well', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', '[see] reads well', '--area', 'b', '--words', 'w']);
+  e.ok(['done', '1', '2', '--note', 'finished by hand']);
+  assert.match(e.ok(['review', '--debt']), /^V1 open: the debt/m);
+  assert.match(e.ok(['review', '--debt']), /^V1 open: the debt/m);
+  assert.doesNotMatch(e.ok(['list', 'reviews']), /^V2 /m);
+  e.ok(['add', 'three', '--c', '[see] reads well', '--area', 'c', '--words', 'w']);
+  e.ok(['done', '3', '--note', 'finished by hand']);
+  assert.match(e.ok(['review', '--debt']), /^V1 open: the debt/m);
+  assert.doesNotMatch(e.ok(['list', 'reviews']), /^V2 /m);
+}));
+
 test('after a debt review, the [see] criteria of a card a blocker is about are satisfied when the blocker card is done', withEnv({}, (e) => {
   setup(e);
   e.ok(['set', 'checkpoint.cards', '5', '--words', 'w']);
@@ -380,4 +394,18 @@ test('a debt review whose checkout git cannot remove keeps its dev container', {
   assert.ok(fs.existsSync(wt));
   assert.deepEqual(docker.calls('rm'), []);
   assert.deepEqual(docker.left(), { id1: wt });
+}));
+
+test('a blocking finding whose probe fails for another reason than the defect does not block: it becomes a card without it', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'auth check', '--c', 'works', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'auth.txt', 'open\n', '1: auth');
+  e.ok(['report', 'B1', '--done', 'all', '--note', 'auth.txt'], { cwd: wt });
+  const rv = e.ok(['review', 'B1']);
+  inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'cannot look', why: 'its setup broke', blocks: true, probe: probeFile(e, 'V1/blind.mjs', 'process.exit(2)\n') }], covered: 'auth.txt', not_covered: 'nothing else' });
+  const v = e.ok(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
+  assert.match(v, /"cannot look": its probe shows nothing \(R\d+\): it exits 2, not 1: a probe exits 1 to show its fault, and any other failure says it could not run; it becomes a card, not a blocker/);
+  assert.doesNotMatch(v, /confirmed finding/);
+  assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
 }));

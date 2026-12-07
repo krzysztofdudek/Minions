@@ -16,13 +16,16 @@ test('a command that names the board folder by a path from its own folder runs f
   assert.equal(runsFromBoardRoot('node {dir}/.minions/check.mjs'), false);
 });
 
-test('a batch whose card has a probe that names the board folder by a relative path reports green from its checkout: the probe runs from the board root, where its file is', withEnv({}, (e) => {
+test('a batch whose card has a probe named through the board folder reports green from its checkout once the board folder changes, and a probe named by a path from the checkout is refused', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['add', 'the release line is told once', '--kind', 'defect', '--c', '[run] green', '--words', 'w']);
   const file = path.join(e.dir, '.minions', 'probes', 'V1', 'board-ready.mjs');
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, "import fs from 'node:fs';\nprocess.exit(fs.existsSync('.minions/ready') ? 0 : 1);\n");
-  assert.match(e.ok(['probe', '1', 'node .minions/probes/V1/board-ready.mjs']), /^P1 guards card 1: red now/m);
+  fs.writeFileSync(file, "import fs from 'node:fs';\nimport path from 'node:path';\nimport { fileURLToPath } from 'node:url';\nconst here = path.dirname(fileURLToPath(import.meta.url));\nprocess.exit(fs.existsSync(path.join(here, '..', '..', 'ready')) ? 0 : 1);\n");
+  const refused = e.run(['probe', '1', 'node .minions/probes/V1/board-ready.mjs']);
+  assert.equal(refused.code, 1, refused.all);
+  assert.match(refused.all, /the probe names a file of the board's folder/);
+  assert.match(e.ok(['probe', '1', 'node {probes}/V1/board-ready.mjs']), /^P1 guards card 1: red now/m);
   const wt = wtOf(e.ok(['dispatch', '1']));
   git(wt, 'commit', '-q', '--allow-empty', '-m', '1: release line');
   fs.writeFileSync(path.join(e.dir, '.minions', 'ready'), 'yes\n');

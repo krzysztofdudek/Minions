@@ -674,12 +674,13 @@ export function cmdShow(ctx) {
       out.push(`${b.decisionInForce(ent) ? 'in force' : 'ended'} · ${reachText(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
       if (ent.ended) out.push(`ended by ${b.label(ent.ended.by)}`);
       if (ent.overturns) out.push(`overturns ${b.label(ent.overturns)}`);
+      for (const x of ent.narrowed ?? []) out.push(`${x.back ? 'narrowing taken back' : 'narrowed'} by ${x.by} on ${x.at}, where before it ${reachText(b, { ...ent, scope: x.from, meets: x.meetsFrom }).replace(/^reaches /, 'reached ')}`);
       if (ent.over?.length) out.push(`holds over ${ent.over.map((id) => b.label(id)).join(' ')} where they contradict each other`);
       if (b.givesWayTo(ent).length) out.push(`gives way to ${b.givesWayTo(ent).map((x) => `D${x.no}`).join(' ')} where they contradict each other`);
       if (b.builtUnder(ent.id).length) out.push(`built under it: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       const letIn = [...b.cards.values()].filter((c) => c.accepted?.rule === 'decision' && c.accepted.decision === ent.id).sort(compareNos);
       if (letIn.length) out.push(`let in ${plural(letIn.length, 'card')}:`, ...letIn.map((c) => `  ${cardShort(b, c)} (${b.column(c)})`));
-      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: b.scopeCardNumbers(ent.scope), by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, over: (ent.over ?? []).map((id) => b.label(id)), givesWayTo: b.givesWayTo(ent).map((x) => `D${x.no}`), ground: groundText(b, ent) || null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
+      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: b.scopeCardNumbers(ent.scope), by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, over: (ent.over ?? []).map((id) => b.label(id)), givesWayTo: b.givesWayTo(ent).map((x) => `D${x.no}`), ground: groundText(b, ent) || null, narrowed: (ent.narrowed ?? []).map((x) => ({ by: x.by, at: x.at, back: x.back, from: b.scopeCardNumbers(x.from), to: b.scopeCardNumbers(x.to) })), builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
       break;
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
@@ -954,9 +955,27 @@ export function intakeOf(ctx, b, now = clockMs()) {
     for (const c of cards) last.set(c.id, { card: c, did, n: e.n });
     if (e.line) lines.push({ text: e.line, cards: cards.map((c) => c.no) });
   }
-  if (!last.size) return null;
+  const rules = narrowedOfDay(b, since);
+  if (!last.size && !rules.length) return null;
   const cards = [...last.values()].map(({ card, did, n }) => ({ no: card.no, title: card.title, did, undo: undoOfDay(b, card, did, n) }));
-  return { label: DAY_LABEL, cards, lines };
+  return { label: DAY_LABEL, cards, lines, rules };
+}
+
+// an agent's narrowing of the owner's rule; the undo stands while the rule still reaches what that narrowing left
+function narrowedOfDay(b, since) {
+  const out = [];
+  const reached = (d, scope, meets) => reachText(b, { ...d, scope, meets }).replace(/^reaches /, 'reached ');
+  for (const d of b.decisions.values()) {
+    if (d.by !== 'owner') continue;
+    const day = (d.narrowed ?? []).filter((x) => !x.back && x.by !== 'owner' && Date.parse(x.at) >= since);
+    if (!day.length) continue;
+    const undo = b.narrowingToUndo(d);
+    const was = undo ? reached(d, undo.scope, undo.meets) : reached(d, day[0].from, day[0].meetsFrom);
+    const back = !undo && d.narrowed.at(-1).back;
+    const now = reachText(b, d);
+    out.push({ no: d.no, label: `D${d.no}`, text: d.text, by: day.at(-1).by, was, now, back, reach: back ? `taken back: it ${now} again` : `it now ${now}, where before it ${was}`, undo: undo ? 'back' : null, say: undo ? `D${d.no}: take the narrowing back` : null });
+  }
+  return out.sort((x, y) => x.no - y.no);
 }
 
 // the undo is offered only while the card stands as the lead's own act left it: a mark someone set after it is theirs to undo, not the lead's
@@ -969,9 +988,12 @@ export function intakeOut(ctx, b, { sentences = Infinity } = {}) {
   const i = intakeOf(ctx, b);
   if (!i) return [];
   const parts = Object.keys(DAY_WORDS).map((did) => [i.cards.filter((c) => c.did === did).map((c) => c.no), DAY_WORDS[did]]).filter(([nos]) => nos.length).map(([nos, what]) => `${plural(nos.length, 'card')} ${what} (${nos.join(' ')})`);
+  if (i.rules.length) parts.push(`${plural(i.rules.length, 'rule')} of yours narrowed (${i.rules.map((r) => r.label).join(' ')})`);
+  const undo = i.cards.length ? ` · undo with ${ctx.m} reopen <card> --why "…", or for one taken in ${ctx.m} drop <card> --why "…" --words "…"` : '';
   const shown = i.lines.slice(Math.max(0, i.lines.length - sentences));
   const more = i.lines.length - shown.length;
-  return [`${i.label}: ${parts.join(' · ')} · undo with ${ctx.m} reopen <card> --why "…", or for one taken in ${ctx.m} drop <card> --why "…" --words "…"`, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
+  const rules = i.rules.map((r) => `  ${r.label} narrowed by ${r.by}, ${r.reach}: ${cut(r.text, 80)}${r.undo ? ` · undo with ${ctx.m} narrow ${r.label} --back` : ''}`);
+  return [`${i.label}: ${parts.join(' · ')}${undo}`, ...rules, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
 }
 
 const OWNER_KIND_ORDER = { question: 0, merge: 1, idea: 2 };
@@ -1004,7 +1026,7 @@ export function ownerItems(ctx) {
 
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
-  'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
+  'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], 'decision.narrow': ['narrowed rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
   tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], 'probe.unretire': ['probe back on guard', 'probes back on guard'], 'probe.exclusive': ['change to how a probe runs', 'changes to how probes run'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
 };
 
@@ -1232,7 +1254,7 @@ export function gate(ctx, tag) {
     lines.push(`probes red at the tip: ${pt.red.map((p) => `P${p.no}`).join(' ')}`);
   }
   if (pt.unknown.length) lines.push(`probes not run at the tip: ${pt.unknown.map((p) => `P${p.no}`).join(' ')}`);
-  const ticks = b.ownerTicksWaiting().filter((t) => (t.card ? inScope(t.card) : !tag || t.series.tag === tag));
+  const ticks = b.ownerTicksWaiting().filter((t) => (t.card ? inScope(t.card) : !tree || tree.has(t.series.tag)));
   if (ticks.length) {
     reasons.push(`${ticks.length} tick${ticks.length > 1 ? 's' : ''} waiting`);
     lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
@@ -1484,6 +1506,7 @@ export function feedLine(b, e) {
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
     case 'question': text = `Q${e.no} to ${askedTo(e)}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
+    case 'decision.narrow': text = `${L(e.decision)} ${e.back ? 'reaches again what it reached before its narrowing' : 'narrowed'} by ${who(e.by)}`; break;
     case 'later': text = e.back ? `${who(e.by)} brought ${plural((e.items ?? []).length, 'item')} back` : `${who(e.by)} put ${plural((e.items ?? []).length, 'item')} off ${untilText(b, e.until)}`; break;
     case 'answer': text = `${L(e.question)} answered by ${who(e.by)}${e.who ? ` (given by ${e.who})` : ''}${e.pick ? ` with option ${e.pick}` : ''}: ${cut(e.text, 60)}${e.refused ? ` · its act was not done: ${cut(e.refused, 60)}` : ''}`; break;
     case 'answer.act': text = `${L(e.question)}: ${e.pick ? `the act of option ${e.pick} ${e.refused ? `was not done: ${cut(e.refused, 60)}` : 'done'}` : 'no act of its options is done'} by ${who(e.by)}`; break;

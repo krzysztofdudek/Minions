@@ -70,9 +70,8 @@ test('engine: when the wrapper around an agent dies, what is left of the agent i
   setup(e, { worker: SLEEPER });
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
-  await until('the first agent wrote its pid', () => fs.existsSync(pids));
   await until('its wrapper recorded it', () => fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid')));
-  const first = await firstPid(pids);
+  const first = await firstPid(pids, 'the first agent wrote its pid');
   assert.ok(pidAlive(first));
   const wrapper = of(e, 'agent.start')[0].pid;
   process.kill(wrapper, 'SIGKILL');
@@ -97,8 +96,7 @@ test('engine: an agent whose wrapper dies before it records the agent is still s
   setup(e, { worker: SLEEPER });
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
-  await until('the first agent wrote its pid', () => fs.existsSync(pids));
-  const first = await firstPid(pids);
+  const first = await firstPid(pids, 'the first agent wrote its pid');
   const wrapper = of(e, 'agent.start')[0].pid;
   process.kill(wrapper, 'SIGKILL');
   await until('the wrapper is gone', () => !pidAlive(wrapper));
@@ -194,13 +192,28 @@ test('engine: what is coming next leaves out a review opened by hand, which the 
   assert.deepEqual(started(e), ['worker']);
 }));
 
-test('engine: what is coming next leaves out a debt review opened by hand', withEnv({}, async (e) => {
+test('engine: a debt review opened by hand is coming next, and the engine raises its reviewer', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
   e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
   e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
   tick(e);
   await settle(e);
+  e.ok(['review', '--debt']);
+  assert.deepEqual(coming(e).map((x) => x.slice(0, 2)), [['reviewer', 'V1']]);
+  tick(e);
+  await settle(e);
+  assert.deepEqual(started(e), ['worker', 'reviewer']);
+}));
+
+test('engine: a debt review a lead takes over again is left to that lead, so the engine starts no reviewer for it', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
+  e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
+  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  e.ok(['review', '--debt']);
   e.ok(['review', '--debt']);
   assert.deepEqual(coming(e), []);
   tick(e);
@@ -256,8 +269,7 @@ test('engine: cancelling a batch ends the worker running on it, and what the wor
   setup(e, { worker: DRAFTER });
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
-  await until('the worker wrote its pid', () => fs.existsSync(pids));
-  const first = await firstPid(pids);
+  const first = await firstPid(pids, 'the worker wrote its pid');
   assert.ok(pidAlive(first));
   const copy = e.json(['show', 'B1']).worktree;
   try {
@@ -336,7 +348,7 @@ test('engine: a worker running on a batch that is cancelled gives up the dev con
   setup(e, { worker: SLEEPER });
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
-  const first = await firstPid(pids);
+  const first = await firstPid(pids, 'the worker wrote its pid');
   const copy = e.json(['show', 'B1']).worktree;
   const docker = stubDocker(e, { id1: copy }, { [imageOf(copy)]: true });
   const was = process.env.PATH;

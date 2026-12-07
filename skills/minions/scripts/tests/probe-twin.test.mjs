@@ -439,7 +439,7 @@ test('with deliver pr, work merged before the report under an issue key is in th
 test('the worker brief says when a faulty probe of its own card may be replaced, and the reviewer brief lists the swap with both commands', withEnv({}, (e) => {
   const { wt, twin, report } = faultyProbe(e);
   const brief = e.ok(['brief', 'B1']);
-  assert.match(brief, /A probe of your own cards \(P1\) must pass\. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: write its twin, one command red at a commit before the fix it guards and green on your tip/);
+  assert.match(brief, /A probe of your own cards \(P1\) must pass\. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip/);
   assert.match(brief, /The twin guards the same act, never less/);
   assert.match(brief, /A reviewer judges it before the batch lands, whatever the class of its cards\./);
   commitFile(wt, 'about.txt', 'about us\n', '1: about page');
@@ -610,6 +610,59 @@ test('a revert of a batch that brought no commit runs the probe it brings back o
   assert.match(probes.find((l) => l.startsWith('P2 ')), /^P2 card 1 · retired · /);
 }));
 
+test('with deliver pr, recording a merged revert runs the probe it brings back on the target, and a red one is charged to the undo, never to a landing made while it was retired', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  e.ok(['set', 'review.critical', 'none', '--words', 'no review here']);
+  const merge = (branch, n) => {
+    forgeTakes(e, forge, branch);
+    git(forge, 'merge', '--no-ff', '-q', '-m', `Merge pull request #${n}`, 'FETCH_HEAD');
+    git(forge, 'push', '-q', 'origin', 'main');
+  };
+  const land = (no, card, file, twins = []) => {
+    const wt = wtOf(e.ok(['dispatch', `${card}`]));
+    const branch = git(wt, 'branch', '--show-current');
+    commitFile(wt, file[0], file[1], `${card}: ${file[0]}`);
+    const r = e.ok(['report', `B${no}`, '-'], { cwd: wt, input: JSON.stringify({ cards: { [card]: { state: 'done', proof: 'x' } }, probe_twins: twins }) });
+    if (/waits for a review/.test(r)) {
+      const v = e.ok(['review', `B${no}`]);
+      const label = v.match(/\bV\d+\b/)[0];
+      inbox(e, label, { findings: [], covered: 'all', not_covered: 'nothing' });
+      e.ok(['verdict', label, '--code', codeOf(v)]);
+    }
+    merge(branch, no);
+    const out = e.ok(['land', `B${no}`]);
+    assert.match(out, new RegExp(`^B${no} landed at `, 'm'));
+    return out;
+  };
+  e.ok(['add', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add it']);
+  writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), HAS("has('about.txt', 'version one') && !has('banner.txt')"));
+  e.ok(['probe', '1', 'node {probes}/p/about.mjs']);
+  const at = git(e.dir, 'rev-parse', 'HEAD');
+  land(1, 1, ['about.txt', 'version one\n']);
+  e.ok(['add', 'version two', '--c', '[run] green', '--area', 'about', '--words', 'do it']);
+  const twin = path.join(e.base, 'handed', 'two.mjs');
+  writeFile(twin, HAS("has('about.txt', 'version')"));
+  land(2, 2, ['about.txt', 'version two\n'], [{ replaces: 'P1', cmd: 'node {probes}/B2/two.mjs', files: [twin], at, why: 'two now' }]);
+  const branch = e.ok(['revert', 'B2', '--why', 'not wanted']).match(/on branch (\S+),/)[1];
+  e.ok(['add', 'banner', '--c', '[run] green', '--area', 'about', '--words', 'add a banner']);
+  land(3, 3, ['banner.txt', 'a banner\n']);
+  merge(branch, 9);
+
+  const rec = e.ok(['revert', 'B2']);
+  assert.match(rec, /^P1 guards card 1 again: its twin P2 is retired$/m);
+  const said = rec.match(/^P1 \(card 1: about page\) fails on origin\/main at \w+ after the undo of B2 \(R\d+\); filed (\d+) ready .*; it charges no landing until it is green on main again$/m);
+  assert.ok(said, rec);
+  const filed = e.json(['show', said[1]]);
+  assert.match(filed.title, /P1 \(card 1: about page\) fails on main after the undo of B2/);
+  assert.ok(!git(e.dir, 'worktree', 'list').includes('B2-revert'));
+
+  e.ok(['add', 'work 5', '--c', '[run] green', '--area', 'about', '--words', 'do it']);
+  const next = land(4, 5, ['unrelated.txt', 'x\n']);
+  assert.match(next, new RegExp(`^known and being fixed: P1 by card ${said[1]}$`, 'm'));
+  assert.doesNotMatch(next, /landed and broke P1/);
+  assert.ok(e.events().filter((x) => x.do === 'gate').every((x) => !(x.broke ?? []).length));
+}));
+
 test('a revert takes back the probe replacements of its batch, whichever of two batches that replaced the same probe is undone first', async (t) => {
   for (const order of [['B2', 'B3'], ['B3', 'B2']]) {
     await t.test(`reverted ${order.join(' then ')}`, withEnv({}, (e) => {
@@ -655,4 +708,17 @@ test('a replacement that gives a file its command does not reach is refused, and
   assert.equal(refused.code, 1);
   assert.match(refused.err, /the twin of P1: its file stray\.mjs is not reached by its command; nothing is recorded/);
   assert.equal(e.json(['show', 'B1']).state, 'open');
+}));
+
+test('a twin that fails at its commit for another reason than the fault it guards is refused', withEnv({}, (e) => {
+  const before = standingAbout(e);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'about.txt', 'version two\n', '2: version two');
+  const twinFile = path.join(e.base, 'handed', 'about-two.mjs');
+  writeFile(twinFile, `import fs from 'node:fs';\nif (!fs.existsSync('about.txt')) process.exit(2);\nprocess.exit(fs.readFileSync('about.txt', 'utf8').includes('version two') ? 0 : 1);\n`);
+  const twin = { replaces: 'P1', cmd: 'node {probes}/B2/about-two.mjs', files: [twinFile], at: before, why: 'the page says version two now' };
+  const r = e.run(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'about.txt' } }, probe_twins: [twin] }) });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /the twin of P1 shows nothing at \w+ \(R\d+\): it exits 2, not 1: a probe exits 1 to show its fault, and any other failure says it could not run; nothing is recorded/);
+  assert.equal(e.json(['show', 'B2']).state, 'open');
 }));

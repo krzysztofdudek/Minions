@@ -154,3 +154,22 @@ test('the board page and the hub still parse as scripts', () => {
     for (const m of fs.readFileSync(PAGE(file), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(m[1], { filename: file });
   }
 });
+
+test('the board page and the hub name a rule of the owner an agent narrowed, its reach before and now, and what to tell an agent to take it back', withEnv({ git: false }, (e) => {
+  setUp(e);
+  e.ok(['decide', 'answers stay short', '--scope', 'area:a', '--words', 'krótko']);
+  e.ok(['narrow', 'D1', '--scope', 'area:a', '--scope', 'worker'], LEAD);
+  const day = e.json(['board']).intake;
+  const ctx = pageContext('index.html');
+  ctx.I = day;
+  const html = vm.runInContext('dayIntakeHtml(I)', ctx);
+  assert.ok(html.includes('Your rule narrowed'));
+  assert.ok(html.includes('D1 · answers stay short'));
+  assert.ok(html.includes('by lead, it now reaches workers holding area a, where before it reached every brief holding area a'));
+  assert.ok(html.includes('to undo: <code>D1: take the narrowing back</code>'));
+  assert.ok(!html.includes('data-act='), 'the day line records nothing');
+  vm.runInContext(pagePiece(fs.readFileSync(PAGE('hub.html'), 'utf8'), 'dayBoards'), ctx);
+  ctx.B = [{ key: 'minions', name: 'Minions', intake: day }];
+  const hub = vm.runInContext('dayBoards(B)', ctx);
+  assert.ok(hub.includes('Your rule narrowed') && hub.includes('to undo: <code>D1: take the narrowing back</code>'));
+}));

@@ -1941,8 +1941,12 @@ function dayIntakeHtml(i) {
   if (!i) return '';
   const did = { taken: 'Taken into Ready', put: 'Put away', dropped: 'Dropped', handed: 'Given back to the agents' };
   const rows = i.cards.map((c) => '<li class="dl-row" data-k="dl-' + c.no + '"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
-    (c.undo ? '<span class="dl-say-to" data-k="dl-undo-' + c.no + '">to undo: <code>' + esc(c.no + ': ' + (c.undo === 'drop' ? 'drop' : 'bring back')) + '</code></span>' : '') + '</li>').join('');
+    (c.undo ? '<span class="dl-say-to" data-k="dl-undo-' + c.no + '">to undo: <code>' + esc(c.no + ': ' + (c.undo === 'drop' ? 'drop' : 'bring back')) + '</code></span>' : '') + '</li>').join('') + dayRulesHtml(i.rules, '');
   return '<section class="dayline" aria-labelledby="dl-h"><h2 class="lbl" id="dl-h">' + esc(i.label) + '</h2><div class="dl-list" data-scroll="dayline"><ul class="olist">' + rows + '</ul>' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '</div></section>';
+}
+function dayRulesHtml(rules, key) {
+  return (rules || []).map((r) => '<li class="dl-row" data-k="dl-' + key + esc(r.label) + '"><span class="dl-what">Your rule narrowed</span><span class="dl-card">' + esc(r.label) + ' · ' + esc(r.text) + '</span><span class="dl-card">by ' + esc(r.by) + ', ' + esc(r.reach) + '</span>' +
+    (r.say ? '<span class="dl-say-to" data-k="dl-undo-' + key + esc(r.label) + '">to undo: <code>' + esc(r.say) + '</code></span>' : '') + '</li>').join('');
 }
 function stageKey(it) { if (!it) return ''; return it.id + '|' + (it.cards || []).join(',') + '|' + (it.say || []).length; }
 function laterBlock(L) {

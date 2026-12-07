@@ -9,6 +9,18 @@ import { probeRoot, holdsFile } from './carried.mjs';
 
 export const PROBE_TIMEOUT = 300;
 
+// exit 1 is the probe's word that the fault is there; any other failure (a setup that broke, a missing option, a crash it caught, a timeout) says it could not look
+export const FAULT_EXIT = 1;
+
+export function showsFault(run) {
+  return run?.state === 'done' && run.exit === FAULT_EXIT && !run.tampered;
+}
+
+export function unrunText(run) {
+  if (run.tampered) return `a file of it changed (${run.tampered})`;
+  return `it exits ${run.exit}, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`;
+}
+
 export function reviewProbeFolder(review) {
   return `V${review.first}-${splitId(review.id)[0]}`;
 }
@@ -80,9 +92,9 @@ export function probeMissingText(missing) {
   return `the probe names ${missing.map((f) => `{probes}/${f}`).join(', ')}, which ${missing.length > 1 ? 'do' : 'does'} not exist: a probe file must exist when the probe is registered`;
 }
 
-// {root} is the board's folder, so a command that names it that way names the same folder as one that gives the path
+// {root} is the board's folder. Where a command starts a path with it ({root}/skills/…), that names the same folder as the path does; as a bare argument a probe reads the record through it and names no checkout, so it stays as written
 function plainCommand(root, cmd) {
-  return String(cmd).split('{root}').join(root).split('{probes}').join('').split('\\').join('/');
+  return String(cmd).replace(/\{root\}(?=[\\/])/g, () => root).split('{probes}').join('').split('\\').join('/');
 }
 
 function realOf(dir) {
@@ -101,11 +113,11 @@ export function namesMainCheckout(root, cmd) {
 export function namesProbeFolder(root, cmd) {
   const text = plainCommand(root, cmd);
   const dir = probesDir(root);
-  return [dir, realOf(dir)].some((d) => namesFolder(text, d));
+  return [dir, realOf(dir), path.relative(root, dir).split(path.sep).join('/')].some((d) => namesFolder(text, d));
 }
 
 export function probeFolderText(root) {
-  return `the probe names a file of the board's folder, ${probesDir(root)}, by its full path: nothing records that file, so it can change unseen`;
+  return `the probe names a file of the board's folder, ${probesDir(root)}, by a path: nothing records that file, so it can change unseen`;
 }
 
 export function probeFolderRefusal(root) {
@@ -285,6 +297,7 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   const files = probeFiles(ctx.root, cmd);
   const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: probeCwd(ctx, cmd, dir), timeout: PROBE_TIMEOUT, expect: 'fail' });
   if (run.exit === 0) return { passes: true, run };
+  if (!showsFault(run)) return { unrun: true, run };
   const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, files, run: run.id, at: at ?? undefined, review: review ?? undefined, filed: filed || undefined, ...(by ? { by } : {}) }]);
   return { probe: p, run };
 }

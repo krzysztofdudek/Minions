@@ -86,13 +86,23 @@
   `--until` takes no reference, so a tag with a family may stand there with or without the prefix (`--until release:0.3.0`, `--until tag:release:0.3.0`).
   A tag written like a date or a card is named `tag:<t>`.
   `--boundary` marks a "do not" that every brief and the session digest print first.
-  The tool prints which roles the decision now reaches, then, under `in force over the same ground:`, every decision in force that reaches a role it reaches and a card it reaches (or that one of the two reaches with no card filter, or that both reach by tags alone and one tag is the other's or under it, whatever cards exist).
+  The tool prints which roles the decision now reaches, then, under `in force over the same ground:`, every decision in force that reaches a role it reaches and a card it reaches (or that one of the two reaches with no card filter, or that both reach by tags alone and one tag is the other's or under it, or that both reach by areas alone and one area is the other's or under it, whatever cards exist).
   With `--replaces`, the work built under a replaced decision is kept: no batch is held, sent back or listed.
   `--over <D>` records a rule that holds over another where the two contradict each other: briefs print it below the other, and in a brief that holds both its line says `holds over D<n>` and the other's `gives way to D<n>`; `show D<n>`, `show <card>` and `list decisions` say the same of each rule in force.
-  The other must be in force, a rule and not a boundary, not replaced by the same decision, and meet this one: reach a role this one reaches and a card this one reaches (or either reaches every card), or, when both reach by tags alone and one tag is the other's or under it, meet whatever cards exist.
+  The other must be in force, a rule and not a boundary, not replaced by the same decision, and meet this one: reach a role this one reaches and a card this one reaches (or either reaches every card), or, when both reach by tags alone and one tag is the other's or under it, or both reach by areas alone and one area is the other's or under it, meet whatever cards exist.
   Otherwise it is refused and nothing is recorded; naming a decision of the owner needs his words.
   The page's End, which replaces a rule with a note that reaches nobody, keeps it too.
   Only `overturn`, and an answer that does not keep a question's default, send work back.
+- `narrow <D> --scope <s>…` or `narrow <D> --back`: any agent, without the owner's words, on a rule in force that is not a boundary (a boundary needs his words).
+  It records `decision.narrow` with the new scope: the rule keeps its number, text, author and words, and from then on reaches what the new scope names.
+  The new reach must lie inside the old one for every card and role, now and for cards filed later: its roles among the old ones (or the old one reaches every role), and each kind of ground the old one names met by grounds of the new one that sit on it or under it (a tag under the tag, an area under the area, a card that came from the card).
+  A narrowing never ends a rule: a reach on a tag in a closed branch is refused, and a closed branch ends a rule only through a tag of the reach it was given, never through a tag an agent narrowed it to, so `--back` still stands after that tag closes.
+  A wider reach, one only partly inside, the same reach, `once`, a new text and `--boundary` are refused and nothing is recorded; the refusal names `decide … --replaces D<n> --words "…"`, the owner's way to change it.
+  An agent's `decide` with the same text and `--replaces` of an owner's rule whose reach it narrows is refused with the `narrow` command instead.
+  `--back` gives the rule the reach the owner last gave it, past every narrowing an agent made since; it is refused when nothing is left to take back.
+  Work built under the rule is kept either way.
+  `show D<n>` lists each narrowing, who made it, when, and what the rule reached before.
+  The owner's daily line names each rule of his an agent narrowed in the last 24 hours, its reach before and now, and `narrow D<n> --back` while it can still be taken back.
 - `overturn <D> --words "…" ["<what holds instead>"]`: the owner's only.
   It ends the decision and records his ruling in its place, with the same scope and `overturns` naming it: the text he gives, or `D<n> no longer holds: <its text>`.
   Briefs from then on carry the new decision and not the old one.
@@ -320,6 +330,8 @@ boundaries and rules for you:
    With `--here`: no branch; the base is the current HEAD of the target checkout; the work happens in that checkout.
 3. Runs every probe of the cards in the new worktree and records the runs (`expect: fail`).
    A probe that passes here is reported: `P4 passes before any work: card 21 may be done already`.
+   One that fails with an exit other than 1 is reported too: `P4 fails before any work for another reason than its fault, so it shows nothing of card 21: it exits 2, not 1: …` (6.4).
+   A defect whose fault no run shows on the target is refused: `card 21 is a defect with no reproduction red on main now, so no worker is given it`, and when its probe failed there with an exit other than 1 the refusal names that run: `; its probe fails for another reason than its fault: P4 (R12): it exits 2, not 1: …`.
 4. Default worker name: `w<no>`.
 5. Prints:
 
@@ -643,7 +655,7 @@ It refuses a card that an open question holds.
 When the folder of a batch's worktree is gone and its branch is intact, `land` makes the worktree again.
 
 `revert <B>` is built the same way as a landing, in a detached worktree the tool makes for it and removes after: the revert commit (`git revert -m 1` for a merge), the landing check and the probes on it, then the target moves to it as in step 5.
-A batch that brought no commit of its own (6.4) is reverted in the record only, after the probes it brings back pass on the target's tip (with `probes.when landing`): `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
+A batch that brought no commit of its own (6.4) is reverted in the record only, after the probes it brings back pass on the target's tip, whatever `probes.when` says: `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
 A probe that fails there refuses the revert, and nothing is recorded.
 A batch on a branch whose commits were on the target before it landed has no merge of its own there; when the tool cannot tell its commits from the rest of the target, `revert` refuses, names what stands between them and touches nothing.
 It records `batch.revert` and returns the cards to Ready.
@@ -747,6 +759,7 @@ Every move that starts from the target or looks at what it holds fetches first a
      Refused, with nothing recorded and no branch kept: a red result, a conflict, a fetched target that no longer holds the landing, and a branch of that name already there.
    - Found: `revert <B>` again fetches and looks for the revert as `land` looks for work: by ancestry (recorded at the first commit of the target's first-parent line that holds it), or `--commit <commit>` names a commit of the fetched target that holds it (merging the revert into it changes nothing).
      Then it records `batch.revert` with that commit and `checked` set to the revert commit when they differ, the probes change as 6.4 says, the cards go back to Ready, the local branch is deleted, and the answer is `B3 reverted at abc1234 · found in origin/main: the revert def5678 is in origin/main · cards 21 22 back in Ready`.
+     The probes it brings back then run on the fetched target's tip; a red one is not a refusal, since the target holds the revert already: it is recorded as known red (`batch.fail` of kind `known`) with a defect that carries the probe's command and names the undo, as 6.4 says.
      Not found: `B3 not reverted yet: origin/main at abc1234 does not hold its revert def5678 (branch …)` with the moves; nothing is recorded.
    - Closed: `revert <B> --closed --why "…"` records `batch.unreverting`, which forgets the waiting revert, and deletes its local branch.
      The batch stays landed, and a later `revert <B>` makes the revert anew from the fetched target.
