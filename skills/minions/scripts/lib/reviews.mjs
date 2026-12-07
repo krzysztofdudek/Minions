@@ -96,11 +96,13 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
   if (open) throw new Refusal(`V${open.no} is open on B${batch.no} already`, ctx.cmd(`brief V${open.no}`));
   const reviews = b.batchReviews(batch);
   const spent = b.roundsSpent(batch);
-  const pass = b.afterPass(batch) ? b.passedAt(batch) : null;
+  const passed = b.afterPass(batch) ? b.passedAt(batch) : null;
+  // the probes a batch passed on may be the ones it replaced, so what came after that review is judged with the swap
+  const pass = passed && !b.swapsApproved(batch) ? { ...passed, tip: passed.review.to ?? passed.tip, swaps: true } : passed;
   if (spent >= rounds && !pass) throw new Refusal(`B${batch.no} has had ${plural(spent, 'round')}: hand it to another worker (${ctx.m} takeover B${batch.no} …) or ask the owner`, ctx.cmd(`takeover B${batch.no} --why "…"`));
   const prev = reviews[reviews.length - 1];
   const dir = ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? batch.worktree;
-  const scope = scopeFrom(dir, pass?.tip ?? prev?.to ?? batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null);
+  const scope = b.broughtNothing(batch) ? { from: batch.tip } : scopeFrom(dir, pass?.tip ?? prev?.to ?? batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null);
   const flags = reviewersClear(b) ? batchFlags(ctx, batch, dir) : [];
   const code = engine ? null : newCode();
   const [ev] = ctx.append([(written, nextNo) => {
@@ -110,7 +112,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
     if (scope.made) git(dir, ['update-ref', `refs/minions/${b.loop}/V${no}-from`, scope.from]);
     return {
       do: 'review.open', no: NEXT, kind: 'batch', batch: batch.id, repo: batch.repo ?? undefined, from: scope.from, to: batch.tip, area: batch.area ?? undefined, reviewer: name, model: model ?? undefined, worktree: batch.worktree, round: spent + 1,
-      passed: pass ? { review: pass.review.id, tip: pass.tip, probes: pass.probes || undefined } : undefined, merged: scope.merged ?? undefined, flags: flags.length ? flags : undefined,
+      passed: pass ? { review: pass.review.id, tip: pass.tip, probes: pass.probes || undefined, swaps: pass.swaps || undefined } : undefined, merged: scope.merged ?? undefined, flags: flags.length ? flags : undefined,
     };
   }, ...(code ? [codeEvent(code)] : [])]);
   ensureDir(ctx.local('inbox'));
@@ -124,7 +126,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
 
 function batchFlags(ctx, batch, dir) {
   const b = ctx.board();
-  const whole = batch.base && batch.tip ? scopeFrom(dir, batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null) : null;
+  const whole = batch.base && batch.tip && !b.broughtNothing(batch) ? scopeFrom(dir, batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null) : null;
   const items = whole ? protection(dir, whole.from, batch.tip, b.config.get('land.size')).items : [];
   if (b.markersWaiting(batch)) items.push(`conflict markers in ${batch.lastBack.detail}, which sent it back`);
   if (flagSettled(b, batch.id, items)) return [];
@@ -263,6 +265,7 @@ export function verdict(ctx, review, data, code) {
   const who = { by };
   const batch = review.kind === 'batch' ? b.batches.get(review.batch) : null;
   const critical = !!batch && b.cardsOf(batch.active).some((c) => c.class === 'critical');
+  const swaps = !!batch && b.swaps(batch).length > 0;
   const dir = reviewCheckout(ctx, review);
   const lines = [];
   const findings = [];
@@ -318,7 +321,7 @@ export function verdict(ctx, review, data, code) {
       if (f.blocks) f.confirmed = f.failed;
       if (!f.failed) lines.push(`"${cut(f.title, 60)}": its probe passes (R${run.no}): it becomes a card${f.blocks ? ', not a blocker' : ' without it'}`);
     } else if (f.blocks) {
-      if (review.kind === 'batch' && critical) f.confirmed = true;
+      if (review.kind === 'batch' && (critical || swaps)) f.confirmed = true;
       else lines.push(`"${cut(f.title, 60)}": a blocking finding without a probe ${review.kind === 'batch' ? 'blocks only in a batch with a critical card' : 'cannot hold a debt review'}: it becomes a card`);
     }
     findings.push(f);

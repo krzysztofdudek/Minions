@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand } from './helpers.mjs';
+import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand, track } from './helpers.mjs';
 import { pagePiece, hubPage } from '../lib/hub.mjs';
 import { PAGE_FILE } from '../lib/server.mjs';
 
@@ -23,7 +23,7 @@ function raw(url, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
 }
 
 function startHub(e) {
-  const child = spawn(process.execPath, [SCRIPT, 'hub', '--port', '0'], { cwd: e.base, env: e.env() });
+  const child = track(spawn(process.execPath, [SCRIPT, 'hub', '--port', '0'], { cwd: e.base, env: e.env() }));
   return new Promise((resolve, reject) => {
     let out = '';
     child.stdout.on('data', (d) => {
