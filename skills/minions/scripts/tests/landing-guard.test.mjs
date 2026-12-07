@@ -69,7 +69,7 @@ test('a landing check red on the target by itself too charges the batch nothing:
   assert.equal(defect.column, 'ready');
   assert.match(e.ok(['next']), /^known red, being fixed, holding no landing: fast \(card 3 fixes it\) on main +→ minions show 3$/m);
   assert.deepEqual(e.json(['board']).known.map((k) => [k.check, k.card, k.target]), [['fast', 3, 'main']]);
-  assert.match(e.ok(['brief', 'B2']), /^## Known red, being fixed\n- fast: red on main by itself since \w+ \(card 3 fixes it\): not yours to fix, and charged to nobody when it is red in a checkout or at a landing$/m);
+  assert.match(e.ok(['brief', 'B2']), /^## Red on the target, known and being fixed\ncheck fast is red on main since \w+: card 3 fixes it\. It is not yours: a run of it that fails is not charged to you, and it is not filed again\.$/m);
   commitFile(wt2, 'footer.txt', 'footer\n', '2: footer');
   const runs = e.events().filter((x) => x.do === 'run' && x.where === 'target').length;
   const second = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
@@ -78,7 +78,7 @@ test('a landing check red on the target by itself too charges the batch nothing:
   assert.equal(e.events().filter((x) => x.do === 'run' && x.where === 'target').length, runs, 'a known red is not run again on the target');
   assert.equal(e.events().filter((x) => x.do === 'card.add').length, 3, 'and is filed only once');
   const wt3 = wtOf(e.ok(['dispatch', '3']));
-  assert.match(e.ok(['brief', 'B3'], { cwd: wt3 }), /^- fast: red on main by itself; you carry card 3, which fixes it, so it must be green when you report$/m);
+  assert.doesNotMatch(e.ok(['brief', 'B3'], { cwd: wt3 }), /Red on the target, known and being fixed/, 'the batch that fixes it is not told it is not its own');
   git(wt3, 'rm', '-q', 'broken.txt');
   git(wt3, 'commit', '-q', '-m', '3: main is green again');
   assert.match(e.ok(['report', 'B3', '--done', 'all'], { cwd: wt3 }), /^B3 landed at \w+ · fast green in /m);

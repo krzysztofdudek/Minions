@@ -1,0 +1,272 @@
+import { git, revParse, isAncestor } from './git.mjs';
+import { runCommand } from './runs.mjs';
+import { runProbes, runWaitingProbes } from './probes.mjs';
+import { fileCards } from './cmd-board.mjs';
+import { atCommit, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
+import { whenText } from './config.mjs';
+import { cut, short, plural, LockHeld } from './util.mjs';
+
+const interval = (g) => typeof g.when === 'number';
+const keyOf = (g, part) => (g.probes ? part.id : g.name);
+
+export function gateText(g) {
+  return `${g.probes ? 'the standing probes' : `check ${g.name}`} (${whenText(g.when)})`;
+}
+
+// one entry for each commit the target landed at, the oldest first: a batch that brought no commit of its own shares another's
+function landings(b, repo, after = 0) {
+  const out = [];
+  const landed = [...b.batches.values()].filter((x) => x.landed?.commit && x.landed.n > after && (x.repo ?? null) === (repo ?? null)).sort((x, y) => x.landed.n - y.landed.n);
+  for (const x of landed) {
+    const at = out.find((l) => l.commit === x.landed.commit);
+    if (at) at.batches.push(x);
+    else out.push({ commit: x.landed.commit, n: x.landed.n, batches: [x] });
+  }
+  return out;
+}
+
+function leftToLand(b, repo) {
+  return b.openBatches().some(({ id }) => {
+    const x = b.batches.get(id);
+    return x.state === 'reported' && (x.repo ?? null) === (repo ?? null) && (x.result ?? 'merge') === 'merge' && !b.needsReview(x) && !b.batchHold(x);
+  });
+}
+
+export function dueGates(b, repo) {
+  const out = [];
+  for (const g of b.config.gates()) {
+    if (!interval(g)) continue;
+    const since = landings(b, repo, b.lastGate(repo, g.name)?.n ?? 0);
+    if (!since.length) continue;
+    if (since.length >= g.when || !leftToLand(b, repo)) out.push({ ...g, since });
+  }
+  return out;
+}
+
+function partsOf(b, g, repo) {
+  return g.probes ? b.standingProbes(repo) : b.config.check(g.name) ? [g.name] : [];
+}
+
+function partText(b, g, part) {
+  if (!g.probes) return g.name;
+  return `P${part.no}`;
+}
+
+const isRed = (run) => run.exit !== 0 || !!run.tampered;
+
+function runCheck(ctx, name, dir, repo) {
+  const chk = ctx.board().config.check(name);
+  return runCommand(ctx, { check: name, cmd: chk.cmd, cwd: dir, where: 'target', repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
+}
+
+// runProbes ends at the first red; the gate starts it again after that probe, so it learns every red one
+function runParts(ctx, g, parts, dir, repo) {
+  const runs = [];
+  const red = [];
+  let i = 0;
+  while (i < parts.length) {
+    const got = g.probes ? runProbes(ctx, parts.slice(i), dir, { where: 'target' }) : [runCheck(ctx, parts[i], dir, repo)];
+    if (!got.length) break;
+    runs.push(...got);
+    i += got.length;
+    if (isRed(got.at(-1))) red.push({ part: parts[i - 1], run: got.at(-1) });
+  }
+  return { runs, red };
+}
+
+function greenRun(b, g, part, r) {
+  if (r.state !== 'done' || r.exit !== 0 || r.dirty || r.tampered || !r.commit || !['target', 'landing'].includes(r.where)) return false;
+  return g.probes ? r.probe === part.id : r.check === part && !r.probe && r.configured;
+}
+
+// the landings after the last commit of the target each part was seen green at, the oldest first; null when none of them was ever seen green there
+function sinceGreen(b, g, parts, tip, repoDir) {
+  const runs = [...b.runs.values()].reverse();
+  let best = null;
+  for (const part of parts) {
+    const green = runs.find((r) => greenRun(b, g, part, r) && isAncestor(repoDir, r.commit, tip));
+    if (!green) continue;
+    const after = git(repoDir, ['rev-list', '--first-parent', '--reverse', `${green.commit}..${tip}`], { allowFail: true }).out.split('\n').filter(Boolean);
+    if (!best || after.length > best.after.length) best = { run: green, after };
+  }
+  if (!best) return null;
+  const byCommit = new Map(landings(b, g.repo ?? null).map((l) => [l.commit, l]));
+  const list = best.after.map((c) => byCommit.get(c)).filter(Boolean);
+  if (!list.length || list[list.length - 1].commit !== tip) list.push({ commit: tip, batches: [], n: null });
+  return { green: best.run, list };
+}
+
+function checkoutAt(dir, commit) {
+  if (!git(dir, ['checkout', '-q', '-f', '--detach', commit], { allowFail: true }).ok) return false;
+  git(dir, ['clean', '-fdq'], { allowFail: true });
+  return true;
+}
+
+// halving: the commit before the first landing is green, the last is red; each step runs the red parts in the middle
+function halve(ctx, g, red, tip, dir, repo, repoDir) {
+  const b = ctx.board();
+  const bound = sinceGreen(b, { ...g, repo }, red.map((x) => x.part), tip, repoDir);
+  if (!bound) return null;
+  const { list } = bound;
+  let lo = -1;
+  let hi = list.length - 1;
+  let atHi = red;
+  let atLo = null;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (!checkoutAt(dir, list[mid].commit)) break;
+    const r = runParts(ctx, g, atHi.map((x) => x.part), dir, repo);
+    if (r.red.length) {
+      hi = mid;
+      atHi = r.red;
+    } else {
+      lo = mid;
+      atLo = r.runs;
+    }
+  }
+  return { landing: list[hi], red: atHi, green: atLo?.[0] ?? bound.green, bound: bound.green };
+}
+
+// parts that broke at different landings: each halving names the first of them, and the parts still red after it are halved again
+function hunt(ctx, g, red, tip, dir, repo, repoDir) {
+  const out = [];
+  let left = red;
+  while (left.length) {
+    const found = halve(ctx, g, left, tip, dir, repo, repoDir);
+    if (!found) {
+      out.push({ found: null, red: left });
+      break;
+    }
+    out.push({ found, red: found.red });
+    const named = new Set(found.red.map((x) => keyOf(g, x.part)));
+    left = left.filter((x) => !named.has(keyOf(g, x.part)));
+  }
+  return out;
+}
+
+function brokeText(b, landing) {
+  return landing.batches.length ? `${landing.batches.map((x) => `B${x.no}`).join(' ')} landed` : `${short(landing.commit)}`;
+}
+
+// one card for each part that broke: a probe's card carries that probe's command, red now, so its fix lands only once the command passes
+function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
+  const b = ctx.board();
+  const target = b.branchOf(repo);
+  const named = found?.red ?? red;
+  const landing = found?.landing ?? null;
+  const cards = landing ? landing.batches.flatMap((x) => b.cardsOf(x.active)) : [];
+  const since_ = landing ? ` since ${brokeText(b, landing)}` : '';
+  const how = found
+    ? `halving the landings since its last green run at ${short(found.bound.commit)} (R${found.bound.no}) found ${brokeText(b, found.landing)}${cards.length ? ` (cards ${cards.map((c) => c.no).join(' ')})` : ''}`
+    : `no run of it is known green on ${target}, so no landing is named`;
+  const head = `${gateText(g)} ran on ${target} at ${short(tip)} after ${plural(since, 'landing')} and found ${red.map((x) => partText(b, g, x.part)).join(' ')} red (${red.map((x) => `R${x.run.no}`).join(' ')})`;
+  const tail = 'a red interval gate stops no landing: the other agents are told it is known and being fixed';
+  const common = { fallback: true, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false };
+  if (!g.probes) {
+    const run = named[0].run;
+    const [res] = fileCards(ctx, [{
+      ...common, title: `Check ${g.name} is red on ${target}${since_}`, why: [head, `${how}${found ? `: green at the commit before it${found.green ? ` (R${found.green.no})` : ''}, red at ${short(found.landing.commit)} (R${run.no})` : ''}`, tail].join('; '),
+      criteria: [`[run:${g.name}] ${g.name} is green on ${target}`], probe: null, from: `R${run.no}`,
+    }], { silent: true, plainByLead: true });
+    return [{ card: res.card, part: named[0], found }];
+  }
+  return named.map((x) => {
+    const c = b.cards.get(x.part.card);
+    const [res] = fileCards(ctx, [{
+      ...common, title: `Standing probe P${x.part.no}${c ? ` of card ${c.no}` : ''} is red on ${target}${since_}`,
+      why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards card ${c?.no}: ${cut(c?.title ?? '', 120)}`, tail].join('; '),
+      criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: `R${x.run.no}`,
+    }], { silent: true, plainByLead: true });
+    return { card: res.card, part: x, found };
+  });
+}
+
+// a check known red at a landing is known to the gate too, so it is not filed twice
+function knownKeys(b, repo, g) {
+  const keyOfKnown = (k) => (g.probes ? k.probe : k.check);
+  return new Map(b.knownRed(repo ?? null).filter((k) => (g.probes ? !!k.probe : k.check === g.name)).map((k) => [keyOfKnown(k), k.card]));
+}
+
+// under the landing lock, not waited for: a landing clears the folders it finds recorded, and a gate a landing holds back runs on the next pass
+export function runGate(ctx, repo, g) {
+  const repoDir = ctx.repoDir(repo, { quiet: true });
+  if (!repoDir) return [];
+  let release;
+  try {
+    release = landLock(ctx, repoDir, { waitMs: 0 });
+  } catch (e) {
+    if (e instanceof LockHeld) return [];
+    throw e;
+  }
+  try {
+    return gateAt(ctx, repo, repoDir, g);
+  } finally {
+    release();
+  }
+}
+
+function gateAt(ctx, repo, repoDir, g) {
+  const b = ctx.board();
+  const tip = revParse(repoDir, targetOf(b, repo).ref);
+  if (!tip) return [];
+  const since = g.since?.length ?? landings(b, repo, b.lastGate(repo, g.name)?.n ?? 0).length;
+  const parts = partsOf(b, g, repo);
+  const ev = { do: 'gate', gate: g.name, repo: repo ?? undefined, commit: tip, landings: since };
+  // the probe a finished card still waits on runs where the standing probes run
+  const waiting = () => (g.probes ? runWaitingProbes(ctx, (c) => (c.repo ?? null) === (repo ?? null)) : []);
+  if (!parts.length) {
+    ctx.append([{ ...ev, state: 'green', runs: [] }]);
+    return waiting();
+  }
+  const res = atCommit(ctx, repoDir, `${b.loop}-gate-${g.name}`, tip, (dir) => whileChecking(ctx, () => {
+    const at = runParts(ctx, g, parts, dir, repo);
+    const known = knownKeys(ctx.board(), repo, g);
+    const fresh = at.red.filter((x) => !known.has(keyOf(g, x.part)));
+    const hunted = fresh.length ? hunt(ctx, g, fresh, tip, dir, repo, repoDir) : [];
+    if (!hunted.length || !checkoutAt(dir, tip)) return { at, known, filed: [] };
+    return { at, known, filed: hunted.flatMap((h) => fileDefects(ctx, g, repo, { tip, found: h.found, red: h.red, since, dir })) };
+  }));
+  const lines = [...res.lines];
+  if (!res.made) return [`${gateText(g)} did not run at ${short(tip)}: ${lines.join('; ')}`];
+  const { at, known, filed } = res.value;
+  const head = `${gateText(g)} at ${short(tip)} after ${plural(since, 'landing')}`;
+  if (!at.red.length) {
+    ctx.append([{ ...ev, state: 'green', runs: at.runs.map((r) => r.id) }]);
+    return [`${head}: green${g.probes ? ` ${at.runs.length}/${parts.length}` : ` (R${at.runs[0].no})`}`, ...waiting(), ...lines];
+  }
+  const stillKnown = at.red.filter((x) => known.has(keyOf(g, x.part)));
+  const brokeBy = (f) => f.found?.landing.batches.map((x) => x.id) ?? [];
+  ctx.append([{
+    ...ev, state: 'red', runs: at.runs.map((r) => r.id), red: at.red.map((x) => keyOf(g, x.part)), known: stillKnown.map((x) => keyOf(g, x.part)), broke: [...new Set(filed.flatMap(brokeBy))],
+    filed: filed.map((f) => ({ part: keyOf(g, f.part.part), card: f.card.id, broke: brokeBy(f) })),
+  }]);
+  const out = [`${head}: RED ${at.red.map((x) => `${partText(b, g, x.part)} (R${x.run.no})`).join(' ')}`];
+  if (stillKnown.length) out.push(`known and being fixed: ${stillKnown.map((x) => `${partText(b, g, x.part)} by card ${known.get(keyOf(g, x.part)).no}`).join(', ')}`);
+  for (const f of filed) out.push(`${f.found ? `${brokeText(b, f.found.landing)} and broke ${partText(b, g, f.part.part)}` : `no green run of ${partText(b, g, f.part.part)} is known`}: filed card ${f.card.no} at the top of Ready; landings go on`);
+  return [...out, ...waiting(), ...lines];
+}
+
+export function runDueGates(ctx, repo) {
+  const out = [];
+  for (const g of dueGates(ctx.board(), repo)) out.push(...runGate(ctx, repo, g));
+  return out;
+}
+
+// a landing made by a command: the engine, when it lands here, runs the due gates itself
+export function gatesAfter(ctx, repo) {
+  return engineLands(ctx) ? [] : runDueGates(ctx, repo);
+}
+
+// a check red on the target by itself, found by a gate or at a landing, for every agent that does not carry its card; without a repository, every repository's
+export function knownRedLines(b, cards, repo) {
+  const own = new Set(cards.map((c) => c.id));
+  const out = [];
+  for (const k of b.knownRed(repo === undefined ? undefined : repo ?? null)) {
+    if (own.has(k.card.id)) continue;
+    const p = k.probe ? b.probes.get(k.probe) : null;
+    const name = k.probe ? (p ? `standing probe P${p.no}` : 'a standing probe') : `check ${k.check}`;
+    const since = k.broke.length ? ` since ${k.broke.map((id) => `B${b.batches.get(id)?.no}`).join(' ')} landed` : k.gate || !k.commit ? '' : ` since ${short(k.commit)}`;
+    out.push(`${name} is red on ${b.branchOf(k.repo)}${since}: card ${k.card.no} fixes it. It is not yours: a run of it that fails is not charged to you, and it is not filed again.`);
+  }
+  return out;
+}

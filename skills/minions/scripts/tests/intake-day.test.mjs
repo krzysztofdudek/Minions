@@ -112,6 +112,16 @@ test('the board page draws the day line with its sentences and, for each card th
   assert.equal(vm.runInContext('dayIntakeHtml(null)', ctx), '');
 }));
 
+test('the board page draws every card with its words to undo before the lead\'s sentences, as the spec lists them', withEnv({ git: false }, (e) => {
+  setUp(e);
+  decided(e);
+  const ctx = pageContext('index.html');
+  ctx.I = e.json(['board']).intake;
+  const html = vm.runInContext('dayIntakeHtml(I)', ctx);
+  const lastUndo = html.lastIndexOf('to undo:');
+  assert.ok(lastUndo > 0 && lastUndo < html.indexOf('<p class="dl-say">'), 'the last words to undo come before the first sentence');
+}));
+
 test('the hub draws the day line of each board with the same words to undo', withEnv({ git: false }, (e) => {
   setUp(e);
   decided(e);
@@ -124,6 +134,19 @@ test('the hub draws the day line of each board with the same words to undo', wit
   assert.ok(html.includes('to undo: <code>2: drop</code>'));
   assert.ok(html.includes('to undo: <code>3: bring back</code>'));
   assert.ok(!html.includes('data-act='), 'the day line records nothing');
+}));
+
+test('the board page and the hub name a task given back to the agents in the day line', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--intake', 'open', '--words', 'go']);
+  e.ok(['add', 'deploy to production', '--for', 'owner', '--plain', 'Only you can do it.', '--why', 'slip', '--by', 'agentA']);
+  e.ok(['edit', '1', '--for', 'agents', '--by', 'agentA']);
+  const day = e.json(['board']).intake;
+  const ctx = pageContext('index.html');
+  ctx.I = day;
+  assert.ok(vm.runInContext('dayIntakeHtml(I)', ctx).includes('<span class="dl-what">Given back to the agents</span><span class="dl-card">card 1 · deploy to production</span>'));
+  vm.runInContext(pagePiece(fs.readFileSync(PAGE('hub.html'), 'utf8'), 'dayBoards'), ctx);
+  ctx.B = [{ key: 'minions', name: 'Minions', intake: day }];
+  assert.ok(vm.runInContext('dayBoards(B)', ctx).includes('<span class="dl-what">Given back to the agents</span>'));
 }));
 
 test('the board page and the hub still parse as scripts', () => {

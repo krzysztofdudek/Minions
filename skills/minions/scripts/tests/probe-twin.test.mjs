@@ -87,6 +87,7 @@ test('a worker replaces a standing probe its card deliberately changes: the batc
 
 test('a standing probe a batch turns red without naming a twin still sends the batch back', withEnv({}, (e) => {
   standingAbout(e);
+  e.ok(['set', 'probes.when', 'landing', '--words', 'the standing probes guard every landing']);
   e.ok(['set', 'review.critical', 'none', '--words', 'no review here']);
   const wt = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt, 'about.txt', 'version two\n', '2: version two');
@@ -117,6 +118,48 @@ test('reverting a batch that replaced a standing probe brings the probe back and
   assert.match(probes.find((l) => l.startsWith('P1 ')), /^P1 card 1 · standing · /);
   assert.match(probes.find((l) => l.startsWith('P2 ')), /^P2 card 1 · retired · /);
   assert.equal(e.events().filter((x) => x.do === 'probe.unretire').length, 1);
+}));
+
+test('an owner\'s answer to a doubt about a probe replacement that a revert undid does not cover the next replacement of that probe', withEnv({}, (e) => {
+  const before = standingAbout(e);
+  e.ok(['set', 'review.clears', 'on', '--words', 'reviewers clear changes']);
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt2, 'about.txt', 'version two\n', '2: version two');
+  const twoFile = path.join(e.base, 'handed', 'about-two.mjs');
+  writeFile(twoFile, SAYS('version two'));
+  const twin2 = { replaces: 'P1', cmd: 'node {probes}/B2/about-two.mjs', files: [twoFile], at: before, why: 'the page says version two now' };
+  assert.match(e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'about.txt' } }, probe_twins: [twin2] }) }), /^B2 reported: waits for a review/m);
+  const r2 = e.ok(['review', 'B2']);
+  inbox(e, r2.match(/\bV\d+\b/)[0], { findings: [], covered: 'the twin guards what the page says', not_covered: 'nothing' });
+  assert.match(e.ok(['verdict', r2.match(/\bV\d+\b/)[0], '--code', codeOf(r2)]), /^B2 landed at /m);
+  const atTwo = git(e.dir, 'rev-parse', 'HEAD');
+
+  const d = e.ok(['review', '--debt']);
+  const debt = d.match(/\bV\d+\b/)[0];
+  inbox(e, debt, { findings: [], covered: 'all of it', not_covered: 'nothing', flags: [{ flag: 'P1', doubt: 'The twin checks a line the card does not name.' }] });
+  assert.match(e.ok(['verdict', debt, '--code', codeOf(d)]), /doubts P1 to the lead \(L1\)$/m);
+  e.ok(['ask', 'Keep the twin that checks the page text?', '--context', 'The first check of the page was taken out when the card changed the page.', '--option', 'keep the twin => the page is checked as it says now', '--option', 'restore the first check => a card puts it back', '--recommend', '1', '--because', 'the card changes what the page says on purpose', '--meanwhile', '1', '--act', '2 restore P1']);
+  e.ok(['lead', 'L1', '--asked', 'Q1', '--note', 'the twin']);
+  e.ok(['answer', 'Q1', 'keep the twin', '--words', 'keep the twin']);
+  const answered = e.json(['health', 'protection']).items.find((x) => x.label === 'P1');
+  assert.equal(answered.answered.question, 'Q1');
+
+  assert.match(e.ok(['revert', 'B2', '--why', 'not wanted']), /^P1 guards card 1 again: its twin P2 is retired$/m);
+  e.ok(['add', 'the about page says version three', '--c', '[run] green', '--class', 'critical', '--area', 'about', '--words', 'it says version three now']);
+  const wt3 = wtOf(e.ok(['dispatch', '3']));
+  commitFile(wt3, 'about.txt', 'version three\n', '3: version three');
+  const threeFile = path.join(e.base, 'handed', 'about-three.mjs');
+  writeFile(threeFile, SAYS('version three'));
+  const twin3 = { replaces: 'P1', cmd: 'node {probes}/B3/about-three.mjs', files: [threeFile], at: atTwo, why: 'the page says version three now' };
+  assert.match(e.ok(['report', 'B3', '-'], { cwd: wt3, input: JSON.stringify({ cards: { 3: { state: 'done', proof: 'about.txt' } }, probe_twins: [twin3] }) }), /^B3 reported: waits for a review/m);
+  const r3 = e.ok(['review', 'B3']);
+  inbox(e, r3.match(/\bV\d+\b/)[0], { findings: [], covered: 'the twin guards what the page says', not_covered: 'nothing' });
+  assert.match(e.ok(['verdict', r3.match(/\bV\d+\b/)[0], '--code', codeOf(r3)]), /^B3 landed at /m);
+
+  const item = e.json(['health', 'protection']).items.find((x) => x.label === 'P1');
+  assert.equal(item.answered, null, 'the answer to the doubt about the undone replacement covers the new one');
+  const again = e.ok(['review', '--debt']);
+  assert.match(e.ok(['brief', again.match(/\bV\d+\b/)[0], '--code', codeOf(again)]), /\bP1\b/);
 }));
 
 test('a revert does not run the probe it brings back while that probe\'s card waits in Ready', withEnv({}, (e) => {
@@ -257,6 +300,24 @@ test('a twin that names its script by its full path outside the board is refused
   assert.match(outside.err, /name it as \{probes\}\/B2\/about-two\.mjs/);
   assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 1);
   report({ cmd: 'node {probes}/B2/about-two.mjs', files: [file] });
+  const twin = e.events().filter((x) => x.do === 'batch.report' && x.probe_twins?.length).at(-1).probe_twins[0];
+  assert.deepEqual(twin.files.map((f) => f.path), ['B2/about-two.mjs']);
+}));
+
+test('a twin that names its script through the root placeholder is refused as one that names the board by its full path is, and nothing is recorded', withEnv({}, (e) => {
+  const before = standingAbout(e);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'about.txt', 'version two\n', '2: version two');
+  const file = path.join(e.dir, 'about-two.mjs');
+  writeFile(file, SAYS('version two'));
+  const report = (twin) => e.run(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'about.txt' } }, probe_twins: [{ replaces: 'P1', at: before, why: 'the page says version two now', ...twin }] }) });
+  const named = report({ cmd: 'node {root}/about-two.mjs' });
+  assert.equal(named.code, 1);
+  assert.match(named.err, /probe twin entry 1: its command names the board's folder through \{root\}, where its file is not recorded and can change unseen: name it as \{probes\}\/B2\/<its file name>/);
+  assert.equal(report({ cmd: 'node {root}/about-two.mjs', files: [file] }).code, 1);
+  assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 1);
+  assert.equal(e.json(['show', 'B2']).state, 'open');
+  assert.match(report({ cmd: 'node {probes}/B2/about-two.mjs', files: [file] }).out, /^B2 reported: waits for a review/m);
   const twin = e.events().filter((x) => x.do === 'batch.report' && x.probe_twins?.length).at(-1).probe_twins[0];
   assert.deepEqual(twin.files.map((f) => f.path), ['B2/about-two.mjs']);
 }));
@@ -453,6 +514,33 @@ test('with deliver pr a batch that only replaces a probe of its own card lands a
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 
+function pageReplacedTwice(e, p1) {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add an about page']);
+  writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), HAS(p1));
+  e.ok(['probe', '1', 'node {probes}/p/about.mjs']);
+  const before = git(e.dir, 'rev-parse', 'HEAD');
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt1, 'about.txt', 'version one\n', '1: about page');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 }), /^B1 landed at /m);
+  const replace = (no, file, replaces, expr) => {
+    e.ok(['add', `work ${no}`, '--c', '[run] green', '--class', 'critical', '--area', 'about', '--words', 'do it']);
+    const wt = wtOf(e.ok(['dispatch', `${no}`]));
+    commitFile(wt, file, `${file}\n`, `${no}: ${file}`);
+    const twinFile = path.join(e.base, 'handed', `twin-${no}.mjs`);
+    writeFile(twinFile, HAS(expr));
+    const twin = { replaces, cmd: `node {probes}/B${no}/twin-${no}.mjs`, files: [twinFile], at: before, why: `the page also needs ${file}` };
+    const reported = e.run(['report', `B${no}`, '-'], { cwd: wt, input: JSON.stringify({ cards: { [no]: { state: 'done', proof: file } }, probe_twins: [twin] }) });
+    assert.match(reported.out, new RegExp(`^B${no} reported: waits for a review`, 'm'));
+    const v = e.ok(['review', `B${no}`]);
+    const label = v.match(/\bV\d+\b/)[0];
+    inbox(e, label, { findings: [], covered: 'the twin guards the same page', not_covered: 'nothing' });
+    assert.match(e.ok(['verdict', label, '--code', codeOf(v)]), new RegExp(`^B${no} landed at `, 'm'));
+  };
+  replace(2, 'a.txt', 'P1', "has('about.txt', 'version one') && has('a.txt') && !has('b.txt')");
+  replace(3, 'b.txt', 'P2', "has('about.txt', 'version one') && has('b.txt')");
+}
+
 function guardedAbout(e, expr) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'review.critical', 'none', '--words', 'no review here']);
@@ -496,6 +584,7 @@ function landFile(e, no, file, text) {
 
 test('a revert of a batch that brought no commit is refused, and records nothing, when a probe it brings back fails on the target', withEnv({}, (e) => {
   const before = guardedAbout(e, "has('about.txt', 'version one') && !has('banner.txt')");
+  e.ok(['set', 'probes.when', 'landing', '--words', 'the standing probes guard every landing']);
   replaceWithoutCommit(e, 2, before);
   landFile(e, 3, 'banner.txt', 'a banner\n');
 
@@ -524,37 +613,14 @@ test('a revert of a batch that brought no commit runs the probe it brings back o
 test('a revert takes back the probe replacements of its batch, whichever of two batches that replaced the same probe is undone first', async (t) => {
   for (const order of [['B2', 'B3'], ['B3', 'B2']]) {
     await t.test(`reverted ${order.join(' then ')}`, withEnv({}, (e) => {
-      e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-      e.ok(['add', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add an about page']);
-      writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), HAS("has('about.txt', 'version one') && !has('a.txt')"));
-      e.ok(['probe', '1', 'node {probes}/p/about.mjs']);
-      const before = git(e.dir, 'rev-parse', 'HEAD');
-      const wt1 = wtOf(e.ok(['dispatch', '1']));
-      commitFile(wt1, 'about.txt', 'version one\n', '1: about page');
-      assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 }), /^B1 landed at /m);
-      const replace = (no, file, replaces, expr) => {
-        e.ok(['add', `work ${no}`, '--c', '[run] green', '--class', 'critical', '--area', 'about', '--words', 'do it']);
-        const wt = wtOf(e.ok(['dispatch', `${no}`]));
-        commitFile(wt, file, `${file}\n`, `${no}: ${file}`);
-        const twinFile = path.join(e.base, 'handed', `twin-${no}.mjs`);
-        writeFile(twinFile, HAS(expr));
-        const twin = { replaces, cmd: `node {probes}/B${no}/twin-${no}.mjs`, files: [twinFile], at: before, why: `the page also needs ${file}` };
-        const reported = e.run(['report', `B${no}`, '-'], { cwd: wt, input: JSON.stringify({ cards: { [no]: { state: 'done', proof: file } }, probe_twins: [twin] }) });
-        assert.match(reported.out, new RegExp(`^B${no} reported: waits for a review`, 'm'));
-        const v = e.ok(['review', `B${no}`]);
-        const label = v.match(/\bV\d+\b/)[0];
-        inbox(e, label, { findings: [], covered: 'the twin guards the same page', not_covered: 'nothing' });
-        assert.match(e.ok(['verdict', label, '--code', codeOf(v)]), new RegExp(`^B${no} landed at `, 'm'));
-      };
-      replace(2, 'a.txt', 'P1', "has('about.txt', 'version one') && has('a.txt') && !has('b.txt')");
-      replace(3, 'b.txt', 'P2', "has('about.txt', 'version one') && has('b.txt')");
+      pageReplacedTwice(e, "has('about.txt', 'version one') && !has('a.txt')");
       const outcomes = order[0] === 'B2'
-        ? ['P1 guards card 1 again: its twin P2 is retired', 'P2 stays retired: B2 was reverted too; its twin P3 is retired']
-        : ['P2 guards card 1 again: its twin P3 is retired', 'P1 guards card 1 again: its twin P2 is retired'];
+        ? [['P1 stays retired: its twin P2 was replaced by P3, which stands'], ['P2 stays retired: B2 was reverted too; its twin P3 is retired', 'P1 guards card 1 again: its twin P2 is retired']]
+        : [['P2 guards card 1 again: its twin P3 is retired'], ['P1 guards card 1 again: its twin P2 is retired']];
       for (const [i, x] of order.entries()) {
         const out = e.ok(['revert', x, '--why', 'not wanted']);
         assert.match(out, new RegExp(`^${x} reverted at `, 'm'));
-        assert.ok(out.split('\n').includes(outcomes[i]), out);
+        for (const line of outcomes[i]) assert.ok(out.split('\n').includes(line), out);
       }
       const guards = e.ok(['list', 'probes']);
       assert.match(guards, /^P1 card 1 · standing/m);
@@ -567,6 +633,18 @@ test('a revert takes back the probe replacements of its batch, whichever of two 
     }));
   }
 });
+
+test('the next batch lands after the older of two batches that replaced the same probe is undone while the newer one stands', withEnv({}, (e) => {
+  pageReplacedTwice(e, "has('about.txt', 'version one') && !has('b.txt')");
+  const out = e.ok(['revert', 'B2', '--why', 'not wanted']);
+  assert.match(out, /^B2 reverted at /m);
+  assert.match(out, /^P1 stays retired: its twin P2 was replaced by P3, which stands$/m);
+  assert.match(e.ok(['list', 'probes']), /^P1 card 1 · retired/m);
+  e.ok(['add', 'work 4', '--c', '[run] green', '--area', 'about', '--words', 'do it']);
+  const wt4 = wtOf(e.ok(['dispatch', '4']));
+  commitFile(wt4, 'unrelated.txt', 'x\n', '4: unrelated.txt');
+  assert.match(e.ok(['report', 'B4', '--done', 'all'], { cwd: wt4 }), /^B4 landed at /m);
+}));
 
 test('a replacement that gives a file its command does not reach is refused, and nothing is recorded', withEnv({}, (e) => {
   const { wt, twin, report } = faultyProbe(e);

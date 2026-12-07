@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { byRank, twinText, twinToCancel } from './state.mjs';
+import { byRank, twinText, twinToCancel, staleDocumentText } from './state.mjs';
 import { askCommand } from './asked.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
@@ -250,6 +250,8 @@ export function consoleMoves(ctx, t) {
   return moves;
 }
 
+const DOCUMENT_COLUMNS = ['ideas', 'considering', 'ready', 'owner'];
+
 export function computeMoves(ctx, { engineOn } = {}) {
   const b = ctx.board();
   const m = ctx.m;
@@ -277,6 +279,11 @@ export function computeMoves(ctx, { engineOn } = {}) {
     add(`Q${q.no} was answered in his own words, and its options carry acts: an answer to act on ("${cut(ans.text, 60)}"; ${q.acts.map((x, i) => (x ? `option ${i + 1} ${actText(b, x)}` : null)).filter(Boolean).join(', ')})`, `${m} answer Q${q.no} --pick <n>|none ${words}`, { owner: true, engine: false });
   }
   for (const x of rewriteMoves(ctx)) add(x.text, x.cmd, { engine: false, rewrite: true });
+  for (const c of b.cards.values()) {
+    if (!DOCUMENT_COLUMNS.includes(b.column(c))) continue;
+    const stale = b.staleDecisions(c);
+    if (stale.length) add(staleDocumentText(c, stale), `${m} show ${c.no}`, { engine: false });
+  }
   for (const r of [...b.cardsIn('agreed'), ...b.cardsIn('delivered')]) {
     const st = b.requirementState(r);
     if (st.changed) add(`requirement ${r.no} changed since agreed: its cards not started wait until the owner agrees it again`, `${m} show ${r.no}`, { owner: true, engine: false });

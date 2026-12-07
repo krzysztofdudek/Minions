@@ -11,6 +11,7 @@ function okCheck(e) {
 // card 1 lands a.txt with P1 guarding it, so P1 stands on main
 function standingProbe(e) {
   okCheck(e);
+  e.ok(['set', 'probes.when', 'landing', '--words', 'w']);
   const probes = path.join(e.dir, '.minions', 'probes', 'x');
   fs.mkdirSync(probes, { recursive: true });
   fs.writeFileSync(path.join(probes, 'has-a.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
@@ -56,7 +57,7 @@ test('a standing probe red on the target by itself too lets the batch land, file
   e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
   const out4 = e.ok(['dispatch', '4']);
   const wt4 = wtOf(out4);
-  assert.match(e.ok(['brief', 'B3'], { cwd: wt4 }), /^## Known red, being fixed\n- P1 \(card 1: make a\): node \{probes\}\/x\/has-a\.mjs: red on main by itself since \w+ \(card 3 fixes it\): not yours to fix, and charged to nobody when it is red in a checkout or at a landing$/m);
+  assert.match(e.ok(['brief', 'B3'], { cwd: wt4 }), /^## Red on the target, known and being fixed\nstanding probe P1 is red on main since \w+: card 3 fixes it\. It is not yours: a run of it that fails is not charged to you, and it is not filed again\.$/m);
   commitFile(wt4, 'footer.txt', 'footer\n', '4: footer');
   const r4 = e.run(['report', 'B3', '--done', 'all'], { cwd: wt4 }).all;
   assert.match(r4, /^B3 landed at \w+ · fast green in .* · probes 0\/1 · /m);

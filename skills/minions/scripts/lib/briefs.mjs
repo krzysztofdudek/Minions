@@ -21,6 +21,7 @@ import { flagLines } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { settles, settleSituation } from './settle.mjs';
+import { knownRedLines } from './gates.mjs';
 import { saidAbout } from './calls.mjs';
 
 const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he opens the Plan where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
@@ -32,18 +33,6 @@ const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordi
 function section(out, title, lines) {
   if (!lines.length) return;
   out.push('', `## ${title}`, ...lines);
-}
-
-// a check red on the target by itself is not the agent's: it charges nobody, unless the agent carries the card that fixes it
-function knownRedLines(b, repo, carried = []) {
-  const target = b.branchOf(repo ?? null);
-  return b.knownRed(repo ?? null).map((k) => {
-    const p = k.probe ? b.probes.get(k.probe) : null;
-    const pc = p ? b.cards.get(p.card) : null;
-    const name = p ? `P${p.no} (card ${pc?.no}: ${cut(pc?.title ?? '', 60)}): ${p.cmd}` : k.check;
-    if (carried.includes(k.card.id)) return `- ${name}: red on ${target} by itself; you carry card ${k.card.no}, which fixes it, so it must be green when you report`;
-    return `- ${name}: red on ${target} by itself since ${short(k.commit ?? '')} (card ${k.card.no} fixes it): not yours to fix, and charged to nobody when it is red in a checkout or at a landing`;
-  });
 }
 
 function critText(b, c) {
@@ -119,9 +108,13 @@ function requirementLines(ctx, c, budget, shown) {
   return out;
 }
 
+const RULES_ORDER = 'A rule hangs on the ground in brackets, a tag with the tags above it, an area or a card; one without brackets holds on the whole board. They stand widest first: of two rules here that contradict each other, the lower one holds, and a boundary always holds, over any rule.';
+
 function decisions(b, role, cards) {
   const d = b.decisionsFor(role, cards);
-  return { boundaries: d.boundaries.map((x) => `- ${decisionLine(b, x)}`), rules: d.rules.map((x) => `- ${decisionLine(b, x)}`) };
+  const among = new Set([...d.boundaries, ...d.rules].map((x) => x.id));
+  const rules = d.rules.map((x) => `- ${decisionLine(b, x, among)}`);
+  return { boundaries: d.boundaries.map((x) => `- ${decisionLine(b, x, among)}`), rules: rules.length ? [...rules, RULES_ORDER] : [] };
 }
 
 export function inboxFile(ctx, lbl) {
@@ -242,12 +235,12 @@ export function workerBrief(ctx, batch) {
   section(out, 'What earlier workers left about this area', areas.filter((a) => b.notes.get(a)).map((a) => `${a}: ${b.notes.get(a).text}`));
   const known = knownAlready(b, cards);
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}${c.area ? ` · area ${c.area}` : ''}]`));
+  section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards, batch.repo ?? null));
   if (!batch.here && batch.base && batch.worktree) {
     const log = git(batch.worktree, ['log', '--oneline', '-n', '20', `${batch.base}..HEAD`], { allowFail: true });
     if (log.ok && log.out) section(out, 'Already done here', log.out.split('\n'));
   }
   section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
-  section(out, 'Known red, being fixed', knownRedLines(b, batch.repo, batch.active));
   const n1 = cards[0]?.no ?? 1;
   const docPart = batch.result === 'record' ? ', "doc": "…"' : '';
   const logged = (batch.result ?? 'merge') === 'merge' && hasChangelog(batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }));
@@ -305,7 +298,7 @@ export function visitBrief(ctx, batch) {
   section(out, 'The pull request', pr);
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
-  section(out, 'Known red, being fixed', knownRedLines(b, batch.repo, batch.active));
+  section(out, 'Red on the target, known and being fixed', knownRedLines(b, b.cardsOf(batch.active), batch.repo ?? null));
   const worker = b.config.mergeBy(batch.repo ?? null) === 'worker';
   const hold = b.batchHold(batch);
   out.push('', '## How you visit',
@@ -436,7 +429,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   }
   const known = knownAlready(b, cards);
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}]`));
-  section(out, 'Known red, being fixed', knownRedLines(b, review.repo, cards.map((c) => c.id)));
+  section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards, review.repo ?? null));
   section(out, 'Rules in force for you', dec.rules);
   runningChoices(out, b, cards);
   const green = runs.filter((r) => r.exit === 0).pop() ?? runs.pop();

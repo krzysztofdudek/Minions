@@ -150,7 +150,14 @@ test('engine: an engine started by a hub ends and lets go of its lock when the h
   } finally {
     hub.kill('SIGKILL');
     reused.kill('SIGKILL');
-    if (engine && pidAlive(engine)) process.kill(engine, 'SIGKILL');
+    if (engine && pidAlive(engine)) {
+      // the engine can end between the look and the kill, and the kill's error would then replace why the test failed
+      try {
+        process.kill(engine, 'SIGKILL');
+      } catch (err) {
+        if (err.code !== 'ESRCH') throw err;
+      }
+    }
   }
 }));
 
