@@ -185,6 +185,7 @@ function parentMove(ctx, tag) {
   if (!a.has('parent') && !a.bool('unparent')) return null;
   const b = ctx.board();
   if (a.has('parent') && a.bool('unparent')) throw new Refusal('--parent and --unparent say opposite things: give one; nothing is recorded', ctx.retry('', { drop: ['unparent'] }));
+  if (a.has('parent') && a.get('parent') === '') throw new Refusal('--parent is given an empty name: write the tag it moves under, or use --unparent to take the tag out of the tree; nothing is recorded', ctx.retry('', { drop: ['parent'] }));
   const parent = a.has('parent') ? tagArg(ctx, a.get('parent')) : null;
   ctx.requireOwner(parent ? `putting the tag ${tag} under ${parent}` : `taking the tag ${tag} out of the tree`);
   const now = b.tagParent(tag);
