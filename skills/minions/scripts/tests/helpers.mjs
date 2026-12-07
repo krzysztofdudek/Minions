@@ -197,24 +197,52 @@ export function midday(now = Date.now()) {
   return { TZ: offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}` };
 }
 
-// a detached agent the engine starts still writes into its board's folder after the command that started it has ended
-function runningAgentPids(dir) {
+function agentDirs(dir) {
   let entries;
   try {
     entries = fs.readdirSync(dir, { withFileTypes: true });
   } catch {
     return [];
   }
-  return entries.flatMap((entry) => {
-    const file = path.join(dir, entry.name);
-    if (entry.isDirectory()) return runningAgentPids(file);
-    if (path.basename(dir) !== 'agents' || !/^A\d+\.pid$/.test(entry.name)) return [];
-    let pid = 0;
+  return [...(path.basename(dir) === 'agents' ? [dir] : []), ...entries.filter((entry) => entry.isDirectory()).flatMap((entry) => agentDirs(path.join(dir, entry.name)))];
+}
+
+const readOr = (file, fallback) => {
+  try {
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return fallback;
+  }
+};
+
+// an agent that is still starting has no pid file yet: only the record names the wrapper that is about to start it.
+// A test may record a bystander's pid as an agent's, so only an agent the engine wrote a start file for counts.
+function wrapperPids(agents) {
+  const events = path.resolve(agents, '..', '..', 'events');
+  if (!fs.existsSync(events)) return [];
+  return fs.readdirSync(events).flatMap((f) => readOr(path.join(events, f), '').split(/\r?\n/)).flatMap((line) => {
+    if (!line.includes('"agent.start"')) return [];
+    let ev;
     try {
-      pid = Number(fs.readFileSync(file, 'utf8'));
-    } catch {}
-    return pid && pidAlive(pid) ? [pid] : [];
+      ev = JSON.parse(line);
+    } catch {
+      return [];
+    }
+    const file = (end) => path.join(agents, `A${ev.no}${end}`);
+    return ev.do === 'agent.start' && fs.existsSync(file('.json')) && !fs.existsSync(file('.result.json')) ? [ev.pid] : [];
   });
+}
+
+function childPids(agents) {
+  return fs.readdirSync(agents).filter((f) => /^A[a-z0-9-]+\.pid$/i.test(f)).map((f) => Number(readOr(path.join(agents, f), 0)));
+}
+
+// a detached agent the engine starts still writes into its board's folder after the command that started it has ended
+function endAgents(base) {
+  const dirs = agentDirs(base);
+  for (const pids of [wrapperPids, childPids]) {
+    for (const pid of dirs.flatMap(pids)) if (pidAlive(pid)) killTree(pid);
+  }
 }
 
 // A test that fails or hangs may never reach its own stop, so each test file ends every server, hub and engine it started.
@@ -317,7 +345,7 @@ export class Env {
   }
   async cleanup() {
     testClock.reset();
-    for (const pid of runningAgentPids(this.base)) killTree(pid);
+    endAgents(this.base);
     // not rmSync's own maxRetries: on Node 22 it does not return while a process still writes into the folder
     for (let i = 0; ; i++) {
       try {
