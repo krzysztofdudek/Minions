@@ -416,3 +416,64 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
   await settle(e);
   assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'));
 }));
+
+test('push: a red CI run on a test that only a put-away defect names files a new defect, and the put-away defect stays put away', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 2: CI fails on next: test \(windows-latest\)/);
+  e.ok(['defer', '2', '--why', 'the fault is gone: the last run is green', '--words', 'put it away']);
+  await landCard(e, 'make more', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 12, ['test (ubuntu-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 4: CI fails on next: test \(ubuntu-latest\)/);
+  assert.equal(e.json(['show', '2']).column, 'parked');
+  assert.equal(e.json(['show', '4']).column, 'ideas');
+}));
+
+test('push: a red CI run on a test that a defect awaiting its look names files a new defect, and that defect is not closed by it', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 2: CI fails on next: test \(windows-latest\)/);
+  e.ok(['probe', '2', 'test -f {dir}/work-B2.txt']);
+  e.ok(['edit', '2', '--class', 'routine', '--difficulty', 'mechanical', '--area', 'a', '--words', 'w']);
+  e.ok(['accept', '2', '--note', 'a fault in work the owner accepted']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /B2 dispatched/);
+  await settle(e);
+  e.ok(['_engine', '--once'], { env: ci.env });
+  assert.equal(e.json(['show', '2']).column, 'checking');
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 12, ['test (windows-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 3: CI fails on next: test \(windows-latest\)/);
+  assert.equal(e.json(['show', '2']).column, 'checking');
+}));
+
+test('push: a CI run that ends cancelled is shown as ended without a result, said once; a run that ends another way says so, and a run that passes later replaces it', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const gh = fakeGh(e, 'cancelled');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  const said = await landCard(e, 'make it', gh.env);
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  const mine = () => of(e, 'ci').filter((c) => c.commit === tip);
+  assert.match(said, new RegExp(`CI of ${tip.slice(0, 7)} on origin/next ended without a result: cancelled`));
+  assert.deepEqual(mine().map((c) => [c.state, c.said]), [['ended', 'cancelled']]);
+  const health = e.ok(['health']);
+  assert.match(health, /push after landing: \w+ pushed to origin\/next · CI ended without a result: cancelled/);
+  assert.doesNotMatch(health, /not concluded yet/);
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /CI of/, 'said once');
+  assert.equal(mine().length, 1);
+  gh.set('action_required');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next ended without a result: waiting for approval`));
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI ended without a result: waiting for approval/);
+  assert.deepEqual(mine().map((c) => c.said), ['cancelled', 'waiting for approval']);
+  gh.set('success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is green`));
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI green/);
+  assert.equal(mine().at(-1).state, 'green');
+}));
