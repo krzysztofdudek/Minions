@@ -828,6 +828,10 @@ export function cmdEdit(ctx) {
     throw new Refusal(`card ${card.no} already has ${card.criteria.length} criteri${card.criteria.length === 1 ? 'on' : 'a'}: --c would not say whether to add or replace them, so nothing is recorded`,
       `do: add one with ${ctx.cmd(`edit ${card.no} --add-c "<criterion>"`)}, or replace the whole list with ${ctx.cmd(`edit ${card.no} --replace-c "<criterion>"`)} (repeat the flag for each criterion)`);
   }
+  if (a.has('c') && a.has('replace-c')) {
+    throw new Refusal(`card ${card.no}: --c and --replace-c both given would drop the criteria of one of them without a word, so nothing is recorded`,
+      `do: give the whole list under --replace-c, repeating the flag for each criterion: ${ctx.cmd(`edit ${card.no} --replace-c "<criterion>"`)}`);
+  }
   if (a.has('c')) set.criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
   if (a.has('replace-c')) set.criteria = parseCriteria(ctx, a.all('replace-c'), b.config.landCheck());
   if (a.has('add-c')) {
