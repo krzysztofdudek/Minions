@@ -153,6 +153,22 @@ test('a rule recorded over a rule of a tag under its tag is accepted before any 
   assert.match(e.ok(['decide', 'release pages keep their titles', '--scope', 'tag:release:2.2.0']), /^in force over the same ground:\n- D1 \(lead\) \[tag release:2\.2\.0 › feature:x\] gives way to D2: feature x pages load lazily$/m);
 }));
 
+test('a rule for an area recorded over a rule of an area under it is accepted before any card is filed there, and a rule for a sibling area is still refused', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'seed of the shop', '--c', 'works', '--area', 'shop', '--words', 'w']);
+  e.ok(['decide', 'shop pages load lazily', '--scope', 'area:shop/pages']);
+  assert.match(e.ok(['decide', 'every shop page loads eagerly', '--scope', 'area:shop', '--over', 'D1']), /^D2 recorded: reaches every brief holding area shop · holds over D1 where they contradict each other$/m);
+  e.ok(['add', 'a page of the shop', '--c', 'works', '--area', 'shop/pages', '--words', 'w']);
+  e.ok(['dispatch', '2']);
+  const brief = e.ok(['brief', 'B1']);
+  assert.deepEqual(ruleNos(brief), [1, 2], 'the rule for the shop holds over the rule for its pages, and the pages rule stands first');
+  assert.match(brief, /^- D1 \(lead\) \[area shop\/pages\] gives way to D2: shop pages load lazily$/m);
+  assert.match(brief, /^- D2 \(lead\) \[area shop\] holds over D1: every shop page loads eagerly$/m);
+  const sibling = e.run(['decide', 'shop admin pages keep their menu', '--scope', 'area:shop/admin', '--over', 'D1']);
+  assert.equal(sibling.code, 1);
+  assert.match(sibling.err, /D1 reaches no card in a brief this rule reaches \(D1 reaches every brief holding area shop\/pages\), so it never stands beside it: --over names a rule it meets; nothing is recorded/);
+}));
+
 test('show a card and list decisions say which rule gives way to a rule recorded over it', withEnv({}, (e) => {
   setup(e);
   tree(e);
