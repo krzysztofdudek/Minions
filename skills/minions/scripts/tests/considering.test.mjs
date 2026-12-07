@@ -34,7 +34,7 @@ test('consider moves an idea into Considering without the owner; --back returns 
   assert.match(e.ok(['list', 'cards']), /^1 · an item from the meeting .* · considering$/m);
   assert.deepEqual(e.json(['list', 'cards', '--column', 'considering']).cards.map((c) => c.no), [1]);
   assert.match(e.ok(['board']), /^IDEAS \(1\)\n {2}2 · another item {3}\[idea\]\nCONSIDERING \(1\)\n {2}1 · an item from the meeting {3}\[idea\]\nREADY \(0\)/m);
-  assert.match(e.ok(['owner']), /^1\. idea 2 · another item: You would hear about it sooner {3}→ minions accept 2 --words "…"$/m);
+  assert.match(e.ok(['owner']), /^1\. 2 · idea · another item: You would hear about it sooner {3}→ minions accept 2 --words "…"$/m);
   const b = e.json(['board']);
   assert.deepEqual(b.columns.ideas.map((c) => c.no), [2]);
   const c = b.columns.considering[0];

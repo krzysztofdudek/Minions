@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { splitId } from './ids.mjs';
-import { runCommand, probesDir } from './runs.mjs';
+import { runCommand, runTogether, probesDir } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, sha256File, samePath, insidePath } from './util.mjs';
 import { probeRoot, holdsFile } from './carried.mjs';
@@ -160,6 +160,33 @@ export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, group
     return ev;
   }
   return runCommand(ctx, { ...common, cwd, timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, probe) });
+}
+
+const red = (r) => r.exit !== 0 || !!r.tampered;
+
+// Runs probes that should pass, several at once up to land.parallel, and records them as one after another would: in the order given, ending with the first red.
+export function runProbes(ctx, probes, cwd, opts = {}) {
+  const limit = ctx.board().config.get('land.parallel');
+  const out = [];
+  let i = 0;
+  while (i < probes.length) {
+    let j = i;
+    while (j < probes.length && !tamperedFile(ctx.root, probes[j])) j++;
+    const runs = limit > 1 && j - i > 1 ? togetherProbes(ctx, probes.slice(i, j), cwd, opts, limit) : [runProbe(ctx, probes[i], cwd, opts)];
+    out.push(...runs);
+    if (red(runs.at(-1))) return out;
+    i += runs.length;
+  }
+  return out;
+}
+
+function togetherProbes(ctx, probes, cwd, { where, batch, group, review } = {}, limit) {
+  const b = ctx.board();
+  const jobs = probes.map((p) => ({
+    alone: !!p.exclusive,
+    o: { check: 'probe', cmd: p.cmd, repo: b.cards.get(p.card)?.repo ?? null, where: where ?? 'other', batch, group, review, probe: p.id, expect: 'pass', cwd, timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, p) },
+  }));
+  return runTogether(ctx, jobs, limit);
 }
 
 export function probeCheckout(ctx, card) {

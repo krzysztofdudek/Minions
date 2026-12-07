@@ -117,7 +117,7 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   assert.deepEqual(bj.waiting.map((w) => [w.kind, w.label]), [['idea', '4']]);
   assert.deepEqual(bj.settle.map((x) => [x.kind, x.cards]), []);
   assert.match(e.ok(['board']), /READY \(3\)/);
-  assert.match(e.ok(['owner']), /^1\. idea 4 · idea one: The owner would lose time {3}→ minions accept 4 --words "…"$/m);
+  assert.match(e.ok(['owner']), /^1\. 4 · idea · idea one: The owner would lose time {3}→ minions accept 4 --words "…"$/m);
   assert.match(e.ok(['health']), /side work: 0 commits/);
   assert.ok(e.json(['stats']).cards.columns.ready === 3);
   assert.match(e.ok(['list', 'decisions']), /no decisions/);

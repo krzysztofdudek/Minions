@@ -56,9 +56,6 @@ export function twinEntries(ctx, batch, twins, cards, wt, refuse) {
     if (outside) refuse(`${at}: its command names ${outside} by its full path, outside the board's folder, where nothing records it: it can change unseen, and once its folder is emptied the twin fails at every run: give it under "files" and name it as {probes}/${twinFolder(batch)}/${path.basename(outside)}`);
     const names = sources.map((f) => path.basename(f));
     if (new Set(names).size !== names.length) refuse(`${at}: two of its files share the name ${names.find((n, k) => names.indexOf(n) !== k)}`);
-    for (const n of names) {
-      if (!x.cmd.includes(`{probes}/${twinFolder(batch)}/${n}`)) refuse(`${at}: its file ${n} is not named in its command as {probes}/${twinFolder(batch)}/${n}`);
-    }
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
     const commit = repoDir ? revParse(repoDir, x.at.trim()) : null;
     if (!commit) refuse(`${at}: ${x.at.trim()} is no commit${repoDir ? ` in ${repoDir}` : ''}`);
@@ -84,6 +81,11 @@ export function proveTwins(ctx, batch, entries, wt) {
     const missing = missingProbeFiles(ctx.root, t.cmd);
     if (missing.length) throw new Refusal(`${at}: ${probeMissingText(missing)}; nothing is recorded`, `do: give each file in "files" and name it in the command as {probes}/${twinFolder(batch)}/<its file name>, then ${ctx.retry()}`);
     const files = probeFiles(ctx.root, t.cmd);
+    const recorded = new Set(files.map((f) => f.path));
+    for (const src of t.sources) {
+      const n = path.basename(src);
+      if (!recorded.has(`${twinFolder(batch)}/${n}`)) throw new Refusal(`${at}: its file ${n} is not reached by its command; nothing is recorded`, `do: import it from the script the command runs, or drop it from "files", then ${ctx.retry()}`);
+    }
     const twt = worktreePath(ctx, t.repoDir, `${b.loop}-twin-B${batch.no}-P${t.probe.no}`);
     if (fs.existsSync(twt)) throw new Refusal(`${twt} exists already`, `do: remove ${twt}, then ${ctx.retry()}`);
     fs.mkdirSync(path.dirname(twt), { recursive: true });
