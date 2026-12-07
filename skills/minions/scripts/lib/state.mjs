@@ -1249,9 +1249,11 @@ export class Board {
     });
   }
 
+  // a question about one card that nothing waits on leaves the owner's list once he ticks that card, sends it back or drops it after it was asked
   decidedOnCard(q) {
     const c = q.waits === 'nothing' && q.card && !q.blocks.length && !q.refs.length ? this.cards.get(q.card) : null;
     if (!c) return null;
+    if (c.mark === 'dropped') return { cards: [c.no], why: `card ${c.no} was dropped` };
     if (c.returns.some((r) => r.n > q.n)) return { cards: [c.no], why: `card ${c.no} was sent back after the question was asked` };
     if (c.tickN?.all > q.n) return { cards: [c.no], why: `card ${c.no} was ticked after the question was asked` };
     return null;
