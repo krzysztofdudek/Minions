@@ -3,7 +3,7 @@ import { CONSOLE_LEADS } from './flags.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { ownerItems, ownJson, putOffItems, roleNames } from './views.mjs';
+import { ownerItems, ownJson, putOffItems, roleNames, intakeOf } from './views.mjs';
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
@@ -162,7 +162,7 @@ export function boardSummary(root, hubPid = process.pid) {
     const driver = d ? { via: d.via, url: d.url, pid: d.parent ?? d.pid, here: d.parent === hubPid, text: driverText(d) } : null;
     return {
       ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), waiting: items.length + stopCount(turn), stops: stopCount(turn), turn,
-      engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), tags, items, later, error: null,
+      engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), tags, items, later, intake: intakeOf(ctx, b), error: null,
     };
   } catch (e) {
     return { ...base, goal: null, columns: null, lead: null, waiting: 0, stops: 0, turn: null, engine: null, stands: null, tags: [], items: [], later: [], error: e.message || String(e) };

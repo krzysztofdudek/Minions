@@ -287,8 +287,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.own) op.push(plural(o.own, 'task of your own', 'tasks of your own'));
   if (o.merges) op.push(mergesText(merges(b)));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
-  const intake = intakeLine(ctx, b);
-  if (intake) lines.push(intake);
+  lines.push(...intakeOut(ctx, b, { sentences: 3 }));
   const outside = outsideItems(ctx);
   if (outside.length) {
     lines.push(outsideText(outside.length));
@@ -865,17 +864,37 @@ function ownerIdeas(b) {
   return b.cardsIn('ideas').filter((c) => c.plain && !b.aboutCommissioned(c));
 }
 
-export function intakeLine(ctx, b, now = clockMs()) {
-  const day = now - 24 * 60 * 60 * 1000;
-  const got = { taken: [], put: [], dropped: [] };
+const DAY_LABEL = "the lead's intake of the last day";
+const DAY_WORDS = { taken: 'taken into Ready', put: 'put away', dropped: 'dropped' };
+
+export function intakeOf(ctx, b, now = clockMs()) {
+  const since = now - 24 * 60 * 60 * 1000;
+  const last = new Map();
+  const lines = [];
   for (const e of b.events) {
-    const kind = e.do === 'card.accept' ? 'taken' : e.do === 'card.mark' ? { deferred: 'put', dropped: 'dropped' }[e.state] : null;
-    if (!kind || e.by !== 'lead' || !(Date.parse(e.at) >= day) || !Array.isArray(e.cards)) continue;
-    got[kind].push(...e.cards.map((id) => b.cards.get(id)?.no).filter((no) => no != null));
+    const did = e.do === 'card.accept' ? 'taken' : e.do === 'card.mark' ? { deferred: 'put', dropped: 'dropped' }[e.state] : null;
+    if (!did || e.by !== 'lead' || !(Date.parse(e.at) >= since) || !Array.isArray(e.cards)) continue;
+    const cards = e.cards.map((id) => b.cards.get(id)).filter(Boolean);
+    for (const c of cards) last.set(c.id, { card: c, did });
+    if (e.line) lines.push({ text: e.line, cards: cards.map((c) => c.no) });
   }
-  const parts = [[got.taken, 'taken into Ready'], [got.put, 'put away'], [got.dropped, 'dropped']].filter(([nos]) => nos.length).map(([nos, what]) => `${plural(nos.length, 'card')} ${what} (${nos.join(' ')})`);
-  if (!parts.length) return null;
-  return `the lead's intake of the last day: ${parts.join(' · ')} · undo with ${ctx.m} reopen <card> --why "…", or for one taken in ${ctx.m} drop <card> --why "…" --words "…"`;
+  if (!last.size) return null;
+  const cards = [...last.values()].map(({ card, did }) => ({ no: card.no, title: card.title, did, undo: undoOfDay(b, card, did) }));
+  return { label: DAY_LABEL, cards, lines };
+}
+
+function undoOfDay(b, c, did) {
+  if (did === 'taken') return b.column(c) === 'ready' ? 'drop' : null;
+  return c.mark === 'deferred' || c.mark === 'dropped' ? 'bring back' : null;
+}
+
+export function intakeOut(ctx, b, { sentences = Infinity } = {}) {
+  const i = intakeOf(ctx, b);
+  if (!i) return [];
+  const parts = Object.keys(DAY_WORDS).map((did) => [i.cards.filter((c) => c.did === did).map((c) => c.no), DAY_WORDS[did]]).filter(([nos]) => nos.length).map(([nos, what]) => `${plural(nos.length, 'card')} ${what} (${nos.join(' ')})`);
+  const shown = i.lines.slice(Math.max(0, i.lines.length - sentences));
+  const more = i.lines.length - shown.length;
+  return [`${i.label}: ${parts.join(' · ')} · undo with ${ctx.m} reopen <card> --why "…", or for one taken in ${ctx.m} drop <card> --why "…" --words "…"`, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
 }
 
 const OWNER_KIND_ORDER = { question: 0, merge: 1, idea: 2 };
@@ -903,7 +922,7 @@ export function ownerItems(ctx) {
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
-  tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
+  tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], 'probe.unretire': ['probe back on guard', 'probes back on guard'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
 };
 
 export function actsText(what) {
@@ -952,10 +971,9 @@ export function cmdOwner(ctx) {
   const held = holdLines(b);
   const owed = owedLines(ctx, { max: 20 });
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
-  if (ctx.json) return { credit, unsynced, intake: intakeLine(ctx, b), holds: held, waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
-  const intake = intakeLine(ctx, b);
-  if (intake) ctx.out(intake);
+  intakeOut(ctx, b).forEach((l) => ctx.out(l));
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
   ctx.out(`waiting on you${items.length || own.length || m.count ? '' : ': nothing'}`);
   items.forEach((it, i) => {
@@ -1322,6 +1340,7 @@ export function boardJson(ctx) {
     away: awayCards(ctx).map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no), since: x.cards.map((c) => c.at).sort()[0] })),
     settle: consoleThings(ctx).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, console: t.console })),
     health: Object.fromEntries(Object.entries(h).map(([k, { cmd, ...v }]) => [k, v])),
+    intake: intakeOf(ctx, b),
     words,
     decided: decidedJson(b),
     titles: Object.fromEntries([...b.cards.values()].map((c) => [c.no, c.title])),

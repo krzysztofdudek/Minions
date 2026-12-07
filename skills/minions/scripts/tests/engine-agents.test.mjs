@@ -9,7 +9,7 @@ import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { NEXT } from '../lib/store.mjs';
 import { pidAlive } from '../lib/util.mjs';
-import { HEAD, GO, SLOW, go, DIES, APPROVE, runner, setup, tick, of, settle, budgetOfOne, openQuestions, coming, started } from './engine-kit.mjs';
+import { HEAD, GO, SLOW, go, DIES, APPROVE, PROMPT_SEEN, runner, setup, tick, of, settle, budgetOfOne, openQuestions, coming, started } from './engine-kit.mjs';
 import { world, onMachine } from './sync-kit.mjs';
 
 test('engine: with nothing ready it starts nothing and records nothing; a restart in the middle picks up from the record', withEnv({}, async (e) => {
@@ -382,4 +382,13 @@ m('lead', label, '--note', 'asked the owner', '--made', 'Q1');\n`), '--words', '
   assert.equal(await endsDuringRound(e, 'L1'), '');
   assert.equal(e.json(['show', 'L1']).state, 'closed');
   assert.deepEqual(started(e), ['worker', 'worker', 'lead']);
+}));
+
+test('engine: the prompt of a worker the engine starts names the agent number of that run, and says a question goes into a stuck report', withEnv({}, async (e) => {
+  setup(e, { worker: PROMPT_SEEN });
+  e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  const prompt = fs.readFileSync(path.join(e.base, 'prompt-B1.txt'), 'utf8');
+  assert.match(prompt, /^You are a Minions worker\. Run: node .* brief B1\. Do what it prints\. Your agent number is A1\. A question goes into a stuck report, never into your last message, and a run ends only with a report, done or stuck\. End with the one line the tool gives you\.$/);
 }));

@@ -227,6 +227,9 @@ export function stopAgentTree(ctx, a) {
   stopRun(ctx, a);
 }
 
+// The prompt is built before its agent has a number, so it carries this token where the number goes. Building it later would change which refusal comes first.
+export const AGENT_TOKEN = '{agent-number}';
+
 export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt, code, before = [], repo, gitRef, title, key }) {
   const b = ctx.board();
   const runner = runnerOf(b, role);
@@ -239,8 +242,9 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
     const log = path.join(dir, `A${no}.log`);
     const usage = path.join(dir, `A${no}.usage.json`);
     const agent = `${writerId(ctx.root)}-A${no}`;
+    const text = prompt.replaceAll(AGENT_TOKEN, `A${no}`);
     const env = agentEnv(ctx.root, name, { ...process.env, ...ctx.env });
-    const vars = { prompt, dir: cwd, root: ctx.root, ...agentVars(choice), log, usage, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '', agent };
+    const vars = { prompt: text, dir: cwd, root: ctx.root, ...agentVars(choice), log, usage, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '', agent };
     const argv = buildArgv(runner.cmd, vars);
     const launch = launchSpec(argv, env);
     if (launch.viaCmd) {
@@ -249,7 +253,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
       if (key) throw new Refusal(`${key} holds a character that cmd.exe cannot take safely (" % ^ & | < > ! or a line break): the ${role} runner is not started`, `do: ask the owner to change ${key}`);
     }
     writeJson(path.join(dir, `A${no}.json`), {
-      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: name, MINIONS_AGENT: agent }, bin: BIN, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
+      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, text), cwd, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: name, MINIONS_AGENT: agent }, bin: BIN, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
       pidFile: path.join(dir, `A${no}.pid`), code: true, group: true,
     }, { mode: 0o600 });
     const childEnv = withoutCode({ ...process.env, ...ctx.env, MINIONS_ROOT: ctx.root });

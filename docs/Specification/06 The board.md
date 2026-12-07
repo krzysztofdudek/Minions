@@ -231,7 +231,7 @@ A probe is one shell command that exits non-zero while the thing its card descri
   Its branch, or the checkout it is worked in, may have moved forward over the work of other batches; its review leaves those commits out, and `revert` undoes it in the record only (7.7).
   A commit on the target counts as another batch's only when the record shows it: a landing or a revert of that batch brought it, or its subject names a card of that batch and the batch has landed.
   Every other commit since the batch's base counts as its own work, whatever its subject says, except one that changes only the record: work in place, or merged before the report, is on the target too.
-- A recorded revert of a batch (`batch.revert`, 7.7) undoes each twin that batch registered and that retired the probe it replaced: the twin leaves guard and the probe is on guard again.
+- A recorded revert of a batch (`batch.revert`, 7.7) undoes each twin that batch registered and that retired the probe it replaced: the twin leaves guard and the probe is on guard again, unless the batch that registered that probe is reverted too.
   The answer says `P1 guards card 1 again: its twin P2 is retired`; the record holds `probe.unretire` for P1 and `probe.retire` for P2.
   A twin that did not retire the probe it replaced stays on guard, and the answer says so: `P2 stays on guard: the probe it replaced was retired without it`.
   A revert that waits for its pull request changes no probe until it is recorded (7.7.1, item 7).

@@ -31,10 +31,17 @@ export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
 }
 
-export function runnerPrompt(role, lbl, root = '', key = null) {
+// The brief of a worker is held within its budget (spec 8.5), so the notes for a worker go into its prompt.
+const WORKER_RULE = 'A question goes into a stuck report, never into your last message, and a run ends only with a report, done or stuck.';
+
+function workerNotes(agent) {
+  return agent ? ` Your agent number is ${agent}. ${WORKER_RULE}` : '';
+}
+
+export function runnerPrompt(role, lbl, root = '', key = null, agent = null) {
   const tool = engineTool();
   if (role === 'visit') return `You look after the pull request of a Minions batch. Run: ${tool} visit ${lbl}${key ? ` --key ${key}` : ''}${root}. Do what it prints. End with the one line the tool gives you.`;
-  return `You are a Minions ${role}. Run: ${tool} brief ${lbl}${root}. Do what it prints. End with the one line the tool gives you.`;
+  return `You are a Minions ${role}. Run: ${tool} brief ${lbl}${root}. Do what it prints.${role === 'worker' ? workerNotes(agent) : ''} End with the one line the tool gives you.`;
 }
 
 const PROMPT_SAFE = /[^A-Za-z0-9 .,:_/-]/g;
@@ -65,12 +72,12 @@ export function rootArg(ctx, repoDir, { runner = false, always = false } = {}) {
   throw new Refusal(`the record's path ${root} holds a character that a runner prompt cannot carry (it takes letters, digits and . , : - _ /), and there is no checkout of the batch's repository here to name the record in`, `do: tell the record where the repository is checked out: ${ctx.m} repo add <name> <its folder>`);
 }
 
-export function bringPrompt(ctx, batch, { runner = false } = {}) {
+export function bringPrompt(ctx, batch, { runner = false, agent = null } = {}) {
   const b = ctx.board();
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   const repo = runner ? String(batch.repo ?? path.basename(repoDir ?? ctx.root)).replace(PROMPT_SAFE, '-') : repoDir ?? ctx.root;
   const target = runner ? String(resultFrom(b, batch)).replace(PROMPT_SAFE, '-') : resultFrom(b, batch);
-  return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${target}, run: ${runner ? engineTool() : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints. End with the one line the tool gives you.`;
+  return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${target}, run: ${runner ? engineTool() : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints.${runner ? workerNotes(agent) : ''} End with the one line the tool gives you.`;
 }
 
 export function agentTitle(lbl, role, name) {
@@ -2283,31 +2290,18 @@ function returnedProbes(b, batch) {
   const back = new Set(batch.active);
   const out = [];
   for (const t of b.probes.values()) {
-    if (t.batch !== batch.id || !t.replaces || t.retired) continue;
+    if (t.batch !== batch.id || !t.replaces) continue;
     const old = b.probes.get(t.replaces);
-    if (!old || old.retired?.twin !== t.id || back.has(old.card)) continue;
+    if (!old || old.retired?.twin !== t.id || back.has(old.card) || !standsAfterRevert(b, batch, old)) continue;
     const card = b.cards.get(old.card);
     if (card && b.isDone(card)) out.push(old);
   }
   return out;
 }
 
-function undoTwins(ctx, batch) {
-  const b = ctx.board();
-  const lines = [];
-  for (const t of b.probes.values()) {
-    if (t.batch !== batch.id || !t.replaces || t.retired) continue;
-    const card = b.cards.get(t.card)?.no;
-    const old = b.probes.get(t.replaces);
-    if (!old || old.retired?.twin !== t.id) {
-      lines.push(`P${t.no} stays on guard: the probe it replaced was retired without it`);
-      continue;
-    }
-    ctx.append([{ do: 'probe.retire', probe: t.id, why: `B${batch.no} was reverted: this twin no longer guards card ${card}` }]);
-    ctx.append([{ do: 'probe.unretire', probe: old.id, why: `B${batch.no} was reverted: P${old.no} guards card ${card} again` }]);
-    lines.push(`P${old.no} guards card ${card} again: its twin P${t.no} is retired`);
-  }
-  return lines;
+// a probe that a revert brings back stays retired when the batch that registered it is reverted too
+function standsAfterRevert(b, batch, p) {
+  return !p.batch || (p.batch !== batch.id && b.batches.get(p.batch)?.state !== 'reverted');
 }
 
 // without a commit the target does not move, but a probe the undo brings back still has to pass on the target's tip
@@ -2318,9 +2312,10 @@ function revertInRecord(ctx, batch, why, repoDir) {
     const red = returnedRed(ctx, batch, repoDir, lines);
     if (red) throw withLines(new Refusal(`B${batch.no} not reverted: P${red.probe.no} (card ${red.card.no}: ${red.card.title}) fails on the target; nothing was recorded`, `do: look at the output (${ctx.cmd(`log R${red.run.no}`)})`), lines);
     const b = ctx.board();
-    ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }]);
+    const undo = undoTwins(ctx, batch);
+    ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }, ...undo.events]);
     lines.unshift(`B${batch.no} reverted in the record${b.broughtNothing(batch) ? ', since it brought no commit of its own' : ''}; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`);
-    lines.push(...undoTwins(ctx, batch));
+    lines.push(...undo.lines);
     return lines;
   } finally {
     release?.();
@@ -2349,6 +2344,28 @@ function failingProbe(ctx, batch, dir, probes) {
     if (r.exit !== 0 || r.tampered) return { probe: p, card: ctx.board().cards.get(p.card), run: r };
   }
   return null;
+}
+
+function undoTwins(ctx, batch) {
+  const b = ctx.board();
+  const events = [];
+  const lines = [];
+  for (const t of b.probes.values()) {
+    if (t.batch !== batch.id || !t.replaces) continue;
+    const old = b.probes.get(t.replaces);
+    if (!old || old.retired?.twin !== t.id) {
+      if (!t.retired) lines.push(`P${t.no} stays on guard: the probe it replaced was retired without it`);
+      continue;
+    }
+    if (!t.retired) events.push({ do: 'probe.retire', probe: t.id, why: `B${batch.no} was reverted` });
+    if (standsAfterRevert(b, batch, old)) {
+      events.push({ do: 'probe.unretire', probe: old.id, why: `B${batch.no} was reverted` });
+      lines.push(`P${old.no} guards card ${b.cards.get(old.card)?.no} again: its twin P${t.no} is retired`);
+    } else {
+      lines.push(`P${old.no} stays retired: B${b.batches.get(old.batch)?.no} was reverted too; its twin P${t.no} is retired`);
+    }
+  }
+  return { events, lines };
 }
 
 export function revert(ctx, batch, why, { named = null } = {}) {
@@ -2382,10 +2399,10 @@ export function revert(ctx, batch, why, { named = null } = {}) {
       if (v.red) throw new Refusal(`B${batch.no} not reverted: ${v.red.text} on the revert; ${b.branchOf(batch.repo ?? null)} was not touched`, `do: look at the output (${ctx.cmd(`log R${v.red.run.no}`)}), then decide what to file`);
       const move = moveTarget(ctx, repoDir, commit, tip, batch.repo ?? null);
       if (!move.ok) throw new Refusal(`B${batch.no} not reverted: ${move.moved ? `${b.branchOf(batch.repo ?? null)} moved meanwhile` : `uncommitted changes in ${move.checkout} overlap the revert`}`, `do: ${move.moved ? 'run the revert again' : 'commit or put aside those changes, then run the revert again'}`);
-      ctx.append([{ do: 'batch.revert', batch: batch.id, commit, why }]);
+      const undo = undoTwins(ctx, batch);
+      ctx.append([{ do: 'batch.revert', batch: batch.id, commit, why }, ...undo.events]);
       const runText = v.check ? `${v.check.check} green (R${v.check.no})` : 'no landing check';
-      lines.push(`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`);
-      lines.push(...undoTwins(ctx, batch));
+      lines.push(`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undo.lines);
       return lines;
     } finally {
       if (wt) lines.push(...endLandingFolder(ctx, repoDir, wt));
@@ -2440,9 +2457,10 @@ function findRevert(ctx, batch, repoDir, t, named) {
   } else {
     throw new Refusal(`B${batch.no} not reverted yet: ${t.name} at ${short(t.tip)} does not hold its revert ${short(w.commit)} (branch ${w.branch})`, `do: push ${w.branch} and open a pull request into ${b.branchOf(batch.repo ?? null)}; ${revertNext(ctx, batch)}; when its pull request was closed: ${ctx.cmd(`revert B${batch.no} --closed --why "…"`)}`);
   }
-  ctx.append([{ do: 'batch.revert', batch: batch.id, commit, checked: commit === w.commit ? undefined : w.commit, why: w.why ?? undefined }]);
+  const undo = undoTwins(ctx, batch);
+  ctx.append([{ do: 'batch.revert', batch: batch.id, commit, checked: commit === w.commit ? undefined : w.commit, why: w.why ?? undefined }, ...undo.events]);
   if (!checkoutOf(repoDir, w.branch)) git(repoDir, ['branch', '-D', w.branch], { allowFail: true });
-  return [`B${batch.no} reverted at ${short(commit)} · found in ${t.name}: ${how} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undoTwins(ctx, batch)];
+  return [`B${batch.no} reverted at ${short(commit)} · found in ${t.name}: ${how} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undo.lines];
 }
 
 export function closedRevert(ctx, batch, why) {
