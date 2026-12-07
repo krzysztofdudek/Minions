@@ -8,7 +8,7 @@ import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList } from './git.mjs';
 import { removeDevContainers } from './containers.mjs';
 import { runCommand } from './runs.mjs';
-import { runProbe, runWaitingProbes } from './probes.mjs';
+import { runProbe, runProbes, runWaitingProbes } from './probes.mjs';
 import { twinEntries, proveTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
@@ -821,8 +821,9 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(repo).filter((p) => !own.includes(p) && !replaced.has(p.id) && !(skipOwn && members.some((x) => p.batch === x.id))) : [];
   const list = skipOwn ? [...standing, ...returning] : [...own.filter((p) => !replaced.has(p.id)), ...standing];
   out.probes.total = list.length;
-  for (const p of list) {
-    const r = runProbe(ctx, p, dir, { expect: 'pass', where, ...of });
+  const runs = runProbes(ctx, list, dir, { where, ...of });
+  for (const [k, r] of runs.entries()) {
+    const p = list[k];
     if (r.exit !== 0 || r.tampered) {
       const card = nb.cards.get(p.card);
       const isOwn = own.includes(p);
@@ -2342,11 +2343,11 @@ function returnedRed(ctx, batch, repoDir, lines) {
 }
 
 function failingProbe(ctx, batch, dir, probes) {
-  for (const p of probes) {
-    const r = runProbe(ctx, p, dir, { expect: 'pass', where: 'landing', batch: batch.id });
-    if (r.exit !== 0 || r.tampered) return { probe: p, card: ctx.board().cards.get(p.card), run: r };
-  }
-  return null;
+  const runs = runProbes(ctx, probes, dir, { where: 'landing', batch: batch.id });
+  const r = runs.at(-1);
+  if (!r || (r.exit === 0 && !r.tampered)) return null;
+  const p = probes[runs.length - 1];
+  return { probe: p, card: ctx.board().cards.get(p.card), run: r };
 }
 
 function undoTwins(ctx, batch) {
