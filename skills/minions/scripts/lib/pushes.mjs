@@ -14,6 +14,8 @@ const PASSED = new Set(['success', 'neutral', 'skipped']);
 const MOST_TESTS = 20;
 const ENDED_AS = new Map([['action_required', 'waiting for approval']]);
 const MOST_FOLLOWED = 5;
+// GitHub cancels a job it never gave a machine before any of its steps ran: no code of the repository failed in it
+const unstartedJob = (j) => j.conclusion === 'cancelled' && !(j.steps ?? []).length;
 
 const keyOf = (repo) => repo ?? '';
 const firstLine = (r) => cut(String(r.err || r.out || r.error?.message || '').trim().split('\n')[0] ?? '', 200);
@@ -172,8 +174,13 @@ function fileDefect(ctx, repo, push, failed) {
   return { card: res.card, again: false };
 }
 
-function endedAs(runs) {
-  return [...new Set(runs.filter((r) => !PASSED.has(r.conclusion)).map((r) => ENDED_AS.get(r.conclusion) ?? r.conclusion).filter(Boolean))].join(', ') || null;
+function endedAs(runs, failed) {
+  const named = (r) => {
+    const f = failed.find((x) => x.id === r.databaseId);
+    if (f?.onlyUnstarted) return `GitHub could not start ${plural(f.unstarted.length, 'job')}: ${cut(f.unstarted.join(', '), 160)}`;
+    return ENDED_AS.get(r.conclusion) ?? r.conclusion;
+  };
+  return [...new Set(runs.filter((r) => !PASSED.has(r.conclusion)).map(named).filter(Boolean))].join(', ') || null;
 }
 
 function pushesToFollow(b, repo, branch) {
@@ -230,24 +237,28 @@ export function followCi(ctx, repo) {
     if (!runs.length) continue;
     const failed = runs.filter((r) => FAILED.has(r.conclusion)).map((r) => {
       const view = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--json', 'jobs']);
-      const jobs = (parseJson(view.out)?.jobs ?? []).filter((j) => FAILED.has(j.conclusion)).map((j) => String(j.name));
+      const all = parseJson(view.out)?.jobs ?? [];
+      const jobs = all.filter((j) => FAILED.has(j.conclusion)).map((j) => String(j.name));
+      const unstarted = all.filter(unstartedJob).map((j) => String(j.name));
       const log = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--log-failed']);
-      return { id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests: failedTests(log.out) };
+      const tests = failedTests(log.out);
+      return { id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests, unstarted, onlyUnstarted: !jobs.length && !tests.length && unstarted.length > 0 };
     });
     const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
-    if (!failed.length) {
+    const red = failed.filter((f) => !f.onlyUnstarted);
+    if (!red.length) {
       if (runs.every((r) => PASSED.has(r.conclusion))) {
         record(push, { state: 'green', runs: shown });
         return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green: ${plural(runs.length, 'run')}`;
       }
-      const how = endedAs(runs);
+      const how = endedAs(runs, failed);
       const last = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
       if (last?.state === 'ended' && last.said === how) continue;
       record(push, { state: 'ended', runs: shown, said: how });
       return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result${how ? `: ${how}` : ''}`;
     }
-    const { card, again } = fileDefect(ctx, repo, push, failed);
-    record(push, { state: 'red', runs: shown, jobs: [...new Set(failed.flatMap((f) => f.jobs))], tests: [...new Set(failed.flatMap((f) => f.tests))], card: card.id });
+    const { card, again } = fileDefect(ctx, repo, push, red);
+    record(push, { state: 'red', runs: shown, jobs: [...new Set(red.flatMap((f) => f.jobs))], tests: [...new Set(red.flatMap((f) => f.tests))], card: card.id });
     return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: ${again ? `card ${card.no} holds it already` : `filed card ${card.no}: ${card.title}`}`;
   }
   return null;

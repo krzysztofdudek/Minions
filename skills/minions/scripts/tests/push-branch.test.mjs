@@ -64,13 +64,17 @@ function fakeCi(e) {
   const answers = { runs: {}, jobs: {}, logs: {} };
   const write = () => fs.writeFileSync(path.join(dir, 'ci.json'), JSON.stringify(answers));
   write();
+  const run = (commit, id, conclusion, jobs, tests = []) => {
+    answers.runs[commit] = [{ databaseId: id, name: 'ci', workflowName: 'CI', status: 'completed', conclusion, url: `https://github.com/o/r/actions/runs/${id}` }];
+    answers.jobs[id] = jobs;
+    answers.logs[id] = tests.map((t) => `not ok 1 - ${t}\n`).join('');
+    write();
+  };
   return {
     env: { PATH: [dir, e.env().PATH].join(path.delimiter) },
+    run,
     red(commit, id, jobs, tests) {
-      answers.runs[commit] = [{ databaseId: id, name: 'ci', workflowName: 'CI', status: 'completed', conclusion: 'failure', url: `https://github.com/o/r/actions/runs/${id}` }];
-      answers.jobs[id] = jobs.map((name) => ({ name, conclusion: 'failure' }));
-      answers.logs[id] = tests.map((t) => `not ok 1 - ${t}\n`).join('');
-      write();
+      run(commit, id, 'failure', jobs.map((name) => ({ name, conclusion: 'failure' })), tests);
     },
   };
 }
@@ -490,4 +494,44 @@ test('push: a CI run that ends cancelled is shown as ended without a result, sai
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is green`));
   assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI green/);
   assert.equal(mine().at(-1).state, 'green');
+}));
+
+const NEVER_STARTED = (name) => ({ name, conclusion: 'cancelled', steps: [] });
+const PASSED_JOB = (name) => ({ name, conclusion: 'success', steps: [{ name: 'Run tests', conclusion: 'success' }] });
+const FAILED_JOB = (name) => ({ name, conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] });
+
+test('push: a red CI run whose only failed jobs GitHub never started files no defect: it is shown as ended without a result, said once, and a run that passes later replaces it', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', ci.env);
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  ci.run(tip, 11, 'failure', [NEVER_STARTED('test (macos-latest, 22, 2/2)'), NEVER_STARTED('test (macos-latest, 20, 1/2)'), PASSED_JOB('test (ubuntu-latest)')]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next ended without a result: GitHub could not start 2 jobs: test \\(macos-latest, 22, 2/2\\), test \\(macos-latest, 20, 1/2\\)`));
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 0, 'no defect is filed');
+  assert.deepEqual(of(e, 'ci').map((c) => [c.state, c.said]), [['ended', 'GitHub could not start 2 jobs: test (macos-latest, 22, 2/2), test (macos-latest, 20, 1/2)']]);
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI ended without a result: GitHub could not start 2 jobs: test \(macos-latest, 22, 2\/2\), test \(macos-latest, 20, 1\/2\)/);
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env: ci.env }), /CI of/, 'said once');
+  assert.equal(of(e, 'ci').length, 1);
+  ci.run(tip, 12, 'success', [PASSED_JOB('test (macos-latest, 22, 2/2)'), PASSED_JOB('test (ubuntu-latest)')]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is green`));
+  assert.equal(of(e, 'ci').at(-1).state, 'green');
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 0);
+}));
+
+test('push: a red CI run where GitHub never started one job and another job failed files a defect that names only the failed job', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', ci.env);
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  ci.run(tip, 11, 'failure', [NEVER_STARTED('test (macos-latest, 22, 2/2)'), PASSED_JOB('test (ubuntu-latest)'), FAILED_JOB('test (windows-latest)')], ['landing keeps the tip']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is red: filed card 2: CI fails on next: test \\(windows-latest\\)`));
+  const card = e.json(['show', '2']);
+  assert.equal(card.kind, 'defect');
+  assert.match(card.why, /failing jobs: test \(windows-latest\)\. failing tests: landing keeps the tip/);
+  assert.doesNotMatch(card.why, /macos/, 'a job GitHub never started is not named as failing');
+  assert.deepEqual(of(e, 'ci')[0].jobs, ['test (windows-latest)']);
 }));
