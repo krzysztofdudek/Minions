@@ -1187,7 +1187,11 @@ export function moveTarget(ctx, repoDir, commit, from, repo = null) {
 }
 
 export function recoverLanding(ctx, repoDir, repo = null) {
-  clearCheckouts(ctx, repoDir);
+  const left = clearCheckouts(ctx, repoDir);
+  return [...left, ...recordMissedLanding(ctx, repoDir, repo)];
+}
+
+function recordMissedLanding(ctx, repoDir, repo) {
   const b = ctx.board();
   if (!b.branchOf(repo)) return [];
   const tip = revParse(repoDir, targetRef(b, repo));
@@ -1404,7 +1408,7 @@ export function bringTip(ctx, batch, repoDir, t) {
   git(repoDir, ['update-ref', '-d', ref], { allowFail: true });
 }
 
-export function checkApart(ctx, batch, repoDir, commit) {
+export function checkApart(ctx, batch, repoDir, commit, lines = []) {
   const b = ctx.board();
   const wt = landingPlace(ctx, repoDir, `${b.loop}-B${batch.no}-landing`);
   recordCheckout(repoDir, wt, true);
@@ -1412,7 +1416,8 @@ export function checkApart(ctx, batch, repoDir, commit) {
     git(repoDir, ['worktree', 'add', '-q', '--detach', wt, commit]);
     return verifyLanding(ctx, batch, wt);
   } finally {
-    endLandingFolder(ctx, repoDir, wt);
+    const stays = endLandingFolder(ctx, repoDir, wt);
+    if (stays) lines.push(stays);
   }
 }
 
@@ -1505,15 +1510,22 @@ function recordCheckout(repoDir, wt, add) {
   else fs.rmSync(checkoutRecord(repoDir), { force: true });
 }
 
+// Kept in the record, a folder that cannot be removed would be reported again by every later landing.
 function endLandingFolder(ctx, repoDir, wt) {
   removeWorktree(ctx, repoDir, wt, null);
-  fs.rmSync(wt, { recursive: true, force: true });
+  let stays = null;
+  try {
+    fs.rmSync(wt, { recursive: true, force: true });
+  } catch (err) {
+    stays = `the landing folder ${wt} stays: ${cut(err.message.split('\n')[0], 200)}`;
+  }
   git(repoDir, ['worktree', 'prune'], { allowFail: true });
-  if (!fs.existsSync(wt)) recordCheckout(repoDir, wt, false);
+  recordCheckout(repoDir, wt, false);
+  return stays;
 }
 
 function clearCheckouts(ctx, repoDir) {
-  for (const wt of recordedCheckouts(repoDir)) endLandingFolder(ctx, repoDir, wt);
+  return recordedCheckouts(repoDir).map((wt) => endLandingFolder(ctx, repoDir, wt)).filter(Boolean);
 }
 
 export function landTogether(ctx, batches, opts = {}) {
@@ -1546,7 +1558,10 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
     wt = landingPlace(ctx, repoDir, `${b.loop}-landing`);
     recordCheckout(repoDir, wt, true);
     const made = git(repoDir, ['worktree', 'add', '-q', '--detach', wt, tip], { allowFail: true });
-    if (!made.ok) return { lines: [...lines, `the reported batches land one at a time: git could not make ${wt}: ${cut(made.err.split('\n')[0], 200)}`], rest: now };
+    if (!made.ok) {
+      lines.push(`the reported batches land one at a time: git could not make ${wt}: ${cut(made.err.split('\n')[0], 200)}`);
+      return { lines, rest: now };
+    }
     const members = [];
     for (const batch of fit) {
       const before = head(wt);
@@ -1597,8 +1612,12 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
     }
     return { lines, rest: now.filter((x) => !landed.has(x.id)) };
   } finally {
-    if (wt) endLandingFolder(ctx, repoDir, wt);
-    release();
+    try {
+      const stays = wt ? endLandingFolder(ctx, repoDir, wt) : null;
+      if (stays) lines.push(stays);
+    } finally {
+      release();
+    }
   }
 }
 
@@ -1952,7 +1971,7 @@ function landPr(ctx, batch, { repoDir, auto, named, away }) {
   const greenHere = green && revParse(repoDir, green.commit) ? green : null;
   const greenTree = greenHere ? treeOf(repoDir, green.commit) : green ? mergedTree(repoDir, green.target, batch.tip) : null;
   if (!green || treeOf(repoDir, commit) !== greenTree) {
-    if (away) v = checkApart(ctx, batch, repoDir, commit);
+    if (away) v = checkApart(ctx, batch, repoDir, commit, lines);
     else {
       const wt = batch.worktree;
       refuseDirty(ctx, batch);
@@ -2164,7 +2183,7 @@ export function revert(ctx, batch, why, { named = null } = {}) {
   let wt = null;
   let made = false;
   try {
-    recoverLanding(ctx, repoDir, batch.repo ?? null);
+    const recovered = recoverLanding(ctx, repoDir, batch.repo ?? null);
     const tip = revParse(repoDir, targetRef(b, batch.repo ?? null));
     wt = worktreePath(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
     if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt}, then ${ctx.cmd(`revert B${batch.no} --why "…"`)}`);
@@ -2186,7 +2205,7 @@ export function revert(ctx, batch, why, { named = null } = {}) {
     if (!move.ok) throw new Refusal(`B${batch.no} not reverted: ${move.moved ? `${b.branchOf(batch.repo ?? null)} moved meanwhile` : `uncommitted changes in ${move.checkout} overlap the revert`}`, `do: ${move.moved ? 'run the revert again' : 'commit or put aside those changes, then run the revert again'}`);
     ctx.append([{ do: 'batch.revert', batch: batch.id, commit, why }]);
     const runText = v.check ? `${v.check.check} green (R${v.check.no})` : 'no landing check';
-    return [`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
+    return [...recovered, `B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   } finally {
     if (made && fs.existsSync(wt)) removeWorktree(ctx, repoDir, wt, null);
     release();
