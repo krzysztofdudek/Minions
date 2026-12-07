@@ -957,9 +957,10 @@ export class Board {
   }
 
   // While events are replayed, `at` is the event's time: what a rule let in or was built under stays so after its date.
+  // A closed branch ends a rule only through the reach it was given: an agent's narrowing to a tag never ends it.
   decisionInForce(d, at) {
     if (d.ended) return false;
-    if ((d.scope ?? []).some((f) => f.startsWith('tag:') && this.tagInClosedBranch(f.slice(4)))) return false;
+    if (((d.given ?? d).scope ?? []).some((f) => f.startsWith('tag:') && this.tagInClosedBranch(f.slice(4)))) return false;
     const day = this.endDate(d);
     if (day) return localDay(at) < day;
     if (d.until) {
@@ -1057,6 +1058,41 @@ export class Board {
     return this.clauses(d2).every((cl) => c1.some((x) => x.every((f) => cl.includes(f))));
   }
 
+  // Inside means for every card and role, now and for cards filed later: so each ground is weighed by the tree, never by the cards on the board today.
+  reachInside(inner, outer) {
+    const ri = this.decisionReach(inner);
+    const ro = this.decisionReach(outer);
+    if (ri.once || ro.once) return false;
+    if (!ro.roles.includes('all') && (ri.roles.includes('all') || !ri.roles.every((x) => ro.roles.includes(x)))) return false;
+    const ci = this.clauses(inner);
+    return this.clauses(outer).every((co) => ci.some((cl) => cl.every((f) => co.some((g) => this.filterImplies(f, g)))));
+  }
+
+  filterImplies(f, g) {
+    const i = f.indexOf(':');
+    const k = f.slice(0, i);
+    if (!g.startsWith(k + ':')) return false;
+    const v = f.slice(i + 1);
+    const w = g.slice(i + 1);
+    if (k === 'area') return v === w || v.startsWith(w + '/');
+    if (k === 'tag') return v === w || this.tagAncestors(v).includes(w);
+    if (k === 'card') {
+      const wide = w.split(',');
+      return v.split(',').every((id) => {
+        const c = this.cards.get(id);
+        return c ? wide.some((x) => this.lineage(c).has(x)) : wide.includes(id);
+      });
+    }
+    return false;
+  }
+
+  // one undo takes back every narrowing an agent made since the owner last gave the rule its reach
+  narrowingToUndo(d) {
+    const last = (d.narrowed ?? []).at(-1);
+    if (!last || last.back || last.by === 'owner' || !this.decisionInForce(d)) return null;
+    return { ...d.given, by: last.by };
+  }
+
   filterMatches(f, card) {
     const i = f.indexOf(':');
     const k = f.slice(0, i);
@@ -1067,11 +1103,18 @@ export class Board {
     return false;
   }
 
-  groundKey(d) {
+  // Scopes of one kind are alternatives on a rule that meets on one card: it stands where the widest alternative that reached the brief's cards puts it.
+  groundKey(d, cards = []) {
     const { filters } = this.decisionReach(d);
-    const of = (k) => filters.filter((f) => f.startsWith(k + ':')).map((f) => f.slice(k.length + 1));
-    const tag = Math.max(0, ...of('tag').map((t) => this.tagAncestors(t).length + 1));
-    const area = Math.max(0, ...of('area').map((a) => a.split('/').length));
+    const met = d.meets ? cards.filter((c) => this.cardMeets(d, c)) : [];
+    const of = (k) => {
+      const all = filters.filter((f) => f.startsWith(k + ':'));
+      const hit = all.filter((f) => met.some((c) => this.filterMatches(f, c)));
+      return (hit.length ? hit : all).map((f) => f.slice(k.length + 1));
+    };
+    const pick = (depths) => (!depths.length ? 0 : d.meets ? Math.min(...depths) : Math.max(...depths));
+    const tag = pick(of('tag').map((t) => this.tagAncestors(t).length + 1));
+    const area = pick(of('area').map((a) => a.split('/').length));
     return [of('card').length ? 1 : 0, tag, area, d.n];
   }
 
@@ -1182,12 +1225,12 @@ export class Board {
 
   decisionsFor(role, cards, at) {
     const list = this.decisionsInForce(at).filter((d) => this.reaches(d, role, cards));
-    return { boundaries: this.widestFirst(list.filter((d) => d.boundary)), rules: this.widestFirst(list.filter((d) => !d.boundary)) };
+    return { boundaries: this.widestFirst(list.filter((d) => d.boundary), cards), rules: this.widestFirst(list.filter((d) => !d.boundary), cards) };
   }
 
   // a rule recorded over another stands below it, so that the lower of two rules that contradict each other is the one that holds
-  widestFirst(list) {
-    const keys = new Map(list.map((d) => [d.id, this.groundKey(d)]));
+  widestFirst(list, cards = []) {
+    const keys = new Map(list.map((d) => [d.id, this.groundKey(d, cards)]));
     const out = [...list].sort((x, y) => {
       const a = keys.get(x.id);
       const b = keys.get(y.id);
@@ -2352,6 +2395,16 @@ const HANDLERS = {
       if (old && !old.ended) old.ended = { by: d.id, n: e.n };
     }
     for (const x of inWork(b)) buildsUnder(b, x, e.at);
+  },
+  'decision.narrow'(b, e) {
+    const d = b.decisions.get(e.decision);
+    if (!d || !Array.isArray(e.scope)) return;
+    d.given ??= { scope: d.scope, meets: d.meets };
+    d.narrowed = [...(d.narrowed ?? []), { from: d.scope, meetsFrom: d.meets, to: e.scope, by: e.by, words: e.words ?? null, n: e.n, at: e.at, back: !!e.back }];
+    d.scope = e.scope;
+    d.meets = e.meets === 'card' ? 'card' : null;
+    if (e.back || e.by === 'owner') d.given = { scope: d.scope, meets: d.meets };
+    if (e.back) for (const x of inWork(b)) buildsUnder(b, x, e.at);
   },
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];

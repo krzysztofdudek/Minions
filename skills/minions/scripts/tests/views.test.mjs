@@ -6,6 +6,15 @@ import { withEnv, script, parts, probeScript } from './helpers.mjs';
 
 const column = (e, no) => e.json(['show', String(no)]).column;
 
+test('putting a tag away counts the cards it puts away: a dropped card is not one', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a', '--tag', 'feature:x', '--c', '[see] ok', '--area', 'x', '--words', 'w']);
+  e.ok(['add', 'b', '--tag', 'feature:x', '--c', '[see] ok', '--area', 'x', '--words', 'w']);
+  e.ok(['tag', 'feature:x', '--title', 'x', '--words', 'w']);
+  e.ok(['drop', '1', '--why', 'not wanted', '--words', 'w']);
+  assert.match(e.ok(['tag', 'feature:x', '--park', '--why', 'later', '--words', 'later']), /^tag feature:x parked: 1 card put away$/m);
+}));
+
 test('series: progress counts, parking hides cards from Ready and proposals, an agent cannot close a declared series', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--tag', 'rel', '--c', '[see] ok', '--area', 'x', '--words', 'w']);

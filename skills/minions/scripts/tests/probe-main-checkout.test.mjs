@@ -43,6 +43,18 @@ test('a probe a worker reports that names the main checkout does not refuse the 
   assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
 }));
 
+test('a probe that gives the board folder as a bare argument is registered on a card not landed, and one that names a file in the main checkout through the placeholder is refused', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[run] green', '--words', 'w']);
+  const refused = e.run(['probe', '1', 'node {root}/check.mjs']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.all, /the probe names the main checkout, /);
+  const file = path.join(e.dir, '.minions', 'probes', 'x', 'reads-record.mjs');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "import fs from 'node:fs';\nimport path from 'node:path';\nprocess.exit(fs.existsSync(path.join(process.argv[2], '.minions')) ? 1 : 2);\n");
+  assert.match(e.ok(['probe', '1', 'node {probes}/x/reads-record.mjs {root}']), /^P1 guards card 1: red now/m);
+}));
+
 test('a relative path that holds the board folder name inside a longer path does not name the main checkout', async () => {
   const { namesMainCheckout } = await import('../lib/probes.mjs');
   assert.equal(namesMainCheckout('/app', 'node src/app/check.mjs'), false);

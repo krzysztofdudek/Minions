@@ -100,7 +100,7 @@ The rules scoped to the requirement reach the brief under `Rules in force for yo
 
 Every brief (worker, reviewer and lead) prints its boundaries and its rules the same way.
 A line names its ground in brackets after who made it, the parts joined by ` · `, several of one kind by ` or ` (each part of a decision recorded before 0.4.0 on its own): `tag <root> › … › <tag>`, the tag with every tag above it from the top of the tree; `area <a>`; `card <numbers>`; a rule scoped by role alone has none.
-Boundaries come first, under their own heading; then the rules, widest first: those without a ground, then by area depth, then by the depth of their tag in the tree from the top down, then those scoped to a card, the older first among equals.
+Boundaries come first, under their own heading; then the rules, widest first: those without a ground, then by area depth, then by the depth of their tag in the tree from the top down, then those scoped to a card, the older first among equals. A rule with several scopes of one kind (any of them) is placed by the widest of those that reach a card of the brief.
 A rule recorded over another (`decide --over`, 7.4) stands below it whatever its ground, its line says `holds over D<n>` and the other's `gives way to D<n>`, both only when the brief holds both.
 The fixed sentence after the rules says how to read the order.
 A requirement shared by two cards of the brief is given once, and the second card says `(above)`.
