@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, BIN, SCRIPT, parts } from './helpers.mjs';
+import { withEnv, script, commitFile, BIN, SCRIPT, parts, probeScript } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
@@ -215,7 +215,7 @@ test('gate: not ready with blockers, debt, a red checkpoint check or a red stand
   assert.match(e.run(['gate']).out, /not ready: full red at the tip/);
   fs.rmSync(flag);
   e.ok(['run', 'full']);
-  const pr = script(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('g.txt') ? 0 : 1);\n");
+  const pr = probeScript(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('g.txt') ? 0 : 1);\n");
   e.ok(['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', pr, '--words', 'w']);
   const wt2 = wtOf(e.ok(['dispatch', '3']));
   commitFile(wt2, 'g.txt', 'g\n', '3: g');

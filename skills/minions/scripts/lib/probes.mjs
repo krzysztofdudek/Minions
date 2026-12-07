@@ -4,7 +4,7 @@ import { NEXT } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { runCommand, runTogether, probesDir } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
-import { Refusal, sha256File, samePath } from './util.mjs';
+import { Refusal, sha256File, samePath, insidePath } from './util.mjs';
 import { probeRoot, holdsFile } from './carried.mjs';
 
 export const PROBE_TIMEOUT = 300;
@@ -100,7 +100,38 @@ function namesFolder(text, dir) {
   return false;
 }
 
-export const MAIN_CHECKOUT_WAY = 'write the command against {dir}, the checkout the probe runs in';
+const FULL_PATH = /(?:^|[\s"'=:(<>|;&`])((?:\/|[A-Za-z]:[\\/])[^\s"'`;|&<>()]+)/g;
+
+function toolFolders() {
+  return String(process.env.PATH ?? '').split(path.delimiter).filter((d) => path.isAbsolute(d));
+}
+
+export function fileOutside(root, cmd, inside = []) {
+  const kept = [root, ...inside.filter(Boolean)];
+  const tools = toolFolders();
+  for (const m of String(cmd).matchAll(FULL_PATH)) {
+    const file = m[1];
+    let ok = false;
+    try {
+      ok = fs.statSync(file).isFile();
+    } catch {}
+    if (!ok) continue;
+    if (kept.some((dir) => insidePath(file, dir))) continue;
+    if (tools.some((dir) => samePath(path.dirname(file), dir))) continue;
+    return file;
+  }
+  return null;
+}
+
+export function fileOutsideText(file) {
+  return `the probe names ${file} by its full path, outside the board's folder: nothing records that file, so it can change unseen, and once its folder is emptied the probe fails at every run`;
+}
+
+export function fileOutsideRefusal(root, file) {
+  return new Refusal(fileOutsideText(file), `do: write it under ${probesDir(root)} and name it in the command as {probes}/<its path there>, then register the probe again`);
+}
+
+export const MAIN_CHECKOUT_WAY ='write the command against {dir}, the checkout the probe runs in';
 
 export function mainCheckoutText(root) {
   return `the probe names the main checkout, ${root}: it tests that checkout, which gets the change only when the batch lands, so the probe cannot pass before then`;
@@ -214,6 +245,8 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   if (missing.length) throw new Refusal(probeMissingText(missing), `do: write ${missing.map((f) => path.join(probesDir(ctx.root), ...f.split('/'))).join(', ')} first, then register the probe again`);
   if (!card.landed && namesMainCheckout(ctx.root, cmd)) throw mainCheckoutRefusal(ctx.root);
   const dir = cwd ?? probeCheckout(ctx, card);
+  const outside = fileOutside(ctx.root, cmd, [dir]);
+  if (outside) throw fileOutsideRefusal(ctx.root, outside);
   const files = probeFiles(ctx.root, cmd);
   const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: dir, timeout: PROBE_TIMEOUT, expect: 'fail' });
   if (run.exit === 0) return { passes: true, run };

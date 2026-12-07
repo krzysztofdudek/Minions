@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, revParse } from './git.mjs';
 import { runCommand, probesDir } from './runs.mjs';
-import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, PROBE_TIMEOUT } from './probes.mjs';
+import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, PROBE_TIMEOUT } from './probes.mjs';
 import { worktreePath, removeWorktree } from './batches.mjs';
 import { parseLabel } from './ids.mjs';
 import { twinsOf } from './state.mjs';
@@ -52,6 +52,8 @@ export function twinEntries(ctx, batch, twins, cards, wt, refuse) {
       if (!ok) refuse(`${at}: ${f} is not a file`);
     }
     if (namesMainCheckout(ctx.root, x.cmd)) refuse(`${at}: its command names the board's folder by its full path, ${ctx.root}, where its file is not recorded and can change unseen: name it as {probes}/${twinFolder(batch)}/<its file name>`);
+    const outside = fileOutside(ctx.root, x.cmd, [wt]);
+    if (outside) refuse(`${at}: its command names ${outside} by its full path, outside the board's folder, where nothing records it: it can change unseen, and once its folder is emptied the twin fails at every run: give it under "files" and name it as {probes}/${twinFolder(batch)}/${path.basename(outside)}`);
     const names = sources.map((f) => path.basename(f));
     if (new Set(names).size !== names.length) refuse(`${at}: two of its files share the name ${names.find((n, k) => names.indexOf(n) !== k)}`);
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });

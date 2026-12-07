@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, PATIENCE, parts } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, PATIENCE, parts, probeScript } from './helpers.mjs';
 import { actsText } from '../lib/views.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -61,8 +61,8 @@ test('a found entry of a report arrives shaped; only a failing probe lets a foun
   const wt = wtOf(e.ok(['dispatch', '1']));
   assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /gets that command as its `probe` and goes straight to Ready; anything else waits for the owner's word\.$/m);
   commitFile(wt, 'p.txt', 'p\n', '1: p');
-  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
-  const pass = script(e, 'pass.mjs', 'process.exit(0)\n');
+  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
+  const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [
     { plain: 'The owner would lose time.', title: 'seen by eye' },
     { plain: 'The owner would lose time.', title: 'has a line', c: '[see] fixed on a phone' },
