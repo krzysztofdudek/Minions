@@ -16,8 +16,8 @@ const B = './cmd-board.mjs';
 const V = './views.mjs';
 const W = './cmd-work.mjs';
 
-const TAG_USAGE = 'tag [<tag>] [--title "…"] [--c "<criterion>"]… [--close|--reopen|--park [--why "…"]|--unpark] [--words "…"]';
-const TAG_BOOLEANS = ['close', 'reopen', 'park', 'unpark'];
+const TAG_USAGE = 'tag [<tag>] [--title "…"] [--c "<criterion>"]… [--parent <tag>|--unparent] [--close|--reopen|--park [--why "…"]|--unpark] [--words "…"]';
+const TAG_BOOLEANS = ['close', 'reopen', 'park', 'unpark', 'unparent'];
 
 export const COMMANDS = {
   init: { usage: 'init "<goal>" --words "…" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…', booleans: ['shared'], root: false, run: lazy(B, 'cmdInit') },
@@ -41,7 +41,7 @@ export const COMMANDS = {
   defer: { usage: 'defer <cards> --why "…" (the lead, for its intake: --line "…")', run: lazy(B, 'cmdMark', 'deferred') },
   reopen: { usage: 'reopen <cards> --why "…"', run: lazy(B, 'cmdMark', 'open') },
   move: { usage: 'move <card> --top | --bottom | --before <card> | --after <card>', booleans: ['top', 'bottom'], run: lazy(B, 'cmdMove') },
-  probe: { usage: 'probe <card> "<command>" [--at <commit>]   or   probe retire <P> --why "…" --words "…"', run: lazy(B, 'cmdProbe') },
+  probe: { usage: 'probe <card> "<command>" [--at <commit>]   or   probe retire <P> --why "…" --words "…"   or   probe exclusive <P> [--off] --why "…"', booleans: ['off'], run: lazy(B, 'cmdProbe') },
   probes: { usage: 'probes', read: true, run: lazy(V, 'cmdProbes') },
   exhibit: { usage: 'exhibit <card> <file> [--caption "…"]', run: lazy(B, 'cmdExhibit') },
   import: { usage: 'import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"', booleans: ['dry'], run: lazy('./import.mjs', 'cmdImport') },
@@ -73,7 +73,7 @@ export const COMMANDS = {
   filed: { usage: 'filed [--words "<start of a sentence>" | --all | --ref <system>:<key>…]', booleans: ['all'], wordsFilter: true, read: true, run: lazy('./filed.mjs', 'cmdFiled') },
   health: { usage: 'health [<indicator>]', read: true, run: lazy(V, 'cmdHealth') },
   stats: { usage: 'stats', read: true, run: lazy(V, 'cmdStats') },
-  release: { usage: 'release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--batch <B>] [--write --words "…"]', booleans: ['write'], run: lazy('./changelog.mjs', 'cmdRelease') },
+  release: { usage: 'release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--batch <B>] [--write --words "…"]', booleans: ['write'], readUnless: 'write', run: lazy('./changelog.mjs', 'cmdRelease') },
   gate: { usage: 'gate [--tag <t>]', read: true, run: lazy(V, 'cmdGate') },
   board: { usage: 'board [--json]', read: true, run: lazy(V, 'cmdBoard') },
   dispatch: { usage: 'dispatch <cards> [--worker <name>] [--model "<text>"] [--here | --bring] [--force]', booleans: ['here', 'bring', 'force'], run: lazy(W, 'cmdDispatch') },

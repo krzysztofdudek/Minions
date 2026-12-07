@@ -25,6 +25,7 @@ The tool: <the tool's own name, as in section 5>
 ```
 
 The digest carries the one line about the owner (7.3): how many questions to him are written and how many things wait to be written up, with `minions owner`.
+Under it, when anything waits on him, one line names each thing by the name he answers with, at most 12: `what waits on the owner, by the name he answers with (<name>: <answer>): Q1 question "…" · 4 idea "…" · 5 own task "…"`. `next` prints the same line.
 It counts nothing put off until later (7.2) and no agents' rulings.
 
 The second line says who the caller is.

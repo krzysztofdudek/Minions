@@ -402,7 +402,7 @@ function proofOf(b, card) {
 export function seriesState(ctx, tag) {
   const b = ctx.board();
   const s = b.series.get(tag);
-  const cards = [...b.cards.values()].filter((c) => c.tags.includes(tag)).sort(compareNos);
+  const cards = b.tagCards(tag).sort(compareNos);
   if (!s && !cards.length) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
   const p = b.seriesProgress(tag);
   return {
