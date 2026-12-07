@@ -1612,7 +1612,7 @@ export function cmdAnswer(ctx) {
   if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope …`));
   const withdrawn = ctx.board().withdrawnOf(q);
-  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer; it comes back when a card it holds is reopened`, ctx.cmd(`show Q${q.no}`));
+  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer${q.blocks.length || q.refs.length ? '; it comes back when a card it holds is reopened' : ''}`, ctx.cmd(`show Q${q.no}`));
   if (q.to === 'owner') ctx.requireOwner(`the answer to Q${q.no}`);
   if (pickRaw != null && q.to !== 'owner') throw new Refusal(`--pick is the owner's pick of an option: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['pick'] }));
   const pick = pickRaw != null ? pickArg(ctx, q, pickRaw) : null;

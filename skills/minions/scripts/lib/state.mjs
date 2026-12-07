@@ -1164,10 +1164,19 @@ export class Board {
 
   withdrawnOf(q) {
     return this.m(`withdrawn:${q.id}`, () => {
+      if (q.answer) return null;
       const held = this.heldAll(q);
-      if (q.answer || !this.allFinished(held)) return null;
+      if (!this.allFinished(held)) return this.decidedOnTag(q);
       return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
     });
+  }
+
+  // a question about a tag that nothing waits on leaves the owner's list once he ticks the whole tag after it was asked
+  decidedOnTag(q) {
+    const s = q.waits === 'nothing' && q.series ? this.series.get(q.series) : null;
+    const at = s?.tickN?.all;
+    if (!(at > q.n)) return null;
+    return { cards: [], why: `the tag ${s.tag} was ticked after the question was asked` };
   }
 
   allFinished(cards) {
@@ -1783,8 +1792,11 @@ const HANDLERS = {
   tick(b, e) {
     const idx = e.index == null ? 'all' : e.index;
     const tag = tickedTag(e);
-    if (tag) b.series.get(tag)?.ticks.add(idx);
-    else {
+    if (tag) {
+      const s = b.series.get(tag);
+      s?.ticks.add(idx);
+      if (s) (s.tickN ??= {})[idx] = e.n;
+    } else {
       const c = b.cards.get(e.card);
       c?.ticks.add(idx);
       if (c) (c.tickN ??= {})[idx] = e.n;

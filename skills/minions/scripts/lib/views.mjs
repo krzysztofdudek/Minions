@@ -663,7 +663,7 @@ export function cmdShow(ctx) {
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
       const withdrawn = b.withdrawnOf(ent);
-      if (withdrawn) out.push(`withdrawn: ${withdrawn.why}; it comes back when a card it holds is reopened`);
+      if (withdrawn) out.push(`withdrawn: ${withdrawn.why}${ent.blocks.length || ent.refs.length ? '; it comes back when a card it holds is reopened' : ''}`);
       json = { ...json, text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrite: b.toRewrite(ent), rewriteWhy: b.rewriteWhy(ent), rewrites: ent.rewrites ? `Q${b.questions.get(ent.rewrites)?.no}` : null, answer: ent.answer, to: ent.to, who: ent.who, withdrawn: withdrawn?.why ?? null };
       break;
     case 'agent':
