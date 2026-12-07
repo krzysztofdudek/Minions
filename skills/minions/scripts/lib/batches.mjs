@@ -661,8 +661,14 @@ function reportBatch(ctx, batch, data) {
   if (ruled?.commit && ruled.commit === tip && ruled.n > (batch.reports.at(-1)?.n ?? 0) && !ruling) {
     throw reportRefusal(ctx, `B${batch.no} came back because ${ruled.detail}, and ${short(tip)} is the work it came back with: read ${ctx.cmd(`brief B${batch.no}`)}, change what you built under the old ruling and commit; if nothing you built depends on it, say why under "ruling" in the report`);
   }
-  const twins = proveTwins(ctx, batch, twinsGiven, wt);
   const stack = inGit ? stackOnReport(ctx, batch, wt, tip) : {};
+  // nothing is recorded here: a recorded report leaves the batch reported, and a reported batch cannot report again once it has caught up
+  // a report that takes work out of the batch is recorded as it is, so that work comes out before any catch-up
+  const omitted = batch.active.filter((id) => !cards[id]).map((id) => ctx.board().cards.get(id)).filter(Boolean);
+  const takingOut = inGit && !batch.here && leftCommits(ctx.board(), batch, wt, tip, omitted).length > 0;
+  const behind = takingOut ? null : catchUpOf(ctx, batch);
+  if (behind) return { lines: [`B${batch.no} ${catchUpText(ctx, batch, behind, 'report again')}`], batch };
+  const twins = proveTwins(ctx, batch, twinsGiven, wt);
   const who = { by: batch.worker };
   const stuckEvents = [];
   for (const id of batch.active) {
@@ -1190,9 +1196,9 @@ export function catchUpOf(ctx, batch) {
   return files.length ? { target: target.name, files } : null;
 }
 
-export function catchUpText(ctx, batch, c) {
+export function catchUpText(ctx, batch, c, then = 'keep working on your cards') {
   const n1 = ctx.board().cardsOf(batch.active)[0]?.no ?? batch.no;
-  return `${c.target} changed ${filesShown(c.files)}, which this checkout changes too: merge ${c.target} into your branch (git merge ${c.target} -m "${n1}: catch up with ${c.target}"), resolve what conflicts without leaving conflict markers, commit, and keep working on your cards. Catching up is not an attempt.`;
+  return `${c.target} changed ${filesShown(c.files)}, which this checkout changes too: merge ${c.target} into your branch (git merge ${c.target} -m "${n1}: catch up with ${c.target}"), resolve what conflicts without leaving conflict markers, commit, and ${then}. Catching up is not an attempt.`;
 }
 
 // Asked at the report: after a landing the target holds every tip. Work done in place, or merged before its report, is on the target too, so a commit there is left out only when the record shows that another batch brought it.
@@ -1764,8 +1770,8 @@ export function goneCards(b, batch) {
   return [...went, ...stuck.map((c) => ({ card: c, to: null, why: c.stuck.state }))];
 }
 
-export function leftCommits(b, batch, dir, tip) {
-  const left = goneCards(b, batch);
+export function leftCommits(b, batch, dir, tip, omitted = []) {
+  const left = [...goneCards(b, batch), ...omitted.map((card) => ({ card, to: null, why: 'missing' }))];
   if (!left.length || !dir || !tip || !revParse(dir, tip)) return [];
   const t = targetOf(b, batch.repo ?? null);
   const from = revParse(dir, t.ref) ? t.ref : batch.base;

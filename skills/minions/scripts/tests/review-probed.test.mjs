@@ -22,7 +22,7 @@ function mergeMain(wt, text) {
   return git(wt, 'rev-parse', 'HEAD');
 }
 
-test('after a changes verdict whose findings all had probes, the fix lands on its probes, but commits added after the batch came back again wait for a review of those commits', withEnv({}, (e) => {
+test('after a changes verdict whose findings all had probes, the fix lands on its probes, but commits added after the batch caught up with main wait for a review of those commits', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['add', 'login', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -32,7 +32,7 @@ test('after a changes verdict whose findings all had probes, the fix lands on it
   const fixed = commitFile(wt, 'safe.txt', 'safe\n', '1: safe');
   commitFile(e.dir, 'other.txt', 'landed by another batch\n', 'another batch lands');
   commitFile(e.dir, 'README.md', 'from main\n', 'main changes the readme');
-  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 back to you: conflict with main/);
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 main changed README\.md, which this checkout changes too: merge main into your branch/m);
   const merged = mergeMain(wt, 'resolved\n');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 reported: waits for a review/);
   const land = e.run(['land', 'B1']);
@@ -81,7 +81,7 @@ test('a batch past its rounds whose last changes verdict had probes for every fi
   changesWithProbe(e, wt);
   commitFile(wt, 'safe.txt', 'safe\n', '1: safe');
   commitFile(e.dir, 'README.md', 'from main\n', 'main changes the readme');
-  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 back to you: conflict with main/);
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 main changed README\.md, which this checkout changes too: merge main into your branch/m);
   mergeMain(wt, 'resolved\n');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 reported: waits for a review/);
   const v2 = e.ok(['review', 'B1']);
