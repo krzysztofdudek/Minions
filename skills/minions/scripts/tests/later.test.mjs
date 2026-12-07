@@ -253,7 +253,7 @@ test('a question asked about one card is put off and brought back by the card nu
   e.ok(['ask', 'does the header read like the paper invoice?', '--context', 'Only you can say.', '--option', 'it does => done', '--option', 'it does not => back', '--act', '1 tick 1', '--act', '2 return 1', '--recommend', '1', '--because', 'it matches', '--nothing-waits', '--card', '1']);
   assert.match(e.ok(['later', '1', '--words', '1: later']), /^card 1 put off until .*: it leaves your list until then$/m);
   assert.deepEqual(putOff(e), [['1', `until ${tomorrow()}`, '1: later']]);
-  assert.match(e.ok(['owner']), /^- 1 .* · until .*later 1 --back --words "…"$/m);
+  assert.match(e.ok(['owner']), /^- 1 .* · until .*later 1 --back --words "…" \(he says 1: now\)$/m);
   assert.match(e.ok(['later', '1', '--back', '--words', '1: now']), /^card 1 is back on your list$/m);
   assert.deepEqual(putOff(e), []);
   e.ok(['later', 'Q1', '--words', 'w']);
