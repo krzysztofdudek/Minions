@@ -235,7 +235,7 @@ export function workerBrief(ctx, batch) {
   section(out, 'What earlier workers left about this area', areas.filter((a) => b.notes.get(a)).map((a) => `${a}: ${b.notes.get(a).text}`));
   const known = knownAlready(b, cards);
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}${c.area ? ` · area ${c.area}` : ''}]`));
-  section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards));
+  section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards, batch.repo ?? null));
   if (!batch.here && batch.base && batch.worktree) {
     const log = git(batch.worktree, ['log', '--oneline', '-n', '20', `${batch.base}..HEAD`], { allowFail: true });
     if (log.ok && log.out) section(out, 'Already done here', log.out.split('\n'));
@@ -298,6 +298,7 @@ export function visitBrief(ctx, batch) {
   section(out, 'The pull request', pr);
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  section(out, 'Red on the target, known and being fixed', knownRedLines(b, b.cardsOf(batch.active), batch.repo ?? null));
   const worker = b.config.mergeBy(batch.repo ?? null) === 'worker';
   const hold = b.batchHold(batch);
   out.push('', '## How you visit',
@@ -430,7 +431,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   }
   const known = knownAlready(b, cards);
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}]`));
-  section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards));
+  section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards, review.repo ?? null));
   section(out, 'Rules in force for you', dec.rules);
   runningChoices(out, b, cards);
   const green = runs.filter((r) => r.exit === 0).pop() ?? runs.pop();

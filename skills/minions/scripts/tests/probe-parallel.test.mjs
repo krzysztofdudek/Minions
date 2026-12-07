@@ -86,12 +86,12 @@ function guardedThenBroken(e, parallel) {
   return { out, runs: probeRuns(e, from) };
 }
 
-test('probes run at once are recorded as one after another would be: the same runs in the same order, with their output and verdict, ending with the first red', withEnv({}, (one) => withEnv({}, (many) => {
+test('probes run at once are recorded as one after another would be: the same runs in the same order, with their output and verdict, ending with the first red and its run once more on the target\'s tip', withEnv({}, (one) => withEnv({}, (many) => {
   const a = guardedThenBroken(one, 1);
   const b = guardedThenBroken(many, 3);
   assert.match(a.out, /B2 back to you: P2 \(card 2: part 2\) fails after this change/);
   assert.match(b.out, /B2 back to you: P2 \(card 2: part 2\) fails after this change/);
-  assert.deepEqual(a.runs.map((r) => [r.probe, r.exit]), [['p1', 0], ['p2', 3]]);
+  assert.deepEqual(a.runs.map((r) => [r.probe, r.exit, r.where]), [['p1', 0, 'landing'], ['p2', 3, 'landing'], ['p2', 0, 'target']]);
   assert.deepEqual(b.runs, a.runs);
   assert.match(b.runs[1].log, /probe p2 saw go\.txt/);
 })(one)));

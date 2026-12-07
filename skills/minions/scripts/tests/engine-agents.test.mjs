@@ -72,7 +72,7 @@ test('engine: when the wrapper around an agent dies, what is left of the agent i
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await until('the first agent wrote its pid', () => fs.existsSync(pids));
   await until('its wrapper recorded it', () => fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid')));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids);
   assert.ok(pidAlive(first));
   const wrapper = of(e, 'agent.start')[0].pid;
   process.kill(wrapper, 'SIGKILL');
@@ -98,7 +98,7 @@ test('engine: an agent whose wrapper dies before it records the agent is still s
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await until('the first agent wrote its pid', () => fs.existsSync(pids));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids);
   const wrapper = of(e, 'agent.start')[0].pid;
   process.kill(wrapper, 'SIGKILL');
   await until('the wrapper is gone', () => !pidAlive(wrapper));
@@ -257,7 +257,7 @@ test('engine: cancelling a batch ends the worker running on it, and what the wor
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await until('the worker wrote its pid', () => fs.existsSync(pids));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids);
   assert.ok(pidAlive(first));
   const copy = e.json(['show', 'B1']).worktree;
   try {
@@ -336,8 +336,7 @@ test('engine: a worker running on a batch that is cancelled gives up the dev con
   setup(e, { worker: SLEEPER });
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
-  await until('the worker wrote its pid', () => fs.existsSync(pids));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids);
   const copy = e.json(['show', 'B1']).worktree;
   const docker = stubDocker(e, { id1: copy }, { [imageOf(copy)]: true });
   const was = process.env.PATH;
