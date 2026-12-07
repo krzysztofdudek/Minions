@@ -238,3 +238,39 @@ test('push: a red CI run whose failing tests an open defect already names is add
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 2, 'a failing test no defect names files a second one');
   assert.notEqual(of(e, 'ci').at(-1).card, one.card);
 }));
+
+test('push: a red CI run on a test that only a put-away defect names files a new defect, and the put-away defect stays put away', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 2: CI fails on next: test \(windows-latest\)/);
+  e.ok(['defer', '2', '--why', 'the fault is gone: the last run is green', '--words', 'put it away']);
+  await landCard(e, 'make more', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 12, ['test (ubuntu-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 4: CI fails on next: test \(ubuntu-latest\)/);
+  assert.equal(e.json(['show', '2']).column, 'parked');
+  assert.equal(e.json(['show', '4']).column, 'ideas');
+}));
+
+test('push: a red CI run on a test that a defect awaiting its look names files a new defect, and that defect is not closed by it', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 2: CI fails on next: test \(windows-latest\)/);
+  e.ok(['probe', '2', 'test -f {dir}/work-B2.txt']);
+  e.ok(['edit', '2', '--class', 'routine', '--difficulty', 'mechanical', '--area', 'a', '--words', 'w']);
+  e.ok(['accept', '2', '--note', 'a fault in work the owner accepted']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /B2 dispatched/);
+  await settle(e);
+  e.ok(['_engine', '--once'], { env: ci.env });
+  assert.equal(e.json(['show', '2']).column, 'checking');
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 12, ['test (windows-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 3: CI fails on next: test \(windows-latest\)/);
+  assert.equal(e.json(['show', '2']).column, 'checking');
+}));
