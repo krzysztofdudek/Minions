@@ -662,6 +662,7 @@ function keepsSituation(ctx, lead) {
     moves: [
       `when his words keep the default (they say to leave it, or name the default in other words): ${read('keeps')}`,
       `when they choose anything else, or change the default: ${read('against')}`,
+      ...built.filter((x) => x.state === 'reported').map((x) => `send B${x.no} back to work: a fresh worker takes it over, and nothing lands it until that worker reports: ${ctx.cmd(`takeover B${x.no} --why "…"`)}`),
     ],
   };
 }
@@ -684,11 +685,14 @@ function waitSituation(ctx, lead) {
     unshown: [`show the fault with a probe that is red on the target: ${w.move}. Run the code of the current directory, on a throwaway board, never the live record. Write the command against {dir}: a command that names the main checkout's path is refused.`, ...(answer ? [`his answer to Q${answer.no}, "${answer.answer.text}", decides it: when it says to repair it, take it into work on that word: ${ctx.cmd(`accept ${cardNo} --note "his answer to Q${answer.no}: <his words>"`)}; when it says to leave it, put it away or drop it: ${ctx.cmd(`defer ${cardNo} --why "…"`)}, ${ctx.cmd(`drop ${cardNo} --why "…"`)}`] : []), `when no command can show it, the lead decides it, and it counts in the owner's daily line: take it into work on the other evidence (a red run, a failing CI run): ${ctx.cmd(`accept ${cardNo} --note "<the other evidence, in one line>"`)}; or put it away or drop it: ${ctx.cmd(`defer ${cardNo} --why "…"`)}, ${ctx.cmd(`drop ${cardNo} --why "…"`)}`],
   }[w.kind] ?? [];
   const named = cards.length ? ` Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.` : '';
-  if (w.kind === 'unshown') return { cards, text: `${w.what}, since ${w.since} (${w.long}).${named}`, moves: [...back, ...own] };
+  const sends = [...new Set([b.batches.get(w.ref), ...cards.map((c) => b.batchOf(c))])]
+    .filter((x) => x?.state === 'reported')
+    .map((x) => `send B${x.no} back to work: a fresh worker takes it over, and nothing lands it until that worker reports: ${ctx.cmd(`takeover B${x.no} --why "…"`)}`);
+  if (w.kind === 'unshown') return { cards, text: `${w.what}, since ${w.since} (${w.long}).${named}`, moves: [...back, ...own, ...sends] };
   return {
     cards,
     text: `Nobody holds this: ${w.what}, since ${w.since} (${w.long}).${named}`,
-    moves: [...back, ...own, `write it up for the owner when it is his: ${ownerAsk(ctx)}`],
+    moves: [...back, ...own, ...sends, `write it up for the owner when it is his: ${ownerAsk(ctx)}`],
   };
 }
 

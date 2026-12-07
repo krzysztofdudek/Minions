@@ -1944,7 +1944,7 @@ const HANDLERS = {
     batch.worker = e.worker;
     batch.workers.push(e.worker);
     if (e.model) batch.model = e.model;
-    if (batch.state === 'back') batch.state = 'open';
+    if (batch.state === 'back' || batch.state === 'reported') batch.state = 'open';
     touch(batch, e);
   },
   'batch.cancel'(b, e) {

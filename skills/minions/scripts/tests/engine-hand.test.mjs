@@ -243,6 +243,31 @@ test('engine: a takeover with the engine on and nothing driving it says so and n
   assert.doesNotMatch(out, /on its next round/);
 }));
 
+test('engine: a takeover of a reported batch reopens it: the engine starts its new worker, and nothing lands the batch until that worker reports', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'nothing lands on its own']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  const server = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const out = e.ok(['takeover', 'B1', '--why', 'the ruling: it does not land as it is']);
+  fs.rmSync(server);
+  assert.match(out, /^the engine starts its worker w1-2 on its next round/m);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+  e.ok(['set', 'land.auto', 'true', '--words', 'land it once it is reported again']);
+  assert.match(tick(e), /A2 worker w1-2 started on B1/);
+  await settle(e);
+  tick(e);
+  const reports = of(e, 'batch.report');
+  const [landed] = of(e, 'batch.land');
+  assert.equal(reports.length, 2, 'the new worker reported');
+  assert.ok(landed, 'the batch landed');
+  assert.ok(landed.n > reports[1].n, 'it landed only after the new worker reported');
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+}));
+
 test('engine: next says the engine waits for a server or hub when nothing drives it, and names how to start one', withEnv({}, async (e) => {
   setup(e);
   const undriven = e.ok(['next']);
