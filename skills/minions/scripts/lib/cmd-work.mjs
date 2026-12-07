@@ -341,9 +341,10 @@ export function cmdLead(ctx) {
     if (t && !filedForAnswer(ctx, t)) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}${t.answer ? ', or file a card for what he says is missing and close with --made <card>' : ''}; nothing is recorded`, tickAsk(ctx, t));
   }
   if (lead.situation !== 'drift') {
+    const b = ctx.board();
     const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;
     refuseUnmoved(ctx, lead, made);
-    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: made ? { made: made.id } : { failed: true } }]);
+    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: made ? { made: made.id, ...(leavesWithOwner(b, lead, made) ? { product: true } : {}) } : { failed: true } }]);
     if (made) ctx.out(`L${lead.no} closed: made ${made.kind_ === 'card' ? `a change to card ${made.no}` : ctx.board().label(made)} · ${cut(note, 120)}`);
     else ctx.out(`L${lead.no} closed: no record named, a failed call · ${cut(note, 120)}`);
     return;
@@ -373,10 +374,15 @@ export function cmdLead(ctx) {
   ctx.out(`L${lead.no} closed: ${became} · ${cut(note, 120)}`);
 }
 
+// a lead on a defect no command shows that names an open question to the owner says it is about the product: it stays his
+function leavesWithOwner(b, lead, made) {
+  return lead.situation === 'wait' && !!lead.key?.startsWith('unshown:') && made?.kind_ === 'question' && made.to === 'owner' && !made.answer && (made.blocks.includes(lead.ref) || made.card === lead.ref);
+}
+
 // a call closes once its thing moved or something named holds it: an open question to the owner, or another open batch or card
 function refuseUnmoved(ctx, lead, made) {
   const b = ctx.board();
-  const held = (ids) => holds(b, made, ids) || b.questionsOpen().some((q) => q.lead === lead.id);
+  const held = (ids) => leavesWithOwner(b, lead, made) || holds(b, made, ids) || b.questionsOpen().some((q) => q.lead === lead.id);
   const refuse = (what, move) => {
     throw new Refusal(`L${lead.no} cannot close yet: ${what}; nothing is recorded`, move);
   };
@@ -404,7 +410,7 @@ const MADE_KINDS = ['decision', 'question', 'card', 'batch', 'review'];
 function madeRecord(ctx, lead, token) {
   const ent = ctx.resolve(String(token ?? ''), MADE_KINDS);
   const b = ctx.board();
-  if (!b.events.some((e) => e.n > lead.n && e.do !== 'lead.close' && mentions(e, ent.id))) {
+  if (!(ent.kind_ === 'question' && b.takeable(ent) && leavesWithOwner(b, lead, ent)) && !b.events.some((e) => e.n > lead.n && e.do !== 'lead.close' && mentions(e, ent.id))) {
     throw new Refusal(`${b.label(ent)} was not written or changed since L${lead.no} opened: --made names the record this call made, a decision, a question, a card change, a landing or a review it gave a fresh reviewer; nothing is recorded`, ctx.retry('--made <D|Q|card|B|V>', { drop: ['made'] }));
   }
   return ent;

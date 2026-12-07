@@ -672,20 +672,23 @@ function waitSituation(ctx, lead) {
   const cards = b.cardsOf(w?.cards ?? lead.cards ?? []);
   if (!w) return { cards, text: 'What this call was raised for no longer waits on the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const cardNo = b.cards.get(w.ref)?.no ?? '<card>';
-  const answer = w.kind === 'unshown' ? [...b.questions.values()].filter((q) => q.answer && q.answer.by !== 'engine' && (q.blocks.includes(w.ref) || (q.card === w.ref && b.leads.has(q.lead)))).pop() : null;
+  const open = b.questionsOpen().filter((q) => w.cards.some((id) => q.blocks.includes(id) || q.card === id) && b.takeable(q));
+  const back = open.map((q) => `Q${q.no} asks the owner about it: "${q.text}"${q.options.length ? ` (${q.options.join(' | ')})` : ''}. How to repair a defect no command shows, and whether to show it first, is the lead's: take the question back and decide it yourself: ${ctx.cmd(`answer Q${q.no} --take-back --note "…"`)}. When it asks what the product should do, it stays with him: ${w.kind === 'unshown' ? ctx.cmd(`lead L${lead.no} --made Q${q.no} --note "…"`) : 'ask him again in a question that says only that'}`);
+  const answer = w.kind === 'unshown' ? [...b.questions.values()].filter((q) => q.answer && !q.answer.takenBack && q.answer.by !== 'engine' && (q.blocks.includes(w.ref) || (q.card === w.ref && b.leads.has(q.lead)))).pop() : null;
   const own = {
     unlanded: [`land it: ${w.move}; when it cannot land, the tool says why, and that reason is what you settle`, `cancel it when its work is no longer wanted: ${ctx.cmd(`cancel ${b.label(w.ref)} --why "…"`)}`],
     stopped: [`read the questions it stopped on: ${ctx.cmd(`show ${cardNo}`)}`, `when the answer is technical, record it as a rule the next worker follows, so it does not stop again: ${w.move}`],
     twin: [`keep one batch and cancel the other: ${w.move}`],
+    unheld: [`read it and what it waits for: ${ctx.cmd(`show ${b.cards.has(w.ref) ? cardNo : b.label(w.ref)}`)}`, `bring what it waits for, or free it from that: ${w.move}`],
     silent: [`read what it printed last: ${w.move}`, 'stopping it is the owner\'s (minions stop): write that up for him when it hangs'],
     unshown: [`show the fault with a probe that is red on the target: ${w.move}. Run the code of the current directory, on a throwaway board, never the live record. Write the command against {dir}: a command that names the main checkout's path is refused.`, ...(answer ? [`his answer to Q${answer.no}, "${answer.answer.text}", decides it: when it says to repair it, take it into work on that word: ${ctx.cmd(`accept ${cardNo} --note "his answer to Q${answer.no}: <his words>"`)}; when it says to leave it, put it away or drop it: ${ctx.cmd(`defer ${cardNo} --why "…"`)}, ${ctx.cmd(`drop ${cardNo} --why "…"`)}`] : []), `when no command can show it, the lead decides it, and it counts in the owner's daily line: take it into work on the other evidence (a red run, a failing CI run): ${ctx.cmd(`accept ${cardNo} --note "<the other evidence, in one line>"`)}; or put it away or drop it: ${ctx.cmd(`defer ${cardNo} --why "…"`)}, ${ctx.cmd(`drop ${cardNo} --why "…"`)}`],
   }[w.kind] ?? [];
   const named = cards.length ? ` Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.` : '';
-  if (w.kind === 'unshown') return { cards, text: `${w.what}, since ${w.since} (${w.long}).${named}`, moves: own };
+  if (w.kind === 'unshown') return { cards, text: `${w.what}, since ${w.since} (${w.long}).${named}`, moves: [...back, ...own] };
   return {
     cards,
     text: `Nobody holds this: ${w.what}, since ${w.since} (${w.long}).${named}`,
-    moves: [...own, `write it up for the owner when it is his: ${ownerAsk(ctx)}`],
+    moves: [...back, ...own, `write it up for the owner when it is his: ${ownerAsk(ctx)}`],
   };
 }
 

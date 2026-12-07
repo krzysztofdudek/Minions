@@ -9,7 +9,7 @@ function finished(b, c) {
 // what a closed call named as holding its thing: an open question to someone else, or an open batch or card other than the thing itself
 export function holds(b, ent, ids) {
   if (!ent || ids.includes(ent.id)) return false;
-  if (ent.kind_ === 'question') return !ent.answer && ent.to !== 'lead';
+  if (ent.kind_ === 'question') return !ent.answer && ent.to !== 'lead' && !b.takeable(ent);
   if (ent.kind_ === 'batch') return b.openBatches().some((x) => x.id === ent.id);
   return ent.kind_ === 'card' && !finished(b, ent);
 }

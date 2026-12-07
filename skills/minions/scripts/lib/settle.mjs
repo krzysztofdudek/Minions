@@ -97,6 +97,17 @@ function stateOf(b, t) {
   return st.closed.length && inWork(b, t) ? { ...st, held: true, raise: false, spent: false } : st;
 }
 
+export { rawThings as settleThings };
+
+// how the calls on one card stand, for the thing of this kind that the card is part of
+export function cardCalls(ctx, kind, card, things) {
+  const t = things.find((x) => x.kind === kind && x.cards.some((c) => c.id === card.id));
+  if (!t) return null;
+  const one = t.group ? { ...t, cards: [card], about: [card] } : t;
+  const st = stateOf(ctx.board(), one);
+  return { ...st, held: st.held || writtenUp(ctx.board(), one) };
+}
+
 // a thing waits until it moved, a question to the owner about it is open, or what its last call named holds it; that a call was raised for it settles nothing
 export function consoleThings(ctx, { forOwner = false } = {}) {
   const b = ctx.board();

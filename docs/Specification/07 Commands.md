@@ -145,6 +145,7 @@
   `answer <Q> --read keeps|against --note "<how his words say it>"` on such an answer records the reading (`answer.read`), by the lead or with the owner's words, never by a worker or a reviewer; an answer read already is refused.
   Read as keeping, nothing is sent back; read against, the tool prints the line to file what must be undone and holds the batches built under the default, as above.
   With the engine on and a lead runner set, the engine raises a lead call `keeps` on each such question (11), whose brief quotes the question, its options, its default, the answer and what was built under it, and gives the two readings.
+  `answer <Q> --take-back --note "<why>"`, by the lead alone, closes a question a lead asked the owner about a defect no command shows (9.1) without an answer of his and records no decision: the lead decides the card itself. Any other question to the owner is refused, also one a lead has left with him as a question about the product.
   A batch is built under the default of every open question with a default that names one of its cards or a card they came from (`--card`, `--blocks`, or a reference in `--blocks` that one of its cards carries).
   A question that names no card, such as one the lead asks about a drift entry, is built under by no batch: no brief carries its default, so an answer against it sends no work back and only prints the line to file what must be undone.
 
