@@ -9,6 +9,18 @@ import { probeRoot, holdsFile } from './carried.mjs';
 
 export const PROBE_TIMEOUT = 300;
 
+// exit 1 is the probe's word that the fault is there; any other failure (a setup that broke, a missing option, a crash it caught, a timeout) says it could not look
+export const FAULT_EXIT = 1;
+
+export function showsFault(run) {
+  return run?.state === 'done' && run.exit === FAULT_EXIT && !run.tampered;
+}
+
+export function unrunText(run) {
+  if (run.tampered) return `a file of it changed (${run.tampered})`;
+  return `it exits ${run.exit}, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`;
+}
+
 export function reviewProbeFolder(review) {
   return `V${review.first}-${splitId(review.id)[0]}`;
 }
@@ -285,6 +297,7 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   const files = probeFiles(ctx.root, cmd);
   const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: probeCwd(ctx, cmd, dir), timeout: PROBE_TIMEOUT, expect: 'fail' });
   if (run.exit === 0) return { passes: true, run };
+  if (!showsFault(run)) return { unrun: true, run };
   const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, files, run: run.id, at: at ?? undefined, review: review ?? undefined, filed: filed || undefined, ...(by ? { by } : {}) }]);
   return { probe: p, run };
 }
