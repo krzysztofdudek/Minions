@@ -1412,6 +1412,8 @@ export function cmdAsk(ctx) {
   const ev = partsEvent(parts);
   const carried = old ? { lead: old.lead ?? undefined, about: old.about ?? undefined, detail: old.detail ?? undefined, review: old.review ?? undefined, ...(old.remark && !remark ? { remark: old.remark } : {}) } : {};
   const fallback = ev.default ?? a.get('default');
+  const holding = b.heldAll({ blocks: blocks.map((c) => c.id), refs });
+  if (b.allFinished(holding)) throw finishedHoldRefusal(ctx, to, who, holding);
   if (notBefore) refuseSelfWait(ctx, notBefore, b.heldCards({ blocks: blocks.map((c) => c.id), refs }).map((c) => c.id), 'the question');
   const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id ?? (old?.card || undefined), tag: tag ?? (old?.series || undefined), ...carried, ...(remark ? { remark } : {}), not_before: notBefore }]);
   if (old) ctx.append([{ do: 'answer', question: old.id, text: `rewritten as Q${q.no}`, rewritten: q.id }]);
@@ -1421,6 +1423,13 @@ export function cmdAsk(ctx) {
   const hold = refs.length ? `holds ${refs.join(' ')} (${heldText || 'no card yet'})` : blocks.length ? `holds ${heldText}` : fallback ? `holds nothing; meanwhile: ${fallback}` : 'holds nothing';
   ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}${old ? ` · rewrites Q${old.no}, which is closed` : ''}${notBefore ? ` · not shown to him ${untilText(nb, notBefore)}` : ''}`);
   return q;
+}
+
+function finishedHoldRefusal(ctx, to, who, cards) {
+  const owner = to === 'owner';
+  const named = `${cards.length > 1 ? 'cards' : 'card'} ${cards.map((c) => c.no).join(' ')}`;
+  const instead = owner ? 'with --nothing-waits if nothing waits on the answer, or with --card <n> if it is about one card' : 'without --blocks';
+  return new Refusal(`the question would hold only finished work (${named}), so it would be withdrawn at once and ${askedTo({ to, who })} would never see it: ask it ${instead}; nothing is recorded`, ctx.retry(owner ? '--nothing-waits|--card <n>' : '', { drop: ['blocks'] }));
 }
 
 export function cmdLater(ctx) {
