@@ -6,7 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { withEnv, makeRepo, SCRIPT, until, stopByCommand, track } from './helpers.mjs';
 import { installedCopy, newerInstalled, newerVersion, restartWaits } from '../lib/hub.mjs';
 import { driverText, engineDriver, engineLockDir } from '../lib/engine.mjs';
-import { commonDir } from '../lib/git.mjs';
+import { landLock } from '../lib/batches.mjs';
 
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 
@@ -75,11 +75,9 @@ test('hub: a restart waits for an engine round and for a landing that run, and g
   heldBy(process.ppid);
   fs.writeFileSync(round, JSON.stringify({ at: new Date().toISOString(), busy: null, gap: null }));
   assert.equal(restartWaits([board], board), null);
-  const lock = path.join(commonDir(board), 'minions-land.lock');
-  fs.mkdirSync(lock);
-  fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n`);
+  const release = landLock({ invalidate() {} }, board, { waitMs: 30000 });
   assert.match(restartWaits([board], board), /^a landing runs in board$/);
-  fs.rmSync(lock, { recursive: true, force: true });
+  release();
   assert.equal(restartWaits([board], board), null);
 }));
 
