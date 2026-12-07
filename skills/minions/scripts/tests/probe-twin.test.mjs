@@ -331,3 +331,14 @@ test('with deliver pr a batch that only replaces a probe of its own card lands a
   assert.match(out, /^P1 retired: its twin P2 guards card 1 now$/m);
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
+
+test('a replacement that gives a file its command does not reach is refused, and nothing is recorded', withEnv({}, (e) => {
+  const { wt, twin, report } = faultyProbe(e);
+  commitFile(wt, 'about.txt', 'about us\n', '1: about page');
+  const stray = path.join(e.dir, '.minions', 'probes', 'B1', 'stray.mjs');
+  writeFile(stray, SAYS('about us'));
+  const refused = report([{ ...twin, files: [...twin.files, stray] }]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /the twin of P1: its file stray\.mjs is not reached by its command; nothing is recorded/);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+}));
