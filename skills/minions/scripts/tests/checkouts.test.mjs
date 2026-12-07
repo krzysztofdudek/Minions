@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile } from './helpers.mjs';
+import { removeWorktree } from '../lib/batches.mjs';
 
 function setup(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
@@ -47,4 +48,72 @@ test('health: lists the T3 checkouts that no batch names, with whether each hold
 
   assert.ok(fs.existsSync(path.join(dirty, 'notes.txt')));
   for (const dir of [clean, dirty, loose, kept, named]) assert.ok(fs.existsSync(dir), dir);
+}));
+
+// stands in for docker: `ps` lists the containers whose folder label matches, `rm` removes the ones named, and each call is logged
+function stubDocker(e, containers) {
+  const bin = path.join(e.base, 'docker-bin');
+  const state = path.join(e.base, 'containers.json');
+  const log = path.join(e.base, 'docker.log');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(state, JSON.stringify(containers));
+  fs.writeFileSync(path.join(bin, 'docker'), `#!${process.execPath}
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const all = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
+fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
+if (args[0] === 'ps') {
+  const label = args.find((a) => a.startsWith('label=devcontainer.local_folder=')).slice('label=devcontainer.local_folder='.length);
+  for (const [id, dir] of Object.entries(all)) if (dir === label) console.log(id);
+}
+if (args[0] === 'rm') {
+  for (const id of args.slice(1).filter((a) => !a.startsWith('-'))) delete all[id];
+  fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(all));
+}
+`, { mode: 0o755 });
+  return {
+    run: (fn) => {
+      const was = process.env.PATH;
+      process.env.PATH = `${bin}${path.delimiter}${was}`;
+      try {
+        return fn();
+      } finally {
+        process.env.PATH = was;
+      }
+    },
+    calls: (verb) => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []).filter((c) => c.startsWith(`${verb} `)),
+    left: () => JSON.parse(fs.readFileSync(state, 'utf8')),
+  };
+}
+
+test('removing a checkout removes the dev container started in it and no other', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  const wt = path.join(e.base, 'checkouts', 'B1-landing');
+  git(e.dir, 'worktree', 'add', '-q', '--detach', wt, 'main');
+  const other = path.join(e.base, 'checkouts', 'B2-landing');
+  const docker = stubDocker(e, { id1: wt, id2: other });
+  assert.equal(docker.run(() => removeWorktree({ inside: () => false }, e.dir, wt, null)), null);
+  assert.ok(!fs.existsSync(wt));
+  assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
+  assert.deepEqual(docker.left(), { id2: other });
+}));
+
+test('a checkout that git cannot remove keeps its dev container', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  const docker = stubDocker(e, { id1: e.dir });
+  const warn = docker.run(() => removeWorktree({ inside: () => false }, e.dir, e.dir, null));
+  assert.match(warn, /stays/);
+  assert.ok(fs.existsSync(e.dir));
+  assert.deepEqual(docker.calls('rm'), []);
+  assert.deepEqual(docker.left(), { id1: e.dir });
+}));
+
+test('the dev container of a checkout reached through a link is found by its real path', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  const real = path.join(e.base, 'real');
+  fs.mkdirSync(real);
+  const link = path.join(e.base, 'link');
+  fs.symlinkSync(real, link, 'dir');
+  const wt = path.join(link, 'B1-landing');
+  git(e.dir, 'worktree', 'add', '-q', '--detach', wt, 'main');
+  const docker = stubDocker(e, { id1: path.join(real, 'B1-landing') });
+  assert.equal(docker.run(() => removeWorktree({ inside: () => false }, e.dir, wt, null)), null);
+  assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
 }));
