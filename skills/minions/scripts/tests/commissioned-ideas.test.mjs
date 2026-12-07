@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
+import { setup, settle } from './engine-kit.mjs';
 
 test('an idea about work the owner accepted stays with the lead: the owner gets no write-up and no count for it; a product idea still waits for him', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
@@ -14,4 +15,22 @@ test('an idea about work the owner accepted stays with the lead: the owner gets 
   assert.deepEqual(e.json(['owner']).to_write_up, []);
   assert.doesNotMatch(e.ok(['next']), /to write up/);
   assert.ok(e.json(['board']).settle.some((x) => x.kind === 'ideas' && JSON.stringify(x.cards) === '[2]'));
+}));
+
+test('once work has landed in a repository, a defect with no source is the lead\'s, while an idea or a task with no source still waits for the owner', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['_engine', '--once']);
+  await settle(e);
+  e.ok(['_engine', '--once']);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  e.ok(['add', 'a fault found later', '--kind', 'defect', '--plain', 'You would see it fail.']);
+  e.ok(['add', 'a product idea', '--kind', 'idea', '--plain', 'You would wait less.']);
+  e.ok(['add', 'a task nobody sent', '--plain', 'You would be told sooner.']);
+  const owner = e.ok(['owner']);
+  assert.match(owner, /a product idea/);
+  assert.match(owner, /a task nobody sent/);
+  assert.doesNotMatch(owner, /a fault found later/);
+  assert.equal(e.json(['show', '2']).column, 'ideas');
+  assert.match(e.ok(['accept', '2', '--note', 'a fault in landed work']), /accepted 2/);
 }));

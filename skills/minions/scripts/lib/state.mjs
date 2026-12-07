@@ -670,7 +670,13 @@ export class Board {
     if (this.cardsOf(card.caused_by).some((c) => c.accepted) || this.cardsOf(card.from_cards).some((c) => c.accepted)) return true;
     const src = card.from ? this.entity(card.from) : null;
     if (src?.kind_ === 'batch') return true;
-    return src?.kind_ === 'review' && this.cardsOf(this.reviewScope(src)).some((c) => c.accepted);
+    if (src?.kind_ === 'review' && this.cardsOf(this.reviewScope(src)).some((c) => c.accepted)) return true;
+    return card.kind === 'defect' && this.landedIn(card.repo ?? null);
+  }
+
+  // a fault in the code of a repository where accepted work has landed is a fault in work the owner commissioned
+  landedIn(repo) {
+    return this.m(`landed:${repo ?? ''}`, () => [...this.cards.values()].some((c) => c.accepted && c.landed && (this.batches.get(c.landed.batch)?.repo ?? null) === (repo ?? null)));
   }
 
   isDone(card) {
@@ -754,7 +760,7 @@ export class Board {
   }
 
   holdsOn(card) {
-    return [...this.questions.values()].filter((q) => !q.answer && (q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r))));
+    return this.questionsOpen().filter((q) => q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r)));
   }
 
   heldCards(q) {
@@ -1105,7 +1111,24 @@ export class Board {
   }
 
   questionsOpen() {
-    return [...this.questions.values()].filter((q) => !q.answer);
+    return [...this.questions.values()].filter((q) => this.awaitsAnswer(q));
+  }
+
+  awaitsAnswer(q) {
+    return !q.answer && !this.withdrawnOf(q);
+  }
+
+  withdrawnOf(q) {
+    return this.m(`withdrawn:${q.id}`, () => {
+      const held = this.heldAll(q);
+      if (q.answer || !held.length || !held.every((c) => ['done', 'delivered', 'dropped'].includes(this.column(c)))) return null;
+      return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
+    });
+  }
+
+  heldAll(q) {
+    const byRef = q.refs.length ? [...this.cards.values()].filter((c) => !q.blocks.includes(c.id) && q.refs.some((r) => c.refs.includes(r))).sort(byNo) : [];
+    return [...this.cardsOf(q.blocks), ...byRef];
   }
 
   toRewrite(q) {
