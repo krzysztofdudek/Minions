@@ -151,6 +151,17 @@ export function tamperedFile(root, probe) {
   return null;
 }
 
+// The board's folder is not in git, so no batch or target checkout has it: a command that names a file there by a path from its own folder can run only from the board root.
+const BOARD_FOLDER_PATH = /(?:^|[\s"'])(?:\.\/)?\.minions[\\/]/;
+
+export function runsFromBoardRoot(cmd) {
+  return BOARD_FOLDER_PATH.test(String(cmd));
+}
+
+export function probeCwd(ctx, cmd, dir) {
+  return runsFromBoardRoot(cmd) ? ctx.root : dir;
+}
+
 export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, group, review } = {}) {
   const t = tamperedFile(ctx.root, probe);
   const card = ctx.board().cards.get(probe.card);
@@ -159,7 +170,7 @@ export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, group
     const [ev] = ctx.append([{ do: 'run', no: NEXT, ...common, commit: null, dirty: false, state: 'done', exit: null, secs: 0, tail: `${t} changed since the probe was registered`, tampered: t }]);
     return ev;
   }
-  return runCommand(ctx, { ...common, cwd, timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, probe) });
+  return runCommand(ctx, { ...common, cwd: probeCwd(ctx, probe.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, probe) });
 }
 
 const red = (r) => r.exit !== 0 || !!r.tampered;
@@ -184,7 +195,7 @@ function togetherProbes(ctx, probes, cwd, { where, batch, group, review } = {}, 
   const b = ctx.board();
   const jobs = probes.map((p) => ({
     alone: !!p.exclusive,
-    o: { check: 'probe', cmd: p.cmd, repo: b.cards.get(p.card)?.repo ?? null, where: where ?? 'other', batch, group, review, probe: p.id, expect: 'pass', cwd, timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, p) },
+    o: { check: 'probe', cmd: p.cmd, repo: b.cards.get(p.card)?.repo ?? null, where: where ?? 'other', batch, group, review, probe: p.id, expect: 'pass', cwd: probeCwd(ctx, p.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, p) },
   }));
   return runTogether(ctx, jobs, limit);
 }
@@ -248,7 +259,7 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   const outside = fileOutside(ctx.root, cmd, [dir]);
   if (outside) throw fileOutsideRefusal(ctx.root, outside);
   const files = probeFiles(ctx.root, cmd);
-  const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: dir, timeout: PROBE_TIMEOUT, expect: 'fail' });
+  const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: probeCwd(ctx, cmd, dir), timeout: PROBE_TIMEOUT, expect: 'fail' });
   if (run.exit === 0) return { passes: true, run };
   const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, files, run: run.id, at: at ?? undefined, review: review ?? undefined, filed: filed || undefined, ...(by ? { by } : {}) }]);
   return { probe: p, run };

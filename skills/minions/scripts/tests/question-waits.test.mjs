@@ -103,6 +103,39 @@ test('a defect its worker could not reproduce still leaves its batch for Ready, 
   assert.notEqual(e.json(['show', '1']).column, 'doing');
 }));
 
+test('a defect its worker could not reproduce, alone in a batch with committed work, keeps the batch waiting with that work', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', 'the menu jumps', '--kind', 'defect', '--probe', `node -e "process.exit(require('fs').existsSync('fixed.txt')?0:1)"`, '--area', 'ui', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'work.txt', 'the fix\n', '1: the fix');
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'land this batch with card 1 still open?', reproduced: false } } }) });
+  assert.match(out, /card 1 waits in B1 on a question to the lead/);
+  assert.match(out, /B1 waits for the answer/);
+  assert.doesNotMatch(e.ok(['show', 'B1']), /^B1 cancelled/m);
+  assert.equal(e.json(['show', '1']).column, 'doing');
+}));
+
+test('after the lead answers about a defect its worker could not reproduce, the next report that still cannot reproduce it lands the batch\'s work and sends the card to Ready for a probe, with no new question', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', 'the menu jumps', '--kind', 'defect', '--probe', 'node -e "process.exit(1)"', '--area', 'ui', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'work.txt', 'the fix\n', '1: the fix');
+  const stuck = (note) => JSON.stringify({ cards: { 1: { state: 'stuck', note, reproduced: false } } });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('land this batch with card 1 still open?') });
+  e.ok(['answer', 'Q1', 'Land this batch now, with card 1 still open']);
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('landing as the lead ruled; the fault is still not reproduced') });
+  assert.match(out, /^card 1 back in Ready, still unreproduced after the answer to Q1: it waits there for a probe that shows its fault, and B1's committed work goes on without it$/m);
+  assert.match(out, /B1 landed at /);
+  assert.doesNotMatch(out, /waits in B1 on a question|still fails|back to you/);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'work.txt'), 'utf8'), 'the fix\n');
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  assert.doesNotMatch(e.ok(['list', 'questions']), /^Q2 /m);
+  assert.notEqual(e.json(['show', '1']).column, 'done');
+  assert.match(e.run(['dispatch', '1']).err, /card 1 is a defect its worker could not reproduce \(B1\): it is not given to a worker again until a probe that shows its fault is added/);
+}));
+
 test('an answer the lead gives to a question that holds a card, with no scope, reaches that card: the brief of its next batch prints the answer', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'menu', '--c', 'works', '--area', 'ui', '--words', 'w']);

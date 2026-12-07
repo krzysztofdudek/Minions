@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 devcontainer up --workspace-folder . >/dev/null
 status=0
-# every process the suite starts inherits SUITE_RUN, so an agent of this run is told from one an earlier run left; not a MINIONS_ name, because some tests drop those
+# every process the suite starts inherits SUITE_RUN, so a process of this run is told from one an earlier run left; not a MINIONS_ name, because some tests drop those
 run="$(date +%s)-$$"
 devcontainer exec --workspace-folder . env SUITE_RUN="$run" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" node --test "$@" || status=$?
 cid=$(docker ps -q --filter "label=devcontainer.local_folder=$(pwd -P)" | head -n 1)
@@ -11,10 +11,11 @@ if [ -z "$cid" ]; then
   echo "no dev container runs for this checkout, so its engines, servers and agents cannot be checked" >&2
   exit 1
 fi
-top=$(docker top "$cid" -eo pid,args) || { echo "cannot list the processes of the dev container" >&2; exit 1; }
-alive=$(printf '%s\n' "$top" | grep -E '[_]engine( |$)|[m]inions[.]mjs serve' || true)
+tagged='for f in /proc/[0-9]*/environ; do grep -qazx "SUITE_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; p=${p%/environ}; c=$(tr "\000" " " 2>/dev/null < "/proc/$p/cmdline"); printf "%s %s\n" "$p" "${c% }"; done'
+listed=$(devcontainer exec --workspace-folder . sh -c "$tagged" sh "$run") || { echo "cannot list the processes of the dev container" >&2; exit 1; }
+alive=$(printf '%s\n' "$listed" | grep -E '[_]engine( |$)|[m]inions[.]mjs serve' || true)
 if [ -n "$alive" ]; then
-  echo "engines or servers started by the suite are still alive in the dev container:" >&2
+  echo "engines or servers started by this run are still alive in the dev container:" >&2
   echo "$alive" >&2
   status=1
 fi
