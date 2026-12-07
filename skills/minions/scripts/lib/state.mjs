@@ -1067,11 +1067,18 @@ export class Board {
     return false;
   }
 
-  groundKey(d) {
+  // Scopes of one kind are alternatives on a rule that meets on one card: it stands where the widest alternative that reached the brief's cards puts it.
+  groundKey(d, cards = []) {
     const { filters } = this.decisionReach(d);
-    const of = (k) => filters.filter((f) => f.startsWith(k + ':')).map((f) => f.slice(k.length + 1));
-    const tag = Math.max(0, ...of('tag').map((t) => this.tagAncestors(t).length + 1));
-    const area = Math.max(0, ...of('area').map((a) => a.split('/').length));
+    const met = d.meets ? cards.filter((c) => this.cardMeets(d, c)) : [];
+    const of = (k) => {
+      const all = filters.filter((f) => f.startsWith(k + ':'));
+      const hit = all.filter((f) => met.some((c) => this.filterMatches(f, c)));
+      return (hit.length ? hit : all).map((f) => f.slice(k.length + 1));
+    };
+    const pick = (depths) => (!depths.length ? 0 : d.meets ? Math.min(...depths) : Math.max(...depths));
+    const tag = pick(of('tag').map((t) => this.tagAncestors(t).length + 1));
+    const area = pick(of('area').map((a) => a.split('/').length));
     return [of('card').length ? 1 : 0, tag, area, d.n];
   }
 
@@ -1171,12 +1178,12 @@ export class Board {
 
   decisionsFor(role, cards, at) {
     const list = this.decisionsInForce(at).filter((d) => this.reaches(d, role, cards));
-    return { boundaries: this.widestFirst(list.filter((d) => d.boundary)), rules: this.widestFirst(list.filter((d) => !d.boundary)) };
+    return { boundaries: this.widestFirst(list.filter((d) => d.boundary), cards), rules: this.widestFirst(list.filter((d) => !d.boundary), cards) };
   }
 
   // a rule recorded over another stands below it, so that the lower of two rules that contradict each other is the one that holds
-  widestFirst(list) {
-    const keys = new Map(list.map((d) => [d.id, this.groundKey(d)]));
+  widestFirst(list, cards = []) {
+    const keys = new Map(list.map((d) => [d.id, this.groundKey(d, cards)]));
     const out = [...list].sort((x, y) => {
       const a = keys.get(x.id);
       const b = keys.get(y.id);

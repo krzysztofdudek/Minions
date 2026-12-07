@@ -94,3 +94,24 @@ test('a two-tag rule recorded by 0.3.0 still reaches only cards that carry both 
   assert.deepEqual(briefs.map((b) => /^- D1 \(/m.test(b)), [false, false, true]);
   assert.match(briefs[2], /^- D1 \(lead\) \[tag a · tag b\]: cards of a and b keep their names$/m);
 }));
+
+test('a rule on either of two grounds of different depth stands by the ground that reached the brief, so a wider ground puts it above a narrower rule', withEnv({}, (e) => {
+  setup(e);
+  card(e, 'a login card', 'api/auth/login', 'feature:x');
+  card(e, 'a page card', 'ui/pages', 'feature:y');
+  e.ok(['decide', 'login answers in one round', '--scope', 'area:api/auth/login']);
+  e.ok(['decide', 'answers may take two rounds', '--scope', 'area:api', '--scope', 'area:ui/pages/deep']);
+  e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'w']);
+  e.ok(['tag', 'feature:y', '--parent', 'release:2.3.0', '--words', 'w']);
+  e.ok(['decide', 'the login keeps its form', '--scope', 'tag:feature:x']);
+  e.ok(['decide', 'forms may change', '--scope', 'tag:release:2.2.0', '--scope', 'tag:feature:y']);
+  e.ok(['decide', 'forms of 2.3.0 keep their fields', '--scope', 'tag:release:2.3.0']);
+  e.ok(['dispatch', '1', '--force']);
+  e.ok(['dispatch', '2', '--force']);
+  const at = (brief, d) => brief.split('\n').findIndex((l) => l.startsWith(`- ${d} (`));
+  const first = e.ok(['brief', 'B1']);
+  assert.ok(at(first, 'D2') >= 0 && at(first, 'D2') < at(first, 'D1'), `the rule that reaches the login through area api stands above the login's own rule:\n${first}`);
+  assert.ok(at(first, 'D4') >= 0 && at(first, 'D4') < at(first, 'D3'), `the rule that reaches feature:x through its release stands above the feature's rule:\n${first}`);
+  const second = e.ok(['brief', 'B2']);
+  assert.ok(at(second, 'D5') >= 0 && at(second, 'D5') < at(second, 'D4'), `on a card of feature:y the same rule stands by the deeper ground that reached it, below the release's rule:\n${second}`);
+}));
