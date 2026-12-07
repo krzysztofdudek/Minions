@@ -44,6 +44,23 @@ test('a tag is given a parent, moved to another and taken out of the tree, each 
   ]);
 }));
 
+test('a tag put under a put-away tag, moved between put-away tags or taken out of one says what happens to the cards under it', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'the feature', '--c', '[see] ok', '--tag', 'feature:x', '--words', 'w']);
+  e.ok(['tag', 'release:2.2.0', '--title', 'R', '--words', 'w']);
+  e.ok(['tag', 'release:2.2.0', '--park', '--words', 'not this month']);
+  assert.match(e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x belongs to 2.2.0']), /^tag feature:x put under release:2\.2\.0; its unfinished cards are put away because release:2\.2\.0 is put away$/m);
+  assert.equal(e.json(['show', '1']).column, 'parked');
+
+  e.ok(['tag', 'release:2.3.0', '--title', 'R3', '--words', 'w']);
+  e.ok(['tag', 'release:2.3.0', '--park', '--words', 'later']);
+  assert.match(e.ok(['tag', 'feature:x', '--parent', 'release:2.3.0', '--words', 'x moves to 2.3.0']), /^tag feature:x moved from under release:2\.2\.0 to under release:2\.3\.0; its unfinished cards stay put away because release:2\.3\.0 is put away$/m);
+  assert.equal(e.json(['show', '1']).column, 'parked');
+
+  assert.match(e.ok(['tag', 'feature:x', '--unparent', '--words', 'x stands alone']), /^tag feature:x taken out of the tree: it was under release:2\.3\.0; its unfinished cards are no longer put away$/m);
+  assert.notEqual(e.json(['show', '1']).column, 'parked');
+}));
+
 test('a tag that would become its own ancestor is refused and nothing is recorded', withEnv({}, (e) => {
   board(e);
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'w']);
