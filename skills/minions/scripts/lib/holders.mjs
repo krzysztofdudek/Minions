@@ -1,7 +1,7 @@
 import { liveAgent, handHeld, handHolder, sessionName } from './moves.mjs';
 import { reportInFlight } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
-import { budgetReached, drivenElsewhere, escalates, escalationState, liveWorkers, reviewStalled, roundsUsed, shapeState, stallState } from './engine.mjs';
+import { budgetReached, drivenElsewhere, engineStarts, escalates, escalationState, liveWorkers, reviewStalled, roundsUsed, shapeState, stallState } from './engine.mjs';
 import { remoteDown } from './holds.mjs';
 import { runnerOf } from './runners.mjs';
 import { cardCalls, planningSession, settleThings } from './settle.mjs';
@@ -244,7 +244,7 @@ export class Holders {
     if (on) return on;
     const again = { move: ctx.cmd(r.kind === 'batch' ? `review ${b.label(r.batch)}` : 'review --debt') };
     const text = `the verdict of ${b.label(r)}`;
-    if (r.opener !== 'engine') return this.nowMs - Date.parse(r.at) < b.config.get('stale') * 60000 ? held(`${r.reviewer}, who reviews it in ${b.label(r)}`) : none(text, again);
+    if (!engineStarts(b, r)) return this.nowMs - Date.parse(r.at) < b.config.get('stale') * 60000 ? held(`${r.reviewer}, who reviews it in ${b.label(r)}`) : none(text, again);
     if (reviewStalled(b, r)) return this.calls(stallState(b, r), text, [r.at], again);
     return this.due(text, [r.at, ...[...b.agents.values()].filter((a) => a.ref === r.id).map((a) => a.endAt)], again);
   }
