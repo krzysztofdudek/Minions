@@ -519,6 +519,13 @@ export function forValue(ctx, v, where = '') {
   return 'owner';
 }
 
+export function forEditValue(ctx, v) {
+  if (v == null || v === '') return null;
+  if (v === 'agents') return null;
+  if (v === 'owner') return 'owner';
+  throw new Refusal(`--for takes owner, or agents to hand the task back to the agents; got ${v}`, ctx.retry());
+}
+
 function refuseOwnTaskWithoutWhat(ctx, inputs) {
   if (ctx.isOwner) return;
   inputs.forEach((inp, i) => {
@@ -752,6 +759,11 @@ function sameCriterion(x, y) {
   return !!x && !!y && x.by === y.by && x.text === y.text && (x.check ?? null) === (y.check ?? null);
 }
 
+function refuseHandBack(ctx, card) {
+  if (card.done || card.landed) throw new Refusal(`card ${card.no} is done: the owner's tick closed it, so it stays his`, ctx.cmd(`show ${card.no}`));
+  if (card.by !== ctx.who.by) throw new Refusal(`card ${card.no} is the owner's own task, added by ${card.by}: only the agent that added it hands it back to the agents`, ctx.cmd(`show ${card.no}`));
+}
+
 function editNeedsOwner(b, card, set) {
   if (!card.accepted) return null;
   if (set.tags) {
@@ -919,7 +931,7 @@ export function cmdEdit(ctx) {
     if (nextRefs) set.refs = nextRefs;
   }
   if (a.has('out')) set.out = outArg(ctx, a.get('out'), set.refs ?? card.refs);
-  if (a.has('for')) set.for = forValue(ctx, a.get('for'));
+  if (a.has('for')) set.for = forEditValue(ctx, a.get('for'));
   if (a.has('needs')) set.needs = needsList(ctx, a.all('needs'));
   if (a.has('result') || a.has('on')) {
     const r = resultValue(ctx, a.has('result') ? a.get('result') : card.result, a.has('on') ? a.get('on') : a.has('result') && a.get('result') !== 'record' ? null : card.on);
@@ -943,6 +955,7 @@ export function cmdEdit(ctx) {
     const ob = b.batchOf(card);
     throw new Refusal(`card ${card.no} is in work in B${ob.no}: it becomes ${(set.kind ?? card.kind) === 'requirement' ? 'a requirement' : "the owner's own task"} only out of a batch, since no worker may carry it`, ctx.cmd(`cancel B${ob.no} --why "…"`));
   }
+  if ('for' in set && card.for === 'owner' && set.for == null && !ctx.isOwner) refuseHandBack(ctx, card);
   const owners = editNeedsOwner(b, card, set);
   if (owners) ctx.requireOwner(`on an accepted card, ${owners}`);
   if (set.tags) refuseNewTag(ctx, set.tags);
