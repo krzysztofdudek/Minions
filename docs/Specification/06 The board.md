@@ -274,8 +274,10 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
   A tag has at most one parent, which it records itself: a parent is never read from a tag's name, so `release:2.2.0` may hold `feature:x`, `bugfixes:2.2.0` and `refactor-cache`, and `feature:x` may hold `ecom-template:1.0.0`, at any depth.
   A parent is set, changed or taken away only with the owner's words, as a new tag is his; a parent the board does not have yet starts with the same words.
   A tag that would become its own ancestor is refused with the path that would close the loop, and nothing is recorded.
-  When two copies of the record each set one half of a loop and meet, the half that comes later in the record's order is not taken, on every copy alike, and the tag's history says so.
-  A card still carries any number of tags; its tags are the ones it names, a tag's parents are not added to it, and the counts of a tag are of the cards that carry it.
+  When two copies of the record each set one half of a loop and meet, the half that comes later in the record's order is not taken, on every copy alike, and the tag's history, the board's activity feed and `filed` say so.
+  A card still carries any number of tags; its tags are the ones it names, and a tag's parents are not added to it.
+  The cards of a tag are those that carry it or a tag under it, at any depth, so moving a tag under another release is one change: the tag's progress and the cards `show <tag>` and `list tags` count, its closing question, putting it away, a question or an item put off until it (`--not-before`, `later --until`) and `gate --tag` all read the cards of the tags under it too.
+  A rule scoped to a tag reaches the briefs of its own cards only, as before.
   A record without parents reads as before.
 - A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag.
 - A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`.

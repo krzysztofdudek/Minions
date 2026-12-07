@@ -84,7 +84,7 @@ function otherAct(b, e) {
     case 'goal': return `goal: ${e.goal}`;
     case 'config': return `setting ${e.key} = ${e.value}`;
     case 'tag':
-    case 'series': return `tag ${e.tag} ${tagEventText(e)}`;
+    case 'series': return `tag ${e.tag} ${tagEventText(e, b.loopedParents.has(e.id))}`;
     case 'tick': return `tag ${tickedTag(e)} ticked`;
     case 'engine': return `engine ${e.on ? 'on' : 'off'}`;
     case 'question': return `Q${b.questions.get(e.id)?.no} asked: ${e.text}`;

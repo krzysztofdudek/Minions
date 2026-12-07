@@ -85,7 +85,8 @@ export const familiesOf = (tags) => byFamily(tags).map((g) => g.family).filter(B
 export const actName = (kind) => (kind === 'series' ? 'tag' : kind);
 export const tickedTag = (e) => e.tag ?? e.series ?? null;
 
-export function tagEventText(e) {
+export function tagEventText(e, looped = false) {
+  if (looped) return `not put under ${e.parent}: ${e.parent} stood under it, and a tag is never its own ancestor`;
   if ('parent' in e && !e.declare && e.title == null && !e.state) return e.parent ? `put under ${e.parent}` : 'taken out of the tree';
   if (e.declare || e.title != null || e.criteria?.length) return `declared${e.title ? `: ${e.title}` : ''}`;
   if (e.state === 'parked') return `put away${e.why ? `: ${e.why}` : ''}`;

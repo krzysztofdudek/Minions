@@ -92,6 +92,50 @@ test('two copies of the record that each set one half of a loop merge into a tre
     assert.deepEqual(e.json(['show', `tag:${child}`], { cwd }).ancestors, [parent]);
   }
   assert.deepEqual(e.json(['list', 'tags']).tags.map((t) => [t.tag, t.parent]), e.json(['list', 'tags'], { cwd: b }).tags.map((t) => [t.tag, t.parent]));
+
+  const [child, parent] = Object.entries(Object.fromEntries(listed(e).map((t) => [t.tag, t.parent]))).find(([, p]) => p);
+  const refused = `tag ${parent} not put under ${child}: ${child} stood under it, and a tag is never its own ancestor`;
+  const feed = e.json(['board']).feed.map((f) => f.text);
+  assert.ok(feed.some((t) => t.endsWith(refused)), feed.join('\n'));
+  assert.ok(feed.some((t) => t.endsWith(`tag ${child} put under ${parent}`)), feed.join('\n'));
+  const filed = e.ok(['filed', '--words', parent === 'two' ? 'two under one' : 'one under two']);
+  assert.match(filed, new RegExp(`^  ${refused.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
+  assert.doesNotMatch(filed, new RegExp(`tag ${parent} put under ${child}`));
+}));
+
+test('a tag holds the cards of the tags under it: its progress, its closing question, putting it away, a later until it and its gate', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'the feature', '--c', '[see] ok', '--tag', 'feature:x', '--words', 'w']);
+  e.ok(['add', 'the template', '--c', '[see] ok', '--tag', 'ecom-template:1.0.0', '--words', 'w']);
+  e.ok(['add', 'sign the paper', '--for', 'owner', '--words', 'I sign it myself']);
+  e.ok(['tag', 'release:2.2.0', '--title', 'R', '--c', '[owner] it ships', '--words', 'w']);
+  e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'w']);
+  e.ok(['tag', 'ecom-template:1.0.0', '--parent', 'feature:x', '--words', 'w']);
+
+  const rel = e.json(['show', 'tag:release:2.2.0']);
+  assert.deepEqual([rel.done, rel.total, rel.cards], [0, 2, [1, 2]]);
+  assert.deepEqual([e.json(['show', 'tag:feature:x']).total, e.json(['show', 'tag:ecom-template:1.0.0']).total], [2, 1]);
+  assert.match(e.ok(['show', 'tag:release:2.2.0']), /^  2 · the template   \[ecom-template:1\.0\.0\] \(ready\)$/m);
+  assert.equal(listed(e).find((t) => t.tag === 'release:2.2.0').columns.ready, 2);
+  assert.doesNotMatch(e.ok(['owner']), /release:2\.2\.0 waits for the owner's tick/);
+  assert.match(e.run(['gate', '--tag', 'release:2.2.0']).out, /^open: 1 ready · 2 ready$/m);
+
+  assert.match(e.ok(['later', '3', '--until', 'release:2.2.0', '--words', 'after the release']), /put off until/);
+  assert.deepEqual(e.json(['owner']).later.map((x) => x.label), ['3']);
+
+  assert.match(e.ok(['tag', 'feature:x', '--park', '--words', 'not now']), /^tag feature:x parked: 2 cards put away$/m);
+  assert.deepEqual([1, 2].map((n) => e.json(['show', String(n)]).column), ['parked', 'parked']);
+  e.ok(['tag', 'feature:x', '--unpark', '--words', 'back']);
+  assert.deepEqual([1, 2].map((n) => e.json(['show', String(n)]).column), ['ready', 'ready']);
+
+  e.ok(['done', '1', '--note', 'n']);
+  e.ok(['see', '1', '--note', 'looked'], { env: { MINIONS_BY: 'other' } });
+  assert.deepEqual(e.json(['owner']).later.map((x) => x.label), ['3'], 'the template under the feature is not done yet');
+  assert.doesNotMatch(e.ok(['owner']), /release:2\.2\.0 waits for the owner's tick/);
+  e.ok(['done', '2', '--note', 'n']);
+  e.ok(['see', '2', '--note', 'looked'], { env: { MINIONS_BY: 'other' } });
+  assert.deepEqual(e.json(['owner']).later, []);
+  assert.match(e.ok(['owner']), /release:2\.2\.0 waits for the owner's tick on "it ships"/);
 }));
 
 test('show <tag> and list tags print the tree, at any depth and across families', withEnv({}, (e) => {
@@ -106,9 +150,9 @@ test('show <tag> and list tags print the tree, at any depth and across families'
 
   assert.deepEqual(e.ok(['list', 'tags']).trimEnd().split('\n').map((l) => l.replace(/\(owner: "w"\)/, '(…)')), [
     'release:',
-    '  release:2.2.0 · open · 1 ready',
+    '  release:2.2.0 · open · 2 ready',
     '    └ bugfixes:2.2.0 · open · 1 ready',
-    '    └ feature:x · open · 1 ready',
+    '    └ feature:x · open · 2 ready',
     '        D1 (…): templates stay small',
     '      └ ecom-template:1.0.0 · open · 1 ready',
     '      └ wonka-template:1.0.0 · open · no cards',
@@ -125,13 +169,13 @@ test('show <tag> and list tags print the tree, at any depth and across families'
   ]);
   assert.deepEqual(e.ok(['list', 'tags', '--family', 'feature']).trimEnd().split('\n').filter((l) => !l.startsWith('    ')), [
     'feature:',
-    '  feature:x · open · 1 ready · under release:2.2.0',
+    '  feature:x · open · 2 ready · under release:2.2.0',
     '  feature:y (Y) · open · 1 ready · under release:2.2.0',
   ]);
 
   const x = e.ok(['show', 'tag:feature:x']).split('\n');
   assert.deepEqual(x.slice(0, 5), [
-    'feature:x 0/1 · open',
+    'feature:x 0/2 · open',
     'under: release:2.2.0 › feature:x',
     'tags under it:',
     '  ecom-template:1.0.0 0/1 · open',
@@ -139,10 +183,10 @@ test('show <tag> and list tags print the tree, at any depth and across families'
   ]);
   const top = e.ok(['show', 'tag:release:2.2.0']).split('\n');
   assert.deepEqual(top.slice(0, 7), [
-    'release:2.2.0 0/1 · open',
+    'release:2.2.0 0/2 · open',
     'tags under it:',
     '  bugfixes:2.2.0 0/1 · open',
-    '  feature:x 0/1 · open',
+    '  feature:x 0/2 · open',
     '    ecom-template:1.0.0 0/1 · open',
     '    wonka-template:1.0.0 0/0 · open',
     '  feature:y (Y) 0/1 · open',

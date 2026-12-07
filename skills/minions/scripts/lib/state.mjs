@@ -450,7 +450,7 @@ export class Board {
   }
 
   seriesParked(card) {
-    return card.tags.some((t) => this.series.get(t)?.state === 'parked');
+    return card.tags.some((t) => [t, ...this.tagAncestors(t)].some((x) => this.series.get(x)?.state === 'parked'));
   }
 
   requirement(cls) {
@@ -1241,7 +1241,7 @@ export class Board {
   }
 
   cardsLeft(tag) {
-    return [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped' && !this.isDone(c));
+    return this.tagCards(tag).filter((c) => c.mark !== 'dropped' && !this.isDone(c));
   }
 
   standingProbes(repo) {
@@ -1291,8 +1291,19 @@ export class Board {
     return sortTags([...this.series.values()].filter((s) => s.parent === tag).map((s) => s.tag));
   }
 
+  tagSubtree(tag) {
+    const out = new Set([tag]);
+    for (const s of this.series.values()) if (s.parent && this.tagAncestors(s.tag).includes(tag)) out.add(s.tag);
+    return out;
+  }
+
+  tagCards(tag) {
+    const tree = this.tagSubtree(tag);
+    return [...this.cards.values()].filter((c) => c.tags.some((t) => tree.has(t)));
+  }
+
   seriesProgress(tag) {
-    const cards = [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped');
+    const cards = this.tagCards(tag).filter((c) => c.mark !== 'dropped');
     return { done: cards.filter((c) => this.isDone(c)).length, total: cards.length };
   }
 
