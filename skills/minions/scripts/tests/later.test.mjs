@@ -123,7 +123,7 @@ test('the page and the hub offer Not yet on their items, and the hub posts it to
   assert.match(home0, /function stDo\(it\) \{(?:\n  .*)*?data-act="notyet"/);
   assert.match(fs.readFileSync(HUB_PAGE, 'utf8'), /notyet: \(\) => openNotYet\(curItem\(\)\),[^]*DLG\.notyetsave = [^]*?\{ board: it\.board, do: 'later', item: it\.item \}/);
   e.ok(['init', 'g', '--words', 'go']);
-  const hub = makeHub({ env: { ...e.env, MINIONS_HOME: path.join(e.base, 'home') }, syncEvery: 0 });
+  const hub = makeHub({ env: { ...e.env(), MINIONS_HOME: path.join(e.base, 'home') }, syncEvery: 0 });
   const port = await listenFree(hub.server, '127.0.0.1', 0);
   try {
     const home = await (await fetch(`http://127.0.0.1:${port}/`)).text();
