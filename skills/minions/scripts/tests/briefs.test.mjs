@@ -157,7 +157,7 @@ test('hook session-start: nothing without a record, a valid envelope per platfor
   const broken = e.run(['hook', 'session-start', '--platform', 'claude'], { input: 'not json', cwd: e.base });
   assert.equal(broken.code, 0);
   setup(e);
-  e.ok(['decide', 'never push', '--boundary', '--words', 'nie']);
+  e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'nie']);
   e.ok(['tag', 'rel', '--title', 'R', '--words', 'w']);
   const paths = { claude: ['hookSpecificOutput', 'additionalContext'], codex: ['hookSpecificOutput', 'additionalContext'], copilot: ['additionalContext'], cursor: ['additional_context'] };
   for (const [platform, keys] of Object.entries(paths)) {

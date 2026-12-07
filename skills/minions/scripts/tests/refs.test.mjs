@@ -137,7 +137,7 @@ test('filed --ref answers a pass what is filed already; add --once refuses a sec
 test('a rule that accepts ref:<system> lets cards about that system into Ready, and nothing else', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   assert.equal(e.run(['decide', 'tracker', '--accepts', 'ticket:jira', '--words', 'w']).code, 1);
-  e.ok(['decide', 'the tracker cards go in', '--accepts', 'ref:jira kind:task', '--words', 'let the tracker in']);
+  e.ok(['decide', 'the tracker cards go in', '--scope', 'lead', '--accepts', 'ref:jira kind:task', '--words', 'let the tracker in']);
   assert.match(e.ok(['add', 'from jira', '--plain', PLAIN, '--ref', 'Jira:X-1']), /^1 ready \(rule D1\)/m);
   assert.match(e.ok(['add', 'from mail', '--plain', PLAIN, '--ref', 'mail:X-1']), /^2 ideas/m);
   assert.match(e.ok(['add', 'no reference', '--plain', PLAIN]), /^3 ideas/m);
