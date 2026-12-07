@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, parts } from './helpers.mjs';
+import { withEnv, script, commitFile, parts, explainFailure } from './helpers.mjs';
 import { act } from '../lib/server.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -224,7 +224,7 @@ test('a default that leaves things as they are is kept by the same in other word
   assert.equal(keepsDefault('gold', 'blue'), false);
 });
 
-test('an answer that the English words do not settle is read by whoever leads the board: until then the default stays in force and nothing is sent back', withEnv({}, (e) => {
+test('an answer that the English words do not settle is read by whoever leads the board: until then the default stays in force and nothing is sent back', withEnv({}, explainFailure((e) => {
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
@@ -251,7 +251,7 @@ test('an answer that the English words do not settle is read by whoever leads th
   next = e.ok(['next']);
   assert.doesNotMatch(next, /Q1 answered against its default|does not read against its default/);
   assert.match(next, /Q2 answered against its default/);
-}));
+})));
 
 test('an answer is read against its default in English words, by another option word for word, or not at all', () => {
   const others = ['change course'];
