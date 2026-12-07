@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { withEnv, script, commitFile, parts, SCRIPT, stopServer, track } from './helpers.mjs';
 import { append, NEXT } from '../lib/store.mjs';
+import { act } from '../lib/server.mjs';
 
 // the dev container installs Playwright globally; a machine without it (the CI runners) has no browser to drive
 const chromium = (() => {
@@ -232,7 +233,7 @@ test('a chosen card shows its plain line, who works it or what it waits for, and
   }
 }));
 
-test('on a board where no tag has a parent the tree is the flat list of tags under the line that says so, and an empty board says No cards yet.', { skip }, withEnv({}, async (e) => {
+test('on a board where no tag has a parent the tree is the flat list of tags under the line that says so, an empty board says No cards yet., the address of changes shows only the cards changed since the owner last looked, and a tag put away stands under Put away with its branches', { skip }, withEnv({}, async (e) => {
   e.ok(['init', 'An invoicing shop', '--words', 'go']);
   const { child, url } = await serve(e);
   const { browser, page } = await open(url, 1440, 900);
@@ -249,6 +250,23 @@ test('on a board where no tag has a parent the tree is the flat list of tags und
     e.ok(['tag', 'release:1', '--parent', 'bugfixes', '--words', 'w']);
     await page.evaluate(() => window.__minions.reload());
     await page.waitForFunction(() => !document.querySelector('[data-k="tree-flat"]'));
+    assert.equal((await act(e.dir, { do: 'seen' })).ok, true);
+    e.ok(['edit', '2', '--plain', 'Work on the second release.', '--words', 'w']);
+    await page.evaluate(() => window.__minions.reload());
+    await plan(page, url, '/changes');
+    assert.equal(await text(page, '[data-k="tree-changed"]'), 'Only what changed since you last looked: 1 card. Show the whole plan');
+    assert.deepEqual(await page.$$eval('#plan-b [data-act="tcard"]', (l) => l.map((b) => b.dataset.arg)), ['release:2|2']);
+    await page.click('[data-k="tc-release:2-2"]');
+    await page.waitForFunction(() => location.hash === '#/plan/release:2/2');
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => location.hash === '#/plan/changes');
+    e.ok(['tag', 'bugfixes', '--park', '--why', 'not now', '--words', 'w']);
+    await page.evaluate(() => window.__minions.reload());
+    await plan(page, url);
+    await page.waitForFunction(() => [...document.querySelectorAll('#plan-b .tree > .tb')].map((x) => x.dataset.branch).join(' ') === 'release:2 ~notag ~away', null, { timeout: 5000 }).catch(async () => { throw new Error('roots: ' + await page.evaluate(() => location.hash + ' ' + [...document.querySelectorAll('#plan-b .tree > .tb')].map((x) => x.dataset.branch).join(' '))); });
+    await page.click('[data-k="tb-~away"]');
+    await page.waitForSelector('.tb[data-branch="~away"] > .kids [data-k="tb-bugfixes"]');
+    assert.equal(await text(page, '[data-k="tb-~away"]'), '› Put away 1 tag that nobody works now 0/2');
   } finally {
     await browser.close();
     await stopServer(e, child);

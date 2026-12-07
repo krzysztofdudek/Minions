@@ -18,7 +18,7 @@ test('page and hub: no native select is left; every filter and selector of the b
     assert.ok(html.indexOf(tag) < html.indexOf('<script>'), `${name} loads the picker after its own script`);
   }
   const defined = (html) => [...html.matchAll(/Picker\.define\('([\w-]+)'/g)].map((m) => m[1]);
-  assert.deepEqual(defined(board()), ['tag', 'area', 'ref', 'label', 'planby', 'reach']);
+  assert.deepEqual(defined(board()), ['tag', 'area', 'ref', 'label', 'reach']);
   assert.deepEqual(defined(hub()), [], 'the hub\'s For you has no filter');
   assert.ok(!hub().includes('picker.js'), 'the hub loads no picker');
 });
@@ -37,7 +37,7 @@ test('picker: Done closes the list, and a filter chosen in the Filters sheet clo
   assert.match(picker(), /if \(e\.target\.closest\('\.pk-done'\)\) \{ const sp = spec\(P\.id\); close\(true\); if \(sp && sp\.onDone\) sp\.onDone\(\); \}/);
   const html = board();
   assert.match(html, /function closeFilterSheet\(\) \{ if \(\$\('#fsh-t'\)\) closeLayer\(\); \}/);
-  for (const id of ['tag', 'area', 'ref', 'planby']) {
+  for (const id of ['tag', 'area', 'ref']) {
     const start = html.indexOf(`Picker.define('${id}'`);
     assert.ok(start >= 0, id);
     const end = html.indexOf('Picker.define(', start + 1);

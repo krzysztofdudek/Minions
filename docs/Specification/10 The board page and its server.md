@@ -144,6 +144,9 @@ The board page reaches its server by relative addresses, so the same page works 
             "cards": [ { "no", "plain", "kind", "column", "word", "tags", "refs", "area", "after", "from", "to", "waits": [ { "card" } or { "text" } ], "look" } … every card ],
             "changes": { "since", "start", "counts": { "new", "reworded", "moved", "state", "dropped" }, "others": { "rules", "settings", "engine", "other" },
                          "cards": [ { "no", "kinds", "reworded", "diff", "more", "moved", "states", "was", "struck", "before", "n", "at" } … the newest first ] } },
+  "tree": { "tags": [ { "tag", "parent", "title", "state", "all", "done", "left", "owner", "back", "work" } … every tag, in the order of its first card not done ],
+            "order": [<no>, … every card not done, dropped or put away, work in hand first, then the whole order ],
+            "cards": { "<no>": { "text", "tone": "work|back|owner|done|plain", "agent", "holds" } … every card } },
   "columns": { "ideas": [card…], "considering": [card… with "plain", "exhibits": [ { "file", "caption", "url" } ], "considered"], "ready": [card…], "doing": [ { "batch", "session", "worker", "model", "secs", "line", "alive", "cards": [card…] } ],
                "checking": [card…], "done": { "count", "latest": [card…30] }, "parked": { "count", "latest": [card…10] } },
   "reviews": [ { "label", "kind": "batch|debt", "repo", "area", "reviewer", "since", "batches": ["B1", …], "cards": [<no>, …] } … every open review ],
@@ -172,6 +175,12 @@ A row leaves out a field that is empty (no plain line, no area, no tags, `kind` 
 `waits` says what holds it: `{ "card": 12 }` for a card it waits for, `{ "text" }` for anything else (`the answer to Q3`, `requirement 12 to be agreed again`, `your tick`, `a look by someone else`, `a green run of fast`, `probe P4 to pass`, `your agreement again`, `you to do it`, `a criterion`).
 `look` counts its exhibits.
 A tag's `criteria` counts its own criteria and `hold` those ticked.
+
+`tree` is what the tree of Plan reads, and the page computes no count, order or reach of its own.
+A tag's counts take its whole branch, each card once however many of its tags stand in it: `all` the cards not dropped, `done` and `left`, `owner` the cards left that wait on the owner, `back` the batches whose work came back, `work` the agents at work on its cards.
+A card's `text` is its state in words: `in work · 12 min`, `in review · 3 min`, `the lead decides · 2 min` (with `agent`, its label), `came back · attempt 2 of 3`, what waits on the owner (`your answer to Q31`, `your tick`, `idea · yours to accept`, `your task`, `your merge of B12`), `in pull request #40 · checks running`, `next · waits for <what the engine waits for>`, `ready · waits for card 12`, or the word of its column; `holds` counts the cards that wait on it, when two or more do.
+The state of a card (`GET /state?card=<no>`) carries `rules`: the rules in force that reach it as worker, reviewer or lead, as `boundaries` and `rules` in the order a brief prints them, each with `label`, `text`, `by`, `words`, `via`, `from` (`On this card`, `From <the nearest tag>`, `From area <area>`, `Everywhere`), `where`, `kinds` and which rule it holds over; for a done card `built` is true and they are the rules of the last brief that built it, each that has ended since with `ended`.
+The state of a tag (`GET /state?tag=<tag>`) carries its `parent`, its `ancestors` nearest first, and `reach`: `here` (the rules that hang on it), `above` (the rules that reach it from its ancestors or from everywhere) and `below` (how many hang on its branches, on its cards and on the areas of its cards).
 
 `plan.changes` is what changed in the shape of the plan since the owner's last `seen` from the board (4.1).
 `since` is when he pressed it, null with none, and then `start` is true and the baseline is the board at `init`.
@@ -255,24 +264,19 @@ The questions to someone outside (read-only, with who each waits on and its defa
   A card the owner files stands in Ready; one filed as an idea shows on Plan.
   The header of Board counts its own columns only.
 - For you does not list the ideas about work he commissioned, the ideas without a plain line, or cards in consideration: they wait for whoever leads the board (7.3), and the owner meets them on Plan. The other ideas are his to accept or put away in `owner` (10.2).
-- The screen Plan shows every card that is not done as one outline, grouped by up to three levels the owner picks, in the order he ticks them: a tag family from `families`, `Request` (one group per reference, with where the whole of it stands; a card with several references stands under each) or `Area` (one group per area; as the innermost level the rows are one flat list in the order of work, and each row names the requirement its card was cut from); with none picked the groups are the tags with no family.
-  Under each group of a level the next level groups its cards.
-  One group per tag, under its title; a card with two tags of the family, or with several references, stands under each and says so.
-  The cards with nothing of a level stand in a last group named for it (`No release`, `No request`, `No area`, `Without a plain tag`).
-  In a group of the innermost level stand its requirements with the cards cut from it indented under them, then its other cards, in the order work would be taken and each after the cards of the group it waits for; a card built to the earlier text of its requirement (6.1) says so on its row until someone confirms it; done cards fold into one line per group, and cards put away or dropped show only behind a toggle.
-  A group's head says its title, how many of its cards are done, the others counted by state in words and, for a tag with criteria, how many of them hold; a closed tag's group starts folded.
-  The group of a tag with criteria, or put away, opens on its register: the title, the criteria with their ticks, the rules pinned to it, and, for each card of the tag, its state, evidence, landing and proof, with `Close tag…`, `Reopen tag…`, `Put away…` and `Bring back…`, each asking first and saying how many cards it touches.
-  A row opens the card's sheet; the screen has no act of its own.
-  Search and the filters of Board work there, and changes wait behind the updates pill while the pointer is on it.
-  A strip at its top counts the changes of `plan.changes` by kind and says since when (since the board started, when the owner has no `seen` yet).
-  A changed row carries its marks: `new`, `reworded` with the parts, `moved` with where it was, its new state with the state it was in, `dropped`.
-  A row dropped or put away since stays struck through at its place until the next `seen`.
-  A folded group's head says how many changes it holds.
-  A tap on a changed row opens its sheet with what changed, and for a reworded row each changed part before and after.
-  `Show only these` lists the changed rows flat, the newest first.
-  `I have seen these…` is the act of Rules (4.1): it asks first, records `seen`, clears the marks and ends the list of what was recorded in his name.
-  That is the only act of the screen.
-  Under the strip one line counts his other acts recorded since then (rules, settings, the engine) and links to Rules.
-  Its addresses are `#/plan`, `#/plan/changes`, `#/plan/<group>`, `#/plan/<group>/<card>` and `#/plan/changes/<card>`, with `?by=<level>,<level>`; the levels picked are kept per board in that browser.
-  Below 760 px the groups are folded to their title, their rows counted by state and their changes; a tap opens a group as a page with Back, and a row opens its card as a page with Back; the strip of changes stays at the top while the list scrolls.
+- The screen Plan shows the work as a tree of tags, read from `tree` of the state (10.1): the roots are the tags with no parent, in the order of their first card not done, and under them stand `No tag`, `Put away` and `Finished` (the closed roots), each only when it holds something.
+  Every card that is not done, dropped or put away stands in the tree; a card with two tags stands under each, says so, and counts once in every branch above both.
+  On a board where no tag has a parent the roots are the flat list of tags under a line that says so; an empty board says `No cards yet.`
+  Every branch starts closed and is one line: its tag and title, a gold count of the cards below it that wait on the owner, a red count of the agents below whose work came back, a pulsing count of the agents at work below it, a bar and done/all; the branches open are kept per board in that browser.
+  Inside a branch stand its branches, then its cards in the order work would be taken: twelve, then `Show n more`, and the done ones behind `n done · show` with their evidence, landing and proof.
+  A requirement is a row with a chevron, and the cards cut from it stand under it; a card built to the earlier text of its requirement (6.1) says so on its row until someone confirms it.
+  A card row says its state in words as `tree.cards` gives it: who is at work on it and for how long, `came back · attempt a of n`, what waits on the owner, its pull request, what it waits for, or the word of its column.
+  The details of a chosen card say its plain line, where it hangs, who works it or what it waits for, and the rules that reach it (`rules` of the card's state, in the order a brief prints them), shown nearest first and grouped by where each hangs; a done card shows the rules its worker was told instead, marking the ones ended since.
+  The details of a chosen branch say what is left in it by state, its criteria, the rules that hang on it, the ones that reach it from above (`reach` of the tag's state) and how many hang below it; those of an agent with no card say what it does.
+  The screen has no act: every detail ends in a line that names what to tell an agent, with `Copy link`.
+  Search and the filters of Board work there and open the branches that lead to a match when forty cards or fewer match; changes wait behind the updates pill while the pointer is on it or something is chosen.
+  A changed row carries its marks since the owner's last `seen`: `new`, `reworded` with the parts, `moved` with where it was, its new state with the state it was in, `dropped`; the details of a changed card show what changed, a reworded part before and after.
+  `#/plan/changes` limits the tree to the changed cards, with `Show the whole plan`.
+  Its addresses are `#/plan`, `#/plan/changes`, `#/plan/<tag>`, `#/plan/<tag>/<card>`, `#/plan/-/<card>` and `#/plan?agent=<label>`; a colon in a tag stays a colon, and the branches above what an address names open by themselves.
+  Below 760 px a branch row keeps its marks and done/all, a chosen card, branch or agent opens as a page with Back, every control is 44 px or more, and at 320 px nothing is wider than the screen.
 - The page's texts are English.
