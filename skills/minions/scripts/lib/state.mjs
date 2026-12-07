@@ -82,6 +82,7 @@ export class Board {
     this.remotes = new Map();
     this.pushes = new Map();
     this.cis = new Map();
+    this.gateRuns = [];
     this.oracle = null;
     this.memo = new Map();
   }
@@ -1271,6 +1272,24 @@ export class Board {
     return this.tagCards(tag).filter((c) => c.mark !== 'dropped' && !this.isDone(c));
   }
 
+  lastGate(repo, name) {
+    return this.gateRuns.findLast((g) => g.gate === name && (g.repo ?? null) === (repo ?? null)) ?? null;
+  }
+
+  // what an interval gate found red and filed: known and being fixed while its card is open, so it is charged to nobody else
+  knownRed(repo) {
+    const out = [];
+    for (const g of this.gateRuns) {
+      if (repo !== undefined && (g.repo ?? null) !== (repo ?? null)) continue;
+      for (const f of g.filed) {
+        const card = this.cards.get(f.card);
+        if (!card || out.some((k) => k.card.id === card.id) || this.isDone(card) || ['dropped', 'parked'].includes(this.column(card))) continue;
+        out.push({ gate: g.gate, repo: g.repo, part: f.part, broke: f.broke ?? g.broke ?? [], commit: g.commit, card });
+      }
+    }
+    return out;
+  }
+
   standingProbes(repo) {
     return [...this.probes.values()].filter((p) => {
       if (p.retired) return false;
@@ -2332,6 +2351,9 @@ const HANDLERS = {
   },
   push(b, e) {
     b.pushes.set(e.repo ?? '', { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, at: e.at, n: e.n });
+  },
+  gate(b, e) {
+    b.gateRuns.push({ gate: e.gate, repo: e.repo ?? null, commit: e.commit ?? null, state: e.state, red: e.red ?? [], known: e.known ?? [], runs: e.runs ?? [], broke: e.broke ?? [], filed: e.filed ?? [], landings: e.landings ?? 0, n: e.n, at: e.at });
   },
   ci(b, e) {
     b.cis.set(e.repo ?? '', { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, runs: e.runs ?? [], jobs: e.jobs ?? [], tests: e.tests ?? [], card: e.card ?? null, at: e.at, n: e.n });

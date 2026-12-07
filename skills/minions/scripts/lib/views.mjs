@@ -8,7 +8,9 @@ import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { health, healthDetail, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
-import { runLine } from './runs.mjs';
+import { runLine, runCommand } from './runs.mjs';
+import { knownRedLines } from './gates.mjs';
+import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff } from './util.mjs';
 import { byRank, builtToEarlier, blockerText, agreedText } from './state.mjs';
@@ -1153,7 +1155,6 @@ export function gate(ctx, tag) {
     lines.push(`debt: ${plural(debt.cards, 'card')}, ${plural(debt.lines, 'line')} (${ctx.m} review --debt)`);
   }
   const tip = targetTip(ctx);
-  const cc = b.config.get('checkpoint.check');
   const behind = deliversPr(b) ? behindRemote(ctx, tip) : null;
   if (behind) {
     if (behind.note) lines.push(behind.note);
@@ -1162,25 +1163,35 @@ export function gate(ctx, tag) {
       lines.push(behind.text);
     }
   }
-  if (cc && b.config.check(cc)) {
-    const r = b.lastRun((x) => x.check === cc && x.state === 'done' && x.commit === tip && !x.dirty);
+  // the release runs every gate, whatever its setting: a check not run at the tip runs now in the target's checkout
+  let tc;
+  const checkout = () => {
+    if (tc === undefined) {
+      tc = null;
+      try { tc = ctx.targetCheckout(null); } catch {}
+    }
+    return tc;
+  };
+  for (const c of tip ? b.config.checks() : []) {
+    const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.state === 'done' && x.commit === tip && !x.dirty);
+    if (!atTip() && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', repo: null, timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
+    const r = atTip();
+    const when = whenText(b.config.gateWhen(c.name));
     if (!r) {
-      reasons.push(`${cc} not run at the tip`);
-      lines.push(`${cc}: not run at ${short(tip)} (${ctx.m} run ${cc} in the target checkout)`);
+      reasons.push(`${c.name} not run at the tip`);
+      lines.push(`${c.name} (${when}): not run at ${short(tip)} (${ctx.m} run ${c.name} in the target checkout)`);
     } else if (r.exit !== 0) {
-      reasons.push(`${cc} red at the tip`);
-      lines.push(`${cc}: RED at ${short(tip)} (R${r.no})`);
-    } else lines.push(`${cc}: green at ${short(tip)} (R${r.no})`);
+      reasons.push(`${c.name} red at the tip`);
+      lines.push(`${c.name} (${when}): RED at ${short(tip)} (R${r.no})`);
+    } else lines.push(`${c.name} (${when}): green at ${short(tip)} (R${r.no})`);
   }
   let pt = probesAtTip(ctx, tip);
-  if (pt.unknown.length && tip) {
-    let tc = null;
-    try { tc = ctx.targetCheckout(null); } catch {}
-    if (tc) {
-      for (const p of pt.unknown) runProbe(ctx, p, tc, { expect: 'pass', where: 'target' });
-      pt = probesAtTip(ctx, tip);
-    }
+  if (pt.unknown.length && tip && checkout()) {
+    for (const p of pt.unknown) runProbe(ctx, p, tc, { expect: 'pass', where: 'target' });
+    pt = probesAtTip(ctx, tip);
   }
+  const known = knownRedLines(ctx.board(), []);
+  if (known.length) lines.push(...known.map((l) => `known red: ${l.replace(/ It is not yours.*$/, '')}`));
   if (pt.red.length) {
     reasons.push(`${pt.red.length} standing probe${pt.red.length > 1 ? 's' : ''} red`);
     lines.push(`probes red at the tip: ${pt.red.map((p) => `P${p.no}`).join(' ')}`);
@@ -1212,8 +1223,7 @@ function behindRemote(ctx, tip) {
   if (!dir || !tip) return null;
   const t = freshTarget(ctx, dir);
   const note = t.unfetched ? `git could not fetch ${b.target} from ${t.remote} (${t.unfetched}): ${t.tip ? `judged against ${t.name} as fetched before, at ${short(t.tip)}` : `there is no ${t.name} fetched before`}` : null;
-  const cc = b.config.get('checkpoint.check');
-  const then = cc && b.config.check(cc) ? `, then ${ctx.m} run ${cc} there` : '';
+  const then = b.config.checks().length ? `, then ${ctx.m} gate there` : '';
   const text = t.tip && !isAncestor(dir, t.tip, tip) ? `${b.target} at ${short(tip)} does not hold ${t.name} at ${short(t.tip)}, where the work lands: pull it in the checkout of ${b.target}${then}` : null;
   return { name: t.name, note, text };
 }
