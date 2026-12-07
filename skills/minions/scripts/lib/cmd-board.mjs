@@ -6,7 +6,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal } from './probes.mjs';
+import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -599,6 +599,11 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
         probeNote = `${probeMissingText(missing)}; card filed without it`;
         probe = null;
       }
+    }
+    if (probe && namesProbeFolder(ctx.root, probe)) {
+      if (!inp.probeOpts) throw probeFolderRefusal(ctx.root);
+      probeNote = `${probeFolderText(ctx.root)}; card filed without it: name it in the command as {probes}/<its path there>`;
+      probe = null;
     }
     if (probe && namesMainCheckout(ctx.root, probe)) {
       if (!inp.probeOpts) throw mainCheckoutRefusal(ctx.root);
