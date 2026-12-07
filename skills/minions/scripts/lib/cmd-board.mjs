@@ -1284,7 +1284,7 @@ export function reachText(b, d) {
   const day = b.endDate(d);
   if (day && !d.ended && !b.decisionInForce(d)) return `reaches nobody (ended at the start of ${day})`;
   const roles = r.roles.includes('all') ? 'every brief' : r.roles.map((x) => (x === 'lead' ? 'the lead' : x + 's')).join(' and ');
-  const filters = r.filters.map((f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.replace(':', ' '))).join(' and ');
+  const filters = r.filters.map((f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.replace(':', ' '))).join(' and ');
   return `reaches ${roles}${filters ? ` holding ${filters}` : ''}${d.boundary ? ', printed first' : ''}${day ? `, until ${day}` : ''}`;
 }
 
@@ -1332,6 +1332,24 @@ function untilDate(ctx, day) {
   return `date:${day}`;
 }
 
+function overArg(ctx, { scope, boundary, replaces }) {
+  const b = ctx.board();
+  const list = ctx.args.all('over').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']));
+  if (!list.length) return [];
+  const none = 'nothing is recorded';
+  if (boundary) throw new Refusal(`a boundary holds over every rule already: --over is for a rule; ${none}`, ctx.retry('', { drop: ['over'] }));
+  const probe = { id: '', n: Infinity, scope, boundary: false };
+  for (const x of list) {
+    if (replaces.some((r) => r.id === x.id)) throw new Refusal(`D${x.no} is replaced by this decision, so it holds over nothing: give it once, as --replaces or --over; ${none}`, ctx.retry('', { drop: ['over'] }));
+    if (!b.decisionInForce(x)) throw new Refusal(`D${x.no} is not in force, so nothing gives way to this rule; ${none}`, ctx.cmd('list decisions'));
+    if (x.boundary) throw new Refusal(`D${x.no} is a boundary, and a boundary always holds; no rule is recorded over it; ${none}`, ctx.retry('', { drop: ['over'] }));
+    if (!b.meet(probe, x)) throw new Refusal(`D${x.no} reaches no card in a brief this rule reaches (D${x.no} ${reachText(b, x)}), so it never stands beside it: --over names a rule it meets; ${none}`, ctx.retry('', { drop: ['over'] }));
+  }
+  const owners = list.filter((x) => x.by === 'owner');
+  if (owners.length) ctx.requireOwner(`a rule over ${owners.map((x) => 'D' + x.no).join(' ')}`);
+  return list;
+}
+
 export function cmdDecide(ctx) {
   const a = ctx.args;
   const text = a.pos.join(' ');
@@ -1358,10 +1376,11 @@ export function cmdDecide(ctx) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(u)) until = untilDate(ctx, u);
     else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + tagArg(ctx, u);
   }
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }]);
+  const over = overArg(ctx, { scope, boundary: a.bool('boundary'), replaces });
+  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
-  ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}`);
+  ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}${over.length ? ` · holds over ${over.map((x) => 'D' + x.no).join(' ')} where they contradict each other` : ''}`);
   overlapLines(nb, nd).forEach((l) => ctx.out(l));
 }
 

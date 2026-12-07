@@ -73,9 +73,10 @@
 - `probe <card> "<command>" [--at <commit>]`; `probe retire <P> …`; `probe exclusive <P> [--off] --why "…"` (the probe runs alone at a landing, 6.4); `probes` (lists them with their last result)
 - `exhibit <card> <file> [--caption "…"]`: copies the file into `local/exhibits/<card>/` and records it.
 - `send <cards> --to <file>`; `send --results <cards|all> --to <file>`; `send --back <cards>`; `take <file>` (7.10).
-- `decide "<text>" [--scope <s>]… [--replaces <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]` Scopes: `lead` (the owner's default), `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`.
+- `decide "<text>" [--scope <s>]… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]` Scopes: `lead` (the owner's default), `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`.
   Several scopes mean "and".
   `card:<cards>` reaches a card and every card that came from it (`from_cards`), at any depth.
+  `tag:<t>` reaches every card that carries the tag or a tag under it, at any depth (6.5), read from the tree as it stands when a brief is written: a card filed later is reached, and after a tag moves to another parent its cards get the rules of the new branch and no longer those of the old one.
   An agent's decision without `--scope` is refused with the scopes to choose from, the areas and open tags of the board named, and nothing is recorded; `--scope once` is a scope.
   A decision with `--until` ends when that card is done or that tag is closed; one brought over from a Jarl loop also ends while that card is dropped or put away (7.11).
   `--until <YYYY-MM-DD>` is a date: the decision stops reaching anyone at the start of that day, by the local day of the machine that reads the record.
@@ -86,6 +87,9 @@
   `--boundary` marks a "do not" that every brief and the session digest print first.
   The tool prints which roles the decision now reaches, then, under `in force over the same ground:`, every decision in force that reaches a role it reaches and a card it reaches (or that one of the two reaches with no card filter).
   With `--replaces`, the work built under a replaced decision is kept: no batch is held, sent back or listed.
+  `--over <D>` records a rule that holds over another where the two contradict each other: briefs print it below the other, and in a brief that holds both its line says `holds over D<n>` and the other's `gives way to D<n>`; `show D<n>` says the same of each.
+  The other must be in force, a rule and not a boundary, not replaced by the same decision, and meet this one: reach a role this one reaches and a card this one reaches (or either reaches every card).
+  Otherwise it is refused and nothing is recorded; naming a decision of the owner needs his words.
   The page's End, which replaces a rule with a note that reaches nobody, keeps it too.
   Only `overturn`, and an answer that does not keep a question's default, send work back.
 - `overturn <D> --words "…" ["<what holds instead>"]`: the owner's only.
