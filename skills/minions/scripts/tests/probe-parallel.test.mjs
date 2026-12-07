@@ -18,6 +18,7 @@ process.exit(fs.existsSync(\`broken-\${name}.txt\`) ? 3 : 0);
 function fiveGuarded(e, parallel) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.parallel', String(parallel), '--words', 'probes at once']);
+  e.ok(['set', 'probes.when', 'landing', '--words', 'standing probes guard each landing']);
   const dir = path.join(e.dir, '.minions', 'probes', 'x');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'times.mjs'), PROBE);
@@ -34,11 +35,12 @@ function fiveGuarded(e, parallel) {
   return times;
 }
 
-function spans(file) {
+function spans(file, { first = false } = {}) {
   const at = {};
   for (const line of fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)) {
     const [what, name, ms] = line.split(' ');
-    (at[name] ??= {})[what] = Number(ms);
+    const span = (at[name] ??= {});
+    if (!first || span[what] === undefined) span[what] = Number(ms);
   }
   return at;
 }
@@ -93,3 +95,23 @@ test('probes run at once are recorded as one after another would be: the same ru
   assert.deepEqual(b.runs, a.runs);
   assert.match(b.runs[1].log, /probe p2 saw go\.txt/);
 })(one)));
+
+test('an interval gate runs the standing probes several at once, an exclusive one alone, and goes on past a red one to know each that is red', withEnv({}, (e) => {
+  const times = fiveGuarded(e, 2);
+  e.ok(['set', 'probes.when', '1', '--words', 'standing probes after each landing']);
+  e.ok(['add', 'break two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '6']));
+  commitFile(wt, 'broken-p2.txt', 'x\n', '6: break p2');
+  commitFile(wt, 'broken-p4.txt', 'x\n', '6: break p4');
+  fs.writeFileSync(times, '');
+  const from = e.events().at(-1).n;
+  assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt }), /B2 landed at /);
+  const at = spans(times, { first: true });
+  assert.deepEqual(Object.keys(at).sort(), ['p1', 'p2', 'p3', 'p4', 'p5']);
+  assert.ok(overlap(at.p1, at.p2), 'p1 and p2 run at once');
+  for (const k of ['p1', 'p2', 'p4', 'p5']) assert.ok(!overlap(at.p3, at[k]), `the exclusive p3 runs without ${k}`);
+  assert.deepEqual(probeRuns(e, from).filter((r) => r.where === 'target').map((r) => [r.probe, r.exit]), [['p1', 0], ['p2', 3], ['p3', 0], ['p4', 3], ['p5', 0]]);
+  const g = e.events().filter((x) => x.do === 'gate' && x.gate === 'probes').at(-1);
+  assert.equal(g.state, 'red');
+  assert.equal(g.filed.length, 2);
+}));

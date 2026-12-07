@@ -138,7 +138,7 @@ test('For you says what can be said for a tick, an idea, his own task, a pull re
       Q2: ['3', 'YOUR TICK', 'TO ANSWER, TELL AN AGENT 3: tick the card is done; 3: back <what is wrong> the card returns to a worker with your words; 3: later it waits until you can look.'],
       'idea-4': ['4', 'IDEA', 'TO ANSWER, TELL AN AGENT 4: accept it goes into the work that is ready to start; 4: put away nobody works on it until you bring it back; 4: drop it leaves the board.'],
       'task-5': ['5', 'YOUR TASK', 'TO ANSWER, TELL AN AGENT 5: done you did it; the cards that wait for it go on; 5: not mine the card is dropped; 5: later it waits until you can do it.'],
-      'merge-B1': ['B1', 'TO MERGE', 'WHAT YOU DO Merge pull request #7 on its page. The board lands the work when it sees the merge.'],
+      'merge-B1': ['B1', 'TO MERGE', 'WHAT YOU DO Merge pull request #7 on its page. The board lands the work when it sees the merge. To put it off: B1: later.'],
       'stop-engine': ['engine', 'WORK STOPPED', 'TO ANSWER, TELL AN AGENT turn the engine on new work starts again.'],
     };
     for (const [id, [name, kind, say]] of Object.entries(says)) {

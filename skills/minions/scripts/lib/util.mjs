@@ -293,10 +293,7 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       if (e.code === 'ENOENT') continue;
       stale = staleMs != null;
     }
-    if (stale) {
-      takeStale(dir, seen);
-      continue;
-    }
+    if (stale && takeStale(dir, seen)) continue;
     if (waitMs != null && realMs() - start > waitMs) {
       throw new LockHeld(dir);
     }
@@ -332,7 +329,7 @@ function takeStale(dir, seen) {
   try {
     fs.renameSync(dir, away);
   } catch {
-    return;
+    return false;
   }
   let moved = null;
   try {
@@ -342,9 +339,10 @@ function takeStale(dir, seen) {
     try {
       fs.renameSync(away, dir);
     } catch {}
-    return;
+    return false;
   }
   fs.rmSync(away, { recursive: true, force: true });
+  return true;
 }
 
 const CASELESS = process.platform === 'win32' || process.platform === 'darwin';

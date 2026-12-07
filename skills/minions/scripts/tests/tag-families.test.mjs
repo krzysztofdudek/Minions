@@ -69,7 +69,7 @@ test('tag:release:0.3.0 works as a scope, an accepts selector, an end, a hold, a
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', TAG, '--words', 'w']);
   e.ok(['add', 'other', '--c', '[see] ok', '--words', 'w']);
 
-  assert.match(e.ok(['decide', 'keep it small', '--scope', 'tag:Release:0.3.0']), /^D1 recorded: reaches every brief holding tag release:0\.3\.0$/m);
+  assert.match(e.ok(['decide', 'keep it small', '--scope', 'tag:Release:0.3.0']), /^D1 recorded: reaches every brief holding tag release:0\.3\.0 or a tag under it$/m);
   assert.deepEqual(decision(e, 'D1').scope, [`tag:${TAG}`]);
 
   e.ok(['decide', 'ideas of this release start', '--scope', 'once', '--accepts', 'tag:Release:0.3.0', '--words', 'w']);
