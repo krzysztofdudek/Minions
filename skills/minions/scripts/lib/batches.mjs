@@ -759,9 +759,7 @@ function reportBatch(ctx, batch, data) {
   }
   if (engineLands(ctx)) {
     const hold = b.batchHold(batch);
-    const wait = b.heldByTarget(batch) ? b.targetWait(batch.repo ?? null) : null;
     if (hold) lines.push(`B${batch.no} reported: card ${hold.card.no} is held by Q${hold.question.no}; the engine lands it after the answer. Your part is done.`);
-    else if (wait) lines.push(`B${batch.no} reported: ${b.branchOf(batch.repo ?? null)} is red by itself; the engine lands it after card ${wait.card.no} fixes it. Your part is done.`);
     else lines.push(`B${batch.no} reported: the engine lands it with the other batches that are ready. Your part is done.`);
     return { lines, batch };
   }
@@ -794,20 +792,41 @@ function verifyLanding(ctx, batch, dir, how = {}) {
   return whileChecking(ctx, () => runLandingChecks(ctx, batch, dir, how));
 }
 
-function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null, returning = [] } = {}) {
+// a check red on the target by itself is known: it charges nobody and holds no landing, except the landing of the batch that carries its fix
+function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null, returning = [], onTip = null } = {}) {
   const b = ctx.board();
   const members = group ?? [batch];
   const repo = members[0].repo ?? null;
   const of = group ? { group: group.map((x) => x.id) } : { batch: batch.id };
-  const out = { runs: [], probes: { total: 0, green: 0 } };
+  const out = { runs: [], probes: { total: 0, green: 0 }, known: [], found: [], repo };
+  const carried = new Set(members.flatMap((x) => x.active));
+  const known = new Map(b.knownRed(repo).filter((k) => !carried.has(k.card.id)).map((k) => [k.key, k]));
+  const fixing = new Set(b.knownFixes(repo).filter((k) => carried.has(k.card.id)).map((k) => k.key));
+  const settle = (reds) => {
+    const fresh = [];
+    for (const r of reds) {
+      if (known.has(r.key)) out.known.push(known.get(r.key));
+      else fresh.push(r);
+    }
+    if (!fresh.length) return null;
+    if (!onTip || fresh.some((r) => fixing.has(r.key))) return fresh[0].red;
+    const tip = onTip(fresh.map((r) => r.item));
+    const back = [];
+    fresh.forEach((r, i) => {
+      const t = tip[i];
+      if (t && t.exit === 0 && !t.tampered) back.push(r);
+      else out.found.push({ key: r.key, check: r.item.check ?? null, probe: r.item.probe ?? null, run: t ?? null, merged: r.red.run });
+    });
+    return back[0]?.red ?? null;
+  };
   const lc = b.config.landCheck();
   if (lc) {
     const chk = b.config.check(lc);
     const r = runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: dir, where, ...of, repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
     out.check = r;
     if (r.exit !== 0) {
-      out.red = { kind: 'red', run: r, text: `landing check ${lc} RED (R${r.no})` };
-      return out;
+      out.red = settle([{ key: `check:${lc}`, item: { check: lc }, red: { kind: 'red', run: r, text: `landing check ${lc} RED (R${r.no})` } }]) ?? undefined;
+      if (out.red) return out;
     }
   }
   const nb = ctx.board();
@@ -819,20 +838,31 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   const twins = skipOwn ? [] : members.flatMap((x) => twinsOf(x).map((t) => ({ x, t })));
   const replaced = new Set(twins.map(({ t }) => t.probe));
   const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(repo).filter((p) => !own.includes(p) && !replaced.has(p.id) && !(skipOwn && members.some((x) => p.batch === x.id))) : [];
-  const list = skipOwn ? [...standing, ...returning] : [...own.filter((p) => !replaced.has(p.id)), ...standing];
-  out.probes.total = list.length;
-  const runs = runProbes(ctx, list, dir, { where, ...of });
-  for (const [k, r] of runs.entries()) {
-    const p = list[k];
+  const mine = skipOwn ? [] : own.filter((p) => !replaced.has(p.id));
+  const guards = skipOwn ? [...standing, ...returning] : standing;
+  out.probes.total = mine.length + guards.length;
+  for (const [k, r] of runProbes(ctx, mine, dir, { where, ...of }).entries()) {
     if (r.exit !== 0 || r.tampered) {
-      const card = nb.cards.get(p.card);
-      const isOwn = own.includes(p);
-      out.red = isOwn
-        ? { kind: 'probe', run: r, text: `P${p.no} still fails after the merge`, detail: `P${p.no}` }
-        : { kind: 'guard', run: r, text: `P${p.no} (card ${card.no}: ${card.title}) fails after this change`, detail: `P${p.no}` };
+      out.red = { kind: 'probe', run: r, text: `P${mine[k].no} still fails after the merge`, detail: `P${mine[k].no}` };
       return out;
     }
     out.probes.green++;
+  }
+  // runProbes ends with the first red: that one is settled before the rest run
+  for (let i = 0; i < guards.length;) {
+    const runs = runProbes(ctx, guards.slice(i), dir, { where, ...of });
+    if (!runs.length) break;
+    const r = runs.at(-1);
+    const p = guards[i + runs.length - 1];
+    i += runs.length;
+    out.probes.green += runs.filter((x) => x.exit === 0 && !x.tampered).length;
+    if (r.exit === 0 && !r.tampered) continue;
+    const card = nb.cards.get(p.card);
+    const red = settle([{ key: `probe:${p.id}`, item: { probe: p.id }, red: { kind: 'guard', run: r, text: `P${p.no} (card ${card.no}: ${card.title}) fails after this change`, detail: `P${p.no}` } }]);
+    if (red) {
+      out.red = red;
+      return out;
+    }
   }
   out.twins = new Map();
   for (const { x, t } of twins) {
@@ -847,6 +877,17 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     out.probes.green++;
   }
   return out;
+}
+
+// what the landing says of the checks it ran: the landing check, and every known red it did not charge
+export function checkText(v) {
+  if (!v.check) return 'no landing check';
+  if (v.check.exit !== 0) return `${v.check.check} red, known (R${v.check.no})`;
+  return `${v.check.check} green in ${secs(v.check.secs)} (R${v.check.no})`;
+}
+
+function knownLines(b, v) {
+  return v.known?.length ? [`not charged, known red on ${b.branchOf(v.repo ?? null)} and being fixed: ${v.known.map((k) => b.knownText(k)).join(', ')}`] : [];
 }
 
 function greenAtCommit(ctx, batch, commit) {
@@ -1262,8 +1303,7 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   }
   const waited = commit && ctx.board().config.get('land.probes') === 'all' ? runWaitingProbes(ctx, (c) => (c.repo ?? null) === (batch.repo ?? null)) : [];
   const nb = ctx.board().batches.get(batch.id);
-  const lc = v.check ? `${v.check.check} green in ${secs(v.check.secs)} (R${v.check.no})` : 'no landing check';
-  lines.unshift(`B${batch.no} landed at ${short(commit)} · ${lc}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`);
+  lines.unshift(`B${batch.no} landed at ${short(commit)} · ${checkText(v)}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`, ...knownLines(ctx.board(), v));
   if (prot.items.length) lines.push(`protection changes: ${prot.items.join('; ')}`);
   lines.push(...waited);
   const dl = debtLine(ctx, batch.repo ?? null);
@@ -1387,31 +1427,49 @@ function markersBack(ctx, batch, wt, found, where) {
   };
 }
 
-function redAlone(ctx, batch, wt, tip) {
+// runs the reds of a merge again on the target's own tip; a check that cannot run there counts as red there
+function checkTip(ctx, batch, wt, tip, merged, items) {
   const b = ctx.board();
-  const lc = b.config.landCheck();
   const co = git(wt, ['checkout', '-q', '-f', '--detach', tip], { allowFail: true });
-  if (!co.ok) return null;
-  const chk = b.config.check(lc);
-  const run = whileChecking(ctx, () => runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: wt, where: 'target', batch: batch.id, repo: batch.repo ?? null, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries }));
-  backToBranch(wt, batch.branch);
-  if (run.exit === 0) return null;
-  const [res] = fileCards(ctx, [{
-    title: `${b.branchOf(batch.repo ?? null)} is red by itself: ${lc} fails on ${short(tip)}`,
-    why: `the landing check ${lc} is red on ${b.branchOf(batch.repo ?? null)} with no batch merged (R${run.no}, seen while landing B${batch.no}); every landing in this repository waits until it is fixed`,
-    criteria: [`[run:${lc}] ${lc} is green on ${b.branchOf(batch.repo ?? null)}`], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [],
-    from: `R${run.no}`, repo: batch.repo ?? null, top: true, done: false,
-  }], { silent: true, plainByLead: true });
-  ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'waits', detail: `${lc} red on ${b.branchOf(batch.repo ?? null)} at ${short(tip)} by itself`, run: run.id, card: res.card.id, commit: tip }]);
-  // the answer comes last: a check's output can print another batch's commands
-  const out = run.tail ? [cut(run.tail, 1500)] : [];
-  out.push(`B${batch.no} not charged: ${lc} is red on ${b.branchOf(batch.repo ?? null)} by itself (R${run.no}); filed ${cardLine(ctx, res.card)}; landings in this repository wait until card ${res.card.no} is fixed, then: ${ctx.cmd(`land B${batch.no}`)}`);
-  return { lines: out, batch: ctx.board().batches.get(batch.id), busy: true };
+  if (!co.ok) return items.map(() => null);
+  try {
+    return items.map((it) => {
+      if (it.probe) return runProbe(ctx, b.probes.get(it.probe), wt, { where: 'target', batch: batch.id });
+      const chk = b.config.check(it.check);
+      return runCommand(ctx, { check: it.check, cmd: chk.cmd, cwd: wt, where: 'target', batch: batch.id, repo: batch.repo ?? null, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
+    });
+  } finally {
+    const back = git(wt, ['checkout', '-q', '-f', '--detach', merged], { allowFail: true });
+    if (!back.ok) throw new Refusal(`B${batch.no} not landed: git could not check out the merge ${short(merged)} again in ${wt}: ${cut(back.err.split('\n')[0], 200)}`, `do: look at ${wt}, then ${ctx.cmd(`land B${batch.no}`)}`);
+  }
 }
 
-function waitRefusal(ctx, batch, wait) {
-  const b = ctx.board();
-  return new Refusal(`B${batch.no} not landed: ${b.branchOf(batch.repo ?? null)} is red by itself (${b.label(wait.run)}); landings in this repository wait until card ${wait.card.no} is fixed`, ctx.cmd(`show ${wait.card.no}`));
+// each check red on the target by itself gets one open defect: the one filed for it before while it is open, else a new one from the red run
+function recordKnown(ctx, batch, v, tip) {
+  const lines = [];
+  const target = ctx.board().branchOf(batch.repo ?? null);
+  for (const f of v.found) {
+    const b = ctx.board();
+    const run = f.run ?? f.merged;
+    const p = f.probe ? b.probes.get(f.probe) : null;
+    const pc = p ? b.cards.get(p.card) : null;
+    const name = p ? `P${p.no}` : f.check;
+    let card = b.knownFixes(batch.repo ?? null).find((k) => k.key === f.key)?.card ?? null;
+    let filed = null;
+    if (!card) {
+      const [res] = fileCards(ctx, [{
+        title: `${target} is red by itself: ${p ? `P${p.no} (card ${pc.no}: ${pc.title})` : f.check} fails on ${short(tip)}`,
+        why: `${p ? `the standing probe P${p.no}` : `the landing check ${f.check}`} is ${f.run ? 'red' : 'unable to run'} on ${target} with no batch merged (${f.run ? `R${f.run.no}` : `git could not check out ${short(tip)}`}, seen while landing B${batch.no}); until it is green on ${target} it is known and charges no landing`,
+        criteria: [p ? `[run] P${p.no} is green on ${target}` : `[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [],
+        from: `R${run.no}`, repo: batch.repo ?? null, top: true, done: false,
+      }], { silent: true, plainByLead: true });
+      card = res.card;
+      filed = res.card;
+    }
+    ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'known', detail: `${name} red on ${target} at ${short(tip)} by itself`, run: run.id, card: card.id, check: f.check ?? undefined, probe: f.probe ?? undefined, commit: tip }]);
+    lines.push(`B${batch.no} not charged for ${name}: it is red on ${target} by itself too (${f.run ? `R${f.run.no}` : 'it could not run there'}); ${filed ? `filed ${cardLine(ctx, filed)}` : `card ${card.no} fixes it already`}; it holds no landing until it is green on ${target} again`);
+  }
+  return lines;
 }
 
 function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
@@ -1439,20 +1497,19 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
   }
   const markers = conflictMarkers(wt, tip, commit);
   if (markers.length && !b.markersCleared(batch, markers)) return { answer: markersBack(ctx, batch, wt, markers, `${target} was not touched`) };
-  const v = verifyLanding(ctx, batch, wt);
-  if (v.red?.kind === 'red' && !b.targetWait(batch.repo ?? null) && (!isAncestor(repoDir, reported, tip) || b.broughtNothing(batch))) {
-    const alone = redAlone(ctx, batch, wt, tip);
-    if (alone) return { answer: alone };
-  }
+  const onTip = !isAncestor(repoDir, reported, tip) || b.broughtNothing(batch) ? (items) => checkTip(ctx, batch, wt, tip, commit, items) : null;
+  const v = verifyLanding(ctx, batch, wt, { onTip });
+  const known = recordKnown(ctx, batch, v, tip);
   if (v.red) {
     backToBranch(wt, batch.branch);
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
     const out = [`B${batch.no} back to you: ${v.red.text}; ${target} was not touched`];
     if (v.red.run.tail) out.push(cut(v.red.run.tail, 1500));
     if (v.red.run.no) out.push(`full output: ${ctx.cmd(`log R${v.red.run.no}`)}`);
+    out.push(...known);
     return { answer: { lines: out, batch: ctx.board().batches.get(batch.id), back: true } };
   }
-  return { commit, v, markers };
+  return { commit, v, markers, lines: known };
 }
 
 function landInWorktree(ctx, batch, { repoDir, auto, turn }) {
@@ -1463,6 +1520,7 @@ function landInWorktree(ctx, batch, { repoDir, auto, turn }) {
   if (remade) lines.push(remade);
   const reported = batch.tip ?? batch.branch;
   const dirty = uncommitted(ctx, batch);
+  const known = [];
   for (let attempt = 0; attempt < 3; attempt++) {
     const tip = revParse(repoDir, targetRef(b, batch.repo ?? null));
     if (!tip) throw new Refusal(`the target branch ${b.branchOf(batch.repo ?? null)} does not exist in ${repoDir}`, targetHint(ctx, batch.repo ?? null));
@@ -1481,21 +1539,25 @@ function landInWorktree(ctx, batch, { repoDir, auto, turn }) {
       const m = mergeChecked(ctx, batch, { repoDir, tip, reported, target: b.branchOf(batch.repo ?? null) });
       if (m.answer) return { ...m.answer, lines: [...lines, ...m.answer.lines] };
       ({ commit, v, markers } = m);
+      known.push(...m.lines);
     }
     // a batch whose turn is before this one's can report while this one is checked
     ctx.invalidate();
     const ahead = turn?.(ctx.board().batches.get(batch.id));
     if (ahead) {
       backToBranch(wt, batch.branch);
-      return { lines: [...lines, `B${batch.no} green, not landed: ${turnText(ahead)}`], batch: ctx.board().batches.get(batch.id), yielded: true };
+      return { lines: [...lines, `B${batch.no} green, not landed: ${turnText(ahead)}`, ...known], batch: ctx.board().batches.get(batch.id), yielded: true };
     }
     const move = moveTarget(ctx, repoDir, commit, tip, batch.repo ?? null);
     if (move.ok) {
       const prot = withMarkers(protection(repoDir, tip, commit, b.config.get('land.size')), markers, batch);
       const res = finishGreen(ctx, batch, { commit, v, auto, repoDir, prot, dirty });
-      return { ...res, lines: [...lines, ...res.lines] };
+      return { ...res, lines: [...lines, res.lines[0], ...known, ...res.lines.slice(1)] };
     }
-    if (!move.moved) return busyAnswer(ctx, batch, move, commit, repoDir);
+    if (!move.moved) {
+      const busy = busyAnswer(ctx, batch, move, commit, repoDir);
+      return { ...busy, lines: [...busy.lines, ...known] };
+    }
     lines.push(`${b.branchOf(batch.repo ?? null)} moved while B${batch.no} was checked: merging again`);
     batch = ctx.board().batches.get(batch.id);
   }
@@ -1568,8 +1630,6 @@ function landBatch(ctx, batch, { auto = false, named = null, lockWait, turn } = 
     batch = b.batches.get(batch.id);
     if (batch.state !== 'reported') return { lines: recovered, batch };
     try {
-      const wait = b.targetWait(batch.repo ?? null);
-      if (wait && !batch.active.includes(wait.card.id)) throw waitRefusal(ctx, batch, wait);
       const gone = batch.here ? [] : leftCommits(b, batch, repoDir, batch.tip ?? batch.branch);
       if (gone.length) {
         const back = leftBack(ctx, batch, gone);
@@ -1684,7 +1744,7 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
     const now = all.map((x) => b.batches.get(x.id)).filter((x) => x.state === 'reported');
     const tip = revParse(repoDir, targetRef(b, repo));
     const fit = now.filter((x) => joins(ctx, x, repoDir));
-    if (!tip || b.targetWait(repo) || fit.length < 2) return { lines, rest: now };
+    if (!tip || fit.length < 2) return { lines, rest: now };
     const target = b.branchOf(repo);
     wt = landingPlace(ctx, repoDir, `${b.loop}-landing`);
     recordCheckout(repoDir, wt, true);
@@ -1731,13 +1791,12 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
       lines.push(`${names} together: green, but ${move.moved ? `${target} moved while they were checked` : `uncommitted changes in ${move.checkout} overlap the landing`}; they land one at a time`);
       return { lines, rest: now };
     }
-    const lc = v.check ? `${v.check.check} green in ${secs(v.check.secs)} (R${v.check.no})` : 'no landing check';
-    lines.push(`${names} landed together at ${short(candidate)} · ${lc}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''}`);
+    lines.push(`${names} landed together at ${short(candidate)} · ${checkText(v)}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''}`, ...knownLines(b, v));
     const landed = new Set();
     for (const m of members) {
       const batch = ctx.board().batches.get(m.batch.id);
       const prot = withMarkers(protection(repoDir, m.parent, m.commit, b.config.get('land.size')), m.markers, batch);
-      const res = finishGreen(ctx, batch, { commit: m.commit, checked: m.commit === candidate ? undefined : candidate, v, auto: true, repoDir, prot });
+      const res = finishGreen(ctx, batch, { commit: m.commit, checked: m.commit === candidate ? undefined : candidate, v: { ...v, known: [] }, auto: true, repoDir, prot });
       lines.push(...res.lines);
       landed.add(batch.id);
     }
@@ -2083,8 +2142,8 @@ function landPrSteps(ctx, batch, { repoDir, auto, named, away }, lines) {
     backToBranch(batch.worktree, batch.branch);
     ctx.append([{ do: 'batch.green', batch: batch.id, commit: m.commit, target: t.tip, tip: reported, run: m.v.check?.id }]);
     const nb = ctx.board().batches.get(batch.id);
-    const lc = m.v.check ? `${m.v.check.check} green in ${secs(m.v.check.secs)} (R${m.v.check.no})` : 'no landing check';
-    lines.push(`B${batch.no} green on ${t.name} at ${short(t.tip)} · ${lc}${m.v.probes.total ? ` · probes ${m.v.probes.green}/${m.v.probes.total}` : ''} · nothing moved: it lands when the tool finds its work in ${t.name}`);
+    const lc = checkText(m.v);
+    lines.push(`B${batch.no} green on ${t.name} at ${short(t.tip)} · ${lc}${m.v.probes.total ? ` · probes ${m.v.probes.green}/${m.v.probes.total}` : ''} · nothing moved: it lands when the tool finds its work in ${t.name}`, ...m.lines);
     lines.push(nb.pr ? `in a pull request: ${nb.pr.url}; ${prNext(ctx, nb)}` : `it waits for its pull request: open one into ${b.branchOf(batch.repo ?? null)} and record it: ${ctx.cmd(`pr B${batch.no} <address>`)}`);
     return { lines, batch: nb, waits: true };
   }
@@ -2428,7 +2487,7 @@ export function revert(ctx, batch, why, { named = null } = {}) {
       if (!move.ok) throw new Refusal(`B${batch.no} not reverted: ${move.moved ? `${b.branchOf(batch.repo ?? null)} moved meanwhile` : `uncommitted changes in ${move.checkout} overlap the revert`}`, `do: ${move.moved ? 'run the revert again' : 'commit or put aside those changes, then run the revert again'}`);
       const undo = undoTwins(ctx, batch);
       ctx.append([{ do: 'batch.revert', batch: batch.id, commit, why }, ...undo.events]);
-      const runText = v.check ? `${v.check.check} green (R${v.check.no})` : 'no landing check';
+      const runText = v.check ? `${v.check.check} ${v.check.exit === 0 ? 'green' : 'red, known'} (R${v.check.no})` : 'no landing check';
       lines.push(`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undo.lines);
       return lines;
     } finally {
@@ -2541,7 +2600,7 @@ function revertPr(ctx, batch, why, repoDir, named) {
       if (v.red) throw new Refusal(`B${batch.no} not reverted: ${v.red.text} on the revert; nothing was kept`, `do: look at the output (${ctx.cmd(`log R${v.red.run.no}`)}), then decide what to file`);
       ctx.append([{ do: 'batch.reverting', batch: batch.id, commit, branch, why, run: v.check?.id }]);
       keep = true;
-      const runText = v.check ? `${v.check.check} green (R${v.check.no})` : 'no landing check';
+      const runText = v.check ? `${v.check.check} ${v.check.exit === 0 ? 'green' : 'red, known'} (R${v.check.no})` : 'no landing check';
       const nb = ctx.board().batches.get(batch.id);
       lines.push(
         `B${batch.no} revert made at ${short(commit)} on branch ${branch}, on ${t.name} at ${short(t.tip)} · ${runText} · nothing moved: cards ${cardsNos(b.cardsOf(batch.active))} stay landed until ${t.name} holds the revert`,

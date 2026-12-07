@@ -34,6 +34,18 @@ function section(out, title, lines) {
   out.push('', `## ${title}`, ...lines);
 }
 
+// a check red on the target by itself is not the agent's: it charges nobody, unless the agent carries the card that fixes it
+function knownRedLines(b, repo, carried = []) {
+  const target = b.branchOf(repo ?? null);
+  return b.knownRed(repo ?? null).map((k) => {
+    const p = k.probe ? b.probes.get(k.probe) : null;
+    const pc = p ? b.cards.get(p.card) : null;
+    const name = p ? `P${p.no} (card ${pc?.no}: ${cut(pc?.title ?? '', 60)}): ${p.cmd}` : k.check;
+    if (carried.includes(k.card.id)) return `- ${name}: red on ${target} by itself; you carry card ${k.card.no}, which fixes it, so it must be green when you report`;
+    return `- ${name}: red on ${target} by itself since ${short(k.commit ?? '')} (card ${k.card.no} fixes it): not yours to fix, and charged to nobody when it is red in a checkout or at a landing`;
+  });
+}
+
 function critText(b, c) {
   if (c.by === 'run') return `[run:${c.check || b.config.landCheck() || 'none'}] ${c.text}`;
   return `[${c.by}] ${c.text}`;
@@ -235,6 +247,7 @@ export function workerBrief(ctx, batch) {
     if (log.ok && log.out) section(out, 'Already done here', log.out.split('\n'));
   }
   section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  section(out, 'Known red, being fixed', knownRedLines(b, batch.repo, batch.active));
   const n1 = cards[0]?.no ?? 1;
   const docPart = batch.result === 'record' ? ', "doc": "…"' : '';
   const logged = (batch.result ?? 'merge') === 'merge' && hasChangelog(batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }));
@@ -292,6 +305,7 @@ export function visitBrief(ctx, batch) {
   section(out, 'The pull request', pr);
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  section(out, 'Known red, being fixed', knownRedLines(b, batch.repo, batch.active));
   const worker = b.config.mergeBy(batch.repo ?? null) === 'worker';
   const hold = b.batchHold(batch);
   out.push('', '## How you visit',
@@ -422,6 +436,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   }
   const known = knownAlready(b, cards);
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}]`));
+  section(out, 'Known red, being fixed', knownRedLines(b, review.repo, cards.map((c) => c.id)));
   section(out, 'Rules in force for you', dec.rules);
   runningChoices(out, b, cards);
   const green = runs.filter((r) => r.exit === 0).pop() ?? runs.pop();

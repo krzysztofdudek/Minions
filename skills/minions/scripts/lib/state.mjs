@@ -223,14 +223,8 @@ export class Board {
     });
   }
 
-  heldByTarget(batch) {
-    if (batch.state !== 'reported') return false;
-    const wait = this.targetWait(batch.repo ?? null);
-    return !!wait && !batch.active.includes(wait.card.id);
-  }
-
   slotBatches() {
-    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.prWaits(x) && !this.landsByEngine(x) && !this.answerWait(x));
+    return this.openBatches().filter((x) => !this.prWaits(x) && !this.landsByEngine(x) && !this.answerWait(x));
   }
 
   landsByEngine(batch) {
@@ -241,7 +235,8 @@ export class Board {
   greenTip(batch) {
     const lc = this.config.landCheck();
     if (!lc) return true;
-    return this.m(`greenTip:${batch.id}:${batch.tip}`, () => [...this.runs.values()].some((r) => r.batch === batch.id && r.commit === batch.tip && r.check === lc && r.configured && r.state === 'done' && r.exit === 0 && !r.dirty && !r.tampered && (!r.detached || r.endCommit === r.commit)));
+    const known = this.knownRed(batch.repo ?? null).some((k) => k.check === lc && !batch.active.includes(k.card.id));
+    return this.m(`greenTip:${batch.id}:${batch.tip}`, () => [...this.runs.values()].some((r) => r.batch === batch.id && r.commit === batch.tip && r.check === lc && r.configured && r.state === 'done' && (r.exit === 0 || known) && !r.dirty && !r.tampered && (!r.detached || r.endCommit === r.commit)));
   }
 
   dispatchSlots() {
@@ -435,17 +430,52 @@ export class Board {
     return !!ok && found.every((m) => ok.files.includes(m.replace(/:\d+$/, '')));
   }
 
-  targetWait(repo) {
-    for (const x of this.batches.values()) {
-      if ((x.repo ?? null) !== (repo ?? null)) continue;
-      for (const f of x.fails) {
-        if (f.kind !== 'waits' || !f.card) continue;
-        const c = this.cards.get(f.card);
-        if (!c || c.landed || c.done || ['dropped', 'parked'].includes(this.column(c))) continue;
-        return { ...f, batch: x.id, card: c };
+  // a check red on the target by itself, with the open defect that fixes it; a record from before kept only the landing check's run
+  knownFixes(repo) {
+    return this.m(`knownFixes:${repo ?? ''}`, () => {
+      const out = [];
+      for (const x of this.batches.values()) {
+        if ((x.repo ?? null) !== (repo ?? null)) continue;
+        for (const f of x.fails) {
+          if (!['known', 'waits'].includes(f.kind) || !f.card) continue;
+          const c = this.cards.get(f.card);
+          if (!c || c.landed || c.done || ['dropped', 'parked'].includes(this.column(c))) continue;
+          const probe = f.probe ?? null;
+          const check = probe ? null : f.check ?? this.runs.get(f.run)?.check ?? null;
+          if (!probe && !check) continue;
+          const key = probe ? `probe:${probe}` : `check:${check}`;
+          if (!out.some((k) => k.key === key)) out.push({ key, check, probe, card: c, run: f.run, commit: f.commit, n: f.n, batch: x.id });
+        }
       }
-    }
-    return null;
+      return out;
+    });
+  }
+
+  // a known check guards again once it is green on the target: on its tip, or at a commit the target took at a landing
+  knownRed(repo) {
+    return this.m(`knownRed:${repo ?? ''}`, () => {
+      const fixes = this.knownFixes(repo);
+      if (!fixes.length) return [];
+      const landedAt = new Set();
+      for (const x of this.batches.values()) {
+        if (x.state !== 'landed' || (x.repo ?? null) !== (repo ?? null)) continue;
+        for (const c of [x.landed.commit, x.landed.checked]) if (c) landedAt.add(c);
+      }
+      const green = (k) => [...this.runs.values()].some((r) => r.n > k.n && r.state === 'done' && r.exit === 0 && !r.tampered && !r.dirty
+        && (k.probe ? r.probe === k.probe : !r.probe && r.check === k.check && r.configured)
+        && (r.where === 'target' || (r.where === 'landing' && landedAt.has(r.commit))));
+      return fixes.filter((k) => !green(k));
+    });
+  }
+
+  allKnownRed() {
+    const repos = new Set([...this.batches.values()].map((x) => x.repo ?? null));
+    return [...repos].flatMap((r) => this.knownRed(r).map((k) => ({ ...k, repo: r })));
+  }
+
+  knownText(k) {
+    const p = k.probe ? this.probes.get(k.probe) : null;
+    return `${p ? `P${p.no}` : k.check} (card ${k.card.no} fixes it)`;
   }
 
   workersOf(card) {
@@ -1916,12 +1946,12 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.remote = false;
-    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, files: e.files ?? null, questions: e.questions ?? null, n: e.n, at: e.at };
+    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, check: e.check ?? null, probe: e.probe ?? null, files: e.files ?? null, questions: e.questions ?? null, n: e.n, at: e.at };
     batch.fails.push(f);
     touch(batch, e);
     const run = e.run ? b.runs.get(e.run) : null;
-    if (run && e.kind !== 'busy' && e.kind !== 'waits') run.failedLanding = true;
-    if (e.kind === 'waits') return;
+    if (run && !['busy', 'waits', 'known'].includes(e.kind)) run.failedLanding = true;
+    if (e.kind === 'waits' || e.kind === 'known') return;
     if (e.kind === 'busy') {
       batch.busy = f;
       return;
