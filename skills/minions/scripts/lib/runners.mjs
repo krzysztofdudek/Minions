@@ -243,7 +243,7 @@ export function whatRunsUnder(pid) {
   return r.stdout.trim() || 'nothing runs under this number';
 }
 
-// the agent's log is where a stop is recorded before the program is stopped: which agent, why, and what runs under its number then
+// recorded before the kill: once the program is killed, its process number may name nothing, or another program
 function recordStop(ctx, a, part, pid, why) {
   let under;
   try {
@@ -264,7 +264,7 @@ function recordStop(ctx, a, part, pid, why) {
   }
 }
 
-// a test run keeps the stops of all its processes in one file, which a failing test reads: a stop of one test's engine can hit another test's command
+// a stop of one test's engine can hit another test's command
 export function stopsFile(run = process.env.SUITE_RUN) {
   return run ? path.join(os.tmpdir(), `minions-stops-${run}.log`) : null;
 }

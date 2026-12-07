@@ -377,7 +377,6 @@ export function withEnv(opts, fn) {
   };
 }
 
-// a check that fails only in one CI job names its cause in its own message: the logs of the runs and agents it made, and the engine's state
 export function explainFailure(fn) {
   const explained = (err, e, started) => {
     let text;
@@ -406,7 +405,6 @@ function failing(err, text) {
   return out;
 }
 
-// a stop made by one test's engine can hit another test's command, so a failing test names every stop its run made while it ran
 function stopsText(started) {
   let text = '';
   try {

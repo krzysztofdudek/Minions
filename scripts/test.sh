@@ -25,6 +25,5 @@ if [ -n "$agents" ]; then
   echo "$agents" >&2
   status=1
 fi
-# the stops this run made sit in one file in the dev container's temporary folder: the file goes with the run
 devcontainer exec --workspace-folder . node -e 'require("fs").rmSync(require("path").join(require("os").tmpdir(), "minions-stops-" + process.argv[1] + ".log"), { force: true })' "$run" || echo "cannot remove the stops file of this run" >&2
 exit "$status"
