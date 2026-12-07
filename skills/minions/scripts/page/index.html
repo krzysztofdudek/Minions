@@ -1817,7 +1817,10 @@ function sayHtml(w) {
   const code = (t) => '<code>' + esc(t) + '</code>';
   const say = w.say || [];
   const head = '<span class="lbl">To answer, tell an agent</span>';
-  if (w.kind === 'merge') return '<div class="say" data-k="say">' + '<span class="lbl">What you do</span><p>Merge ' + (webUrl(w.url) ? '<a href="' + esc(w.url) + '" target="_blank" rel="noopener noreferrer" data-k="say-pr">' + esc(prName(w.url)) + '</a>' : esc(prName(w.url))) + ' on its page. The board lands the work when it sees the merge.</p></div>';
+  if (w.kind === 'merge') {
+    const mergeLater = say.find((x) => /: later$/.test(x.said));
+    return '<div class="say" data-k="say">' + '<span class="lbl">What you do</span><p>Merge ' + (webUrl(w.url) ? '<a href="' + esc(w.url) + '" target="_blank" rel="noopener noreferrer" data-k="say-pr">' + esc(prName(w.url)) + '</a>' : esc(prName(w.url))) + ' on its page. The board lands the work when it sees the merge.</p>' + (mergeLater ? '<p>To put it off: ' + code(mergeLater.said) + '.</p>' : '') + '</div>';
+  }
   if (w.stop === 'credit') return '<div class="say" data-k="say"><span class="lbl">What you do</span><p>Add credit, or wait until the limit resets. The board tries again by itself.</p></div>';
   if (w.stop === 'engine') return '<div class="say" data-k="say">' + head + '<p>' + code('turn the engine on') + ' new work starts again.</p></div>';
   const picks = say.filter((x) => /: \d+$/.test(x.said));
