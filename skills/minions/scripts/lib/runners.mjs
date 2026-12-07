@@ -16,7 +16,7 @@ import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
 import { clockMs } from './clock.mjs';
 import { freeAgentSeats } from './seats.mjs';
-import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON } from './t3flow.mjs';
+import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread } from './t3flow.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
 
@@ -174,6 +174,17 @@ export function stopRun(ctx, a) {
   const ok = !r.error && r.status === 0;
   if (ok) fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), `${JSON.stringify({ runId: run, status: 'cancelled', error: 'stopped by Minions' })}\n`);
   return { run, ok };
+}
+
+export function lingeringThreadOf(ctx, a) {
+  const runner = runnerOf(ctx.board(), a.role);
+  if (!runner || !usesWorkflows(runner.cmd)) return null;
+  let text = '';
+  try {
+    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
+  } catch {}
+  const run = openRun(runner.output, text);
+  return run ? lingeringThread({ ...process.env, ...ctx.env }, run) : null;
 }
 
 export function refuseWorkflowsOff(ctx, cmd, what) {
