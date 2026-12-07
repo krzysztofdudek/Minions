@@ -330,3 +330,32 @@ export function parts({ meanwhile, blocks, options, context = 'The work needs th
   else flags.push('--nothing-waits');
   return flags;
 }
+
+// stands in for docker; the tool finds it only with PATH set to the returned PATH
+export function stubDocker(e, containers) {
+  const bin = path.join(e.base, 'docker-bin');
+  const state = path.join(e.base, 'containers.json');
+  const log = path.join(e.base, 'docker.log');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(state, JSON.stringify(containers));
+  fs.writeFileSync(path.join(bin, 'docker'), `#!${process.execPath}
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const all = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
+fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
+if (args[0] === 'ps') {
+  const label = args.find((a) => a.startsWith('label=devcontainer.local_folder=')).slice('label=devcontainer.local_folder='.length);
+  for (const [id, dir] of Object.entries(all)) if (dir === label) console.log(id);
+}
+if (args[0] === 'rm') {
+  for (const id of args.slice(1).filter((a) => !a.startsWith('-'))) delete all[id];
+  fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(all));
+}
+`, { mode: 0o755 });
+  return {
+    PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+    set: (next) => fs.writeFileSync(state, JSON.stringify(next)),
+    left: () => JSON.parse(fs.readFileSync(state, 'utf8')),
+    calls: (verb) => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []).filter((c) => c.startsWith(`${verb} `)),
+  };
+}
