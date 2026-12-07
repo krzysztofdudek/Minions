@@ -215,15 +215,62 @@ export function machineOfAgent(ctx, a) {
   return ctx.board().events.filter((e) => e.do === 'clone' && e.machine && splitId(e.id)[0] === writer).pop()?.machine ?? null;
 }
 
-export function stopAgentTree(ctx, a) {
+// a process number is given out again on Windows, so a stop record names what runs under the number when the stop is made
+export function whatRunsUnder(pid) {
+  const n = Number(pid);
+  if (process.platform === 'win32') {
+    const script = `$p = Get-Process -Id ${n} -ErrorAction SilentlyContinue; if ($p) { try { $t = $p.StartTime.ToString('o') } catch { $t = 'start time unknown' }; $p.ProcessName + ' started ' + $t }`;
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: 15000, windowsHide: true });
+    if (r.error) return `unknown: ${r.error.message}`;
+    return r.stdout.trim() || 'nothing runs under this number';
+  }
+  if (process.platform === 'linux') {
+    try {
+      const stat = fs.readFileSync(`/proc/${n}/stat`, 'utf8');
+      const name = stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'));
+      const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+      if (fields[0] === 'Z' || fields[0] === 'X') return `nothing runs under this number: ${name} has exited`;
+      const ticks = Number(fields[19]);
+      const boot = Number(/^btime (\d+)$/m.exec(fs.readFileSync('/proc/stat', 'utf8'))?.[1]);
+      // the kernel counts a process's start in clock ticks of 10 milliseconds, from the boot time
+      return `${name} started ${new Date((boot + ticks / 100) * 1000).toISOString()}`;
+    } catch (e) {
+      return e.code === 'ENOENT' ? 'nothing runs under this number' : `unknown: ${e.message}`;
+    }
+  }
+  const r = spawnSync('ps', ['-o', 'lstart=,comm=', '-p', String(n)], { encoding: 'utf8', timeout: 15000 });
+  if (r.error) return `unknown: ${r.error.message}`;
+  return r.stdout.trim() || 'nothing runs under this number';
+}
+
+// the agent's log is where a stop is recorded before the program is stopped: which agent, why, and what runs under its number then
+function recordStop(ctx, a, part, pid, why) {
+  let under;
+  try {
+    under = whatRunsUnder(pid);
+  } catch (e) {
+    under = `unknown: ${e.message}`;
+  }
+  try {
+    fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), `${JSON.stringify({ minions: 'stop', agent: `A${a.first}`, part, pid, why, under, at: new Date().toISOString() })}\n`);
+  } catch {}
+}
+
+export function stopAgentTree(ctx, a, why = 'stopped by Minions') {
   if (startedElsewhere(ctx, a)) return;
   let child = null;
   try {
     child = Number(fs.readFileSync(agentPidFile(ctx, a), 'utf8').trim()) || null;
   } catch {}
   // a dead leader's pid is not given out again while its group has members, so the group holds only what its wrapper started
-  if (a.pid && (pidAlive(a.pid) || process.platform !== 'win32')) killTree(a.pid);
-  if (child && pidAlive(child)) killTree(child);
+  if (a.pid && (pidAlive(a.pid) || process.platform !== 'win32')) {
+    recordStop(ctx, a, 'wrapper', a.pid, why);
+    killTree(a.pid);
+  }
+  if (child && pidAlive(child)) {
+    recordStop(ctx, a, 'process', child, why);
+    killTree(child);
+  }
   stopRun(ctx, a);
 }
 
@@ -236,7 +283,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
   if (!runner) return null;
   refuseWorkflowsOff(ctx, runner.cmd, `the ${role} runner starts agents as T3 workflows, and they are off`);
   const dir = ownerOnlyDir(ctx.local('agents'));
-  for (const old of b.agents.values()) if (ref && old.ref === ref && old.state === 'running') stopAgentTree(ctx, old);
+  for (const old of b.agents.values()) if (ref && old.ref === ref && old.state === 'running') stopAgentTree(ctx, old, `${b.label(ref)} gets its next attempt`);
   const written = ctx.append([...before, (prev, nextNo) => {
     const no = nextNo('agent');
     const log = path.join(dir, `A${no}.log`);
@@ -374,7 +421,7 @@ export function reconcileAgents(ctx) {
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     } else if (!pidAlive(a.pid)) {
-      stopAgentTree(ctx, a);
+      stopAgentTree(ctx, a, 'its wrapper is gone, so what its group still holds is stopped');
       ends.push({ do: 'agent.end', agent: a.id, state: 'lost', exit: null, secs: Math.round((clockMs() - Date.parse(a.at)) / 1000), ...excuse(ctx, a, clockMs()) });
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });

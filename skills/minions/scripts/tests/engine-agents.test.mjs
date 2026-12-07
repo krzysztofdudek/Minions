@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, script, until, midday, explainFailure } from './helpers.mjs';
+import { whatRunsUnder } from '../lib/runners.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
@@ -272,6 +273,42 @@ test('engine: cancelling a batch ends the worker running on it, and what the wor
     if (pidAlive(first)) process.kill(first, 'SIGKILL');
   }
 }));
+
+test('engine: each stop of an agent is written into its log, with the agent, the reason and what runs under its process number then', withEnv({}, explainFailure(async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const DRAFTER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
+  setup(e, { worker: DRAFTER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  const pidFile = path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid');
+  const agentLog = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  await until('the agent recorded its process number', () => fs.existsSync(pidFile));
+  await until('the worker wrote its pid', () => fs.existsSync(pids));
+  const child = Number(fs.readFileSync(pidFile, 'utf8').trim());
+  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const wrapper = of(e, 'agent.start')[0].pid;
+  try {
+    e.ok(['cancel', 'B1', '--why', 'not now']);
+    await until('the worker is gone', () => !pidAlive(first), 5000);
+    const stops = fs.readFileSync(agentLog, 'utf8').split('\n').filter((l) => l.startsWith('{"minions":"stop"')).map((l) => JSON.parse(l));
+    for (const s of stops) {
+      assert.equal(s.agent, 'A1');
+      assert.ok(!Number.isNaN(Date.parse(s.at)));
+    }
+    const stopped = stops.find((s) => s.why === 'B1 was cancelled: not now');
+    assert.equal(stopped?.part, 'wrapper');
+    assert.equal(stopped.pid, wrapper);
+    assert.match(stopped.under, /node/);
+  } finally {
+    if (pidAlive(first)) process.kill(first, 'SIGKILL');
+    if (pidAlive(child)) process.kill(child, 'SIGKILL');
+  }
+})));
+
+test('a process number names what runs under it, and says so when nothing runs under it', () => {
+  assert.match(whatRunsUnder(process.pid), /node/);
+  assert.equal(whatRunsUnder(2147483646), 'nothing runs under this number');
+});
 
 test('engine: a worker that cancels its own batch is not stopped by its own cancel', withEnv({}, async (e) => {
   const pids = path.join(e.base, 'pids.txt');
