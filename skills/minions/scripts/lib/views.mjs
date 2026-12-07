@@ -173,11 +173,20 @@ export function laterTarget(ctx, target, lacking = 'to put off') {
   const word = String(target).trim();
   const p = parseLabel(word);
   const kind = p?.kind === 'question' ? 'question' : p?.kind === 'batch' ? 'merge' : 'task';
-  const label = b.label(ctx.resolve(word, [kind === 'task' ? 'card' : p.kind]));
-  const found = laterCandidates(b).find((x) => x.kind === kind && x.label === label);
+  const ent = ctx.resolve(word, [kind === 'task' ? 'card' : p.kind]);
+  const label = b.label(ent);
+  const candidates = laterCandidates(b);
+  const asked = kind === 'task' ? candidates.find((x) => x.kind === 'question' && x.question?.card === ent.id) : null;
+  const found = candidates.find((x) => x.kind === kind && x.label === label) ?? asked;
   const name = kind === 'task' ? `card ${label}` : label;
   if (!found) throw new Refusal(`${name} waits on you with nothing ${lacking}; nothing is recorded`, ctx.cmd('owner'));
-  return { name, keys: [found.key], cards: found.cards, question: found.question ?? null };
+  return { name, keys: [found.key], cards: asked ? [ent.id] : found.cards, question: found.question ?? null };
+}
+
+// The owner names a question asked about one card by that card's number, as he names its tick.
+function putOffLabel(b, x) {
+  const card = x.question?.card ? b.cards.get(x.question.card) : null;
+  return card ? String(card.no) : x.label;
 }
 
 function laterItems(b) {
@@ -185,12 +194,12 @@ function laterItems(b) {
     const l = b.laterOf(x.key);
     if (!l) return [];
     const until = l.until.card ? { card: b.cards.get(l.until.card)?.no ?? null } : l.until;
-    return [{ kind: x.kind, label: x.label, title: x.title, until, text: untilText(b, l.until), words: l.words, since: l.at }];
+    return [{ kind: x.kind, label: putOffLabel(b, x), title: x.title, until, text: untilText(b, l.until), words: l.words, since: l.at }];
   });
 }
 
 export function putOffItems(b) {
-  const mine = new Map(laterCandidates(b).filter((x) => b.laterOf(x.key)?.put).map((x) => [`${x.kind}:${x.label}`, x]));
+  const mine = new Map(laterCandidates(b).filter((x) => b.laterOf(x.key)?.put).map((x) => [`${x.kind}:${putOffLabel(b, x)}`, x]));
   return laterItems(b).filter((x) => mine.has(`${x.kind}:${x.label}`)).map((x) => {
     const c = mine.get(`${x.kind}:${x.label}`);
     return { ...x, cards: [...new Set(c.about ?? c.cards)].map((id) => b.cards.get(id)?.no).filter((no) => no != null) };
