@@ -40,12 +40,16 @@ function meet(wt, no, text) {
   commitFile(wt, 'shared.txt', text, `${no}: both lines`);
 }
 
-// B2 lands on shared.txt, B1 comes back for its conflict there and its worker merges main
+// B1 reports before B2 lands on shared.txt, so B1 comes back for its conflict at its own landing (a report made after that landing is told to catch up instead); its worker merges main
 function cameBack(e) {
   const one = open(e, 1, 'shared.txt', 'one\n');
   const two = open(e, 2, 'shared.txt', 'two\n');
+  e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
   report(e, 2, two);
-  assert.match(report(e, 1, one), /B1 back to you: conflict with main in shared\.txt/);
+  report(e, 1, one);
+  e.ok(['land', 'B2']);
+  assert.match(e.run(['land', 'B1']).all, /B1 back to you: conflict with main in shared\.txt/);
+  e.ok(['set', 'land.auto', 'true', '--words', 'the default']);
   return one;
 }
 
@@ -119,19 +123,22 @@ test('health names an open batch that came back for conflicts twice, and it land
   const one = cameBack(e);
   assert.doesNotMatch(e.ok(['health']), /back for conflicts twice or more/);
   const three = open(e, 3, 'shared.txt', 'two\nthree\n');
-  const four = open(e, 4, 'shared.txt', 'two\nfour\n');
   meet(one, 1, 'two\none\n');
+  e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
+  report(e, 1, one);
   report(e, 3, three);
-  assert.match(report(e, 1, one), /B1 back to you: conflict/);
-  assert.match(report(e, 4, four), /B4 back to you: conflict/);
+  commitFile(e.dir, 'shared.txt', 'two\nside\n', 'main moves outside the board');
+  assert.match(e.run(['land', 'B1']).all, /B1 back to you: conflict with main in shared\.txt/);
+  assert.match(e.run(['land', 'B3']).all, /B3 back to you: conflict with main in shared\.txt/);
   assert.match(e.ok(['health']), /^batches back for conflicts twice or more: B1 2 times in shared\.txt {3}→ minions health conflict-loops$/m);
   assert.match(e.ok(['health', 'conflict-loops']), /^B1 · 2 conflicts in shared\.txt$/m);
-  meet(one, 1, 'two\nthree\none\n');
-  meet(four, 4, 'two\nthree\nfour\n');
+  meet(one, 1, 'two\nside\none\n');
+  meet(three, 3, 'two\nside\nthree\n');
+  e.ok(['set', 'land.auto', 'true', '--words', 'the default']);
   drive(e);
-  report(e, 4, four);
+  report(e, 3, three);
   report(e, 1, one);
-  assert.match(tick(e), /B1 landed at [\s\S]*B4 back to you: conflict/);
+  assert.match(tick(e), /B1 landed at [\s\S]*B3 back to you: conflict/);
   await settle(e);
   assert.doesNotMatch(e.ok(['health']), /B1 2 times/);
 }));

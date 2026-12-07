@@ -162,6 +162,8 @@ test('a batch that edited CHANGELOG.md lands once it takes the file back as the 
   assert.match(e.run(['report', 'B1', '-'], { cwd: wt, input }).err, /B1 edits CHANGELOG\.md, and a batch does not/);
   git(wt, 'checkout', 'main', '--', 'CHANGELOG.md');
   git(wt, 'commit', '-q', '-m', '1: no changelog');
+  assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input }), /^B1 main changed CHANGELOG\.md, which this checkout changes too: merge main into your branch/m);
+  git(wt, 'merge', '-q', '-m', '1: catch up with main', 'main');
   assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input }), /B1 landed at/);
   assert.match(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), /Something old, said better\./);
 }));
