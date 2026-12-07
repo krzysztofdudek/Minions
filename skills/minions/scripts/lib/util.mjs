@@ -27,6 +27,13 @@ export class UsageError extends Refusal {
   }
 }
 
+// callers test this class, not the message: a landing puts the lines it made before the refusal in front of the message
+export class LockHeld extends Refusal {
+  constructor(dir) {
+    super(`the lock ${dir} is held: another minions command is writing`, 'do: wait until that command ends, then run yours again');
+  }
+}
+
 // the tests run many commands in one process and forget these between commands, as a new process would
 const remembered = [];
 export function processCache() {
@@ -291,7 +298,7 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       continue;
     }
     if (waitMs != null && realMs() - start > waitMs) {
-      throw new Refusal(`the lock ${dir} is held: another minions command is writing`, 'do: wait until that command ends, then run yours again');
+      throw new LockHeld(dir);
     }
     if (onWait && !told) {
       told = true;

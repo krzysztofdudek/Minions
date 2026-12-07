@@ -101,6 +101,7 @@ test('a checkout that git cannot remove keeps its dev container', { skip: proces
   const docker = stubDocker(e, { id1: e.dir });
   const warn = docker.run(() => removeWorktree({ inside: () => false }, e.dir, e.dir, null));
   assert.match(warn, /stays/);
+  assert.match(warn, /the dev container id1 of the checkout/);
   assert.ok(fs.existsSync(e.dir));
   assert.deepEqual(docker.calls('rm'), []);
   assert.deepEqual(docker.left(), { id1: e.dir });

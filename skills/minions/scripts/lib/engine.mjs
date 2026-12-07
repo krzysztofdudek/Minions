@@ -32,7 +32,7 @@ import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
-import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, short, Refusal, localDay, processCache } from './util.mjs';
+import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, short, Refusal, LockHeld, localDay, processCache } from './util.mjs';
 import { clockMs, clockNow, realMs } from './clock.mjs';
 
 export const TICK_SECS = 15;
@@ -501,7 +501,7 @@ export class Tick {
         lookedAt.set(key, seen);
       } catch (e) {
         if (!(e instanceof Refusal)) throw e;
-        if (/^the lock /.test(e.message)) continue;
+        if (e instanceof LockHeld) continue;
         lookedAt.set(key, seen);
         this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
       }
@@ -538,7 +538,7 @@ export class Tick {
           rest = g.rest;
         } catch (e) {
           if (!(e instanceof Refusal)) throw e;
-          if (/^the lock /.test(e.message)) continue;
+          if (e instanceof LockHeld) continue;
           this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
         }
         yield* this.pushes();
@@ -586,7 +586,7 @@ export class Tick {
       if (r.yielded) return true;
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
-      if (/^the lock /.test(e.message)) return false;
+      if (e instanceof LockHeld) return false;
       this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
     }
     lookedAt.set(this.landKey(batch), seen);
