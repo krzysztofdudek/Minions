@@ -45,13 +45,18 @@ test('a standing probe red on the target by itself too lets the batch land, file
   const p1 = e.events().find((x) => x.do === 'probe.add').id;
   assert.equal(known.probe, p1);
   assert.equal(known.commit, broken);
-  assert.equal(targetRuns(e).length, 1);
+  assert.equal(targetRuns(e).length, 2);
   assert.equal(targetRuns(e)[0].probe, p1);
   assert.equal(targetRuns(e)[0].commit, broken);
   const defect = e.json(['show', '3']);
   assert.equal(defect.kind, 'defect');
   assert.equal(defect.column, 'ready');
   assert.match(defect.title, /^main is red by itself: P1 \(card 1: make a\) fails on \w+$/);
+  const defectProbe = e.events().filter((x) => x.do === 'probe.add').at(-1);
+  assert.equal(defectProbe.cmd, 'node {probes}/x/has-a.mjs', 'the defect carries the probe\'s command');
+  assert.equal(defectProbe.run, targetRuns(e)[1].id, 'and its probe is red on the tip, where it was filed');
+  assert.equal(targetRuns(e)[1].commit, broken);
+  assert.equal(targetRuns(e)[1].exit, 1);
   assert.ok(!e.events().some((x) => x.do === 'batch.fail' && x.kind === 'guard'), 'the batch is not charged');
 
   e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
@@ -62,7 +67,7 @@ test('a standing probe red on the target by itself too lets the batch land, file
   const r4 = e.run(['report', 'B3', '--done', 'all'], { cwd: wt4 }).all;
   assert.match(r4, /^B3 landed at \w+ · fast green in .* · probes 0\/1 · /m);
   assert.match(r4, /^not charged, known red on main and being fixed: P1 \(card 3 fixes it\)$/m);
-  assert.equal(targetRuns(e).length, 1, 'a known red is not run again on the target');
+  assert.equal(targetRuns(e).filter((x) => x.probe === p1).length, 1, 'a known red is not run again on the target');
   assert.equal(e.events().filter((x) => x.do === 'card.add').length, 4, 'and not filed again');
 
   commitFile(e.dir, 'a.txt', 'a\n', 'someone puts a back on main');
