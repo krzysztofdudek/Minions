@@ -672,9 +672,14 @@ function reportBatch(ctx, batch, data) {
     }
   }
   const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
-  const waiting = stuckEvents.map((q) => q.card).filter((id) => cards[id].reproduced !== false);
+  const empty = inGit && noOwnCommit(ctx, batch, wt, tip, twins.some((t) => t.own));
+  const stuckIds = stuckEvents.map((q) => q.card);
+  const kept = stuckIds.filter((id) => cards[id].reproduced !== false);
+  // with no card done and none waiting, an unreproduced card going back to Ready would end the batch and drop its commits
+  const keepsWork = inGit && !!tip && !empty && tip !== batch.base;
+  const waiting = !kept.length && keepsWork && !batch.active.some((id) => cards[id]?.state === 'done') ? stuckIds : kept;
   const wait = waiting.length ? [(written) => ({ do: 'batch.fail', batch: batch.id, kind: 'question', detail: `card${waiting.length > 1 ? 's' : ''} ${b.cardsOf(waiting).map((c) => c.no).join(' ')} stopped on a question to the lead`, card: waiting[0], questions: written.filter((w) => w.do === 'question').map((w) => w.id), commit: tip ?? undefined })] : [];
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, empty: (inGit && noOwnCommit(ctx, batch, wt, tip, twins.some((t) => t.own))) || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined }, ...docEdits, ...stuckEvents, ...wait]);
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, empty: empty || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined }, ...docEdits, ...stuckEvents, ...wait]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);
