@@ -634,6 +634,7 @@ When the folder of a batch's worktree is gone and its branch is intact, `land` m
 A batch that brought no commit of its own (6.4) is reverted in the record only: `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
 A batch on a branch whose commits were on the target before it landed has no merge of its own there; when the tool cannot tell its commits from the rest of the target, `revert` refuses, names what stands between them and touches nothing.
 It records `batch.revert` and returns the cards to Ready.
+A probe that the batch's twin replaced comes back on guard, and the twin leaves guard, when the twin retired that probe (6.4).
 The owner's staged and unstaged work is never part of it.
 With `deliver pr` the revert moves nothing: it waits on a branch of its own for a pull request, and the cards go back to Ready only once the fetched target holds it (7.7.1, item 7).
 
@@ -717,7 +718,7 @@ Every move that starts from the target or looks at what it holds fetches first a
      The batch stays landed and its cards stay where they are, so nothing is handed out again on top of the work still in the target; `show` and `next` name the waiting revert with the move `minions revert B3`.
      Refused, with nothing recorded and no branch kept: a red result, a conflict, a fetched target that no longer holds the landing, and a branch of that name already there.
    - Found: `revert <B>` again fetches and looks for the revert as `land` looks for work: by ancestry (recorded at the first commit of the target's first-parent line that holds it), or `--commit <commit>` names a commit of the fetched target that holds it (merging the revert into it changes nothing).
-     Then it records `batch.revert` with that commit and `checked` set to the revert commit when they differ, the cards go back to Ready, the local branch is deleted, and the answer is `B3 reverted at abc1234 · found in origin/main: the revert def5678 is in origin/main · cards 21 22 back in Ready`.
+     Then it records `batch.revert` with that commit and `checked` set to the revert commit when they differ, the probes change as 6.4 says, the cards go back to Ready, the local branch is deleted, and the answer is `B3 reverted at abc1234 · found in origin/main: the revert def5678 is in origin/main · cards 21 22 back in Ready`.
      Not found: `B3 not reverted yet: origin/main at abc1234 does not hold its revert def5678 (branch …)` with the moves; nothing is recorded.
    - Closed: `revert <B> --closed --why "…"` records `batch.unreverting`, which forgets the waiting revert, and deletes its local branch.
      The batch stays landed, and a later `revert <B>` makes the revert anew from the fetched target.
