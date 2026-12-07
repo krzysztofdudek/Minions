@@ -461,9 +461,10 @@ export class Board {
     return !!b.reports.at(-1)?.empty;
   }
 
-  // every probe a batch replaces, its own cards' or another card's standing one: a reviewer judges each before the batch lands
+  // every probe a batch replaces, its own cards' or another card's standing one: a reviewer judges each before the batch lands;
+  // a landing recorded without its requirement is from when only a replacement of its own card's probe waited for a review
   replacements(b) {
-    return twinsOf(b);
+    return b.landed?.ownOnly ? this.swaps(b) : twinsOf(b);
   }
 
   swaps(b) {
@@ -1793,6 +1794,10 @@ const HANDLERS = {
     const p = b.probes.get(e.probe);
     if (p) p.retired = { why: e.why, by: e.by, words: e.words, n: e.n, at: e.at, twin: e.twin ?? null };
   },
+  'probe.unretire'(b, e) {
+    const p = b.probes.get(e.probe);
+    if (p) p.retired = null;
+  },
   'batch.open'(b, e) {
     const cards = e.cards ?? [];
     const first = b.cards.get(cards[0]);
@@ -1881,7 +1886,8 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.busy = null;
-    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: b.batchRequirement(batch), result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null };
+    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null };
+    batch.landed.req ??= b.batchRequirement(batch);
     batch.state = 'landed';
     batch.remote = false;
     touch(batch, e);
