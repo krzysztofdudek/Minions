@@ -34,7 +34,7 @@ import { ageText, lookText, lookParts, mergeByText, mergeByKey, blindSince, blin
 import { clockMs } from './clock.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
-import { questionSay, tickSay, ideaSay, taskSay, laterSay, sayLine } from './foryou.mjs';
+import { questionSay, tickSay, ideaSay, taskSay, mergeSay, laterSay, sayLine } from './foryou.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { changelogText, groupTitle } from './changelog.mjs';
@@ -977,7 +977,7 @@ export function ownerItems(ctx) {
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y) && !b.laterOf(`merge:${y.id}`))) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
     const look = b.lastLook(x);
-    items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say: [], title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
+    items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say: mergeSay(`B${x.no}`), title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
   for (const c of ownerIdeas(b)) {
     items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say: ideaSay(`${c.no}`), title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · idea · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
