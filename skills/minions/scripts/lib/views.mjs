@@ -82,7 +82,9 @@ export function decisionLine(b, d, among = null, { ground: named = true } = {}) 
   const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
   const ground = named ? groundText(b, d) : '';
   const over = (d.over ?? []).filter((id) => !among || among.has(id)).map((id) => b.label(id));
-  const gives = among ? [...among].filter((id) => (b.decisions.get(id)?.over ?? []).includes(d.id)).map((id) => b.label(id)) : [];
+  const gives = among
+    ? [...among].filter((id) => (b.decisions.get(id)?.over ?? []).includes(d.id)).map((id) => b.label(id))
+    : (b.decisionInForce(d) ? b.givesWayTo(d) : []).map((x) => b.label(x.id));
   return `D${d.no} (${who})${ground ? ` ${ground}` : ''}${over.length ? ` holds over ${over.join(' ')}` : ''}${gives.length ? ` gives way to ${gives.join(' ')}` : ''}: ${d.text}`;
 }
 
