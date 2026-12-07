@@ -8,6 +8,8 @@ import { prBoard, forgeTakes } from './deliver-pr-kit.mjs';
 
 const SAYS = (word) => `import fs from 'node:fs';\nlet t = '';\ntry { t = fs.readFileSync('about.txt', 'utf8'); } catch {}\nprocess.exit(t.includes('${word}') ? 0 : 1);\n`;
 
+const HAS = (expr) => `import fs from 'node:fs';\nconst has = (f, w = '') => { try { return fs.readFileSync(f, 'utf8').includes(w); } catch { return false; } };\nprocess.exit(${expr} ? 0 : 1);\n`;
+
 function writeFile(file, text) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
@@ -331,3 +333,50 @@ test('with deliver pr a batch that only replaces a probe of its own card lands a
   assert.match(out, /^P1 retired: its twin P2 guards card 1 now$/m);
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
+
+test('a revert takes back the probe replacements of its batch, whichever of two batches that replaced the same probe is undone first', async (t) => {
+  for (const order of [['B2', 'B3'], ['B3', 'B2']]) {
+    await t.test(`reverted ${order.join(' then ')}`, withEnv({}, (e) => {
+      e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+      e.ok(['add', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add an about page']);
+      writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), HAS("has('about.txt', 'version one') && !has('a.txt')"));
+      e.ok(['probe', '1', 'node {probes}/p/about.mjs']);
+      const before = git(e.dir, 'rev-parse', 'HEAD');
+      const wt1 = wtOf(e.ok(['dispatch', '1']));
+      commitFile(wt1, 'about.txt', 'version one\n', '1: about page');
+      assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 }), /^B1 landed at /m);
+      const replace = (no, file, replaces, expr) => {
+        e.ok(['add', `work ${no}`, '--c', '[run] green', '--class', 'critical', '--area', 'about', '--words', 'do it']);
+        const wt = wtOf(e.ok(['dispatch', `${no}`]));
+        commitFile(wt, file, `${file}\n`, `${no}: ${file}`);
+        const twinFile = path.join(e.base, 'handed', `twin-${no}.mjs`);
+        writeFile(twinFile, HAS(expr));
+        const twin = { replaces, cmd: `node {probes}/B${no}/twin-${no}.mjs`, files: [twinFile], at: before, why: `the page also needs ${file}` };
+        const reported = e.run(['report', `B${no}`, '-'], { cwd: wt, input: JSON.stringify({ cards: { [no]: { state: 'done', proof: file } }, probe_twins: [twin] }) });
+        assert.match(reported.out, new RegExp(`^B${no} reported: waits for a review`, 'm'));
+        const v = e.ok(['review', `B${no}`]);
+        const label = v.match(/\bV\d+\b/)[0];
+        inbox(e, label, { findings: [], covered: 'the twin guards the same page', not_covered: 'nothing' });
+        assert.match(e.ok(['verdict', label, '--code', codeOf(v)]), new RegExp(`^B${no} landed at `, 'm'));
+      };
+      replace(2, 'a.txt', 'P1', "has('about.txt', 'version one') && has('a.txt') && !has('b.txt')");
+      replace(3, 'b.txt', 'P2', "has('about.txt', 'version one') && has('b.txt')");
+      const outcomes = order[0] === 'B2'
+        ? ['P1 guards card 1 again: its twin P2 is retired', 'P2 stays retired: B2 was reverted too; its twin P3 is retired']
+        : ['P2 guards card 1 again: its twin P3 is retired', 'P1 guards card 1 again: its twin P2 is retired'];
+      for (const [i, x] of order.entries()) {
+        const out = e.ok(['revert', x, '--why', 'not wanted']);
+        assert.match(out, new RegExp(`^${x} reverted at `, 'm'));
+        assert.ok(out.split('\n').includes(outcomes[i]), out);
+      }
+      const guards = e.ok(['list', 'probes']);
+      assert.match(guards, /^P1 card 1 · standing/m);
+      assert.match(guards, /^P2 card 1 · retired/m);
+      assert.match(guards, /^P3 card 1 · retired/m);
+      e.ok(['add', 'work 4', '--c', '[run] green', '--area', 'about', '--words', 'do it']);
+      const wt4 = wtOf(e.ok(['dispatch', '4']));
+      commitFile(wt4, 'unrelated.txt', 'x\n', '4: unrelated.txt');
+      assert.match(e.ok(['report', 'B4', '--done', 'all'], { cwd: wt4 }), /^B4 landed at /m);
+    }));
+  }
+});
