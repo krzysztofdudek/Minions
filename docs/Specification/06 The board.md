@@ -235,6 +235,9 @@ A probe is one shell command that exits non-zero while the thing its card descri
   The answer says `P1 guards card 1 again: its twin P2 is retired`; the record holds `probe.unretire` for P1 and `probe.retire` for P2.
   A twin that did not retire the probe it replaced stays on guard, and the answer says so: `P2 stays on guard: the probe it replaced was retired without it`.
   A revert that waits for its pull request changes no probe until it is recorded (7.7.1, item 7).
+  A revert runs each probe it brings back on the target's tip before it is recorded, whether the batch brought a commit or not.
+  A probe that fails refuses the revert: the answer names the probe, and nothing is recorded: `B2 not reverted: P1 (card 1: about page) fails on the target; nothing was recorded`.
+  A probe whose card waits in Ready is left out, since that card's work is undone.
 - `add … --probe "<command>"` files a card and registers its probe in one call.
   Finders of defects (testers, reviewers) are expected to file that way.
 
