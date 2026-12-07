@@ -11,6 +11,9 @@ Agents are played by small node scripts used as runners; no test calls a model.
 A command that ends on its own runs inside the test process, with its own folder, environment, input and output; `serve`, `hub`, `hook` and the engine loop start as processes.
 `MINIONS_TEST_PROCESSES=1` starts a process for every command: the check `full` and CI set it, and a parity test runs one script both ways and compares output, exit codes and events.
 A test file ends each server, hub and engine it started when it finishes, whether its tests pass or fail; `scripts/test.sh` then lists any engine or server still alive in its dev container and fails the run.
+Removing a test's folder first ends the agents started in it, including one that is still starting.
+`scripts/test.sh` also lists any agent of its own run that is still alive in the dev container and fails the run.
+It knows them by the variable `SUITE_RUN`, which every process of the run inherits, so an agent left by an earlier run does not turn it red.
 The suite itself follows 2.1: it passes unchanged on Windows, Linux and macOS.
 
 Scenarios the suite must hold, each as its own test:
@@ -64,3 +67,5 @@ Scenarios the suite must hold, each as its own test:
 46. A faulty probe of a card in the batch itself: the report that replaces it is taken only with a twin red at the named commit and green on the tip; a routine batch that does so lands only after a reviewer approved the replacement as it stands; a batch with nothing but the replacement lands without a commit, alone, with other batches and with `deliver pr`, and its revert leaves the target alone; work done in place or merged before the report, without the card number in its subject, is in the review and in the revert.
 47. A standing probe of another card that a batch replaces: its report waits for a reviewer, in the default mode too when its own card is not critical; a land before a reviewer approves the replacement is refused, and the approval lands the batch and retires the old probe for its twin.
 48. A worker the engine starts gets its agent's number and the rule that a question goes into a stuck report, never into its last message, in its prompt, in the plain form and as a T3 run; a reviewer's prompt holds neither.
+49. A revert of a batch that replaced a probe: the twin stops guarding and the probe it replaced guards again. Of two batches that replaced the same probe, either can be reverted first, and the next unrelated batch lands.
+50. A landing keeps the review requirement it landed under: in a record from before every replaced probe waited for a review, a batch that replaced another card's probe and was covered by a debt review still has its card done, and one not yet reviewed stays in the debt; a batch not landed yet waits for a review.
