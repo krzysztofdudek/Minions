@@ -182,11 +182,11 @@ test('a card in consideration is counted and listed under its reference', withEn
 
 test('show of a decision names the cards it let in, also after it is taken back', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['decide', 'the tracker cards go in', '--accepts', 'ref:jira', '--words', 'let the tracker in']);
+  e.ok(['decide', 'the tracker cards go in', '--scope', 'lead', '--accepts', 'ref:jira', '--words', 'let the tracker in']);
   e.ok(['add', 'first from the tracker', '--c', '[see] ok', '--ref', 'jira:ABC-1', '--plain', 'A total can be off by one cent.', '--by', 'jira-pass']);
   e.ok(['add', 'his own', '--c', '[see] ok', '--ref', 'jira:ABC-2', '--words', 'w']);
   assert.match(e.ok(['show', 'D1']), /^let in 1 card:\n  1 · first from the tracker.* \(ready\)$/m);
-  e.ok(['decide', 'the tracker cards wait again', '--replaces', 'D1', '--words', 'stop']);
+  e.ok(['decide', 'the tracker cards wait again', '--scope', 'lead', '--replaces', 'D1', '--words', 'stop']);
   assert.match(e.ok(['show', 'D1']), /^let in 1 card:\n  1 · first from the tracker/m);
   assert.doesNotMatch(e.ok(['show', 'D2']), /let in/);
   assert.deepEqual(e.json(['show', 'D1']).letIn.map((c) => c.no), [1]);

@@ -97,7 +97,7 @@ test('closing a branch lists its rules; they reach no brief afterwards, and one 
   branch(e);
   e.ok(['decide', 'the release keeps its old api', '--scope', 'tag:release:2.2.0']);
   e.ok(['decide', 'ecom pages stay light', '--scope', 'tag:ecom-template:1.0.0', '--scope', 'worker']);
-  e.ok(['decide', 'nothing about payments', '--until', 'tag:release:2.2.0', '--words', 'until the release']);
+  e.ok(['decide', 'nothing about payments', '--scope', 'lead', '--until', 'tag:release:2.2.0', '--words', 'until the release']);
   e.ok(['decide', 'every card is small', '--scope', 'all']);
   finish(e, 1);
 

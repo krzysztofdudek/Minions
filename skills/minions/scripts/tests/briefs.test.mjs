@@ -31,7 +31,7 @@ test('decisions reach exactly the briefs their scope names; --until ends one; a 
   assert.match(e.ok(['decide', 'ux series rule', '--scope', 'tag:ux']), /D2 recorded: reaches every brief holding tag ux/);
   e.ok(['decide', 'ui reviewers', '--scope', 'reviewer', '--scope', 'area:ui']);
   e.ok(['decide', 'until api done', '--scope', 'all', '--until', '2']);
-  e.ok(['decide', 'never push', '--boundary', '--words', 'nie pushuj']);
+  e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'nie pushuj']);
   assert.match(e.ok(['decide', 'note to self', '--scope', 'once']), /reaches nobody/);
   e.ok(['decide', 'lead rule', '--scope', 'lead']);
   const w1 = wtOf(e.ok(['dispatch', '1']));
