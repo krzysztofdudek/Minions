@@ -504,8 +504,10 @@ export class Board {
   }
 
   probedTip(b, v) {
-    const after = b.reports.filter((r) => r.n > v.verdict.n);
+    const after = [...b.reports, ...b.marks].filter((r) => r.n > v.verdict.n).sort((x, y) => x.n - y.n);
     for (const [i, rep] of after.entries()) {
+      // a mark is where a batch stood before it caught up with the target: what it commits after that is reviewed
+      if (rep.mark) return rep.tip ?? null;
       const next = after[i + 1]?.n ?? Infinity;
       const sentBack = b.fails.some((f) => f.n > rep.n && f.n < next && f.kind === 'probe' && this.runs.get(f.run)?.where === 'batch');
       if (!sentBack) return rep.tip ?? null;
@@ -1898,7 +1900,7 @@ const HANDLERS = {
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, machine: e.machine ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
-      state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
+      state: 'open', reports: [], marks: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
     });
@@ -1918,6 +1920,12 @@ const HANDLERS = {
         c.stuck = null;
       }
     }
+  },
+  'batch.mark'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.marks.push({ n: e.n, at: e.at, by: e.by, tip: e.tip ?? null, mark: true });
+    touch(batch, e);
   },
   'batch.report'(b, e) {
     const batch = b.batches.get(e.batch);

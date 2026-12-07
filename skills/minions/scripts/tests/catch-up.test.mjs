@@ -73,14 +73,16 @@ test('a catch-up that leaves conflict markers comes back for them the way a land
   assert.deepEqual(of(e, 'batch.fail').map((f) => f.kind), ['markers']);
 }));
 
-test('a batch that reports after the target changed a file it changes is told to catch up at its report, records nothing, and lands once it reports again', withEnv({}, async (e) => {
+test('a batch that reports after the target changed a file it changes is told to catch up at its report, leaves a mark where it stood, and lands once it reports again', withEnv({}, async (e) => {
   board(e);
   const one = open(e, 1, 'shared.txt', 'one\n');
   const two = open(e, 2, 'shared.txt', 'two\n');
   assert.match(report(e, 2, two), /B2 landed at /);
+  const before = git(one, 'rev-parse', 'HEAD');
   assert.match(report(e, 1, one), /^B1 main changed shared\.txt, which this checkout changes too: merge main into your branch \(git merge main -m "1: catch up with main"\), resolve what conflicts without leaving conflict markers, commit, and report again\. Catching up is not an attempt\.$/m);
   assert.equal(state(e, 1), 'open');
   assert.equal(of(e, 'batch.report').length, 1);
+  assert.deepEqual(of(e, 'batch.mark').map((m) => m.tip), [before]);
   assert.deepEqual(of(e, 'batch.fail'), []);
   git(one, 'merge', '-q', '-s', 'ours', '-m', '1: catch up with main', 'main');
   commitFile(one, 'shared.txt', 'two\none\n', '1: both lines');

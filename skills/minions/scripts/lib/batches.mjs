@@ -667,12 +667,15 @@ function reportBatch(ctx, batch, data) {
     throw reportRefusal(ctx, `B${batch.no} came back because ${ruled.detail}, and ${short(tip)} is the work it came back with: read ${ctx.cmd(`brief B${batch.no}`)}, change what you built under the old ruling and commit; if nothing you built depends on it, say why under "ruling" in the report`);
   }
   const stack = inGit ? stackOnReport(ctx, batch, wt, tip) : {};
-  // nothing is recorded here: a recorded report leaves the batch reported, and a reported batch cannot report again once it has caught up
   // a report that takes work out of the batch is recorded as it is, so that work comes out before any catch-up
   const omitted = batch.active.filter((id) => !cards[id]).map((id) => ctx.board().cards.get(id)).filter(Boolean);
   const takingOut = inGit && !batch.here && leftCommits(ctx.board(), batch, wt, tip, omitted).length > 0;
   const behind = takingOut ? null : catchUpOf(ctx, batch);
-  if (behind) return { lines: [`B${batch.no} ${catchUpText(ctx, batch, behind, 'report again')}`], batch };
+  if (behind) {
+    // no report is recorded, since a reported batch cannot report again; the mark keeps where the batch stood, so the merge it makes waits for a review
+    if (tip) ctx.append([{ do: 'batch.mark', batch: batch.id, tip }]);
+    return { lines: [`B${batch.no} ${catchUpText(ctx, batch, behind, 'report again')}`], batch };
+  }
   const twins = proveTwins(ctx, batch, twinsGiven, wt);
   const who = { by: batch.worker };
   const stuckEvents = [];
