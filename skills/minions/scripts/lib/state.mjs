@@ -1,7 +1,7 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay } from './util.mjs';
-import { tickedTag } from './tags.mjs';
+import { tickedTag, tagAncestors, sortTags } from './tags.mjs';
 import { splitOption, partsComplete } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
@@ -66,6 +66,7 @@ export class Board {
     this.nos = Object.fromEntries(Object.keys(KINDS).map((k) => [k, new Map()]));
     this.dups = [];
     this.series = new Map();
+    this.loopedParents = new Set();
     this.notes = new Map();
     this.seen = null;
     this.engine = { on: false, at: null, machine: null };
@@ -1275,7 +1276,19 @@ export class Board {
   }
 
   seriesTags() {
-    return [...new Set([...this.series.keys(), ...[...this.cards.values()].flatMap((c) => c.tags)])].sort();
+    return [...new Set([...this.series.keys(), ...[...this.series.values()].map((s) => s.parent).filter(Boolean), ...[...this.cards.values()].flatMap((c) => c.tags)])].sort();
+  }
+
+  tagParent(tag) {
+    return this.series.get(tag)?.parent ?? null;
+  }
+
+  tagAncestors(tag) {
+    return tagAncestors(this.series, tag);
+  }
+
+  tagChildren(tag) {
+    return sortTags([...this.series.values()].filter((s) => s.parent === tag).map((s) => s.tag));
   }
 
   seriesProgress(tag) {
@@ -1609,6 +1622,12 @@ const HANDLERS = {
     }
     if (e.why) s.why = e.why;
     b.series.set(e.tag, s);
+    if ('parent' in e) {
+      const parent = typeof e.parent === 'string' && e.parent ? e.parent : null;
+      // Two copies of the record can each set one half of a loop; the half that comes later in the merged order is not taken.
+      if (parent && (parent === e.tag || tagAncestors(b.series, parent).includes(e.tag))) b.loopedParents.add(e.id);
+      else s.parent = parent;
+    }
   },
   'card.add'(b, e) {
     const card = {

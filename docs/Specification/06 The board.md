@@ -270,6 +270,13 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
 - A tag's own `[owner]` criterion is its closing question, and it comes only when its cards are: while a card of the tag that is not dropped has neither landed nor been declared done, the criterion is listed neither for the owner nor for whoever leads the board (7.3).
   `gate` still counts it under `ticks`.
   He may tick it earlier on his own (`tick <tag>`).
+- `tag <tag> --parent <parent> --words "…"` puts a tag under another, and `tag <tag> --unparent --words "…"` takes it out of the tree.
+  A tag has at most one parent, which it records itself: a parent is never read from a tag's name, so `release:2.2.0` may hold `feature:x`, `bugfixes:2.2.0` and `refactor-cache`, and `feature:x` may hold `ecom-template:1.0.0`, at any depth.
+  A parent is set, changed or taken away only with the owner's words, as a new tag is his; a parent the board does not have yet starts with the same words.
+  A tag that would become its own ancestor is refused with the path that would close the loop, and nothing is recorded.
+  When two copies of the record each set one half of a loop and meet, the half that comes later in the record's order is not taken, on every copy alike, and the tag's history says so.
+  A card still carries any number of tags; its tags are the ones it names, a tag's parents are not added to it, and the counts of a tag are of the cards that carry it.
+  A record without parents reads as before.
 - A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag.
 - A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`.
 - `list tags [--family <f>]` shows the tags by family (7.3).

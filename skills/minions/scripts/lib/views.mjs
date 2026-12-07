@@ -727,12 +727,37 @@ const stateText = (state) => (state === 'parked' ? 'put away' : state);
 function tagRows(b, only) {
   const inForce = rulesInForce(b);
   const want = only?.replace(/:$/, '').toLowerCase();
-  return byFamily(b.seriesTags()).filter((g) => want === undefined || g.family === want).flatMap(({ family, tags }) => tags.map((tag, i) => {
-    const json = tagFacts(b, tag, inForce);
-    const head = `  ${tag}${json.title ? ` (${json.title})` : ''} · ${stateText(json.state)} · ${columnsText(json.columns)}`;
-    const line = [head, ...ruleLines(b, tag, inForce).map((l) => `    ${l}`)].join('\n');
-    return { line: i ? line : `${family ? `${family}:` : 'no family:'}\n${line}`, json };
-  }));
+  const all = b.seriesTags();
+  const row = (tag, depth, note = '') => {
+    const json = { ...tagFacts(b, tag, inForce), parent: b.tagParent(tag), children: b.tagChildren(tag) };
+    const pad = '  '.repeat(depth + 1);
+    const head = `${pad}${depth ? '└ ' : ''}${tag}${json.title ? ` (${json.title})` : ''} · ${stateText(json.state)} · ${columnsText(json.columns)}${note}`;
+    const rules = ruleLines(b, tag, inForce).map((l) => `${pad}${depth ? '    ' : '  '}${l}`);
+    return { line: [head, ...rules].join('\n'), json };
+  };
+  const headed = (family, rows) => rows.map((r, i) => (i ? r : { ...r, line: `${family ? `${family}:` : 'no family:'}\n${r.line}` }));
+  if (want !== undefined) {
+    return byFamily(all).filter((g) => g.family === want).flatMap(({ family, tags }) => headed(family, tags.map((tag) => row(tag, 0, b.tagParent(tag) ? ` · under ${b.tagParent(tag)}` : ''))));
+  }
+  const roots = all.filter((tag) => !b.tagParent(tag) || !all.includes(b.tagParent(tag)));
+  const seen = new Set();
+  const tree = (tag, depth) => {
+    if (seen.has(tag)) return [];
+    seen.add(tag);
+    return [row(tag, depth), ...b.tagChildren(tag).flatMap((child) => tree(child, depth + 1))];
+  };
+  return byFamily(roots).flatMap(({ family, tags }) => headed(family, tags.flatMap((tag) => tree(tag, 0))));
+}
+
+function tagTree(b, tag, seen = new Set([tag])) {
+  return b.tagChildren(tag).filter((t) => !seen.has(t) && seen.add(t)).map((t) => {
+    const s = b.series.get(t);
+    return { tag: t, title: s?.title ?? null, state: s?.state ?? 'open', ...b.seriesProgress(t), children: tagTree(b, t, seen) };
+  });
+}
+
+function treeLines(nodes, depth = 1) {
+  return nodes.flatMap((n) => [`${'  '.repeat(depth)}${n.tag}${n.title ? ` (${n.title})` : ''} ${n.done}/${n.total} · ${n.state}`, ...treeLines(n.children, depth + 1)]);
 }
 
 export function showTag(ctx, tag) {
@@ -744,10 +769,15 @@ export function showTag(ctx, tag) {
   const cards = [...b.cards.values()].filter((c) => c.tags.includes(tag)).sort(compareNos);
   const history = b.events.filter((e) => (actName(e.do) === 'tag' && e.tag === tag) || (e.do === 'tick' && !e.card && tickedTag(e) === tag)).map((e) => ({
     at: e.at, by: e.by, words: e.words ?? null,
-    what: e.do === 'tick' ? (e.index == null ? 'ticked' : `ticked criterion ${e.index + 1}`) : tagEventText(e),
+    what: e.do === 'tick' ? (e.index == null ? 'ticked' : `ticked criterion ${e.index + 1}`) : b.loopedParents.has(e.id) ? `not put under ${e.parent}: ${e.parent} stood under it, and a tag is never its own ancestor` : tagEventText(e),
   }));
-  if (ctx.json) return { ...facts, declared: !!s?.declared, done: p.done, total: p.total, by: s?.by ?? null, words: s?.words ?? null, cards: cards.map((c) => c.no), history };
+  const ancestors = b.tagAncestors(tag);
+  const children = tagTree(b, tag);
+  if (ctx.json) return { ...facts, declared: !!s?.declared, done: p.done, total: p.total, by: s?.by ?? null, words: s?.words ?? null, parent: ancestors[0] ?? null, ancestors, children, cards: cards.map((c) => c.no), history };
   ctx.out(`${tag}${facts.title ? ` (${facts.title})` : ''} ${p.done}/${p.total} · ${facts.state}`);
+  if (ancestors.length) ctx.out(`under: ${[...ancestors].reverse().join(' › ')} › ${tag}`);
+  if (children.length) ctx.out('tags under it:');
+  for (const l of treeLines(children)) ctx.out(l);
   if (facts.criteria.length) ctx.out('criteria of its own:');
   facts.criteria.forEach((c, i) => ctx.out(`  ${i + 1}. ${c.ticked ? 'ticked: ' : c.by === 'owner' ? "waits for the owner's tick: " : ''}${c.text}`));
   if (s?.words) ctx.out(`the owner's words: "${s.words}"`);
