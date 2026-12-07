@@ -9,6 +9,7 @@ import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { forgetProcessCaches, pidAlive } from '../lib/util.mjs';
 import { killTree } from '../lib/runs.mjs';
+import { stopsFile } from '../lib/runners.mjs';
 import { testClock } from '../lib/clock.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -94,6 +95,18 @@ export function jsonWhenWhole(file, what = `${file} written whole`) {
     } catch {
       return null;
     }
+  });
+}
+
+// a stand-in that appends its pid creates the file before it writes the line: read empty, the pid is 0, which no process has
+export function firstPid(file, what = `a pid written into ${file}`) {
+  return until(what, () => {
+    let text = '';
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {}
+    const line = text.split('\n');
+    return line.length > 1 ? Number(line[0]) || null : null;
   });
 }
 
@@ -359,37 +372,64 @@ export class Env {
   }
 }
 
+// every process a test file starts inherits this run key: test.sh names the run, and a plain run takes the number of the runner that started the file, which all its files share
+process.env.SUITE_RUN ||= String(process.ppid);
+
 export function withEnv(opts, fn) {
   return async (t) => {
+    const started = Date.now();
     const e = new Env(opts);
     try {
       await fn(e, t);
+    } catch (err) {
+      throw err?.explained ? err : failing(err, stopsText(started));
     } finally {
       await e.cleanup();
     }
   };
 }
 
-// a check that fails only in one CI job names its cause in its own message: the logs of the runs and agents it made, and the engine's state
 export function explainFailure(fn) {
-  const explained = (err, e) => {
+  const explained = (err, e, started) => {
     let text;
     try {
       text = explanation(e);
     } catch (x) {
       text = `the explanation failed: ${x.message}`;
     }
-    return new Error(`${err?.message ?? err}\n\n${text}`, { cause: err });
+    return failing(err, `${stopsText(started)}\n\n${text}`);
   };
   return (e, t) => {
+    const started = Date.now();
     let r;
     try {
       r = fn(e, t);
     } catch (err) {
-      throw explained(err, e);
+      throw explained(err, e, started);
     }
-    return r && typeof r.then === 'function' ? r.catch((err) => { throw explained(err, e); }) : r;
+    return r && typeof r.then === 'function' ? r.catch((err) => { throw explained(err, e, started); }) : r;
   };
+}
+
+function failing(err, text) {
+  const out = new Error(`${err?.message ?? err}\n\n${text}`, { cause: err });
+  out.explained = true;
+  return out;
+}
+
+function stopsText(started) {
+  let text = '';
+  try {
+    text = fs.readFileSync(stopsFile(), 'utf8');
+  } catch {}
+  const lines = text.split('\n').filter((line) => {
+    try {
+      return Date.parse(JSON.parse(line).at) >= started;
+    } catch {
+      return false;
+    }
+  });
+  return `--- minions stops made while this test ran\n${lines.length ? lines.join('\n') : 'none'}`;
 }
 
 function explanation(e) {

@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, until, midday, explainFailure, stubDocker, imageOf } from './helpers.mjs';
+import { withEnv, script, until, midday, explainFailure, firstPid, stubDocker, imageOf } from './helpers.mjs';
+import { whatRunsUnder, stopsFile } from '../lib/runners.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
@@ -273,6 +275,61 @@ test('engine: cancelling a batch ends the worker running on it, and what the wor
   }
 }));
 
+test('engine: each stop of an agent is written into its log, with the agent, the reason and what runs under its process number then', withEnv({}, explainFailure(async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const DRAFTER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
+  setup(e, { worker: DRAFTER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  const pidFile = path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid');
+  const agentLog = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  const child = await until('the agent recorded its process number', () => {
+    try {
+      return Number(fs.readFileSync(pidFile, 'utf8').trim()) || null;
+    } catch {
+      return null;
+    }
+  });
+  const first = await firstPid(pids, 'the worker wrote its pid');
+  const wrapper = of(e, 'agent.start')[0].pid;
+  try {
+    e.ok(['cancel', 'B1', '--why', 'not now']);
+    await until('the worker is gone', () => !pidAlive(first), 5000);
+    const stops = fs.readFileSync(agentLog, 'utf8').split('\n').filter((l) => l.startsWith('{"minions":"stop"')).map((l) => JSON.parse(l));
+    for (const s of stops) {
+      assert.equal(s.agent, 'A1');
+      assert.ok(!Number.isNaN(Date.parse(s.at)));
+    }
+    const stopped = stops.find((s) => s.why === 'B1 was cancelled: not now');
+    assert.equal(stopped?.part, 'wrapper');
+    assert.equal(stopped.pid, wrapper);
+    assert.match(stopped.under, /node/);
+    const shared = fs.readFileSync(stopsFile(), 'utf8').split('\n').filter((l) => l.startsWith('{"minions":"stop"')).map((l) => JSON.parse(l));
+    assert.ok(shared.some((s) => s.why === 'B1 was cancelled: not now' && s.pid === wrapper), 'the stop is in the shared file of the run');
+  } finally {
+    if (pidAlive(first)) process.kill(first, 'SIGKILL');
+    if (pidAlive(child)) process.kill(child, 'SIGKILL');
+  }
+})));
+
+test('a process number names what runs under it, and says so when nothing runs under it', () => {
+  assert.match(whatRunsUnder(process.pid), /node/);
+  assert.equal(whatRunsUnder(2147483646), 'nothing runs under this number');
+});
+
+test('a pid file read between its creation and its line gives no pid yet, so the wait goes on', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'minions-pid-')), 'pids.txt');
+  try {
+    fs.writeFileSync(file, '');
+    const read = firstPid(file);
+    await new Promise((r) => setTimeout(r, 200));
+    fs.appendFileSync(file, `${process.pid}\n`);
+    assert.equal(await read, process.pid);
+  } finally {
+    fs.rmSync(path.dirname(file), { recursive: true, force: true });
+  }
+});
+
 test('engine: a worker running on a batch that is cancelled gives up the dev container and the images of its copy once its run is over', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, async (e) => {
   const pids = path.join(e.base, 'pids.txt');
   const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
@@ -306,8 +363,7 @@ test('engine: a worker that cancels its own batch is not stopped by its own canc
   setup(e, { worker: SLEEPER });
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
-  await until('the worker wrote its pid', () => fs.existsSync(pids));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids, 'the worker wrote its pid');
   const writer = of(e, 'agent.start')[0].id.split('.')[0];
   try {
     const out = e.ok(['cancel', 'B1', '--why', 'not now'], { env: { MINIONS_AGENT: `${writer}-A1` } });

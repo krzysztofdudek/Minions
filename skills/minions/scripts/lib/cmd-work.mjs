@@ -481,7 +481,7 @@ export function cmdStop(ctx) {
     throw new Refusal(`A${a.no} runs on ${where}, so this machine cannot stop it`, `do: run ${ctx.cmd(`stop A${a.no}`)} on ${where}`);
   }
   if (lingeringThreadOf(ctx, a)) throw new Refusal(`A${a.no} is not stopped: its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread`, `do: stop its thread in T3; A${a.no} ends when the thread does`);
-  stopAgentTree(ctx, a);
+  stopAgentTree(ctx, a, 'minions stop was run for it');
   reconcileAgents(ctx);
   const b = ctx.board();
   const ref = a.ref ? b.label(a.ref) : null;

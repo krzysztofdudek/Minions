@@ -2748,14 +2748,14 @@ export function takeover(ctx, batch, { worker, model, why, hand = false }) {
 // stopped before the copy is read: a write after that read would be lost
 // not the agent that makes this call: a worker that reports a batch left with no card cancels it from its own process
 // the pid of another writer's agent means nothing on this machine: only this writer's agents are stopped
-function stopAgentsOn(ctx, batch) {
+function stopAgentsOn(ctx, batch, why) {
   const self = String(ctx.env.MINIONS_AGENT ?? '');
   const mine = writerId(ctx.root);
   const running = [...ctx.board().agents.values()].filter((a) => a.ref === batch.id && a.state === 'running' && `${splitId(a.id)[0]}-A${a.first}` !== self);
   const here = running.filter((a) => splitId(a.id)[0] === mine);
   const working = here.filter((a) => lingeringThreadOf(ctx, a));
   const stopped = here.filter((a) => !working.includes(a));
-  for (const a of stopped) stopAgentTree(ctx, a);
+  for (const a of stopped) stopAgentTree(ctx, a, why);
   if (stopped.length) reconcileAgents(ctx);
   return { stopped, working, elsewhere: running.filter((a) => splitId(a.id)[0] !== mine) };
 }
@@ -2769,7 +2769,7 @@ export function cancel(ctx, batch, why) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
-  const { stopped, working, elsewhere } = stopAgentsOn(ctx, batch);
+  const { stopped, working, elsewhere } = stopAgentsOn(ctx, batch, `B${batch.no} was cancelled${why ? `: ${why}` : ''}`);
   releaseBatchEnvironment(ctx, batch);
   dropScopeRefs(b, batch, ctx.repoDir(batch.repo ?? null, { quiet: true }));
   if (batch.busy) {
