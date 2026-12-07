@@ -1087,10 +1087,10 @@ export class Board {
     if (r1.once || r2.once) return false;
     const all = (r) => r.roles.includes('all');
     if (!all(r1) && !all(r2) && !r1.roles.some((x) => r2.roles.includes(x))) return false;
-    if (this.tagsMeetByTree(d1, d2)) return true;
+    if (this.tagsMeetByTree(d1, d2) || this.areasMeetByTree(d1, d2)) return true;
     const c1 = this.reachedCards(d1);
     const c2 = this.reachedCards(d2);
-    if (!c1 || !c2) return (c1 ?? c2 ?? [null]).length > 0;
+    if (!c1 || !c2) return true;
     return c1.some((c) => c2.includes(c));
   }
 
@@ -1103,6 +1103,17 @@ export class Board {
 
   tagsOnOneLine(a, b) {
     return a === b || this.tagAncestors(a).includes(b) || this.tagAncestors(b).includes(a);
+  }
+
+  areasMeetByTree(d1, d2) {
+    const r1 = this.decisionReach(d1);
+    const r2 = this.decisionReach(d2);
+    if (![...r1.filters, ...r2.filters].every((f) => f.startsWith('area:'))) return false;
+    return r1.filters.some((f) => r2.filters.some((g) => this.areasOnOneLine(f.slice(5), g.slice(5))));
+  }
+
+  areasOnOneLine(a, b) {
+    return a === b || a.startsWith(b + '/') || b.startsWith(a + '/');
   }
 
   givesWayTo(d) {
@@ -1145,7 +1156,7 @@ export class Board {
     if (!all(r1) && !all(r2) && !r1.roles.some((x) => r2.roles.includes(x))) return false;
     if (!r1.filters.length || !r2.filters.length) return true;
     if (this.narrowerOrSame(d1, d2) || this.narrowerOrSame(d2, d1)) return true;
-    if (this.tagsMeetByTree(d1, d2)) return true;
+    if (this.tagsMeetByTree(d1, d2) || this.areasMeetByTree(d1, d2)) return true;
     return [...this.cards.values()].some((c) => this.cardMeets(d1, c) && this.cardMeets(d2, c));
   }
 
