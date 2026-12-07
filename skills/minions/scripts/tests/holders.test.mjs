@@ -58,7 +58,7 @@ const STATES = {
       const no = e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']).match(/^(\d+)/m)[1];
       e.ok(['consider', no, '--note', 'worth a look']);
       return no;
-    }, /^the engine: a word on it after its analysis$/, null],
+    }, /^the session lead, which plans it with the owner, until it has left it alone for 30 min$/, null],
   },
   ready: {
     'next to start': [(e) => add(e, 'one', '--c', '[run] it works'), /^the engine: a worker to start on it$/, null],

@@ -370,33 +370,47 @@ export function withEnv(opts, fn) {
   };
 }
 
-// a failure seen only on one system (Windows in CI) is read from its message: the logs of the runs the test made, and the engine's state
+// a check that fails only in one CI job names its cause in its own message: the logs of the runs and agents it made, and the engine's state
 export function explainFailure(fn) {
-  return async (e, t) => {
+  const explained = (err, e) => {
+    let text;
     try {
-      return await fn(e, t);
-    } catch (err) {
-      if (err instanceof Error) err.message += `\n${runLogsAndState(e)}`;
-      throw err;
+      text = explanation(e);
+    } catch (x) {
+      text = `the explanation failed: ${x.message}`;
     }
+    return new Error(`${err?.message ?? err}\n\n${text}`, { cause: err });
+  };
+  return (e, t) => {
+    let r;
+    try {
+      r = fn(e, t);
+    } catch (err) {
+      throw explained(err, e);
+    }
+    return r && typeof r.then === 'function' ? r.catch((err) => { throw explained(err, e); }) : r;
   };
 }
 
-function runLogsAndState(e) {
-  const runs = path.join(e.dir, '.minions', 'local', 'runs');
-  let logs;
-  try {
-    logs = fs.readdirSync(runs).sort().map((f) => `--- run log ${f}\n${readOr(path.join(runs, f), '').slice(-4000)}`).join('\n');
-  } catch (err) {
-    logs = `no run logs (${err.code ?? err.message})`;
+function explanation(e) {
+  const local = path.join(e.dir, '.minions', 'local');
+  const parts = [];
+  for (const dir of ['runs', 'agents']) {
+    let names = [];
+    try {
+      names = fs.readdirSync(path.join(local, dir)).filter((n) => n.endsWith('.log')).sort();
+    } catch {}
+    for (const n of names) {
+      let text = '';
+      try {
+        text = fs.readFileSync(path.join(local, dir, n), 'utf8');
+      } catch {}
+      parts.push(`--- ${dir}/${n}\n${text.split('\n').slice(-300).join('\n')}`);
+    }
   }
-  let state;
-  try {
-    state = e.run(['board', '--json']).all;
-  } catch (err) {
-    state = `board: ${err.message}`;
-  }
-  return `${logs || 'no run logs'}\n--- engine state (minions board --json)\n${state.slice(0, 6000)}`;
+  const board = e.run(['board', '--json']);
+  parts.push(`--- minions board --json\n${String(board.all ?? '')}`);
+  return `the logs of the runs and agents this test made, and the engine's state:\n${parts.join('\n')}`;
 }
 
 export function script(env, name, code) {
