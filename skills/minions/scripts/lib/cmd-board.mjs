@@ -156,9 +156,10 @@ export function cmdTag(ctx) {
       ctx.out(`tag ${tag} parked: ${plural(n, 'card')} put away`);
       return;
     }
-    ctx.append([...before, { do: 'tag', tag, state: change === 'close' ? 'closed' : 'open' }]);
+    if (change === 'close') return closeTag(ctx, tag, before, said);
+    ctx.append([...before, { do: 'tag', tag, state: 'open' }]);
     said();
-    ctx.out(change === 'close' ? `tag ${tag} closed` : change === 'reopen' ? `tag ${tag} open again` : `tag ${tag} back`);
+    ctx.out(change === 'reopen' ? `tag ${tag} open again` : `tag ${tag} back`);
     return;
   }
   const criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
@@ -177,6 +178,30 @@ export function cmdTag(ctx) {
   }
   if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
   return showTag(ctx, tag);
+}
+
+// Closing ends every rule hung on the branch; the owner sees them first, so that a lasting one can be moved to an area.
+function closeTag(ctx, tag, before, said) {
+  const b = ctx.board();
+  const left = b.cardsLeft(tag).sort(compareNos);
+  if (left.length) {
+    const tree = b.tagSubtree(tag);
+    const lines = left.map((c) => `  ${c.no} · ${cut(c.title, 80)}   [${c.tags.filter((t) => tree.has(t)).join(' ')}] (${b.column(c)})`);
+    throw new Refusal(`tag ${tag} is not closed: ${plural(left.length, 'card')} under it ${left.length === 1 ? 'is' : 'are'} not finished, and closing would leave ${left.length === 1 ? 'it' : 'them'} under a closed tag:\n${lines.join('\n')}\nfinish, drop or retag ${left.length === 1 ? 'it' : 'them'} first; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
+  }
+  const was = b.decisionsInForce();
+  ctx.append([...before, { do: 'tag', tag, state: 'closed' }]);
+  said();
+  const nb = ctx.board();
+  const ended = was.filter((d) => !nb.decisionInForce(nb.decisions.get(d.id)));
+  ctx.out(`tag ${tag} closed`);
+  if (!ended.length) return;
+  ctx.out(`${plural(ended.length, 'rule')} ${ended.length === 1 ? 'ends' : 'end'} with it and no longer ${ended.length === 1 ? 'reaches' : 'reach'} any brief; one that should last moves to an area:`);
+  for (const d of ended) {
+    ctx.out(`  ${cut(decisionLine(nb, d).replace(/\s+/g, ' '), 200)}`);
+    const keep = (d.scope ?? []).filter((f) => !f.startsWith('tag:')).map((f) => ` --scope ${quote(f)}`).join('');
+    ctx.out(`    ${ctx.cmd(`decide ${quote(d.text)} --scope area:<area>${keep} --replaces D${d.no}${d.boundary ? ' --boundary' : ''} --words "<the owner's exact words>"`)}`);
+  }
 }
 
 // A parent is set, changed or taken away only with the owner's words, as a new tag is his; a tag is never its own ancestor.

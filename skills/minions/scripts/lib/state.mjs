@@ -959,6 +959,7 @@ export class Board {
   // While events are replayed, `at` is the event's time: what a rule let in or was built under stays so after its date.
   decisionInForce(d, at) {
     if (d.ended) return false;
+    if ((d.scope ?? []).some((f) => f.startsWith('tag:') && this.tagInClosedBranch(f.slice(4)))) return false;
     const day = this.endDate(d);
     if (day) return localDay(at) < day;
     if (d.until) {
@@ -1450,6 +1451,10 @@ export class Board {
 
   tagChildren(tag) {
     return sortTags([...this.series.values()].filter((s) => s.parent === tag).map((s) => s.tag));
+  }
+
+  tagInClosedBranch(tag) {
+    return [tag, ...this.tagAncestors(tag)].some((t) => this.series.get(t)?.state === 'closed');
   }
 
   tagSubtree(tag) {

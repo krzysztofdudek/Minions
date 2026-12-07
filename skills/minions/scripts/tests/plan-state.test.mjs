@@ -7,6 +7,7 @@ const row = (e, no) => plan(e).cards.find((c) => c.no === no);
 
 test('the board state carries the plan: every tag with its family, title, state and criteria, and every card in the order work would be taken', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['tag', 'release:0.2', '--close', '--words', 'w']);
   e.ok(['add', 'Print the invoice', '--plain', 'The invoice can be printed.', '--c', '[see] it prints', '--tag', 'release:0.1', '--area', 'print', '--ref', 'jira:A-1', '--words', 'w']);
   e.ok(['add', 'Mail the invoice', '--c', '[see] it arrives', '--tag', 'release:0.1', '--tag', 'release:0.2', '--after', '1', '--words', 'w']);
   e.ok(['add', 'Agree the invoice', '--plain', 'We agree what an invoice says.', '--kind', 'requirement', '--c', '[see] it is agreed', '--tag', 'release:0.2', '--words', 'w']);
@@ -19,7 +20,6 @@ test('the board state carries the plan: every tag with its family, title, state 
   e.ok(['drop', '8', '--why', 'no', '--words', 'no']);
   e.ok(['tag', 'release:0.1', '--title', 'The first release', '--c', '[owner] it reads well', '--c', '[owner] it prints well', '--words', 'w']);
   e.ok(['tick', 'release:0.1', '--words', 'it reads well']);
-  e.ok(['tag', 'release:0.2', '--close', '--words', 'w']);
   e.ok(['dispatch', '7', '--here']);
   e.ok(['ask', 'Which printer?', ...parts({ blocks: '1' }), '--words', 'w']);
   const p = plan(e);

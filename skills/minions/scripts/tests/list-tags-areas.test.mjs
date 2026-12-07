@@ -18,10 +18,10 @@ test('list tags prints title, state, cards per column and the rules scoped to th
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'one', '--words', 'w']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'b', '--kind', 'idea', '--tag', 'one']);
   e.ok(['add', 'c', '--c', '[see] ok', '--tag', 'shelf', '--words', 'w']);
+  e.ok(['tag', 'old', '--close', '--words', 'w']);
   e.ok(['add', 'd', '--c', '[see] ok', '--tag', 'old', '--words', 'w']);
   e.ok(['tag', 'one', '--title', 'First release', '--words', 'w']);
   e.ok(['tag', 'shelf', '--park', '--words', 'w']);
-  e.ok(['tag', 'old', '--close', '--words', 'w']);
   e.ok(['tag', 'empty', '--title', 'Not started', '--words', 'w']);
   e.ok(['decide', 'keep it small', '--scope', 'tag:one']);
   e.ok(['decide', 'nothing leaves', '--scope', 'tag:one', '--boundary', '--words', 'never']);
