@@ -16,7 +16,7 @@ A card filed without the owner's words needs one (`add --plain`, key `plain` in 
 Without it, or with one that holds what the owner does not read (a backtick, a card or batch number, a label such as `B12`, a file name, a command flag, a function call), or longer than 500 characters, the call is refused, records nothing, and prints the corrected command or what to add to the file.
 The owner's own cards need none.
 Anybody may set `--plain` alone on a card that exists, without the owner's words, even the worker of the card's open batch.
-The cards the tool files by itself (a flaky check, a target red by itself) carry a plain line the tool writes.
+The cards the tool files by itself, such as a flaky check or a red CI run, carry no plain line of the tool's own. The tool writes none in any language, since the repository names none for the owner. A lead writes each one's line (below, or 7.3 for an idea).
 A card without one is shown as before.
 
 A question to the owner is read by him too, and he gets only what he can decide: could he answer it from knowing the product alone?
@@ -36,7 +36,7 @@ Any open question to the owner that an agent or the tool asked may be rewritten,
 One the owner asked himself, and one to the lead or outside, is refused.
 `list questions` marks such a question `to rewrite: asked without its five parts` or `to rewrite: the tool's own question, in English, while the owner writes in another language`, and `show` says that the owner does not see it.
 
-The tool's own questions to the owner have the same five parts: a reached daily budget, a runner that cannot start, a lead call that no lead decides (no lead runner, or `attempts` leads ended without a decision; never one on a drift entry, 8.4), and the takeover limit (the engine asks it, and `takeover` prints the whole `ask` command for it).
+The tool's own questions to the owner have the same five parts: a reached daily budget, a runner that cannot start, a lead call that no lead decides (no lead runner, or `attempts` leads ended without a decision; never one on a drift entry, 8.4), a thing that still stands after `attempts` lead calls (11.1, step 6a), and the takeover limit (the engine asks it, and `takeover` prints the whole `ask` command for it).
 Each is fixed wording in English, the tool's own language: the question says what he decides, the context says why it comes to him and quotes the plain line of one of its cards (its title when it has none and the title passes the check; nothing when neither passes), each option says where it leads, and one is recommended with its reason.
 A takeover question and a lead call on a stuck worker hold their cards.
 The others hold no card, but work waits on them all the same, so each names the option that stands meanwhile: waiting for tomorrow, leaving the work of the helper that cannot start where it is, leaving work that failed as it is, leaving finished work unchecked, or leaving work without criteria unstarted (a third option of the last two).
@@ -44,13 +44,19 @@ That option is not a default: the question has none, no batch is built under it,
 A test checks that each passes the check an agent's question passes.
 The English budget question is `Today's limit on <helpers started, model use or spending> is reached: raise it, or wait for tomorrow?`.
 The repository names no language for the owner: when his latest words, the ones `His words` quotes, are not English, the question is not shown to him until it is written in the language of those words (above).
-The tool tells only English from the rest: words with a letter outside the plain Latin alphabet, or with fewer than one word in four from a short list of common English words, are another language; without words of his, English is assumed.
+The tool tells only English from the rest, by two short lists: words that are hardly ever a word of another language (`the`, `add`, `soon`), and English words that other languages also have or borrow (`to`, `on`, `it`, `fix`).
+His words are English when at least one is from the first list, at least one in four is from either, and those are at least twice as many as the words with a letter outside a to z; so one `café` changes nothing.
+What he quotes is left out when he wrote anything beside it; without words of his, English is assumed.
 With a `lead` runner the engine opens a lead call `word` on each such question and starts its lead even past a reached daily budget, since the budget question is one of them; the lead writes it with `ask … --rewrites Q<n>` and closes the call with `--made <Q>`.
 A call whose question no longer waits (answered, withdrawn or rewritten) is closed by the engine.
 Without a lead runner the move above waits for the console.
+The question is never hidden for good: he sees the English one when its `word` call ended without a rewrite (closed, or `attempts` leads ended), when the lead runner cannot start (that question too), and in any case `stale` minutes after it was asked.
+The move then stays for the console and says `nobody wrote it in his, so he sees it in English until it is`, `show` says the same, and the question counts as one on him, no longer as one to be written up.
 A budget question rewritten so is withdrawn like the one it replaced.
 Labels, card numbers and a runner's error stay out of the text: the question keeps them as `detail`, which `show Q<n>` prints as `for agents: …` and the engine's log shows.
 The engine asks once for each runner failure (its batch or review and its error) and once for each takeover limit reached, whatever the words of the question.
+
+A defect the tool files without a line, and that lands in Ready, gets its line from a lead. The record opens a `plain` call on it as the tool files it. With a `lead` runner the engine starts that lead within the daily budget. A `word` call starts past it. The lead writes the line with `edit <card> --plain "…"` and closes the call with `--made <card>`. The engine closes a call whose card has a line. Without a lead runner the call waits. Until then the card shows its title, and nothing asks the owner for it. A defect that lands in ideas gets its line with the other ideas that lack one (7.3).
 
 The worker's, the reviewer's and the lead's briefs say how to write it and quote the owner's latest words of four words or more (`His words: "…"`, cut to 140 characters; words that did not come from the page's buttons first), so the agent sees his language; with no such words the quote is left out.
 
@@ -193,6 +199,9 @@ A probe is one shell command that exits non-zero while the thing its card descri
   Those files are hashed (sha256) at registration.
   A file the command names there must exist at registration; a missing one is refused.
   Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+- A probe command that names the main checkout by its absolute path, outside `{probes}`, is refused on a card not yet landed.
+  The refusal says to write the command against `{dir}`, the checkout the probe runs in: the main checkout gets the change only when the batch lands.
+  A probe in a worker's report is not refused, since the report is already recorded: its card is filed without the probe, and the report says why.
 - A review keeps its probe files in `probes/V<n>-<writer>/`: its number, then the writer id of the clone that opened it, taken from the id of its `review.open` event.
   Two clones of a shared record can each open a review V2 before their records meet; their folders differ, so neither writes over the other's files.
   The reviewer brief names the folder.
@@ -262,6 +271,11 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
   A card whose `[see]` criterion has waited longer than `checkpoint.look` starts one as well, whatever the count.
 - `none`: no review.
   A `[see]` criterion on such a card still needs a `card.see` or a review, so a landed batch that holds an unsatisfied `[see]` criterion is in the debt too.
+
+Every other card in Checking that waits for a look is in the debt by itself, whatever its batch: one finished by hand (`done`), one whose batch was cancelled, one whose batch an earlier review covered without giving the look, and one whose result is only recorded (6.1).
+A card whose result is shown is left out: its look removes the branch it is kept on, so it stays with whoever it is shown to.
+It counts as one card and no lines, its age runs from when it was finished, and the next debt review of its repository (and area) takes it.
+A card that a confirmed blocking finding is about waits for the card filed for that finding instead (7.6, rule 8); when that card is dropped, the next debt review takes it.
 
 A batch takes the strictest requirement among its cards.
 While the debt of an area is over twice a threshold, no new batch is proposed or dispatched in that area.

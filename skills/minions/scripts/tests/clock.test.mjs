@@ -88,3 +88,13 @@ test('clock: rewriting a JSON file keeps a link the user made to it and the perm
   if (process.platform !== 'win32') assert.equal(fs.statSync(kept).mode & 0o777, 0o600);
   assert.deepEqual(fs.readdirSync(path.dirname(kept)).filter((f) => f.endsWith('.part')), []);
 }));
+
+test('clock: every test that moves the clock and runs commands is skipped under PROCESSES, with the reason', () => {
+  const dir = path.dirname(fileURLToPath(import.meta.url));
+  const found = fs.readdirSync(dir).filter((f) => f.endsWith('.test.mjs')).flatMap((f) =>
+    fs.readFileSync(path.join(dir, f), 'utf8').split(/^(?=test\()/m)
+      .filter((c) => c.startsWith('test(') && /testClock\.(shift|reset)\(/.test(c) && /\be\.(ok|json|fail)\(/.test(c))
+      .filter((c) => !/^test\(.*\{ skip: PROCESSES && '[^']+' \}/.test(c.split('\n')[0]))
+      .map((c) => `${f}: ${c.split('\n')[0]}`));
+  assert.deepEqual(found, []);
+});

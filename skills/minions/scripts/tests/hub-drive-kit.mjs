@@ -108,3 +108,11 @@ export function windowsSignals(e) {
 `);
   return { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require ${JSON.stringify(file)}`.trim() };
 }
+
+// Windows ends a killed process with exit code 1 and no signal: a process started with this env does the same on every system
+export function windowsKill(e) {
+  const file = path.join(e.base, 'scripts', 'windows-kill.cjs');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "process.on('SIGTERM', () => process.exit(1));\n");
+  return { NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require ${JSON.stringify(file)}`.trim() };
+}

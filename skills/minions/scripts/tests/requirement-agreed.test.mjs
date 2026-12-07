@@ -124,7 +124,7 @@ test('the agreed text is the title, the plain line, the criteria and the documen
   e.ok(['accept', '1', '--words', 'Poland only']);
   assert.match(e.ok(['show', '1']), /^requirement: agreed · .* · cutting not finished/m);
 
-  for (const args of [['--plain', 'Only Polish invoices show the tax.'], ['--c', '[run:full] the tax tests pass']]) {
+  for (const args of [['--plain', 'Only Polish invoices show the tax.'], ['--replace-c', '[run:full] the tax tests pass']]) {
     e.ok(['edit', '1', ...args]);
     assert.match(e.ok(['show', '1']), /^requirement: agreed · changed since agreed/m, args.join(' '));
     e.ok(['accept', '1', '--words', 'yes']);

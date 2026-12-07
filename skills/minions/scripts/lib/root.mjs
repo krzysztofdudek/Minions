@@ -45,6 +45,16 @@ function twinIn(main, top, dir) {
   return twin !== dir && isRecord(twin) ? realpath(twin) : null;
 }
 
+export function boardInForce(dir) {
+  let there = dir;
+  while (!fs.existsSync(there) && path.dirname(there) !== there) there = path.dirname(there);
+  const gd = gitDir(there);
+  const top = gd && realpath(gd) !== commonDir(there) ? topLevel(there) : null;
+  const twin = top ? twinIn(mainCheckout(there), top, path.join(realpath(there), path.relative(there, dir))) : null;
+  const pointer = twin && readRootPointer(there);
+  return pointer && isRecord(pointer) ? realpath(pointer) : twin;
+}
+
 export function locateRoot({ cwd, flagRoot, flagRecord, env }) {
   if (flagRoot) return { root: normalize(flagRoot, cwd), how: '--root' };
   if (flagRecord) return { root: normalize(namedRecord(cwd, flagRecord), cwd), how: '--record' };

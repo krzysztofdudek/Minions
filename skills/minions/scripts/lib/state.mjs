@@ -6,6 +6,7 @@ import { splitOption, partsComplete } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
 import { ownerReadsEnglish } from './plain.mjs';
+import { inEnglish } from './english.mjs';
 import { clockMs } from './clock.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
@@ -68,6 +69,7 @@ export class Board {
     this.notes = new Map();
     this.seen = null;
     this.engine = { on: false, at: null, machine: null };
+    this.landing = new Set();
     this.ownerActs = [];
     this.fine = new Set();
     this.cleared = new Map();
@@ -223,7 +225,7 @@ export class Board {
   }
 
   slotBatches() {
-    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.prWaits(x) && !this.landsByEngine(x));
+    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.prWaits(x) && !this.landsByEngine(x) && !this.answerWait(x));
   }
 
   landsByEngine(batch) {
@@ -572,7 +574,7 @@ export class Board {
     const out = [];
     for (const r of this.reviews.values()) {
       if (!r.verdict || r.verdict.n < card.resetN) continue;
-      const inScope = (r.kind === 'batch' && r.batch === bid && bid) || (r.kind === 'debt' && bid && r.covered.includes(bid));
+      const inScope = (r.kind === 'batch' && r.batch === bid && bid) || (r.kind === 'debt' && bid && r.covered.includes(bid)) || this.looksAt(r, card);
       if (!inScope) continue;
       const about = r.verdict.findings.filter((f) => f.confirmed && f.about === card.id);
       let blocked = about.length > 0;
@@ -581,6 +583,10 @@ export class Board {
       out.push({ review: r, blocked });
     }
     return out;
+  }
+
+  looksAt(r, card) {
+    return r.looks.includes(card.id) && Math.max(card.resetN, card.done?.n ?? 0, card.landed?.n ?? 0) < r.n;
   }
 
   seeOk(card) {
@@ -665,8 +671,13 @@ export class Board {
     if (this.cardsOf(card.caused_by).some((c) => c.accepted) || this.cardsOf(card.from_cards).some((c) => c.accepted)) return true;
     const src = card.from ? this.entity(card.from) : null;
     if (src?.kind_ === 'batch') return true;
-    const covered = src?.kind_ === 'review' ? (src.kind === 'batch' ? [src.batch] : src.covered ?? []) : [];
-    return covered.some((id) => this.cardsOf(this.batches.get(id)?.cards).some((c) => c.accepted));
+    if (src?.kind_ === 'review' && this.cardsOf(this.reviewScope(src)).some((c) => c.accepted)) return true;
+    return card.kind === 'defect' && this.landedIn(card.repo ?? null);
+  }
+
+  // a fault in the code of a repository where accepted work has landed is a fault in work the owner commissioned
+  landedIn(repo) {
+    return this.m(`landed:${repo ?? ''}`, () => [...this.cards.values()].some((c) => c.accepted && c.landed && (this.batches.get(c.landed.batch)?.repo ?? null) === (repo ?? null)));
   }
 
   isDone(card) {
@@ -745,12 +756,21 @@ export class Board {
       for (const r of this.requirementsOf(card)) if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });
       if (card.sent) out.push({ kind: 'sent', of: card });
     }
+    if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
     for (const q of this.holdsOn(card)) out.push({ kind: 'question', question: q });
     return out;
   }
 
+  waitsForRelease(card) {
+    return this.m(`release:${card.id}`, () => {
+      if (this.column(card) !== 'ready') return null;
+      const probes = this.liveProbes(card).filter(readsReleaseNotes);
+      return probes.length ? probes : null;
+    });
+  }
+
   holdsOn(card) {
-    return [...this.questions.values()].filter((q) => !q.answer && (q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r))));
+    return this.questionsOpen().filter((q) => q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r)));
   }
 
   heldCards(q) {
@@ -784,7 +804,17 @@ export class Board {
   }
 
   holdsArea(batch) {
+    if (this.waitsOnAnswers(batch)) return false;
+    if (this.landing.has(batch.id)) return true;
     return batch.state !== 'reported' || !(this.batchHold(batch) || this.landsByEngine(batch));
+  }
+
+  // only a batch its worker has left gives up its area on a question: one a worker still works in keeps it
+  waitsOnAnswers(batch) {
+    if (batch.state !== 'back' || !this.answerWait(batch)) return false;
+    const reported = batch.reports.at(-1)?.cards ?? {};
+    const open = this.cardsOf(batch.active).filter((c) => reported[c.id]?.state !== 'done');
+    return open.length > 0 && open.every((c) => this.holdsOn(c).length > 0);
   }
 
   usesRefs() {
@@ -814,7 +844,7 @@ export class Board {
   }
 
   needsRepro(card) {
-    return card.kind === 'defect' && !card.criteria.some((c) => c.by === 'run') && this.liveProbes(card).length === 0;
+    return card.kind === 'defect' && !card.unshownWork && !card.criteria.some((c) => c.by === 'run') && this.liveProbes(card).length === 0;
   }
 
   unreproduced(card) {
@@ -1023,7 +1053,15 @@ export class Board {
 
   reviewScope(r) {
     if (r.kind === 'batch') return this.batches.get(r.batch)?.cards ?? [];
-    return r.covered.flatMap((id) => this.batches.get(id)?.cards ?? []);
+    return [...new Set([...r.covered.flatMap((id) => this.batches.get(id)?.cards ?? []), ...r.looks])];
+  }
+
+  reviewBatches(r) {
+    return (r.kind === 'batch' ? [r.batch] : r.covered).map((id) => this.batches.get(id)).filter(Boolean);
+  }
+
+  reviewCards(r) {
+    return [...this.reviewBatches(r).flatMap((x) => this.cardsOf(x.active)), ...this.cardsOf(r.looks)];
   }
 
   debtBatches(repo, area) {
@@ -1039,9 +1077,30 @@ export class Board {
     }));
   }
 
+  // the finished cards whose look no batch in the debt brings; a shown one is left out, since its look removes the branch it is kept on, maybe before a person saw it
+  debtLooks(repo, area) {
+    return this.m(`looks:${repo}:${area}`, () => {
+      const inDebt = new Set(this.debtBatches(repo).flatMap((x) => x.active));
+      return [...this.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && (!area || c.area === area) && !inDebt.has(c.id) && c.landed?.result !== 'show'
+        && this.column(c) === 'checking' && this.waitsForLook(c) && !this.waitsForBlocker(c)).sort(byNo);
+    });
+  }
+
+  waitsForBlocker(card) {
+    return this.reviewsCovering(card).some((x) => x.blocked && x.review.verdict.findings.some((f) => {
+      const fix = f.confirmed && f.about === card.id && f.card ? this.cards.get(f.card) : null;
+      return !!fix && fix.mark !== 'dropped' && !this.isDone(fix);
+    }));
+  }
+
+  debtRepos() {
+    return new Set([null, ...[...this.batches.values()].map((x) => x.repo ?? null), ...[...this.cards.values()].filter((c) => c.done).map((c) => c.repo ?? null)]);
+  }
+
   debt(repo, area) {
     const bs = this.debtBatches(repo, area);
-    return { batches: bs, cards: bs.reduce((s, b) => s + b.active.length, 0), lines: bs.reduce((s, b) => s + (b.landed.lines ?? 0), 0) };
+    const looks = this.debtLooks(repo, area);
+    return { batches: bs, looks, cards: bs.reduce((s, b) => s + b.active.length, looks.length), lines: bs.reduce((s, b) => s + (b.landed.lines ?? 0), 0) };
   }
 
   debtOver(d, factor = 1) {
@@ -1054,19 +1113,63 @@ export class Board {
 
   looksOverdue(d, nowMs = clockMs()) {
     const limit = this.config.get('checkpoint.look') * 60000;
-    return d.batches.flatMap((x) => this.cardsOf(x.active).filter((c) => this.waitsForLook(c) && nowMs - Date.parse(x.landed.at) > limit));
+    const over = (at) => nowMs - Date.parse(at) > limit;
+    return [...d.batches.flatMap((x) => this.cardsOf(x.active).filter((c) => this.waitsForLook(c) && over(x.landed.at))), ...d.looks.filter((c) => over((c.landed ?? c.done).at))];
   }
 
   debtDue(d) {
     return this.debtOver(d) || this.looksOverdue(d).length > 0;
   }
 
+  // a question a lead asked the owner about a defect no command shows, which a lead may take back until a call on the defect or on a batch that waits for it leaves it with the owner
+  takeable(q) {
+    if (q.answer || q.to !== 'owner' || q.by === 'owner') return false;
+    const first = this.originOf(q).id;
+    const calls = [...this.leads.values()].filter((l) => l.situation === 'wait' && (l.key?.startsWith('unshown:') || l.key?.startsWith('unheld:')) && waitCards(l).some((id) => q.blocks.includes(id) || q.card === id) && (l.outcome?.made === first || l.outcome?.made === q.id));
+    return calls.some((l) => l.key.startsWith('unshown:')) && !calls.some((l) => l.outcome.product);
+  }
+
   questionsOpen() {
-    return [...this.questions.values()].filter((q) => !q.answer);
+    return [...this.questions.values()].filter((q) => this.awaitsAnswer(q));
+  }
+
+  awaitsAnswer(q) {
+    return !q.answer && !this.withdrawnOf(q);
+  }
+
+  withdrawnOf(q) {
+    return this.m(`withdrawn:${q.id}`, () => {
+      const held = this.heldAll(q);
+      if (q.answer || !this.allFinished(held)) return null;
+      return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
+    });
+  }
+
+  allFinished(cards) {
+    return cards.length > 0 && cards.every((c) => ['done', 'delivered', 'dropped'].includes(this.column(c)));
+  }
+
+  heldAll(q) {
+    const byRef = q.refs.length ? [...this.cards.values()].filter((c) => !q.blocks.includes(c.id) && q.refs.some((r) => c.refs.includes(r))).sort(byNo) : [];
+    return [...this.cardsOf(q.blocks), ...byRef];
   }
 
   toRewrite(q) {
-    return !!this.rewriteWhy(q);
+    const why = this.rewriteWhy(q);
+    return why === 'parts' || (why === 'language' && !this.wordsOverdue(q));
+  }
+
+  // nobody is left to write the tool's own question in the owner's language, or nobody did in time: he then sees the English one rather than none
+  wordsOverdue(q) {
+    if (clockMs() - Date.parse(q.at) >= this.config.get('stale') * 60000) return true;
+    if (this.leads.has(q.about)) return true;
+    const calls = [...this.leads.values()].filter((l) => l.situation === 'word' && l.ref === q.id);
+    return calls.length > 0 && calls.every((l) => {
+      if (l.state !== 'open') return true;
+      if (this.questionsOpen().some((x) => x.by === 'engine' && x.about === l.id)) return true;
+      const runs = [...this.agents.values()].filter((a) => a.ref === l.id && a.role === 'lead' && isAttempt(a));
+      return runs.length >= this.config.get('attempts') && runs.every((a) => a.state !== 'running');
+    });
   }
 
   rewriteWhy(q) {
@@ -1089,7 +1192,7 @@ export class Board {
   }
 
   defaultRead(q) {
-    if (!q?.default || !q.answer || q.answer.rewritten) return null;
+    if (!q?.default || !q.answer || q.answer.rewritten || q.answer.by === 'engine') return null;
     if (q.answer.ruled) return q.answer.ruled.keeps ? 'keeps' : 'against';
     const choice = q.answer.pick ? q.options[q.answer.pick - 1] : null;
     return readsDefault(q.default, q.answer.text, choice, q.options.filter((c) => c !== q.default)) ?? 'unread';
@@ -1214,6 +1317,10 @@ export class Board {
 
 const byNo = compareNos;
 
+export function waitCards(l) {
+  return l.key?.startsWith('unheld:') && l.cards?.length ? l.cards : [l.ref];
+}
+
 export function twinText(twin) {
   const head = `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
   if (!twin.landed.length) return `${head}: neither lands until one is cancelled`;
@@ -1279,9 +1386,18 @@ function acceptAtAdd(b, card, e) {
   return null;
 }
 
+const RELEASE_NOTES = 'CHANGELOG.md';
+// The release writes only the top file and a batch may not edit it, so only a probe that reads that file waits for the release.
+const TOP_RELEASE_NOTES = /(?<![\p{L}\p{N}_.\/}-])(?:\.\/|\{dir\}\/)?CHANGELOG\.md(?![\p{L}\p{N}_.\/-])/u;
+
+function readsReleaseNotes(probe) {
+  return TOP_RELEASE_NOTES.test(String(probe.cmd ?? '').split('\\').join('/'));
+}
+
 export function blockerText(x) {
   if (x.kind === 'after') return `card ${x.card.no}`;
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
+  if (x.kind === 'release') return `the release (a probe reads ${RELEASE_NOTES})`;
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
@@ -1321,32 +1437,52 @@ function saysKeep(s) {
   return left !== s && !ASKS_OTHER.test(left);
 }
 
-export function keepsDefault(fallback, answer, choice = null) {
-  const plain = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
-  if (choice != null) return plain(choice) === plain(fallback);
-  const text = plain(answer);
-  const said = plain(fallback);
-  const yes = /^(yes|ok)\b(.*)$/.exec(text);
-  if (yes) return !ASKS_OTHER.test(yes[2]);
+const plainWords = (s) => String(s ?? '').toLowerCase().replace(/’/g, '\'').replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
+const CLAUSE = /\s*[,;:–—]\s*|\.\s+|\s+-\s+/;
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const sayingRe = (s, flags) => new RegExp(`(?<!\\p{L})${escapeRe(s)}(?!\\p{L})`, flags);
+const withoutSaid = (s, said) => (said ? s.replace(sayingRe(said, 'giu'), ' ') : s);
+
+// one clause in another language may hold the change he asks for
+function addsNothing(rest, said, others) {
+  const left = withoutSaid(rest, said);
+  return !ASKS_OTHER.test(left) && !namesOther(left, others) && left.split(CLAUSE).every((c) => !c.trim() || inEnglish(c, true));
+}
+
+function namesOther(s, others) {
+  return others.map(plainWords).some((o) => !!o && sayingRe(o, 'iu').test(s));
+}
+
+export function keepsDefault(fallback, answer, choice = null, others = []) {
+  if (choice != null) return plainWords(choice) === plainWords(fallback);
+  const text = plainWords(answer);
+  const said = plainWords(fallback);
+  if (said && text === said) return true;
+  const yes = /^(yes|ok)(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
+  if (yes) return addsNothing(yes[2], said, others) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said, others));
+  const no = /^no(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
+  if (no && said && withoutSaid(no[1], said) !== no[1] && addsNothing(no[1], said, others)) return true;
   if (said && text.startsWith(said)) {
     const rest = text.slice(said.length);
-    if (!rest) return true;
-    if (/^\s*[,;:\u2013\u2014-]/.test(rest) || /^\.\s/.test(rest)) return !ASKS_OTHER.test(rest);
+    if (/^\s*[,;:–—-]/.test(rest) || /^\.\s/.test(rest)) return addsNothing(rest.replace(/^[\s.-]+/, ''), said, others);
   }
-  const [head, ...more] = text.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
-  const [saidHead] = said.split(/\s*[,;:\u2013\u2014]\s*|\.\s+|\s+-\s+/);
-  return saysKeep(head) && saysKeep(saidHead) && !ASKS_OTHER.test(more.join(' '));
+  const clauses = text.split(CLAUSE);
+  const [head, ...more] = clauses[0] === 'no' && clauses.length > 1 ? clauses.slice(1) : clauses;
+  const [saidHead] = said.split(CLAUSE);
+  return saysKeep(head) && inEnglish(head, true) && saysKeep(saidHead) && addsNothing(more.join(', '), said, others);
 }
 
 const KEEP_WORD = new RegExp(KEEP_WORDS.source, 'iu');
 
+// words are weighed only when both the answer and the default are in English: "leave it" may be just what a default in another language says
 export function readsDefault(fallback, answer, choice = null, others = []) {
-  const plain = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
-  if (keepsDefault(fallback, answer, choice)) return 'keeps';
+  if (keepsDefault(fallback, answer, choice, others)) return 'keeps';
   if (choice != null) return 'against';
-  const text = plain(answer);
-  if (others.some((o) => plain(o) === text) || /^(yes|ok)\b/.test(text) || ASKS_OTHER.test(text) || KEEP_WORD.test(text)) return 'against';
-  return null;
+  const text = plainWords(answer);
+  if (others.some((o) => plainWords(o) === text)) return 'against';
+  if (!inEnglish([fallback, ...others].join(' ')) || !inEnglish(text, true)) return null;
+  return ASKS_OTHER.test(text) || KEEP_WORD.test(text) ? 'against' : null;
 }
 
 export function builtToEarlier(card, requirement) {
@@ -1407,6 +1543,16 @@ function setCard(card, set) {
   card.kind ??= 'task';
 }
 
+function holdFor(from, to) {
+  const addBlocks = from.blocks.filter((id) => !to.blocks.includes(id));
+  const addRefs = from.refs.filter((r) => !to.refs.includes(r));
+  if (!addBlocks.length && !addRefs.length) return;
+  to.blocks = [...to.blocks, ...addBlocks];
+  to.refs = [...to.refs, ...addRefs];
+  to.waits = 'held';
+  to.meanwhile = null;
+}
+
 const HANDLERS = {
   init(b, e) {
     b.init = { goal: e.goal, target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, at: e.at, n: e.n };
@@ -1440,7 +1586,7 @@ const HANDLERS = {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null, pick: null,
-      doc: null, out: null, considered: null, accepted: null, mark: null, markWhy: null, markAt: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
+      doc: null, out: null, considered: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
@@ -1533,6 +1679,7 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n };
+      if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, e);
     }
   },
@@ -1819,7 +1966,7 @@ const HANDLERS = {
     batch.worker = e.worker;
     batch.workers.push(e.worker);
     if (e.model) batch.model = e.model;
-    if (batch.state === 'back') batch.state = 'open';
+    if (batch.state === 'back' || batch.state === 'reported') batch.state = 'open';
     touch(batch, e);
   },
   'batch.cancel'(b, e) {
@@ -1859,7 +2006,7 @@ const HANDLERS = {
   'review.open'(b, e) {
     const r = b.create('review', e, {
       kind: e.kind ?? 'batch', batch: e.batch ?? null, repo: e.repo ?? null, from: e.from ?? null, to: e.to ?? null, paths: e.paths ?? null, area: e.area ?? null,
-      reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, borrowed: !!e.borrowed, round: e.round ?? 1, passed: e.passed ?? null, merged: e.merged ?? null, verdict: null, covered: [], code: e.code ?? null,
+      reviewer: e.reviewer, model: e.model ?? null, worktree: e.worktree ?? null, borrowed: !!e.borrowed, round: e.round ?? 1, passed: e.passed ?? null, merged: e.merged ?? null, verdict: null, covered: [], looks: Array.isArray(e.looks) ? e.looks : [], code: e.code ?? null,
       opener: e.by, flags: Array.isArray(e.flags) ? e.flags : [],
     });
     if (r.kind === 'batch') {
@@ -1934,17 +2081,28 @@ const HANDLERS = {
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}) };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(e.taken_back ? { takenBack: true } : {}) };
     const next = e.rewritten ? b.questions.get(e.rewritten) : null;
     if (next) {
       next.rewrites = q.id;
       for (const x of b.batches.values()) if (x.built?.defaults.includes(q.id) && !x.built.defaults.includes(next.id)) x.built.defaults.push(next.id);
+    }
+    const aimed = e.points ? b.questions.get(e.points) : null;
+    if (aimed && !aimed.answer) holdFor(q, aimed);
+    for (const x of b.questions.values()) {
+      if (x.answer?.points !== q.id) continue;
+      if (e.rewritten) {
+        x.answer = { ...x.answer, points: e.rewritten };
+        if (next && !next.answer) holdFor(x, next);
+      } else x.answer = { ...q.answer, relayed: q.id };
     }
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;
     if (l && l.state === 'open') {
       l.state = 'closed';
       l.note = `the owner answered Q${q.no}: ${e.text}`;
       l.closedAt = e.at;
+    }
+    if (l && e.by !== 'engine') {
       const orig = l.situation === 'stuck' ? b.questions.get(l.ref) : null;
       if (orig && !orig.answer) orig.answer = { ...q.answer, via: q.answer.via, relayed: q.id };
     }

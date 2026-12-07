@@ -4,6 +4,7 @@
 
 - `init "<goal>" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…` Creates the record, in any folder: the top of a repository, a folder under it, or a folder in no repository.
   The target is `--target`, else the branch checked out in the folder's repository; a folder in no repository gets `main`, the branch its named repositories land on, and `init` says so.
+  In a linked worktree whose main checkout holds a record at the same place, `init` is refused, also when `--root` names that worktree: the tool would never read the second record (5). It writes nothing, names the board in force there and says how to make a throwaway board: a repository of its own in a temporary folder, named with `--root`.
   Prints the effective configuration in four lines, where the list of checks marks the landing check with `(landing)`: the first `--check`, unless `land.check` is set.
   When no landing check exists it says: `no landing check: work will land unverified by a machine (minions set checks.fast.cmd "<command>")`.
 - `tag …` (6.5); `set <key> <value>`; `mode <fast|balanced|strict>`; `config`.
@@ -41,7 +42,7 @@
   `show` prints these links as `<name>#<number>`.
   In the hub, the card's page on either board shows each as a link with the other card's title and column, computed from the records as they are then; served by `serve`, or when the hub does not find the other board, it is the plain text `<name>#<number>`.
   `send` leaves them out.
-- `edit <card> [the add flags] [--title "…"] [--after none]`: `--after none` takes every wait off the card and takes no card beside it.
+- `edit <card> [the add flags] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--title "…"] [--after none]`: `--after none` takes every wait off the card and takes no card beside it. `--c` sets the criteria of a card that has none; on a card that has some it refuses and names `--add-c` (adds one) and `--replace-c` (replaces the whole list), so no criterion is dropped silently.
   `--ref` sets the card's whole list of references and `--out` the one it goes out under (6.7).
   All of it or none: when one part is refused, nothing is recorded.
   4.1 says which edits are the owner's.
@@ -124,21 +125,27 @@
   A question `--to outside` names who is asked (`--who`) and has a default: both are required, and `--who` goes with `outside` only.
   The work goes on with the default.
   Such a question is never counted as waiting on the owner (7.3).
-- `answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>]`: closes the question and records the answer as a decision (scope `once` unless given).
+- `answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>]`: closes the question and records the answer as a decision. Without `--scope` the decision reaches the cards the question holds, so the next brief of each of them prints it; a question that holds no card records it `once`.
   `--pick <n>` is the owner's pick of option `<n>`, the same as picking it on the page: the text may then be left out, and is the option's choice.
   When that option carries an act (`ask --act`), the tool records the answer, then does the act with the owner's words and says so on the answer's line (`Q3 answered with option 1: recorded as D7 · option 1 accepts cards 12 13: 2 of the 2 it named let in`; an `accept` says how many of the cards it named were let in, and how many were accepted already).
   An act refused then (its card is gone, or accepted already) still leaves the answer recorded: the line says in plain words what was not done (`· not done: accepting card 12, because card 12 is accepted already`), `answer.act` records why, and `next` offers it to the console until what it asked for holds.
   An answer without `--pick` to a question whose options carry acts records only the answer, and `next` lists it as an answer to act on until every one of the acts holds or the console settles it; when one of them already held at the time of the answer, only the console settles it: `answer <Q> --pick <n>|none --words "…"` on the answered question does the act of option `<n>` (refused, it records nothing), or records that none is done.
   Anyone may record the answer to a question to someone outside; `--who` says who gave it, is required there and is refused for any other question.
   The decision reads `<question> Answer from <who>: <text>`.
+  A lead that passes a stuck question to the owner answers it `answer <Q> "asked the owner: <Q2>"`, naming his open question: no decision is recorded, the cards the question held wait on Q2 as if it had been asked with `--blocks` (an option it gave meanwhile stops standing, and so does its default), and no worker starts until he answers Q2; his answer then becomes the answer to the lead's question, which the next brief of each card prints.
   When the question had a default and the answer does not keep it, the tool prints: `the default was in force since <time>: file what must be undone (minions add … --kind defect --from <Q>)`, then lists and holds the batches built under that default as `overturn` does.
   An answer with `--pick` (and every pick on the page) keeps the default exactly when the option picked is the default, in any language.
-  Without a pick, an answer keeps the default when it starts with yes or ok, when it is the default word for word, alone or followed by its reason after a colon, a comma, a semicolon or a dash, or when the default leaves things as they are (leave it, keep it, as is) and the answer says the same in other English words; what follows such a start may not change it (but, except, only, instead).
-  Without a pick, an answer goes against the default when it is another option word for word, when it starts with yes or ok and does not keep it, or when it holds English words that keep things or ask for something else (leave, keep, but, instead, change, no) and does not keep it.
+  Without a pick, an answer keeps the default when it starts with yes or ok, when it is the default word for word, alone or followed by its reason after a colon, a comma, a semicolon or a dash, or when the default leaves things as they are (leave it, keep it, as is) and the answer says the same in other English words.
+  What follows such a start must be in English or repeat the default, and may not change it (but, except, only, instead).
+  Without a pick, an answer goes against the default when it is another option word for word, in any language, or when the answer and the default with its options are all in English and the answer holds words that keep things or ask for something else (leave, keep, but, instead, change, no) and does not keep the default.
+  Text counts as English by two short lists of words: those hardly any other language has, and those English shares with others (no, was, to), which prove nothing alone.
+  At least one word of the first list and most of the words from either make it English; in a long text a third is enough.
+  An answer made only of shared words counts as English beside an English default.
   Any other answer, such as one in another language, is read by whoever leads the board: the tool prints `whether these words keep the default ("<default>") is for whoever leads the board to read: until then the default stays in force and nothing is sent back (minions answer <Q> --read keeps|against --note "<how his words say it>")`, holds nothing, and `next` lists it as a move of the console: `<Q> was answered in words the tool does not read against its default ("<answer>" to "<default>"): read whether they keep it; until then it stays in force`.
   `answer <Q> --read keeps|against --note "<how his words say it>"` on such an answer records the reading (`answer.read`), by the lead or with the owner's words, never by a worker or a reviewer; an answer read already is refused.
   Read as keeping, nothing is sent back; read against, the tool prints the line to file what must be undone and holds the batches built under the default, as above.
   With the engine on and a lead runner set, the engine raises a lead call `keeps` on each such question (11), whose brief quotes the question, its options, its default, the answer and what was built under it, and gives the two readings.
+  `answer <Q> --take-back --note "<why>"`, by the lead alone, closes a question a lead asked the owner about a defect no command shows (9.1) without an answer of his and records no decision: the lead decides the card itself. Any other question to the owner is refused, also one a lead has left with him as a question about the product.
   A batch is built under the default of every open question with a default that names one of its cards or a card they came from (`--card`, `--blocks`, or a reference in `--blocks` that one of its cards carries).
   A question that names no card, such as one the lead asks about a drift entry, is built under by no batch: no brief carries its default, so an answer against it sends no work back and only prints the line to file what must be undone.
 
@@ -177,12 +184,14 @@ boundaries and rules for you:
   A ruling that reaches nobody shows in `list decisions` only with `--all`, and under the card, question, batch or review it is about.
   **What waits for whoever leads the board.**
   Ticks of the owner's criteria, the ideas without a plain line and those about work he commissioned, each card in consideration, each batch held for its conflict markers, the cards that would go out under no reference or under two (6.7), the cards in Ready whose repository has no checkout here (7.4), and each stalled review are not items of what waits on the owner, in `owner`, `board --json`, the page or the hub.
-  Each is a move of the console, to settle or to write up for the owner as one question in the five parts, with the command that asks: `card 12 waits for the owner's tick on 1 criterion: settle it, or write it up for the owner → minions ask "<one question>?" --context "…" --option … --recommend <n> --because "…" --nothing-waits --card 12 [--look <card>/<exhibit>]`, and for a tag `--tag <tag>` in place of `--card` (refused for a tag that was never given a title or criteria, closed or put away); the others hold their cards with `--blocks <cards>`.
+  Each is a move of the console, to settle or to write up for the owner as one question in the five parts, with the command that asks: `card 12 waits for the owner's tick on 1 criterion: settle it, or write it up for the owner → minions ask "<one question>?" --context "…" --option … --act "1 tick 12" --act "2 return 12" --recommend <n> --because "…" --nothing-waits --card 12 [--look <card>/<exhibit>]` (no `return` for a requirement), and for a tag `--act "1 tick tag:<tag>"` alone and `--tag <tag>` in place of `--card` (refused for a tag that was never given a title or criteria, closed or put away); the others hold their cards with `--blocks <cards>`.
   A tag waits for its tick here only once the work on every card of it is finished (done or landed, as a card's own tick waits).
   The ideas are one move together (`3 ideas wait for a word: 4 5 6; 5 holds the release: …`, naming a confirmed blocker of a review), each card in consideration and each batch with markers one of its own (`B3 came back for conflict markers in <file:line, …>: …`, followed by `B3: when they are leftovers, a fresh worker takes it over → minions takeover B3 --worker <name> --why "…"`, `no takeover is left: cancel it → minions cancel B3 --why "…"` once it was taken over `takeovers` times), the cards with no one reference one together, the cards of one repository with no checkout one together (`cards 21 22 stay in Ready: no checkout of <name> here: …`), and a stalled review keeps its own command (`V2 of B3 is stalled: <how> → minions review B3`, `minions show L<n>` while a lead call on it is open).
-  A thing is settled, and no move, once a lead call raised for it is closed, or while it is written up as its own command writes it: a tick while a question to the owner naming its card (`--card`) or its tag (`--tag`) is open, anything else while every one of its cards is held by an open question to the owner (`--blocks`); a question that only names a card with `--card` settles nothing but that card's tick.
+  A thing is no move while what its closed lead call named still holds it (8.4), while the question the engine asked the owner about it is open, after he picked the option that leaves it as it is, or while it is written up as its own command writes it: a tick while a question to the owner naming its card (`--card`) or its tag (`--tag`) is open, anything else while every one of its cards is held by an open question to the owner (`--blocks`); a question that only names a card with `--card` settles nothing but that card's tick.
   An answer of his to such a question, given after the call closed or the question was asked, makes it a move again, so that what he said is acted on.
-  With the engine on and a `lead` runner set the engine raises a lead call for each (11.1, step 6a), and `next` lists one only once its call has used its `attempts` without being closed; with no `lead` runner every such thing is the console's, and the tool asks the owner nothing about it by itself.
+  For a tick, his answer also brings a move that files a card for what he says is missing, for words that do not tick it: `card 12: the owner answered Q3 "<his words>"; when that does not tick it, file a card for what he says is missing, and the tick waits until that card is done → minions add "<what is missing>" --c "<what he can check>" --caused-by 12 --plain "…" --from Q3` (a tag adds `--tag <tag>` and is caused by a card of it).
+  While a card filed from that answer (`--from <Q>`) is neither done, landed nor dropped, the tick is settled; after that it is a move again, to ask him anew.
+  With the engine on and a `lead` runner set the engine raises a lead call for each (11.1, step 6a), and asks the owner one question about a thing its calls did not move; with no `lead` runner every such thing is the console's, and the tool asks the owner nothing about it by itself.
   `board --json` lists them under `settle` (10.2), and `owner` prints them apart from what waits on him, as what is to be written up for him.
   `gate` counts an unticked criterion of the owner and a confirmed blocker that waits in ideas as reasons, whoever holds the move.
   The questions to someone outside come after the owner's line, in a block of their own: `waiting outside: <n> questions, meanwhile the work runs on its default`, then one line each with who it waits on, its default and since when, and the command that records the answer.
@@ -270,7 +279,7 @@ boundaries and rules for you:
   A worker gives it in its report (7.5); anyone else mends it here until the release carries it.
   A line that went out with a version is refused (`card 21's line went out with version 0.3.0, and a released section is not changed`), and a worker does not mend the line of a card of its own batch here: its report is the record.
   `show` prints `changelog: Fixed: <line>`, with `(released in 0.3.0)` once it went out; its JSON and the page's card carry `changelog` (`{group, title, line, by, released}`), and the page shows it under `For the changelog`.
-- `release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--write --words "…"]`: the release step that writes `CHANGELOG.md` once for a version, at the top of the checkout it runs in.
+- `release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--batch <B>] [--write --words "…"]`: the release step that writes `CHANGELOG.md` once for a version, at the top of the checkout it runs in.
   It carries every card of that repository with a changelog line that landed or was declared done, is not dropped or put away, and went out with no other version.
   The version's section is `## <version> (<date>)` (today by default): it starts from what the file holds under that version already, or else under `## Unreleased`, and adds each card's line, as `- <line>`, to its group, unless the same line stands there already.
   The groups come in the order of the owner's changelog rules (`Before you upgrade`, `Added`, `Changed`, `Fixed`, `Removed`, `Deprecated`, `Security`), the lines within one in the order the file held them, then by card number; a paragraph before the first group and a group of another name are kept, the latter after the others.
@@ -278,7 +287,7 @@ boundaries and rules for you:
   Without `--write` it prints the section and the cards it carries and writes nothing, so a reviewer who wrote none of it judges the text and the lines are mended on their cards first.
   With `--write` and the owner's yes in `--words` it writes the file and records `release`; each card it carried is then released in that version.
   Run again for the same version it writes the same text.
-  Run in a batch's checkout, that batch lands the change (7.7).
+  With `--batch <B>` it works in the checkout of that open batch, and that batch lands the change (7.7); it is run from the console's own folder, since the owner's yes is refused in a batch's checkout (4.1).
   The tool never commits or tags: the release does that with the version.
 - `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), requirements (a line `requirements: 1 agreed with nothing cut from them · 2 in work · 3 delivered`, and every agreed requirement that is not delivered is a reason: `2 requirements not delivered`), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions (those to the owner or the lead hold the release, also one put off until later, whose number is followed by `(put off until …)`; one to someone outside is listed and holds nothing); with `deliver pr`, a target that does not hold the fetched `<remote>/<target>` (7.7.1).
   Ends with `ready` or `not ready: <reasons>`.
@@ -293,7 +302,7 @@ boundaries and rules for you:
 1. Every card must be `ready`, shaped and not blocked, all in one repository.
    A card in `ideas` is refused with the acceptance move.
    An area that an open batch already holds is refused unless `--force`.
-   A reported batch that a question holds does not hold its area.
+   A reported batch that a question holds does not hold its area, and neither does a batch that a question stopped while every card of it still open waits on an answer (7.5).
    With `deliver pr` a batch is one pull request: its cards are of one request, a card that waits only after cards in an open pull request is not blocked, and an area held by a batch in an open pull request may take a batch that stands on it (7.7.1, item 8).
    A card of a named repository that has no checkout on this machine (no `repo add` here: the record is shared and the repository lives on another machine; or the folder `repo add` recorded is gone, removed or moved) is refused with any flag: `no checkout of <name> here: card 21 stays in Ready`, with the move `repo add <name> <its folder>`.
    The card stays in Ready; `show`, `board` and `next` say `no checkout of <name> here`, and `next` offers it as a move of the console (7.3), not as an item of the owner's.
@@ -316,6 +325,7 @@ You are a Minions worker. Go to <worktree path> and run: minions brief B3. Do wh
 A runner (11.2) gets the same prompt without the path, because it starts the agent in that directory: `You are a Minions worker. Run: minions brief B3. Do what it prints. End with the one line the tool gives you.`
 
 `brief <B|V|L>` prints the brief of that batch's worker, that review's reviewer or that lead call (8).
+`--raised` is for the prompt of an agent in another program's session (11.2).
 
 `keep <B> --words "…"`: the owner keeps the branch of a show (6.1) after its cards are done or dropped.
 
@@ -324,6 +334,7 @@ With `--hand`, or while the engine is off, it prints a spawn prompt; with the en
 While no server or hub drives the engine, it says so instead, and that the worker starts only once one does (`serve`, or `hub`).
 The moves offer `--hand` for a batch a session holds.
 `cancel <B> --why "…"`: cards return to Ready; the worktree and the branch are removed when they hold no commit beyond the base, else the tool names them and leaves them; a record's worktree also stays, and is named, while it holds uncommitted changes, since a record's work need not be committed.
+An agent on the batch whose T3 run has ended while its thread still works is not stopped (11.2): `cancel` says so and that its thread is stopped in T3, the agent stays running until the thread ends, and the worktree and the branch stay; `tidy` keeps them too while that agent runs.
 
 ### 7.4.1 A checkout the platform made
 
@@ -406,8 +417,8 @@ A batch can live in theirs.
   A card's `changelog` replaces its line; a report that gives none keeps the line it has.
   Then it records the report; adds each `found` entry with `adds_to` to that card instead of filing one (`added to 17: <title>`; `show 17` gives `added by a finding of B3 (w3): <title>: <why>`, the brief of a worker or a reviewer of card 17 gives `added by a finding of B3: <title>: <why>` under its head line, the board state carries it in the card's `findings` and the page's card shows it under `Added by findings`); files every other `found` entry as a card `from` this batch (with its probe, when given and red), with the `area` it names and no area when it names none, never the area of the batch's cards, and cut from the requirement it names (`from_cards`, 6.1), so the requirement is not delivered while the finding is open; copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card.
   A `stuck` card stays in its batch (a defect reported with `"reproduced": false` goes back to Ready instead, to wait for a probe that shows its fault), and the batch waits for the answer with its branch, its checkout and the work of its other cards: the report records a `batch.fail` of kind `question` (no attempt, not counted as a return), prints `card 12 waits in B3 on a question to the lead; after the answer a worker continues it in <worktree>, on branch <branch>` and `B3 waits for the answer, with its branch and checkout; nothing lands before the next report. Your part is done.`, and stops there: no probe runs and nothing lands.
-  While a question holds a card of it, the batch keeps its slot and its area as a batch that came back does, is not stale, `next` shows `B3 waits: card 12 waits on the answer to Q4; its worker continues in the same checkout after the answer`, and the engine starts no worker on it.
-  After the answer the engine starts a worker in the same batch, at no attempt, as for a batch that came back; its brief shows, under `What came back`, each question on its cards since the stop with its answer, and the commits made before the stop under `Already done here`.
+  While a question holds a card of it, the batch gives up its `wip` slot, so other ready cards start meanwhile; while every card of it still open waits on an answer, it gives up its area too, and holds the area again as soon as one of those answers comes in; it is not stale, `next` shows `B3 waits: card 12 waits on the answer to Q4; its worker continues in the same checkout after the answer`, and the engine starts no worker on it.
+  After the answer the engine starts a worker in the same batch, at no attempt, as for a batch that came back, once a `wip` slot is free and before any new card is dispatched; its brief shows, under `What came back`, each question on its cards since the stop with its answer, and the commits made before the stop under `Already done here`.
   A card the owner takes out of the batch (`cancel`) still goes back to Ready.
   A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free.
   Then:
@@ -422,9 +433,11 @@ A batch can live in theirs.
 
 `review <B> [--reviewer <name>] [--model "<text>"]` reviews one batch before it lands.
 A batch of a repository with no checkout here (7.4) is refused, also when its review is open already (`no checkout of <name> here: B2 cannot be reviewed on this machine`, with the move `repo add <name> <its folder>`), and `next` offers that move instead of the review.
-`review --debt [--area <a>] [--repo <name>] …` reviews the debt: the batches that landed since the last debt review of that repository (and area) and still need a review (6.6).
+`review --debt [--area <a>] [--repo <name>] …` reviews the debt: the batches that landed since the last debt review of that repository (and area) and still need a review (6.6), and the cards outside them that wait for a look (6.6).
+It opens for those cards alone too, and its first line counts them after the batches: `V2 open: the debt of 1 batch (3 cards, 120 lines) and 2 cards outside them that wait for a look`.
+The look counts for the work as it was finished when the review opened: a card finished again after that waits for the next one.
 
-- The reviewer's name must differ from the worker of every batch in scope.
+- The reviewer's name must differ from the worker of every batch in scope, and from whoever finished a card that a debt review takes outside its batches.
   Default `r<no>`.
   `review` is refused when the call comes from the worktree of a batch in scope, or from a caller that is the worker of one: a worker does not open the review of its own work, by batch or by debt.
 - Batch scope: `from` the batch base, `to` the reported tip, in the batch worktree.
@@ -590,7 +603,7 @@ A merge commit of another loop is that loop's to record.
 **Landing together.**
 With the engine on, `land.auto` on and `deliver` local, the engine lands the reported batches (11.1, step 2b).
 When two or more of one repository are ready, it takes the landing lock without waiting and lands them as one candidate.
-In a worktree of its own at the target's tip, `<loop>-landing` under the `worktrees` pattern, it merges each batch's reported tip on the one before it, in report order, with the merge message and trailers of step 3.
+In a worktree of its own at the target's tip, named `<loop>-landing-<token>` with a new token each time, under the `worktrees` pattern, it merges each batch's reported tip on the one before it, in report order, with the merge message and trailers of step 3.
 A batch whose merge conflicts or leaves conflict markers stays out of the candidate, and so does one that `land` would refuse or treat apart: one that waits for a review or a question, stands on another open batch, has a twin, left work of a card on its branch, is busy, holds uncommitted changes or has no worktree.
 The landing check and the probes run once, on the last merge, recorded with `where: landing` and `group` naming the batches.
 Green: the target moves to the last merge, and each batch records its own `batch.land` with its merge commit, `checked` the last merge, its own protection changes, and the same run.

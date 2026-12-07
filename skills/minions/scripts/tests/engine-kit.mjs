@@ -67,6 +67,21 @@ const v = run('verdict', label, '--code', code, '--root', root);
 fs.rmSync(away, { recursive: true, force: true });
 process.exit(v.status);
 `;
+export const STUCK_THEN_HELD = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
+if (label !== 'B1') {
+  const go = path.join(process.env.MINIONS_ROOT, '..', 'go-' + label);
+  const patience = Date.now() + ${PATIENCE};
+  while (!fs.existsSync(go) && Date.now() < patience) await new Promise((r) => setTimeout(r, 50));
+}
+fs.writeFileSync(fs.existsSync(once) ? 'answered.txt' : 'work-' + label + '.txt', 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work ' + label);
+if (label === 'B1' && !fs.existsSync(once)) {
+  fs.writeFileSync(once, '');
+  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done', 2: { state: 'stuck', note: 'which database, postgres or sqlite?' } } }));
+  m('report', 'B1');
+} else m('report', label, '--done', 'all');
+`;
 export const LEAD = `${HEAD}const brief = m('brief', label).stdout;
 const q = brief.match(/answer (Q\\d+)/)[1];
 m('answer', q, 'use sqlite');

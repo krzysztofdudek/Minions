@@ -3,20 +3,21 @@ import { Worker } from 'node:worker_threads';
 import { CONSOLE_LEADS } from './flags.mjs';
 import path from 'node:path';
 import { Ctx } from './context.mjs';
-import { thisCopy } from './copies.mjs';
+import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
-import { budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
+import { budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, spentQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
-import { consoleThings, settles } from './settle.mjs';
-import { unheldWaits, unshownWaits, waitCalled, faultCalled } from './waits.mjs';
+import { consoleThings, settles, thingStands } from './settle.mjs';
+import { isCardWait, unheldWaits, unshownWaits, waitState } from './waits.mjs';
+import { callState, closedAsMoved, stuckDue, stuckSpent, stuckWaits } from './calls.mjs';
 import { enginePlan } from './live.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
@@ -24,13 +25,14 @@ import { remoteDown, remoteTryDue } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
 import { pushBranch, pushTarget, pushRefusedQuestion, followCi } from './pushes.mjs';
 import { beginRound, endRound } from './rounds.mjs';
+import { Lander } from './lander.mjs';
 import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
-import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, short, Refusal, localDay, processCache } from './util.mjs';
+import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, short, Refusal, LockHeld, localDay, processCache } from './util.mjs';
 import { clockMs, clockNow, realMs } from './clock.mjs';
 
 export const TICK_SECS = 15;
@@ -69,10 +71,26 @@ export function budgetReached(b) {
 function shapingDue(b) {
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   if (!unshaped.length) return false;
-  const shapes = [...b.leads.values()].filter((l) => l.situation === 'shape');
+  const shapes = shapeCalls(b);
   if (shapes.some((l) => l.state === 'open')) return false;
   const last = shapes[shapes.length - 1];
-  return !last || unshaped.some((c) => c.n > last.n);
+  return !last || unshaped.some((c) => c.n > last.n) || (!!runnerOf(b, 'lead') && shapeState(b).raise);
+}
+
+function shapeCalls(b) {
+  return [...b.leads.values()].filter((l) => l.situation === 'shape');
+}
+
+// the ready cards with no criterion that no open question holds
+export function toShape(b) {
+  return b.cardsIn('ready').filter((c) => b.unshaped(c) && !b.holdsOn(c).length);
+}
+
+// the calls are counted from the newest card that has to be shaped
+export function shapeState(b) {
+  const cards = toShape(b);
+  if (!cards.length) return { raise: false, spent: false };
+  return callState(b, shapeCalls(b), cards.map((c) => c.id), Math.max(...cards.map((c) => c.n)));
 }
 
 function leftToStart(ctx) {
@@ -105,9 +123,22 @@ export function workerTries(b, batch) {
   return b.workerAttempts(batch);
 }
 
-export function escalated(b, batch) {
+export function escalationState(b, batch) {
   const since = lastTakeoverN(batch);
-  return [...b.leads.values()].some((l) => l.ref === batch.id && l.situation === 'escalated' && l.n > since);
+  const calls = [...b.leads.values()].filter((l) => l.ref === batch.id && l.situation === 'escalated' && l.n > since);
+  return { calls: calls.filter((l) => !closedAsMoved(l)), ...callState(b, calls, [batch.id, ...batch.cards], since) };
+}
+
+// with no lead runner the call is a question to the owner, and his answer is for whoever leads the board
+export function escalated(b, batch) {
+  const st = escalationState(b, batch);
+  return st.calls.length > 0 && !(runnerOf(b, 'lead') && st.raise);
+}
+
+// a batch no worker is started on again until someone decides about it
+export function escalates(b, batch) {
+  if (!batch || !b.openBatches().some((x) => x.id === batch.id)) return false;
+  return roundsUsed(b, batch) || (batch.state !== 'reported' && workerTries(b, batch) >= b.config.get('attempts'));
 }
 
 export function reviewerDue(b, review) {
@@ -129,12 +160,19 @@ export function stallText(b, review) {
 }
 
 export function stallCalled(b, review) {
+  return !stallState(b, review).raise;
+}
+
+export function stallState(b, review) {
   const since = reviewerRuns(b, review).pop()?.n ?? 0;
-  return [...b.leads.values()].some((l) => l.ref === review.id && l.situation === 'stalled' && l.n > since);
+  const batches = review.kind === 'batch' ? [review.batch] : review.covered;
+  const calls = [...b.leads.values()].filter((l) => l.ref === review.id && l.situation === 'stalled');
+  const cards = batches.flatMap((id) => b.batches.get(id)?.active ?? []);
+  return callState(b, calls, [review.id, ...cards], since);
 }
 
 export function leadStarts(b, ref) {
-  return !!runnerOf(b, 'lead') && agentsOn(b, ref, 'lead').length < b.config.get('attempts');
+  return !!runnerOf(b, 'lead') && !stuckSpent(b, b.leads.get(ref)) && agentsOn(b, ref, 'lead').length < b.config.get('attempts');
 }
 
 // the work an agent was raised for is in: a worker's batch has landed or been dropped, a lead's call has closed and asked the owner nothing still open, a reviewer's verdict is recorded
@@ -160,8 +198,12 @@ function agentLog(ctx, a) {
 const SETTLES_A_ROUND = 10;
 
 export class Tick {
-  constructor(ctx) {
+  constructor(ctx, lander = null) {
     this.ctx = ctx;
+    this.lander = lander;
+    this.checking = false;
+    ctx.endsAgents = true;
+    ctx.invalidate();
     this.done = [];
     this.started = 0;
     this.stopped = null;
@@ -196,19 +238,19 @@ export class Tick {
     return true;
   }
 
-  askOnce(parts, { lead, blocks = [], day = false, same = [parts.text], since = 0, about, detail } = {}) {
+  askOnce(parts, { lead, card, blocks = [], day = false, same = [parts.text], since = 0, about, detail } = {}) {
     const b = this.b;
     const { text } = parts;
     const today = localDay(clockNow());
     const sameBlocks = (q) => q.blocks.length === blocks.length && blocks.every((id) => q.blocks.includes(id));
     const asked = [...b.questions.values()].some((q) => {
       if (day && (localDay(q.at) !== today || b.lastOf(q).answer?.by === 'engine')) return false;
-      if (lead) return q.lead === lead;
+      if (lead) return q.lead === lead && (!card || q.card === card) && (!q.answer || q.answer.by === 'owner' || !!q.answer.rewritten);
       if (about && q.about) return q.about === about && q.detail === detail;
       return q.n > since && same.includes(q.text) && sameBlocks(q);
     });
     if (asked) return null;
-    const [q] = this.ctx.append([{ do: 'question', no: NEXT, ...partsEvent(parts), waits: parts.meanwhile != null ? 'option' : blocks.length ? 'held' : 'nothing', default: undefined, blocks, to: 'owner', lead: lead ?? undefined, about, detail }]);
+    const [q] = this.ctx.append([{ do: 'question', no: NEXT, ...partsEvent(parts), waits: parts.meanwhile != null ? 'option' : blocks.length ? 'held' : 'nothing', default: undefined, blocks, to: 'owner', lead: lead ?? undefined, card, about, detail }]);
     this.say(`Q${q.no} to the owner: ${cut(detail ?? text, 80)}`);
     return q;
   }
@@ -227,6 +269,33 @@ export class Tick {
       this.ctx.append([{ do: 'answer', question: q.id, text: `withdrawn: ${why}` }]);
       this.say(`Q${q.no} withdrawn: ${why}`);
     }
+  }
+
+  // the question the engine asked about a call goes once what the call was raised for has moved, before any batch is looked at: it may hold that batch
+  withdrawMoved() {
+    for (const q of this.b.questionsOpen()) {
+      const l = this.b.leads.get(q.lead);
+      if (!l || this.b.originOf(q).by !== 'engine' || liveAgent(this.b, l.id) || this.stands(l, q.card)) continue;
+      const why = l.situation === 'stuck' && this.b.questions.get(l.ref)?.answer ? `Q${this.b.questions.get(l.ref).no} is answered` : 'what it was about no longer waits';
+      if (l.state === 'open') this.answeredBeforeStart(l);
+      const others = this.b.questionsOpen().some((x) => x.id !== q.id && x.lead === l.id);
+      this.ctx.append([...(this.b.leads.get(l.id).state === 'open' && !others ? [{ do: 'lead.close', lead: l.id, note: why }] : []), { do: 'answer', question: q.id, text: `withdrawn: ${why}` }]);
+      this.say(`Q${q.no} withdrawn: ${why}`);
+    }
+  }
+
+  stands(l, card) {
+    const b = this.b;
+    if (l.situation === 'stuck') return stuckWaits(b, b.questions.get(l.ref));
+    if (l.situation === 'escalated') return lastTakeoverN(b.batches.get(l.ref) ?? { takeovers: [] }) < l.n && escalates(b, b.batches.get(l.ref));
+    if (l.situation === 'shape') return b.cardsIn('ready').some((c) => b.unshaped(c));
+    if (l.situation === 'wait') return [...unheldWaits(this.ctx), ...unshownWaits(this.ctx)].some((w) => w.key === l.key);
+    return settles(l.situation) ? thingStands(this.ctx, l, card) : true;
+  }
+
+  askSpent(kind, { lead, card, cards, tag }) {
+    const tries = this.b.config.get('attempts');
+    this.askOnce(spentQuestion(kind, tries, card ? [card] : cards, { card, tag }), { lead: lead.id, card: card?.id, detail: `L${lead.no} (${lead.situation}) and the calls before it did not move what they were raised for: ${lead.note ?? 'its leads ended without closing it'}` });
   }
 
   seat(ref) {
@@ -257,7 +326,7 @@ export class Tick {
     const choice = chooseAgent(b, role === 'visit' ? 'worker' : role, cards);
     let a;
     try {
-      const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : '');
+      const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, `${remote ? ' --raised' : ''}${bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : ''}`);
       a = startAgent(this.ctx, {
         role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
         choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b, repoOfRef(b, ref)).name : ''), title: agentTitle(lbl, role, name), key,
@@ -290,7 +359,7 @@ export class Tick {
   startReviewer(review) {
     const b = this.b;
     const batch = review.batch ? b.batches.get(review.batch) : null;
-    const cards = batch ? b.cardsOf(batch.active) : review.covered.flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? []));
+    const cards = b.reviewCards(review);
     const tries = agentsOn(b, review.id, 'reviewer').length;
     const code = newCode();
     const before = [{ do: 'review.code', review: review.id, code: hashCode(code, review.id) }];
@@ -324,9 +393,15 @@ export class Tick {
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1, pastBudget: lead.situation === 'word' });
       return;
     }
-    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation) || ['wait', 'word', 'keeps'].includes(lead.situation)) return;
+    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation) || ['wait', 'word', 'keeps', 'plain'].includes(lead.situation)) return;
+    this.askDecision(lead);
+  }
+
+  askDecision(lead) {
+    const b = this.b;
     const s = leadSituation(this.ctx, lead);
     const runner = !!runnerOf(b, 'lead');
+    const tries = lead.state === 'closed' || stuckSpent(b, lead) ? b.config.get('attempts') : agentsOn(b, lead.id, 'lead').length;
     const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
     const blocks = lead.situation === 'stuck' ? s.cards.map((c) => c.id) : [];
     this.askOnce(decisionQuestion(lead.situation, { runner, tries, asked: s.asked }, s.cards), { lead: lead.id, blocks, detail: `L${lead.no} needs a decision and ${why}: ${s.text}` });
@@ -347,6 +422,8 @@ export class Tick {
       });
       return;
     }
+    const st = escalationState(b, batch);
+    if (st.calls.length && st.spent && !st.open.length) this.askDecision(st.last);
     if (escalated(b, batch)) return;
     this.openLeadCall('escalated', batch.id);
   }
@@ -356,6 +433,8 @@ export class Tick {
     reconcileRuns(ctx);
     sweepOwed(ctx);
     for (const e of reconcileAgents(ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+    // the landing that runs finishes a half-made one itself
+    if (this.lander?.busy) return;
     const b = this.b;
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
     for (const repo of repos) {
@@ -376,13 +455,14 @@ export class Tick {
   }
 
   // a finished agent's thread is settled once its work is in (see handedIn), through its runner's settle command when the runner has one
-  threads() {
+  *threads() {
     let left = SETTLES_A_ROUND;
     for (const a of this.b.agents.values()) {
       if (left <= 0) return;
       if (a.settled || a.state !== 'done' || !handedIn(this.b, a)) continue;
       const runner = runnerOf(this.b, a.role);
       if (!runner?.settle) continue;
+      yield;
       const end = threadEnd(runner.output, agentLog(this.ctx, a));
       const kept = !end ? 'no thread is in its log' : end.status !== 'completed' || end.error ? `its thread ended ${end.status ?? 'without a status'}` : null;
       if (!kept) left--;
@@ -392,13 +472,14 @@ export class Tick {
     }
   }
 
-  merged() {
+  *merged() {
     const b = this.b;
     const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo));
     const targets = new Map();
     for (const batch of waiting) {
       const repoDir = this.ctx.repoDir(batch.repo ?? null, { quiet: true });
       if (!repoDir) continue;
+      yield;
       if (!targets.has(repoDir)) targets.set(repoDir, this.target(repoDir, batch.repo ?? null));
       const t = targets.get(repoDir);
       if (!t.tip) continue;
@@ -420,7 +501,7 @@ export class Tick {
         lookedAt.set(key, seen);
       } catch (e) {
         if (!(e instanceof Refusal)) throw e;
-        if (/^the lock /.test(e.message)) continue;
+        if (e instanceof LockHeld) continue;
         lookedAt.set(key, seen);
         this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
       }
@@ -428,7 +509,7 @@ export class Tick {
   }
 
   // lockWait 0: a landing another command holds is not waited for, the batch is tried on the next round; a batch that could not land is tried again only when its batch or the target moves
-  landings() {
+  *landings() {
     if (deliversPr(this.b) || !this.b.config.get('land.auto')) return;
     const repos = new Map();
     for (const { id } of this.b.openBatches()) {
@@ -441,7 +522,14 @@ export class Tick {
     }
     for (const list of repos.values()) {
       const first = list.filter((x) => conflicted(x).times).sort(byTurn);
-      if (!first.every(({ id }) => this.landOne(this.b.batches.get(id)))) continue;
+      let free = true;
+      for (const { id } of first) {
+        yield;
+        free = yield* this.landOneAndPush(this.b.batches.get(id));
+        if (!free) break;
+      }
+      if (!free) continue;
+      yield;
       let rest = list.filter((x) => !first.includes(x)).map(({ id }) => this.b.batches.get(id)).filter((x) => x.state === 'reported' && !this.waitsTurn(x));
       if (rest.length > 1) {
         try {
@@ -450,12 +538,22 @@ export class Tick {
           rest = g.rest;
         } catch (e) {
           if (!(e instanceof Refusal)) throw e;
-          if (/^the lock /.test(e.message)) continue;
+          if (e instanceof LockHeld) continue;
           this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
         }
+        yield* this.pushes();
       }
-      for (const { id } of rest) if (!this.landOne(this.b.batches.get(id))) break;
+      for (const { id } of rest) {
+        yield;
+        if (!(yield* this.landOneAndPush(this.b.batches.get(id)))) break;
+      }
     }
+  }
+
+  *landOneAndPush(batch) {
+    const free = this.landOne(batch);
+    yield* this.pushes();
+    return free;
   }
 
   landKey(batch) {
@@ -488,35 +586,46 @@ export class Tick {
       if (r.yielded) return true;
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
-      if (/^the lock /.test(e.message)) return false;
+      if (e instanceof LockHeld) return false;
       this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
     }
     lookedAt.set(this.landKey(batch), seen);
     return true;
   }
 
-  // after the landings of a round: the target's tip goes to push.branch, then the CI run of what was pushed is followed
-  pushes() {
+  // pushed before each landing check and at the start of each pass: a hub that restarts right after a landing pushes that tip first
+  *pushes() {
     const b = this.b;
     if (!pushBranch(b)) return;
-    const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
-    for (const repo of repos) {
+    for (const repo of repoKeys(b)) {
       if (this.ctx.noCheckout(repo)) continue;
+      yield;
       const r = pushTarget(this.ctx, repo, { pause: this.b.config.get('remote.pause') });
       if (r?.line) this.say(r.line);
       if (r?.state === 'refused') {
         this.askOnce(pushRefusedQuestion(r), { about: `push:${repo ?? ''}`, detail: `${r.target} not pushed: ${r.remote}/${r.branch} at ${short(r.theirs ?? r.tip)} holds commits ${r.target} lacks` });
       }
+    }
+  }
+
+  // a landing check holds the thread that lands, so the CI of what was pushed is read here, beside it
+  *follows() {
+    const b = this.b;
+    if (!pushBranch(b)) return;
+    for (const repo of repoKeys(b)) {
+      if (this.ctx.noCheckout(repo)) continue;
+      yield;
       const ci = followCi(this.ctx, repo);
       if (ci) this.say(ci);
     }
   }
 
-  looks() {
+  *looks() {
     const b = this.b;
     if (!b.config.get('pr.status')) return;
     for (const batch of b.openBatches()) {
       if (batch.here || this.away(batch.repo) || !lookDue(this.b, this.b.batches.get(batch.id))) continue;
+      yield;
       try {
         lookPr(this.ctx, this.b.batches.get(batch.id));
       } catch (e) {
@@ -528,14 +637,16 @@ export class Tick {
     }
   }
 
-  visits() {
+  *visits() {
     const b = this.b;
-    if (!deliversPr(b)) return;
+    // a pull request merged on the forge is found between two checks: until then a visit to it would be for nothing
+    if (!deliversPr(b) || this.checking) return;
     for (const batch of b.openBatches()) {
       if (batch.here || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch) || !batch.worktree) continue;
       if (liveAgent(b, batch.id)) continue;
       const why = visitWhy(this.b, this.b.batches.get(batch.id));
       if (!why) continue;
+      yield;
       if (!this.canStart()) return;
       const x = this.b.batches.get(batch.id);
       const key = randomBase36(10);
@@ -556,10 +667,11 @@ export class Tick {
     return freshTarget(this.ctx, repoDir, { repo });
   }
 
-  reviews() {
+  *reviews() {
     const b = this.b;
     for (const batch of b.openBatches()) {
       if (batch.state !== 'reported' || !b.needsReview(batch) || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch)) continue;
+      yield;
       let review = b.openReview(batch);
       if (!review) {
         if (roundsUsed(b, batch)) {
@@ -582,21 +694,26 @@ export class Tick {
     const b = this.b;
     if (this.away(review.repo)) return;
     if (reviewStalled(b, review)) {
-      if (!stallCalled(b, review) && runnerOf(b, 'lead')) this.openLeadCall('stalled', review.id);
+      const st = stallState(b, review);
+      if (st.raise && runnerOf(b, 'lead')) this.openLeadCall('stalled', review.id);
+      else if (st.spent) this.askSpent('stalled', { lead: st.last, cards: leadSituation(this.ctx, st.last).cards });
       return;
     }
     if (!runnerOf(b, 'reviewer') || !reviewerDue(b, review)) return;
     this.startReviewer(review);
   }
 
-  backs() {
+  *backs() {
     const b = this.b;
     const attempts = b.config.get('attempts');
     for (const batch of b.openBatches()) {
       if (batch.state === 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch)) continue;
+      // it works in the target's own checkout, where the check may run
+      if (batch.here && this.checking) continue;
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
       if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
+      yield;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
         this.escalate(batch);
         continue;
@@ -609,25 +726,40 @@ export class Tick {
     }
   }
 
-  stuck() {
+  *stuck() {
     const b = this.b;
     for (const q of b.questionsOpen()) {
-      if (q.to !== 'lead') continue;
-      const l = [...b.leads.values()].find((x) => x.ref === q.id);
-      if (!l) this.openLeadCall('stuck', q.id);
+      if (!stuckDue(b, q)) continue;
+      yield;
+      this.openLeadCall('stuck', q.id);
     }
   }
 
-  leads() {
-    for (const l of this.b.leads.values()) if (l.state === 'open') this.raiseLead(l);
+  *plainLines() {
+    for (const l of this.b.leads.values()) {
+      if (l.state !== 'open' || l.situation !== 'plain' || liveAgent(this.b, l.id)) continue;
+      const c = this.b.cards.get(l.ref);
+      if (c && !c.plain) continue;
+      this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
+      this.say(`L${l.no} closed: what it was raised for no longer waits`);
+    }
+  }
+
+  *leads() {
+    for (const l of this.b.leads.values()) {
+      if (l.state !== 'open') continue;
+      yield;
+      this.raiseLead(l);
+    }
   }
 
   // the tool's own questions are English; for an owner who writes in another language a lead writes each in his, and may start past the daily budget, since the budget question is one of them
-  words() {
+  *words() {
     for (const l of this.b.leads.values()) {
       if (l.state !== 'open' || l.situation !== 'word' || liveAgent(this.b, l.id)) continue;
       const q = this.b.questions.get(l.ref);
       if (q && this.b.rewriteWhy(q) === 'language') {
+        yield;
         this.raiseLead(l);
         continue;
       }
@@ -637,65 +769,83 @@ export class Tick {
     if (!runnerOf(this.b, 'lead')) return;
     for (const q of this.b.questionsOpen()) {
       if (this.b.rewriteWhy(q) !== 'language' || [...this.b.leads.values()].some((l) => l.situation === 'word' && l.ref === q.id)) continue;
+      yield;
       if (!this.canStart(true)) return;
       this.openLeadCall('word', q.id, { cards: this.b.heldCards(q).map((c) => c.id) });
     }
   }
 
   // the tool reads an answer against its default only in English words; anything else a lead reads, while the default stays in force
-  reads() {
+  *reads() {
     if (!runnerOf(this.b, 'lead')) return;
     for (const q of this.b.questions.values()) {
-      if (this.b.defaultRead(q) !== 'unread' || [...this.b.leads.values()].some((l) => l.situation === 'keeps' && l.ref === q.id)) continue;
+      if (this.b.defaultRead(q) !== 'unread' || [...this.b.leads.values()].some((l) => l.state === 'open' && l.situation === 'keeps' && l.ref === q.id)) continue;
+      yield;
       if (!this.canStart()) return;
       this.openLeadCall('keeps', q.id, { cards: this.b.builtUnder(q.id).flatMap((x) => x.active.length ? x.active : x.cards) });
     }
   }
 
-  settle() {
+  *settle() {
     const things = consoleThings(this.ctx);
     for (const l of this.b.leads.values()) {
       if (l.state !== 'open' || !settles(l.situation) || l.situation === 'stalled' || liveAgent(this.b, l.id)) continue;
       if (things.some((t) => t.open.some((x) => x.id === l.id))) continue;
-      this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
-      this.say(`L${l.no} closed: what it was raised for no longer waits`);
+      const q = this.b.questionsOpen().find((x) => x.lead === l.id);
+      const note = q ? `the owner is asked about it as Q${q.no}` : 'what it was raised for no longer waits';
+      this.ctx.append([{ do: 'lead.close', lead: l.id, note }]);
+      this.say(`L${l.no} closed: ${note}`);
     }
     if (!runnerOf(this.b, 'lead')) return;
     for (const t of things) {
-      if (t.kind === 'stalled' || !t.raise) continue;
+      if (t.kind === 'stalled') continue;
+      for (const x of t.spent) {
+        yield;
+        this.askSpent(t.kind, { lead: x.lead, card: ['ideas', 'tick', 'considering'].includes(t.kind) ? x.card : null, cards: t.cards, tag: t.tag });
+      }
+      if (!t.raise) continue;
+      yield;
       if (!this.canStart()) return;
       this.openLeadCall(t.kind, t.ref, { key: t.ref ? undefined : t.key, cards: (t.group ? t.fresh : t.cards).map((c) => c.id) });
     }
   }
 
-  // a wait nobody holds gets one lead call once it has waited wait.limit minutes; a defect nothing shows gets one at once; a call whose wait has ended closes
-  waits() {
-    const unheld = unheldWaits(this.ctx);
-    const faults = unshownWaits(this.ctx);
-    const all = [...unheld, ...faults];
-    for (const l of this.b.leads.values()) {
-      if (l.state !== 'open' || l.situation !== 'wait' || liveAgent(this.b, l.id) || all.some((w) => w.key === l.key)) continue;
+  // before the leads of open calls are started: a call whose wait has ended needs none
+  *endedWaits() {
+    const calls = [...this.b.leads.values()].filter((l) => l.state === 'open' && l.situation === 'wait' && !liveAgent(this.b, l.id));
+    if (!calls.length) return;
+    const all = [...unheldWaits(this.ctx), ...unshownWaits(this.ctx)];
+    for (const l of calls) {
+      if (all.some((w) => w.key === l.key)) continue;
       this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
       this.say(`L${l.no} closed: what it was raised for no longer waits`);
     }
+  }
+
+  // a wait nobody holds gets a lead call each time it has waited wait.limit minutes; a defect nothing shows gets one at once; once attempts calls did not end it the owner is asked.
+  // The cards nobody holds come last in a round: until then this round may still take them up itself
+  *waits({ cards = false } = {}) {
     if (!runnerOf(this.b, 'lead')) return;
-    for (const w of unheld) {
-      if (!w.over || waitCalled(this.b, w)) continue;
-      if (!this.canStart()) return;
-      this.openLeadCall('wait', w.ref, { key: w.key, cards: w.cards });
-    }
-    for (const w of faults) {
-      if (faultCalled(this.b, w)) continue;
+    for (const w of [...unheldWaits(this.ctx), ...unshownWaits(this.ctx)].filter((x) => isCardWait(x) === cards)) {
+      // it may be the one being checked, or next in line behind it
+      if (w.kind === 'unlanded' && this.checking) continue;
+      const st = waitState(this.b, w);
+      if (st.spent) {
+        yield;
+        this.askSpent(w.kind, { lead: st.last, card: w.kind === 'unshown' ? this.b.cards.get(w.ref) : null, cards: this.b.cardsOf(w.cards) });
+      }
+      if (!st.raise) continue;
+      yield;
       if (!this.canStart()) return;
       this.openLeadCall('wait', w.ref, { key: w.key, cards: w.cards });
     }
   }
 
-  debt() {
+  *debt() {
     const b = this.b;
-    const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
-    for (const repo of repos) {
+    for (const repo of b.debtRepos()) {
       if (this.away(repo)) continue;
+      yield;
       const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
       if (open) {
         this.reviewer(open);
@@ -705,6 +855,8 @@ export class Tick {
       if (!b.debtDue(d) && !(d.cards && boardStill(b))) continue;
       if (!runnerOf(b, 'reviewer')) continue;
       if (!this.canStart()) return;
+      // the review covers what is written down as landed, up to the target's tip: both must tell of the same landings
+      if (this.lander) yield* this.landingQuiet();
       const opened = openDebtReview(this.ctx, { repo: repo ?? undefined, engine: true });
       const r = this.b.reviews.get(opened.review.id);
       this.say(`V${r.no} opened on the debt`);
@@ -714,11 +866,16 @@ export class Tick {
 
   shaping() {
     if (shapingDue(this.b)) this.openLeadCall('shape', null);
+    else if (runnerOf(this.b, 'lead')) {
+      const st = shapeState(this.b);
+      if (st.spent && !st.open.length) this.askDecision(st.last);
+    }
   }
 
-  dispatches() {
+  *dispatches() {
     const unreproduced = new Set();
     for (;;) {
+      yield;
       const b = this.b;
       if (!b.dispatchSlots()) return;
       const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
@@ -752,16 +909,18 @@ export class Tick {
     }
   }
 
-  remotes() {
+  *remotes() {
     if (!deliversPr(this.b)) return;
     for (const [key, down] of [...this.b.remotes]) {
       const repo = key || null;
       const dir = this.ctx.repoDir(repo, { quiet: true });
       if (!dir || !this.b.target || clockMs() < remoteTryDue(this.b, down)) continue;
+      yield;
       if (!freshTarget(this.ctx, dir, { repo }).unfetched) this.say(`${down.remote} answers again`);
     }
     for (const batch of this.b.openBatches()) {
       if (batch.state !== 'reported' || !batch.remote || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
+      yield;
       this.ctx.append([{ do: 'batch.retry', batch: batch.id }]);
       try {
         this.say(land(this.ctx, this.b.batches.get(batch.id), { auto: true }).lines[0]);
@@ -772,7 +931,9 @@ export class Tick {
     }
   }
 
-  run() {
+  // each yield stands between two steps: the engine's loop looks there whether it was told to stop, and a round ended there runs its finally.
+  // No yield stands where a lock or a seat is held
+  *run() {
     this.claim();
     const away = drivenElsewhere(this.b, this.ctx.env);
     if (away) {
@@ -782,9 +943,9 @@ export class Tick {
     }
     beginRound(this.ctx);
     try {
-      return this.round();
+      return yield* this.round();
     } finally {
-      endRound(this.ctx);
+      endRound(this.ctx, this.lander?.busy);
       if (!this.full) leaveLine(this.ctx.env, this.ctx.root);
     }
   }
@@ -797,38 +958,64 @@ export class Tick {
     this.say(`the engine of this shared board is driven on ${machine}: the record named no machine`);
   }
 
-  round() {
+  *lands() {
+    yield* this.remotes();
+    yield* this.merged();
+    yield* this.pushes();
+    yield* this.landings();
+    yield* this.looks();
+  }
+
+  *landingQuiet() {
+    yield this.lander.quiet();
+    this.ctx.invalidate();
+  }
+
+  // the round goes on once the landings are done or one of them is in its check; the rest of that pass runs beside this round and the next ones
+  *landsBeside() {
+    yield* this.landingQuiet();
+    if (this.lander.busy) this.lander.again = true;
+    else {
+      this.lander.start();
+      yield* this.landingQuiet();
+    }
+    this.checking = this.lander.busy;
+  }
+
+  *round() {
     const handed = handNumbers(this.ctx);
     if (handed) this.say(handedText(handed));
     const given = giveNumbers(this.ctx);
     if (given.length) this.say(`numbered: ${given.join(', ')}`);
     this.reconcile();
-    this.threads();
+    yield* this.threads();
     this.withdrawBudgetQuestions();
-    const b = this.b;
-    if (!b.engine.on) return this.result('off');
-    this.remotes();
-    this.merged();
-    this.landings();
-    this.pushes();
-    this.looks();
-    if (!runnerOf(b, 'worker')) return this.result('no worker runner');
+    if (!this.b.engine.on) return this.result('off');
+    this.withdrawMoved();
+    if (this.lander) yield* this.landsBeside();
+    else yield* this.lands();
+    yield* this.follows();
+    if (!runnerOf(this.b, 'worker')) return this.result('no worker runner');
     if (!this.canStart()) {
-      this.words();
+      yield* this.words();
       return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
     }
-    this.visits();
-    this.reviews();
-    this.backs();
-    this.stuck();
-    this.leads();
-    this.words();
-    this.reads();
-    this.settle();
-    this.waits();
-    this.debt();
+    yield* this.visits();
+    yield* this.reviews();
+    yield* this.backs();
+    yield* this.stuck();
+    yield* this.plainLines();
+    yield* this.endedWaits();
+    yield* this.leads();
+    yield* this.words();
+    yield* this.reads();
+    yield* this.settle();
+    yield* this.waits();
+    yield* this.debt();
+    yield;
     this.shaping();
-    this.dispatches();
+    yield* this.dispatches();
+    yield* this.waits({ cards: true });
     return this.result(['runner', 'credit'].includes(this.stopped) ? this.stopped : this.stopped ? 'budget' : null);
   }
 
@@ -839,7 +1026,33 @@ export class Tick {
 }
 
 export function engineTick(ctx) {
-  return new Tick(ctx).run();
+  const steps = new Tick(ctx).run();
+  for (;;) {
+    const s = steps.next();
+    if (s.done) return s.value;
+  }
+}
+
+// a signal and the end of the input reach a process only when its event loop turns
+const turn = () => new Promise((r) => setImmediate(() => setImmediate(r)));
+
+async function engineRound(ctx, lander, ends, log) {
+  const t = new Tick(ctx, lander);
+  const steps = t.run();
+  try {
+    for (;;) {
+      const s = steps.next();
+      if (s.done) return s.value;
+      await s.value;
+      await turn();
+      if (ends()) {
+        steps.return();
+        return null;
+      }
+    }
+  } finally {
+    t.done.forEach((l) => log(l));
+  }
 }
 
 export function drivenElsewhere(b, env = process.env) {
@@ -851,21 +1064,10 @@ export function engineLockDir(root) {
   return path.join(root, '.minions', 'local', 'engine.lock');
 }
 
-export const BEAT_MS = 2000;
-export const BEAT_LOST_MS = 20000;
-const beatFile = (dir) => path.join(dir, 'beat');
+export { BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 
 // Windows gives the number of an engine ended outright to a new process within seconds, so a live process with the lock's number
 // proves nothing: an engine that beats holds the lock only while its beat is fresh
-function beatLost(dir, pid, h = readJson(path.join(dir, 'holder.json'), null)) {
-  if (!h?.beat || h.pid !== pid) return false;
-  try {
-    return realMs() - fs.statSync(beatFile(dir)).mtimeMs > BEAT_LOST_MS;
-  } catch {
-    return true;
-  }
-}
-
 // the beat comes from a thread of its own, so a round that blocks the engine for minutes does not stop it
 function beating(dir) {
   const file = beatFile(dir);
@@ -890,13 +1092,18 @@ export function engineDriver(root) {
   return h && h.pid === pid ? h : { pid, via: null, url: null, parent: null };
 }
 
+export function orphaned(d) {
+  return !!d.parent && !pidAlive(d.parent);
+}
+
 export function driverText(d) {
+  if (orphaned(d)) return `the engine of a stopped ${d.via === 'hub' ? 'hub' : 'server'} (pid ${d.pid})`;
   const who = d.via === 'hub' ? 'the hub' : d.via === 'serve' ? 'a server' : 'an engine';
   return `${who}${d.url ? ` at ${d.url}` : ''} (pid ${d.parent ?? d.pid})`;
 }
 
 // a lock with no live engine in it is one being taken or left by a process killed while taking it: wait until it can be taken
-// an engine whose server or hub is gone stops once its round ends: wait for it too
+// an engine whose server or hub is gone stops after its current step: wait for it too
 function takeEngineLock(root, parent, log) {
   const end = realMs() + OWNERLESS_MS + 5000;
   let said = null;
@@ -907,7 +1114,7 @@ function takeEngineLock(root, parent, log) {
       if (!(e instanceof Refusal)) throw e;
       if (parent && !pidAlive(parent)) return null;
       const d = engineDriver(root);
-      if (d && !(d.parent && !pidAlive(d.parent))) return null;
+      if (d && !orphaned(d)) return null;
       if (d && said !== d.pid) {
         said = d.pid;
         log(`waiting for the engine of a stopped ${d.via === 'hub' ? 'hub' : 'server'} (pid ${d.pid}) to end`);
@@ -943,10 +1150,11 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   let pending = false;
   let running = false;
   let stopped = false;
+  let paused = false;
   let lastStop = null;
   const watchers = [];
-  const tick = () => {
-    if (stopped) return;
+  const tick = async () => {
+    if (stopped || paused) return;
     if (!release.held()) {
       log(`another engine took the lock ${engineLockDir(root)}: this one stops`);
       stop();
@@ -958,15 +1166,21 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     }
     running = true;
     try {
-      const r = engineTick(engineCtx(root));
-      r.done.forEach((l) => log(l));
-      const said = r.stop === 'elsewhere' ? elsewhereText(r.machine) : null;
+      const r = await engineRound(engineCtx(root), lander, () => {
+        if (parent && !pidAlive(parent)) stop();
+        return stopped || paused;
+      }, log);
+      const said = r?.stop === 'elsewhere' ? elsewhereText(r.machine) : null;
       if (said && said !== lastStop) log(said);
       lastStop = said;
     } catch (e) {
       log(`engine: ${e.message}`);
     }
     running = false;
+    if (stopped) {
+      if (!lander.busy) leave();
+      return;
+    }
     if (pending) {
       pending = false;
       setTimeout(tick, 50);
@@ -976,6 +1190,22 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     clearTimeout(timer);
     timer = setTimeout(tick, 300);
   };
+  const lander = new Lander(root, {
+    log,
+    ended: () => {
+      if (running) {
+        pending ||= lander.again;
+        return;
+      }
+      try {
+        endRound(engineCtx(root));
+      } catch (e) {
+        log(`engine: ${e.message}`);
+      }
+      if (stopped) leave();
+      else if (lander.again) soon();
+    },
+  });
   for (const d of [path.join(root, '.minions', 'events'), path.join(root, '.minions', 'local', 'shared', 'events'), path.join(root, '.minions', 'local', 'agents')]) {
     try {
       fs.mkdirSync(d, { recursive: true });
@@ -985,7 +1215,14 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
   const interval = setInterval(tick, TICK_SECS * 1000);
   let watch = null;
   let stop = () => {};
+  let leave = () => {};
   const ended = new Promise((resolve) => {
+    leave = () => {
+      stopBeat();
+      lander.close();
+      release();
+      resolve();
+    };
     stop = () => {
       if (stopped) return;
       stopped = true;
@@ -994,13 +1231,18 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       clearTimeout(timer);
       for (const w of watchers) w.close();
       parentPipe?.destroy();
-      stopBeat();
-      release();
-      resolve();
+      lander.stop();
+      // a round that runs ends at its next step, a pass of landings after the landing it is in; the last of them lets go of the lock
+      if (!running && !lander.busy) leave();
     };
     if (signal) signal.addEventListener('abort', stop, { once: true });
     if (parentPipe) {
       for (const ev of ['end', 'close', 'error']) parentPipe.once(ev, stop);
+      // all a hub ever writes is the pause before its restart; the lock stays held, or a report made meanwhile would land its batch itself
+      parentPipe.once('data', () => {
+        paused = true;
+        lander.stop();
+      });
       parentPipe.resume();
     }
     if (parent) {
@@ -1011,14 +1253,13 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     process.once('SIGTERM', stop);
     process.once('SIGINT', stop);
   });
-  // a stop asked for during this first round waits for its end, so the round never stops halfway with a lock held
   tick();
   await ended;
   return null;
 }
 
 export async function cmdEngineLoop(ctx) {
-  // the hub or server that reads this output may be gone: the engine still ends its round and lets go of its lock
+  // the hub or server that reads this output may be gone: the engine still ends its step and lets go of its lock
   for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
   const root = ctx.root;
   const once = ctx.args.bool('once');
@@ -1035,6 +1276,10 @@ export function elsewhereText(machine) {
 export function serverRecord(ctx) {
   const s = readJson(ctx.local('server.json'), null);
   return s && pidAlive(s.pid) ? s : null;
+}
+
+function repoKeys(b) {
+  return new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
 }
 
 function repoOfRef(b, ref) {

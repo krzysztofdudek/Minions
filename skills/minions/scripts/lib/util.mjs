@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { clockNow, realMs } from './clock.mjs';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export class Refusal extends Error {
   constructor(message, tryLine, code = 1) {
@@ -24,6 +24,13 @@ export function hasWords(w) {
 export class UsageError extends Refusal {
   constructor(message, tryLine) {
     super(message, tryLine, 2);
+  }
+}
+
+// callers test this class, not the message: a landing puts the lines it made before the refusal in front of the message
+export class LockHeld extends Refusal {
+  constructor(dir) {
+    super(`the lock ${dir} is held: another minions command is writing`, 'do: wait until that command ends, then run yours again');
   }
 }
 
@@ -291,7 +298,7 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       continue;
     }
     if (waitMs != null && realMs() - start > waitMs) {
-      throw new Refusal(`the lock ${dir} is held: another minions command is writing`, 'do: wait until that command ends, then run yours again');
+      throw new LockHeld(dir);
     }
     if (onWait && !told) {
       told = true;

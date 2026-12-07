@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readEvents, append, appendWith, localDir, recDir, writerId } from './store.mjs';
+import { readEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
-import { topLevel, isAncestor, checkoutOf, forgetPlaces } from './git.mjs';
+import { topLevel, isAncestor, checkoutOf, forgetPlaces, readAgentMark } from './git.mjs';
 import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords } from './util.mjs';
 import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
@@ -28,7 +28,7 @@ export function ownName(env = process.env) {
   return `node "${SCRIPT}"`;
 }
 
-const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again', 'all', 'tree', 'back', 'off', 'results', 'nothing-waits']);
+const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again', 'all', 'tree', 'back', 'off', 'results', 'nothing-waits', 'raised']);
 
 export class Ctx {
   constructor({ args, cwd, env, stdin, command, wordsFilter = false }) {
@@ -42,6 +42,7 @@ export class Ctx {
     this.json = args.bool('json');
     this.lines = [];
     this.m = ownName(env);
+    this.endsAgents = false;
     this._board = null;
     this._root = null;
     this._who = null;
@@ -71,6 +72,8 @@ export class Ctx {
         const dir = this.repoDir(repo, { quiet: true });
         return dir ? isAncestor(dir, a, c) : false;
       };
+      b.ender = this.endsAgents ? writerId(this.root) : null;
+      b.landing = landingIds(this.root);
       this._board = b;
     }
     return this._board;
@@ -86,6 +89,7 @@ export class Ctx {
       if (words != null && !hasWords(words)) this.blankWords();
       let by = this.args.get('by') ?? this.env.MINIONS_BY;
       if (words != null) {
+        this.refuseAgent();
         const via = by && by !== 'owner' ? by : 'lead';
         this._who = { by: 'owner', via, words, caller: via };
       } else {
@@ -116,6 +120,40 @@ export class Ctx {
     if (!top) return null;
     const b = this.board();
     return b.openBatches().find((x) => !x.here && x.worktree && samePath(x.worktree, top)) ?? null;
+  }
+
+  // The agent of this board that makes the call, or null: known by what the engine set in its environment, by its name, or by its checkout.
+  // A board of its own that an agent makes for a proof knows none of these, so there it may play the owner.
+  agentHere() {
+    const b = this.board();
+    const mark = String(this.env.MINIONS_AGENT ?? '');
+    const writer = mark.slice(0, mark.lastIndexOf('-'));
+    if (writer && (writer === writerId(this.root) || b.events.some((e) => splitId(e.id)[0] === writer))) return mark.slice(writer.length + 1);
+    const batches = [...b.batches.values()].filter((x) => !x.here);
+    const reviews = [...b.reviews.values()];
+    const names = this.env.MINIONS_ROOT && !samePath(this.env.MINIONS_ROOT, this.root) ? [] : [this.args.get('by'), this.env.MINIONS_BY].filter((n) => n && !['lead', 'console', 'owner'].includes(n));
+    const name = names.find((n) => batches.some((x) => x.workers.includes(n)) || reviews.some((r) => r.reviewer === n));
+    if (name) return name;
+    const checkouts = [
+      ...batches.map((x) => [x.worktree, x.worker]),
+      ...reviews.filter((r) => !r.borrowed && !b.batches.get(r.batch)?.here).map((r) => [r.worktree, r.reviewer]),
+      ...[...b.agents.values()].map((a) => [a.checkout?.path, b.label(a)]),
+    ].filter(([dir]) => dir && !insidePath(this.root, dir));
+    for (const place of [this.cwd, HERE]) {
+      const noted = readAgentMark(place);
+      if (noted && samePath(noted.root, this.root)) return noted.label;
+      const at = checkouts.find(([dir]) => insidePath(place, dir));
+      if (at) return at[1];
+    }
+    return null;
+  }
+
+  refuseAgent(what = `${this.command} --words`) {
+    if (this.command === 'init') return;
+    const agent = this.agentHere();
+    if (!agent) return;
+    throw new Refusal(`${what} is the owner's: this call comes from ${agent}, an agent of this board, and an agent records nothing in his name; nothing is recorded`,
+      `do: ask him: ${this.cmd('ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks <cards>')}; a worker reports the card "stuck" with the question. A proof or a test that needs a board makes its own: ${this.m} init "<goal>" --words "…" --root <a new temporary folder>, and the same --root on every command`);
   }
 
   append(items, who) {
@@ -179,6 +217,7 @@ export class Ctx {
   requireOwner(what) {
     const words = this.args.get('words');
     if (words != null && !hasWords(words)) this.blankWords();
+    this.refuseAgent(what);
     if (words == null) throw new Refusal(`${what} is the owner's: it needs his exact words`, this.retry(`--words "<the owner's exact words>"`, { drop: ['words', ...(this.args.get('by') === 'owner' ? ['by'] : [])] }));
   }
 

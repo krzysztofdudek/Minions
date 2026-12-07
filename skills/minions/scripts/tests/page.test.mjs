@@ -486,6 +486,45 @@ test('page: an Undo in what was done today opens the weighty act\'s own question
   assert.match(pageCode(html, 'doAct'), /const asked = opts\.ask && askedAgain\(body\) \? body : null;/, 'a weighty act keeps what was done, not a reverse act');
 });
 
+function planTagHarness(html, S, calls) {
+  const names = ['plural', 'pad', 'clock', 'now', 'sameDay', 'DONE_MAX', 'esc', 'doneAdd', 'doneAll', 'doneBlock', 'tagInfo', 'askParkTag'];
+  const stubs = `const M = () => S.MS; const ic = () => ''; const doneSend = () => {};
+    const confirmAct = (o) => { calls.push(['confirm', o.yes, o.title]); S.last = o; };
+    const doAct = (b, o) => { calls.push(['act', b.do, b.tag, o.text]); doneAdd(o.text, { do: b.do === 'park' ? 'unpark' : 'park', tag: b.tag }); };`;
+  return new Function('S', 'calls', `${stubs}\n${names.map((n) => pageCode(html, n)).join('\n')}\nreturn { ${names.join(', ')} };`)(S, calls);
+}
+
+test('Plan puts a card aside for later', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(pageCode(html, 'planRegister'), /data-act="parktag" data-arg="' \+ esc\(tag\) \+ '" data-k="rg-park-' \+ esc\(tag\)/, 'the header of a tag on Plan carries the button that puts it away');
+  assert.match(html, /^  parktag: \(a\) => askParkTag\(a\),$/m, 'the button opens the counted question');
+  const S = { MS: { tags: [{ tag: 'later', title: 'Later work', declared: true, state: 'open', done: 0, total: 3 }] }, tagData: {}, done: [] };
+  const calls = [];
+  const h = planTagHarness(html, S, calls);
+  h.askParkTag('later');
+  assert.deepEqual(calls, [['confirm', 'Put away 3 cards', 'Put away Later work (later)?']], 'one tap asks first and counts the cards; nothing is sent yet');
+  S.last.run();
+  assert.deepEqual(calls[1], ['act', 'park', 'later', 'Put away the tag later: 3 cards left the board.'], 'the confirmed act puts the tag away');
+  S.MS = { tags: [{ tag: 'later', title: 'Later work', declared: true, state: 'parked', done: 0, total: 3 }] };
+  S.tagData.later = { data: { tag: { title: 'Later work', declared: true, state: 'open', done: 0, total: 3 } } };
+  assert.equal(h.tagInfo('later').state, 'parked', 'the button reads the state the page holds, not a detail read before the act');
+  h.askParkTag('later');
+  assert.equal(calls[2][1], 'Bring back 3 cards', 'after the act the same button offers to bring the tag back');
+});
+
+test('Plan Done today reads tag later', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const S = { MS: { tags: [{ tag: 'later', title: 'Later work', declared: true, state: 'open', done: 0, total: 3 }] }, tagData: {}, done: [] };
+  const calls = [];
+  const h = planTagHarness(html, S, calls);
+  h.askParkTag('later');
+  S.last.run();
+  const block = h.doneBlock();
+  assert.match(block, /data-k="done-today"/, 'the Done here today section is there');
+  assert.match(block, /Put away the tag later: 3 cards left the board\./, 'the line of the put-away tag reads tag later');
+  assert.match(block, /data-act="undodone"/, 'the line keeps its Undo');
+});
+
 test('page: a card that loads while a finger holds redraws still shows once the finger lifts, also when a board change waits with it', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   const h = new Function(`
@@ -595,6 +634,11 @@ test('page: the owner\'s own task has a plain state everywhere and its sheet say
   assert.match(h.noCriterion({ no: 5, column: 'checking' }, true), /An agent took it without one, and a review of its batch judges the work\./);
   assert.doesNotMatch(h.noCriterion({ no: 5, column: 'doing' }, false), /No agent takes it/);
   assert.doesNotMatch(h.noCriterion({ no: 5, column: 'ready' }, false), /No agent takes it/);
+  for (const column of ['done', 'parked', 'dropped']) {
+    const text = h.noCriterion({ no: 5, column }, false);
+    assert.doesNotMatch(text, /took it/, `${column} card says an agent took it`);
+    assert.match(text, /Nobody wrote one for it\./);
+  }
   assert.match(pageCode(fs.readFileSync(PAGE_FILE, 'utf8'), 'inspBody'), /: noCriterion\(c, readonly\)\) \+ '<\/section>';/);
 });
 

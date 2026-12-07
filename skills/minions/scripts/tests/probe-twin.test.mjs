@@ -33,7 +33,7 @@ test('a worker replaces a standing probe its card deliberately changes: the batc
   const wt = wtOf(e.ok(['dispatch', '2']));
   const brief = e.ok(['brief', 'B2']);
   assert.match(brief, /The same for a standing probe whose act your cards deliberately change: write its twin/);
-  assert.match(brief, /\{probes\}\/B2\/<file name>/);
+  assert.ok(brief.includes(`written in ${path.join(e.dir, '.minions', 'probes', 'B2')}${path.sep} and named in the command as {probes}/B2/<its file name>`));
   assert.match(brief, /Never touch a probe your cards do not change\./);
   commitFile(wt, 'about.txt', 'version two\n', '2: version two');
   const twinFile = path.join(e.base, 'handed', 'about-two.mjs');

@@ -113,7 +113,9 @@ test('an idle engine says what waits on the owner: questions that hold cards; ti
   assert.deepEqual(engine(), { on: true, idle: true, why: 'waits on the owner: 1 question', waitsOnOwner: 1 });
   e.ok(['answer', 'Q2', 'keep it', '--words', 'keep it']);
   e.ok(['drop', '1', '--why', 'not needed', '--words', 'not needed']);
-  e.ok(['answer', 'Q1', 'blue', '--words', 'blue']);
+  const refused = e.run(['answer', 'Q1', 'blue', '--words', 'blue']);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.all, /Q1 is withdrawn/);
   assert.deepEqual(engine(), { on: true, idle: true, why: 'nothing to start: 2 things wait on the owner', waitsOnOwner: 0 });
   e.ok(['add', 'work to do', '--c', '[see] ok', '--words', 'w']);
   assert.deepEqual(engine(), { on: true, idle: false, why: 'starting work', waitsOnOwner: 0 });

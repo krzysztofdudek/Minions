@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { realpath, short, stopGroup, processCache } from './util.mjs';
+import { realpath, samePath, short, stopGroup, processCache } from './util.mjs';
 import { realMs } from './clock.mjs';
 
 const BOUNDED = fileURLToPath(new URL('./bounded.mjs', import.meta.url));
@@ -212,6 +212,23 @@ export function readRootPointer(dir) {
   try {
     const v = fs.readFileSync(path.join(gd, 'minions-root'), 'utf8').trim();
     return v || null;
+  } catch {
+    return null;
+  }
+}
+
+// Marks a linked worktree as the checkout of an agent of the board at root. A main checkout is never marked: the owner and the console work there.
+export function writeAgentMark(dir, root, label) {
+  const gd = gitDir(dir);
+  if (gd && !samePath(gd, commonDir(dir))) fs.writeFileSync(path.join(gd, 'minions-agent'), `${label}\n${root}\n`);
+}
+
+export function readAgentMark(dir) {
+  const gd = gitDir(dir);
+  if (!gd) return null;
+  try {
+    const [label, root] = fs.readFileSync(path.join(gd, 'minions-agent'), 'utf8').split(/\r?\n/);
+    return label && root ? { label, root } : null;
   } catch {
     return null;
   }
