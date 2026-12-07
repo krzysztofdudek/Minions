@@ -714,7 +714,7 @@ function tagFacts(b, tag, inForce) {
   const s = b.series.get(tag);
   return {
     tag, family: familyOf(tag), title: s?.title ?? null, state: s?.state ?? 'open',
-    columns: perColumn(b, [...b.cards.values()].filter((c) => c.tags.includes(tag))),
+    columns: perColumn(b, b.tagCards(tag)),
     criteria: tagCriteria(s),
     rules: inForce.filter((d) => d.scope.includes(`tag:${tag}`)).map((d) => ({ label: `D${d.no}`, text: d.text, boundary: !!d.boundary, by: d.by, words: d.words ?? null })),
   };
@@ -770,10 +770,10 @@ export function showTag(ctx, tag) {
   const inForce = rulesInForce(b);
   const facts = tagFacts(b, tag, inForce);
   const p = b.seriesProgress(tag);
-  const cards = [...b.cards.values()].filter((c) => c.tags.includes(tag)).sort(compareNos);
+  const cards = b.tagCards(tag).sort(compareNos);
   const history = b.events.filter((e) => (actName(e.do) === 'tag' && e.tag === tag) || (e.do === 'tick' && !e.card && tickedTag(e) === tag)).map((e) => ({
     at: e.at, by: e.by, words: e.words ?? null,
-    what: e.do === 'tick' ? (e.index == null ? 'ticked' : `ticked criterion ${e.index + 1}`) : b.loopedParents.has(e.id) ? `not put under ${e.parent}: ${e.parent} stood under it, and a tag is never its own ancestor` : tagEventText(e),
+    what: e.do === 'tick' ? (e.index == null ? 'ticked' : `ticked criterion ${e.index + 1}`) : tagEventText(e, b.loopedParents.has(e.id)),
   }));
   const ancestors = b.tagAncestors(tag);
   const children = tagTree(b, tag);
@@ -1107,7 +1107,8 @@ export function printStats(ctx, s) {
 }
 
 export function gate(ctx, tag) {
-  const inScope = (c) => !tag || c.tags.includes(tag);
+  const tree = tag && ctx.board().tagSubtree(tag);
+  const inScope = (c) => !tag || c.tags.some((t) => tree.has(t));
   runWaitingProbes(ctx, inScope);
   const b = ctx.board();
   const reasons = [];
@@ -1447,7 +1448,7 @@ export function feedLine(b, e) {
     case 'card.origin': text = `${L(e.card)} was sent here by ${boardName(e.origin)}`; break;
     case 'tick': text = `${tickedTag(e) ?? L(e.card)} ticked by the owner`; level = 'ok'; break;
     case 'tag':
-    case 'series': text = `${who(e.by)}: tag ${e.tag} ${tagEventText(e)}`; break;
+    case 'series': text = `${who(e.by)}: tag ${e.tag} ${tagEventText(e, b.loopedParents.has(e.id))}`; break;
     case 'review.open': text = `V${e.no} open for reviewer ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;
     case 'agent.start': text = `${e.role} A${e.no} started on ${L(e.ref)}`; break;
     case 'agent.end': text = `${b.agents.get(e.agent)?.role ?? 'agent'} ${L(e.agent)} ended: ${e.state}`; level = e.state === 'done' ? 'plain' : 'warn'; break;

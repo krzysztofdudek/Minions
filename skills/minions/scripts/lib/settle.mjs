@@ -21,7 +21,7 @@ function rawThings(ctx) {
     if (t.card) out.push({ kind: 'tick', key: `tick:${t.card.id}`, ref: t.card.id, cards: [t.card], about: [t.card], pending: t.pending });
     else {
       const tag = t.series.tag;
-      const about = [...b.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped');
+      const about = b.tagCards(tag).filter((c) => c.mark !== 'dropped');
       if (about.some((c) => !(c.landed || c.done))) continue;
       out.push({ kind: 'tick', key: `tick:${tag}`, ref: null, tag, cards: [], about, pending: t.pending });
     }
