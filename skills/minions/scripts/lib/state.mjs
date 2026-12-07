@@ -74,6 +74,7 @@ export class Board {
     this.ownerActs = [];
     this.fine = new Set();
     this.cleared = new Map();
+    this.endedDoubts = new Set();
     this.laters = new Map();
     this.releases = new Map();
     this.owedLines = new Map();
@@ -487,7 +488,8 @@ export class Board {
 
   batchRequirement(b) {
     if (this.replacements(b).length) return 'before';
-    return strictest(this.cardsOf(b.active).map((c) => this.requirement(c.class)));
+    const ruled = b.cards.filter((id) => !b.active.includes(id) && this.cards.get(id)?.stuck?.lands && this.cards.get(id).stuck.batch === b.id);
+    return strictest(this.cardsOf([...b.active, ...ruled]).map((c) => this.requirement(c.class)));
   }
 
   batchReviews(b) {
@@ -957,7 +959,7 @@ export class Board {
   }
 
   flagAnswered(ref, items = null) {
-    const answered = this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten);
+    const answered = this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten && !this.endedDoubts.has(d.lead.id));
     if (items && !items.every((i) => answered.some((d) => coveredBy(d.items, i)))) return null;
     return answered.pop() ?? null;
   }
@@ -1000,9 +1002,39 @@ export class Board {
     const k = f.slice(0, i);
     const v = f.slice(i + 1);
     if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
-    if (k === 'tag') return card.tags.includes(v);
+    if (k === 'tag') return card.tags.some((t) => t === v || this.tagAncestors(t).includes(v));
     if (k === 'card') return v.split(',').some((id) => this.lineage(card).has(id));
     return false;
+  }
+
+  groundKey(d) {
+    const { filters } = this.decisionReach(d);
+    const of = (k) => filters.filter((f) => f.startsWith(k + ':')).map((f) => f.slice(k.length + 1));
+    const tag = Math.max(0, ...of('tag').map((t) => this.tagAncestors(t).length + 1));
+    const area = Math.max(0, ...of('area').map((a) => a.split('/').length));
+    return [of('card').length ? 1 : 0, tag, area, d.n];
+  }
+
+  reachedCards(d) {
+    const { filters } = this.decisionReach(d);
+    if (!filters.length) return null;
+    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && filters.every((f) => this.filterMatches(f, c)));
+  }
+
+  meet(d1, d2) {
+    const r1 = this.decisionReach(d1);
+    const r2 = this.decisionReach(d2);
+    if (r1.once || r2.once) return false;
+    const all = (r) => r.roles.includes('all');
+    if (!all(r1) && !all(r2) && !r1.roles.some((x) => r2.roles.includes(x))) return false;
+    const c1 = this.reachedCards(d1);
+    const c2 = this.reachedCards(d2);
+    if (!c1 || !c2) return (c1 ?? c2 ?? [null]).length > 0;
+    return c1.some((c) => c2.includes(c));
+  }
+
+  givesWayTo(d) {
+    return this.decisionsInForce().filter((x) => (x.over ?? []).includes(d.id));
   }
 
   lineage(card) {
@@ -1067,7 +1099,28 @@ export class Board {
 
   decisionsFor(role, cards, at) {
     const list = this.decisionsInForce(at).filter((d) => this.reaches(d, role, cards));
-    return { boundaries: list.filter((d) => d.boundary), rules: list.filter((d) => !d.boundary) };
+    return { boundaries: this.widestFirst(list.filter((d) => d.boundary)), rules: this.widestFirst(list.filter((d) => !d.boundary)) };
+  }
+
+  // a rule recorded over another stands below it, so that the lower of two rules that contradict each other is the one that holds
+  widestFirst(list) {
+    const keys = new Map(list.map((d) => [d.id, this.groundKey(d)]));
+    const out = [...list].sort((x, y) => {
+      const a = keys.get(x.id);
+      const b = keys.get(y.id);
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
+      return 0;
+    });
+    for (const d of [...list].sort((x, y) => x.n - y.n)) {
+      const under = (d.over ?? []).map((id) => out.findIndex((x) => x.id === id)).filter((i) => i >= 0);
+      const at = out.indexOf(d);
+      const last = Math.max(-1, ...under);
+      if (last > at) {
+        out.splice(at, 1);
+        out.splice(last, 0, d);
+      }
+    }
+    return out;
   }
 
   acceptsMatch(selector, card, by) {
@@ -1887,8 +1940,10 @@ const HANDLERS = {
     const p = b.probes.get(e.probe);
     if (!p) return;
     p.retired = null;
-    // the owner's word covers the replacement it was given for: undoing that replacement ends it
+    // the owner's word, a reviewer's clearance and the answers to doubts cover the replacement they were given for: undoing that replacement ends them
     b.fine.delete(p.id);
+    b.cleared.delete(p.id);
+    for (const d of b.flagDoubts(p.id)) b.endedDoubts.add(d.lead.id);
   },
   'probe.exclusive'(b, e) {
     const p = b.probes.get(e.probe);
@@ -1942,6 +1997,7 @@ const HANDLERS = {
     const keep = [];
     const was = batch.active;
     const waits = new Set(e.waiting ?? []);
+    const lands = new Set(e.lands ?? []);
     for (const id of batch.active) {
       const r = e.cards?.[id];
       const c = b.cards.get(id);
@@ -1954,7 +2010,7 @@ const HANDLERS = {
         if (c) c.proof = r.proof ?? c.proof;
         if (c && r.changelog !== undefined && !c.released) c.changelog = r.changelog ? { group: r.changelog.group, line: r.changelog.line, by: e.by, n: e.n, at: e.at } : null;
       } else if (c) {
-        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n };
+        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n, ...(lands.has(id) ? { lands: true } : {}) };
       }
     }
     batch.active = keep;
@@ -2191,7 +2247,7 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null,
+      boundary: !!e.boundary, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [],
     });
     for (const id of d.replaces) {
       const old = b.decisions.get(id);
