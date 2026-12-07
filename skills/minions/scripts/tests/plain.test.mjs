@@ -8,6 +8,7 @@ import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
 import { plainProblem, readsEnglish } from '../lib/plain.mjs';
 import { append } from '../lib/store.mjs';
+import { boardSummary } from '../lib/hub.mjs';
 
 const PLAIN = 'Twoje zdjęcia znikają po powrocie do listy, więc ich szukasz od nowa.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -154,6 +155,15 @@ test('the worker, reviewer and lead briefs say how to write the plain line and q
   assert.match(e.ok(['brief', `L${lead.no}`]), how);
 }));
 
+test('an idea waiting for the owner carries its plain line to the owner\'s list, the board and the hub', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
+  assert.deepEqual(e.json(['owner']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
+  assert.deepEqual(boardSummary(e.dir).items.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
+  const hub = fs.readFileSync(path.join(import.meta.dirname, '..', 'page', 'hub.html'), 'utf8');
+  assert.match(hub, /<p data-k="idea-plain">' \+ esc\(plain\) \+ '<\/p>/);
+}));
+
 test('the board page shows the plain line first and the why under it, marked for agents', () => {
   const html = fs.readFileSync(path.join(import.meta.dirname, '..', 'page', 'index.html'), 'utf8');
   assert.match(html, /const plain = \(it\.plains \|\| \{\}\)\[n\]/);
@@ -169,10 +179,10 @@ test('an idea on For you carries the reason its agent gave, from the owner list 
   const page = fs.readFileSync(path.join(root, 'page', 'index.html'), 'utf8');
   const hubPage = fs.readFileSync(path.join(root, 'page', 'hub.html'), 'utf8');
   assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, title: c\.title, why: c\.why \?\? null,/);
-  assert.match(views, /lookParts: seen, why \}\) => \(\{/);
-  assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why \} : \{\}\)/);
-  assert.match(hub, /lookParts, why \}\) => \(/);
-  assert.match(hub, /\.\.\.\(kind === 'idea' \? \{ why \} : \{\}\)/);
+  assert.match(views, /lookParts: seen, why, plains \}\) => \(\{/);
+  assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
+  assert.match(hub, /lookParts, why, plains \}\) => \(/);
+  assert.match(hub, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
   assert.match(page, /\.\.\.\(w\.kind === 'idea' \? \{ whys: \{ \[w\.cards\[0\]\]: w\.why \} \} : \{\}\)/);
   assert.match(hubPage, /'<section class="sec"><h3 class="lbl">Why, for agents<\/h3><p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/);
 });
