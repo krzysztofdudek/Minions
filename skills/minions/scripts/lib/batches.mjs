@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
-import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList } from './git.mjs';
+import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
 import { removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText } from './probes.mjs';
@@ -2394,7 +2394,8 @@ function landHereBatch(ctx, batch, { repoDir, auto }) {
     };
   }
   const commit = head(tc);
-  const markers = batch.base ? conflictMarkers(tc, batch.base, commit) : [];
+  const own = batch.base ? ownRanges(ctx.board(), batch, tc, commit) : [];
+  const markers = own.flatMap(([from, to]) => conflictMarkers(tc, from, to));
   if (markers.length && !ctx.board().markersCleared(batch, markers)) return markersBack(ctx, batch, null, markers, 'nothing was reset (the work is in place)');
   const v = verifyLanding(ctx, batch, tc);
   if (v.red) {
@@ -2405,8 +2406,41 @@ function landHereBatch(ctx, batch, { repoDir, auto }) {
     lines.push(`B${batch.no} back to you: ${v.red.text}; nothing was reset (the work is in place)`);
     return { lines, batch: ctx.board().batches.get(batch.id), back: true };
   }
-  const prot = withMarkers(batch.base ? protection(tc, batch.base, commit, ctx.board().config.get('land.size')) : { items: [], lines: 0 }, markers, batch);
+  const prot = withMarkers(rangesProtection(tc, own, ctx.board().config.get('land.size')), markers, batch);
   return finishGreen(ctx, batch, { commit, v, auto, repoDir, prot });
+}
+
+// work landed or reverted by other batches in the target's checkout since this batch's base is theirs; another batch worked in place leaves no commit of its own to tell apart
+function ownRanges(b, batch, dir, commit) {
+  const line = firstParents(dir, batch.base, commit);
+  if (!line?.length) return [[batch.base, commit]];
+  const theirs = new Set();
+  for (const x of b.batches.values()) {
+    if (x.id === batch.id || x.here) continue;
+    for (const c of [x.landed?.commit, x.landed?.checked, x.reverted?.commit, x.reverted?.checked]) if (c) theirs.add(c);
+    if (x.landed?.commit && x.base && x.landed.commit === x.tip) (firstParents(dir, x.base, x.tip) ?? []).forEach((h) => theirs.add(h));
+  }
+  const oldest = [...line].reverse();
+  if (!oldest.some((h) => theirs.has(h))) return [[batch.base, commit]];
+  const ranges = [];
+  let open = null;
+  oldest.forEach((h, i) => {
+    if (theirs.has(h)) open = null;
+    else if (open) open[1] = h;
+    else ranges.push((open = [i ? oldest[i - 1] : batch.base, h]));
+  });
+  return ranges;
+}
+
+function rangesProtection(dir, ranges, maxSize) {
+  const items = new Set();
+  let lines = 0;
+  for (const [from, to] of ranges) {
+    const p = protection(dir, from, to, maxSize);
+    p.items.forEach((x) => items.add(x));
+    lines += p.lines;
+  }
+  return { items: [...items], lines };
 }
 
 function landPlain(ctx, batch, { auto }) {
