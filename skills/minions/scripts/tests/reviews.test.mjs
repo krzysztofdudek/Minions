@@ -352,7 +352,7 @@ function verdictWithDocker(e, opened, docker) {
   const was = process.env.PATH;
   process.env.PATH = docker.PATH;
   try {
-    e.ok(['verdict', 'V1', '--code', codeOf(opened)]);
+    return e.ok(['verdict', 'V1', '--code', codeOf(opened)]);
   } finally {
     process.env.PATH = was;
   }
@@ -374,7 +374,9 @@ test('a debt review whose checkout git cannot remove keeps its dev container', {
   const wt = wtOf(opened);
   git(e.dir, 'worktree', 'lock', wt);
   const docker = stubDocker(e, { id1: wt });
-  verdictWithDocker(e, opened, docker);
+  const v = verdictWithDocker(e, opened, docker);
+  assert.match(v, /^V1 findings: 1 batch leaves the debt/m);
+  assert.match(v, new RegExp(`^the checkout ${wt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} stays: `, 'm'));
   assert.ok(fs.existsSync(wt));
   assert.deepEqual(docker.calls('rm'), []);
   assert.deepEqual(docker.left(), { id1: wt });
