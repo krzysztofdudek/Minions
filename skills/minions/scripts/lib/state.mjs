@@ -225,14 +225,8 @@ export class Board {
     });
   }
 
-  heldByTarget(batch) {
-    if (batch.state !== 'reported') return false;
-    const wait = this.targetWait(batch.repo ?? null);
-    return !!wait && !batch.active.includes(wait.card.id);
-  }
-
   slotBatches() {
-    return this.openBatches().filter((x) => !this.heldByTarget(x) && !this.prWaits(x) && !this.landsByEngine(x) && !this.answerWait(x));
+    return this.openBatches().filter((x) => !this.prWaits(x) && !this.landsByEngine(x) && !this.answerWait(x));
   }
 
   landsByEngine(batch) {
@@ -243,7 +237,8 @@ export class Board {
   greenTip(batch) {
     const lc = this.config.landCheck();
     if (!lc) return true;
-    return this.m(`greenTip:${batch.id}:${batch.tip}`, () => [...this.runs.values()].some((r) => r.batch === batch.id && r.commit === batch.tip && r.check === lc && r.configured && r.state === 'done' && r.exit === 0 && !r.dirty && !r.tampered && (!r.detached || r.endCommit === r.commit)));
+    const known = this.knownRed(batch.repo ?? null).some((k) => k.check === lc && !batch.active.includes(k.card.id));
+    return this.m(`greenTip:${batch.id}:${batch.tip}`, () => [...this.runs.values()].some((r) => r.batch === batch.id && r.commit === batch.tip && r.check === lc && r.configured && r.state === 'done' && (r.exit === 0 || known) && !r.dirty && !r.tampered && (!r.detached || r.endCommit === r.commit)));
   }
 
   dispatchSlots() {
@@ -437,17 +432,62 @@ export class Board {
     return !!ok && found.every((m) => ok.files.includes(m.replace(/:\d+$/, '')));
   }
 
-  targetWait(repo) {
-    for (const x of this.batches.values()) {
-      if ((x.repo ?? null) !== (repo ?? null)) continue;
-      for (const f of x.fails) {
-        if (f.kind !== 'waits' || !f.card) continue;
-        const c = this.cards.get(f.card);
-        if (!c || c.landed || c.done || ['dropped', 'parked'].includes(this.column(c))) continue;
-        return { ...f, batch: x.id, card: c };
+  // a check red on the target by itself, with the open defect that fixes it; a record from before kept only the landing check's run
+  knownFixes(repo) {
+    return this.m(`knownFixes:${repo ?? ''}`, () => {
+      const out = [];
+      for (const x of this.batches.values()) {
+        if ((x.repo ?? null) !== (repo ?? null)) continue;
+        for (const f of x.fails) {
+          if (!['known', 'waits'].includes(f.kind) || !f.card) continue;
+          const c = this.cards.get(f.card);
+          if (!c || c.landed || c.done || ['dropped', 'parked'].includes(this.column(c))) continue;
+          const probe = f.probe ?? null;
+          const check = probe ? null : f.check ?? this.runs.get(f.run)?.check ?? null;
+          if (!probe && !check) continue;
+          const key = probe ? `probe:${probe}` : `check:${check}`;
+          const at = out.findIndex((k) => k.key === key);
+          const k = { key, check, probe, card: c, run: f.run, commit: f.commit, n: f.n, batch: x.id };
+          if (at < 0) out.push(k);
+          else if (out[at].n < f.n) out[at] = k;
+        }
       }
-    }
-    return null;
+      return out.sort((p, q) => p.n - q.n);
+    });
+  }
+
+  // a known check guards again once it is green on the target: on its tip, or at a commit the target took at a landing; without a repository, every repository's
+  knownRed(repo) {
+    if (repo === undefined) return this.allKnownRed();
+    return this.m(`knownRed:${repo ?? ''}`, () => {
+      const fixes = this.knownFixes(repo);
+      const landedAt = new Set();
+      for (const x of this.batches.values()) {
+        if (x.state !== 'landed' || (x.repo ?? null) !== (repo ?? null)) continue;
+        for (const c of [x.landed.commit, x.landed.checked]) if (c) landedAt.add(c);
+      }
+      const green = (k) => [...this.runs.values()].some((r) => r.n > k.n && r.state === 'done' && r.exit === 0 && !r.tampered && !r.dirty
+        && (k.probe ? r.probe === k.probe : !r.probe && r.check === k.check && r.configured)
+        && (r.where === 'target' || (r.where === 'landing' && landedAt.has(r.commit))));
+      const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
+      for (const g of this.gateKnown(repo)) {
+        const probes = this.config.gates().find((x) => x.name === g.gate)?.probes ?? g.gate === 'probes';
+        const key = probes ? `probe:${g.part}` : `check:${g.part}`;
+        if (out.some((k) => k.key === key)) continue;
+        out.push({ ...g, key, check: probes ? null : g.part, probe: probes ? g.part : null, repo: g.repo ?? null, run: null });
+      }
+      return out;
+    });
+  }
+
+  allKnownRed() {
+    const repos = new Set([...this.batches.values()].map((x) => x.repo ?? null).concat(this.gateRuns.map((g) => g.repo ?? null)));
+    return [...repos].flatMap((r) => this.knownRed(r));
+  }
+
+  knownText(k) {
+    const p = k.probe ? this.probes.get(k.probe) : null;
+    return `${p ? `P${p.no}` : k.check} (card ${k.card.no} fixes it)`;
   }
 
   workersOf(card) {
@@ -506,8 +546,10 @@ export class Board {
   }
 
   probedTip(b, v) {
-    const after = b.reports.filter((r) => r.n > v.verdict.n);
+    const after = [...b.reports, ...b.marks].filter((r) => r.n > v.verdict.n).sort((x, y) => x.n - y.n);
     for (const [i, rep] of after.entries()) {
+      // a mark is where a batch stood before it caught up with the target: what it commits after that is reviewed
+      if (rep.mark) return rep.tip ?? null;
       const next = after[i + 1]?.n ?? Infinity;
       const sentBack = b.fails.some((f) => f.n > rep.n && f.n < next && f.kind === 'probe' && this.runs.get(f.run)?.where === 'batch');
       if (!sentBack) return rep.tip ?? null;
@@ -917,6 +959,7 @@ export class Board {
   // While events are replayed, `at` is the event's time: what a rule let in or was built under stays so after its date.
   decisionInForce(d, at) {
     if (d.ended) return false;
+    if ((d.scope ?? []).some((f) => f.startsWith('tag:') && this.tagInClosedBranch(f.slice(4)))) return false;
     const day = this.endDate(d);
     if (day) return localDay(at) < day;
     if (d.until) {
@@ -989,10 +1032,29 @@ export class Board {
     const r = this.decisionReach(d);
     if (r.once) return false;
     if (!r.roles.includes('all') && !r.roles.includes(role)) return false;
-    for (const f of r.filters) {
-      if (!cards.some((c) => this.filterMatches(f, c))) return false;
+    if (!d.meets) return r.filters.every((f) => cards.some((c) => this.filterMatches(f, c)));
+    return !r.filters.length || cards.some((c) => this.cardMeets(d, c));
+  }
+
+  // A rule recorded before rules met on one card keeps its meaning: each ground on its own, all of them together.
+  clauses(d) {
+    const { filters } = this.decisionReach(d);
+    if (!d.meets) return filters.map((f) => [f]);
+    const kinds = new Map();
+    for (const f of filters) {
+      const k = f.slice(0, f.indexOf(':'));
+      kinds.set(k, [...(kinds.get(k) ?? []), f]);
     }
-    return true;
+    return [...kinds.values()];
+  }
+
+  cardMeets(d, card) {
+    return this.clauses(d).every((cl) => cl.some((f) => this.filterMatches(f, card)));
+  }
+
+  narrowerOrSame(d1, d2) {
+    const c1 = this.clauses(d1);
+    return this.clauses(d2).every((cl) => c1.some((x) => x.every((f) => cl.includes(f))));
   }
 
   filterMatches(f, card) {
@@ -1016,7 +1078,7 @@ export class Board {
   reachedCards(d) {
     const { filters } = this.decisionReach(d);
     if (!filters.length) return null;
-    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && filters.every((f) => this.filterMatches(f, c)));
+    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && this.cardMeets(d, c));
   }
 
   meet(d1, d2) {
@@ -1082,10 +1144,9 @@ export class Board {
     const all = (r) => r.roles.includes('all');
     if (!all(r1) && !all(r2) && !r1.roles.some((x) => r2.roles.includes(x))) return false;
     if (!r1.filters.length || !r2.filters.length) return true;
-    if (r1.filters.every((f) => r2.filters.includes(f)) || r2.filters.every((f) => r1.filters.includes(f))) return true;
+    if (this.narrowerOrSame(d1, d2) || this.narrowerOrSame(d2, d1)) return true;
     if (this.tagsMeetByTree(d1, d2)) return true;
-    const fs = [...r1.filters, ...r2.filters];
-    return [...this.cards.values()].some((c) => fs.every((f) => this.filterMatches(f, c)));
+    return [...this.cards.values()].some((c) => this.cardMeets(d1, c) && this.cardMeets(d2, c));
   }
 
   overlapping(d) {
@@ -1247,20 +1308,27 @@ export class Board {
     });
   }
 
+  decidedOnTag(q) {
+    const s = q.waits === 'nothing' && q.series ? this.series.get(q.series) : null;
+    if (!s) return null;
+    const whenOf = (i) => Math.max(s.tickN?.[i] ?? 0, s.tickN?.all ?? 0);
+    const owed = s.criteria.flatMap((x, i) => (x.by === 'owner' ? [i] : []));
+    const whole = (s.tickN?.all ?? 0) > q.n;
+    const each = owed.length > 0 && owed.every((i) => s.ticks.has(i) || s.ticks.has('all')) && Math.max(...owed.map(whenOf)) > q.n;
+    return whole || each ? { cards: [], why: `the tag ${s.tag} was ticked after the question was asked` } : null;
+  }
+
+  // a question about one card that nothing waits on leaves the owner's list once he ticks that card, sends it back or drops it after it was asked
   decidedOnCard(q) {
     const c = q.waits === 'nothing' && q.card && !q.blocks.length && !q.refs.length ? this.cards.get(q.card) : null;
     if (!c) return null;
+    if (c.mark === 'dropped') return { cards: [c.no], why: `card ${c.no} was dropped` };
     if (c.returns.some((r) => r.n > q.n)) return { cards: [c.no], why: `card ${c.no} was sent back after the question was asked` };
     if (c.tickN?.all > q.n) return { cards: [c.no], why: `card ${c.no} was ticked after the question was asked` };
-    return null;
-  }
-
-  // a question about a tag that nothing waits on leaves the owner's list once he ticks the whole tag after it was asked
-  decidedOnTag(q) {
-    const s = q.waits === 'nothing' && q.series ? this.series.get(q.series) : null;
-    const at = s?.tickN?.all;
-    if (!(at > q.n)) return null;
-    return { cards: [], why: `the tag ${s.tag} was ticked after the question was asked` };
+    const owed = this.cardStatus(c).items.filter((x) => x.type === 'criterion' && x.c.by === 'owner');
+    if (!owed.length || !owed.every((x) => x.ok)) return null;
+    const last = Math.max(...owed.map((x) => c.tickN?.[x.index] ?? 0));
+    return last > q.n ? { cards: [c.no], why: `card ${c.no} was ticked after the question was asked` } : null;
   }
 
   allFinished(cards) {
@@ -1343,7 +1411,7 @@ export class Board {
   }
 
   // what an interval gate found red and filed: known and being fixed while its card is open, so it is charged to nobody else
-  knownRed(repo) {
+  gateKnown(repo) {
     const out = [];
     for (const g of this.gateRuns) {
       if (repo !== undefined && (g.repo ?? null) !== (repo ?? null)) continue;
@@ -1401,6 +1469,10 @@ export class Board {
 
   tagChildren(tag) {
     return sortTags([...this.series.values()].filter((s) => s.parent === tag).map((s) => s.tag));
+  }
+
+  tagInClosedBranch(tag) {
+    return [tag, ...this.tagAncestors(tag)].some((t) => this.series.get(t)?.state === 'closed');
   }
 
   tagSubtree(tag) {
@@ -1966,7 +2038,7 @@ const HANDLERS = {
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, machine: e.machine ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
-      state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
+      state: 'open', reports: [], marks: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
     });
@@ -1986,6 +2058,12 @@ const HANDLERS = {
         c.stuck = null;
       }
     }
+  },
+  'batch.mark'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.marks.push({ n: e.n, at: e.at, by: e.by, tip: e.tip ?? null, mark: true });
+    touch(batch, e);
   },
   'batch.report'(b, e) {
     const batch = b.batches.get(e.batch);
@@ -2026,12 +2104,12 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.remote = false;
-    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, files: e.files ?? null, questions: e.questions ?? null, n: e.n, at: e.at };
+    const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, check: e.check ?? null, probe: e.probe ?? null, files: e.files ?? null, questions: e.questions ?? null, n: e.n, at: e.at };
     batch.fails.push(f);
     touch(batch, e);
     const run = e.run ? b.runs.get(e.run) : null;
-    if (run && e.kind !== 'busy' && e.kind !== 'waits') run.failedLanding = true;
-    if (e.kind === 'waits') return;
+    if (run && !['busy', 'waits', 'known'].includes(e.kind)) run.failedLanding = true;
+    if (e.kind === 'waits' || e.kind === 'known') return;
     if (e.kind === 'busy') {
       batch.busy = f;
       return;
@@ -2252,7 +2330,7 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [],
+      boundary: !!e.boundary, meets: e.meets === 'card' ? 'card' : null, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [],
     });
     for (const id of d.replaces) {
       const old = b.decisions.get(id);

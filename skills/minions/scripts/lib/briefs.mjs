@@ -235,7 +235,7 @@ export function workerBrief(ctx, batch) {
   section(out, 'What earlier workers left about this area', areas.filter((a) => b.notes.get(a)).map((a) => `${a}: ${b.notes.get(a).text}`));
   const known = knownAlready(b, cards);
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}${c.area ? ` · area ${c.area}` : ''}]`));
-  section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards));
+  section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards, batch.repo ?? null));
   if (!batch.here && batch.base && batch.worktree) {
     const log = git(batch.worktree, ['log', '--oneline', '-n', '20', `${batch.base}..HEAD`], { allowFail: true });
     if (log.ok && log.out) section(out, 'Already done here', log.out.split('\n'));
@@ -298,6 +298,7 @@ export function visitBrief(ctx, batch) {
   section(out, 'The pull request', pr);
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  section(out, 'Red on the target, known and being fixed', knownRedLines(b, b.cardsOf(batch.active), batch.repo ?? null));
   const worker = b.config.mergeBy(batch.repo ?? null) === 'worker';
   const hold = b.batchHold(batch);
   out.push('', '## How you visit',
@@ -328,7 +329,9 @@ function reviewCardLines(ctx, c, review, batch, budget, apart = false) {
     if (cr.by === 'run') {
       const check = cr.check || b.config.landCheck();
       const commit = batch ? review.to : c.landed?.checked ?? c.landed?.commit;
-      const r = apart ? b.runOk(c, check) : b.lastRun((x) => x.check === check && x.commit === commit && x.state === 'done' && !x.probe);
+      const home = batch ? batch.id : c.landed?.batch;
+      const made = (x) => x.check === check && x.commit === commit && x.state === 'done' && !x.probe && !x.dirty && (x.where === 'target' || x.where === 'landing' || (x.where === 'batch' && x.batch === home));
+      const r = apart ? b.runOk(c, check) : (b.lastRun((x) => made(x) && x.exit === 0) ?? b.lastRun(made));
       items.push(`${pad(t)}${r ? `seen: R${r.no} ${check} ${r.exit === 0 ? 'green' : 'RED'} at ${short(r.commit)}` : apart ? 'not seen green since it was finished' : `not run at ${short(commit)}`}`);
     } else if (cr.by === 'see') items.push(`${pad(t)}${said ? `said: "${cut(said, 160)}"` : 'said: nothing'}`);
     else items.push(`${pad(t)}${c.ticks.size ? 'ticked by the owner' : 'waits for the owner'}`);
@@ -429,7 +432,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   }
   const known = knownAlready(b, cards);
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}]`));
-  section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards));
+  section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards, review.repo ?? null));
   section(out, 'Rules in force for you', dec.rules);
   runningChoices(out, b, cards);
   const green = runs.filter((r) => r.exit === 0).pop() ?? runs.pop();

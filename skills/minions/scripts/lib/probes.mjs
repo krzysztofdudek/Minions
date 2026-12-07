@@ -92,13 +92,36 @@ export function probeMissingText(missing) {
   return `the probe names ${missing.map((f) => `{probes}/${f}`).join(', ')}, which ${missing.length > 1 ? 'do' : 'does'} not exist: a probe file must exist when the probe is registered`;
 }
 
-export function namesMainCheckout(root, cmd) {
-  const text = String(cmd).split('{probes}').join('').split('\\').join('/');
-  let real = root;
+// {root} is the board's folder, so a command that names it that way names the same folder as one that gives the path
+function plainCommand(root, cmd) {
+  return String(cmd).split('{root}').join(root).split('{probes}').join('').split('\\').join('/');
+}
+
+function realOf(dir) {
   try {
-    real = fs.realpathSync(root);
-  } catch {}
-  return [root, real].some((dir) => namesFolder(text, dir));
+    return fs.realpathSync(dir);
+  } catch {
+    return dir;
+  }
+}
+
+export function namesMainCheckout(root, cmd) {
+  const text = plainCommand(root, cmd);
+  return [root, realOf(root)].some((dir) => namesFolder(text, dir));
+}
+
+export function namesProbeFolder(root, cmd) {
+  const text = plainCommand(root, cmd);
+  const dir = probesDir(root);
+  return [dir, realOf(dir)].some((d) => namesFolder(text, d));
+}
+
+export function probeFolderText(root) {
+  return `the probe names a file of the board's folder, ${probesDir(root)}, by its full path: nothing records that file, so it can change unseen`;
+}
+
+export function probeFolderRefusal(root) {
+  return new Refusal(probeFolderText(root), `do: name it in the command as {probes}/<its path there>, then register the probe again`);
 }
 
 function namesFolder(text, dir) {
@@ -266,6 +289,7 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   if (card.landed?.result) throw new Refusal(`card ${card.no}'s result was ${card.landed.result === 'show' ? 'shown' : 'recorded'}, not merged: no run could ever count for a probe added now`, `do: file a card for what the probe should show, with the probe`);
   const missing = missingProbeFiles(ctx.root, cmd);
   if (missing.length) throw new Refusal(probeMissingText(missing), `do: write ${missing.map((f) => path.join(probesDir(ctx.root), ...f.split('/'))).join(', ')} first, then register the probe again`);
+  if (namesProbeFolder(ctx.root, cmd)) throw probeFolderRefusal(ctx.root);
   if (!card.landed && namesMainCheckout(ctx.root, cmd)) throw mainCheckoutRefusal(ctx.root);
   const dir = cwd ?? probeCheckout(ctx, card);
   const outside = fileOutside(ctx.root, cmd, [dir]);

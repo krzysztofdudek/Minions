@@ -67,14 +67,15 @@ export function roleNames(b) {
 export function groundText(b, d) {
   const reach = b.decisionReach(d);
   if (reach.once) return '';
-  const parts = reach.filters.map((f) => {
+  const one = (f) => {
     const i = f.indexOf(':');
     const k = f.slice(0, i);
     const v = f.slice(i + 1);
     if (k === 'tag') return `tag ${[...b.tagAncestors(v)].reverse().concat(v).join(' › ')}`;
     if (k === 'card') return `card ${b.cardsOf(v.split(',')).map((c) => c.no).join(' ')}`;
     return `${k} ${v}`;
-  });
+  };
+  const parts = b.clauses(d).map((cl) => cl.map(one).join(' or '));
   return parts.length ? `[${parts.join(' · ')}]` : '';
 }
 
@@ -310,6 +311,8 @@ export function digest(ctx, { withRules = true } = {}) {
   if (series.length) lines.push(`tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`; }).join(' · ')}`);
   const reviews = openReviewList(b);
   for (const r of reviews) lines.push(`review open: ${openReviewText(r)}`);
+  const known = b.allKnownRed();
+  if (known.length) lines.push(`known red, being fixed, holding no landing: ${known.map((k) => `${b.knownText(k)} on ${b.branchOf(k.repo)}`).join(' · ')}     → ${ctx.m} show ${known[0].card.no}`);
   const handed = handedList(ctx);
   for (const x of handed) lines.push(`running: ${x.batch} · cards ${first(x.cards, 12)} · worker ${x.worker}${x.waits ? ` · ${x.waits}` : ''} · led by the session ${x.session}, which handed it out`);
   const o = ownerCounts(b);
@@ -867,8 +870,8 @@ export function cmdList(ctx) {
     if (a.has('column')) cards = cards.filter((c) => b.column(c) === a.get('column'));
     if (a.has('area')) cards = cards.filter((c) => c.area === a.get('area'));
     if (a.has('tag')) {
-      const tag = tagArg(ctx, a.get('tag'));
-      cards = cards.filter((c) => c.tags.includes(tag));
+      const tree = b.tagSubtree(tagArg(ctx, a.get('tag')));
+      cards = cards.filter((c) => c.tags.some((t) => tree.has(t)));
     }
     if (a.has('from')) {
       const src = ctx.resolve(String(a.get('from')), ['card']);
@@ -1434,6 +1437,7 @@ export function boardJson(ctx) {
       };
     }),
     reviews: openReviewList(b),
+    known: b.allKnownRed().map((k) => ({ check: k.check, probe: k.probe ? b.label(k.probe) : null, repo: k.repo, target: b.branchOf(k.repo), card: k.card.no, run: k.run ? b.label(k.run) : null, since: k.commit })),
     away: awayCards(ctx).map((x) => ({ repo: x.repo, cards: x.cards.map((c) => c.no), since: x.cards.map((c) => c.at).sort()[0] })),
     settle: consoleThings(ctx).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, console: t.console })),
     health: Object.fromEntries(Object.entries(h).map(([k, { cmd, ...v }]) => [k, v])),

@@ -6,7 +6,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal } from './probes.mjs';
+import { registerProbe, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -156,9 +156,10 @@ export function cmdTag(ctx) {
       ctx.out(`tag ${tag} parked: ${plural(n, 'card')} put away`);
       return;
     }
-    ctx.append([...before, { do: 'tag', tag, state: change === 'close' ? 'closed' : 'open' }]);
+    if (change === 'close') return closeTag(ctx, tag, before, said);
+    ctx.append([...before, { do: 'tag', tag, state: 'open' }]);
     said();
-    ctx.out(change === 'close' ? `tag ${tag} closed` : change === 'reopen' ? `tag ${tag} open again` : `tag ${tag} back`);
+    ctx.out(change === 'reopen' ? `tag ${tag} open again` : `tag ${tag} back`);
     return;
   }
   const criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
@@ -177,6 +178,30 @@ export function cmdTag(ctx) {
   }
   if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
   return showTag(ctx, tag);
+}
+
+// Closing ends every rule hung on the branch; the owner sees them first, so that a lasting one can be moved to an area.
+function closeTag(ctx, tag, before, said) {
+  const b = ctx.board();
+  const left = b.cardsLeft(tag).sort(compareNos);
+  if (left.length) {
+    const tree = b.tagSubtree(tag);
+    const lines = left.map((c) => `  ${c.no} · ${cut(c.title, 80)}   [${c.tags.filter((t) => tree.has(t)).join(' ')}] (${b.column(c)})`);
+    throw new Refusal(`tag ${tag} is not closed: ${plural(left.length, 'card')} under it ${left.length === 1 ? 'is' : 'are'} not finished, and closing would leave ${left.length === 1 ? 'it' : 'them'} under a closed tag:\n${lines.join('\n')}\nfinish, drop or retag ${left.length === 1 ? 'it' : 'them'} first; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
+  }
+  const was = b.decisionsInForce();
+  ctx.append([...before, { do: 'tag', tag, state: 'closed' }]);
+  said();
+  const nb = ctx.board();
+  const ended = was.filter((d) => !nb.decisionInForce(nb.decisions.get(d.id)));
+  ctx.out(`tag ${tag} closed`);
+  if (!ended.length) return;
+  ctx.out(`${plural(ended.length, 'rule')} ${ended.length === 1 ? 'ends' : 'end'} with it and no longer ${ended.length === 1 ? 'reaches' : 'reach'} any brief; one that should last moves to an area:`);
+  for (const d of ended) {
+    ctx.out(`  ${cut(decisionLine(nb, d).replace(/\s+/g, ' '), 200)}`);
+    const keep = (d.scope ?? []).filter((f) => !f.startsWith('tag:')).map((f) => ` --scope ${quote(f)}`).join('');
+    ctx.out(`    ${ctx.cmd(`decide ${quote(d.text)} --scope area:<area>${keep} --replaces D${d.no}${d.boundary ? ' --boundary' : ''} --words "<the owner's exact words>"`)}`);
+  }
 }
 
 // A parent is set, changed or taken away only with the owner's words, as a new tag is his; a tag is never its own ancestor.
@@ -574,6 +599,11 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
         probeNote = `${probeMissingText(missing)}; card filed without it`;
         probe = null;
       }
+    }
+    if (probe && namesProbeFolder(ctx.root, probe)) {
+      if (!inp.probeOpts) throw probeFolderRefusal(ctx.root);
+      probeNote = `${probeFolderText(ctx.root)}; card filed without it: name it in the command as {probes}/<its path there>`;
+      probe = null;
     }
     if (probe && namesMainCheckout(ctx.root, probe)) {
       if (!inp.probeOpts) throw mainCheckoutRefusal(ctx.root);
@@ -1308,7 +1338,8 @@ export function reachText(b, d) {
   const day = b.endDate(d);
   if (day && !d.ended && !b.decisionInForce(d)) return `reaches nobody (ended at the start of ${day})`;
   const roles = r.roles.includes('all') ? 'every brief' : r.roles.map((x) => (x === 'lead' ? 'the lead' : x + 's')).join(' and ');
-  const filters = r.filters.map((f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.replace(':', ' '))).join(' and ');
+  const one = (f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.replace(':', ' '));
+  const filters = b.clauses(d).map((cl) => cl.map(one).join(', or ')).join(' and ');
   return `reaches ${roles}${filters ? ` holding ${filters}` : ''}${d.boundary ? ', printed first' : ''}${day ? `, until ${day}` : ''}`;
 }
 
@@ -1362,7 +1393,7 @@ function overArg(ctx, { scope, boundary, replaces }) {
   if (!list.length) return [];
   const none = 'nothing is recorded';
   if (boundary) throw new Refusal(`a boundary holds over every rule already: --over is for a rule; ${none}`, ctx.retry('', { drop: ['over'] }));
-  const probe = { id: '', n: Infinity, scope, boundary: false };
+  const probe = { id: '', n: Infinity, scope, boundary: false, meets: 'card' };
   for (const x of list) {
     if (replaces.some((r) => r.id === x.id)) throw new Refusal(`D${x.no} is replaced by this decision, so it holds over nothing: give it once, as --replaces or --over; ${none}`, ctx.retry('', { drop: ['over'] }));
     if (!b.decisionInForce(x)) throw new Refusal(`D${x.no} is not in force, so nothing gives way to this rule; ${none}`, ctx.cmd('list decisions'));
@@ -1401,7 +1432,7 @@ export function cmdDecide(ctx) {
     else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + tagArg(ctx, u);
   }
   const over = overArg(ctx, { scope, boundary: a.bool('boundary'), replaces });
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }]);
+  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined, meets: 'card' }]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
   ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}${over.length ? ` · holds over ${over.map((x) => 'D' + x.no).join(' ')} where they contradict each other` : ''}`);
@@ -1419,7 +1450,7 @@ export function cmdOverturn(ctx) {
   const instead = rest.join(' ').trim();
   const text = instead || `D${old.no} no longer holds: ${old.text}`;
   const held = heldUnder(ctx, [old.id], `D${old.no}, which it was built under, was overturned`);
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined }, ...held.events]);
+  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined }, ...held.events]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
   ctx.out(`D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}`);
@@ -1698,7 +1729,7 @@ export function cmdAnswer(ctx) {
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const [, d] = ctx.append([
     { do: 'answer', question: q.id, text, scope, who, pick: pick ?? undefined },
-    { do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id },
+    { do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id, meets: 'card' },
     ...held.events,
   ]);
   const r = tryAct(ctx, ctx.board().questions.get(q.id), pick);
@@ -1794,7 +1825,7 @@ export function cmdReturn(ctx) {
   } else if (!card.landed && !card.done) throw new Refusal(`card ${card.no} is not landed or done: nothing to return`, ctx.cmd(`edit ${card.no} --c "…"`));
   ctx.append([
     { do: 'card.return', card: card.id, why: ctx.who.words },
-    { do: 'decision', no: NEXT, text: ctx.who.words, scope: [`card:${card.id}`] },
+    { do: 'decision', no: NEXT, text: ctx.who.words, scope: [`card:${card.id}`], meets: 'card' },
   ]);
   if (card.kind === 'requirement') ctx.out(`${card.no} not delivered: back in agreed, with your words as a rule for it; its tick and the mark that cutting it is finished are taken back, and its own criteria are proven again · ${requirementText(ctx.board(), ctx.board().cards.get(card.id))}`);
   else ctx.out(`${card.no} back in Ready at the top, with your words as a rule for it`);
