@@ -460,6 +460,13 @@ export function script(env, name, code) {
   return `node "${file}"`;
 }
 
+export function probeScript(env, name, code, root = env.dir) {
+  const file = path.join(root, '.minions', 'probes', 't', name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, code);
+  return `node {probes}/t/${name}`;
+}
+
 export function codeOf(out) {
   return out.match(/--code ([a-z0-9]+)/)?.[1];
 }
