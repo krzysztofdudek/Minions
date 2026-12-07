@@ -2,16 +2,17 @@ import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
 import { classText } from './cmd-board.mjs';
 import { PICK_ROLES, pickText } from './agents.mjs';
-import { Refusal, cut } from './util.mjs';
+import { Refusal, cut, localDay } from './util.mjs';
 import { filedForRefs } from './refs.mjs';
 import { tagEventText, tickedTag } from './tags.mjs';
+import { untilText } from './later.mjs';
 
 const NOT_FILING = new Set(['seen', 'run', 'run.end', 'agent.start', 'agent.end', 'remote.down', 'remote.up', 'batch.retry']);
 
-function sentences(b, since) {
+function sentences(b, since, keep = () => true) {
   const out = new Map();
   for (const e of b.ownerActs) {
-    if (e.n <= since || NOT_FILING.has(e.do)) continue;
+    if (e.n <= since || NOT_FILING.has(e.do) || !keep(e)) continue;
     let s = out.get(e.words);
     if (!s) out.set(e.words, (s = { words: e.words, events: [] }));
     s.events.push(e);
@@ -94,6 +95,10 @@ function otherAct(b, e) {
     case 'question': return `Q${b.questions.get(e.id)?.no} asked: ${e.text}`;
     case 'answer': return `${b.label(e.question)} answered: ${e.text}`;
     case 'fine': return `${b.label(e.ref)} marked fine`;
+    case 'later': {
+      const names = (e.items ?? []).map((k) => { const [kind, id] = k.split(':'); return kind === 'task' ? `card ${b.cards.get(id)?.no ?? '?'}` : b.label(id); });
+      return `${names.join(' ')} ${e.back ? 'brought back' : `put off ${untilText(b, e.until)}`}`;
+    }
     default: return e.batch ? `${e.do} ${b.label(e.batch)}` : e.do;
   }
 }
@@ -118,6 +123,19 @@ function entry(b, s) {
     }
   }
   return out;
+}
+
+// what each sentence recorded in his name today became, newest first
+export function saidToday(b) {
+  const today = localDay();
+  return sentences(b, 0, (e) => localDay(Date.parse(e.at)) === today).map((s) => {
+    const answers = new Set(s.events.filter((e) => e.do === 'decision' && e.answers).map((e) => b.label(e.id)));
+    const x = entry(b, s);
+    return {
+      words: x.words, via: x.via, at: x.at,
+      became: [...x.cards.map((c) => `card ${c.no} filed: ${c.title}`), ...x.rules.filter((d) => !answers.has(d.label)).map((d) => `${d.boundary ? 'boundary' : 'rule'} ${d.label} recorded: ${d.text}`), ...x.changes.map((c) => `card ${c.no} ${c.what}`), ...x.also],
+    };
+  }).sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
 }
 
 function print(ctx, s) {
