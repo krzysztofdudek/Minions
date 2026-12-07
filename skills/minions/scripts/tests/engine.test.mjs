@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, SCRIPT, TOOL, stopServer, commitFile, git, PATIENCE, midday } from './helpers.mjs';
+import { withEnv, script, SCRIPT, TOOL, stopServer, commitFile, git, PATIENCE, midday, track } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { computeMoves } from '../lib/moves.mjs';
 import { partsProblem } from '../lib/asked.mjs';
@@ -12,7 +12,7 @@ import { S, HEAD, go, DIES, STUCK, STUCK_THEN_HELD, REVIEWER, APPROVE, SEEN, REM
 test('engine: a ready card is dispatched, worked, reported and landed by the running server with no other command', withEnv({}, async (e) => {
   setup(e);
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
-  const srv = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() });
+  const srv = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() }));
   try {
     const end = Date.now() + PATIENCE;
     for (;;) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { withEnv, SCRIPT, stopServer, until, PATIENCE } from './helpers.mjs';
+import { withEnv, SCRIPT, stopServer, until, PATIENCE, track } from './helpers.mjs';
 import { readJson, OWNERLESS_MS, pidAlive } from '../lib/util.mjs';
 import { engineLoop, engineDriver, BEAT_MS, BEAT_LOST_MS } from '../lib/engine.mjs';
 import { S, setup, of, settle, started, serveUntilUrl } from './engine-kit.mjs';
@@ -76,7 +76,7 @@ test('engine: an engine that finds the lock held by the engine of a stopped serv
   fs.mkdirSync(lock);
   fs.writeFileSync(path.join(lock, 'owner'), `${old.pid}\n`);
   fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: old.pid, via: 'serve', url: null, parent: gone }));
-  const next = spawn(process.execPath, [SCRIPT, '_engine'], { cwd: e.dir, env: e.env() });
+  const next = track(spawn(process.execPath, [SCRIPT, '_engine'], { cwd: e.dir, env: e.env() }));
   let out = '';
   next.stdout.on('data', (d) => (out += d));
   next.stderr.on('data', (d) => (out += d));
@@ -140,7 +140,7 @@ test('engine: an engine started by a hub ends and lets go of its lock when the h
   const lock = path.join(e.dir, '.minions', 'local', 'engine.lock');
   const reused = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   const start = `const c = require('node:child_process').spawn(process.execPath, [${S}, '_engine', '--parent', '${reused.pid}', '--parent-pipe', '--via', 'hub'], { stdio: ['pipe', 'ignore', 'ignore'], detached: true, windowsHide: true }); console.log(c.pid); setInterval(() => {}, 1000);`;
-  const hub = spawn(process.execPath, ['-e', start], { cwd: e.dir, env: e.env(), stdio: ['ignore', 'pipe', 'ignore'] });
+  const hub = track(spawn(process.execPath, ['-e', start], { cwd: e.dir, env: e.env(), stdio: ['ignore', 'pipe', 'ignore'] }));
   let engine = null;
   try {
     engine = await new Promise((r) => hub.stdout.once('data', (d) => r(Number(String(d).trim()))));

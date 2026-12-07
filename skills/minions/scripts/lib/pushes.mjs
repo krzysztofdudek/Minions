@@ -207,21 +207,26 @@ export function followCi(ctx, repo) {
     if (ended.has(push.commit)) break;
     unread.push(push);
   }
-  // a run still going takes no place of the limit; the oldest push without a result is asked even past it, or a run that ends last is never read
+  // the oldest push without a result is never passed over for a newer one, or a run that ends last is never read; the others take the rest, least recently asked first, the older first among those never asked
   const oldest = unread.at(-1);
-  let read = 0;
+  const pollKeyOf = (push) => `${ctx.root}\0${keyOf(repo)}\0${push.commit}`;
+  const gated = (push) => polledAt.has(pollKeyOf(push)) && realMs() - polledAt.get(pollKeyOf(push)) < POLL_MS;
+  const turns = unread.slice(0, -1).reverse().sort((x, y) => (polledAt.get(pollKeyOf(x)) ?? 0) - (polledAt.get(pollKeyOf(y)) ?? 0));
+  const chosen = new Set();
+  for (const push of turns) {
+    if (chosen.size >= MOST_FOLLOWED - 1) break;
+    if (!gated(push)) chosen.add(push);
+  }
+  if (oldest && !gated(oldest)) chosen.add(oldest);
   for (const push of unread) {
-    if (read >= MOST_FOLLOWED && push !== oldest) continue;
-    const pollKey = `${ctx.root}\0${keyOf(repo)}\0${push.commit}`;
-    if (polledAt.has(pollKey) && realMs() - polledAt.get(pollKey) < POLL_MS) continue;
-    polledAt.set(pollKey, realMs());
+    if (!chosen.has(push)) continue;
+    polledAt.set(pollKeyOf(push), realMs());
     const list = gh(ctx, dir, ['run', 'list', '--commit', push.commit, '--json', 'databaseId,name,workflowName,status,conclusion,url', '--limit', '50']);
     if (list.missing) return blind(push, 'gh is not installed on this machine');
     if (!list.ok) return blind(push, `gh run list ended with an error: ${cut(list.err.split('\n')[0] ?? '', 160)}`);
     const runs = parseJson(list.out);
     if (!Array.isArray(runs)) return blind(push, 'gh run list answered something the tool does not read');
     if (runs.some((r) => r.status !== 'completed')) continue;
-    read++;
     if (!runs.length) continue;
     const failed = runs.filter((r) => FAILED.has(r.conclusion)).map((r) => {
       const view = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--json', 'jobs']);
