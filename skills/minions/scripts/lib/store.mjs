@@ -4,7 +4,7 @@ import { REC } from './root.mjs';
 import { compareEvents, maxNumbers, KINDS, KIND_BY_DO, numberingWriter, labelBlock, LABEL_BLOCK, aliasPrefix, aliasSeq, aliasStem } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { noteWriter } from './copies.mjs';
-import { dirLock, ensureDir, nowIso, randomBase36, Refusal, hasWords } from './util.mjs';
+import { dirLock, ensureDir, nowIso, pidAlive, randomBase36, Refusal, hasWords } from './util.mjs';
 
 export const NEXT = '+';
 
@@ -26,6 +26,37 @@ export function writerId(root) {
   const id = randomBase36(8);
   fs.writeFileSync(file, id + '\n');
   return id;
+}
+
+// the boards of every process read these: while a landing runs, no process starts a card of the areas of its batches
+export function markLanding(root, ids) {
+  const dir = localDir(root, 'landing');
+  ensureDir(dir);
+  for (const id of ids) fs.writeFileSync(path.join(dir, id), `${process.pid}\n`);
+  return () => {
+    for (const id of ids) fs.rmSync(path.join(dir, id), { force: true });
+  };
+}
+
+export function landingIds(root) {
+  const dir = localDir(root, 'landing');
+  const ids = new Set();
+  let names = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return ids;
+  }
+  for (const id of names) {
+    let pid = 0;
+    try {
+      pid = Number(fs.readFileSync(path.join(dir, id), 'utf8'));
+    } catch {
+      continue;
+    }
+    if (pidAlive(pid)) ids.add(id);
+  }
+  return ids;
 }
 
 export function loopFile(root) {

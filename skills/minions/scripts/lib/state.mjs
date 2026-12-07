@@ -69,6 +69,7 @@ export class Board {
     this.notes = new Map();
     this.seen = null;
     this.engine = { on: false, at: null, machine: null };
+    this.landing = new Set();
     this.ownerActs = [];
     this.fine = new Set();
     this.cleared = new Map();
@@ -795,6 +796,7 @@ export class Board {
 
   holdsArea(batch) {
     if (this.waitsOnAnswers(batch)) return false;
+    if (this.landing.has(batch.id)) return true;
     return batch.state !== 'reported' || !(this.batchHold(batch) || this.landsByEngine(batch));
   }
 

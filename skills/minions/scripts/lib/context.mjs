@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readEvents, append, appendWith, localDir, recDir, writerId } from './store.mjs';
+import { readEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, isAncestor, checkoutOf, forgetPlaces, readAgentMark } from './git.mjs';
@@ -73,6 +73,7 @@ export class Ctx {
         return dir ? isAncestor(dir, a, c) : false;
       };
       b.ender = this.endsAgents ? writerId(this.root) : null;
+      b.landing = landingIds(this.root);
       this._board = b;
     }
     return this._board;
