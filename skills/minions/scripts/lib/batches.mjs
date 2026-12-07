@@ -1480,15 +1480,19 @@ function landBatch(ctx, batch, { auto = false, named = null, lockWait, turn } = 
     b = ctx.board();
     batch = b.batches.get(batch.id);
     if (batch.state !== 'reported') return { lines: recovered, batch };
-    const wait = b.targetWait(batch.repo ?? null);
-    if (wait && !batch.active.includes(wait.card.id)) throw waitRefusal(ctx, batch, wait);
-    const gone = batch.here ? [] : leftCommits(b, batch, repoDir, batch.tip ?? batch.branch);
-    if (gone.length) {
-      const back = leftBack(ctx, batch, gone);
-      return { ...back, lines: [...recovered, ...back.lines] };
+    try {
+      const wait = b.targetWait(batch.repo ?? null);
+      if (wait && !batch.active.includes(wait.card.id)) throw waitRefusal(ctx, batch, wait);
+      const gone = batch.here ? [] : leftCommits(b, batch, repoDir, batch.tip ?? batch.branch);
+      if (gone.length) {
+        const back = leftBack(ctx, batch, gone);
+        return { ...back, lines: [...recovered, ...back.lines] };
+      }
+      const r = batch.here ? landHereBatch(ctx, batch, { repoDir, auto }) : deliversPr(b) ? landPr(ctx, batch, { repoDir, auto, named, away }) : landInWorktree(ctx, batch, { repoDir, auto, turn });
+      return { ...r, lines: [...recovered, ...r.lines] };
+    } catch (e) {
+      throw withLines(e, recovered);
     }
-    const r = batch.here ? landHereBatch(ctx, batch, { repoDir, auto }) : deliversPr(b) ? landPr(ctx, batch, { repoDir, auto, named, away }) : landInWorktree(ctx, batch, { repoDir, auto, turn });
-    return { ...r, lines: [...recovered, ...r.lines] };
   } finally {
     release();
   }
@@ -1956,9 +1960,17 @@ function landedRange(b, repoDir, batch, commit, green) {
   return [batch.base, commit];
 }
 
-function landPr(ctx, batch, { repoDir, auto, named, away }) {
-  const b = ctx.board();
+function landPr(ctx, batch, opts) {
   const lines = [];
+  try {
+    return landPrSteps(ctx, batch, opts, lines);
+  } catch (e) {
+    throw withLines(e, lines);
+  }
+}
+
+function landPrSteps(ctx, batch, { repoDir, auto, named, away }, lines) {
+  const b = ctx.board();
   const remade = away ? null : remakeWorktree(ctx, batch, repoDir);
   if (remade) lines.push(remade);
   const dirty = away ? [] : uncommitted(ctx, batch);
