@@ -152,7 +152,7 @@ export function cmdTag(ctx) {
     if (change === 'park') {
       ctx.append([...before, { do: 'tag', tag, state: 'parked', why: a.get('why') }]);
       said();
-      const n = b.tagCards(tag).filter((c) => b.column(c) !== 'done').length;
+      const n = b.tagCards(tag).filter((c) => !['done', 'dropped'].includes(b.column(c))).length;
       ctx.out(`tag ${tag} parked: ${plural(n, 'card')} put away`);
       return;
     }
