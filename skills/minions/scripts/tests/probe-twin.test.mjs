@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, git, wtOf, codeOf } from './helpers.mjs';
+import { tick, of } from './engine-kit.mjs';
+import { prBoard } from './deliver-pr-kit.mjs';
 
 const SAYS = (word) => `import fs from 'node:fs';\nlet t = '';\ntry { t = fs.readFileSync('about.txt', 'utf8'); } catch {}\nprocess.exit(t.includes('${word}') ? 0 : 1);\n`;
 
@@ -89,13 +91,14 @@ test('a standing probe a batch turns red without naming a twin still sends the b
   assert.ok(!e.events().some((x) => x.do === 'probe.retire'));
 }));
 
-function faultyProbe(e, { landed = false } = {}) {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+function faultyProbe(e, { landed = false, start = () => e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]) } = {}) {
+  start();
   e.ok(['add', 'about page', '--c', '[run] green', '--class', 'routine', '--words', 'add an about page']);
   writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), 'process.exit(1)\n');
   assert.match(e.ok(['probe', '1', 'node {probes}/p/about.mjs']), /^P1 guards card 1: red now/m);
   const before = git(e.dir, 'rev-parse', 'HEAD');
   if (landed) commitFile(e.dir, 'about.txt', 'about us\n', 'about page');
+  if (landed && git(e.dir, 'remote')) git(e.dir, 'push', '-q', 'origin', 'main');
   const wt = wtOf(e.ok(['dispatch', '1']));
   writeFile(path.join(e.dir, '.minions', 'probes', 'B1', 'about.mjs'), SAYS('about us'));
   const twin = { replaces: 'P1', cmd: 'node {probes}/B1/about.mjs', files: [path.join(e.dir, '.minions', 'probes', 'B1', 'about.mjs')], at: before, why: 'the old one exits 1 whatever the page says' };
@@ -212,5 +215,34 @@ test("a worker that replaces a reviewer's probe does not land on it: the swap an
   assert.ok(brief.includes(`git diff ${seen}..`));
   assert.match(brief, /V1 asked for changes at \w+, and no reviewer has approved the probe replacement as it stands now/);
   assert.match(out, /^B1 landed at /m);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('the engine lands a batch that only replaces a probe of its own card together with another batch', withEnv({}, (e) => {
+  const { twin, report } = faultyProbe(e, { landed: true });
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'an idle worker']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const lock = path.join(e.dir, '.minions', 'local', 'engine.lock');
+  writeFile(path.join(lock, 'owner'), `${process.pid}\n${new Date().toISOString()}\nengine\n`);
+  writeFile(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'serve', url: null, parent: null }));
+  e.ok(['add', 'a contact page', '--c', '[run] green', '--area', 'contact', '--words', 'add a contact page']);
+  const other = wtOf(e.ok(['dispatch', '2']));
+  commitFile(other, 'contact.txt', 'contact\n', '2: contact page');
+  assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: other }), /^B2 reported: the engine lands it/m);
+  assert.match(report([twin]).out, /^B1 reported: waits for a review/m);
+  judge(e, 'V1');
+  assert.equal(of(e, 'batch.land').length, 0);
+  assert.match(tick(e), /B\d B\d landed together at /);
+  assert.deepEqual(['B1', 'B2'].map((x) => e.json(['show', x]).state), ['landed', 'landed']);
+  assert.deepEqual(['1', '2'].map((x) => e.json(['show', x]).column), ['done', 'done']);
+  assert.deepEqual(e.json(['health', 'probes']).items.map((p) => [p.label, p.state]), [['P2', 'green']]);
+}));
+
+test('with deliver pr a batch that only replaces a probe of its own card lands after its review, without a pull request', withEnv({}, (e) => {
+  const { twin, report } = faultyProbe(e, { landed: true, start: () => prBoard(e) });
+  assert.match(report([twin]).out, /^B1 reported: waits for a review/m);
+  const { out } = judge(e, 'V1');
+  assert.match(out, /^B1 landed at /m);
+  assert.match(out, /^P1 retired: its twin P2 guards card 1 now$/m);
   assert.equal(e.json(['show', '1']).column, 'done');
 }));

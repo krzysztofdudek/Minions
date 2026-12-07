@@ -422,7 +422,7 @@ A batch can live in theirs.
   A card the owner takes out of the batch (`cancel`) still goes back to Ready.
   A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free.
   Then:
-  - runs every probe of the batch's cards in the worktree; a probe that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail;
+  - runs every probe of the batch's cards in the worktree, except one this report replaces (6.4); a probe that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail;
   - when a review before landing is required and none has passed: `B3 reported: waits for a review. Your part is done.` The console sees the review among its moves; the worker is not told how to open one;
   - otherwise, when the engine lands (`land.auto` on, `deliver` local, the engine on and driven by a server or the hub on this machine): `B3 reported: the engine lands it with the other batches that are ready. Your part is done.`, or, while a question holds one of its cards, `B3 reported: card 21 is held by Q4; the engine lands it after the answer. Your part is done.`.
     The report waits for no landing; the engine lands the batch (7.7, Landing together);
@@ -496,7 +496,7 @@ The tool computes it:
 1. For each finding with `blocks: true` and a probe, the tool registers the probe (6.4) in the review worktree.
    A failing probe confirms the finding.
    A passing probe turns it into an ordinary finding and the answer says so.
-2. A finding with `blocks: true` and no probe is confirmed only when the scope is one batch that holds a critical card.
+2. A finding with `blocks: true` and no probe is confirmed only when the scope is one batch that holds a critical card or replaces a probe of its own card (6.4).
    Elsewhere it becomes an ordinary finding and the answer says so.
 3. Batch scope: confirmed findings → verdict `changes`: the batch goes back to its worker, the probes attach to the card in `about` (the first card of the batch when none is named), and the worker's brief lists the findings.
    No confirmed finding → `approve`: the answer starts `V2 approve: B3`, and the batch lands if `land.auto` is on.
@@ -540,6 +540,7 @@ The tool computes it:
 After `changes`, the worker fixes and reports again (7.5).
 When every confirmed finding had a probe and every probe passes, the batch needs no further review: it passes on its probes at the tip of the first report after the verdict that its probes did not send back.
 A confirmed finding without a probe needs a delta round.
+A batch that replaces a probe of its own card (6.4) passes only while a reviewer has approved that replacement as it stands: otherwise it waits for a review of the replacement and of every commit since the last review, also on a batch that has spent its `rounds`.
 
 A pass on probes, like an `approve` below, covers that tip and nothing after it.
 When the batch comes back after it (a red landing, a conflict) and its worker reports again with new commits, it waits for a full review of the commits since that tip, also on a batch that has spent its `rounds`.
@@ -630,6 +631,7 @@ It refuses a card that an open question holds.
 When the folder of a batch's worktree is gone and its branch is intact, `land` makes the worktree again.
 
 `revert <B>` is built the same way as a landing, in a detached worktree the tool makes for it and removes after: the revert commit (`git revert -m 1` for a merge), the landing check and the probes on it, then the target moves to it as in step 5.
+A batch that brought no commit of its own (6.4) is reverted in the record only: `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
 It records `batch.revert` and returns the cards to Ready.
 The owner's staged and unstaged work is never part of it.
 With `deliver pr` the revert moves nothing: it waits on a branch of its own for a pull request, and the cards go back to Ready only once the fetched target holds it (7.7.1, item 7).
