@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, revParse } from './git.mjs';
 import { runCommand, probesDir } from './runs.mjs';
-import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, PROBE_TIMEOUT } from './probes.mjs';
+import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, PROBE_TIMEOUT } from './probes.mjs';
 import { worktreePath, removeWorktree } from './batches.mjs';
 import { parseLabel } from './ids.mjs';
 import { twinsOf } from './state.mjs';
@@ -51,8 +51,12 @@ export function twinEntries(ctx, batch, twins, cards, wt, refuse) {
       } catch {}
       if (!ok) refuse(`${at}: ${f} is not a file`);
     }
+    if (namesMainCheckout(ctx.root, x.cmd)) refuse(`${at}: its command names the board's folder by its full path, ${ctx.root}, where its file is not recorded and can change unseen: name it as {probes}/${twinFolder(batch)}/<its file name>`);
     const names = sources.map((f) => path.basename(f));
     if (new Set(names).size !== names.length) refuse(`${at}: two of its files share the name ${names.find((n, k) => names.indexOf(n) !== k)}`);
+    for (const n of names) {
+      if (!x.cmd.includes(`{probes}/${twinFolder(batch)}/${n}`)) refuse(`${at}: its file ${n} is not named in its command as {probes}/${twinFolder(batch)}/${n}`);
+    }
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
     const commit = repoDir ? revParse(repoDir, x.at.trim()) : null;
     if (!commit) refuse(`${at}: ${x.at.trim()} is no commit${repoDir ? ` in ${repoDir}` : ''}`);
