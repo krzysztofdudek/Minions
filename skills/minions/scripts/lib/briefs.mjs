@@ -5,7 +5,7 @@ import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards } from './batches.mjs';
-import { probesDir, runLine } from './runs.mjs';
+import { probesDir, runLine, substitute } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { replaceable, twinFolder, twinLines } from './twins.mjs';
 import { backReason, rewriteParts } from './moves.mjs';
@@ -184,9 +184,10 @@ export function workerBrief(ctx, batch) {
     cl.push(...requirementLines(ctx, c, budget, reqShown));
     cl.push(...addedLines(b, c));
     const items = c.criteria.map((x) => critText(b, x));
+    const vars = { probes: probesDir(ctx.root), dir: batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), root: ctx.root };
     for (const pid of c.probes) {
       const p = b.probes.get(pid);
-      if (p && !p.retired) items.push(`probe P${p.no} passes: \`${p.cmd}\` (fails now; you cannot change it)`);
+      if (p && !p.retired) items.push(`probe P${p.no} passes: \`${substitute(p.cmd, vars)}\` (fails now; you cannot change it)`);
     }
     if (items.length) {
       cl.push('   done when:');
@@ -240,7 +241,7 @@ export function workerBrief(ctx, batch) {
   out.push('', '## How you work',
     `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use \`git stash\` (all worktrees share one list): commit instead.`,
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
-    ...(replaceable(b, batch).length ? [`   The same for a standing probe whose act your cards deliberately change: write its twin, one command red at a commit before the fix it guards and green on your tip, its files outside your checkout, in ${path.join(probesDir(ctx.root), twinFolder(batch))}${path.sep}, named in the command by that full path. List it under "probe_twins" as {replaces: "P<n>", cmd, files: [<their paths>], at: <that commit>, why}; the tool retires the old one when the batch lands. Never touch a probe your cards do not change.`] : []),
+    ...(replaceable(b, batch).length ? [`   The same for a standing probe whose act your cards deliberately change: write its twin, one command red at a commit before the fix it guards and green on your tip, its files outside your checkout, written in ${path.join(probesDir(ctx.root), twinFolder(batch))}${path.sep} and named in the command as {probes}/${twinFolder(batch)}/<its file name>. List it under "probe_twins" as {replaces: "P<n>", cmd, files: [<their paths>], at: <that commit>, why}; the tool retires the old one when the batch lands. Never touch a probe your cards do not change.`] : []),
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
     '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.',
     ...(logged ? [`   Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
@@ -673,7 +674,7 @@ function waitSituation(ctx, lead) {
   if (!w) return { cards, text: 'What this call was raised for no longer waits on the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const cardNo = b.cards.get(w.ref)?.no ?? '<card>';
   const open = b.questionsOpen().filter((q) => w.cards.some((id) => q.blocks.includes(id) || q.card === id) && b.takeable(q));
-  const back = open.map((q) => `Q${q.no} asks the owner about it: "${q.text}"${q.options.length ? ` (${q.options.join(' | ')})` : ''}. How to repair a defect no command shows, and whether to show it first, is the lead's: take the question back and decide it yourself: ${ctx.cmd(`answer Q${q.no} --take-back --note "…"`)}. When it asks what the product should do, it stays with him: ${w.kind === 'unshown' ? ctx.cmd(`lead L${lead.no} --made Q${q.no} --note "…"`) : 'ask him again in a question that says only that'}`);
+  const back = open.map((q) => `Q${q.no} asks the owner about it: "${q.text}"${q.options.length ? ` (${q.options.join(' | ')})` : ''}. How to repair a defect no command shows, and whether to show it first, is the lead's: take the question back and decide it yourself: ${ctx.cmd(`answer Q${q.no} --take-back --note "…"`)}. When it asks what the product should do, it stays with him: ${['unshown', 'unheld'].includes(w.kind) ? ctx.cmd(`lead L${lead.no} --made Q${q.no} --note "…"`) : 'ask him again in a question that says only that'}`);
   const answer = w.kind === 'unshown' ? [...b.questions.values()].filter((q) => q.answer && !q.answer.takenBack && q.answer.by !== 'engine' && (q.blocks.includes(w.ref) || (q.card === w.ref && b.leads.has(q.lead)))).pop() : null;
   const own = {
     unlanded: [`land it: ${w.move}; when it cannot land, the tool says why, and that reason is what you settle`, `cancel it when its work is no longer wanted: ${ctx.cmd(`cancel ${b.label(w.ref)} --why "…"`)}`],

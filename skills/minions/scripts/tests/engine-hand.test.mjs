@@ -490,6 +490,22 @@ test('engine: an answer in words the tool does not read keeps the default in for
   assert.equal(of(e, 'lead.open').length, 1);
 }));
 
+const CLOSES_UNREAD = `${HEAD}const out = m('lead', label, '--note', 'closed without reading the words');
+fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'close-' + label + '.txt'), out.stdout + out.stderr);
+`;
+
+test('engine: a lead call on an answer the tool cannot read stays open until the answer is read, and no second call comes meanwhile', withEnv({ env: midday() }, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'closes-unread.mjs', CLOSES_UNREAD), '--words', 'use the script']);
+  e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
+  e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
+  for (let i = 0; i < 3; i++) { tick(e); await settle(e); }
+  assert.equal(of(e, 'lead.open').filter((l) => l.situation === 'keeps').length, 1, 'one call for the unread answer, and no second one while it is open');
+  assert.equal(e.json(['show', 'L1']).state, 'open', 'a close without the reading is refused');
+  assert.match(fs.readFileSync(path.join(e.dir, '..', 'close-L1.txt'), 'utf8'), /waits for the reading of Q1: its answer is in words the tool cannot read against the default/);
+  assert.equal(e.json(['show', 'Q1']).answer.ruled, undefined, 'nothing was recorded as read');
+}));
+
 test('engine: a runner that cannot start asks the owner in plain words once, and keeps the cause for the agents', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'secure it', '--c', 'it is safe', '--area', 'a', '--words', 'w']);

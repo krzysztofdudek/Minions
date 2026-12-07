@@ -25,3 +25,19 @@ test('a question whose only card is dropped leaves the owner\'s list with its re
   assert.match(e.ok(['owner']), /Q1: Which way\? · holds card 1/, 'it comes back once the card is reopened');
   assert.doesNotMatch(e.ok(['show', 'Q1']), /withdrawn:/);
 }));
+
+test('a question that would hold only finished work is refused with the flag that fits, and nothing is recorded', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'One', '--done', '--note', 'in 0.9', '--ref', 'jira:A-1', '--words', 'w']);
+  for (const blocks of ['1', 'jira:A-1']) {
+    const refused = e.run(['ask', 'Which way?', ...parts({ blocks })]);
+    assert.notEqual(refused.code, 0, `a question that holds ${blocks} is refused`);
+    assert.match(refused.all, /would hold only finished work \(card 1\)/);
+    assert.match(refused.all, /--nothing-waits/);
+  }
+  assert.doesNotMatch(e.ok(['owner']), /Which way\?/, 'nothing was recorded');
+  assert.match(e.ok(['ask', 'Which way?', ...parts()]), /^Q1 asked to the owner: holds nothing$/m);
+  assert.match(e.ok(['ask', 'Which order for the card?', ...parts(), '--card', '1']), /^Q2 asked to the owner: holds nothing$/m, 'a question about a finished card is still asked');
+  assert.match(e.ok(['owner']), /Q1: Which way\?/);
+  assert.match(e.ok(['owner']), /Q2: Which order for the card\?/);
+}));

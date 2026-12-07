@@ -756,8 +756,17 @@ export class Board {
       for (const r of this.requirementsOf(card)) if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });
       if (card.sent) out.push({ kind: 'sent', of: card });
     }
+    if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
     for (const q of this.holdsOn(card)) out.push({ kind: 'question', question: q });
     return out;
+  }
+
+  waitsForRelease(card) {
+    return this.m(`release:${card.id}`, () => {
+      if (this.column(card) !== 'ready') return null;
+      const probes = this.liveProbes(card).filter(readsReleaseNotes);
+      return probes.length ? probes : null;
+    });
   }
 
   holdsOn(card) {
@@ -1112,12 +1121,12 @@ export class Board {
     return this.debtOver(d) || this.looksOverdue(d).length > 0;
   }
 
-  // a question that a lead asked the owner about a defect no command shows, and that no lead has read since such a defect became the lead's to decide: what the product should do stays with him
+  // a question a lead asked the owner about a defect no command shows, which a lead may take back until a call on the defect or on a batch that waits for it leaves it with the owner
   takeable(q) {
     if (q.answer || q.to !== 'owner' || q.by === 'owner') return false;
     const first = this.originOf(q).id;
-    const calls = [...this.leads.values()].filter((l) => l.situation === 'wait' && l.key?.startsWith('unshown:') && (q.blocks.includes(l.ref) || q.card === l.ref) && (l.outcome?.made === first || l.outcome?.made === q.id));
-    return calls.length > 0 && !calls.some((l) => l.outcome.product);
+    const calls = [...this.leads.values()].filter((l) => l.situation === 'wait' && (l.key?.startsWith('unshown:') || l.key?.startsWith('unheld:')) && waitCards(l).some((id) => q.blocks.includes(id) || q.card === id) && (l.outcome?.made === first || l.outcome?.made === q.id));
+    return calls.some((l) => l.key.startsWith('unshown:')) && !calls.some((l) => l.outcome.product);
   }
 
   questionsOpen() {
@@ -1131,9 +1140,13 @@ export class Board {
   withdrawnOf(q) {
     return this.m(`withdrawn:${q.id}`, () => {
       const held = this.heldAll(q);
-      if (q.answer || !held.length || !held.every((c) => ['done', 'delivered', 'dropped'].includes(this.column(c)))) return null;
+      if (q.answer || !this.allFinished(held)) return null;
       return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
     });
+  }
+
+  allFinished(cards) {
+    return cards.length > 0 && cards.every((c) => ['done', 'delivered', 'dropped'].includes(this.column(c)));
   }
 
   heldAll(q) {
@@ -1304,6 +1317,10 @@ export class Board {
 
 const byNo = compareNos;
 
+export function waitCards(l) {
+  return l.key?.startsWith('unheld:') && l.cards?.length ? l.cards : [l.ref];
+}
+
 export function twinText(twin) {
   const head = `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
   if (!twin.landed.length) return `${head}: neither lands until one is cancelled`;
@@ -1369,9 +1386,16 @@ function acceptAtAdd(b, card, e) {
   return null;
 }
 
+const RELEASE_NOTES = 'CHANGELOG.md';
+
+function readsReleaseNotes(probe) {
+  return String(probe.cmd ?? '').includes(RELEASE_NOTES);
+}
+
 export function blockerText(x) {
   if (x.kind === 'after') return `card ${x.card.no}`;
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
+  if (x.kind === 'release') return `the release (a probe reads ${RELEASE_NOTES})`;
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;

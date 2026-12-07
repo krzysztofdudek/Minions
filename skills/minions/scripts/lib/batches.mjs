@@ -209,6 +209,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
     if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
+    if (b.waitsForRelease(c)) throw new Refusal(`card ${c.no} waits for the release: a probe reads ${CHANGELOG}, and a batch may not edit that file`, ctx.cmd(`show ${c.no}`));
     const bl = b.dispatchBlockers(c);
     if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => blockerText(x)).join(', ')}`, ctx.cmd(`show ${bl[0].card ? bl[0].card.no : bl[0].question ? 'Q' + bl[0].question.no : c.no}`));
     if (b.unshaped(c)) throw new Refusal(`card ${c.no} has no criterion and no probe: nobody could tell when it is done`, ctx.cmd(`edit ${c.no} --c "<criterion>"`));
@@ -2299,19 +2300,27 @@ export function takeover(ctx, batch, { worker, model, why, hand = false }) {
 
 // stopped before the copy is read: a write after that read would be lost
 // not the agent that makes this call: a worker that reports a batch left with no card cancels it from its own process
+// the pid of another writer's agent means nothing on this machine: only this writer's agents are stopped
 function stopAgentsOn(ctx, batch) {
   const self = String(ctx.env.MINIONS_AGENT ?? '');
+  const mine = writerId(ctx.root);
   const running = [...ctx.board().agents.values()].filter((a) => a.ref === batch.id && a.state === 'running' && `${splitId(a.id)[0]}-A${a.first}` !== self);
-  for (const a of running) stopAgentTree(ctx, a);
-  if (running.length) reconcileAgents(ctx);
-  return running;
+  const stopped = running.filter((a) => splitId(a.id)[0] === mine);
+  for (const a of stopped) stopAgentTree(ctx, a);
+  if (stopped.length) reconcileAgents(ctx);
+  return { stopped, elsewhere: running.filter((a) => splitId(a.id)[0] !== mine) };
+}
+
+function machineOfWriter(root, writer) {
+  const names = readEvents(root).filter((e) => e.do === 'clone' && e.machine && splitId(e.id)[0] === writer);
+  return names.at(-1)?.machine ?? 'another machine';
 }
 
 export function cancel(ctx, batch, why) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
-  const stopped = stopAgentsOn(ctx, batch);
+  const { stopped, elsewhere } = stopAgentsOn(ctx, batch);
   dropScopeRefs(b, batch, ctx.repoDir(batch.repo ?? null, { quiet: true }));
   if (batch.busy) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
@@ -2319,6 +2328,7 @@ export function cancel(ctx, batch, why) {
   }
   const lines = [`B${batch.no} cancelled: cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   for (const a of stopped) lines.push(`${b.label(a)} stopped: it worked on B${batch.no}, which is cancelled`);
+  for (const a of elsewhere) lines.push(`${b.label(a)} is not stopped here: it worked on B${batch.no}, which is cancelled, and still runs on ${machineOfWriter(ctx.root, splitId(a.id)[0])}`);
   for (const x of b.openBatches().filter((y) => y.on === batch.id)) lines.push(`B${x.no} stands on B${batch.no} and holds its work: it cannot be reported, recorded or landed now; ${ctx.cmd(`cancel B${x.no} --why "B${batch.no}, which it stood on, was cancelled"`)} sends its cards back to Ready to start again from ${targetOf(b, batch.repo ?? null).name}`);
   if (!batch.here && batch.worktree) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
