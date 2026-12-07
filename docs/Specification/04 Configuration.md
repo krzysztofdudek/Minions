@@ -85,7 +85,7 @@ Who clears a change to what protects (9): the owner, with `fine`, always.
 A reviewer, only while the owner has `review.clears` on: it clears a change listed in its brief with a reason, which the record keeps as what that reviewer said, never as something seen; or it doubts it, and then the change stays flagged until the owner answers the question the lead writes him (7.6).
 A reviewer never judges a change it made: a review whose list holds a change of a batch it worked, or a probe it retired, is refused, as for the scope of a verdict.
 
-`seen` is not a command: only the board page records it, when the owner presses "I have seen these" on Rules or on Plan, and the page asks first.
+`seen` is not a command: only the board page records it, when the owner presses "I have seen these" on Rules, and the page asks first.
 The list of what was recorded in his name ends at the last `seen` that came from the board, so an agent cannot hide an invented act behind an invented `seen`.
 The same `seen` is the line the screen Plan marks its changes from (10.3): the board as it stood then is the record's events folded up to it, and with no `seen` yet it is the board at `init`.
 There is one mark of what he has seen, not one per screen.

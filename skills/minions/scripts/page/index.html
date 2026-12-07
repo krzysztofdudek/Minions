@@ -651,88 +651,118 @@ div.ag.ltile:hover { background: transparent; }
 .lands .ev { justify-content: center; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 
-.reg .pane-b { display: flex; flex-direction: column; }
-.reg-top { padding: 6px 18px 4px; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; }
-.reg-top p { font-size: 13.5px; line-height: 1.55; }
-.reg-top .lbl { display: block; margin-bottom: 8px; }
 .scrit li { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 7px 0; border-top: 1px solid var(--border); font-size: 13px; }
 .scrit li:first-child { border-top: 0; padding-top: 0; }
-.pinned { margin-top: 12px; }
 .regwrap { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 6px 6px; }
 .body.plan { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
 .planmain > .plan-p { flex: 1 1 auto; }
-.plan-p .pane-b { padding: 4px 8px 14px; }
-.pg { border-bottom: 1px solid var(--border); padding: 4px 0 8px; }
-.pg:last-child { border-bottom: 0; }
-.pg-h { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 3px 8px; width: 100%; text-align: left; padding: 11px 10px 8px; border-radius: 9px; align-items: center; }
-.pg-h:hover { background: rgba(255,255,255,.022); }
-.pg-h .chev { display: grid; place-items: center; color: var(--gray); }
-.pg-h .chev svg { width: 14px; height: 14px; }
-.pg-t { font-weight: 650; font-size: 14.5px; letter-spacing: -.005em; overflow-wrap: anywhere; }
-.pg-f { grid-column: 2; font-size: 12.5px; color: var(--gray); line-height: 1.5; }
-.pg-f b { color: var(--bone); font-weight: 600; }
-.pg-f .mono, .prow .pm .mono { font-family: var(--mono); font-size: max(11.5px, var(--t-min, 0px)); }
-.pm .sep, .pg-f .sep { color: var(--gray2); padding: 0 6px; }
-.plist { padding: 0 2px 0 20px; display: flex; flex-direction: column; gap: 1px; }
-.prow { display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left; padding: 8px 10px; border-radius: 9px; }
-.prow:hover { background: rgba(255,255,255,.022); }
-.prow[aria-current="true"] { background: var(--panel2); box-shadow: inset 2px 0 0 var(--gold); }
-.prow .pt { display: flex; gap: 8px; font-size: 13.5px; line-height: 1.45; }
-.prow .pt .no { font: 500 max(11.5px, var(--t-min, 0px))/1.7 var(--mono); color: var(--gray); flex: none; min-width: 30px; }
-.prow .ptx { min-width: 0; overflow-wrap: anywhere; }
-.prow .pm { padding-left: 38px; font-size: 12px; color: var(--gray); line-height: 1.5; overflow-wrap: anywhere; }
-.prow .pw { color: var(--bone); font-weight: 500; }
-.pli.req .ptx { font-weight: 600; }
-.pcut > ol { margin: 0 0 4px 26px; padding-left: 10px; border-left: 1px solid var(--lit); display: flex; flex-direction: column; gap: 1px; }
-.pnote { padding: 3px 10px 6px 48px; font-size: 12px; color: var(--gray); }
-.pdone { padding: 4px 0 2px; font-size: 12.5px; }
-.pdone-b { margin-left: 48px; color: var(--gray); }
-.pdone > ol, .paway > ol { margin-top: 4px; display: flex; flex-direction: column; gap: 1px; }
-.pli.done .ptx, .pli.away .ptx { color: var(--gray); }
-.paway { padding: 8px 0 0; }
-.paway > .lbl { display: block; padding: 0 10px 2px 48px; }
-#plan-strip { flex: none; padding: 8px 8px 0; }
-.pstrip { margin: 0 2px 2px; padding: 10px 12px; border: 1px solid var(--lit); border-radius: 10px; background: var(--panel2); display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 12.5px; }
-.pstrip .pst-t { flex: 1 1 260px; min-width: 0; line-height: 1.5; }
-.pstrip .pst-t b { color: var(--bone); font-weight: 600; }
-.pstrip .sep { color: var(--gray2); padding: 0 6px; }
-.pstrip .pst-c, .pstrip .sep { display: inline-block; white-space: nowrap; }
+.plan-p .pane-b { padding: 6px 6px 14px; }
+.tree { container-type: inline-size; position: relative; min-width: 0; }
+.tree .rw { display: flex; align-items: center; border-radius: 8px; min-width: 0; }
+.tree .rw:hover { background: rgba(255,255,255,.022); }
+.tree .rw.on { background: var(--panel2); box-shadow: inset 2px 0 0 var(--gold), inset 0 0 0 1px var(--lit); }
+.tree .rb { display: flex; align-items: center; gap: 9px; flex: 1 1 auto; min-width: 0; min-height: 38px; padding: 6px 8px; border-radius: 8px; text-align: left; width: 100%; }
+.tree .ch { width: 10px; flex: none; color: var(--gray); font-size: 15px; line-height: 1; transition: transform .15s var(--ease); display: inline-grid; place-items: center; }
+.tree .open > .rw .ch { transform: rotate(90deg); }
+.tree .ch.nil { visibility: hidden; }
+.tree .nm { font: 600 13.5px var(--sans); color: var(--bone); min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; flex: 0 1 auto; }
+.tree .d0 > .rw .nm { font-size: 15px; font-weight: 650; }
+.tree .nm.dim { color: var(--gray); }
+.tree .tt { flex: 1 1 0; min-width: 0; color: var(--gray); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree .mks { display: inline-flex; align-items: center; gap: 9px; flex: none; margin-left: auto; }
+.mk-you { display: inline-grid; place-items: center; min-width: 18px; height: 17px; padding: 0 5px; font: 600 max(10.5px, var(--t-min, 0px)) var(--mono); color: var(--ink); background: var(--gold); border-radius: 20px; }
+.mk-wk, .mk-fx { display: inline-flex; align-items: center; gap: 5px; font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--bone); }
+.mk-wk .lamp { width: 7px; height: 7px; }
+.mk-fx { color: var(--fail); }
+.tree .bar { width: 56px; height: 3px; background: var(--lit); border-radius: 2px; overflow: hidden; flex: none; }
+.tree .bar i { display: block; height: 100%; background: var(--proof); opacity: .85; }
+.tree .ct { color: var(--gray); font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); min-width: 44px; text-align: right; flex: none; }
+.tchip { display: inline-block; flex: none; font: 500 max(10.5px, var(--t-min, 0px))/16px var(--mono); color: var(--gray); border: 1px solid var(--lit); border-radius: 20px; padding: 0 7px; white-space: nowrap; }
+.tree .kids { margin-left: 13px; padding-left: 8px; border-left: 1px solid var(--border); }
+.tree .cd .rb { gap: 10px; padding-left: 8px; }
+.tree .cd .no { width: 34px; flex: none; font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--gray); }
+.tree .cd .tx { display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.tree .cd .pl { flex: 1 1 auto; min-width: 0; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tree .cd .meta { display: inline-flex; align-items: baseline; gap: 10px; flex: 0 1 auto; max-width: 62%; min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+.tree .st { font-size: 12px; color: var(--gray); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+.tree .st.w { color: var(--bone); }
+.tree .st.y { color: var(--gold); font-weight: 550; }
+.tree .st.f { color: var(--fail); }
+.tree .st .lamp { width: 7px; height: 7px; }
+.tree .cm .pchg { margin: 0; }
+.tree .al2, .tree .hd { font-size: 12px; color: var(--gray); min-width: 0; overflow-wrap: anywhere; }
+.tree .hd { white-space: nowrap; }
+.tree .cd.done .pl, .tree .cd.gone .pl { color: var(--gray); }
+.tree .cd.gone .pl { text-decoration: line-through; }
+.tree .cd.chg > .rw { box-shadow: inset 2px 0 0 var(--gold-dim); }
+.tree .cd.chg > .rw.on { box-shadow: inset 2px 0 0 var(--gold), inset 0 0 0 1px var(--lit); }
+.tree .rq > .rw .pl { font-weight: 600; }
+.tree .fold { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 8px 4px 27px; font-size: 12.5px; color: var(--gray); border-radius: 8px; width: 100%; text-align: left; }
+.tree button.fold:hover { color: var(--bone); background: rgba(255,255,255,.022); }
+.tree .fold u { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--lit); }
+.tree .pev .ev { margin-right: 6px; }
+#plan-b .hint { margin: 0 2px 8px; padding: 9px 12px; border: 1px solid rgba(248,215,148,.22); border-radius: 10px; background: rgba(248,215,148,.04); font-size: 13px; color: var(--bone); }
+.lnk.gold { color: var(--gold); border-color: var(--gold-dim); }
+@container (max-width: 560px) {
+  .tree .kids { margin-left: 7px; padding-left: 6px; }
+  .tree .bar { display: none; }
+  .tree .tt { display: none; }
+  .tree .cd .rb { align-items: flex-start; }
+  .tree .cd .no { padding-top: 2px; width: 30px; }
+  .tree .cd .tx { display: block; }
+  .tree .cd .pl { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .tree .cd .meta { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 2px 10px; margin-top: 2px; max-width: none; }
+  .tree .st { white-space: normal; align-items: baseline; }
+  .tree .rb { gap: 7px; padding: 6px; }
+  .tree .fold { padding-left: 22px; }
+}
+.insp.tdet { width: 380px; }
+@media (max-width: 1199px) { .insp.tdet { width: 330px; } }
+.tdet .tdh { display: flex; align-items: center; gap: 8px; padding-top: 10px; }
+.tdet .tdk { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 4px; font-size: 12.5px; color: var(--gray); }
+.tdet .tdk .kind { font: 600 max(11px, var(--t-min, 0px)) var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
+.tdet .tdk .st { display: inline-flex; align-items: center; gap: 6px; }
+.tdet .tdk .st.y { color: var(--gold); } .tdet .tdk .st.f { color: var(--fail); } .tdet .tdk .st.w { color: var(--bone); }
+.tdet .tdk .hd { margin-left: 4px; }
+.tdet h2 { font-size: 17px; line-height: 1.35; font-weight: 650; letter-spacing: -.01em; margin-top: 8px; overflow-wrap: anywhere; }
+.tdet .twhere { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; }
+.tdet .tline { color: var(--bone); font-style: italic; overflow-wrap: anywhere; }
+.tdet .tlinks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 4px; }
+.tdet .tback { color: var(--fail); }
+.tdet .lbl.in { display: inline; margin: 0 6px 0 0; }
+.tdet .cap { font-size: 12.5px; color: var(--gray); margin: 2px 0 8px; }
+.tdet .rgrp { margin-top: 6px; }
+.tdet .rgrp > summary { cursor: pointer; font-size: 12.5px; color: var(--bone); font-weight: 550; padding: 4px 0; }
+.tdet .rgrp > summary .n { font: 500 max(11px, var(--t-min, 0px)) var(--mono); color: var(--gray); }
+.tdet .rls { list-style: none; margin: 0; padding: 0; }
+.tdet .ru { border-top: 1px solid var(--border); }
+.tdet .ru > details > summary { display: flex; align-items: baseline; gap: 10px; padding: 8px 0; cursor: pointer; list-style: none; }
+.tdet .ru > details > summary::-webkit-details-marker { display: none; }
+.tdet .rtx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tdet .rt { font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.tdet .rtx small { font-size: max(11.5px, var(--t-min, 0px)); color: var(--gray); }
+.tdet .ru.lost .rt, .tdet .ru.ended .rt { color: var(--gray); }
+.tdet .ru.lost .rt { text-decoration: line-through; }
+.tdet .rmore { padding: 0 0 10px 22px; display: flex; flex-direction: column; gap: 4px; }
+.tdet .rmore q { color: var(--bone); }
+.rq-mark { width: 12px; flex: none; text-align: center; font: 700 17px/12px Georgia, "Times New Roman", serif; color: var(--gold); position: relative; top: 4px; }
+.rq-mark.a { font-size: 0; top: -1px; }
+.rq-mark.a::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; border: 1.5px solid var(--gray); }
+.rq-mark.b { top: 0; }
+.rq-mark.b::before { content: ""; display: inline-block; width: 8px; height: 8px; border: 1.5px solid var(--amber); transform: rotate(45deg); }
+.tdet .tleft { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.tdet .texh { margin: 0; padding-left: 18px; font-size: 13px; }
+.tdet .thist { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 8px; }
+.tdet .thist > summary { cursor: pointer; font-size: 13px; font-weight: 550; padding: 6px 0; }
+.tdet .tro { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tdet .tro p { flex: 1 1 200px; font-size: 12.5px; color: var(--gray); }
+.tdet .tro p b { color: var(--bone); font-weight: 600; }
 .pchanged .diff div { white-space: pre-wrap; overflow-wrap: anywhere; }
-.pstrip .pst-a { display: flex; flex-wrap: wrap; gap: 6px; }
-.pstrip .pst-o { flex: 1 0 100%; color: var(--gray); }
 .pchg { display: inline-block; font: 500 max(10.5px, var(--t-min, 0px))/16px var(--mono); color: var(--gold); border: 1px solid var(--gold-dim); border-radius: 5px; padding: 0 5px; margin-right: 4px; white-space: nowrap; letter-spacing: 0; }
 .pchg.dropped { color: var(--fail); border-color: rgba(229,103,92,.5); }
-.pli.chg > .prow { box-shadow: inset 2px 0 0 var(--gold-dim); }
-.pli.struck .ptx { text-decoration: line-through; color: var(--gray); }
-.pg-f .pg-c { color: var(--gold); }
 .diff .ad { background: rgba(69,212,131,.07); }
 .diff .ad span:first-child { color: var(--proof); }
 .pchanged dl.kv { margin-top: 8px; }
-#app[data-compact] .plist { padding-left: 4px; }
-#app[data-compact] .prow .pm { padding-left: 0; }
-#app[data-compact] .pcut > ol { margin-left: 12px; }
-#app[data-compact] .pnote, #app[data-compact] .paway > .lbl { padding-left: 10px; }
-#app[data-compact] .pdone-b { margin-left: 10px; }
-.pkids { margin: 0 0 4px 14px; padding-left: 8px; border-left: 1px solid var(--border); }
-.pkids .pg { border-bottom: 0; padding: 2px 0 4px; }
-.pg .reg { margin: 0 6px 6px 28px; padding: 4px 0 8px; border-bottom: 1px solid var(--border); }
-.pg .reg-top { padding: 4px 8px; }
-.reg-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 8px 2px; }
-.reg-tools .close-why { text-align: left; max-width: none; }
-.pproof { display: block; padding-left: 38px; font-size: 12px; color: var(--gray); line-height: 1.5; overflow-wrap: anywhere; }
-.pproof .pev .ev { margin-right: 6px; }
-.pgl { list-style: none; margin: 0; padding: 0 2px; display: flex; flex-direction: column; gap: 6px; }
-.pg-l { display: grid; grid-template-columns: minmax(0, 1fr) 18px; gap: 3px 8px; align-items: center; padding: 10px 12px; min-height: 44px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel2); }
-.pg-l .pg-t, .pg-l .pg-f { grid-column: 1; }
-.pg-l .chev { grid-column: 2; grid-row: 1 / span 2; color: var(--gray); display: grid; place-items: center; }
-.pg-l .chev svg { width: 14px; height: 14px; }
-.pg-bar { display: flex; align-items: center; gap: 8px; padding: 2px 0 6px; }
-.pg-bar .pg-t { min-width: 0; flex: 1 1 auto; font-size: 14px; }
-.pg-sum { display: block; padding: 0 6px 8px; }
-#app[data-mode="phone"] .pg.page .reg { margin-left: 6px; }
-#app[data-compact] .reg-tools .btn { min-height: 44px; }
-#app[data-compact] #plan-strip { position: sticky; top: 0; z-index: 5; background: var(--ink); padding-bottom: 6px; }
-.close-why { font-size: 12px; color: var(--gray); max-width: 260px; text-align: right; line-height: 1.35; }
 
 .body.rules { grid-template-columns: minmax(0, 1fr) 360px; }
 .body.rules.one { grid-template-columns: minmax(0, 1fr); }
@@ -889,7 +919,6 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-compact] .btn kbd, #app[data-compact] kbd, #app[data-compact] .keyhint, #app[data-compact] .pal-f { display: none; }
 #app[data-compact] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(128px, auto); gap: 8px; }
 #app[data-compact] .tile .tv { font-size: 24px; }
-#app[data-compact] .reg-top { grid-template-columns: minmax(0, 1fr); padding: 6px 14px 4px; }
 #app[data-compact] .layer { padding: 16px 10px 10px; }
 #app[data-compact] .clsc, #app[data-compact] .two-f, #app[data-compact] .keys { grid-template-columns: minmax(0, 1fr); }
 #app[data-compact] .gseq { white-space: normal; }
@@ -914,7 +943,6 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-mode="phone"] .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
 #app[data-mode="phone"] .main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
 #app[data-compact]:not([data-page="output"]) :is(.pane, .col, .pane-b, .col-b, .stage-col, .stage-wrap, .boardmain, .regwrap, .insp, .insp-b, .empty-turn, .fwrap, .around) { overflow: visible; min-height: 0; flex: none; }
-#app[data-compact]:not([data-page="output"]) .pane.plan-p { overflow: clip; }
 #app[data-compact] .col-b { padding-bottom: 4px; }
 #app[data-compact] .boardmain { display: block; position: static; }
 #app[data-compact] .lanes { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -947,7 +975,6 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-mode="narrow"] .cols { scroll-snap-type: x mandatory; scroll-padding: 0; }
 #app[data-mode="narrow"] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #app[data-mode="mid"] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-#app[data-mode="narrow"] .reg-top { grid-template-columns: minmax(0, 1fr); }
 #app[data-mode="narrow"] .toolbar .seg, #app[data-compact] .toolbar .seg { display: none; }
 .coltabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: none; }
 .coltabs::-webkit-scrollbar { display: none; }
@@ -996,8 +1023,7 @@ div.ag.ltile:hover { background: transparent; }
   #app input.field, #app select.field, #app .pal-in input { min-height: 44px; }
   /* Safari on iPhone zooms the page when a field under 16px takes focus, and this page cannot be scrolled back. */
   #app input, #app textarea, #app select, #app .srch input, #app input.field, #app textarea.field { font-size: 16px; }
-  #app .chk, #app .pal-o, #app .msg summary, #app .prow, #app .pg-h, #app .pg-l, #app .pg-bar .btn { min-height: 44px; }
-  #app .pdone-b { display: inline-flex; align-items: center; min-height: 44px; }
+  #app .chk, #app .pal-o, #app .msg summary, #app .tree .rb, #app .tree .fold, #app .tdet .rgrp > summary, #app .tdet .ru > details > summary { min-height: 44px; }
   #app .nav a, #app[data-slim] .eng-wait { min-height: 44px; min-width: 44px; }
   #app[data-slim] .nav a { min-height: 54px; }
   #app .stands .srow { min-height: 44px; padding: 0; }
@@ -1144,7 +1170,7 @@ const S = {
   f: { tags: [], areas: [], refs: [], q: '', label: 'tag', parked: false }, phoneCol: 'ready', phonePane: {},
   folds: new Set(), fold: { turn: 'item', live: 'output', rules: 'rules' },
   held: { board: 0, queue: 0, agents: 0, plan: 0 }, hover: { board: false, queue: false, agents: false, plan: false },
-  planBy: [], planAway: false, planFold: {}, planDone: {}, planGroup: null, planScroll: null,
+  planGroup: null, planChanged: false, branchSel: null, agentSel: null, treeOpen: new Set(), treeMore: new Set(), treeDone: new Set(), treeHits: 0,
   follow: true, unread: 0, viewKey: null, scrolls: {}, liveOpen: null, ready: false, booted: false, freshCards: new Set(),
   data: null, shown: null, M: null, MS: null, hide: new Set(), hideCards: new Set(), dropped: null, liveCard: null, hideWords: false, loadErr: null,
   card: {}, tagData: {}, health: {}, logs: {}, briefs: {}, openRows: new Set(), service: false
@@ -1521,8 +1547,7 @@ function route() {
   S.around = scr === 'board' && p[1] === 'around';
   if (scr === 'board' && p[1] && cno(p[1]) != null && planHolds(cno(p[1]))) {
     const no = cno(p[1]);
-    const g = planLeaves(planGroups()).find((x) => x.entries.some((e) => e.row.no === no));
-    history.replaceState(null, '', '#/' + (g ? planPath(g.key, no) : planPath()));
+    history.replaceState(null, '', '#/' + planPath(treePlace(no), no));
     route();
     return;
   }
@@ -1539,23 +1564,25 @@ function route() {
     if (p[1]) S.follow = true;
     if (S.liveSel) loadLog(S.liveSel);
   }
+  S.branchSel = null;
+  S.agentSel = null;
   if (scr === 'plan') {
-    const P = planOf(S.MS);
-    const by = new URLSearchParams(query || '').get('by');
-    if (by != null) S.planBy = by.split(',').filter(Boolean);
-    else if (p[1] && p[1] !== PLAN_CHANGES && P.tags[p[1]]) S.planBy = P.tags[p[1]].family ? [P.tags[p[1]].family] : [];
-    savePlanPrefs();
-    if (prev !== 'plan') S.planShownGroup = null;
-    S.planGroup = p[1] || null;
-    if (p[1] && p[1] !== PLAN_CHANGES && S.planGroup !== S.planShownGroup) {
-      const g = planFind(planGroups(), p[1]);
-      for (let x = g; x; x = x.parent) S.planFold[x.key] = false;
-      if (g && g.kind === 'tag' && old) S.planDone[g.key] = true;
-      S.planScroll = p[1];
-    }
-    S.planShownGroup = S.planGroup;
-    if (p[2] && cno(p[2]) != null) { S.sel = cno(p[2]); loadCard(S.sel); }
-    const want = '#/' + planPath(S.planGroup, S.sel);
+    const X = treeOf(S.MS);
+    if (p[1] === PLAN_CHANGES) S.planChanged = true; else if (!p[1]) S.planChanged = false;
+    let key = p[1] && p[1] !== PLAN_CHANGES && p[1] !== '-' ? p[1] : null;
+    if (key && key.charAt(0) !== '~' && !X.tags[key]) key = null;
+    if (key && key.charAt(0) === '~' && !TREE_NAME[key]) key = null;
+    const no = p[2] != null ? cno(p[2]) : null;
+    const agent = new URLSearchParams(query || '').get('agent');
+    if (agent) S.agentSel = agent;
+    if (no != null && X.P.rows[no]) { S.sel = no; if (!key) key = treePlace(no); loadCard(no); }
+    else if (key) S.branchSel = key;
+    S.planGroup = key;
+    if (key && S.sel == null && !S.fromTree) S.treeOpen.add(key);
+    S.fromTree = false;
+    treeReveal(key, S.sel);
+    if (old && key) { S.treeDone.add(key); S.treeOpen.add(key); }
+    const want = '#/' + planPath(S.sel != null ? S.planGroup : S.branchSel, S.sel) + (S.agentSel ? '?agent=' + encodeURIComponent(S.agentSel) : '');
     if (location.hash !== want) history.replaceState(null, '', want);
   }
   if (scr === 'rules') { S.ruleSel = p[1] || null; }
@@ -1773,10 +1800,10 @@ function renderHeader() {
     const n = aroundCount(L);
     hdr('Board', '<span title="' + esc(b.goal || '') + '">' + esc(loopName(st)) + '</span>', L.ready.length + ' ready' + SEP + doing + ' doing' + SEP + L.checking.length + ' checking' + SEP + L.doneCount + ' done' + ((st.reviews || []).length ? SEP + plural(st.reviews.length, 'review') + ' open' : ''), '<a class="btn quiet nav-rh" href="#/rules" data-k="h-rules">' + ic('rules') + '<span class="bl">Rules</span></a><a class="btn quiet nav-rh" href="#/health" data-k="h-health">' + ic('health') + '<span class="bl">Health</span></a><a class="btn" href="#/board/around" data-k="h-around">' + ic('note') + '<span class="bl">Around the board</span>' + (n ? ' <span class="badge">' + n + '</span>' : '') + '</a>' + primaryBtn('New card', 'newcard', 'N', { icon: 'plus' }));
   } else if (s === 'plan') {
-    const P = planOf(L);
-    const open = P.list.filter((r) => !PLAN_DONE.includes(r.column) && !PLAN_AWAY.includes(r.column)).length;
-    const done = P.list.filter((r) => PLAN_DONE.includes(r.column)).length;
-    hdr('Plan', open ? plural(open, 'card') + ' not done' : 'Nothing is planned', 'grouped by ' + esc(planLevels().map(planLevelName).join(', then ')) + SEP + done + ' done' + SEP + 'what agents and you change shows here at once', '');
+    const X = treeOf(L);
+    const n = thingsOnYou(L);
+    const done = X.P.list.filter((r) => PLAN_DONE.includes(r.column)).length;
+    hdr('Plan', X.left ? plural(X.left, 'card') + ' left' : X.P.list.length ? 'No cards left' : 'No cards yet', (n ? '<a class="lnk gold" href="#/turn" data-k="h-you">' + n + ' wait' + (n === 1 ? 's' : '') + ' on you</a>' : 'Nothing waits on you') + SEP + done + ' done', '');
   } else if (s === 'live') {
     const r = L.running;
     const rv = r.filter((a) => a.role === 'reviewer').length;
@@ -2195,154 +2222,296 @@ function vBoard() {
 }
 
 const P_KEY = 'minions:plan:' + location.pathname;
-const PLAN_REST = '~none';
-const PLAN_REQ = '~request';
-const PLAN_AREA = '~area';
-const PLAN_JOIN = ' › ';
-const PLAN_LEVELS = 3;
 const PLAN_CHANGES = 'changes';
 const PLAN_DONE = ['done', 'delivered'];
 const PLAN_AWAY = ['parked', 'dropped'];
-const PLAN_WORDS = ['changed since agreed', 'agreed', 'being considered', 'idea', 'ready', 'in work', 'checking', 'put away'];
+const TREE_NOTAG = '~notag';
+const TREE_AWAY = '~away';
+const TREE_FINISHED = '~finished';
+const TREE_SHOWN = 12;
+const TREE_AUTO = 40;
+const TREE_NAME = { '~notag': 'No tag', '~away': 'Put away', '~finished': 'Finished' };
 function loadPlanPrefs() {
   let v = null;
   try { v = JSON.parse(localStorage.getItem(P_KEY) || 'null'); } catch (e) { v = null; }
-  if (!v || typeof v !== 'object') return;
-  if (Array.isArray(v.by)) S.planBy = v.by.filter((x) => typeof x === 'string');
-  else if (typeof v.by === 'string') S.planBy = v.by ? [v.by] : [];
-  S.planAway = v.away === true;
+  S.treeOpen = new Set(v && Array.isArray(v.open) ? v.open.filter((x) => typeof x === 'string') : []);
 }
-function savePlanPrefs() { try { localStorage.setItem(P_KEY, JSON.stringify({ by: S.planBy, away: S.planAway })); } catch (e) { /* a private window keeps the choice for this visit only */ } }
+function savePlanPrefs() { try { localStorage.setItem(P_KEY, JSON.stringify({ open: Array.from(S.treeOpen) })); } catch (e) { /* a private window keeps what is open for this visit only */ } }
 function planOf(L) {
   if (L.planBuilt) return L.planBuilt;
   const p = L.st.plan || { tags: [], cards: [] };
   const titles = L.st.titles || {};
   const rows = {};
   const list = (p.cards || []).map((c, i) => (rows[c.no] = Object.assign({ tags: [], refs: [], after: [], from: [], to: [], waits: [], look: 0, kind: 'task', plain: null, area: null }, c, { title: titles[c.no] == null ? 'card ' + c.no : titles[c.no], idx: i })));
-  const tags = {};
-  (p.tags || []).forEach((t) => { tags[t.tag] = t; });
   const ch = S.hideWords ? { cards: [], counts: {}, others: {} } : p.changes || { cards: [], counts: {}, others: {}, start: true };
   const changes = {};
   ch.cards.forEach((x) => { changes[x.no] = x; });
-  ch.cards.forEach((x) => { const r = rows[x.no]; if (r && x.struck && x.kinds.includes('dropped') && x.before != null && rows[x.before]) r.idx = rows[x.before].idx - 0.5; });
-  return (L.planBuilt = { list, rows, tags, tagList: p.tags || [], ch, changes, families: Array.from(new Set((p.tags || []).map((t) => t.family).filter(Boolean))).sort(natural) });
+  return (L.planBuilt = { list, rows, ch, changes });
 }
-function planBys() {
-  const P = planOf(M());
-  const out = [];
-  (S.planBy || []).forEach((t) => { if ((t === PLAN_REQ || t === PLAN_AREA || P.families.includes(t)) && !out.includes(t)) out.push(t); });
-  return out.slice(0, PLAN_LEVELS);
+// The tree draws what the board sends: the tags in the order work would be taken, each with its parent and its counts, and the cards in that order with their state in words.
+function treeOf(L) {
+  if (L.treeBuilt) return L.treeBuilt;
+  const P = planOf(L);
+  const T = L.st.tree || { tags: [], order: [], cards: {} };
+  const tags = {};
+  T.tags.forEach((t) => { tags[t.tag] = t; });
+  const kids = {};
+  const roots = [];
+  T.tags.forEach((t) => { if (t.parent && tags[t.parent]) (kids[t.parent] = kids[t.parent] || []).push(t.tag); else roots.push(t.tag); });
+  const rank = {};
+  T.order.forEach((no, i) => { rank[no] = i; });
+  const byRank = (a, b) => (rank[a.no] == null) - (rank[b.no] == null) || (rank[a.no] || 0) - (rank[b.no] || 0) || byCardNo(a.no, b.no);
+  const own = {};
+  P.list.forEach((r) => r.tags.forEach((t) => { if (tags[t]) (own[t] = own[t] || []).push(r); }));
+  Object.keys(own).forEach((t) => own[t].sort(byRank));
+  const parked = (t) => !!tags[t] && tags[t].state === 'parked';
+  const inParked = (t) => { for (let x = t; x && tags[x]; x = tags[x].parent) if (parked(x)) return true; return false; };
+  const open = (r) => rank[r.no] != null;
+  const tagged = (r) => r.tags.some((t) => tags[t]);
+  return (L.treeBuilt = {
+    P, T, tags, kids, roots, rank, own, parked, inParked, open, byRank,
+    flat: T.tags.length > 0 && !T.tags.some((t) => t.parent && tags[t.parent]),
+    left: T.order.length,
+    noTag: P.list.filter((r) => !tagged(r)).sort(byRank),
+    awayCards: P.list.filter((r) => r.column === 'parked' && !r.tags.some(inParked)).sort(byCardNo)
+  });
 }
-function planLevels() { const b = planBys(); return b.length ? b : ['']; }
-function planLevelName(t) { return t === '' ? 'the tags with no family' : t === PLAN_REQ ? 'request' : t === PLAN_AREA ? 'area' : t; }
-function planRestName(t) { return t === '' ? 'Without a plain tag' : t === PLAN_REQ ? 'No request' : t === PLAN_AREA ? 'No area' : 'No ' + t; }
-function planParam() { const b = planBys(); return b.length ? '?by=' + b.map(encodeURIComponent).join(',') : ''; }
-function planKeys(level, r, P) {
-  if (level === PLAN_REQ) return r.refs.map((x) => ({ key: '~ref:' + x, name: x, kind: 'ref' }));
-  if (level === PLAN_AREA) return r.area ? [{ key: '~area:' + r.area, name: r.area, kind: 'area' }] : [];
-  return r.tags.filter((t) => P.tags[t] && (P.tags[t].family || '') === level).map((t) => ({ key: t, name: (P.tags[t].title) || t, kind: 'tag', tag: t, info: P.tags[t] }));
+function treeKids(key, away) {
+  const X = treeOf(M());
+  if (key === TREE_AWAY) return X.T.tags.filter((t) => X.parked(t.tag) && !X.inParked(t.parent)).map((t) => t.tag);
+  if (key === TREE_FINISHED) return X.roots.filter((t) => X.tags[t].state === 'closed' && !X.parked(t));
+  if (key === TREE_NOTAG) return [];
+  return (X.kids[key] || []).filter((t) => away || !X.parked(t));
 }
-function planBuild(entries, levels, depth, parent, P) {
-  const level = levels[depth];
-  const groups = new Map();
-  const at = (key) => (parent ? parent.key + PLAN_JOIN : '') + key;
-  const node = (k) => ({ key: at(k.key), name: k.name, path: (parent ? parent.path : []).concat(k.name), kind: k.kind, tag: k.tag, info: k.info || null, level, depth, parent, entries: [], regTag: k.kind === 'tag' ? k.tag : parent ? parent.regTag : null });
-  if (!parent && level !== PLAN_REQ && level !== PLAN_AREA) P.tagList.filter((t) => (t.family || '') === level).map((t) => t.tag).sort(natural).forEach((t) => groups.set(t, node({ key: t, name: P.tags[t].title || t, kind: 'tag', tag: t, info: P.tags[t] })));
-  let rest = null;
-  entries.forEach((e) => {
-    const ks = planKeys(level, e.row, P);
-    if (!ks.length) {
-      if (!rest) rest = Object.assign(node({ key: PLAN_REST, name: planRestName(level), kind: 'rest' }), { rest: true });
-      rest.entries.push(e);
-      return;
+function treeRoots() {
+  const X = treeOf(M());
+  return X.roots.filter((t) => !X.parked(t) && X.tags[t].state !== 'closed');
+}
+function treeCards(key, away) {
+  const X = treeOf(M());
+  const list = key === TREE_NOTAG ? X.noTag : key === TREE_AWAY ? X.awayCards : key === TREE_FINISHED ? [] : X.own[key] || [];
+  return {
+    rows: list.filter((r) => X.open(r) || (away && r.column === 'parked')),
+    done: list.filter((r) => PLAN_DONE.includes(r.column)).sort((a, b) => byCardNo(b.no, a.no))
+  };
+}
+const treeLimited = () => anyFilter() || S.planChanged;
+function treeMatch(r) { return (!S.planChanged || !!treeOf(M()).P.changes[r.no]) && (!anyFilter() || filtered([Object.assign({}, r, { title: r.title + ' ' + (r.plain || '') })]).length > 0); }
+function treeHits(key, away, seen) {
+  seen = seen || new Set();
+  if (seen.has(key)) return 0;
+  seen.add(key);
+  const c = treeCards(key, away);
+  return c.rows.concat(c.done).filter(treeMatch).length + treeKids(key, away || key === TREE_AWAY).reduce((n, t) => n + treeHits(t, away || key === TREE_AWAY, seen), 0);
+}
+function treeIsOpen(key, away) {
+  if (treeLimited() && S.treeHits <= TREE_AUTO) return treeHits(key, away) > 0;
+  return S.treeOpen.has(key);
+}
+function treeChain(key) {
+  const X = treeOf(M());
+  if (!key || key.charAt(0) === '~' || !X.tags[key]) return [];
+  const up = [];
+  for (let t = X.tags[key].parent; t && X.tags[t]; t = X.tags[t].parent) up.push(t);
+  const line = [key].concat(up);
+  let top = -1;
+  for (let i = line.length - 1; i >= 0; i--) if (X.parked(line[i])) { top = i; break; }
+  if (top >= 0) return [TREE_AWAY].concat(line.slice(1, top + 1).reverse());
+  const root = line[line.length - 1];
+  return (X.tags[root].state === 'closed' ? [TREE_FINISHED] : []).concat(up.slice().reverse());
+}
+function treePlace(no) {
+  const X = treeOf(M());
+  const r = X.P.rows[no];
+  if (!r) return null;
+  if (r.column === 'parked') { const t = r.tags.find((x) => X.inParked(x)); return t || TREE_AWAY; }
+  const t = r.tags.find((x) => X.tags[x] && !X.inParked(x));
+  return t || (r.tags.find((x) => X.tags[x]) || TREE_NOTAG);
+}
+function treeReveal(key, no) {
+  if (!key) return;
+  treeChain(key).forEach((k) => S.treeOpen.add(k));
+  if (no != null) {
+    S.treeOpen.add(key);
+    const X = treeOf(M());
+    const r = X.P.rows[no];
+    if (r && PLAN_DONE.includes(r.column)) { S.treeDone.add(key); if (X.tags[key]) loadTag(key); }
+    if (r && !PLAN_DONE.includes(r.column)) {
+      const list = treeCards(key, X.inParked(key) || key === TREE_AWAY).rows;
+      if (list.findIndex((x) => x.no === no) >= TREE_SHOWN) S.treeMore.add(key);
+      r.from.forEach((n) => S.treeOpen.add('~req:' + n));
     }
-    ks.forEach((k) => {
-      if (!groups.has(k.key)) groups.set(k.key, node(k));
-      groups.get(k.key).entries.push({ row: e.row, also: e.also.concat(ks.filter((x) => x !== k).map((x) => x.name)) });
-    });
-  });
-  const all = Array.from(groups.values()).concat(rest ? [rest] : []);
-  all.forEach((g) => {
-    g.leaf = depth >= levels.length - 1;
-    g.children = g.leaf ? [] : planBuild(g.entries, levels, depth + 1, g, P);
-    planShape(g);
-  });
-  const open = all.filter((g) => !g.rest && g.first != null).sort((a, b) => a.first - b.first);
-  const idle = all.filter((g) => !g.rest && g.first == null);
-  return open.concat(idle, rest ? [rest] : []);
-}
-function planGroups() {
-  const P = planOf(M());
-  const entries = P.list.map((r) => ({ row: r, also: [] }));
-  return planBuild(entries, planLevels(), 0, null, P).filter((g) => !(g.rest && !g.entries.length));
-}
-function planLeaves(groups, out) {
-  out = out || [];
-  groups.forEach((g) => { if (g.leaf) out.push(g); else planLeaves(g.children, out); });
-  return out;
-}
-function planAll(groups, out) {
-  out = out || [];
-  groups.forEach((g) => { out.push(g); planAll(g.children, out); });
-  return out;
-}
-function planFind(groups, key) { return planAll(groups).find((g) => g.key === key) || null; }
-function planTopo(entries) {
-  const nos = new Set(entries.map((e) => e.row.no));
-  const wait = new Map(entries.map((e) => [e.row.no, e.row.after.filter((n) => nos.has(n) && n !== e.row.no)]));
-  const out = [], placed = new Set();
-  let left = entries.slice().sort((a, b) => a.row.idx - b.row.idx);
-  while (left.length) {
-    const i = left.findIndex((e) => wait.get(e.row.no).every((n) => placed.has(n)));
-    const e = left.splice(i < 0 ? 0 : i, 1)[0];
-    placed.add(e.row.no);
-    out.push(e);
   }
-  return out;
+  savePlanPrefs();
 }
-function planShape(g) {
-  const struck = (e) => { const x = planOf(M()).changes[e.row.no]; return !!(x && x.struck); };
-  const open = g.entries.filter((e) => !PLAN_DONE.includes(e.row.column) && (!PLAN_AWAY.includes(e.row.column) || struck(e)));
-  g.done = g.entries.filter((e) => PLAN_DONE.includes(e.row.column)).sort((a, b) => byCardNo(b.row.no, a.row.no));
-  g.away = g.entries.filter((e) => PLAN_AWAY.includes(e.row.column) && !struck(e));
-  g.open = open;
-  if (!g.leaf) {
-    const firsts = g.children.map((c) => c.first).filter((x) => x != null);
-    g.first = firsts.length ? Math.min.apply(null, firsts) : null;
-    g.reqs = []; g.others = []; g.pos = new Map();
-    return;
+function treeMarks(o) {
+  return (o.owner ? '<span class="mk-you" title="' + plural(o.owner, 'card waits', 'cards wait') + ' on you">' + o.owner + '</span>' : '') +
+    (o.back ? '<span class="mk-fx" title="' + plural(o.back, 'agent') + ' came back">✕ ' + o.back + '</span>' : '') +
+    (o.work ? '<span class="mk-wk" title="' + plural(o.work, 'agent') + ' at work"><i class="lamp run" aria-hidden="true"></i>' + o.work + '</span>' : '');
+}
+function treeCountsOf(rows) {
+  const T = treeOf(M()).T;
+  const n = { owner: 0, back: 0, work: 0 };
+  rows.forEach((r) => { const s = T.cards[r.no] || {}; if (s.tone === 'owner') n.owner++; if (s.tone === 'back') n.back++; if (s.tone === 'work') n.work++; });
+  return n;
+}
+function treeBranchFacts(key) {
+  const X = treeOf(M());
+  if (X.tags[key]) return X.tags[key];
+  const rows = key === TREE_NOTAG ? X.noTag.filter((r) => r.column !== 'dropped') : key === TREE_AWAY ? X.awayCards : [];
+  const fin = key === TREE_FINISHED || key === TREE_AWAY ? treeKids(key).map((t) => X.tags[t]) : [];
+  const done = fin.reduce((k, t) => k + t.done, 0) + rows.filter((r) => PLAN_DONE.includes(r.column)).length;
+  const all = fin.reduce((k, t) => k + t.all, 0) + rows.length;
+  return Object.assign({ tag: key, title: null, state: 'open', all, done, left: rows.filter(X.open).length }, key === TREE_NOTAG ? treeCountsOf(rows.filter(X.open)) : { owner: 0, back: 0, work: 0 });
+}
+function treeSubtitle(key, f) {
+  const X = treeOf(M());
+  if (key === TREE_NOTAG) return 'cards that hang on no branch';
+  if (key === TREE_AWAY) { const t = treeKids(TREE_AWAY).length, c = X.awayCards.length; return [t ? plural(t, 'tag') : '', c ? plural(c, 'card') : ''].filter(Boolean).join(' and ') + ' that nobody works now'; }
+  if (key === TREE_FINISHED) return plural(treeKids(TREE_FINISHED).length, 'closed branch', 'closed branches');
+  return f.title || '';
+}
+function treeBranch(key, depth, away) {
+  const X = treeOf(M());
+  const f = treeBranchFacts(key);
+  if (treeLimited() && !treeHits(key, away)) return '';
+  const opened = treeIsOpen(key, away);
+  const chosen = S.branchSel === key && S.sel == null;
+  const name = TREE_NAME[key] || key;
+  const special = key.charAt(0) === '~';
+  const chip = !special && f.state === 'closed' ? '<span class="tchip">closed</span>' : !special && f.state === 'parked' ? '<span class="tchip">put away</span>' : '';
+  const counts = treeLimited() ? '<span class="ct">' + treeHits(key, away) + '</span>' : '<span class="bar" aria-hidden="true"><i style="width:' + (f.all ? Math.round(100 * f.done / f.all) : 0) + '%"></i></span><span class="ct">' + f.done + '/' + f.all + '</span>';
+  const label = name + (f.title ? ', ' + f.title : '') + '. ' + f.done + ' of ' + f.all + ' done' + (f.owner ? ', ' + plural(f.owner, 'card waits', 'cards wait') + ' on you' : '') + (f.back ? ', ' + plural(f.back, 'agent') + ' came back' : '') + (f.work ? ', ' + plural(f.work, 'agent') + ' at work' : '');
+  const head = '<div class="rw' + (chosen ? ' on' : '') + '"><button type="button" class="trow rb" data-act="tbranch" data-arg="' + esc(key) + '" data-k="tb-' + esc(key) + '" aria-expanded="' + opened + '" aria-label="' + esc(label) + '"' + (chosen ? ' aria-current="true"' : '') + '>' +
+    '<span class="ch" aria-hidden="true">›</span><span class="nm' + (special ? ' dim' : '') + '">' + esc(name) + '</span>' + chip + '<span class="tt">' + esc(treeSubtitle(key, f)) + '</span>' +
+    '<span class="mks">' + treeMarks(f) + counts + '</span></button></div>';
+  return '<div class="tb d' + Math.min(depth, 4) + (opened ? ' open' : '') + '" data-branch="' + esc(key) + '">' + head + (opened ? '<div class="kids">' + treeBody(key, depth + 1, away || key === TREE_AWAY || X.parked(key)) + '</div>' : '') + '</div>';
+}
+function treeState(r) {
+  const s = treeOf(M()).T.cards[r.no] || { text: r.word, tone: 'plain' };
+  const tone = s.tone === 'work' ? ' w' : s.tone === 'back' ? ' f' : s.tone === 'owner' ? ' y' : '';
+  return '<span class="st' + tone + '">' + (s.tone === 'work' ? '<i class="lamp run" aria-hidden="true"></i>' : s.tone === 'back' ? '<b aria-hidden="true">✕</b>' : '') + esc(s.text) + '</span>' + (s.holds ? '<span class="hd">holds ' + s.holds + '</span>' : '');
+}
+function treeCardRow(r, key, cut, extra) {
+  const X = treeOf(M());
+  const x = X.P.changes[r.no];
+  const text = r.plain || r.title;
+  const req = r.kind === 'requirement';
+  const rk = '~req:' + r.no;
+  const elsewhere = req ? r.to.filter((n) => !(cut || []).some((c) => c.no === n) && X.P.rows[n] && X.open(X.P.rows[n])).length : 0;
+  const fold = req && ((cut || []).length > 0 || elsewhere > 0);
+  const opened = fold && S.treeOpen.has(rk);
+  const meta = [treeState(r)];
+  if (req) {
+    const q = (M().requirements || []).find((y) => y.no === r.no);
+    if (q) meta.push('<span class="al2">' + q.done + ' of ' + (q.cut || []).length + ' cut cards done</span>');
+    const built = planBuiltEarlier(r.no);
+    if (built.length) meta.push('<span class="al2">' + esc(built.length === 1 ? 'card ' + built[0] + ' was built to its earlier text, until someone confirms it' : 'cards ' + built.join(', ') + ' were built to its earlier text, until someone confirms them') + '</span>');
   }
-  const order = planTopo(open);
-  const pos = new Map(order.map((e, i) => [e.row.no, i]));
-  const flat = g.level === PLAN_AREA;
-  const reqs = flat ? [] : order.filter((e) => e.row.kind === 'requirement');
-  const reqNos = new Set(reqs.map((e) => e.row.no));
-  const under = new Map(reqs.map((e) => [e.row.no, []]));
-  const others = [];
-  order.forEach((e) => {
-    if (reqNos.has(e.row.no)) return;
-    const r = flat ? undefined : e.row.from.find((n) => reqNos.has(n));
-    if (r != null) under.get(r).push(e); else others.push(e);
-  });
-  g.reqs = reqs.map((e) => ({ e, cut: under.get(e.row.no) }));
-  g.others = others;
-  const first = reqs[0] || others[0];
-  g.first = first ? first.row.idx : null;
-  g.pos = pos;
+  const early = planEarlier(r.no);
+  if (early.length) meta.push('<span class="al2">built to the earlier text of requirement ' + esc(early.join(', ')) + ', until someone confirms it</span>');
+  if (x) meta.push('<span class="cm">' + planMarks(x) + '</span>');
+  const also = r.tags.filter((t) => t !== key && X.tags[t]);
+  if (also.length && key.charAt(0) !== '~') meta.push('<span class="al2">also under ' + esc(also.join(', ')) + '</span>');
+  const chosen = S.sel === r.no && S.planGroup === key;
+  const cls = (req ? ' rq' : '') + (opened ? ' open' : '') + (PLAN_DONE.includes(r.column) ? ' done' : '') + (x && x.struck ? ' gone' : '') + (x ? ' chg' : '');
+  const btn = '<button type="button" class="trow rb" data-act="tcard" data-arg="' + esc(key) + '|' + r.no + '" data-k="tc-' + esc(key) + '-' + r.no + '"' + (fold ? ' aria-expanded="' + opened + '"' : '') + (chosen ? ' aria-current="true"' : '') +
+    ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc((X.T.cards[r.no] || {}).text || r.word) + (req ? '. A requirement' : '') + '">' +
+    '<span class="ch' + (fold ? '' : ' nil') + '" aria-hidden="true">›</span><span class="no">' + r.no + '</span><span class="tx"><span class="pl">' + esc(text) + '</span>' + (req ? '<span class="tchip">requirement</span>' : '') + '<span class="meta">' + meta.join('') + '</span>' + (extra || '') + '</span></button>';
+  let kids = '';
+  if (opened) {
+    const cuts = (cut || []).map((c) => treeCardRow(c, key)).join('');
+    kids = '<div class="kids">' + cuts + (elsewhere ? '<p class="fold">' + plural(elsewhere, 'card') + ' cut from it ' + (elsewhere === 1 ? 'stands' : 'stand') + ' under other branches</p>' : '') + '</div>';
+  }
+  return '<div class="cd' + cls + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><div class="rw' + (chosen ? ' on' : '') + '">' + btn + '</div>' + kids + '</div>';
 }
-function planCounts(g) {
-  const n = {};
-  g.open.concat(g.away).filter((e) => e.row.column !== 'dropped').forEach((e) => { n[e.row.word] = (n[e.row.word] || 0) + 1; });
-  const words = PLAN_WORDS.filter((w) => n[w]).map((w) => n[w] + ' ' + (w === 'idea' && n[w] > 1 ? 'ideas' : w));
-  const bare = g.open.filter((e) => e.row.kind === 'requirement' && e.row.column === 'agreed' && !e.row.to.length).length;
-  if (bare) words.push(bare + (bare === 1 ? ' requirement' : ' requirements') + ' with nothing cut from ' + (bare === 1 ? 'it' : 'them'));
-  return words;
+function treeDoneRow(r, key) {
+  const rec = S.tagData[key];
+  const d = rec && rec.data && (rec.data.rows || []).find((x) => x.no === r.no);
+  const lv = d ? (d.evidence || []).map((x) => x.level) : [];
+  const evs = ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => ev(l, '', lv.filter((x) => x === l).length + ' ' + l)).join(' ');
+  const landed = d && d.landed ? (d.landed.commit ? 'landed ' + d.landed.commit : 'declared done') + ' · ' + (sameDay(ms(d.landed.at), now()) ? clock(ms(d.landed.at)) : dayLabel(ms(d.landed.at))) : '';
+  const extra = [evs ? '<span class="pev">' + evs + '</span>' : '', landed ? '<span class="al2 mono">' + esc(landed) + '</span>' : '', d && d.proof ? '<span class="al2 mono" title="' + esc(d.proof.text) + '">proof ' + esc(d.proof.run) + '</span>' : ''].join('');
+  return treeCardRow(r, key, null, extra ? '<span class="meta">' + extra + '</span>' : '');
 }
-function planFolded(g) { const v = S.planFold[g.key]; return v == null ? !!(g.info && g.info.state === 'closed') : v; }
-function planWhere(no, leaves, here) {
-  const at = leaves.filter((g) => g.entries.some((e) => e.row.no === no));
-  if (at.some((g) => g.key === here.key)) return '';
-  return at.length ? ' under ' + at.map((g) => g.path.join(PLAN_JOIN)).join(', ') : '';
+function treeBody(key, depth, away) {
+  const X = treeOf(M());
+  const kids = treeKids(key, away).map((t) => treeBranch(t, depth, away || X.parked(t))).join('');
+  const c = treeCards(key, away);
+  const rows = c.rows.filter((r) => treeMatch(r) || (r.kind === 'requirement' && c.rows.some((y) => y.from.includes(r.no) && treeMatch(y))));
+  const reqs = new Set(rows.filter((r) => r.kind === 'requirement').map((r) => r.no));
+  const cutOf = {};
+  const top = [];
+  rows.forEach((r) => { const q = r.from.find((n) => reqs.has(n)); if (q != null) (cutOf[q] = cutOf[q] || []).push(r); else top.push(r); });
+  const more = top.length > TREE_SHOWN && !S.treeMore.has(key);
+  let h = kids + (more ? top.slice(0, TREE_SHOWN) : top).map((r) => treeCardRow(r, key, cutOf[r.no])).join('');
+  if (top.length > TREE_SHOWN) h += '<button type="button" class="fold" data-act="tmore" data-arg="' + esc(key) + '" data-k="tm-' + esc(key) + '" aria-expanded="' + !more + '">' + (more ? 'Show ' + (top.length - TREE_SHOWN) + ' more' : 'Show the first ' + TREE_SHOWN + ' only') + '</button>';
+  const done = c.done.filter(treeMatch);
+  if (done.length) {
+    const shown = S.treeDone.has(key);
+    h += '<button type="button" class="fold" data-act="tdone" data-arg="' + esc(key) + '" data-k="td-' + esc(key) + '" aria-expanded="' + shown + '">' + done.length + ' done · <u>' + (shown ? 'hide' : 'show') + '</u></button>';
+    if (shown) h += '<div class="dn">' + done.map((r) => treeDoneRow(r, key)).join('') + '</div>';
+  }
+  if (!h) h = '<p class="fold">' + (key === TREE_FINISHED ? 'No branch is closed yet.' : 'Nothing is left in it.') + '</p>';
+  return h;
+}
+function treeHtml() {
+  const X = treeOf(M());
+  if (!X.P.list.length) return '<div class="empty" data-k="tree-empty"><span><b>No cards yet.</b>Tell an agent in the chat what you want built. Its cards show here.</span></div>';
+  S.treeHits = treeLimited() ? X.P.list.filter(treeMatch).length : 0;
+  const parts = treeRoots().map((t) => treeBranch(t, 0, false));
+  if (X.noTag.some((r) => X.open(r) || PLAN_DONE.includes(r.column))) parts.push(treeBranch(TREE_NOTAG, 0, false));
+  if (treeKids(TREE_AWAY).length || X.awayCards.length) parts.push(treeBranch(TREE_AWAY, 0, true));
+  if (treeKids(TREE_FINISHED).length) parts.push(treeBranch(TREE_FINISHED, 0, false));
+  const shown = parts.filter(Boolean);
+  const flat = X.flat ? '<p class="hint" data-k="tree-flat">No tag has a parent yet, so this is a flat list. Ask an agent to arrange them: a release, its features, their parts.</p>' : '';
+  const only = S.planChanged ? '<p class="hint" data-k="tree-changed">Only what changed since you last looked: ' + plural(S.treeHits, 'card') + '. <a class="lnk" href="#/plan" data-k="t-all">Show the whole plan</a></p>' : '';
+  if (!shown.length && S.planChanged && !anyFilter()) return '<div class="empty" data-k="tree-nochange"><span><b>Nothing changed since you last looked.</b><a class="lnk" href="#/plan" data-k="t-all">Show the whole plan</a></span></div>';
+  if (!shown.length) return only + flat + '<div class="empty"><span><b>Nothing here matches.</b>Something is limited above. <button type="button" class="lnk" data-act="clearf">Clear</button></span></div>';
+  return only + flat + '<div class="tree" role="list" aria-label="The tree of work">' + shown.join('') + '</div>';
+}
+function treeLoad() {
+  if (S.screen !== 'plan') return;
+  const X = treeOf(M());
+  if (S.branchSel && X.tags[S.branchSel]) loadTag(S.branchSel);
+  S.treeDone.forEach((k) => { if (X.tags[k]) loadTag(k); });
+}
+function vPlan() {
+  const L = M();
+  const f = S.f;
+  const nOn = filterCount();
+  const tb = '<div class="toolbar board-filters plan-filters" role="toolbar" aria-label="Filters">' +
+    Picker.trigger('tag') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
+    '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
+    (anyFilter() ? '<button type="button" class="btn sm quiet ph-hide" data-act="clearf" data-k="f-clear">Clear filters</button>' : '') +
+    '<span class="grow"></span>' +
+    '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog" aria-label="Filters' + (nOn ? ', ' + nOn + ' filters active' : '') + '">' + ic('filter') + 'Filters' + (nOn ? ' <span class="badge">' + nOn + '</span>' : '') + '</button></div>';
+  const pill = S.held.plan ? '<button type="button" class="pill" data-act="applyb" data-k="pill-p">' + plural(S.held.plan, 'update') + ' · show</button>' : '';
+  setTimeout(treeLoad, 0);
+  return tb + '<div class="boardmain planmain" id="planmain" data-hold="plan">' + pill + '<section class="pane plan-p" aria-label="Plan"><div class="pane-b" id="plan-b" data-scroll="plan">' + treeHtml() + '</div></section>' + treeDetails() + '</div>';
+}
+function renderPlanList() {
+  const b = $('#plan-b'); if (!b || S.screen !== 'plan') return;
+  const v = snapshotView();
+  b.innerHTML = treeHtml();
+  const old = $('#insp'), fresh = treeDetails();
+  if (old && fresh) old.outerHTML = fresh;
+  else if (old) old.remove();
+  else if (fresh) $('#planmain').insertAdjacentHTML('beforeend', fresh);
+  restoreView(v);
+  treeLoad();
+}
+function planHolds(no) {
+  const r = planOf(M()).rows[no];
+  return !!r && (r.kind === 'requirement' || ['idea', 'being considered'].includes(r.word));
+}
+function planPath(group, no) { return 'plan' + (group ? '/' + encodeURIComponent(group).replace(/%3A/gi, ':') : S.planChanged ? '/' + PLAN_CHANGES : no != null ? '/-' : '') + (no != null ? '/' + no : ''); }
+function planEarlier(no) {
+  return (M().requirements || []).filter((q) => (q.cut || []).some((c) => c.no === no && c.earlier)).map((q) => q.no);
+}
+function planBuiltEarlier(no) {
+  const q = (M().requirements || []).find((x) => x.no === no);
+  return q ? (q.cut || []).filter((c) => c.earlier).map((c) => c.no) : [];
 }
 const PLAN_CHG = { new: 'new', reworded: 'reworded', moved: 'moved', state: 'state changed', dropped: 'dropped' };
 const PLAN_PART = { title: 'title', plain: 'plain line', criteria: 'criteria', doc: 'document' };
@@ -2367,216 +2536,154 @@ function planMarks(x) {
     return '<span class="pchg ' + k + '">' + esc(t) + '</span>';
   }).join('');
 }
-function planCut(r) {
-  const P = planOf(M());
-  return r.from.map((n) => 'cut from requirement ' + n + (P.rows[n] ? ' (' + (P.rows[n].plain || P.rows[n].title) + ')' : '')).join(', ');
+// The details beside the tree say what a card, a branch or an agent is, and that only an agent changes it.
+function treeRo(name) {
+  return '<footer class="tro" data-k="t-ro"><p>Read only. To change it, tell an agent: <b>' + esc(name) + '</b>.</p><button type="button" class="btn sm" data-act="copylink" data-k="t-copy">' + ic('ext') + 'Copy link</button></footer>';
 }
-function planEarlier(no) {
-  return (M().requirements || []).filter((q) => (q.cut || []).some((c) => c.no === no && c.earlier)).map((q) => q.no);
+function treeAside(label, inner, name) {
+  const how = S.mode === 'wide' ? '' : compact() ? 'sheet' : 'over';
+  const back = how === 'sheet' ? '<button type="button" class="btn sm quiet" data-act="closeinsp" data-k="insp-back">' + ic('back') + 'Back</button>' : '';
+  return '<aside class="insp tdet ' + how + '" id="insp" aria-label="' + esc(label) + '" data-scroll="tdet"><div class="insp-b" id="insp-b">' +
+    '<div class="tdh">' + back + '<span class="grow"></span><button type="button" class="btn sm icon quiet" data-act="closeinsp" data-k="insp-x" title="Close (Esc)" aria-label="Close, Escape">' + ic('x') + '</button></div>' + inner + treeRo(name) + '</div></aside>';
 }
-function planBuiltEarlier(no) {
-  const q = (M().requirements || []).find((x) => x.no === no);
-  return q ? (q.cut || []).filter((c) => c.earlier).map((c) => c.no) : [];
+function treeDetails() {
+  if (S.screen !== 'plan') return '';
+  if (S.agentSel) return treeAgentDetails(S.agentSel);
+  if (S.sel != null) return treeCardDetails(S.sel);
+  if (S.branchSel) return treeBranchDetails(S.branchSel);
+  return '';
 }
-function planLine(e, g, leaves) {
-  const r = e.row;
-  const bits = ['<b class="pw">' + esc(r.word) + '</b>'];
-  const x = planOf(M()).changes[r.no];
-  if (x) bits.unshift(planMarks(x));
-  const waits = r.waits.map((w) => (w.text ? w.text : 'card ' + w.card + planWhere(w.card, leaves, g)));
-  if (waits.length) bits.push('waits for ' + esc(waits.join(', ')));
-  if (r.kind === 'requirement' && r.column === 'agreed' && !r.to.length) bits.push('nothing cut from it yet');
-  if (g.leaf && g.level === PLAN_AREA && r.from.length) bits.push(esc(planCut(r)));
-  const early = planEarlier(r.no);
-  if (early.length) bits.push('built to the earlier text of requirement ' + esc(early.join(', ')) + ', until someone confirms it');
-  const built = r.kind === 'requirement' ? planBuiltEarlier(r.no) : [];
-  if (built.length) bits.push(esc(built.length === 1 ? 'card ' + built[0] + ' was built to its earlier text, until someone confirms it' : 'cards ' + built.join(', ') + ' were built to its earlier text, until someone confirms them'));
-  if (r.refs.length) bits.push('<span class="mono">' + esc(r.refs.join(' ')) + '</span>');
-  if (r.area && g.level !== PLAN_AREA) bits.push('area ' + esc(r.area));
-  if (r.look) bits.push(plural(r.look, 'thing') + ' to look at');
-  if (e.also.length) bits.push('also under ' + esc(e.also.join(', ')));
-  return bits.join(SEP);
+function rulesMark(r) { return r.boundary ? '<span class="rq-mark b" title="A boundary"></span>' : r.by === 'owner' ? '<span class="rq-mark" title="Your words stand behind it">“</span>' : '<span class="rq-mark a" title="An agent made it without your words"></span>'; }
+function rulesItem(r) {
+  const who = r.by === 'owner' ? 'your words' : 'by ' + (r.by === 'lead' ? 'the lead' : r.by);
+  const lost = (r.gives || []).length > 0;
+  const bits = [r.label + ' · ' + who].concat(r.kinds || []);
+  if (lost) bits.push('gives way here to ' + r.gives.join(' '));
+  if ((r.over || []).length) bits.push('holds here over ' + r.over.join(' '));
+  if (r.ended) bits.push('ended since');
+  const day = r.at ? dayLabel(ms(r.at)) : '';
+  return '<li class="ru' + (lost ? ' lost' : '') + (r.ended ? ' ended' : '') + '" data-rule="' + esc(r.label) + '"><details><summary data-k="rl-' + esc(r.label) + '">' + rulesMark(r) + '<span class="rtx"><span class="rt">' + esc(r.text) + '</span><small>' + esc(bits.join(' · ')) + '</small></span></summary>' +
+    '<div class="rmore">' + (r.words ? '<q>' + esc(r.words) + '</q>' : '<p>Recorded ' + esc(r.by === 'lead' ? 'by the lead' : 'by ' + r.by) + ', without your words.</p>') + '<p class="muted">' + esc([day, r.via ? viaWord(r.via) : '', 'hangs on ' + r.where].filter(Boolean).join(' · ')) + '</p><a class="lnk" href="#/rules/' + esc(r.label) + '" data-k="rl-show-' + esc(r.label) + '">Show it in Rules</a></div></details></li>';
 }
-function planProof(r, g) {
-  const rec = g.regTag && S.tagData[g.regTag];
-  const d = rec && rec.data && rec.data.rows.find((x) => x.no === r.no);
-  if (!d) return '';
-  const lv = (d.evidence || []).map((x) => x.level);
-  const evs = ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => ev(l, '', lv.filter((x) => x === l).length + ' ' + l)).join(' ');
-  const landed = d.landed ? (d.landed.commit ? d.landed.commit + ' · ' : 'declared · ') + (sameDay(ms(d.landed.at), now()) ? clock(ms(d.landed.at)) : dayLabel(ms(d.landed.at))) : '';
-  const bits = [evs ? '<span class="pev">' + evs + '</span>' : '', landed ? '<span class="mono">landed ' + esc(landed) + '</span>' : '', d.proof ? '<span class="mono" title="' + esc(d.proof.text) + '">proof ' + esc(d.proof.run) + '</span>' : ''].filter(Boolean);
-  return bits.length ? '<span class="pm pproof" data-k="pp-' + r.no + '">' + bits.join(SEP) + '</span>' : '';
+function rulesGroupsHtml(boundaries, rules, k) {
+  const groups = [];
+  if (boundaries.length) groups.push({ from: 'Boundary', list: boundaries });
+  rules.slice().reverse().forEach((r) => { const g = groups[groups.length - 1]; if (g && g.from === r.from && g.from !== 'Boundary') g.list.push(r); else groups.push({ from: r.from, list: [r] }); });
+  return groups.map((g) => '<details class="rgrp"' + (g.from === 'Everywhere' && g.list.length > 2 ? '' : ' open') + '><summary data-k="' + k + '-' + esc(g.from) + '"><span>' + esc(g.from) + '</span> <span class="n">' + g.list.length + '</span></summary><ul class="rls">' + g.list.map(rulesItem).join('') + '</ul></details>').join('');
 }
-function planRow(e, g, leaves, cls) {
-  const r = e.row;
-  const text = r.plain || r.title;
-  const x = planOf(M()).changes[r.no];
-  if (x) cls = (cls ? cls + ' ' : '') + 'chg' + (x.struck ? ' struck' : '');
-  return '<li class="pli' + (cls ? ' ' + cls : '') + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><button type="button" class="prow" data-act="plancard" data-arg="' + esc(g.key) + '|' + r.no + '" data-k="pr-' + esc(g.key) + '-' + r.no + '"' + (S.sel === r.no && S.planGroup === g.key ? ' aria-current="true"' : '') + ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(r.word) + (x ? '. Changed since you last looked: ' + esc(x.kinds.map((k) => PLAN_CHG[k]).join(', ')) : '') + '"><span class="pt"><span class="no">' + r.no + '</span><span class="ptx">' + esc(text) + '</span></span><span class="pm">' + planLine(e, g, leaves) + '</span>' + planProof(r, g) + '</button></li>';
+function treeWhere(c) {
+  const X = treeOf(M());
+  const paths = (c.tags || []).map((t) => {
+    const up = [];
+    for (let x = t; x && X.tags[x]; x = X.tags[x].parent) up.unshift(x);
+    if (!up.length) up.push(t);
+    return '<span class="tpath">' + up.map((x) => '<a class="lnk" href="#/' + planPath(x) + '" data-k="tw-' + esc(x) + '">' + esc(x) + '</a>').join(' › ') + '</span>';
+  });
+  const bits = paths.concat(c.area ? ['<span class="muted">area ' + esc(c.area) + '</span>'] : [], (c.refs || []).map((r) => '<span class="tchip mono">' + esc(r) + '</span>'));
+  return bits.length ? '<p class="twhere" data-k="t-where">' + bits.join(' ') + '</p>' : '<p class="twhere muted">It hangs on no branch.</p>';
 }
-function planShown(e) { return !anyFilter() || filtered([Object.assign({}, e.row, { title: e.row.title + ' ' + (e.row.plain || '') })]).length > 0; }
-function planVisible(g) { return !anyFilter() || g.entries.some(planShown); }
-function planFacts(g) {
-  const total = g.entries.filter((e) => e.row.column !== 'dropped').length;
-  const facts = [];
-  if (g.kind === 'tag' && g.info && g.info.title) facts.push('<span class="mono">' + esc(g.tag) + '</span>');
-  if (g.info && g.info.state === 'closed') facts.push('<b>closed</b>');
-  if (g.info && g.info.state === 'parked') facts.push('<b>put away</b>');
-  facts.push(g.done.length + ' of ' + total + ' done');
-  const nChg = g.entries.filter((e) => planOf(M()).changes[e.row.no]).length;
-  if (nChg) facts.unshift('<span class="pg-c" data-k="pg-chg-' + esc(g.key) + '">' + plural(nChg, 'change') + '</span>');
-  facts.push.apply(facts, planCounts(g));
-  if (g.info && g.info.criteria) facts.push(plural(g.info.hold, 'criterion', 'criteria') + ' of ' + g.info.criteria + ' hold' + (g.info.hold === 1 ? 's' : ''));
-  return facts;
+function treeNow(no, c) {
+  const L = M();
+  const X = treeOf(L);
+  const s = X.T.cards[no] || {};
+  const out = [];
+  const a = L.running.find((x) => (x.cards || []).includes(no));
+  if (a) {
+    const doing = { worker: 'A worker builds it', reviewer: 'A reviewer reads it', lead: 'The lead decides about it' }[a.role] || 'An agent works on it';
+    const more = (a.cards || []).filter((n) => n !== no);
+    out.push('<p><b>' + doing + '</b> <span class="muted">for ' + Math.max(0, Math.floor((now() - a.start) / 60000)) + ' min</span></p>' + (a.line && a.line !== a.state ? '<p class="tline">“' + esc(noUrl(a.line)) + '”</p>' : '') +
+      '<p class="muted">' + esc([a.label, a.model].filter(Boolean).join(' · ')) + (more.length ? ' · carries ' + (more.length === 1 ? 'card ' : 'cards ') + more.join(', ') : '') + '</p>' +
+      '<p class="tlinks"><a class="lnk" href="#/live/' + esc(a.label) + '" data-k="t-thread">Open its thread</a> <a class="lnk" href="#/live/' + esc(a.label) + '/brief" data-k="t-brief">What it was told</a></p>');
+  }
+  if (s.tone === 'back') out.push('<p class="tback">' + esc(cap(s.text)) + '</p>');
+  const r = X.P.rows[no];
+  const asked = s.tone === 'owner' && (/Q\d+/.exec(s.text) || [])[0];
+  const waits = (r && r.waits || []).filter((w) => !(asked && w.text && w.text.includes(asked))).map((w) => (w.text ? esc(w.text) : '<a class="lnk" href="#/' + planPath(treePlace(w.card), w.card) + '">card ' + w.card + '</a> ' + esc((X.P.rows[w.card] || {}).plain || titleOf(w.card))));
+  const owner = s.tone === 'owner' ? esc(s.text) + ' · <a class="lnk" href="#/turn" data-k="t-turn">read it in For you</a>' : '';
+  if (owner || waits.length) out.push('<p><span class="lbl in">Waits for</span> ' + [owner].concat(waits).filter(Boolean).join('; ') + '</p>');
+  const holds = X.P.list.filter((y) => y.after.includes(no) && X.open(y));
+  if (holds.length) out.push('<p><span class="lbl in">Holds</span> ' + holds.map((y) => '<a class="lnk" href="#/' + planPath(treePlace(y.no), y.no) + '">card ' + y.no + '</a>').join(', ') + '</p>');
+  if (!out.length) out.push('<p class="muted">' + esc(cap(s.text || (r ? r.word : ''))) + '. Nobody works it right now.</p>');
+  return '<section data-k="t-now"><span class="lbl">Now</span>' + out.join('') + '</section>';
+}
+function treeCardDetails(no) {
+  const rec = S.card[no];
+  const c = rec && rec.data;
+  const X = treeOf(M());
+  const r = X.P.rows[no];
+  const s = X.T.cards[no] || {};
+  const head = '<div class="tdk"><span class="kind">Card ' + no + '</span> ' + treeState(r || { no, word: '' }) + '</div><h2 id="insp-title" tabindex="-1">' + esc((c && (c.plain || c.title)) || (r && (r.plain || r.title)) || 'Card ' + no) + '</h2>';
+  if (!c) {
+    const body = rec && rec.err ? '<p class="err-line">' + esc(rec.err) + '</p>' : '<span class="skel" style="width:70%"></span><span class="skel" style="width:90%"></span>';
+    return treeAside('Card ' + no, head + body, 'card ' + no);
+  }
+  const rules = c.rules || { boundaries: [], rules: [] };
+  const n = rules.boundaries.length + rules.rules.length;
+  const rulesHtml = '<section data-k="t-rules"><span class="lbl">' + (rules.built ? 'Rules it was built under' : 'Rules that reach it') + ' · ' + n + '</span><p class="cap">' + (rules.built ? 'As its worker was told them. One that has ended since is marked.' : 'Nearest first. When two disagree, the nearer one holds. A boundary always holds.') + '</p>' +
+    (n ? rulesGroupsHtml(rules.boundaries, rules.rules, 'tr') : '<p class="muted">' + (rules.built ? 'No worker was told a rule for it.' : 'No rule reaches it.') + '</p>') + '</section>';
+  const agents = '<section data-k="t-agents"><span class="lbl">For agents</span><p>' + esc(c.title) + '</p>' + (c.why ? '<p class="muted">' + esc(c.why) + '</p>' : '') + '</section>';
+  const lk = c.linked || {};
+  const links = [['from', 'Came from'], ['to', 'Came from it'], ['related', 'Related']].filter((x) => (lk[x[0]] || []).length);
+  const linksHtml = links.length ? '<section data-k="t-links"><span class="lbl">Links</span><dl class="kv">' + links.map((x) => '<dt>' + x[1] + '</dt><dd>' + lk[x[0]].map((l) => '<a class="lnk" href="#/' + planPath(treePlace(l.no), l.no) + '">' + l.no + '</a> ' + esc(l.title)).join('<br>') + '</dd>').join('') + '</dl></section>' : '';
+  const ex = (c.exhibits || []).length ? '<section><span class="lbl">Pictures and exhibits</span><ul class="texh">' + c.exhibits.map((e) => '<li><a class="lnk" href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer">' + esc(e.caption || e.file) + '</a></li>').join('') + '</ul></section>' : '';
+  const doc = c.doc ? '<section data-k="card-doc"><span class="lbl">Document</span><div class="md">' + mdHtml(c.doc) + '</div></section>' : '';
+  const hist = '<details class="thist"><summary data-k="t-history">History · ' + (c.history || []).length + '</summary>' + ((c.history || []).length ? '<ol class="hist">' + c.history.map((h) => '<li>' + tc(h.at) + '<span>' + esc(noUrl(h.text)) + '</span></li>').join('') + '</ol>' : '<p class="muted">No events yet.</p>') + '</details>';
+  const inner = head + treeWhere(c) + treeNow(no, c) + planChangedSection(no) + rulesHtml +
+    '<section><span class="lbl">Done when</span>' + ((c.criteria || []).length ? critList(c.criteria) : '<p class="muted">No criterion yet.</p>') + '</section>' + agents + linksHtml + ex + doc + hist;
+  return treeAside('Card ' + no, inner, 'card ' + no);
+}
+function treeBranchDetails(key) {
+  const X = treeOf(M());
+  const f = treeBranchFacts(key);
+  const special = key.charAt(0) === '~';
+  const up = treeChain(key).filter((k) => k.charAt(0) !== '~');
+  const head = '<div class="tdk"><span class="kind">Branch</span>' + (f.state === 'closed' ? ' <span class="tchip">closed</span>' : f.state === 'parked' ? ' <span class="tchip">put away</span>' : '') + '</div><h2 id="insp-title" tabindex="-1">' + esc(TREE_NAME[key] || key) + '</h2>' +
+    (treeSubtitle(key, f) ? '<p class="muted">' + esc(treeSubtitle(key, f)) + '</p>' : '') + (up.length ? '<p class="muted">under ' + up.map((t) => '<a class="lnk" href="#/' + planPath(t) + '">' + esc(t) + '</a>').join(' › ') + '</p>' : '');
+  const rec = !special ? S.tagData[key] : null;
+  const d = rec && rec.data;
+  const rows = special ? (key === TREE_NOTAG ? X.noTag : key === TREE_AWAY ? X.awayCards : []) : d ? d.rows.map((x) => X.P.rows[x.no]).filter(Boolean) : [];
+  const left = rows.filter((r) => X.open(r) || (key === TREE_AWAY && r.column === 'parked'));
+  const words = {};
+  left.forEach((r) => { const s = X.T.cards[r.no] || {}; const w = s.tone === 'work' ? 'in work' : s.tone === 'owner' ? 'wait on you' : s.tone === 'back' ? 'came back' : r.word; words[w] = (words[w] || 0) + 1; });
+  const sum = '<section data-k="t-left"><span class="lbl">' + f.done + ' of ' + f.all + ' done</span><p>' + (Object.keys(words).length ? Object.keys(words).map((w) => words[w] + ' ' + w).join(' · ') : 'Nothing is left in it.') + '</p></section>';
+  let list = '';
+  if (left.length && left.length <= 8) list = '<section data-k="t-leftlist"><span class="lbl">Left in it · ' + left.length + '</span><ul class="tleft">' + left.map((r) => '<li><a class="lnk" href="#/' + planPath(treePlace(r.no), r.no) + '"><span class="mono">' + r.no + '</span> ' + esc(r.plain || r.title) + '</a> <span class="muted">' + esc((X.T.cards[r.no] || {}).text || r.word) + '</span></li>').join('') + '</ul></section>';
+  else if (left.length) {
+    const nos = new Set(left.map((r) => r.no));
+    const at = M().running.filter((a) => (a.cards || []).some((n) => nos.has(n)));
+    list = '<section data-k="t-atwork"><span class="lbl">At work in it · ' + at.length + '</span>' + (at.length ? '<ul class="tleft">' + at.map((a) => '<li>' + esc(cap(a.role)) + ' <span class="mono muted">' + esc(a.label) + '</span> on ' + (a.cards || []).map((n) => '<a class="lnk" href="#/' + planPath(treePlace(n), n) + '">card ' + n + '</a>').join(', ') + '</li>').join('') + '</ul>' : '<p class="muted">Nobody works in it now.</p>') + '</section>';
+  }
+  if (special) return treeAside(TREE_NAME[key], head + sum + list, TREE_NAME[key].toLowerCase());
+  if (!d) {
+    const body = rec && rec.err ? '<p class="err-line">' + esc(rec.err) + '</p>' : '<span class="skel" style="width:60%"></span><span class="skel" style="width:45%"></span>';
+    return treeAside('Branch ' + key, head + body, 'tag ' + key);
+  }
+  const crit = '<section data-k="t-crit"><span class="lbl">Done when</span>' + planCritHtml(d.tag) + '</section>';
+  const reach = d.reach || { here: [], above: { boundaries: [], rules: [] }, below: {} };
+  const nAbove = reach.above.boundaries.length + reach.above.rules.length;
+  const below = reach.below || {};
+  const belowBits = [below.branches ? plural(below.branches, 'rule') + ' on its branches' : '', below.cards ? plural(below.cards, 'rule') + ' on single cards' : ''].filter(Boolean);
+  const belowText = (belowBits.length ? 'Below it: ' + belowBits.join(', ') + '.' : '') + (below.areas ? (belowBits.length ? ' ' : '') + plural(below.areas, 'more rule', 'more rules') + ' reach some of its cards by their part of the product.' : '');
+  const rules = '<section data-k="t-rules"><span class="lbl">Rules</span>' +
+    '<p class="cap">Hang here and reach everything below. They end when the branch closes.</p>' + (reach.here.length ? '<ul class="rls" data-k="t-here">' + reach.here.map(rulesItem).join('') + '</ul>' : '<p class="muted">No rule hangs here.</p>') +
+    '<p class="cap">Reach it from above · ' + nAbove + '. Nearest first.</p>' + (nAbove ? rulesGroupsHtml(reach.above.boundaries, reach.above.rules, 'ta') : '<p class="muted">No rule reaches it from above.</p>') +
+    (belowText ? '<p class="cap" data-k="t-below">' + esc(belowText) + ' <a class="lnk" href="#/rules">Show them in Rules</a></p>' : '') + '</section>';
+  return treeAside('Branch ' + key, head + sum + list + crit + rules, 'tag ' + key);
+}
+function treeAgentDetails(label) {
+  const a = agentByLabel(label);
+  const head = '<div class="tdk"><span class="kind">Agent ' + esc(label) + '</span></div>';
+  if (!a) return treeAside('Agent ' + label, head + '<h2 id="insp-title" tabindex="-1">No such agent</h2><p class="muted">The board knows no agent ' + esc(label) + ' among its last twenty.</p>', 'agent ' + label);
+  const does = NOCARD[a.role] || 'Work on the board';
+  const why = a.role === 'reviewer' ? 'It reads work that already landed, so no single card is its own. Its verdict lands on the cards it covers.' : a.role === 'lead' ? 'It decides about the board, not about one card. What it decides shows on the cards it touches.' : 'It holds no card now. The cards it is given show here when it takes them.';
+  const inner = head + '<h2 id="insp-title" tabindex="-1">' + esc(does) + '</h2><p class="tchip">no card</p>' +
+    '<section data-k="t-now"><span class="lbl">Now</span><p><b>' + esc(cap(a.role)) + '</b> <span class="muted">' + (a.alive ? 'for ' + Math.max(0, Math.floor((now() - a.start) / 60000)) + ' min' : esc(a.state)) + '</span></p>' + (a.line && a.line !== a.state ? '<p class="tline">“' + esc(noUrl(a.line)) + '”</p>' : '') + '<p class="muted">' + esc([a.label, a.model].filter(Boolean).join(' · ')) + '</p>' +
+    '<p class="tlinks"><a class="lnk" href="#/live/' + esc(a.label) + '" data-k="t-thread">Open its thread</a> <a class="lnk" href="#/live/' + esc(a.label) + '/brief" data-k="t-brief">What it was told</a></p></section><p class="muted">' + esc(why) + '</p>';
+  return treeAside('Agent ' + label, inner, 'agent ' + label);
 }
 function planCritHtml(ser) {
-  return (ser.criteria || []).length ? '<ul class="scrit">' + ser.criteria.map((k) => { const p = splitCrit(k.text); return '<li><span>' + esc(p.rest) + ' <span class="mk">' + esc(MARK_WORD(p.mark || k.by)) + '</span></span>' + (k.by === 'owner' ? (k.ok ? ev('said', '', 'ticked by you') : ev('you', '', 'your tick')) : ev('pending', 'checked when you close it', ' ')) + '</li>'; }).join('') + '</ul>' : '<p class="muted">None declared. It closes when its cards are done.</p>';
+  return (ser.criteria || []).length ? '<ul class="scrit">' + ser.criteria.map((k) => { const p = splitCrit(k.text); return '<li><span>' + esc(p.rest) + ' <span class="mk">' + esc(MARK_WORD(p.mark || k.by)) + '</span></span>' + (k.by === 'owner' ? (k.ok ? ev('said', '', 'ticked by you') : ev('you', '', 'your tick')) : ev('pending', 'checked when it closes', ' ')) + '</li>'; }).join('') + '</ul>' : '<p class="muted">None declared. It closes when its cards are done.</p>';
 }
-function planRegister(g) {
-  if (g.kind !== 'tag') return '';
-  const tag = g.tag;
-  const info = tagInfo(tag);
-  const parked = info.state === 'parked';
-  if (!info.declared && !parked) return '';
-  const missing = closeMissing(tag);
-  let tools = '';
-  if (info.declared) {
-    tools = '<button type="button" class="btn" data-act="parktag" data-arg="' + esc(tag) + '" data-k="rg-park-' + esc(tag) + '" aria-haspopup="dialog"' + (info.state === 'closed' ? ' disabled' : '') + '>' + ic(parked ? 'bringback' : 'box') + '<span class="bl">' + (parked ? 'Bring back…' : 'Put away…') + '</span></button>' +
-      (info.state === 'closed' ? '<button type="button" class="btn primary" data-act="reopentag" data-arg="' + esc(tag) + '" data-k="rg-reopen-' + esc(tag) + '" aria-haspopup="dialog">' + ic('bringback') + 'Reopen tag…</button>'
-        : '<button type="button" class="btn primary" data-act="closetag" data-arg="' + esc(tag) + '" data-k="rg-close-' + esc(tag) + '" aria-haspopup="dialog"' + (missing.length ? ' aria-disabled="true"' : '') + ' title="' + esc(missing.length ? 'Closing needs: ' + missing.join(', ') : 'Close the tag on your word') + '">' + ic('close') + 'Close tag…</button>') +
-      (missing.length && info.state !== 'closed' ? '<span class="close-why" data-k="rg-why-' + esc(tag) + '">' + esc(missing.join(' · ')) + '</span>' : '');
-  } else tools = '<button type="button" class="btn" data-act="parktag" data-arg="' + esc(tag) + '" data-k="rg-park-' + esc(tag) + '" aria-haspopup="dialog">' + ic('bringback') + '<span class="bl">Bring back…</span></button>';
-  const d = info.data;
-  let top = '';
-  if (info.declared) {
-    if (!d) {
-      const rec = S.tagData[tag];
-      top = rec && rec.err ? '<p class="err-line">' + esc(rec.err) + '</p>' : '<div class="loadline"><span class="skel" style="width:60%"></span><span class="skel" style="width:45%"></span></div>';
-    } else {
-      const ser = d.tag;
-      const pins = (ser.rules || []).length ? '<div class="pinned"><span class="lbl">Rules pinned to it</span>' + ser.rules.map((r) => '<div class="words"><b>' + esc(r.label) + '</b> ' + esc(r.text) + (r.words ? '<br><q>' + esc(r.words) + '</q><small>your words, ' + esc(viaWord(r.via)) + ' · ' + dayLabel(ms(r.at)) + '</small>' : '') + '</div>').join('') + '</div>' : '';
-      top = '<div class="reg-top"><div><span class="lbl">' + (info.state === 'closed' ? 'Closed on your word' : 'Closes on your word') + '</span>' + (ser.words ? '<div class="words"><q>' + esc(ser.words) + '</q><small>your words when it was declared</small></div>' : '') + pins + '</div><div><span class="lbl">Criteria of the tag</span>' + planCritHtml(ser) + '</div></div>';
-    }
-  }
-  return '<div class="reg" data-k="reg-' + esc(tag) + '" aria-label="Register of ' + esc(tag) + '">' + top + '<div class="reg-tools">' + tools + '</div></div>';
-}
-function planHead(g, folded) {
-  return '<button type="button" class="pg-h" data-act="planfold" data-arg="' + esc(g.key) + '" data-k="pg-' + esc(g.key) + '" aria-expanded="' + !folded + '"><span class="chev" aria-hidden="true">' + ic(folded ? 'right' : 'chevd') + '</span><span class="pg-t">' + esc(g.name) + '</span><span class="pg-f">' + planFacts(g).join(SEP) + '</span></button>';
-}
-function planLeafBody(g, leaves) {
-  let body = '';
-  g.reqs.forEach((x) => {
-    if (!planShown(x.e) && !x.cut.some(planShown)) return;
-    const cut = x.cut.filter(planShown).map((e) => planRow(e, g, leaves, 'cut')).join('');
-    const elsewhere = x.e.row.to.filter((n) => !x.cut.some((e) => e.row.no === n) && !g.done.some((e) => e.row.no === n) && !g.away.some((e) => e.row.no === n)).length;
-    body += planRow(x.e, g, leaves, 'req') + (cut ? '<li class="pcut"><ol>' + cut + '</ol></li>' : '') + (elsewhere ? '<li class="pnote">' + plural(elsewhere, 'card') + ' cut from it ' + (elsewhere === 1 ? 'stands' : 'stand') + ' in other groups</li>' : '');
-  });
-  body += g.others.filter(planShown).map((e) => planRow(e, g, leaves)).join('');
-  const doneShown = g.done.filter(planShown);
-  if (g.done.length) {
-    const opened = !!S.planDone[g.key];
-    body += '<li class="pdone"><button type="button" class="lnk pdone-b" data-act="plandone" data-arg="' + esc(g.key) + '" data-k="pd-' + esc(g.key) + '" aria-expanded="' + opened + '">' + plural(g.done.length, 'card') + ' done' + (opened ? ' · hide' : ' · show') + '</button>' + (opened ? '<ol>' + doneShown.map((e) => planRow(e, g, leaves, 'done')).join('') + '</ol>' : '') + '</li>';
-  }
-  if (S.planAway && g.away.length) body += '<li class="paway"><span class="lbl">Put away and dropped</span><ol>' + g.away.filter(planShown).map((e) => planRow(e, g, leaves, 'away')).join('') + '</ol></li>';
-  if (!g.open.length && !g.done.length && !(S.planAway && g.away.length)) body += '<li class="pnote">' + (g.away.length ? 'Only cards put away or dropped carry it.' : 'No card carries it.') + '</li>';
-  return '<ol class="plist" data-list="plan">' + body + '</ol>';
-}
-function planBody(g, leaves) {
-  return planRegister(g) + (g.leaf ? planLeafBody(g, leaves) : '<div class="pkids">' + g.children.filter(planVisible).map((c) => planGroupHtml(c, leaves)).join('') + '</div>');
-}
-function planGroupHtml(g, leaves) {
-  const folded = planFolded(g);
-  const head = planHead(g, folded);
-  if (folded) return '<section class="pg folded" data-group="' + esc(g.key) + '" data-depth="' + g.depth + '" aria-label="' + esc(g.name) + '">' + head + '</section>';
-  return '<section class="pg" data-group="' + esc(g.key) + '" data-depth="' + g.depth + '" aria-label="' + esc(g.name) + '">' + head + planBody(g, leaves) + '</section>';
-}
-function planLink(g) {
-  return '<li><a class="pg-l" href="#/' + planPath(g.key) + '" data-k="pl-' + esc(g.key) + '" data-group="' + esc(g.key) + '"><span class="pg-t">' + esc(g.name) + '</span><span class="pg-f">' + planFacts(g).join(SEP) + '</span><span class="chev" aria-hidden="true">' + ic('right') + '</span></a></li>';
-}
-function planPhoneHtml(groups, leaves) {
-  const g = S.planGroup && S.planGroup !== PLAN_CHANGES ? planFind(groups, S.planGroup) : null;
-  if (!g) return '<ol class="pgl" data-list="plan-groups">' + groups.filter(planVisible).map(planLink).join('') + '</ol>';
-  const back = '<div class="pg-bar"><a class="btn quiet" href="#/' + planPath(g.parent ? g.parent.key : null) + '" data-k="pg-back">' + ic('back') + 'Back</a><span class="pg-t">' + esc(g.path.join(PLAN_JOIN)) + '</span></div>';
-  return '<section class="pg page" data-group="' + esc(g.key) + '" aria-label="' + esc(g.name) + '">' + back + '<div class="pg-f pg-sum">' + planFacts(g).join(SEP) + '</div>' + planRegister(g) +
-    (g.leaf ? planLeafBody(g, leaves) : '<ol class="pgl" data-list="plan-groups">' + g.children.filter(planVisible).map(planLink).join('') + '</ol>') + '</section>';
-}
-const PLAN_COUNT = [['new', 'new', 'new'], ['reworded', 'reworded', 'reworded'], ['moved', 'moved', 'moved'], ['state', 'state changed', 'states changed'], ['dropped', 'dropped', 'dropped']];
-const PLAN_OTHER = [['rules', 'rule', 'rules'], ['settings', 'setting', 'settings'], ['engine', 'act on the engine', 'acts on the engine'], ['other', 'other act', 'other acts']];
-function planOnly() { return S.planGroup === PLAN_CHANGES; }
-function planStrip() {
-  const P = planOf(M());
-  const ch = P.ch;
-  const n = ch.cards.length;
-  const since = ch.start ? 'Since the board started (you have not marked anything seen yet)' : 'Since you last marked these seen' + (ch.since ? ', ' + ago(ms(ch.since)) : '');
-  const counts = PLAN_COUNT.filter((k) => ch.counts[k[0]]).map((k) => '<span class="pst-c"><b>' + ch.counts[k[0]] + '</b> ' + (ch.counts[k[0]] === 1 ? k[1] : k[2]) + '</span>');
-  const others = PLAN_OTHER.filter((k) => ch.others[k[0]]).map((k) => ch.others[k[0]] + ' ' + (ch.others[k[0]] === 1 ? k[1] : k[2]));
-  const can = n || others.length || M().words.length || (M().decided || []).length;
-  const txt = n ? since + ': ' + counts.join(SEP) : 'Nothing in the plan changed. ' + since + '.';
-  return '<div class="pstrip" role="region" aria-label="Changes since you last looked" data-k="plan-strip"><span class="pst-t">' + txt + '</span><span class="pst-a">' +
-    (n || planOnly() ? '<a class="btn sm' + (planOnly() ? '' : ' quiet') + '" href="#/' + planPath(planOnly() ? null : PLAN_CHANGES) + '" data-k="plan-only"' + (planOnly() ? ' aria-current="page"' : '') + '>' + (planOnly() ? 'Show the whole plan' : 'Show only these') + '</a>' : '') +
-    (can ? '<button type="button" class="btn sm" data-act="seenwords" data-k="plan-seen" aria-haspopup="dialog">' + ic('check') + 'I have seen these…</button>' : '') + '</span>' +
-    (others.length ? '<span class="pst-o" data-k="plan-others">Also in your name since then: ' + esc(others.join(', ')) + ' · <a class="lnk" href="#/rules">Open Rules</a></span>' : '') + '</div>';
-}
-function planChangedHtml(leaves) {
-  const P = planOf(M());
-  const rows = P.ch.cards.map((x) => P.rows[x.no]).filter(Boolean).map((r) => ({ row: r, also: [] })).filter(planShown);
-  const g = { key: PLAN_CHANGES, leaf: true, level: null };
-  const back = phone() ? '<div class="pg-bar"><a class="btn quiet" href="#/' + planPath(null) + '" data-k="pg-back">' + ic('back') + 'Back</a><span class="pg-t">Changed since you last looked</span></div>' : '';
-  if (!rows.length) return back + '<div class="empty"><span><b>' + (P.ch.cards.length ? 'No changed card matches.' : 'Nothing in the plan changed.') + '</b>' + (P.ch.cards.length ? '<button type="button" class="lnk" data-act="clearf">Clear the filters</button>' : '') + '</span></div>';
-  return '<section class="pg' + (phone() ? ' page' : '') + '" data-group="' + PLAN_CHANGES + '" aria-label="Changed since you last looked, the newest first">' + back + '<ol class="plist" data-list="plan">' + rows.map((e) => planRow(e, g, leaves)).join('') + '</ol></section>';
-}
-function planListHtml() {
-  const groups = planGroups();
-  const leaves = planLeaves(groups);
-  const shown = groups.filter(planVisible);
-  if (!groups.length || !planOf(M()).list.length) return '<div class="empty"><span><b>Nothing is planned.</b>Cards you add or accept stand here, grouped by their tags.</span></div>';
-  if (planOnly()) return planChangedHtml(leaves);
-  if (!shown.length) return '<div class="empty"><span><b>No card matches.</b><button type="button" class="lnk" data-act="clearf">Clear the filters</button></span></div>';
-  if (phone()) return planPhoneHtml(groups, leaves);
-  return shown.map((g) => planGroupHtml(g, leaves)).join('');
-}
-function planAwayCount() { return planOf(M()).list.filter((r) => PLAN_AWAY.includes(r.column)).length; }
-function planLoadRegs() {
-  if (S.screen !== 'plan') return;
-  const groups = planGroups();
-  const want = phone() ? [S.planGroup && S.planGroup !== PLAN_CHANGES ? planFind(groups, S.planGroup) : null] : planAll(groups).filter((g) => !planFolded(g));
-  want.forEach((g) => { if (g && g.kind === 'tag') { const i = tagInfo(g.tag); if (i.declared) loadTag(g.tag); } });
-}
-function vPlan() {
-  const L = M();
-  const f = S.f;
-  const nOn = filterCount();
-  const tb = '<div class="toolbar board-filters plan-filters" role="toolbar" aria-label="Grouping and filters">' + Picker.trigger('planby') +
-    Picker.trigger('tag') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
-    '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
-    (anyFilter() ? '<button type="button" class="btn sm quiet ph-hide" data-act="clearf" data-k="f-clear">Clear filters</button>' : '') +
-    '<span class="grow"></span>' +
-    '<button type="button" class="tog" data-act="planaway" data-k="p-away" aria-pressed="' + !!S.planAway + '">' + ic('box') + 'Put away and dropped <span class="n">' + planAwayCount() + '</span></button>' +
-    '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog" aria-label="Grouping and filters' + (nOn ? ', ' + nOn + ' filters active' : '') + '">' + ic('filter') + 'Filters' + (nOn ? ' <span class="badge">' + nOn + '</span>' : '') + '</button></div>';
-  const pill = S.held.plan ? '<button type="button" class="pill" data-act="applyb" data-k="pill-p">' + plural(S.held.plan, 'update') + ' · show</button>' : '';
-  const insp = S.sel ? inspector(S.sel, S.mode === 'wide' ? '' : compact() ? 'sheet' : 'over') : '';
-  setTimeout(planLoadRegs, 0);
-  return tb + '<div class="boardmain planmain" id="planmain" data-hold="plan">' + pill + '<section class="pane plan-p" aria-label="Plan"><div id="plan-strip">' + planStrip() + '</div><div class="pane-b" id="plan-b" data-scroll="plan">' + planListHtml() + '</div></section>' + insp + '</div>';
-}
-function renderPlanList() {
-  const b = $('#plan-b'); if (!b || S.screen !== 'plan') return;
-  const v = snapshotView();
-  const st = $('#plan-strip'); if (st) st.innerHTML = planStrip();
-  b.innerHTML = planListHtml();
-  restoreView(v);
-  planLoadRegs();
-}
-function planHolds(no) {
-  const r = planOf(M()).rows[no];
-  return !!r && (r.kind === 'requirement' || ['idea', 'being considered'].includes(r.word));
-}
-function planPath(group, no) { return 'plan' + (group ? '/' + encodeURIComponent(group) : '') + (no != null ? '/' + no : '') + planParam(); }
-Picker.define('planby', () => {
-  const P = planOf(M());
-  const full = planBys().length >= PLAN_LEVELS;
-  return { label: 'Group by', all: 'Tags with no family', multi: true, empty: 'Nothing to group by.', value: planBys(), onChange: (v) => { S.planBy = v.slice(0, PLAN_LEVELS); savePlanPrefs(); go(planPath(), true); }, onDone: closeFilterSheet,
-    options: P.families.map((x) => ({ value: x, label: x, note: 'the tags of this family' + (full ? ' · up to ' + PLAN_LEVELS + ' levels' : '') })).concat([{ value: PLAN_REQ, label: 'Request', note: 'the references of the cards' + (full ? ' · up to ' + PLAN_LEVELS + ' levels' : '') }, { value: PLAN_AREA, label: 'Area', note: 'the area of the cards' + (full ? ' · up to ' + PLAN_LEVELS + ' levels' : '') }]) };
-});
 
 const COLNAME = { agreed: 'Agreed', delivered: 'Delivered', ideas: 'Idea', considering: 'In consideration', owner: 'Your task', ready: 'Ready', doing: 'Doing', checking: 'Checking', done: 'Done', parked: 'Put away', dropped: 'Dropped' };
 function inspector(no, how, readonly) {
@@ -3401,10 +3508,20 @@ const ACT = {
   tickcard: (a) => { const w = queue().find((x) => x.tick === cno(a)); if (w) go('turn/' + encodeURIComponent(w.id)); },
   ffold: (a) => { if (S.folds.has(a)) S.folds.delete(a); else S.folds.add(a); renderBodyKeep(); },
   card: (a) => { if (suppressClick) return; go('board/' + a); },
-  plancard: (a) => { const i = a.lastIndexOf('|'); S.planShownGroup = a.slice(0, i); go(planPath(a.slice(0, i), a.slice(i + 1))); },
-  planfold: (a) => { const g = planFind(planGroups(), a); if (g) { S.planFold[a] = !planFolded(g); renderPlanList(); } },
-  plandone: (a) => { S.planDone[a] = !S.planDone[a]; renderPlanList(); },
-  planaway: () => { S.planAway = !S.planAway; savePlanPrefs(); render(); if ($('#fsh-t')) refreshFilters(); },
+  tbranch: (a) => { const was = S.treeOpen.has(a); if (was && S.branchSel === a && S.sel == null) S.treeOpen.delete(a); else S.treeOpen.add(a); savePlanPrefs(); S.fromTree = true; go(planPath(a), true); },
+  tcard: (a) => {
+    const i = a.lastIndexOf('|'), key = a.slice(0, i), no = cno(a.slice(i + 1));
+    const r = planOf(M()).rows[no];
+    if (r && r.kind === 'requirement') { const k = '~req:' + no; if (S.treeOpen.has(k) && S.sel === no) S.treeOpen.delete(k); else S.treeOpen.add(k); savePlanPrefs(); }
+    if (S.sel === no && S.planGroup === key && !(r && r.kind === 'requirement')) go(planPath(null), true); else go(planPath(key, no), true);
+  },
+  tmore: (a) => { if (S.treeMore.has(a)) S.treeMore.delete(a); else S.treeMore.add(a); renderPlanList(); },
+  tdone: (a) => { if (S.treeDone.has(a)) S.treeDone.delete(a); else S.treeDone.add(a); renderPlanList(); },
+  copylink: () => {
+    const done = () => toast('The link is copied. Paste it to an agent, or open it in another window.');
+    const fail = () => toast('This browser does not let the page copy. The address bar holds the same link.');
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(location.href).then(done, fail); else fail(); } catch (e) { fail(); }
+  },
   closeinsp: () => closeInspector(),
   accept: (a) => { const n = cno(a); const name = cardName(n); const own = isOwnTask(n); holdAct({ do: 'accept', cards: [n] }, (own ? 'Took ' + name + ' as yours.' : 'Accepted ' + name + ': it joins Ready.') + ' Recorded ' + SENT_WHEN, { hideCard: n, after: () => leaveCard(n), what: (own ? 'taking ' : 'accepting ') + name, undone: name + (own ? ' is not taken' : ' stays in Ideas') }); },
   consider: (a) => { const n = cno(a); const name = cardName(n); holdAct({ do: 'consider', cards: [n] }, 'Took ' + name + ' into consideration. Recorded ' + SENT_WHEN, { hideCard: n, after: () => leaveCard(n), what: 'taking ' + name + ' into consideration', undone: name + ' stays in Ideas' }); },
@@ -3478,9 +3595,14 @@ function closeInspector() {
   if (S.screen === 'live') { const n = S.liveCard; go('live'); setTimeout(() => { const el = n != null && app.querySelector('[href="#/live/card/' + n + '"]'); if (el) el.focus({ preventScroll: true }); }, 0); return; }
   const n = S.sel;
   const g = S.planGroup;
-  if (S.screen === 'plan') go(planPath(g));
-  else go('board');
-  setTimeout(() => { const el = n && app.querySelector('[data-k="c-' + n + '"], [data-k="rr-' + n + '"]' + (g ? ', [data-k="pr-' + CSS.escape(g) + '-' + n + '"]' : '') + ', .prow[data-arg$="|' + n + '"]'); if (el) el.focus({ preventScroll: true }); }, 0);
+  if (S.screen === 'plan') {
+    const k = n != null ? 'tc-' + g + '-' + n : S.branchSel ? 'tb-' + S.branchSel : null;
+    go(planPath(null));
+    setTimeout(() => { const el = k && app.querySelector('#plan-b [data-k="' + CSS.escape(k) + '"]'); if (el) el.focus({ preventScroll: true }); }, 0);
+    return;
+  }
+  go('board');
+  setTimeout(() => { const el = n && app.querySelector('[data-k="c-' + n + '"], [data-k="rr-' + n + '"]'); if (el) el.focus({ preventScroll: true }); }, 0);
 }
 function stepTurn(d) {
   const q = queue(); const it = curItem(); if (!it) return;
@@ -3696,16 +3818,14 @@ DLG.rulesave = (b) => {
 function filtersHtml() {
   const f = S.f; const L = M(); const n = filterCount();
   return '<div class="sheet-menu fsheet" role="dialog" aria-modal="true" aria-labelledby="fsh-t"><div class="fsh-h"><h2 id="fsh-t">Filters' + (n ? ' <span class="badge">' + n + '</span>' : '') + '</h2><span class="grow"></span><button type="button" class="btn sm quiet" data-dlg="fclear"' + (n ? '' : ' disabled') + '>Clear all</button><button type="button" class="btn sm" data-dlg="close">Done</button></div>' +
-    '<div class="fsh-b">' + (S.screen === 'plan' ? Picker.trigger('planby', 'wide') : '') + Picker.trigger('tag', 'wide') + Picker.trigger('area', 'wide') + (L.refs.length || f.refs.length ? Picker.trigger('ref', 'wide') : '') + (S.screen === 'plan' ? '' : Picker.trigger('label', 'wide')) + '</div>' +
-    (S.screen === 'plan' ? '<label class="chk"><input type="checkbox" id="fsh-away"' + (S.planAway ? ' checked' : '') + '> Show the cards put away and dropped (' + planAwayCount() + ')</label></div>' : '<label class="chk"><input type="checkbox" id="fsh-parked"' + (f.parked ? ' checked' : '') + '> Show the put-away lane (' + L.parkedCount + ')</label></div>');
+    '<div class="fsh-b">' + Picker.trigger('tag', 'wide') + Picker.trigger('area', 'wide') + (L.refs.length || f.refs.length ? Picker.trigger('ref', 'wide') : '') + (S.screen === 'plan' ? '' : Picker.trigger('label', 'wide')) + '</div>' +
+    (S.screen === 'plan' ? '</div>' : '<label class="chk"><input type="checkbox" id="fsh-parked"' + (f.parked ? ' checked' : '') + '> Show the put-away lane (' + L.parkedCount + ')</label></div>');
 }
 function openFilters() { openLayer(filtersHtml(), { bottom: true, focus: '[data-pk="tag"]' }); bindFilters(); }
 function closeFilterSheet() { if ($('#fsh-t')) closeLayer(); }
 function bindFilters() {
   const pk = $('#fsh-parked');
   if (pk) pk.addEventListener('change', () => { if (pk.checked) S.phoneCol = 'parked'; setF({ parked: pk.checked }); });
-  const aw = $('#fsh-away');
-  if (aw) aw.addEventListener('change', () => { S.planAway = aw.checked; savePlanPrefs(); render(); });
 }
 function refreshFilters() { const L = $('#layer'); const a = document.activeElement; const k = a && L.contains(a) ? (a.getAttribute('data-k') ? '[data-k="' + CSS.escape(a.getAttribute('data-k')) + '"]' : a.id ? '#' + a.id : a.getAttribute('data-dlg') ? '[data-dlg="' + a.getAttribute('data-dlg') + '"]' : null) : null; L.innerHTML = filtersHtml(); bindFilters(); const f = k && L.querySelector(k); if (f && !f.disabled) f.focus(); else if (k) { const d = L.querySelector('[data-dlg="close"]'); if (d) d.focus(); } }
 DLG.fclear = () => { S.f.q = ''; setF(Object.assign({ tags: [], areas: [], refs: [] }, S.screen === 'plan' ? {} : { parked: false })); };
@@ -3796,7 +3916,7 @@ document.addEventListener('keydown', (e) => {
       a.blur(); return;
     }
     if (gPending) { gPending = false; showG(false); return; }
-    if (((S.screen === 'board' || S.screen === 'plan') && S.sel) || (S.screen === 'live' && S.liveCard != null)) { e.preventDefault(); closeInspector(); return; }
+    if ((S.screen === 'board' && S.sel) || (S.screen === 'plan' && (S.sel != null || S.branchSel || S.agentSel)) || (S.screen === 'live' && S.liveCard != null)) { e.preventDefault(); closeInspector(); return; }
     if (toastInfo) { showUndo(); return; }
     return;
   }
@@ -3875,16 +3995,17 @@ function listMove(d, e, a) {
   return false;
 }
 function planMove(d, a) {
-  const rows = $$('#plan-b .prow');
-  const focused = a && a.closest ? a.closest('#plan-b .prow') : null;
-  const open = S.sel != null && S.planGroup ? app.querySelector('#plan-b [data-k="pr-' + CSS.escape(S.planGroup) + '-' + S.sel + '"]') : null;
-  const ref = focused || open;
+  const all = $$('#plan-b .trow');
+  const rows = S.sel != null ? all.filter((x) => x.dataset.act === 'tcard') : all;
+  const focused = a && a.closest ? a.closest('#plan-b .trow') : null;
+  const open = S.sel != null && S.planGroup ? app.querySelector('#plan-b [data-k="tc-' + CSS.escape(S.planGroup) + '-' + S.sel + '"]') : null;
+  const ref = focused && rows.includes(focused) ? focused : open;
   const n = ref ? rows[rows.indexOf(ref) + d] : rows[0];
   if (!n) return true;
   const k = n.dataset.k;
   if (S.sel != null) {
     const arg = n.dataset.arg; const j = arg.lastIndexOf('|');
-    S.planGroup = S.planShownGroup = arg.slice(0, j); S.sel = cno(arg.slice(j + 1));
+    S.planGroup = arg.slice(0, j); S.sel = cno(arg.slice(j + 1));
     history.replaceState(null, '', '#/' + planPath(S.planGroup, S.sel));
     loadCard(S.sel); render();
   }
@@ -3960,7 +4081,7 @@ function setHover(which) {
 function holding(which) {
   if (drag && drag.started) return true;
   if (which === 'board') return S.screen === 'board' && (compact() ? !S.sel && S.hover.board : S.hover.board || !!S.sel);
-  if (which === 'plan') return S.screen === 'plan' && (compact() ? !S.sel && S.hover.plan : S.hover.plan || !!S.sel);
+  if (which === 'plan') { const chosen = S.sel != null || !!S.branchSel || !!S.agentSel; return S.screen === 'plan' && (compact() ? !chosen && S.hover.plan : S.hover.plan || chosen); }
   if (which === 'queue') return S.screen === 'turn' && S.hover.queue;
   if (which === 'agents') return S.screen === 'live' && S.hover.agents;
   return false;
@@ -4063,7 +4184,7 @@ function afterBody() {
     if (o && S.booted) o.scrollIntoView({ block: 'nearest' });
   }
   if (S.screen === 'live') { const t = $('#term'); if (t && S.follow) t.scrollTop = t.scrollHeight; }
-  if (S.screen === 'plan' && S.planScroll) { const g = app.querySelector('.pg[data-group="' + CSS.escape(S.planScroll) + '"]'); S.planScroll = null; if (g) g.scrollIntoView({ block: 'start' }); }
+  if (S.screen === 'plan' && S.booted) { const el = S.sel != null ? app.querySelector('#plan-b .rw.on') : null; if (el && S.treeScroll !== S.sel) { S.treeScroll = S.sel; el.scrollIntoView({ block: 'nearest' }); } }
   if (S.screen === 'board' && S.sel) {
     const el = app.querySelector('[data-card="' + S.sel + '"]');
     const cols = $('#cols');
@@ -4097,13 +4218,14 @@ function setMode(m) {
 }
 function pageKind() {
   if (!compact() || !S.ready) return '';
-  if (S.screen === 'board' || S.screen === 'plan') return S.sel ? 'card' : '';
+  if (S.screen === 'board') return S.sel ? 'card' : '';
+  if (S.screen === 'plan') return S.sel != null || S.branchSel || S.agentSel ? 'card' : '';
   if (S.screen === 'live') return S.liveCard != null ? 'card' : S.liveOpen && agentByLabel(S.liveOpen) ? 'output' : '';
   return '';
 }
 function viewKey() {
   const s = S.screen;
-  const part = s === 'turn' ? '' : s === 'board' ? (S.around ? 'around' : S.sel) : s === 'plan' ? S.sel : s === 'live' ? [S.liveCard, S.liveOpen].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
+  const part = s === 'turn' ? '' : s === 'board' ? (S.around ? 'around' : S.sel) : s === 'plan' ? [S.sel, S.branchSel, S.agentSel].join(',') : s === 'live' ? [S.liveCard, S.liveOpen].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
   return s + '|' + (part == null ? '' : part);
 }
 function dockBar() { return $('#body #insp .iacts, #body .odock'); }
@@ -4185,7 +4307,7 @@ loadDone();
 setInterval(() => { if (!S.ready && !loading) loadState('first'); }, 4000);
 // A session's hold goes stale by the clock alone, which writes nothing to the record, so no change event comes.
 setInterval(() => { if (S.ready && S.connected && !loading && S.M.lead.who === 'session') loadState('event'); }, 30000);
-window.__minions = { S, queue, M: () => S.MS, reload: () => loadState('act') };
+window.__minions = { S, queue, M: () => S.MS, reload: () => loadState('act'), render: () => render() };
 })();
 </script>
 </body>
