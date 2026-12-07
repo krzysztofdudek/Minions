@@ -361,7 +361,7 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
     assert.equal(of(e, 'batch.land').length, 1, 'the first batch has landed');
     assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'), 'the first landing is on the branch before the second check starts');
     fs.writeFileSync(release, '');
-    await until('the second landing ends', () => of(e, 'batch.land').length === 2);
+    await until('the second landing is on the branch', () => of(e, 'batch.land').length === 2 && remote.at('next') === git(e.dir, 'rev-parse', 'HEAD'));
   } finally {
     fs.writeFileSync(release, '');
     ac.abort();
@@ -406,7 +406,7 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
     await until('the landing check of the second batch starts', () => fs.existsSync(started));
     assert.equal(remote.at('next'), one, 'the tip the earlier run landed is on the branch before the next check starts');
     fs.writeFileSync(release, '');
-    await until('the second landing ends', () => of(e, 'batch.land').length === 2);
+    await until('the second landing is on the branch', () => of(e, 'batch.land').length === 2 && remote.at('next') === git(e.dir, 'rev-parse', 'HEAD'));
   } finally {
     fs.writeFileSync(release, '');
     ac.abort();
