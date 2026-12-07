@@ -65,7 +65,7 @@ function handTakes(b, r) {
 }
 
 function takenText(r) {
-  return r.code ? ' · taken over from the engine, which starts it no more' : '';
+  return r.code && r.opener === 'engine' ? ' · taken over from the engine, which starts it no more' : '';
 }
 
 function againCmd(ctx, review) {
@@ -74,7 +74,7 @@ function againCmd(ctx, review) {
 
 function reissue(ctx, r, head, model, cards) {
   const code = newCode();
-  ctx.append([{ do: 'review.code', review: r.id, code: hashCode(code, r.id) }]);
+  ctx.append([{ do: 'review.code', review: r.id, code: hashCode(code, r.id), taken: true }]);
   ensureDir(ctx.local('inbox'));
   const lines = spawnLines(ctx, { head, model, cards, role: 'reviewer', lbl: `V${r.no}`, dir: r.worktree, code });
   return Object.assign(lines, { review: ctx.board().reviews.get(r.id), code });
@@ -153,8 +153,12 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
   if (!engine) refuseWorker(ctx, [...d.batches, ...d.looks.map((c) => b.batchOf(c)).filter(Boolean)]);
   if (reviewer != null) refuseOwnerName(ctx, reviewer, 'reviewer', ctx.retry('--reviewer r<n>', { drop: ['reviewer'] }));
   if (ctx.noCheckout(repo)) throw new Refusal(`no checkout of ${repo} here: its debt cannot be reviewed on this machine`, `do: tell the record where ${repo} is checked out: ${ctx.cmd(`repo add ${repo} <its folder>`)}`);
-  const stale = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (engine ? !r.code : handTakes(b, r)) && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null));
-  if (stale && !engine) return reissue(ctx, stale, `V${stale.no} open: the debt · reviewer ${stale.reviewer} · ${stale.worktree} · a new code${takenText(stale)}`, model, b.reviewCards(stale));
+  const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null));
+  if (open && !engine) {
+    const live = liveAgent(b, open.id);
+    if (live) throw new Refusal(`V${open.no} is open on the debt and its reviewer A${live.no} is at work`, ctx.cmd(`log A${live.no}`));
+    return reissue(ctx, open, `V${open.no} open: the debt · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model, b.reviewCards(open));
+  }
   const flags = reviewersClear(b) ? debtFlags(b, repo ?? null, area ?? null) : [];
   if (!engine) refuseWorker(ctx, flags.map((f) => b.batches.get(f.ref)).filter(Boolean));
   if (!d.batches.length && !d.looks.length && !flags.length) throw new Refusal(`nothing landed${area ? ` in area ${area}` : ''} is waiting for a debt review`, ctx.cmd('next'));

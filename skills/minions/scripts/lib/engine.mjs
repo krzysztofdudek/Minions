@@ -142,8 +142,14 @@ export function escalates(b, batch) {
   return roundsUsed(b, batch) || (batch.state !== 'reported' && workerTries(b, batch) >= b.config.get('attempts'));
 }
 
+// the engine raises the reviewer of its own reviews, and of a debt review opened by hand while it is on; a review a lead took over (taken) is no longer the engine's
+export function engineStarts(b, review) {
+  if (review.taken) return false;
+  return review.opener === 'engine' || (review.kind === 'debt' && b.engine.on);
+}
+
 export function reviewerDue(b, review) {
-  return review.opener === 'engine' && !liveAgent(b, review.id) && agentsOn(b, review.id, 'reviewer').length < b.config.get('attempts');
+  return engineStarts(b, review) && !liveAgent(b, review.id) && agentsOn(b, review.id, 'reviewer').length < b.config.get('attempts');
 }
 
 export function reviewerRuns(b, review) {
@@ -151,7 +157,7 @@ export function reviewerRuns(b, review) {
 }
 
 export function reviewStalled(b, review) {
-  return !review.verdict && review.opener === 'engine' && !liveAgent(b, review.id) && reviewerRuns(b, review).length >= b.config.get('attempts');
+  return !review.verdict && engineStarts(b, review) && !liveAgent(b, review.id) && reviewerRuns(b, review).length >= b.config.get('attempts');
 }
 
 export function stallText(b, review) {

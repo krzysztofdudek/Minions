@@ -252,6 +252,8 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   A revert runs each probe it brings back on the target's tip before it is recorded, whether the batch brought a commit or not, and whenever the standing probes run (`probes.when`): a probe brought back unrun and red would be found by the next interval run, which would charge it to a landing made while the probe was off guard.
   A probe that fails refuses the revert: the answer names the probe, and nothing is recorded: `B2 not reverted: P1 (card 1: about page) fails on the target; nothing was recorded`.
   A probe whose card waits in Ready is left out, since that card's work is undone.
+  A revert merged through its pull request is in the target already when it is recorded, so nothing can refuse it: the probes it brings back run on the fetched target's tip right after it is recorded (7.7.1, item 7), and each red one is known red, charged to the undo: `P1 (card 1: about page) fails on origin/main at abc1234 after the undo of B2 (R16); filed 4 ready (defect from R16); it charges no landing until it is green on main again`.
+  The defect filed carries the probe's command, and a landing or an interval run that finds the probe red names that card instead of a landing made while the probe was off guard.
 - `add … --probe "<command>"` files a card and registers its probe in one call.
   Finders of defects (testers, reviewers) are expected to file that way.
 
