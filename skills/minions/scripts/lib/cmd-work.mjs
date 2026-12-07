@@ -19,7 +19,7 @@ import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { mentions, mayStay, unheldWaits, unshownWaits, waitIds } from './waits.mjs';
-import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf } from './runners.mjs';
+import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, startedElsewhere, machineOfAgent } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
@@ -467,6 +467,10 @@ export function cmdStop(ctx) {
   const a = ctx.resolve(ctx.args.pos[0] ?? '', ['agent']);
   ctx.requireOwner(`stopping A${a.no}`);
   if (a.state !== 'running') throw new Refusal(`A${a.no} is not running (${a.state})`, ctx.cmd(`show A${a.no}`));
+  if (startedElsewhere(ctx, a)) {
+    const where = machineOfAgent(ctx, a) ?? 'another machine';
+    throw new Refusal(`A${a.no} runs on ${where}, so this machine cannot stop it`, `do: run ${ctx.cmd(`stop A${a.no}`)} on ${where}`);
+  }
   if (lingeringThreadOf(ctx, a)) throw new Refusal(`A${a.no} is not stopped: its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread`, `do: stop its thread in T3; A${a.no} ends when the thread does`);
   stopAgentTree(ctx, a);
   reconcileAgents(ctx);
