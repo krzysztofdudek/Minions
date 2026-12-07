@@ -74,6 +74,7 @@ export class Board {
     this.ownerActs = [];
     this.fine = new Set();
     this.cleared = new Map();
+    this.endedDoubts = new Set();
     this.laters = new Map();
     this.releases = new Map();
     this.owedLines = new Map();
@@ -954,7 +955,7 @@ export class Board {
   }
 
   flagAnswered(ref, items = null) {
-    const answered = this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten);
+    const answered = this.flagDoubts(ref).filter((d) => d.question?.answer && d.question.answer.by === 'owner' && !d.question.answer.rewritten && !this.endedDoubts.has(d.lead.id));
     if (items && !items.every((i) => answered.some((d) => coveredBy(d.items, i)))) return null;
     return answered.pop() ?? null;
   }
@@ -1844,8 +1845,10 @@ const HANDLERS = {
     const p = b.probes.get(e.probe);
     if (!p) return;
     p.retired = null;
-    // the owner's word covers the replacement it was given for: undoing that replacement ends it
+    // the owner's word, a reviewer's clearance and the answers to doubts cover the replacement they were given for: undoing that replacement ends them
     b.fine.delete(p.id);
+    b.cleared.delete(p.id);
+    for (const d of b.flagDoubts(p.id)) b.endedDoubts.add(d.lead.id);
   },
   'probe.exclusive'(b, e) {
     const p = b.probes.get(e.probe);
