@@ -41,7 +41,7 @@ const BOARD_PARTS = [
   'PR_PATH', 'prNo', 'prName', 'webUrl', 'cardsTag', 'cardsWord', 'sessionLeads', 'queueItem', 'ownItem', 'stopItems', 'turnOrder',
   'KIND', 'kindOf', 'itemName', 'itemTitle', 'waitsWord', 'sinceWord', 'sayHtml', 'meanwhileText', 'whyHtml', 'optionsHtml', 'lookHtmlOf', 'stageHtml', 'foldHtml', 'putOffHtml', 'viaWord', 'todayHtml',
   'lookHtml', 'lookItem', 'titleOf', 'whoText', 'heldText', 'boardLine', 'waitRow',
-  'cardName', 'cardsName', 'plain', 'whyNot', 'actWhat', 'refusedText', 'refused', 'notDoneText',
+  'cardName', 'cardsName', 'plain', 'whyNot', 'actWhat', 'refusedText', 'refused',
   'UNDO_SHOWN_MS', 'UNDO', 'PENDING', 'paintToast', 'noteShows', 'lapseNote', 'showUndo', 'leftScreen', 'toast', 'endUndo', 'doUndo', 'dismissToast',
   'askedAgain', 'cardsOfHeld', 'unhold', 'HAND', 'fingerOn', 'handBusy', 'QUIET_MS', 'quietTimer', 'armQuiet', 'stirred', 'SENT_WHEN', 'holdAct', 'sendPending', 'flushPending', 'dropPending', 'announce', 'hint', 'focusStage',
   'dlgReturn', 'openLayer', 'closeLayer', 'layerOpen', 'trapTab', 'dlgShell', 'DLG', 'confirmAct', 'DLG.confirmyes', 'isTyping', 'modeFor', 'compact',

@@ -339,30 +339,6 @@ async function boardPickers(cdp, page) {
   if (compact) await shut(page);
 }
 
-async function hubPickers(cdp, page) {
-  const main = page.mainFrame();
-  await page.evaluate(() => scrollTo(0, 0));
-  await watchPicker(main);
-  ok(!(await barFits(main)), 'hub filters: the bar fits the screen: ' + (await barFits(main)));
-  const before = await main.locator('.filters .count').textContent();
-  await click(main, '[data-pk="hub-board"]');
-  ok((await pk(main)).on, 'hub board picker: one tap opens it');
-  await audit(cdp, page, 'hub board picker');
-  await shot(page, 'hub-picker');
-  await click(main, '.pk-root.on [data-pkv]');
-  await sleep(300);
-  const st = await pk(main);
-  ok(st.on && st.opens === 1 && st.closes === 0, 'hub board picker: the page redraws its list and the picker stays open ' + JSON.stringify(st));
-  const fit = await panelFits(main);
-  ok(!fit, 'hub board picker: nothing scrolls sideways: ' + fit);
-  await click(main, '.pk-root.on .pk-done');
-  const after = await main.locator('.filters .count').textContent();
-  ok(after !== before, 'hub board picker: the choice filters what waits (' + before + ' to ' + after + ')');
-  await shot(page, 'hub-filtered');
-  await click(main, '[data-act="clear"]');
-  ok((await main.locator('.filters .count').textContent()) === before, 'hub: Show all clears the choice');
-}
-
 async function crowded(cdp, page) {
   const main = page.mainFrame();
   await page.goto(BASE);
@@ -457,7 +433,6 @@ async function crowded(cdp, page) {
   await sleep(1200);
   await audit(cdp, page, 'hub');
   await shot(page, 'hub');
-  await hubPickers(cdp, page);
   const reach = async () => page.evaluate(() => { const e = document.scrollingElement; return { top: e.scrollTop, max: e.scrollHeight - innerHeight }; });
   await page.evaluate(() => scrollTo(0, 0));
   for (let i = 0; i < 80; i++) {

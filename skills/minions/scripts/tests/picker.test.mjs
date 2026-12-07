@@ -10,16 +10,17 @@ const board = () => fs.readFileSync(PAGE_FILE, 'utf8');
 const hub = () => fs.readFileSync(HUB_PAGE, 'utf8');
 const picker = () => fs.readFileSync(PICKER_FILE, 'utf8');
 
-test('page and hub: no native select is left; every filter and selector is the one picker, loaded before the page script', () => {
-  for (const [name, html, src] of [['board', board(), 'picker.js'], ['hub', hub(), '/picker.js']]) {
-    assert.doesNotMatch(html, /<select\b/, `${name} still builds a native select`);
+test('page and hub: no native select is left; every filter and selector of the board page is the one picker, loaded before the page script, and the hub has none', () => {
+  for (const [name, html] of [['board', board()], ['hub', hub()]]) assert.doesNotMatch(html, /<select\b/, `${name} still builds a native select`);
+  for (const [name, html, src] of [['board', board(), 'picker.js']]) {
     const tag = `<script src="${src}"></script>`;
     assert.ok(html.includes(tag), `${name} does not load the picker`);
     assert.ok(html.indexOf(tag) < html.indexOf('<script>'), `${name} loads the picker after its own script`);
   }
   const defined = (html) => [...html.matchAll(/Picker\.define\('([\w-]+)'/g)].map((m) => m[1]);
   assert.deepEqual(defined(board()), ['tag', 'area', 'ref', 'label', 'planby', 'reach']);
-  assert.deepEqual(defined(hub()), ['hub-board']);
+  assert.deepEqual(defined(hub()), [], 'the hub\'s For you has no filter');
+  assert.ok(!hub().includes('picker.js'), 'the hub loads no picker');
 });
 
 test('picker: only a click opens or closes it, and its open panel lives outside what the pages redraw', () => {

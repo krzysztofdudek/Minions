@@ -355,11 +355,7 @@ textarea.field { min-height: 66px; resize: vertical; }
 .field::placeholder { color: var(--gray); }
 .flabel { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
 .flabel small { font-weight: 400; color: var(--gray); font-size: 12px; }
-.st-acts { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 20px -24px 0; padding: 14px 24px 16px; background: var(--panel); border-top: 1px solid var(--border); border-radius: 0 0 14px 14px; }
-.st-acts .hint { font-size: 12px; line-height: 1.35; color: var(--gray); margin-left: auto; text-align: right; flex: 1 1 120px; min-width: 0; }
 a.btn.primary { color: var(--ink); }
-.st-acts .btn { max-width: 100%; white-space: normal; text-align: left; height: auto; min-height: 36px; padding-top: 7px; padding-bottom: 7px; line-height: 1.3; }
-.st-acts .hint.warn { color: var(--amber); }
 .upn .stall { display: block; font-style: normal; color: var(--amber); }
 .crits { display: grid; gap: 0; border: 1px solid var(--border); border-radius: 11px; overflow: hidden; }
 .crits li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: start; padding: 10px 12px; border-top: 1px solid var(--border); }
@@ -888,7 +884,6 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-compact] .tools .hide-ph { display: none; }
 #app[data-compact] .posn .btn { display: none; }
 #app[data-compact] .body { padding: 0 10px 14px; gap: 10px; }
-#app[data-compact] .st-acts .tert.dock-main { display: inline-flex; }
 #app[data-compact] .stage { padding: 16px 16px 16px; animation: none; box-shadow: inset 2px 0 0 var(--gold); }
 #app[data-compact] .st-title { font-size: 18px; overflow-wrap: anywhere; }
 #app[data-compact] .btn kbd, #app[data-compact] kbd, #app[data-compact] .keyhint, #app[data-compact] .pal-f { display: none; }
@@ -940,11 +935,9 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-page="card"] .insp-h > .r [data-k="insp-x"] { display: none; }
 #app[data-page="item"] .body { padding: 0 10px calc(120px + env(safe-area-inset-bottom)); }
 #app[data-page="item"] .foldtabs { position: sticky; top: 0; z-index: 6; background: var(--ink); padding: 6px 0; flex-wrap: wrap; }
-#app[data-page] :is(.st-acts, .iacts, .odock) { position: fixed; left: var(--rail-w, 0px); right: 0; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--lit); border-radius: 0; }
-#app[data-page] .st-acts:empty { display: none; }
-#app[data-page] :is(.st-acts, .iacts, .odock) > .btn:not(.dock-main):not(.dock-more) { display: none; }
-#app[data-page] :is(.st-acts, .iacts, .odock) > .btn.dock-main { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; white-space: normal; }
-#app[data-page] .st-acts .hint { order: -1; flex: 1 0 100%; margin: 0; text-align: left; color: var(--bone); }
+#app[data-page] :is(.iacts, .odock) { position: fixed; left: var(--rail-w, 0px); right: 0; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--lit); border-radius: 0; }
+#app[data-page] :is(.iacts, .odock) > .btn:not(.dock-main):not(.dock-more) { display: none; }
+#app[data-page] :is(.iacts, .odock) > .btn.dock-main { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; white-space: normal; }
 #app[data-page] .toast, #app[data-page].toasting .toast { bottom: 110px; }
 #app[data-page="output"] { height: var(--app-h); min-height: 0; overflow: hidden; }
 #app[data-page="output"] .main { height: var(--app-h); min-height: 0; }
@@ -3288,7 +3281,6 @@ async function sendPending(p) {
   const r = await post(p.body);
   const i = PENDING.indexOf(p); if (i >= 0) PENDING.splice(i, 1);
   if (!r.ok) { if (p.hide) S.hide.delete(p.hide); cardsOfHeld(p).forEach((n) => S.hideCards.delete(n)); rebuild(); render(); refused(r, actWhat(p.body)); }
-  else if (notDoneText(p.body, r)) { const t = notDoneText(p.body, r); doneAdd(t, null, null, null, null, p.body.board); toast(t, null, { warn: true, long: true }); announce(t); }
   else { doneAdd('Recorded ' + p.what + '.', null, null, null, null, p.body.board); announce('Recorded ' + p.what + '.'); }
   loadState('act');
 }
@@ -3469,12 +3461,6 @@ const ACT = {
       run: () => doAct({ do: 'fine', label: a }, { text: 'Recorded your word: the change in ' + a + ' is fine; ' + stays + '.' }) });
   }
 };
-function notDoneText(body, r) {
-  if (!body || (body.do !== 'answer' && body.do !== 'keep')) return null;
-  const said = String((r && r.said) || '');
-  const i = said.indexOf(' · not done: ');
-  return i < 0 ? null : 'Answered ' + body.q + ', and the board did not do what the option asks: ' + whyNot(said.slice(i + 13)) + '. It is left for your console.';
-}
 function askBringBack(sel, word) {
   const name = cardsName(sel);
   confirmAct({ title: 'Bring back ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">' + esc(cap(name)) + ' come back to the board.</p>', yes: 'Bring back ' + plural(sel.length, word), icon: 'bringback', run: () => doAct({ do: 'unpark', cards: sel }, { text: 'Brought back ' + name + '.' }) });
@@ -4113,7 +4099,7 @@ function viewKey() {
   const part = s === 'turn' ? '' : s === 'board' ? (S.around ? 'around' : S.sel) : s === 'plan' ? S.sel : s === 'live' ? [S.liveCard, S.liveOpen].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
   return s + '|' + (part == null ? '' : part);
 }
-function dockBar() { return $('#body .stage .st-acts, #body #insp .iacts, #body .odock'); }
+function dockBar() { return $('#body #insp .iacts, #body .odock'); }
 function setDock() {
   const bar = app.dataset.page ? dockBar() : null;
   const acts = bar ? $$(':scope > .btn', bar) : [];
