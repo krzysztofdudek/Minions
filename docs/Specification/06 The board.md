@@ -202,6 +202,10 @@ A probe is one shell command that exits non-zero while the thing its card descri
 - A probe command that names the main checkout by its absolute path, outside `{probes}`, is refused on a card not yet landed.
   The refusal says to write the command against `{dir}`, the checkout the probe runs in: the main checkout gets the change only when the batch lands.
   A probe in a worker's report is not refused, since the report is already recorded: its card is filed without the probe, and the report says why.
+- A probe command that names an existing file by its absolute path outside the board's folder and outside the checkout the probe runs in (a script in a temporary folder, a folder beside the checkout) is refused on any card: nothing records that file, so it can change unseen, and once its folder is emptied the probe fails at every run.
+  The refusal says to write the file under the record's `probes` directory and name it as `{probes}/<its path there>`.
+  A file in a folder on `PATH` (a tool such as `node` named by its full path) is taken.
+  A probe in a worker's report is filed the same way as one that names the main checkout: its card without the probe, and the report says why.
 - A review keeps its probe files in `probes/V<n>-<writer>/`: its number, then the writer id of the clone that opened it, taken from the id of its `review.open` event.
   Two clones of a shared record can each open a review V2 before their records meet; their folders differ, so neither writes over the other's files.
   The reviewer brief names the folder.
@@ -215,7 +219,7 @@ A probe is one shell command that exits non-zero while the thing its card descri
   Owner only.
 - A standing probe whose act a card deliberately changes is replaced by that card's worker, in its report, under `probe_twins`: `{"replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path of each file, outside the checkout>"], "at": "<a commit before the fix P7 guards>", "why": "…"}`.
   The tool copies each file into `probes/B<n>/` (the batch's first number), runs the twin in a checkout of `at` made for the run and removed after it, where it must fail, and in the batch's worktree, where it must pass; otherwise the report is refused.
-  It refuses a probe that is neither standing in the batch's repository nor on guard on a card of the batch, one of a card of the batch that the report does not hand in as done, one named twice, a file that does not exist, an `at` that is no commit, and a command that names a file under `{probes}` that is not there.
+  It refuses a probe that is neither standing in the batch's repository nor on guard on a card of the batch, one of a card of the batch that the report does not hand in as done, one named twice, a file that does not exist, an `at` that is no commit, a command that names a file under `{probes}` that is not there, a command that names the board's folder by its absolute path, and a command that names an existing file by its absolute path outside the board's folder and outside the batch's worktree (give it under `files` and name it as `{probes}/B<n>/<its file name>`).
   At the landing the replaced probe is left out of the standing probes and the twin runs in its place, on `M`; red, the batch goes back (`the twin of P7 fails after the merge`).
   When the batch lands the twin is registered on the card the old probe guards, with its red run, `at` and its green run at the landing, and the old probe is retired by the batch's worker: `replaced by its twin P12 in B3: <why>`; the answer says `P7 retired: its twin P12 guards card 41 now`.
   A standing probe that turns red and is not named there still sends the batch back.

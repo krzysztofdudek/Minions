@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE, probeScript } from './helpers.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
@@ -64,7 +64,7 @@ test('bring: the prompt carries --root when the record is not at the top of the 
 
 test('bring: the first brief adopts a fitting checkout; report lands from there and removes it with its branch', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--probe', `${script(e, 'probe.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('made.txt') ? 0 : 1);\n")}`, '--words', 'w']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--probe', `${probeScript(e, 'probe.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('made.txt') ? 0 : 1);\n")}`, '--words', 'w']);
   e.ok(['dispatch', '1', '--bring']);
   const wt = own(e, 'mine');
   const out = e.ok(['brief', 'B1'], { cwd: wt });

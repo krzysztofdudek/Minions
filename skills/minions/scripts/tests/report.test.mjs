@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile } from './helpers.mjs';
+import { withEnv, script, git, commitFile, probeScript } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -18,7 +18,7 @@ test('report from stdin files found cards with probes, copies exhibits, keeps no
   fs.writeFileSync(path.join(wt, 'shots', 'pin.png'), 'png');
   git(wt, 'add', '-A');
   git(wt, 'commit', '-q', '-m', '1: page');
-  const fail = script(e, 'f.mjs', 'process.exit(1)\n');
+  const fail = probeScript(e, 'f.mjs', 'process.exit(1)\n');
   const input = JSON.stringify({
     cards: { 1: { state: 'done', proof: 'shots/pin.png' } }, not_covered: 'mobile',
     found: [{ plain: 'The owner would lose time.', title: 'header overlaps', why: 'on small screens', kind: 'defect', area: 'ui', probe: fail }, { plain: 'The owner would lose time.', title: 'dark mode', kind: 'idea' }],
