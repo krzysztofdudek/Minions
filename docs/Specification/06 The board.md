@@ -218,6 +218,7 @@ A probe is one shell command that exits non-zero while the thing its card descri
   When the batch lands the twin is registered on the card the old probe guards, with its red run, `at` and its green run at the landing, and the old probe is retired by the batch's worker: `replaced by its twin P12 in B3: <why>`; the answer says `P7 retired: its twin P12 guards card 41 now`.
   A standing probe that turns red and is not named there still sends the batch back.
   The retired probe is a change to what protects (9); every review of the batch lists the replacement to judge (8.2).
+  Such a batch waits for a review before it lands, whatever the class of its cards and the mode of the board.
 - A probe of a card of the batch itself must pass.
   Its worker may replace it the same way, under `probe_twins`, only when the probe is faulty or cannot pass as written, and only with one that guards the same act, never less.
   A check that would guard less, or retiring one with nothing in its place, is the owner's.
