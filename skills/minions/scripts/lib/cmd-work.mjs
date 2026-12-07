@@ -19,7 +19,7 @@ import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { mentions, mayStay, unheldWaits, unshownWaits, waitIds } from './waits.mjs';
-import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf } from './runners.mjs';
+import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, startedElsewhere, machineOfAgent } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
@@ -341,6 +341,10 @@ export function cmdLead(ctx) {
     const t = waitingThing(ctx, lead);
     if (t && !filedForAnswer(ctx, t)) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}${t.answer ? ', or file a card for what he says is missing and close with --made <card>' : ''}; nothing is recorded`, tickAsk(ctx, t));
   }
+  if (lead.situation === 'keeps') {
+    const q = ctx.board().questions.get(lead.ref);
+    if (q && ctx.board().defaultRead(q) === 'unread') throw new Refusal(`L${lead.no} waits for the reading of Q${q.no}: its answer is in words the tool cannot read against the default, so the call closes only once it is read; nothing is recorded`, ctx.cmd(`answer Q${q.no} --read keeps|against --note "<how his words say it>"`));
+  }
   if (lead.situation !== 'drift') {
     const b = ctx.board();
     const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;
@@ -467,6 +471,10 @@ export function cmdStop(ctx) {
   const a = ctx.resolve(ctx.args.pos[0] ?? '', ['agent']);
   ctx.requireOwner(`stopping A${a.no}`);
   if (a.state !== 'running') throw new Refusal(`A${a.no} is not running (${a.state})`, ctx.cmd(`show A${a.no}`));
+  if (startedElsewhere(ctx, a)) {
+    const where = machineOfAgent(ctx, a) ?? 'another machine';
+    throw new Refusal(`A${a.no} runs on ${where}, so this machine cannot stop it`, `do: run ${ctx.cmd(`stop A${a.no}`)} on ${where}`);
+  }
   if (lingeringThreadOf(ctx, a)) throw new Refusal(`A${a.no} is not stopped: its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread`, `do: stop its thread in T3; A${a.no} ends when the thread does`);
   stopAgentTree(ctx, a);
   reconcileAgents(ctx);

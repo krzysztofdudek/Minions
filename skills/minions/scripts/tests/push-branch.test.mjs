@@ -2,15 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git } from './helpers.mjs';
+import { withEnv, git, script, until, PATIENCE } from './helpers.mjs';
 import { setup, settle, of } from './engine-kit.mjs';
+import { engineLoop } from '../lib/engine.mjs';
 
 const FAKE_GH = `import fs from 'node:fs';
 import path from 'node:path';
 const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\\/([A-Za-z]:)/, '$1'));
 const args = process.argv.slice(2);
 fs.appendFileSync(path.join(here, 'calls.txt'), args.join(' ') + '\\n');
-const state = fs.existsSync(path.join(here, 'state.txt')) ? fs.readFileSync(path.join(here, 'state.txt'), 'utf8').trim() : 'none';
+const at = args.indexOf('--commit');
+const own = at >= 0 && fs.existsSync(path.join(here, 'state-' + args[at + 1] + '.txt')) ? path.join(here, 'state-' + args[at + 1] + '.txt') : path.join(here, 'state.txt');
+const state = fs.existsSync(own) ? fs.readFileSync(own, 'utf8').trim() : 'none';
 if (args[0] === 'run' && args[1] === 'list') {
   const runs = state === 'none' ? [] : [{ databaseId: 7, name: 'ci', workflowName: 'CI', status: state === 'pending' ? 'in_progress' : 'completed', conclusion: state === 'pending' ? '' : state, url: 'https://github.com/o/r/actions/runs/7' }];
   process.stdout.write(JSON.stringify(runs));
@@ -34,6 +37,7 @@ function fakeGh(e, state) {
   return {
     env: { PATH: [dir, e.env().PATH].join(path.delimiter) },
     set: (s) => fs.writeFileSync(path.join(dir, 'state.txt'), s),
+    setFor: (commit, s) => fs.writeFileSync(path.join(dir, 'state-' + commit + '.txt'), s),
     lists: () => (fs.existsSync(path.join(dir, 'calls.txt')) ? fs.readFileSync(path.join(dir, 'calls.txt'), 'utf8').split('\n').filter((l) => l.startsWith('run list')).length : 0),
   };
 }
@@ -208,6 +212,86 @@ test('push: a red CI run names the cards that landed since the last green run as
   assert.equal(of(e, 'question').length, 0, 'no question goes to the owner');
 }));
 
+test('push: a red run of a commit that a newer commit was pushed after is read, and its defect is filed once while the newer run still goes', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const gh = fakeGh(e, 'pending');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', gh.env);
+  const one = git(e.dir, 'rev-parse', 'HEAD');
+  await landCard(e, 'make more', gh.env);
+  const two = git(e.dir, 'rev-parse', 'HEAD');
+  assert.equal(of(e, 'ci').length, 0);
+  gh.setFor(one, 'failure');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${one.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next`));
+  assert.deepEqual(of(e, 'ci').map((c) => [c.commit, c.state]), [[one, 'red']]);
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1);
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /CI of/, 'the newer run still goes: nothing is said yet');
+  gh.setFor(two, 'success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${two.slice(0, 7)} on origin/next is green`));
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'filed once');
+}));
+
+test('push: once the run of a newer commit has ended green, the red run of an older one files nothing', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const gh = fakeGh(e, 'pending');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', gh.env);
+  const one = git(e.dir, 'rev-parse', 'HEAD');
+  await landCard(e, 'make more', gh.env);
+  const two = git(e.dir, 'rev-parse', 'HEAD');
+  gh.setFor(one, 'failure');
+  gh.setFor(two, 'success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${two.slice(0, 7)} on origin/next is green`));
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /CI of/);
+  assert.deepEqual(of(e, 'ci').map((c) => [c.commit, c.state]), [[two, 'green']]);
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 0);
+}));
+
+test('push: a run that ends red while a landing check runs is read then, and its defect is filed before that check ends', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const gh = fakeGh(e, 'pending');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', gh.env);
+  const one = git(e.dir, 'rev-parse', 'HEAD');
+  const started = path.join(e.base, 'check-started');
+  const release = path.join(e.base, 'check-release');
+  const hold = script(e, 'hold.mjs', `import fs from 'node:fs';
+fs.writeFileSync(${JSON.stringify(started)}, '');
+const patience = Date.now() + ${PATIENCE};
+while (!fs.existsSync(${JSON.stringify(release)}) && Date.now() < patience) await new Promise((r) => setTimeout(r, 50));
+process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
+`);
+  e.ok(['set', 'checks.hold.cmd', hold, '--words', 'hold the landing check']);
+  e.ok(['set', 'land.check', 'hold', '--words', 'the landing check waits for the test']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'the worker only reports; the engine lands it']);
+  e.ok(['add', 'make more', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['_engine', '--once'], { env: gh.env });
+  await settle(e);
+  e.ok(['set', 'land.auto', 'true', '--words', 'the engine lands it']);
+  const ac = new AbortController();
+  const savedPath = process.env.PATH;
+  process.env.PATH = gh.env.PATH;
+  const loop = engineLoop(e.dir, { signal: ac.signal, log: () => {}, via: 'test' });
+  try {
+    await until('the landing check runs', () => fs.existsSync(started));
+    gh.set('failure');
+    const red = await until('the red run is filed while the check runs', () => of(e, 'ci').find((c) => c.state === 'red'));
+    assert.equal(red.commit, one);
+    assert.equal(of(e, 'batch.land').length, 1, 'the second landing has not ended yet');
+    fs.writeFileSync(release, '');
+    await until('the second landing ends', () => of(e, 'batch.land').length === 2);
+    assert.ok(red.n < of(e, 'batch.land')[1].n, 'the defect was filed before the check ended');
+  } finally {
+    ac.abort();
+    await loop;
+    process.env.PATH = savedPath;
+  }
+  await settle(e);
+}));
+
 test('push: a red CI run whose failing tests an open defect already names is added to that defect, and only a failing test no open defect names files a new one', withEnv({}, async (e) => {
   setup(e);
   bareRemote(e);
@@ -273,4 +357,29 @@ test('push: a red CI run on a test that a defect awaiting its look names files a
   ci.red(git(e.dir, 'rev-parse', 'HEAD'), 12, ['test (windows-latest)'], ['hub restarts on a new plugin']);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 3: CI fails on next: test \(windows-latest\)/);
   assert.equal(e.json(['show', '2']).column, 'checking');
+}));
+
+test('push: a CI run that ends cancelled is shown as ended without a result, said once; a run that ends another way says so, and a run that passes later replaces it', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const gh = fakeGh(e, 'cancelled');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  const said = await landCard(e, 'make it', gh.env);
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  const mine = () => of(e, 'ci').filter((c) => c.commit === tip);
+  assert.match(said, new RegExp(`CI of ${tip.slice(0, 7)} on origin/next ended without a result: cancelled`));
+  assert.deepEqual(mine().map((c) => [c.state, c.said]), [['ended', 'cancelled']]);
+  const health = e.ok(['health']);
+  assert.match(health, /push after landing: \w+ pushed to origin\/next · CI ended without a result: cancelled/);
+  assert.doesNotMatch(health, /not concluded yet/);
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /CI of/, 'said once');
+  assert.equal(mine().length, 1);
+  gh.set('action_required');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next ended without a result: waiting for approval`));
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI ended without a result: waiting for approval/);
+  assert.deepEqual(mine().map((c) => c.said), ['cancelled', 'waiting for approval']);
+  gh.set('success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is green`));
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI green/);
+  assert.equal(mine().at(-1).state, 'green');
 }));

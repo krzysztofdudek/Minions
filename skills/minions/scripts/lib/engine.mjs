@@ -586,12 +586,11 @@ export class Tick {
     return true;
   }
 
-  // after the landings of a round: the target's tip goes to push.branch, then the CI run of what was pushed is followed
+  // after the landings of a round: the target's tip goes to push.branch
   *pushes() {
     const b = this.b;
     if (!pushBranch(b)) return;
-    const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
-    for (const repo of repos) {
+    for (const repo of repoKeys(b)) {
       if (this.ctx.noCheckout(repo)) continue;
       yield;
       const r = pushTarget(this.ctx, repo, { pause: this.b.config.get('remote.pause') });
@@ -599,6 +598,16 @@ export class Tick {
       if (r?.state === 'refused') {
         this.askOnce(pushRefusedQuestion(r), { about: `push:${repo ?? ''}`, detail: `${r.target} not pushed: ${r.remote}/${r.branch} at ${short(r.theirs ?? r.tip)} holds commits ${r.target} lacks` });
       }
+    }
+  }
+
+  // a landing check holds the thread that lands, so the CI of what was pushed is read here, beside it
+  *follows() {
+    const b = this.b;
+    if (!pushBranch(b)) return;
+    for (const repo of repoKeys(b)) {
+      if (this.ctx.noCheckout(repo)) continue;
+      yield;
       const ci = followCi(this.ctx, repo);
       if (ci) this.say(ci);
     }
@@ -763,7 +772,7 @@ export class Tick {
   *reads() {
     if (!runnerOf(this.b, 'lead')) return;
     for (const q of this.b.questions.values()) {
-      if (this.b.defaultRead(q) !== 'unread' || [...this.b.leads.values()].some((l) => l.situation === 'keeps' && l.ref === q.id)) continue;
+      if (this.b.defaultRead(q) !== 'unread' || [...this.b.leads.values()].some((l) => l.state === 'open' && l.situation === 'keeps' && l.ref === q.id)) continue;
       yield;
       if (!this.canStart()) return;
       this.openLeadCall('keeps', q.id, { cards: this.b.builtUnder(q.id).flatMap((x) => x.active.length ? x.active : x.cards) });
@@ -978,6 +987,7 @@ export class Tick {
     this.withdrawMoved();
     if (this.lander) yield* this.landsBeside();
     else yield* this.lands();
+    yield* this.follows();
     if (!runnerOf(this.b, 'worker')) return this.result('no worker runner');
     if (!this.canStart()) {
       yield* this.words();
@@ -1259,6 +1269,10 @@ export function elsewhereText(machine) {
 export function serverRecord(ctx) {
   const s = readJson(ctx.local('server.json'), null);
   return s && pidAlive(s.pid) ? s : null;
+}
+
+function repoKeys(b) {
+  return new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
 }
 
 function repoOfRef(b, ref) {

@@ -2,10 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { withEnv, script, until, midday } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
+import { NEXT } from '../lib/store.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { HEAD, GO, SLOW, go, DIES, APPROVE, runner, setup, tick, of, settle, budgetOfOne, openQuestions, coming, started } from './engine-kit.mjs';
+import { world, onMachine } from './sync-kit.mjs';
 
 test('engine: with nothing ready it starts nothing and records nothing; a restart in the middle picks up from the record', withEnv({}, async (e) => {
   setup(e, { worker: SLOW });
@@ -285,6 +290,33 @@ test('engine: a worker that cancels its own batch is not stopped by its own canc
     assert.ok(pidAlive(first));
   } finally {
     if (pidAlive(first)) process.kill(first, 'SIGKILL');
+  }
+}));
+
+test('engine: cancelling a batch leaves a worker that another machine started running, and says where it still runs', withEnv({ git: false }, async (e) => {
+  const bystander = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
+  let ended = null;
+  const gone = new Promise((r) => bystander.once('exit', (code, signal) => r((ended = signal ?? String(code)))));
+  try {
+    const w = world(e);
+    const mac = onMachine(e, w.one.m, 'Mac');
+    const gaia = onMachine(e, w.two.m, 'Gaia');
+    mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+    mac.ok(['add', 'the card', '--c', 'it shows', '--area', 'a', '--words', 'w']);
+    mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
+    mac.ok(['sync']);
+    gaia.ok(['sync']);
+    const ctx = new Ctx({ args: parseArgs([]), cwd: gaia.dir, env: e.env(), stdin: () => '', command: 'test' });
+    ctx.root = gaia.dir;
+    const batch = [...ctx.board().batches.values()][0];
+    ctx.append([{ do: 'agent.start', no: NEXT, role: 'worker', ref: batch.id, runner: 'x', pid: bystander.pid, attempt: 1 }]);
+    gaia.ok(['sync']);
+    mac.ok(['sync']);
+    assert.match(mac.ok(['cancel', 'B1', '--why', 'not now']), /is not stopped here: it worked on B1, which is cancelled, and still runs on Gaia/);
+    await Promise.race([gone, new Promise((r) => setTimeout(r, 2000))]);
+    assert.equal(ended, null, `cancelling a batch stopped a process of this machine (${ended}) that a worker of another machine had recorded`);
+  } finally {
+    if (ended == null) bystander.kill('SIGKILL');
   }
 }));
 

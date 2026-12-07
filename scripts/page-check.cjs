@@ -611,7 +611,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
 
   await goScreen(page, 't');
   const ids = await queueIds(page);
-  ok(ids.length === 3 && ids.every((id) => /^Q\d+$/.test(id)), 'the queue holds the three demo questions and nothing else: ' + ids.join(' '));
+  ok(ids.length === 7 && ids.filter((id) => /^Q\d+$/.test(id)).length === 3 && ids.filter((id) => /^idea-\d+$/.test(id)).length === 4, 'the queue holds the three demo questions and the four ideas that wait on the owner: ' + ids.join(' '));
   if (ids.length > 1) {
     await page.evaluate(() => document.activeElement.blur());
     await key(page, 'j');
@@ -685,7 +685,8 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   await page.click('#toast-x');
   const q3 = await until(async () => { const q = await ask('show', 'Q3'); return q.answer ? q : null; }, 15000);
   ok(!!q3, 'dismissing the note sends the answer to Q3');
-  ok(!(await queueIds(page)).length, 'with the three answered, For you holds nothing: ' + (await queueIds(page)).join(' '));
+  const waiting = await queueIds(page);
+  ok(waiting.length === 4 && waiting.every((id) => /^idea-\d+$/.test(id)), 'with the three answered, For you holds only the four ideas: ' + waiting.join(' '));
 
   await goScreen(page, 'l');
   await settle(page, 1200);
@@ -992,7 +993,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
     const end = await confirmText(page);
     ok(new RegExp('^End ' + dec.label + ' · ').test(end), 'ending a rule asks first and says how many open briefs it leaves: ' + end);
     await confirmYes(page);
-    ok(!!(await until(async () => !(await ask('list', 'decisions')).decisions.find((d) => d.label === dec.label).inForce, 15000)), 'the rule ends in the record');
+    ok(!!(await until(async () => !(await ask('list', 'decisions', '--all')).decisions.find((d) => d.label === dec.label).inForce, 15000)), 'the rule ends in the record');
   }
   await settle(page, 800);
   await shot(page, 'rules');
