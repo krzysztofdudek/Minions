@@ -6,7 +6,7 @@ import path from 'node:path';
 import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList } from './git.mjs';
-import { removeDevContainers } from './containers.mjs';
+import { removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe, runProbes, runWaitingProbes } from './probes.mjs';
 import { twinEntries, proveTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
@@ -947,9 +947,25 @@ export function removeWorktree(ctx, repoDir, wt, branch) {
   const r = git(repoDir, ['worktree', 'remove', '--force', wt], { allowFail: true });
   if (r.ok) {
     removeDevContainers(devContainers(dirs));
+    removeDevImages(dirs);
   }
   if (branch) git(repoDir, ['branch', '-D', branch], { allowFail: true });
   return r.ok ? null : [`the worktree ${wt} stays: ${r.err}`, ...containerLines(dirs, wt)].join('\n');
+}
+
+// A finished batch gives up its copy's dev container and images whether the copy stays or not. A running agent on the batch keeps them
+// until its run ends, and the end of that run (reconcileAgents) gives them up.
+export function releaseBatchEnvironment(ctx, batch) {
+  if (batch.here || !batch.worktree) return;
+  const b = ctx.board();
+  if (b.isOpenBatch(b.batches.get(batch.id) ?? batch)) return;
+  const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
+  if (repoDir && samePath(repoDir, batch.worktree)) return;
+  if (b.openBatches().some((x) => x.id !== batch.id && x.worktree && samePath(x.worktree, batch.worktree))) return;
+  if ([...b.agents.values()].some((a) => a.ref === batch.id && a.state === 'running')) return;
+  const dirs = dirsOf(batch.worktree);
+  removeDevContainers(devContainers(dirs));
+  removeDevImages(dirs);
 }
 
 function openUserOf(b, dir, branch) {
@@ -974,6 +990,7 @@ export function tidyLandedElsewhere(ctx) {
       lines.push(`B${x.no} landed from another clone: kept ${goneText(x.worktree, x.branch)}, which B${user.no} works in now`);
       continue;
     }
+    releaseBatchEnvironment(ctx, x);
     const dirty = dirtyFiles(x.worktree, [ctx.rec]);
     if (dirty.length) {
       lines.push(`B${x.no} landed from another clone; its checkout ${x.worktree}${x.branch ? ` and branch ${x.branch}` : ''} stay here, holding uncommitted changes (${filesShown(dirty)}): take what you need, then git -C ${quote(repoDir)} worktree remove --force ${quote(x.worktree)}${x.branch ? ` and git -C ${quote(repoDir)} branch -D ${x.branch}` : ''}`);
@@ -1027,6 +1044,7 @@ function dropCheckout(ctx, repoDir, dir, branch) {
 
 // Keeps what the target lacks under a reference of the record, then removes the checkout and its branch. A failure names what stays.
 function retireCheckout(ctx, batch, repoDir, dir, { landed = false, branch = batch.branch } = {}) {
+  releaseBatchEnvironment(ctx, batch);
   const work = unlandedWork(ctx.board(), batch, repoDir, dir, { landed, branch });
   if (work?.error) return { warn: `kept ${goneText(dir, branch)}: ${work.error}`, landed, branch };
   for (const { tip, ref } of work?.refs ?? []) {
@@ -1250,6 +1268,7 @@ function broughtAt(dir, x, landed) {
 function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty = [], away = null }) {
   const b = ctx.board();
   ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect: prot.items, lines: prot.lines, req: b.batchRequirement(b.batches.get(batch.id)) }]);
+  releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
   if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(ctx.board(), batch)], { allowFail: true });
@@ -1634,6 +1653,7 @@ function containerLines(dirs, wt) {
 // nobody works in a landing or revert folder, so its containers go even when git could not remove the folder
 function removeFolderContainers(dirs) {
   removeDevContainers(devContainers(dirs));
+  removeDevImages(dirs);
 }
 
 // returns the lines a caller must show when the folder or a dev container in it stays; it leaves the record either way, or every later landing would report that folder again
@@ -1812,6 +1832,7 @@ function keepResult(ctx, batch, { repoDir, auto }) {
     if (!r.ok) throw new Refusal(`B${batch.no} not shown: git could not keep its work on the branch ${kept}: ${cut((r.err || r.out).split('\n')[0], 200)}`, `do: look at ${repoDir}, then ${ctx.cmd(`land B${batch.no}`)}`);
   }
   ctx.append([{ do: 'batch.land', batch: batch.id, commit: null, auto: !!auto, protect: [], lines: 0, req: b.batchRequirement(batch), result: batch.result, kept: kept ?? undefined, tip: batch.tip ?? undefined }]);
+  releaseBatchEnvironment(ctx, batch);
   lines.push(...settleTwins(ctx, batch, null, null, b.swaps(batch)));
   if (repoDir && batch.worktree && !batch.here) {
     const extra = batch.branch && batch.base ? Number(git(repoDir, ['rev-list', '--count', `${batch.tip ?? batch.base}..${batch.branch}`], { allowFail: true }).out || 0) : 0;
@@ -2620,6 +2641,7 @@ export function cancel(ctx, batch, why) {
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
   const { stopped, working, elsewhere } = stopAgentsOn(ctx, batch);
+  releaseBatchEnvironment(ctx, batch);
   dropScopeRefs(b, batch, ctx.repoDir(batch.repo ?? null, { quiet: true }));
   if (batch.busy) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
