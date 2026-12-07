@@ -870,7 +870,8 @@ export function cmdList(ctx) {
     if (a.has('area')) cards = cards.filter((c) => c.area === a.get('area'));
     if (a.has('tag')) {
       const tag = tagArg(ctx, a.get('tag'));
-      cards = cards.filter((c) => c.tags.includes(tag));
+      const held = new Set(b.tagCards(tag).map((c) => c.no));
+      cards = cards.filter((c) => held.has(c.no));
     }
     if (a.has('from')) {
       const src = ctx.resolve(String(a.get('from')), ['card']);
@@ -1230,7 +1231,7 @@ export function gate(ctx, tag) {
     lines.push(`probes red at the tip: ${pt.red.map((p) => `P${p.no}`).join(' ')}`);
   }
   if (pt.unknown.length) lines.push(`probes not run at the tip: ${pt.unknown.map((p) => `P${p.no}`).join(' ')}`);
-  const ticks = b.ownerTicksWaiting().filter((t) => (t.card ? inScope(t.card) : !tag || t.series.tag === tag));
+  const ticks = b.ownerTicksWaiting().filter((t) => (t.card ? inScope(t.card) : !tree || tree.has(t.series.tag)));
   if (ticks.length) {
     reasons.push(`${ticks.length} tick${ticks.length > 1 ? 's' : ''} waiting`);
     lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
