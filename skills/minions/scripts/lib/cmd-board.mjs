@@ -1373,7 +1373,7 @@ export function reachText(b, d) {
 function scopeChoices(b) {
   const live = [...b.cards.values()].filter((c) => c.mark !== 'dropped');
   const areas = [...new Set(live.map((c) => c.area).filter(Boolean))].sort();
-  const tags = b.seriesTags().filter((t) => b.series.get(t)?.state !== 'closed');
+  const tags = b.seriesTags().filter((t) => !b.tagInClosedBranch(t));
   const some = (list) => (list.length > 8 ? `${list.slice(0, 8).join(', ')} and ${list.length - 8} more` : list.join(', '));
   return [
     'card:<cards> (the cards it is about and every card that came from them)',
@@ -1451,6 +1451,11 @@ export function cmdDecide(ctx) {
   if (a.bool('boundary')) ctx.requireOwner('a boundary');
   if (!a.has('scope') && !ctx.isOwner) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes: ${scopeChoices(b)}; nothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
   const scope = parseScopes(ctx, a.all('scope'));
+  for (const f of scope.filter((x) => x.startsWith('tag:'))) {
+    const tag = f.slice(4);
+    const closed = b.closedAbove(tag);
+    if (closed) throw new Refusal(`${closed === tag ? `the tag ${tag} is closed` : `the tag ${tag} stands under ${closed}, which is closed`}: a rule scoped to it would reach nobody, since the rules of ${closed} have ended; nothing is recorded`, 'use an open tag, an area or card:<cards> instead');
+  }
   let until = ctx.keptUntil;
   if (a.has('until')) {
     const u = a.get('until');
