@@ -14,12 +14,12 @@ function standIn(dir, name, code) {
   fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${code}\n`, { mode: 0o755 });
 }
 
-test('scripts/test.sh: an agent the run leaves alive turns it red and is listed; one an earlier run left does not', { skip: process.platform !== 'linux' && 'reads /proc, as in the dev container' }, withEnv({ git: false }, (e) => {
+test('scripts/test.sh: a process the run leaves alive turns it red and is listed; one an earlier run left does not', { skip: process.platform !== 'linux' && 'reads /proc, as in the dev container' }, withEnv({ git: false }, (e) => {
   fs.mkdirSync(path.join(e.dir, 'scripts'));
   for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(SCRIPTS, f), path.join(e.dir, 'scripts', f));
   const bin = path.join(e.base, 'stand-ins');
   standIn(bin, 'devcontainer', 'what=$1; shift 3; [ "$what" = up ] || exec "$@"');
-  standIn(bin, 'docker', 'case "$1" in ps) echo c1 ;; top) echo "PID COMMAND" ;; esac');
+  standIn(bin, 'docker', 'case "$1" in ps) echo c1 ;; esac');
   const pidsFile = path.join(e.base, 'pids');
   const pids = () => (fs.existsSync(pidsFile) ? fs.readFileSync(pidsFile, 'utf8').trim().split('\n').map(Number) : []);
   fs.writeFileSync(path.join(e.base, 'idle.mjs'), 'setInterval(() => {}, 1000);\n');
@@ -36,16 +36,19 @@ test('scripts/test.sh: an agent the run leaves alive turns it red and is listed;
 }
 `;
   try {
-    const left = suite('leaves.test.mjs', `import fs from 'node:fs';\nimport { spawn } from 'node:child_process';\n${leave(['_exec', 'A2'], {})}${leave(['a worker whose wrapper is gone'], { MINIONS_AGENT: 'x-A2' })}`);
-    assert.equal(pids().length, 2, left.all);
+    const left = suite('leaves.test.mjs', `import fs from 'node:fs';\nimport { spawn } from 'node:child_process';\n${leave(['_exec', 'A2'], {})}${leave(['a worker whose wrapper is gone'], { MINIONS_AGENT: 'x-A2' })}${leave(['_engine', '--once'], {})}${leave(['minions.mjs', 'serve'], {})}`);
+    assert.equal(pids().length, 4, left.all);
     assert.equal(left.code, 1, left.all);
+    assert.match(left.all, /^engines or servers started by this run are still alive in the dev container:$/m);
+    assert.match(left.all, new RegExp(`^${pids()[2]} .*idle\\.mjs _engine --once$`, 'm'));
+    assert.match(left.all, new RegExp(`^${pids()[3]} .*idle\\.mjs minions\\.mjs serve$`, 'm'));
     const [, listed] = left.all.split('agents started by this run are still alive in the dev container:\n');
     assert.ok(listed, left.all);
     assert.match(listed, new RegExp(`^${pids()[0]} .*idle\\.mjs _exec A2$`, 'm'));
     assert.match(listed, new RegExp(`^${pids()[1]} .*idle\\.mjs a worker whose wrapper is gone$`, 'm'));
 
     const next = suite('clean.test.mjs', '');
-    assert.ok(pids().every(pidAlive), 'the agents of the earlier run still run');
+    assert.ok(pids().every(pidAlive), 'the processes of the earlier run still run');
     assert.equal(next.code, 0, next.all);
     assert.doesNotMatch(next.all, /still alive/);
   } finally {

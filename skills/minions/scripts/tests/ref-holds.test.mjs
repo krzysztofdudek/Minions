@@ -74,7 +74,7 @@ test('a card goes out under one reference, and the cards that would go out under
   e.ok(['edit', '3', '--out', 'jira:A-2']);
   e.ok(['edit', '1', '--ref', 'jira:A-3']);
   assert.deepEqual(items(), []);
-  e.ok(['edit', '3', '--ref', 'jira:A-1', '--ref', 'meet:x']);
+  e.ok(['edit', '3', '--replace-ref', 'jira:A-1', '--replace-ref', 'meet:x']);
   assert.deepEqual(items().map((w) => w.cards), [[3]], 'a choice that is no longer one of the references counts for nothing');
 }));
 
