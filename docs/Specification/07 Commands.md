@@ -229,6 +229,7 @@ boundaries and rules for you:
   A card's own `show` prints its references as `refs: …`.
 - `list [cards|batches|runs|probes|reviews|decisions|questions|agents|tags|areas|refs] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>]`: one line each.
   A line of `list decisions` for a ruling in force that is not the owner's ends with the command that overturns it.
+  `list decisions --json` and `show D<n> --json` give a ruling's `scope` with card numbers (`card:3`), the form `decide` takes, not the record ids the board keeps.
   `list refs` prints every reference a card carries, in the form of the first line of `show ref`; `--json` gives `{ refs: [{ ref, system, key, stand, columns, cards: [<no>…] }] }`.
   A card's line names its class, with `(default)` when nobody gave one.
   The filters narrow `list cards` only; `--from` keeps the cards that came from that card.

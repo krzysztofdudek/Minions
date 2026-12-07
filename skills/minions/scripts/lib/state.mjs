@@ -155,6 +155,10 @@ export class Board {
     return (ids ?? []).map((id) => this.cards.get(id)).filter(Boolean);
   }
 
+  scopeCardNumbers(scope) {
+    return (scope ?? []).map((s) => (s.startsWith('card:') ? `card:${this.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s));
+  }
+
   m(key, fn) {
     if (this.folding) return fn();
     if (!this.memo.has(key)) this.memo.set(key, fn());
