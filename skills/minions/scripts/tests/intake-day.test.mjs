@@ -165,7 +165,7 @@ test('the board page and the hub name a rule of the owner an agent narrowed, its
   const html = vm.runInContext('dayIntakeHtml(I)', ctx);
   assert.ok(html.includes('Your rule narrowed'));
   assert.ok(html.includes('D1 · answers stay short'));
-  assert.ok(html.includes('by lead, it now reaches workers holding area a, where before it reached every brief holding area a'));
+  assert.ok(html.includes('by lead, it now reaches workers holding area a or an area under it, where before it reached every brief holding area a or an area under it'));
   assert.ok(html.includes('to undo: <code>D1: take the narrowing back</code>'));
   assert.ok(!html.includes('data-act='), 'the day line records nothing');
   vm.runInContext(pagePiece(fs.readFileSync(PAGE('hub.html'), 'utf8'), 'dayBoards'), ctx);
