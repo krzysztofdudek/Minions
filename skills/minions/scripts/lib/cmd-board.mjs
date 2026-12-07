@@ -239,6 +239,12 @@ function parentMove(ctx, tag) {
     throw new Refusal(`${parent} stands under ${tag} already (${path}), so ${tag} would be its own ancestor; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
   }
   if (now === parent) return { event: null, text: `tag ${tag} is under ${parent} already` };
+  const closed = b.closedAbove(parent);
+  const left = closed ? b.cardsLeft(tag) : [];
+  if (left.length) {
+    const said = closed === parent ? `the tag ${parent} is closed` : `the tag ${parent} stands under ${closed}, which is closed`;
+    throw new Refusal(`${said}, so ${tag} with ${plural(left.length, 'unfinished card')} cannot be put under it, since the rules of ${closed} have ended; nothing is recorded`, `do: ${reopenStep(ctx, closed)}, then run the command again; or put ${tag} under an open tag, or take it out of the tree`);
+  }
   return { event: { do: 'tag', tag, parent }, text: now ? `tag ${tag} moved from under ${now} to under ${parent}` : `tag ${tag} put under ${parent}` };
 }
 
@@ -698,15 +704,18 @@ export function refuseNewTag(ctx, tags, how = 'run the command again') {
     `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a tag that exists, or none`);
 }
 
+function reopenStep(ctx, closed) {
+  const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
+  return ctx.isOwner ? reopen : `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
+}
+
 export function refuseClosedTags(ctx, tags, how = 'run the command again') {
   const b = ctx.board();
   for (const tag of new Set(tags.filter(Boolean).map(String))) {
     const closed = [tag, ...b.tagAncestors(tag)].find((t) => b.series.get(t)?.state === 'closed');
     if (!closed) continue;
     const said = closed === tag ? `the tag ${tag} is closed: a card cannot be filed into it` : `the tag ${tag} stands under ${closed}, which is closed: a card cannot be filed under it`;
-    const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
-    const step = ctx.isOwner ? reopen : `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
-    throw new Refusal(`${said}, since the rules of ${closed} have ended; nothing is recorded`, `do: ${step}, then ${how}; or file the card under an open tag, or none`);
+    throw new Refusal(`${said}, since the rules of ${closed} have ended; nothing is recorded`, `do: ${reopenStep(ctx, closed)}, then ${how}; or file the card under an open tag, or none`);
   }
 }
 

@@ -113,11 +113,11 @@ export function namesMainCheckout(root, cmd) {
 export function namesProbeFolder(root, cmd) {
   const text = plainCommand(root, cmd);
   const dir = probesDir(root);
-  return [dir, realOf(dir)].some((d) => namesFolder(text, d));
+  return [dir, realOf(dir), path.relative(root, dir).split(path.sep).join('/')].some((d) => namesFolder(text, d));
 }
 
 export function probeFolderText(root) {
-  return `the probe names a file of the board's folder, ${probesDir(root)}, by its full path: nothing records that file, so it can change unseen`;
+  return `the probe names a file of the board's folder, ${probesDir(root)}, by a path: nothing records that file, so it can change unseen`;
 }
 
 export function probeFolderRefusal(root) {

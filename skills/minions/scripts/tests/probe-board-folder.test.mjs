@@ -11,6 +11,22 @@ function writeProbeFile(e, name, code) {
   return file;
 }
 
+test('a standing probe that names its script by a path from the checkout is refused as a full path is, on the probe command and on filing, and records no file', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[run] green', '--words', 'w']);
+  writeProbeFile(e, 'red.mjs', 'process.exit(1)\n');
+  const refused = e.run(['probe', '1', 'node .minions/probes/red.mjs']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.all, /the probe names a file of the board's folder/);
+  assert.match(refused.all, /name it in the command as \{probes\}\/<its path there>/);
+  const filing = e.run(['add', 'the menu jumps', '--kind', 'defect', '--c', '[run] green', '--probe', 'node ./.minions/probes/red.mjs', '--words', 'w']);
+  assert.equal(filing.code, 1);
+  assert.match(filing.all, /the probe names a file of the board's folder/);
+  assert.equal(e.events().filter((x) => x.do === 'card.add').length, 1);
+  assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
+  assert.match(e.ok(['probe', '1', 'node {probes}/red.mjs']), /^P1 guards card 1: red now/m);
+}));
+
 test('a standing probe that names its script through the root placeholder is refused, and records no file', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[run] green', '--words', 'w']);
