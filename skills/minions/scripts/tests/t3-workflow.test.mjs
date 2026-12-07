@@ -215,7 +215,7 @@ test('t3-workflow: stopping a worker whose run has ended while its thread still 
   assert.deepEqual(of(e, 'agent.end'), [], 'the worker goes on');
   fs.writeFileSync(path.join(t.state, 'release'), '');
   await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
-  assert.equal(t.starts().length, 1, 'no second worker');
+  assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1], 'no second worker');
   assert.equal(of(e, 'agent.end')[0].state, 'done');
   const end = readMessages('t3-json', agentLog(e, 1)).items.filter((m) => m.kind === 'ends');
   assert.equal(end.length, 1);

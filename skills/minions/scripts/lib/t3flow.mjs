@@ -134,6 +134,14 @@ function lingers(env, threadId, every) {
   }
 }
 
+// T3's command line cannot stop a thread: once its run has ended, a stop cannot end the thread's work
+export function lingeringThread(env, runId) {
+  const run = parsed(t3(['workflow', 'show', runId, '--json'], env).out)?.run;
+  const threadId = run && ENDS.has(run.status) && run.result && typeof run.result === 'object' ? run.result.threadId : null;
+  if (!threadId) return null;
+  return threadAlive(parsed(t3(['thread', 'show', threadId, '--json'], env).out)?.thread) ? threadId : null;
+}
+
 export function waiterMain(argv, env = process.env) {
   const a = parseArgs(argv);
   const one = (k, d = '') => (a.flags[k] ? a.flags[k][a.flags[k].length - 1] : d);
