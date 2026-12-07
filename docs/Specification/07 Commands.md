@@ -86,10 +86,10 @@
   `--until` takes no reference, so a tag with a family may stand there with or without the prefix (`--until release:0.3.0`, `--until tag:release:0.3.0`).
   A tag written like a date or a card is named `tag:<t>`.
   `--boundary` marks a "do not" that every brief and the session digest print first.
-  The tool prints which roles the decision now reaches, then, under `in force over the same ground:`, every decision in force that reaches a role it reaches and a card it reaches (or that one of the two reaches with no card filter, or that both reach by tags alone and one tag is the other's or under it, whatever cards exist).
+  The tool prints which roles the decision now reaches, then, under `in force over the same ground:`, every decision in force that reaches a role it reaches and a card it reaches (or that one of the two reaches with no card filter, or that both reach by tags alone and one tag is the other's or under it, or that both reach by areas alone and one area is the other's or under it, whatever cards exist).
   With `--replaces`, the work built under a replaced decision is kept: no batch is held, sent back or listed.
   `--over <D>` records a rule that holds over another where the two contradict each other: briefs print it below the other, and in a brief that holds both its line says `holds over D<n>` and the other's `gives way to D<n>`; `show D<n>`, `show <card>` and `list decisions` say the same of each rule in force.
-  The other must be in force, a rule and not a boundary, not replaced by the same decision, and meet this one: reach a role this one reaches and a card this one reaches (or either reaches every card), or, when both reach by tags alone and one tag is the other's or under it, meet whatever cards exist.
+  The other must be in force, a rule and not a boundary, not replaced by the same decision, and meet this one: reach a role this one reaches and a card this one reaches (or either reaches every card), or, when both reach by tags alone and one tag is the other's or under it, or both reach by areas alone and one area is the other's or under it, meet whatever cards exist.
   Otherwise it is refused and nothing is recorded; naming a decision of the owner needs his words.
   The page's End, which replaces a rule with a note that reaches nobody, keeps it too.
   Only `overturn`, and an answer that does not keep a question's default, send work back.
@@ -645,7 +645,7 @@ It refuses a card that an open question holds.
 When the folder of a batch's worktree is gone and its branch is intact, `land` makes the worktree again.
 
 `revert <B>` is built the same way as a landing, in a detached worktree the tool makes for it and removes after: the revert commit (`git revert -m 1` for a merge), the landing check and the probes on it, then the target moves to it as in step 5.
-A batch that brought no commit of its own (6.4) is reverted in the record only, after the probes it brings back pass on the target's tip (with `probes.when landing`): `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
+A batch that brought no commit of its own (6.4) is reverted in the record only, after the probes it brings back pass on the target's tip, whatever `probes.when` says: `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
 A probe that fails there refuses the revert, and nothing is recorded.
 A batch on a branch whose commits were on the target before it landed has no merge of its own there; when the tool cannot tell its commits from the rest of the target, `revert` refuses, names what stands between them and touches nothing.
 It records `batch.revert` and returns the cards to Ready.
