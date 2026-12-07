@@ -928,8 +928,7 @@ export function cmdEdit(ctx) {
   }
   if (a.has('replace-ref')) set.refs = refsArg(ctx, a.all('replace-ref'));
   else if (a.has('ref') || a.has('unref')) {
-    const nextRefs = refsEdit(ctx, card, { add: a.all('ref'), unref: a.all('unref') });
-    if (nextRefs) set.refs = nextRefs;
+    set.refs = refsEdit(ctx, card, { add: a.all('ref'), unref: a.all('unref') }) ?? card.refs ?? [];
   }
   if (a.has('out')) set.out = outArg(ctx, a.get('out'), set.refs ?? card.refs);
   if (a.has('for')) set.for = forEditValue(ctx, a.get('for'));
