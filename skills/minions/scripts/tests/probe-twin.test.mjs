@@ -114,7 +114,28 @@ test('reverting a batch that replaced a standing probe brings the probe back and
   assert.equal(e.events().filter((x) => x.do === 'probe.unretire').length, 1);
 }));
 
-function faultyProbe(e, { landed = false, here = false, start = () => e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]) } = {}) {
+test('a revert does not run the probe it brings back while that probe\'s card waits in Ready', withEnv({}, (e) => {
+  const before = standingAbout(e);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'banner.txt', 'a banner\n', '2: banner');
+  const twinFile = path.join(e.base, 'handed', 'about-one.mjs');
+  writeFile(twinFile, SAYS('version one'));
+  const cards = { 2: { state: 'done', proof: 'banner.txt' } };
+  const twin = { replaces: 'P1', cmd: 'node {probes}/B2/about-one.mjs', files: [twinFile], at: before, why: 'the page still says version one' };
+  assert.match(e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards, probe_twins: [twin] }) }), /^B2 reported: waits for a review/m);
+  const r = e.ok(['review', 'B2']);
+  inbox(e, 'V1', { findings: [], covered: 'the twin guards what the page says', not_covered: 'nothing' });
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(r)]), /^B2 landed at /m);
+  assert.match(e.ok(['revert', 'B1', '--why', 'not wanted']), /^B1 reverted at /m);
+  assert.equal(e.json(['show', '1']).column, 'ready');
+
+  assert.match(e.ok(['revert', 'B2', '--why', 'not wanted either']), /^P1 guards card 1 again: its twin P2 is retired$/m);
+  const probes = e.ok(['list', 'probes']).split('\n');
+  assert.doesNotMatch(probes.find((l) => l.startsWith('P1 ')), / · retired/);
+  assert.match(probes.find((l) => l.startsWith('P2 ')), /^P2 card 1 · retired · /);
+}));
+
+function faultyProbe(e,{ landed = false, here = false, start = () => e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]) } = {}) {
   start();
   e.ok(['add', 'about page', '--c', '[run] green', '--class', 'routine', '--words', 'add an about page']);
   writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), 'process.exit(1)\n');

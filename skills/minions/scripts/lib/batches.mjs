@@ -2281,7 +2281,9 @@ function returnedProbes(b, batch) {
   for (const t of b.probes.values()) {
     if (t.batch !== batch.id || !t.replaces || t.retired) continue;
     const old = b.probes.get(t.replaces);
-    if (old && old.retired?.twin === t.id && !back.has(old.card)) out.push(old);
+    if (!old || old.retired?.twin !== t.id || back.has(old.card)) continue;
+    const card = b.cards.get(old.card);
+    if (card && b.isDone(card)) out.push(old);
   }
   return out;
 }
