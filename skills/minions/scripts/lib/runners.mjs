@@ -14,7 +14,7 @@ import { freshTarget } from './batches.mjs';
 import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
-import { clockMs } from './clock.mjs';
+import { clockMs, realMs } from './clock.mjs';
 import { devContainersOf, removeDevContainers } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
 import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread } from './t3flow.mjs';
@@ -251,7 +251,8 @@ function recordStop(ctx, a, part, pid, why) {
   } catch (e) {
     under = `unknown: ${e.message}`;
   }
-  const line = `${JSON.stringify({ minions: 'stop', agent: `A${a.first}`, part, pid, why, under, at: new Date().toISOString() })}\n`;
+  // the moment of a stop is the real one: a test that moves the tool's clock must not move the stops it writes
+  const line = `${JSON.stringify({ minions: 'stop', agent: `A${a.first}`, part, pid, why, under, at: new Date(realMs()).toISOString() })}\n`;
   try {
     fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), line);
   } catch {}
