@@ -894,7 +894,7 @@ export function ownerItems(ctx) {
     items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
   for (const c of ownerIdeas(b)) {
-    items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, line: `idea ${c.no} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
+    items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `idea ${c.no} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }
   items.sort((x, y) => y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   return items;
@@ -1310,7 +1310,7 @@ export function boardJson(ctx) {
     merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
-    waiting: ownerItems(ctx).map(({ kind, item, label, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why }) => ({ kind, item, label, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why } : {}) })),
+    waiting: ownerItems(ctx).map(({ kind, item, label, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains }) => ({ kind, item, label, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}) })),
     agents: [...b.agents.values()].slice(-20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {

@@ -27,7 +27,7 @@ Tell your agent how careful to be: `fast`, `balanced` or `strict`. A new board i
 - **Before it lands:** the batch waits. A reviewer who did not write it reads the change, and the batch lands only when the review found nothing that blocks.
 - **Later, all together:** the batch lands at once and joins the review debt. One review then reads everything that landed since the last one. It is opened when the debt grows, when a card has waited for a look longer than `checkpoint.look` (1440 minutes by default), or when nothing else is left to do. It also takes every other finished card that waits for a look, such as one finished by hand.
 - A line marked `[see]` always needs someone other than the author, whatever the class.
-- A batch that replaces a faulty probe of its own card is always reviewed before it lands, whatever the class and the mode.
+- A batch that replaces a probe is always reviewed before it lands, whatever the class and the mode: a faulty probe of its own card, or a standing probe of another card that its cards deliberately change.
 
 ## What a review can do
 
