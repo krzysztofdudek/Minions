@@ -379,7 +379,7 @@ test('with deliver pr, work merged before the report under an issue key is in th
 test('the worker brief says when a faulty probe of its own card may be replaced, and the reviewer brief lists the swap with both commands', withEnv({}, (e) => {
   const { wt, twin, report } = faultyProbe(e);
   const brief = e.ok(['brief', 'B1']);
-  assert.match(brief, /A probe of your own cards \(P1\) must pass\. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: write its twin, one command that exits 1 at a commit before the fix it guards and passes on your tip/);
+  assert.match(brief, /A probe of your own cards \(P1\) must pass\. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip/);
   assert.match(brief, /The twin guards the same act, never less/);
   assert.match(brief, /A reviewer judges it before the batch lands, whatever the class of its cards\./);
   commitFile(wt, 'about.txt', 'about us\n', '1: about page');

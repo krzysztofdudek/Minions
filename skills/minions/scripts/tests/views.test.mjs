@@ -121,7 +121,7 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   assert.match(e.ok(['health']), /side work: 0 commits/);
   assert.ok(e.json(['stats']).cards.columns.ready === 3);
   assert.match(e.ok(['list', 'decisions']), /no decisions/);
-  const fail = probeScript(e, 'f.mjs', 'process.exit(2)');
+  const fail = probeScript(e, 'f.mjs', 'process.exit(1)');
   e.ok(['probe', '1', fail]);
   assert.match(e.ok(['probes']), /P1 card 1 · last red \(R1\)/);
 }));
