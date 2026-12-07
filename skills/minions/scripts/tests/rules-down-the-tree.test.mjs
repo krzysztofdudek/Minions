@@ -157,7 +157,7 @@ test('a rule for an area recorded over a rule of an area under it is accepted be
   setup(e);
   e.ok(['add', 'seed of the shop', '--c', 'works', '--area', 'shop', '--words', 'w']);
   e.ok(['decide', 'shop pages load lazily', '--scope', 'area:shop/pages']);
-  assert.match(e.ok(['decide', 'every shop page loads eagerly', '--scope', 'area:shop', '--over', 'D1']), /^D2 recorded: reaches every brief holding area shop · holds over D1 where they contradict each other$/m);
+  assert.match(e.ok(['decide', 'every shop page loads eagerly', '--scope', 'area:shop', '--over', 'D1']), /^D2 recorded: reaches every brief holding area shop or an area under it · holds over D1 where they contradict each other$/m);
   e.ok(['add', 'a page of the shop', '--c', 'works', '--area', 'shop/pages', '--words', 'w']);
   e.ok(['dispatch', '2']);
   const brief = e.ok(['brief', 'B1']);
