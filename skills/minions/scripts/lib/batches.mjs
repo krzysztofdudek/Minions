@@ -2649,10 +2649,63 @@ function findRevert(ctx, batch, repoDir, t, named) {
   } else {
     throw new Refusal(`B${batch.no} not reverted yet: ${t.name} at ${short(t.tip)} does not hold its revert ${short(w.commit)} (branch ${w.branch})`, `do: push ${w.branch} and open a pull request into ${b.branchOf(batch.repo ?? null)}; ${revertNext(ctx, batch)}; when its pull request was closed: ${ctx.cmd(`revert B${batch.no} --closed --why "…"`)}`);
   }
+  const returning = returnedProbes(b, batch);
   const undo = undoTwins(ctx, batch);
   ctx.append([{ do: 'batch.revert', batch: batch.id, commit, checked: commit === w.commit ? undefined : w.commit, why: w.why ?? undefined }, ...undo.events]);
   if (!checkoutOf(repoDir, w.branch)) git(repoDir, ['branch', '-D', w.branch], { allowFail: true });
-  return [`B${batch.no} reverted at ${short(commit)} · found in ${t.name}: ${how} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undo.lines];
+  const lines = [`B${batch.no} reverted at ${short(commit)} · found in ${t.name}: ${how} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undo.lines];
+  if (returning.length) lines.push(...returnedOnTarget(ctx, batch, repoDir, t, returning));
+  return lines;
+}
+
+// the target holds the undo already, so a red probe it brought back refuses nothing: it is known red and charged to the undo, never to a landing made while the probe was off guard
+function returnedOnTarget(ctx, batch, repoDir, t, probes) {
+  const b = ctx.board();
+  const lines = [];
+  const release = landLock(ctx, repoDir);
+  let wt = null;
+  try {
+    wt = landingPlace(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
+    recordCheckout(repoDir, wt, true);
+    git(repoDir, ['worktree', 'add', '-q', '--detach', wt, t.tip]);
+    const green = [];
+    for (let i = 0; i < probes.length;) {
+      const runs = runProbes(ctx, probes.slice(i), wt, { where: 'target', batch: batch.id });
+      if (!runs.length) break;
+      runs.forEach((r, k) => {
+        const p = probes[i + k];
+        if (r.exit === 0 && !r.tampered) green.push(`P${p.no} (R${r.no})`);
+        else lines.push(knownAfterUndo(ctx, batch, t, p, r, wt));
+      });
+      i += runs.length;
+    }
+    if (green.length) lines.push(`green on ${t.name} at ${short(t.tip)}: ${green.join(' ')}`);
+    return lines;
+  } finally {
+    if (wt) lines.push(...endLandingFolder(ctx, repoDir, wt));
+    release();
+  }
+}
+
+function knownAfterUndo(ctx, batch, t, p, run, dir) {
+  const b = ctx.board();
+  const repo = batch.repo ?? null;
+  const target = b.branchOf(repo);
+  const pc = b.cards.get(p.card);
+  let card = b.knownFixes(repo).find((k) => k.key === `probe:${p.id}`)?.card ?? null;
+  let filed = null;
+  if (!card) {
+    const [res] = fileCards(ctx, [{
+      title: `P${p.no} (card ${pc?.no}: ${cut(pc?.title ?? '', 80)}) fails on ${target} after the undo of B${batch.no}`,
+      why: `the undo of B${batch.no} brought P${p.no} back on guard, and P${p.no} is red on ${t.name} at ${short(t.tip)} (R${run.no}); the undo was merged through its pull request, so it could not be refused; work landed while P${p.no} was off guard is not charged: until P${p.no} is green on ${target} it is known and charges no landing`,
+      criteria: [], fallback: true, probe: p.cmd, probeOpts: { cwd: dir, where: 'target' }, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [],
+      from: `R${run.no}`, repo: repo ?? undefined, top: true, done: false,
+    }], { silent: true, plainByLead: true });
+    card = res.card;
+    filed = res.card;
+  }
+  ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'known', detail: `P${p.no} red on ${target} at ${short(t.tip)} after the undo of B${batch.no}`, run: run.id, card: card.id, probe: p.id, commit: t.tip }]);
+  return `P${p.no} (card ${pc?.no}: ${cut(pc?.title ?? '', 80)}) fails on ${t.name} at ${short(t.tip)} after the undo of B${batch.no} (R${run.no}); ${filed ? `filed ${cardLine(ctx, filed)}` : `card ${card.no} fixes it already`}; it charges no landing until it is green on ${target} again`;
 }
 
 export function closedRevert(ctx, batch, why) {
