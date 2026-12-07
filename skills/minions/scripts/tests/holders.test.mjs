@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, wtOf, commitFile } from './helpers.mjs';
-import { HEAD, SLOW, setup, tick, of, settle, runner, go } from './engine-kit.mjs';
+import { withEnv, wtOf, commitFile, script } from './helpers.mjs';
+import { HEAD, SLOW, setup, tick, of, settle, runner, go, openQuestions } from './engine-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { allWaits, cardWaits, holderLine } from '../lib/waits.mjs';
@@ -276,4 +276,64 @@ test('a question that no lead asked about a defect it could not show is never ta
   assert.match(e.run(['answer', 'Q1', '--take-back', '--note', 'mine', '--by', 'lead']).err, /Q1 is not the lead's to take back/);
   assert.equal(holder(e, no).text, 'the owner, asked in Q1');
   assert.deepEqual(cardWaits(libCtx(e)), []);
+}));
+
+// card 1 is in batch B1 and its worker has reported it; the question to the owner about card 1, which a lead may take back, holds B1
+function reportedUnderQuestion(e) {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  atOnce(e);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', QUIET), '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  add(e, 'the search box jumps', '--c', '[run] it works');
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'search.txt', 'search\n', '1: the search box');
+  assert.match(e.ok(['ask', 'Repair it before a test shows it?', '--context', 'No test shows it.', '--option', 'test first => a test comes first', '--option', 'now => it is repaired now', '--recommend', '1', '--because', 'it is safer', '--blocks', '1', '--by', 'lead']), /^Q1 asked/m);
+  const ctx = libCtx(e);
+  const b = ctx.board();
+  const card = cardOf(b, 1);
+  const q = [...b.questions.values()][0];
+  const [l] = ctx.append([{ do: 'lead.open', no: 1, situation: 'wait', ref: card.id, key: `unshown:${card.id}`, cards: [card.id] }]);
+  ctx.append([{ do: 'lead.close', lead: l.id, note: 'asked the owner', outcome: { made: q.id } }]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+}
+
+test('a lead called on a batch that waits for a question it may take back leaves that question with the owner, as his', withEnv({}, async (e) => {
+  reportedUnderQuestion(e);
+  lead(e, `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief.txt'), m('brief', label).stdout);
+m('lead', label, '--made', 'Q1', '--note', 'it asks what the product should do');
+`);
+  assert.match(tick(e), /L2 wait on B1\b/);
+  await settle(e);
+  const brief = fs.readFileSync(path.join(e.base, 'brief.txt'), 'utf8');
+  assert.match(brief, /^Nobody holds this: B1 waits for the lead to take Q1 back and decide it/m);
+  assert.match(brief, /When it asks what the product should do, it stays with him: .*lead L2 --made Q1/);
+  assert.equal(e.json(['show', 'L2']).state, 'closed');
+  assert.match(e.run(['answer', 'Q1', '--take-back', '--note', 'mine', '--by', 'lead']).err, /Q1 is not the lead's to take back/);
+  assert.deepEqual(holder(e, 1, DAYS), { held: true, text: 'the owner, asked in Q1' });
+}));
+
+test('once a lead has left such a question with the owner, no further lead call is raised for its batch while the question stays open, past wait.limit', withEnv({}, async (e) => {
+  reportedUnderQuestion(e);
+  lead(e, `${HEAD}m('lead', label, '--made', 'Q1', '--note', 'it asks what the product should do');\n`);
+  assert.match(tick(e), /L2 wait on B1\b/);
+  await settle(e);
+  for (let i = 0; i < 3; i++) {
+    tick(e);
+    await settle(e);
+  }
+  assert.equal(waitCalls(e).length, 2, 'the call that asked the owner and the one that left it with him, and no more');
+  assert.deepEqual(holder(e, 1, DAYS), { held: true, text: 'the owner, asked in Q1' });
+}));
+
+test('a lead called on a batch that waits for a question it may take back can still take it back and decide it', withEnv({}, async (e) => {
+  reportedUnderQuestion(e);
+  lead(e, `${HEAD}m('answer', 'Q1', '--take-back', '--note', 'a defect no command shows is the lead\\'s');
+m('cancel', 'B1', '--why', 'the lead takes the search box into its own repair');
+m('lead', label, '--made', 'B1', '--note', 'the question was the lead\\'s to decide');
+`);
+  assert.match(tick(e), /L2 wait on B1\b/);
+  await settle(e);
+  assert.equal(e.json(['show', 'L2']).state, 'closed');
+  assert.deepEqual(openQuestions(e), [], 'the lead took Q1 back');
+  assert.equal(e.json(['show', 'B1']).state, 'cancelled');
 }));

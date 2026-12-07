@@ -582,7 +582,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
     await pick(page, 'ref', 'jira:BRN-12');
     await settle(page);
     await shot(page, 'board-ref-sheet');
-    await page.click('[data-dlg="close"]');
+    if (await page.$('[data-dlg="close"]')) await page.click('[data-dlg="close"]');
   } else {
     await pick(page, 'ref', 'jira:BRN-12');
   }
@@ -595,7 +595,9 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
     await page.click('[data-act="filters"]');
     await until(() => page.$('[data-dlg="fclear"]'));
     await page.click('[data-dlg="fclear"]');
-    await page.click('[data-dlg="close"]');
+    await settle(page, 300);
+    if (await page.$('[data-dlg="close"]')) await page.click('[data-dlg="close"]');
+    await settle(page, 300);
   } else {
     await page.click('[data-k="f-clear"]');
   }
