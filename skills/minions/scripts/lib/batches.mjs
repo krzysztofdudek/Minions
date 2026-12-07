@@ -732,8 +732,9 @@ function reportBatch(ctx, batch, data) {
       const r = runProbe(ctx, p, wt, { expect: 'pass', where: 'batch', batch: batch.id });
       if (r.exit !== 0 || r.tampered) {
         ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'probe', detail: `P${p.no}`, run: r.id }]);
-        lines.push(`B${batch.no} back to you: P${p.no} still fails`);
+        // the answer comes last: a probe's output can print another batch's commands
         if (r.tail) lines.push(r.tail);
+        lines.push(`B${batch.no} back to you: P${p.no} still fails`);
         return { lines, batch: ctx.board().batches.get(batch.id), back: true };
       }
     }
@@ -2219,8 +2220,10 @@ function landHereBatch(ctx, batch, { repoDir, auto }) {
   const v = verifyLanding(ctx, batch, tc);
   if (v.red) {
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
-    const lines = [`B${batch.no} back to you: ${v.red.text}; nothing was reset (the work is in place)`];
+    const lines = [];
     if (v.red.run.tail) lines.push(cut(v.red.run.tail, 1500));
+    // the answer comes last: a check's output can print another batch's commands
+    lines.push(`B${batch.no} back to you: ${v.red.text}; nothing was reset (the work is in place)`);
     return { lines, batch: ctx.board().batches.get(batch.id), back: true };
   }
   const prot = withMarkers(batch.base ? protection(tc, batch.base, commit, ctx.board().config.get('land.size')) : { items: [], lines: 0 }, markers, batch);
@@ -2231,7 +2234,8 @@ function landPlain(ctx, batch, { auto }) {
   const v = verifyLanding(ctx, batch, ctx.root);
   if (v.red) {
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
-    return { lines: [`B${batch.no} back to you: ${v.red.text}`, ...(v.red.run.tail ? [cut(v.red.run.tail, 1500)] : [])], batch: ctx.board().batches.get(batch.id), back: true };
+    // the answer comes last: a check's output can print another batch's commands
+    return { lines: [...(v.red.run.tail ? [cut(v.red.run.tail, 1500)] : []), `B${batch.no} back to you: ${v.red.text}`], batch: ctx.board().batches.get(batch.id), back: true };
   }
   return finishGreen(ctx, batch, { commit: null, v, auto, repoDir: null, prot: { items: [], lines: 0 } });
 }

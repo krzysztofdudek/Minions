@@ -19,7 +19,7 @@ function inbox(e, label, data) {
   writeFile(path.join(e.dir, '.minions', 'local', 'inbox', `${label}.json`), JSON.stringify(data));
 }
 
-function standingAbout(e) {
+function standingAbout(e, cls = 'critical') {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['add', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add an about page']);
   writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), SAYS('version one'));
@@ -28,7 +28,7 @@ function standingAbout(e) {
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'about.txt', 'version one\n', '1: about page');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed at /m);
-  e.ok(['add', 'the about page says version two', '--c', '[run] green', '--class', 'critical', '--area', 'about', '--words', 'it says version two now']);
+  e.ok(['add', 'the about page says version two', '--c', '[run] green', '--class', cls, '--area', 'about', '--words', 'it says version two now']);
   return before;
 }
 
@@ -91,6 +91,25 @@ test('a standing probe a batch turns red without naming a twin still sends the b
   assert.match(back.all, /^B2 back to you: P1 \(card 1: about page\) fails after this change/m);
   assert.match(e.ok(['brief', 'B2']), /P1 fails after this change; when your cards deliberately change what it guards, replace it \(rule 2\)/);
   assert.ok(!e.events().some((x) => x.do === 'probe.retire'));
+}));
+
+test('a batch that replaces another card\'s standing probe waits for a reviewer before it lands, in the default mode too, when its own card is not critical', withEnv({}, (e) => {
+  const before = standingAbout(e, 'standard');
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'about.txt', 'version two\n', '2: version two');
+  const twinFile = path.join(e.base, 'handed', 'about-two.mjs');
+  writeFile(twinFile, SAYS('version two'));
+  const twin = { replaces: 'P1', cmd: 'node {probes}/B2/about-two.mjs', files: [twinFile], at: before, why: 'the page says version two now' };
+  assert.match(e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'about.txt' } }, probe_twins: [twin] }) }), /^B2 reported: waits for a review/m);
+  const refused = e.run(['land', 'B2']);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /B2 needs a review before it lands/);
+  const r = e.ok(['review', 'B2']);
+  assert.match(e.ok(['brief', 'V1']), /Probe replacements the worker reported, each to judge \(1\):/);
+  inbox(e, 'V1', { findings: [], covered: 'the twin guards what the page says', not_covered: 'nothing' });
+  const out = e.ok(['verdict', 'V1', '--code', codeOf(r)]);
+  assert.match(out, /^B2 landed at /m);
+  assert.match(out, /^P1 retired: its twin P2 guards card 1 now$/m);
 }));
 
 function faultyProbe(e, { landed = false, here = false, start = () => e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]) } = {}) {

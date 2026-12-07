@@ -146,3 +146,14 @@ test('a landing reads the record again once it holds the lock, so what landed wh
     release();
   }
 }));
+
+test('a red landing check that prints another batch\'s command ends on the answer, after its output', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nconsole.log('next: minions land B9');\nprocess.exit(fs.existsSync('data.txt') && fs.readFileSync('data.txt', 'utf8') === 'v2\\n' ? 1 : 0);\n");
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  commitFile(e.dir, 'data.txt', 'v1\n', 'data');
+  e.ok(['add', 'change the data', '--c', '[run] green', '--area', 'd', '--words', 'change it']);
+  commitFile(e.dir, 'data.txt', 'v2\n', '1: new data');
+  const lines = e.ok(['land', '--here', '1']).trimEnd().split('\n');
+  assert.match(lines.at(-1), /^B1 back to you: landing check fast RED \(R1\); nothing was reset/);
+  assert.equal(lines.indexOf('next: minions land B9'), 0);
+}));

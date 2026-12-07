@@ -461,6 +461,11 @@ export class Board {
     return !!b.reports.at(-1)?.empty;
   }
 
+  // every probe a batch replaces, its own cards' or another card's standing one: a reviewer judges each before the batch lands
+  replacements(b) {
+    return twinsOf(b);
+  }
+
   swaps(b) {
     return twinsOf(b).filter((t) => t.own);
   }
@@ -470,11 +475,11 @@ export class Board {
     const same = (t) => JSON.stringify([t.probe, t.cmd, t.at, t.files]);
     const approved = this.batchReviews(b).filter((r) => r.verdict?.verdict === 'approve')
       .flatMap((r) => (b.reports.filter((x) => x.n < r.n).at(-1)?.probe_twins ?? []).map(same));
-    return this.swaps(b).every((t) => approved.includes(same(t)));
+    return this.replacements(b).every((t) => approved.includes(same(t)));
   }
 
   batchRequirement(b) {
-    if (this.swaps(b).length) return 'before';
+    if (this.replacements(b).length) return 'before';
     return strictest(this.cardsOf(b.active).map((c) => this.requirement(c.class)));
   }
 
