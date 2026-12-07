@@ -322,3 +322,10 @@ test('a report keeps the test rewrites it lists and refuses a malformed one; the
   assert.match(vb, /Test rewrites: judge each one listed under What the tool saw\. A rewrite is right when its new expectation asserts the same act the old one guarded/);
   assert.match(vb, /Name each rewrite you judged in "covered"\./);
 }));
+
+test('a worker the engine starts is told its agent number and that a question goes into a stuck report; a reviewer is told neither', () => {
+  assert.match(runnerPrompt('worker', 'B1', '', null, 'A7'), /^You are a Minions worker\. Run: node \S+ brief B1\. Do what it prints\. Your agent number is A7\. A question goes into a stuck report, never into your last message, and a run ends only with a report, done or stuck\. End with the one line the tool gives you\.$/);
+  assert.equal(runnerPrompt('worker', 'B1'), runnerPrompt('worker', 'B1', '', null, null));
+  assert.doesNotMatch(runnerPrompt('worker', 'B1'), /agent number/);
+  assert.equal(runnerPrompt('reviewer', 'V1', '', null, 'A7'), runnerPrompt('reviewer', 'V1'));
+});
