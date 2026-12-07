@@ -965,7 +965,7 @@ export class Board {
     if (day) return localDay(at) < day;
     if (d.until) {
       if (String(d.until).startsWith('tag:')) {
-        if (this.series.get(d.until.slice(4))?.state === 'closed') return false;
+        if (this.tagInClosedBranch(d.until.slice(4))) return false;
       } else {
         const c = this.cards.get(d.until);
         if (c && (this.isDone(c) || (d.imported && this.closedAsIssue(c)))) return false;
@@ -1525,8 +1525,12 @@ export class Board {
     return sortTags([...this.series.values()].filter((s) => s.parent === tag).map((s) => s.tag));
   }
 
+  closedAbove(tag) {
+    return [tag, ...this.tagAncestors(tag)].find((t) => this.series.get(t)?.state === 'closed') ?? null;
+  }
+
   tagInClosedBranch(tag) {
-    return [tag, ...this.tagAncestors(tag)].some((t) => this.series.get(t)?.state === 'closed');
+    return this.closedAbove(tag) !== null;
   }
 
   tagSubtree(tag) {

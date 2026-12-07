@@ -759,6 +759,7 @@ Every move that starts from the target or looks at what it holds fetches first a
      Refused, with nothing recorded and no branch kept: a red result, a conflict, a fetched target that no longer holds the landing, and a branch of that name already there.
    - Found: `revert <B>` again fetches and looks for the revert as `land` looks for work: by ancestry (recorded at the first commit of the target's first-parent line that holds it), or `--commit <commit>` names a commit of the fetched target that holds it (merging the revert into it changes nothing).
      Then it records `batch.revert` with that commit and `checked` set to the revert commit when they differ, the probes change as 6.4 says, the cards go back to Ready, the local branch is deleted, and the answer is `B3 reverted at abc1234 · found in origin/main: the revert def5678 is in origin/main · cards 21 22 back in Ready`.
+     The probes it brings back then run on the fetched target's tip; a red one is not a refusal, since the target holds the revert already: it is recorded as known red (`batch.fail` of kind `known`) with a defect that carries the probe's command and names the undo, as 6.4 says.
      Not found: `B3 not reverted yet: origin/main at abc1234 does not hold its revert def5678 (branch …)` with the moves; nothing is recorded.
    - Closed: `revert <B> --closed --why "…"` records `batch.unreverting`, which forgets the waiting revert, and deletes its local branch.
      The batch stays landed, and a later `revert <B>` makes the revert anew from the fetched target.
