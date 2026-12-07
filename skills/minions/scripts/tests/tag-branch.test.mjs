@@ -127,3 +127,16 @@ test('closing a branch lists its rules; they reach no brief afterwards, and one 
   e.ok(['tag', 'release:2.2.0', '--reopen', '--words', 'one more fix']);
   assert.deepEqual(e.json(['list', 'decisions']).decisions.filter((d) => d.inForce).map((d) => d.label), ['D1', 'D3', 'D4', 'D5']);
 }));
+
+test('a rule that lasts until a tag in a closed branch is refused and names the closed tag; nothing is recorded', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'the page', '--c', '[see] ok', '--tag', 'feature:x', '--words', 'w']);
+  branch(e);
+  finish(e, 1);
+  e.ok(['tag', 'release:2.2.0', '--close', '--words', 'it shipped']);
+
+  const r = e.run(['decide', 'nothing about payments', '--scope', 'all', '--until', 'tag:feature:x', '--words', 'until the feature ships']);
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.err, /the tag feature:x stands under release:2\.2\.0, which is closed/);
+  assert.equal(e.json(['list', 'decisions']).decisions.length, 0);
+}));
