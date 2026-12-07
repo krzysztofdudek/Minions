@@ -320,6 +320,8 @@ boundaries and rules for you:
    With `--here`: no branch; the base is the current HEAD of the target checkout; the work happens in that checkout.
 3. Runs every probe of the cards in the new worktree and records the runs (`expect: fail`).
    A probe that passes here is reported: `P4 passes before any work: card 21 may be done already`.
+   One that fails with an exit other than 1 is reported too: `P4 fails before any work for another reason than its fault, so it shows nothing of card 21: it exits 2, not 1: …` (6.4).
+   A defect whose fault no run shows on the target is refused: `card 21 is a defect with no reproduction red on main now, so no worker is given it`, and when its probe failed there with an exit other than 1 the refusal names that run: `; its probe fails for another reason than its fault: P4 (R12): it exits 2, not 1: …`.
 4. Default worker name: `w<no>`.
 5. Prints:
 

@@ -187,11 +187,15 @@ On a card declared done with `done`, which has no landing commit, `[run]` is sat
 
 ### 6.4 Probes
 
-A probe is one shell command that exits non-zero while the thing its card describes is wrong.
+A probe is one shell command that exits 1 while the thing its card describes is wrong.
+Any other failure (another exit code, a timeout, a changed file) says the probe could not look: its setup broke, the code it runs lacks an option it needs, it was stopped.
+Such a run is red wherever a probe must pass, but it shows no fault: registering a probe, showing a defect's fault before work (7.4), a twin's red run at its `at` and a reviewer's probe that confirms a finding (7.6) count only exit 1.
+A probe written as a script exits 2 when its setup fails, so a fault it cannot reach is never taken for the fault it looks for.
 
 - `probe <card> "<command>"` registers one.
-  The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires a non-zero exit.
+  The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires exit 1.
   A probe that passes is refused: `the probe passes already: it shows nothing`.
+  A probe that fails with another code is refused too: `the probe shows nothing (R12): it exits 2, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`; filed with a card (`add --probe`, a `found` entry, a gate's defect), the card is filed without it and the answer says why.
   When the fix of the card is in already (a card reopened after it landed), `--at <commit>` runs the probe in a checkout of that commit, made for the run and removed after it, and requires the non-zero exit there; `probe.add` keeps the commit as `at`.
   Timeout 300 s.
 - The worker of the open batch that holds the card cannot register a probe for it.
@@ -222,7 +226,7 @@ A probe is one shell command that exits non-zero while the thing its card descri
 - `probe retire <P> --why "…" --words "…"` takes one off guard.
   Owner only.
 - A standing probe whose act a card deliberately changes is replaced by that card's worker, in its report, under `probe_twins`: `{"replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path of each file, outside the checkout>"], "at": "<a commit before the fix P7 guards>", "why": "…"}`.
-  The tool copies each file into `probes/B<n>/` (the batch's first number), runs the twin in a checkout of `at` made for the run and removed after it, where it must fail, and in the batch's worktree, where it must pass; otherwise the report is refused.
+  The tool copies each file into `probes/B<n>/` (the batch's first number), runs the twin in a checkout of `at` made for the run and removed after it, where it must exit 1, and in the batch's worktree, where it must pass; otherwise the report is refused.
   It refuses a probe that is neither standing in the batch's repository nor on guard on a card of the batch, one of a card of the batch that the report does not hand in as done, one named twice, a file that does not exist, an `at` that is no commit, a command that names a file under `{probes}` that is not there, a command that names the board's folder by its absolute path, and a command that names an existing file by its absolute path outside the board's folder and outside the batch's worktree (give it under `files` and name it as `{probes}/B<n>/<its file name>`).
   At the landing the replaced probe is left out of the standing probes and the twin runs in its place, on `M`; red, the batch goes back (`the twin of P7 fails after the merge`).
   When the batch lands the twin is registered on the card the old probe guards, with its red run, `at` and its green run at the landing, and the old probe is retired by the batch's worker: `replaced by its twin P12 in B3: <why>`; the answer says `P7 retired: its twin P12 guards card 41 now`.

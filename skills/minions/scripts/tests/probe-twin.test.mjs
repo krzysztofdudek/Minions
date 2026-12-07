@@ -439,7 +439,7 @@ test('with deliver pr, work merged before the report under an issue key is in th
 test('the worker brief says when a faulty probe of its own card may be replaced, and the reviewer brief lists the swap with both commands', withEnv({}, (e) => {
   const { wt, twin, report } = faultyProbe(e);
   const brief = e.ok(['brief', 'B1']);
-  assert.match(brief, /A probe of your own cards \(P1\) must pass\. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: write its twin, one command red at a commit before the fix it guards and green on your tip/);
+  assert.match(brief, /A probe of your own cards \(P1\) must pass\. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip/);
   assert.match(brief, /The twin guards the same act, never less/);
   assert.match(brief, /A reviewer judges it before the batch lands, whatever the class of its cards\./);
   commitFile(wt, 'about.txt', 'about us\n', '1: about page');
@@ -655,4 +655,17 @@ test('a replacement that gives a file its command does not reach is refused, and
   assert.equal(refused.code, 1);
   assert.match(refused.err, /the twin of P1: its file stray\.mjs is not reached by its command; nothing is recorded/);
   assert.equal(e.json(['show', 'B1']).state, 'open');
+}));
+
+test('a twin that fails at its commit for another reason than the fault it guards is refused', withEnv({}, (e) => {
+  const before = standingAbout(e);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'about.txt', 'version two\n', '2: version two');
+  const twinFile = path.join(e.base, 'handed', 'about-two.mjs');
+  writeFile(twinFile, `import fs from 'node:fs';\nif (!fs.existsSync('about.txt')) process.exit(2);\nprocess.exit(fs.readFileSync('about.txt', 'utf8').includes('version two') ? 0 : 1);\n`);
+  const twin = { replaces: 'P1', cmd: 'node {probes}/B2/about-two.mjs', files: [twinFile], at: before, why: 'the page says version two now' };
+  const r = e.run(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'about.txt' } }, probe_twins: [twin] }) });
+  assert.equal(r.code, 1);
+  assert.match(r.err, /the twin of P1 shows nothing at \w+ \(R\d+\): it exits 2, not 1: a probe exits 1 to show its fault, and any other failure says it could not run; nothing is recorded/);
+  assert.equal(e.json(['show', 'B2']).state, 'open');
 }));
