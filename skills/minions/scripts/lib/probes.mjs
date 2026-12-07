@@ -92,9 +92,9 @@ export function probeMissingText(missing) {
   return `the probe names ${missing.map((f) => `{probes}/${f}`).join(', ')}, which ${missing.length > 1 ? 'do' : 'does'} not exist: a probe file must exist when the probe is registered`;
 }
 
-// {root} is the board's folder, so a command that names it that way names the same folder as one that gives the path
+// {root} is the board's folder. Where a command starts a path with it ({root}/skills/…), that names the same folder as the path does; as a bare argument a probe reads the record through it and names no checkout, so it stays as written
 function plainCommand(root, cmd) {
-  return String(cmd).split('{root}').join(root).split('{probes}').join('').split('\\').join('/');
+  return String(cmd).replace(/\{root\}(?=[\\/])/g, () => root).split('{probes}').join('').split('\\').join('/');
 }
 
 function realOf(dir) {
