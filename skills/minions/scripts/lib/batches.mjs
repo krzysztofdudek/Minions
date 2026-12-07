@@ -21,7 +21,7 @@ import { fold, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCanc
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
-import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents } from './runners.mjs';
+import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
@@ -1120,6 +1120,12 @@ export function tidyFinished(ctx, { dry = false } = {}) {
     }
     const what = goneText(dir, branch);
     const landed = x.state === 'landed';
+    const working = landed ? null : [...b.agents.values()].find((a) => a.ref === x.id && a.state === 'running' && pidAlive(a.pid));
+    if (working) {
+      stayed += 1;
+      lines.push(`B${x.no} cancelled: kept ${what}: ${b.label(working)} is still at work`);
+      continue;
+    }
     if (landed && (x.result ?? 'merge') !== 'merge') {
       const held = keptByResult(b, repoDir, x);
       if (held === null || held > 0) {
@@ -2381,10 +2387,12 @@ function stopAgentsOn(ctx, batch) {
   const self = String(ctx.env.MINIONS_AGENT ?? '');
   const mine = writerId(ctx.root);
   const running = [...ctx.board().agents.values()].filter((a) => a.ref === batch.id && a.state === 'running' && `${splitId(a.id)[0]}-A${a.first}` !== self);
-  const stopped = running.filter((a) => splitId(a.id)[0] === mine);
+  const here = running.filter((a) => splitId(a.id)[0] === mine);
+  const working = here.filter((a) => lingeringThreadOf(ctx, a));
+  const stopped = here.filter((a) => !working.includes(a));
   for (const a of stopped) stopAgentTree(ctx, a);
   if (stopped.length) reconcileAgents(ctx);
-  return { stopped, elsewhere: running.filter((a) => splitId(a.id)[0] !== mine) };
+  return { stopped, working, elsewhere: running.filter((a) => splitId(a.id)[0] !== mine) };
 }
 
 function machineOfWriter(root, writer) {
@@ -2396,7 +2404,7 @@ export function cancel(ctx, batch, why) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
-  const { stopped, elsewhere } = stopAgentsOn(ctx, batch);
+  const { stopped, working, elsewhere } = stopAgentsOn(ctx, batch);
   dropScopeRefs(b, batch, ctx.repoDir(batch.repo ?? null, { quiet: true }));
   if (batch.busy) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
@@ -2404,12 +2412,15 @@ export function cancel(ctx, batch, why) {
   }
   const lines = [`B${batch.no} cancelled: cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   for (const a of stopped) lines.push(`${b.label(a)} stopped: it worked on B${batch.no}, which is cancelled`);
+  for (const a of working) lines.push(`${b.label(a)} is not stopped: it worked on B${batch.no}, which is cancelled; its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread: stop its thread in T3; ${b.label(a)} ends when the thread does`);
   for (const a of elsewhere) lines.push(`${b.label(a)} is not stopped here: it worked on B${batch.no}, which is cancelled, and still runs on ${machineOfWriter(ctx.root, splitId(a.id)[0])}`);
   for (const x of b.openBatches().filter((y) => y.on === batch.id)) lines.push(`B${x.no} stands on B${batch.no} and holds its work: it cannot be reported, recorded or landed now; ${ctx.cmd(`cancel B${x.no} --why "B${batch.no}, which it stood on, was cancelled"`)} sends its cards back to Ready to start again from ${targetOf(b, batch.repo ?? null).name}`);
   if (!batch.here && batch.worktree) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
     const dirty = uncommitted(ctx, batch);
-    if (dirty.length) {
+    if (working.length) {
+      lines.push(`the worktree ${batch.worktree}${batch.branch ? ` and the branch ${batch.branch} stay` : ' stays'}: B${batch.no} still has ${working.map((a) => b.label(a)).join(' and ')} at work; after that, ${ctx.cmd('tidy')} clears what it left`);
+    } else if (dirty.length) {
       const count = repoDir ? commitsBeyondBase(repoDir, batch) : 0;
       const holds = [count > 0 ? plural(count, 'commit') : null, `uncommitted changes in ${filesShown(dirty)}`].filter(Boolean).join(' and ');
       lines.push(`the worktree ${batch.worktree}${batch.branch ? ` and the branch ${batch.branch} stay: they hold` : ' stays: it holds'} ${holds}`);
