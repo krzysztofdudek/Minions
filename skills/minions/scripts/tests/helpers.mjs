@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
-import { forgetProcessCaches } from '../lib/util.mjs';
+import { forgetProcessCaches, pidAlive } from '../lib/util.mjs';
+import { killTree } from '../lib/runs.mjs';
 import { testClock } from '../lib/clock.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -196,6 +197,26 @@ export function midday(now = Date.now()) {
   return { TZ: offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}` };
 }
 
+// a detached agent the engine starts still writes into its board's folder after the command that started it has ended
+function runningAgentPids(dir) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  return entries.flatMap((entry) => {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) return runningAgentPids(file);
+    if (path.basename(dir) !== 'agents' || !/^A\d+\.pid$/.test(entry.name)) return [];
+    let pid = 0;
+    try {
+      pid = Number(fs.readFileSync(file, 'utf8'));
+    } catch {}
+    return pid && pidAlive(pid) ? [pid] : [];
+  });
+}
+
 // A test that fails or hangs may never reach its own stop, so each test file ends every server, hub and engine it started.
 const liveChildren = new Set();
 const alive = (child) => child.exitCode === null && child.signalCode === null;
@@ -296,6 +317,8 @@ export class Env {
   }
   async cleanup() {
     testClock.reset();
+    for (const pid of runningAgentPids(this.base)) killTree(pid);
+    // not rmSync's own maxRetries: on Node 22 it does not return while a process still writes into the folder
     for (let i = 0; ; i++) {
       try {
         fs.rmSync(this.base, { recursive: true, force: true });
