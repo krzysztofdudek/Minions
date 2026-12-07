@@ -1057,6 +1057,41 @@ export class Board {
     return this.clauses(d2).every((cl) => c1.some((x) => x.every((f) => cl.includes(f))));
   }
 
+  // Inside means for every card and role, now and for cards filed later: so each ground is weighed by the tree, never by the cards on the board today.
+  reachInside(inner, outer) {
+    const ri = this.decisionReach(inner);
+    const ro = this.decisionReach(outer);
+    if (ri.once || ro.once) return false;
+    if (!ro.roles.includes('all') && (ri.roles.includes('all') || !ri.roles.every((x) => ro.roles.includes(x)))) return false;
+    const ci = this.clauses(inner);
+    return this.clauses(outer).every((co) => ci.some((cl) => cl.every((f) => co.some((g) => this.filterImplies(f, g)))));
+  }
+
+  filterImplies(f, g) {
+    const i = f.indexOf(':');
+    const k = f.slice(0, i);
+    if (!g.startsWith(k + ':')) return false;
+    const v = f.slice(i + 1);
+    const w = g.slice(i + 1);
+    if (k === 'area') return v === w || v.startsWith(w + '/');
+    if (k === 'tag') return v === w || this.tagAncestors(v).includes(w);
+    if (k === 'card') {
+      const wide = w.split(',');
+      return v.split(',').every((id) => {
+        const c = this.cards.get(id);
+        return c ? wide.some((x) => this.lineage(c).has(x)) : wide.includes(id);
+      });
+    }
+    return false;
+  }
+
+  // one undo takes back every narrowing an agent made since the owner last gave the rule its reach
+  narrowingToUndo(d) {
+    const last = (d.narrowed ?? []).at(-1);
+    if (!last || last.back || last.by === 'owner' || !this.decisionInForce(d)) return null;
+    return { ...d.given, by: last.by };
+  }
+
   filterMatches(f, card) {
     const i = f.indexOf(':');
     const k = f.slice(0, i);
@@ -2344,6 +2379,16 @@ const HANDLERS = {
       if (old && !old.ended) old.ended = { by: d.id, n: e.n };
     }
     for (const x of inWork(b)) buildsUnder(b, x, e.at);
+  },
+  'decision.narrow'(b, e) {
+    const d = b.decisions.get(e.decision);
+    if (!d || !Array.isArray(e.scope)) return;
+    d.given ??= { scope: d.scope, meets: d.meets };
+    d.narrowed = [...(d.narrowed ?? []), { from: d.scope, meetsFrom: d.meets, to: e.scope, by: e.by, words: e.words ?? null, n: e.n, at: e.at, back: !!e.back }];
+    d.scope = e.scope;
+    d.meets = e.meets === 'card' ? 'card' : null;
+    if (e.back || e.by === 'owner') d.given = { scope: d.scope, meets: d.meets };
+    if (e.back) for (const x of inWork(b)) buildsUnder(b, x, e.at);
   },
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
