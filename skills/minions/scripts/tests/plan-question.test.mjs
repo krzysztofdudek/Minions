@@ -81,7 +81,7 @@ test('the question stage of the board page and of the hub opens the Plan in plac
   assert.match(changes, /4 cards changed since the board started/);
   assert.match(changes, /href="#\/plan\/changes"/);
   assert.ok(hubPage('t').includes('function lookItem('), 'the hub carries the same piece');
-  assert.match(pagePiece(source, 'stQuestion'), /lookItem\(l, it, exUrl\)/);
+  assert.match(pagePiece(source, 'lookHtmlOf'), /lookItem\(l, w, exUrl\)/);
 }));
 
 test('the skill and the spec say how a plan made without the owner is closed', () => {
