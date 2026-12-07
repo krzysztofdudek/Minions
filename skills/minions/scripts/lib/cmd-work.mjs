@@ -23,6 +23,7 @@ import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf } from './r
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
+import { waitCards } from './state.mjs';
 
 export function cmdKeep(ctx) {
   const batch = ctx.resolve(ctx.args.pos[0] ?? '', ['batch']);
@@ -374,9 +375,9 @@ export function cmdLead(ctx) {
   ctx.out(`L${lead.no} closed: ${became} · ${cut(note, 120)}`);
 }
 
-// a lead on a defect no command shows that names an open question to the owner says it is about the product: it stays his
+// a lead on a wait that names an open question to the owner about one of its cards says it is about the product: it stays his
 function leavesWithOwner(b, lead, made) {
-  return lead.situation === 'wait' && !!lead.key?.startsWith('unshown:') && made?.kind_ === 'question' && made.to === 'owner' && !made.answer && (made.blocks.includes(lead.ref) || made.card === lead.ref);
+  return lead.situation === 'wait' && (lead.key?.startsWith('unshown:') || lead.key?.startsWith('unheld:')) && made?.kind_ === 'question' && made.to === 'owner' && !made.answer && waitCards(lead).some((id) => made.blocks.includes(id) || made.card === id);
 }
 
 // a call closes once its thing moved or something named holds it: an open question to the owner, or another open batch or card
