@@ -643,8 +643,8 @@ function reportBatch(ctx, batch, data) {
   }
   const notes = {};
   for (const [area, text] of noted) {
-    if (text.length > 600) ctx.out(`the note for ${area} is ${text.length} characters: cut to 600`);
-    notes[area] = text.slice(0, 600);
+    if (text.length > 600) throw reportRefusal(ctx, `the note for ${area} is ${text.length} characters: shorten it to 600 or fewer, so the next worker reads all of it`);
+    notes[area] = text;
   }
   const tip = inGit ? head(wt) : null;
   const ruled = [...batch.fails].reverse().find((f) => f.kind === 'ruling');

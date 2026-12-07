@@ -143,9 +143,9 @@ test('report auto-lands: merge with trailers, landing check recorded, worktree a
   commitFile(wt, 'b.txt', 'b\n', '2: add b');
   const inbox = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(inbox, { recursive: true });
-  fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { 1: { state: 'done', proof: 'a.txt' }, 2: 'done' }, not_covered: 'nothing', notes: { ui: 'x'.repeat(700) } }));
+  fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { 1: { state: 'done', proof: 'a.txt' }, 2: 'done' }, not_covered: 'nothing', notes: { ui: 'x'.repeat(600) } }));
   const out = e.ok(['report', 'B1'], { cwd: wt });
-  assert.match(out, /the note for ui is 700 characters: cut to 600/);
+  assert.doesNotMatch(out, /characters/);
   assert.match(out, /^B1 landed at [0-9a-f]{7} · fast green in \d+ s \(R1\) · cards 1 2 done$/m);
   assert.ok(!fs.existsSync(path.join(inbox, 'B1.json')));
   const msg = git(e.dir, 'log', '-1', '--format=%B', 'main');
@@ -158,6 +158,22 @@ test('report auto-lands: merge with trailers, landing check recorded, worktree a
   assert.equal(run.commit, git(e.dir, 'rev-parse', 'main'));
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.equal(e.json(['show', '2']).column, 'done');
+}));
+
+test('a report whose note is over 600 characters is refused, and nothing lands', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'make a', '--c', 'a exists', '--words', 'w']);
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'a.txt', 'a\n', '1: add a');
+  const inbox = path.join(e.dir, '.minions', 'local', 'inbox');
+  fs.mkdirSync(inbox, { recursive: true });
+  fs.writeFileSync(path.join(inbox, 'B1.json'), JSON.stringify({ cards: { 1: { state: 'done', proof: 'a.txt' } }, not_covered: 'nothing', notes: { ui: 'x'.repeat(601) } }));
+  const pre = git(e.dir, 'rev-parse', 'main');
+  const r = e.run(['report', 'B1'], { cwd: wt });
+  assert.equal(r.code, 1);
+  assert.match(r.all, /the note for ui is 601 characters: shorten it to 600 or fewer/);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
+  assert.ok(fs.existsSync(path.join(inbox, 'B1.json')));
 }));
 
 test('a red landing check leaves the target untouched and sends the batch back; a conflict aborts and names the files', withEnv({}, (e) => {
