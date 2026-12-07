@@ -645,7 +645,7 @@ It refuses a card that an open question holds.
 When the folder of a batch's worktree is gone and its branch is intact, `land` makes the worktree again.
 
 `revert <B>` is built the same way as a landing, in a detached worktree the tool makes for it and removes after: the revert commit (`git revert -m 1` for a merge), the landing check and the probes on it, then the target moves to it as in step 5.
-A batch that brought no commit of its own (6.4) is reverted in the record only, after the probes it brings back pass on the target's tip (with `probes.when landing`): `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
+A batch that brought no commit of its own (6.4) is reverted in the record only, after the probes it brings back pass on the target's tip, whatever `probes.when` says: `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
 A probe that fails there refuses the revert, and nothing is recorded.
 A batch on a branch whose commits were on the target before it landed has no merge of its own there; when the tool cannot tell its commits from the rest of the target, `revert` refuses, names what stands between them and touches nothing.
 It records `batch.revert` and returns the cards to Ready.
