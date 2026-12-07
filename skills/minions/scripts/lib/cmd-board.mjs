@@ -143,29 +143,64 @@ export function cmdTag(ctx) {
   }
   const tag = tagArg(ctx, a.pos[0]);
   const s = b.series.get(tag);
+  const moved = parentMove(ctx, tag);
+  const before = moved?.event ? [moved.event] : [];
+  const said = () => moved && ctx.out(moved.text);
   const change = ['close', 'reopen', 'park', 'unpark'].find((f) => a.bool(f));
   if (change) {
     ctx.requireOwner({ close: 'closing', reopen: 'reopening', park: 'putting away', unpark: 'bringing back' }[change] + ` the tag ${tag}`);
     if (change === 'park') {
-      ctx.append([{ do: 'tag', tag, state: 'parked', why: a.get('why') }]);
-      const n = [...b.cards.values()].filter((c) => c.tags.includes(tag) && b.column(c) !== 'done').length;
+      ctx.append([...before, { do: 'tag', tag, state: 'parked', why: a.get('why') }]);
+      said();
+      const n = b.tagCards(tag).filter((c) => b.column(c) !== 'done').length;
       ctx.out(`tag ${tag} parked: ${plural(n, 'card')} put away`);
       return;
     }
-    ctx.append([{ do: 'tag', tag, state: change === 'close' ? 'closed' : 'open' }]);
+    ctx.append([...before, { do: 'tag', tag, state: change === 'close' ? 'closed' : 'open' }]);
+    said();
     ctx.out(change === 'close' ? `tag ${tag} closed` : change === 'reopen' ? `tag ${tag} open again` : `tag ${tag} back`);
     return;
   }
   const criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
   if (a.has('title') || criteria.length) {
     ctx.requireOwner(`giving the tag ${tag} a title or criteria`);
-    ctx.append([{ do: 'tag', tag, title: a.get('title') ?? s?.title ?? null, criteria: criteria.length ? criteria : s?.criteria ?? [], state: s?.state ?? 'open', declare: true }]);
+    ctx.append([...before, { do: 'tag', tag, title: a.get('title') ?? s?.title ?? null, criteria: criteria.length ? criteria : s?.criteria ?? [], state: s?.state ?? 'open', declare: true }]);
+    said();
     const p = ctx.board().seriesProgress(tag);
     ctx.out(`tag ${tag} declared: ${p.done}/${p.total} done${criteria.length ? ` · ${plural(criteria.length, 'criterion', 'criteria')} of its own` : ''}`);
     return;
   }
+  if (moved) {
+    if (moved.event) ctx.append(before);
+    said();
+    return;
+  }
   if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
   return showTag(ctx, tag);
+}
+
+// A parent is set, changed or taken away only with the owner's words, as a new tag is his; a tag is never its own ancestor.
+function parentMove(ctx, tag) {
+  const a = ctx.args;
+  if (!a.has('parent') && !a.bool('unparent')) return null;
+  const b = ctx.board();
+  if (a.has('parent') && a.bool('unparent')) throw new Refusal('--parent and --unparent say opposite things: give one; nothing is recorded', ctx.retry('', { drop: ['unparent'] }));
+  const parent = a.has('parent') ? tagArg(ctx, a.get('parent')) : null;
+  ctx.requireOwner(parent ? `putting the tag ${tag} under ${parent}` : `taking the tag ${tag} out of the tree`);
+  const now = b.tagParent(tag);
+  if (!parent) {
+    if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
+    if (!now) return { event: null, text: `tag ${tag} has no parent: nothing to take away` };
+    return { event: { do: 'tag', tag, parent: null }, text: `tag ${tag} taken out of the tree: it was under ${now}` };
+  }
+  if (parent === tag) throw new Refusal(`a tag cannot be its own parent: ${tag} under ${tag}; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
+  const above = b.tagAncestors(parent);
+  if (above.includes(tag)) {
+    const path = [parent, ...above.slice(0, above.indexOf(tag) + 1)].reverse().join(' › ');
+    throw new Refusal(`${parent} stands under ${tag} already (${path}), so ${tag} would be its own ancestor; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
+  }
+  if (now === parent) return { event: null, text: `tag ${tag} is under ${parent} already` };
+  return { event: { do: 'tag', tag, parent }, text: now ? `tag ${tag} moved from under ${now} to under ${parent}` : `tag ${tag} put under ${parent}` };
 }
 
 export function cmdRepo(ctx) {
@@ -1134,6 +1169,7 @@ export function cmdMove(ctx) {
 export function cmdProbe(ctx) {
   const a = ctx.args;
   if (a.pos[0] === 'retire') return probeRetire(ctx);
+  if (a.pos[0] === 'exclusive') return probeExclusive(ctx);
   const [cardText, ...cmdParts] = a.pos;
   const cmd = cmdParts.join(' ');
   if (!cardText || !cmd) throw new UsageError('probe needs a card and a command', `${ctx.m} probe <card> "<command that fails now>"`);
@@ -1165,6 +1201,18 @@ function probeAt(ctx, card, cmd, at) {
   if (r.passes) throw new Refusal(`the probe passes at ${at} too (R${r.run.no}): it shows nothing there`, retry);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red at ${at} (R${r.run.no}, exit ${r.run.exit})`);
   for (const line of runWaitingProbes(ctx, (c) => c.id === card.id)) ctx.out(line);
+}
+
+function probeExclusive(ctx) {
+  const a = ctx.args;
+  const p = ctx.resolve(a.pos[1] ?? '', ['probe']);
+  const on = !a.has('off');
+  if (!!p.exclusive === on) {
+    ctx.out(on ? `P${p.no} runs alone already` : `P${p.no} runs beside other probes already`);
+    return;
+  }
+  ctx.append([{ do: 'probe.exclusive', probe: p.id, on, why: a.get('why') }]);
+  ctx.out(on ? `P${p.no} runs alone: no other probe runs while it does` : `P${p.no} runs beside other probes again`);
 }
 
 function probeRetire(ctx) {
@@ -1577,7 +1625,7 @@ export function cmdAnswer(ctx) {
   if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope …`));
   const withdrawn = ctx.board().withdrawnOf(q);
-  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer; it comes back when a card it holds is reopened`, ctx.cmd(`show Q${q.no}`));
+  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer${q.blocks.length || q.refs.length ? '; it comes back when a card it holds is reopened' : ''}`, ctx.cmd(`show Q${q.no}`));
   if (q.to === 'owner') ctx.requireOwner(`the answer to Q${q.no}`);
   if (pickRaw != null && q.to !== 'owner') throw new Refusal(`--pick is the owner's pick of an option: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['pick'] }));
   const pick = pickRaw != null ? pickArg(ctx, q, pickRaw) : null;

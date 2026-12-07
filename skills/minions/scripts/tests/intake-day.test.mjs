@@ -62,6 +62,17 @@ test('a card the lead took and the owner then changed has no undo left to offer'
   assert.deepEqual(day.cards.map((c) => [c.no, c.undo]), [[2, null], [3, 'bring back']]);
 }));
 
+test('a card the lead put away and the owner then dropped himself keeps no undo: the drop is his', withEnv({ git: false }, (e) => {
+  setUp(e);
+  decided(e);
+  e.ok(['drop', '3', '--why', 'never', '--words', 'nigdy']);
+  const day = e.json(['board']).intake;
+  assert.deepEqual(day.cards.map((c) => [c.no, c.did, c.undo]), [[2, 'taken', 'drop'], [3, 'put', null]]);
+  e.ok(['reopen', '3', '--why', 'again', '--words', 'jednak']);
+  e.ok(['defer', '3', '--why', 'not now after all', '--line', LINE_PUT], LEAD);
+  assert.deepEqual(e.json(['board']).intake.cards.map((c) => [c.no, c.undo]), [[2, 'drop'], [3, 'bring back']], 'the lead\'s own later act is its to undo again');
+}));
+
 test('a line goes only with the lead\'s intake: the owner\'s own accept refuses one and records nothing', withEnv({ git: false }, (e) => {
   setUp(e);
   const r = e.run(['accept', '2', '--words', 'go', '--line', LINE_TAKEN]);
@@ -87,7 +98,7 @@ test('a defect no command can show, taken into work by the lead, keeps the sente
   assert.deepEqual(e.json(['board']).intake.lines, [{ text: LINE_UNSHOWN, cards: [4] }]);
 }));
 
-test('the board page draws the day line with its sentences and an undo for each card that still stands', withEnv({ git: false }, (e) => {
+test('the board page draws the day line with its sentences and, for each card that still stands, what to tell an agent to undo it', withEnv({ git: false }, (e) => {
   setUp(e);
   decided(e);
   const ctx = pageContext('index.html');
@@ -95,12 +106,13 @@ test('the board page draws the day line with its sentences and an undo for each 
   const html = vm.runInContext('dayIntakeHtml(I)', ctx);
   assert.ok(html.includes('intake of the last day'));
   assert.ok(html.includes(LINE_TAKEN) && html.includes(LINE_PUT));
-  assert.ok(html.includes('data-act="dropcard" data-arg="2"'));
-  assert.ok(html.includes('data-act="unpark" data-arg="3"'));
+  assert.ok(html.includes('to undo: <code>2: drop</code>'));
+  assert.ok(html.includes('to undo: <code>3: bring back</code>'));
+  assert.ok(!html.includes('data-act='), 'the day line records nothing');
   assert.equal(vm.runInContext('dayIntakeHtml(null)', ctx), '');
 }));
 
-test('the hub draws the day line of each board with the same undo actions', withEnv({ git: false }, (e) => {
+test('the hub draws the day line of each board with the same words to undo', withEnv({ git: false }, (e) => {
   setUp(e);
   decided(e);
   const ctx = pageContext('index.html');
@@ -109,8 +121,9 @@ test('the hub draws the day line of each board with the same undo actions', with
   const html = vm.runInContext('dayBoards(B)', ctx);
   assert.ok(html.includes('intake of the last day · Minions'));
   assert.ok(!html.includes('Quiet'));
-  assert.ok(html.includes('data-act="dropDay" data-board="minions" data-name="Minions" data-arg="2"'));
-  assert.ok(html.includes('data-act="backDay" data-board="minions" data-name="Minions" data-arg="3"'));
+  assert.ok(html.includes('to undo: <code>2: drop</code>'));
+  assert.ok(html.includes('to undo: <code>3: bring back</code>'));
+  assert.ok(!html.includes('data-act='), 'the day line records nothing');
 }));
 
 test('the board page and the hub still parse as scripts', () => {

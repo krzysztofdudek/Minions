@@ -24,7 +24,7 @@ function runFrom(e, script, args) {
 }
 
 const shown = (f) => f.split(path.sep).join('/');
-const READS = (e) => [['show', '1'], ['next'], ['brief', 'B1'], ['health'], ['owner']];
+const READS = (e) => [['show', '1'], ['next'], ['brief', 'B1'], ['health'], ['owner'], ['release', '0.3.0', '--date', '2026-12-07']];
 
 async function withEngine(e, fn) {
   const ac = new AbortController();
@@ -58,6 +58,9 @@ test('while an engine runs, a write from a copy of minions whose code differs is
       assert.equal(read.code, 0, `${args.join(' ')}: ${read.err}`);
       assert.doesNotMatch(read.err, /copy of minions|warning/, args.join(' '));
     }
+    const written = runFrom(e, other, ['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'w']);
+    assert.equal(written.code, 1);
+    assert.match(written.err, /^minions: an engine runs this board from another copy of minions/);
   });
   assert.deepEqual(e.json(['list', 'cards']).cards.map((c) => c.title).sort(), ['one', 'three']);
 }));
