@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, until, midday } from './helpers.mjs';
+import { withEnv, script, until, midday, explainFailure } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
@@ -238,7 +238,7 @@ test('engine: a batch out of review rounds is coming as a lead call, not as its 
   assert.deepEqual(started(e), ['worker', 'reviewer']);
 }));
 
-test('engine: a worker over the limit of workers is coming only when a slot is free', withEnv({}, async (e) => {
+test('engine: a worker over the limit of workers is coming only when a slot is free', withEnv({}, explainFailure(async (e) => {
   setup(e, { worker: DIES });
   e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
@@ -246,7 +246,7 @@ test('engine: a worker over the limit of workers is coming only when a slot is f
   await settle(e);
   e.ok(['set', 'wip', '1', '--words', 'w']);
   assert.deepEqual(coming(e), [['worker', 'B1', null], ['worker', 'B2', 'a free slot']]);
-}));
+})));
 
 test('engine: cancelling a batch ends the worker running on it, and what the worker had not committed stays in its copy', withEnv({}, async (e) => {
   const pids = path.join(e.base, 'pids.txt');
