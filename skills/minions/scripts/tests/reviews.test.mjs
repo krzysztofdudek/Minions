@@ -337,3 +337,21 @@ test('a card that waits for a look longer than checkpoint.look is a debt move, t
   assert.match(e.ok(['next']), /1 card has waited for a look longer than 60 min: review the debt/);
   assert.match(e.ok(['review', '--debt']), /^V1 open: the debt of 1 batch \(1 card, \d+ lines?\)/m);
 }));
+
+test('a debt review whose checkout git cannot remove says so in its verdict, and the checkout stays', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
+  e.ok(['add', 'one', '--c', '[see] reads well', '--area', 'a', '--words', 'w']);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt1, 'one.txt', '1\n', '1: one');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
+  const d = e.ok(['review', '--debt']);
+  const wt = wtOf(d);
+  git(e.dir, 'worktree', 'lock', wt);
+  inbox(e, 'V1', { findings: [] });
+  const v = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
+  assert.match(v, /^V1 findings: 1 batch leaves the debt/m);
+  assert.match(v, new RegExp(`^the checkout ${wt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} stays: `, 'm'));
+  assert.ok(fs.existsSync(wt));
+  git(e.dir, 'worktree', 'unlock', wt);
+}));

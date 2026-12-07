@@ -360,17 +360,20 @@ export function verdict(ctx, review, data, code) {
   const filedText = filed.length ? ` · ${filed.length} card${filed.length > 1 ? 's' : ''} filed (${filed.join(' ')})` : '';
   if (review.kind === 'debt') {
     const rr = b.reviews.get(review.id);
+    let staysText = null;
     if (rr.worktree && rr.worktree !== ctx.root && !rr.borrowed) {
       const repoDir = ctx.repoDir(review.repo ?? null, { quiet: true });
       if (repoDir) {
         try { if (ctx.inside(rr.worktree)) process.chdir(repoDir); } catch {}
-        git(repoDir, ['worktree', 'remove', '--force', rr.worktree], { allowFail: true });
+        const removed = git(repoDir, ['worktree', 'remove', '--force', rr.worktree], { allowFail: true });
+        if (!removed.ok) staysText = `the checkout ${rr.worktree} stays: ${cut((removed.err || removed.out || '').split('\n')[0], 200)}`;
       }
     }
     const blockerCards = confirmed.map((f) => b.cards.get(f.card)).filter(Boolean);
     const blockers = blockerCards.map((c) => c.no);
     const where = blockerCards.some((c) => ['ideas', 'considering'].includes(b.column(c))) ? `${blockerCards.length > 1 ? 'wait' : 'waits'} in ideas until ${blockerCards.every((c) => b.aboutCommissioned(c)) ? 'the lead decides' : 'it is decided'} ${blockerCards.length > 1 ? 'them' : 'it'}` : 'first in Ready';
     lines.unshift(`V${review.no} findings: ${plural(rr.covered.length, 'batch', 'batches')} ${rr.covered.length === 1 ? 'leaves' : 'leave'} the debt${rr.looks.length ? ` · looked at ${plural(rr.looks.length, 'card')} outside them (${b.cardsOf(rr.looks).map((c) => c.no).join(' ')})` : ''}${filedText}${blockers.length ? ` · blocker${blockers.length > 1 ? 's' : ''} ${blockers.join(' ')} ${where}` : ''}${driftText}`);
+    if (staysText) lines.push(staysText);
     return { lines, verdict: word };
   }
   const nb = b.batches.get(batch.id);
