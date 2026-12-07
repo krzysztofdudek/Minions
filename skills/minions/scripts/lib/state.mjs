@@ -989,10 +989,29 @@ export class Board {
     const r = this.decisionReach(d);
     if (r.once) return false;
     if (!r.roles.includes('all') && !r.roles.includes(role)) return false;
-    for (const f of r.filters) {
-      if (!cards.some((c) => this.filterMatches(f, c))) return false;
+    if (!d.meets) return r.filters.every((f) => cards.some((c) => this.filterMatches(f, c)));
+    return !r.filters.length || cards.some((c) => this.cardMeets(d, c));
+  }
+
+  // A rule recorded before rules met on one card keeps its meaning: each ground on its own, all of them together.
+  clauses(d) {
+    const { filters } = this.decisionReach(d);
+    if (!d.meets) return filters.map((f) => [f]);
+    const kinds = new Map();
+    for (const f of filters) {
+      const k = f.slice(0, f.indexOf(':'));
+      kinds.set(k, [...(kinds.get(k) ?? []), f]);
     }
-    return true;
+    return [...kinds.values()];
+  }
+
+  cardMeets(d, card) {
+    return this.clauses(d).every((cl) => cl.some((f) => this.filterMatches(f, card)));
+  }
+
+  narrowerOrSame(d1, d2) {
+    const c1 = this.clauses(d1);
+    return this.clauses(d2).every((cl) => c1.some((x) => x.every((f) => cl.includes(f))));
   }
 
   filterMatches(f, card) {
@@ -1016,7 +1035,7 @@ export class Board {
   reachedCards(d) {
     const { filters } = this.decisionReach(d);
     if (!filters.length) return null;
-    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && filters.every((f) => this.filterMatches(f, c)));
+    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && this.cardMeets(d, c));
   }
 
   meet(d1, d2) {
@@ -1070,9 +1089,8 @@ export class Board {
     const all = (r) => r.roles.includes('all');
     if (!all(r1) && !all(r2) && !r1.roles.some((x) => r2.roles.includes(x))) return false;
     if (!r1.filters.length || !r2.filters.length) return true;
-    if (r1.filters.every((f) => r2.filters.includes(f)) || r2.filters.every((f) => r1.filters.includes(f))) return true;
-    const fs = [...r1.filters, ...r2.filters];
-    return [...this.cards.values()].some((c) => fs.every((f) => this.filterMatches(f, c)));
+    if (this.narrowerOrSame(d1, d2) || this.narrowerOrSame(d2, d1)) return true;
+    return [...this.cards.values()].some((c) => this.cardMeets(d1, c) && this.cardMeets(d2, c));
   }
 
   overlapping(d) {
@@ -2239,7 +2257,7 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [],
+      boundary: !!e.boundary, meets: e.meets === 'card' ? 'card' : null, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [],
     });
     for (const id of d.replaces) {
       const old = b.decisions.get(id);
