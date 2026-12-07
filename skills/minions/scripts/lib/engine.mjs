@@ -24,6 +24,7 @@ import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
 import { pushBranch, pushTarget, pushRefusedQuestion, followCi } from './pushes.mjs';
+import { dueGates, runGate } from './gates.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { Lander } from './lander.mjs';
 import { isAttempt } from './state.mjs';
@@ -970,7 +971,19 @@ export class Tick {
     yield* this.merged();
     yield* this.pushes();
     yield* this.landings();
+    yield* this.gates();
     yield* this.looks();
+  }
+
+  // an interval gate runs on the target's tip beside the landings: a red one stops none, it files what broke it
+  *gates() {
+    for (const repo of repoKeys(this.b)) {
+      if (this.away(repo) || !this.ctx.repoDir(repo, { quiet: true })) continue;
+      for (const g of dueGates(this.b, repo)) {
+        yield;
+        runGate(this.ctx, repo, g).forEach((l) => this.say(l));
+      }
+    }
   }
 
   *landingQuiet() {

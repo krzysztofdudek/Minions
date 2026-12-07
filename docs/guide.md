@@ -122,8 +122,9 @@ Sending changes nothing on your board, so put a card away if nobody here should 
 
 ## Checks
 
-- A board has at least one check. The first one the board was given is the landing check, whatever its name: it runs in the batch's own copy before every landing, and `init` marks it `(landing)`. `minions set land.check <name> --words "…"` picks another.
-- A slow suite: give the board a fast check for landings and a full one for the end, `--check "fast=…" --check "full=…"`. `minions run full` runs the full one, and `minions gate` says whether the board is ready to release.
+- A board has at least one check. Each check runs at one of three moments: before every landing, every N landings on the target's tip, or only before a release. The first check the board was given runs before every landing, the others before a release, and `init` says which is which. `minions set checks.<name>.when landing|release|<N> --words "…"` changes it.
+- The standing probes run every 5 landings, unless `minions set probes.when landing|release|<N> --words "…"` says otherwise. A red run every N landings stops no landing: the engine finds the landing that broke it and files a defect at the top of Ready.
+- A slow suite: give the board a fast check for landings and a full one for the end, `--check "fast=…" --check "full=…"`. `minions run full` runs the full one, and `minions gate` runs every check that has not run at the tip and says whether the board is ready to release.
 - A check that needs a database or a network runs like any other command of yours. The tool starts it in the batch's copy of the repository.
 - A check that goes red and then green on the same commit is recorded as flaky and gets a card of its own.
 - Without any check, work lands unverified by a machine, and the board says so on every landing.

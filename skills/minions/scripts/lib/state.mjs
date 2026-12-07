@@ -82,6 +82,7 @@ export class Board {
     this.remotes = new Map();
     this.pushes = new Map();
     this.cis = new Map();
+    this.gateRuns = [];
     this.oracle = null;
     this.memo = new Map();
   }
@@ -1021,6 +1022,11 @@ export class Board {
     return [...this.decisions.values()].filter((d) => (d.scope ?? []).some((s) => s.startsWith('card:') && this.filterMatches(s, card)));
   }
 
+  staleDecisions(card) {
+    if (!card.doc || card.docN == null) return [];
+    return this.decisionsAbout(card).filter((d) => d.n > card.docN && this.decisionInForce(d));
+  }
+
   agentDecisionsSince(n = 0) {
     return [...this.decisions.values()].filter((d) => d.n > n && d.by !== 'owner' && this.decisionInForce(d) && !this.decisionReach(d).once);
   }
@@ -1170,9 +1176,17 @@ export class Board {
     return this.m(`withdrawn:${q.id}`, () => {
       if (q.answer) return null;
       const held = this.heldAll(q);
-      if (!this.allFinished(held)) return this.decidedOnTag(q);
-      return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
+      if (this.allFinished(held)) return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
+      return this.decidedOnCard(q) ?? this.decidedOnTag(q);
     });
+  }
+
+  decidedOnCard(q) {
+    const c = q.waits === 'nothing' && q.card && !q.blocks.length && !q.refs.length ? this.cards.get(q.card) : null;
+    if (!c) return null;
+    if (c.returns.some((r) => r.n > q.n)) return { cards: [c.no], why: `card ${c.no} was sent back after the question was asked` };
+    if (c.tickN?.all > q.n) return { cards: [c.no], why: `card ${c.no} was ticked after the question was asked` };
+    return null;
   }
 
   // a question about a tag that nothing waits on leaves the owner's list once he ticks the whole tag after it was asked
@@ -1256,6 +1270,24 @@ export class Board {
 
   cardsLeft(tag) {
     return this.tagCards(tag).filter((c) => c.mark !== 'dropped' && !this.isDone(c));
+  }
+
+  lastGate(repo, name) {
+    return this.gateRuns.findLast((g) => g.gate === name && (g.repo ?? null) === (repo ?? null)) ?? null;
+  }
+
+  // what an interval gate found red and filed: known and being fixed while its card is open, so it is charged to nobody else
+  knownRed(repo) {
+    const out = [];
+    for (const g of this.gateRuns) {
+      if (repo !== undefined && (g.repo ?? null) !== (repo ?? null)) continue;
+      for (const f of g.filed) {
+        const card = this.cards.get(f.card);
+        if (!card || out.some((k) => k.card.id === card.id) || this.isDone(card) || ['dropped', 'parked'].includes(this.column(card))) continue;
+        out.push({ gate: g.gate, repo: g.repo, part: f.part, broke: f.broke ?? g.broke ?? [], commit: g.commit, card });
+      }
+    }
+    return out;
   }
 
   standingProbes(repo) {
@@ -1479,6 +1511,11 @@ export function agreedText(card) {
   ].join('\n');
 }
 
+export function staleDocumentText(card, decisions) {
+  const n = decisions.length;
+  return `card ${card.no} has ${n} decision${n === 1 ? '' : 's'} since its document last changed: rewrite the card on its current state, or turn it into a requirement`;
+}
+
 export function changedSinceAgreed(card) {
   return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
 }
@@ -1662,6 +1699,7 @@ const HANDLERS = {
       exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
+    card.docN = card.doc ? e.n : null;
     card.remark = remarkOf(e);
     card.imported = e.imported ?? null;
     card.source = e.source ?? null;
@@ -1675,7 +1713,10 @@ const HANDLERS = {
     if (!c || !e.set) return;
     const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
     const had = c.refs;
+    const owned = c.for === 'owner';
     setCard(c, e.set);
+    if ('doc' in e.set) c.docN = e.n;
+    if (owned && c.for !== 'owner' && e.by !== 'owner') c.handedBack = { n: e.n, at: e.at, by: e.by };
     for (const ref of [...had, ...c.refs]) if (had.includes(ref) !== c.refs.includes(ref)) b.repointed.set(ref, e.n);
     if (e.set.class != null) c.classGiven = true;
     pinAgreed(c, e);
@@ -2310,6 +2351,9 @@ const HANDLERS = {
   },
   push(b, e) {
     b.pushes.set(e.repo ?? '', { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, at: e.at, n: e.n });
+  },
+  gate(b, e) {
+    b.gateRuns.push({ gate: e.gate, repo: e.repo ?? null, commit: e.commit ?? null, state: e.state, red: e.red ?? [], known: e.known ?? [], runs: e.runs ?? [], broke: e.broke ?? [], filed: e.filed ?? [], landings: e.landings ?? 0, n: e.n, at: e.at });
   },
   ci(b, e) {
     b.cis.set(e.repo ?? '', { commit: e.commit, branch: e.branch, state: e.state, said: e.said ?? null, runs: e.runs ?? [], jobs: e.jobs ?? [], tests: e.tests ?? [], card: e.card ?? null, at: e.at, n: e.n });

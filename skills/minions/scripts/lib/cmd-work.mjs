@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr, tidyFinished, catchUpOf, catchUpText } from './batches.mjs';
+import { gatesAfter } from './gates.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
 import { brief, visitBrief, leadSituation } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
@@ -228,6 +229,7 @@ export function cmdLand(ctx) {
   const batch = batchArg(ctx);
   const r = land(ctx, batch, { auto: false, named: a.get('commit') ?? null });
   r.lines.forEach((l) => ctx.out(l));
+  if (r.landed) gatesAfter(ctx, batch.repo ?? null).forEach((l) => ctx.out(l));
   if (r.busy) ctx.exitCode = 1;
 }
 
