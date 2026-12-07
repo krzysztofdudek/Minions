@@ -55,7 +55,7 @@ function board(e) {
     '--recommend', '2', '--because', 'customers trust the firm\'s own address and open its mail', '--blocks', '2', '--look', LOOK]);
   e.ok(['add', 'The header reads like paper', '--c', '[owner] the header reads like the paper invoice', '--done', '--words', 'check the header']);
   e.ok(['ask', 'Does the header read like the paper invoice?', '--context', 'The header was rebuilt from the paper invoice; only you can say it reads the same.',
-    '--option', 'it does => the card is done', '--option', 'it does not => it goes back to be put right', '--recommend', '1', '--because', 'it matches the scan line by line', '--nothing-waits', '--card', '3']);
+    '--option', 'it does => the card is done', '--option', 'it does not => it goes back to be put right', '--act', '1 tick 3', '--act', '2 return 3', '--recommend', '1', '--because', 'it matches the scan line by line', '--nothing-waits', '--card', '3']);
   e.ok(['add', 'A dark theme', '--kind', 'idea', '--plain', 'The page glares at night.']);
   e.ok(['add', 'Sign the contract with the printer', '--for', 'owner', '--c', '[owner] signed', '--words', 'I sign it myself']);
   e.ok(['add', 'Print the receipt', '--c', '[run] it prints', '--words', 'print it']);
