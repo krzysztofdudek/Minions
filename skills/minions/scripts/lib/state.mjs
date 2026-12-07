@@ -1068,7 +1068,7 @@ export class Board {
     if (this.tagsMeetByTree(d1, d2) || this.areasMeetByTree(d1, d2)) return true;
     const c1 = this.reachedCards(d1);
     const c2 = this.reachedCards(d2);
-    if (!c1 || !c2) return (c1 ?? c2 ?? [null]).length > 0;
+    if (!c1 || !c2) return true;
     return c1.some((c) => c2.includes(c));
   }
 

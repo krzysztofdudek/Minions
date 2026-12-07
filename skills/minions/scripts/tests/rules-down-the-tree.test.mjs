@@ -169,6 +169,20 @@ test('a rule for an area recorded over a rule of an area under it is accepted be
   assert.match(sibling.err, /D1 reaches no card in a brief this rule reaches \(D1 reaches every brief holding area shop\/pages\), so it never stands beside it: --over names a rule it meets; nothing is recorded/);
 }));
 
+test('a rule for every card recorded over a rule of a tag is accepted while the tag has no card yet, and the brief holds it over that rule once a card is filed under the tag', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'seed of y', '--c', 'works', '--tag', 'feature:y', '--words', 'w']);
+  e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x in 2.2.0']);
+  e.ok(['decide', 'feature x pages load lazily', '--scope', 'tag:feature:x']);
+  assert.match(e.ok(['decide', 'every page loads eagerly', '--scope', 'all', '--over', 'D1']), /^D2 recorded: reaches every brief · holds over D1 where they contradict each other$/m);
+  e.ok(['add', 'a page of x', '--c', 'works', '--tag', 'feature:x', '--words', 'w']);
+  e.ok(['dispatch', '2']);
+  const brief = e.ok(['brief', 'B1']);
+  assert.deepEqual(ruleNos(brief), [1, 2], 'the rule recorded over the tag rule stands below it');
+  assert.match(brief, /^- D1 \(lead\) \[tag release:2\.2\.0 › feature:x\] gives way to D2: feature x pages load lazily$/m);
+  assert.match(brief, /^- D2 \(lead\) holds over D1: every page loads eagerly$/m);
+}));
+
 test('show a card and list decisions say which rule gives way to a rule recorded over it', withEnv({}, (e) => {
   setup(e);
   tree(e);
