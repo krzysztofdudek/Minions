@@ -5,7 +5,7 @@
 - `init "<goal>" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…` Creates the record, in any folder: the top of a repository, a folder under it, or a folder in no repository.
   The target is `--target`, else the branch checked out in the folder's repository; a folder in no repository gets `main`, the branch its named repositories land on, and `init` says so.
   In a linked worktree whose main checkout holds a record at the same place, `init` is refused, also when `--root` names that worktree: the tool would never read the second record (5). It writes nothing, names the board in force there and says how to make a throwaway board: a repository of its own in a temporary folder, named with `--root`.
-  Prints the effective configuration in four lines, where the list of checks marks the landing check with `(landing)`: the first `--check`, unless `land.check` is set.
+  Prints the effective configuration in four lines, where the list of checks says when each runs, and then when the standing probes run (`checks fast (before a landing), full (before a release) · standing probes every 5 landings`): the first `--check` before a landing, every other before a release, unless a setting says otherwise (4).
   When no landing check exists it says: `no landing check: work will land unverified by a machine (minions set checks.fast.cmd "<command>")`.
 - `tag …` (6.5); `set <key> <value>`; `mode <fast|balanced|strict>`; `config`.
 - `repo add <name> <path>`: records the path in `local/repos.json`.
@@ -70,7 +70,7 @@
   Any caller may move a card, accepted or not.
   The answer gives the card's place in its column and, when the card has one, in the whole order: `12 is 2 of 5 in ready · 7 of 31 in the whole order`.
   The tool records `card.rank` for the moved card, and also for the cards right after its new place when their ranks leave no room between them; those keep their order.
-- `probe <card> "<command>" [--at <commit>]`; `probe retire <P> …`; `probe exclusive <P> [--off] --why "…"` (the probe runs alone at a landing, 6.4); `probes` (lists them with their last result)
+- `probe <card> "<command>" [--at <commit>]`; `probe retire <P> …`; `probe exclusive <P> [--off] --why "…"` (the probe runs alone at a landing and in a gate on an interval, 6.4); `probes` (lists them with their last result)
 - `exhibit <card> <file> [--caption "…"]`: copies the file into `local/exhibits/<card>/` and records it.
 - `send <cards> --to <file>`; `send --results <cards|all> --to <file>`; `send --back <cards>`; `take <file>` (7.10).
 - `decide "<text>" [--scope <s>]… [--replaces <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]` Scopes: `lead` (the owner's default), `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`.
@@ -293,7 +293,7 @@ boundaries and rules for you:
   Run again for the same version it writes the same text.
   With `--batch <B>` it works in the checkout of that open batch, and that batch lands the change (7.7); it is run from the console's own folder, since the owner's yes is refused in a batch's checkout (4.1).
   The tool never commits or tags: the release does that with the version.
-- `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), requirements (a line `requirements: 1 agreed with nothing cut from them · 2 in work · 3 delivered`, and every agreed requirement that is not delivered is a reason: `2 requirements not delivered`), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions (those to the owner or the lead hold the release, also one put off until later, whose number is followed by `(put off until …)`; one to someone outside is listed and holds nothing); with `deliver pr`, a target that does not hold the fetched `<remote>/<target>` (7.7.1).
+- `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), requirements (a line `requirements: 1 agreed with nothing cut from them · 2 in work · 3 delivered`, and every agreed requirement that is not delivered is a reason: `2 requirements not delivered`), debt, every check at the tip whatever its setting (one with no run at the tip runs then in the checkout of the target, recorded with `where: target`: `full (before a release): green at abc1234 (R12)`), standing probes at the tip, what an interval gate found red that an open card fixes (`known red: …`), ticks, questions (those to the owner or the lead hold the release, also one put off until later, whose number is followed by `(put off until …)`; one to someone outside is listed and holds nothing); with `deliver pr`, a target that does not hold the fetched `<remote>/<target>` (7.7.1).
   Ends with `ready` or `not ready: <reasons>`.
   Exit code 0 or 1.
 - `board [--json]`: the board as text, or the JSON the page reads (10.2).
@@ -576,7 +576,7 @@ A batch that has a worktree lands in that worktree, so the target is never touch
    While the batch waits that way, its markers count as a protection change (9), the engine starts no worker for it (11.1), and it is one of the things that wait on the owner: in the `on the owner` line of `next`, in `owner` and on For you.
    When the markers are leftovers, `takeover` sends the batch to a fresh worker, whose brief says which markers to remove.
    Once the owner has cleared them, the next landing takes markers in the files he cleared as they are and records them among the landing's protection changes as `conflict markers the owner cleared: <file:line, …>`, which needs no second `fine`; markers in any other file still send the batch back.
-4. Runs the landing check, when one is configured, and the probes (`land.probes`) there, on `M`, and records the runs.
+4. Runs there, on `M`, every check set to run before a landing (`checks.<name>.when landing`, in the order the board was given them; the first red one ends it), the probes of the batch's own cards, the twins it brings, and the standing probes when they run before every landing (`probes.when landing`), and records the runs.
    The tree is clean by construction, so what they prove is exact.
    These runs are recorded with `where: landing` and count as proof only once the batch has landed at that commit.
    Any red: the worktree goes back to the batch's branch (what the check changed in tracked files is discarded), a `batch.fail` of kind `red` (the check), `probe` (a probe of the batch's own cards) or `guard` (a standing probe) is recorded, and the answer carries the tail.
@@ -635,13 +635,28 @@ It refuses a card that an open question holds.
 When the folder of a batch's worktree is gone and its branch is intact, `land` makes the worktree again.
 
 `revert <B>` is built the same way as a landing, in a detached worktree the tool makes for it and removes after: the revert commit (`git revert -m 1` for a merge), the landing check and the probes on it, then the target moves to it as in step 5.
-A batch that brought no commit of its own (6.4) is reverted in the record only, after the probes it brings back pass on the target's tip (with `land.probes: all`): `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
+A batch that brought no commit of its own (6.4) is reverted in the record only, after the probes it brings back pass on the target's tip (with `probes.when landing`): `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
 A probe that fails there refuses the revert, and nothing is recorded.
 A batch on a branch whose commits were on the target before it landed has no merge of its own there; when the tool cannot tell its commits from the rest of the target, `revert` refuses, names what stands between them and touches nothing.
 It records `batch.revert` and returns the cards to Ready.
 A probe that the batch's twin replaced comes back on guard, and the twin leaves guard, when the twin retired that probe (6.4).
 The owner's staged and unstaged work is never part of it.
 With `deliver pr` the revert moves nothing: it waits on a branch of its own for a pull request, and the cards go back to Ready only once the fetched target holds it (7.7.1, item 7).
+
+**Gates on an interval.**
+A check or the standing probes set to a number N (4) is an interval gate: it runs on the target's tip, beside the landings, once N landings have come since its last run, and also when no reported batch is left to land (none waits that needs no review, no answer and no fix of a red target) and a landing since its last run is not checked yet.
+The engine runs it in its landing thread after the landings of a pass (11.1, step 2b); without the engine, or with the engine on another machine, `land` and a report that lands run it after their landing.
+It runs in a folder of its own at the tip, named `<loop>-gate-<name>-<token>` under the `worktrees` pattern, removed after with its dev containers; its runs are recorded with `where: target`, and the record holds one `gate` event for each run.
+Green: `the standing probes (every 5 landings) at abc1234 after 5 landings: green 306/306`, or `check full (every 3 landings) at abc1234 after 3 landings: green (R40)`.
+Its standing probes run several at once, up to `land.parallel`, an exclusive one alone (6.4); a red probe does not end the run, so the gate knows each one that is red.
+The probes of finished cards that wait for a green run on the target (6.4) run with it.
+Red stops no landing.
+For each red part (the check, or each red probe) that no open defect of an earlier run fixes yet, the engine halves the landings since the last commit of the target that part was seen green at (a landing's run or a run on the target): it runs the red parts in the middle, and goes on in the older half when one is red there, in the newer one when none is, until one landing is left, the first where it is red. Parts still red that were green there broke at a later landing, and they are halved again the same way.
+It files a defect at the top of Ready, charged (`caused_by`) to the cards of the batch that landed there and found in that red run, so that it is taken like any defect of commissioned work: `Standing probe P42 of card 300 is red on main since B460 landed`, which carries P42's command as its own probe, so its fix lands only once that command passes; or `Check full is red on main since B460 landed`, done when `[run:full] full is green on main`.
+When no run of a part is known green on the target, the defect names no landing.
+`B460 landed and broke P42: filed card 820 at the top of Ready; landings go on`.
+While that card is open, the part is known and being fixed: a later run that finds it red files nothing (`known and being fixed: P42 by card 820`), and every worker's and reviewer's brief but the one that carries the card names it under `Red on the target, known and being fixed` (8.1, 8.2), so it is charged to nobody else.
+The release gate (`gate`) runs every gate whatever its setting, and a red one holds the release.
 
 ### 7.7.1 Delivery through pull requests
 
@@ -658,7 +673,7 @@ Every move that starts from the target or looks at what it holds fetches first a
 - a landing looks for the batch's work in it (item 4), and a revert is made on it (item 7).
   When the fetch fails, `dispatch` and `review --debt` go on from the copy fetched before and say so (`git could not fetch main from origin (…): B5 starts from origin/main as fetched before, at abc1234`), and are refused when there is none; `land` and `revert` are refused, since what they decide rests on what the remote holds now.
   A remote that does not answer at all is also a hold (11.4).
-  Checks the owner runs in the checkout of `<target>` (`run`, the checkpoint check and the standing probes at the tip, side work in `health`) read that checkout's branch: they are runs made there, and the owner pulls it.
+  Checks the owner runs in the checkout of `<target>` (`run`, the checks and the standing probes `gate` runs at the tip, side work in `health`) read that checkout's branch: they are runs made there, and the owner pulls it.
   So `gate` fetches too and is not ready while `<target>` does not hold the fetched `<remote>/<target>`: `main at abc1234 does not hold origin/main at def5678, where the work lands: pull it in the checkout of main, then minions run full there`, with the reason `main behind origin/main`.
   When the fetch fails it judges against the copy fetched before and says so.
 

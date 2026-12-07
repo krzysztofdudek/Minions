@@ -193,10 +193,8 @@ test('gate: not ready with blockers, debt, a red checkpoint check or a red stand
   e.ok(['set', 'checks.full.cmd', full, '--words', 'w']);
   e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
   const g0 = e.run(['gate']);
-  assert.equal(g0.code, 1);
-  assert.match(g0.out, /not ready: full not run at the tip/);
-  e.ok(['run', 'full']);
-  assert.equal(e.run(['gate']).code, 0);
+  assert.match(g0.out, /^full \(before a release\): green at \S+ \(R\d+\)$/m, 'the release gate runs a check that has not run at the tip');
+  assert.equal(g0.code, 0);
   assert.match(e.ok(['gate']), /^ready$/m);
   e.ok(['add', 'blocking', '--kind', 'defect', '--tag', 'blocker', '--c', '[see] ok', '--words', 'w']);
   assert.match(e.run(['gate']).out, /not ready: 1 open card \(1 blocker\)/);

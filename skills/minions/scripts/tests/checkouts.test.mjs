@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile } from './helpers.mjs';
-import { removeWorktree } from '../lib/batches.mjs';
+import { withEnv, script, git, commitFile, imageOf } from './helpers.mjs';
+import { removeWorktree, releaseBatchEnvironment } from '../lib/batches.mjs';
 
 function setup(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
@@ -50,17 +50,21 @@ test('health: lists the T3 checkouts that no batch names, with whether each hold
   for (const dir of [clean, dirty, loose, kept, named]) assert.ok(fs.existsSync(dir), dir);
 }));
 
-// stands in for docker: `ps` lists the containers whose folder label matches, `rm` removes the ones named, and each call is logged
-function stubDocker(e, containers) {
+// stands in for docker: `ps` lists the containers whose folder label matches, `rm` removes the ones named, `images` lists the image
+// references of `images` (a map from reference to true), `rmi` removes the ones named, and each call is logged
+function stubDocker(e, containers, images = {}) {
   const bin = path.join(e.base, 'docker-bin');
   const state = path.join(e.base, 'containers.json');
+  const imagesState = path.join(e.base, 'images.json');
   const log = path.join(e.base, 'docker.log');
   fs.mkdirSync(bin);
   fs.writeFileSync(state, JSON.stringify(containers));
+  fs.writeFileSync(imagesState, JSON.stringify(images));
   fs.writeFileSync(path.join(bin, 'docker'), `#!${process.execPath}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const all = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
+const imgs = JSON.parse(fs.readFileSync(${JSON.stringify(imagesState)}, 'utf8'));
 fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 if (args[0] === 'ps') {
   const label = args.find((a) => a.startsWith('label=devcontainer.local_folder=')).slice('label=devcontainer.local_folder='.length);
@@ -69,6 +73,11 @@ if (args[0] === 'ps') {
 if (args[0] === 'rm') {
   for (const id of args.slice(1).filter((a) => !a.startsWith('-'))) delete all[id];
   fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(all));
+}
+if (args[0] === 'images') for (const ref of Object.keys(imgs)) console.log(ref);
+if (args[0] === 'rmi') {
+  for (const ref of args.slice(1)) delete imgs[ref];
+  fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));
 }
 `, { mode: 0o755 });
   return {
@@ -83,6 +92,7 @@ if (args[0] === 'rm') {
     },
     calls: (verb) => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []).filter((c) => c.startsWith(`${verb} `)),
     left: () => JSON.parse(fs.readFileSync(state, 'utf8')),
+    imagesLeft: () => JSON.parse(fs.readFileSync(imagesState, 'utf8')),
   };
 }
 
@@ -117,4 +127,57 @@ test('the dev container of a checkout reached through a link is found by its rea
   const docker = stubDocker(e, { id1: path.join(real, 'B1-landing') });
   assert.equal(docker.run(() => removeWorktree({ inside: () => false }, e.dir, wt, null)), null);
   assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
+}));
+
+test('removing a checkout removes the images built for it, and no other', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  const wt = path.join(e.base, 'B1-copy');
+  git(e.dir, 'worktree', 'add', '-q', '--detach', wt, 'main');
+  const other = path.join(e.base, 'B2-copy');
+  const docker = stubDocker(e, {}, { [imageOf(wt)]: true, [imageOf(other)]: true, 'minions-touch-probe:latest': true });
+  assert.equal(docker.run(() => removeWorktree({ inside: () => false }, e.dir, wt, null)), null);
+  assert.deepEqual(docker.calls('rmi'), [`rmi ${imageOf(wt)}`]);
+  assert.deepEqual(docker.imagesLeft(), { [imageOf(other)]: true, 'minions-touch-probe:latest': true });
+}));
+
+test('a checkout that git cannot remove keeps its images too', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  const docker = stubDocker(e, {}, { [imageOf(e.dir)]: true });
+  assert.match(docker.run(() => removeWorktree({ inside: () => false }, e.dir, e.dir, null)), /the worktree .* stays/);
+  assert.deepEqual(docker.calls('rmi'), []);
+  assert.deepEqual(docker.imagesLeft(), { [imageOf(e.dir)]: true });
+}));
+
+test('releasing a batch gives up its copy\'s dev container and images, unless another open batch works in the copy, an agent still runs on the batch, or the batch works here or in the main checkout', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  const [one, two, three, four] = ['B1-copy', 'B2-copy', 'B3-copy', 'B4-copy'].map((name) => {
+    const dir = path.join(e.base, name);
+    fs.mkdirSync(dir);
+    return dir;
+  });
+  const docker = stubDocker(e, { c1: one, c2: two, c3: three, c4: four, cmain: e.dir }, Object.fromEntries([one, two, three, four, e.dir].map((dir) => [imageOf(dir), true])));
+  const batch = (no, state, worktree, extra = {}) => ({ id: `b${no}`, no, repo: null, state, worktree, here: false, ...extra });
+  const release = (batches, agents, target) => {
+    const board = {
+      batches: new Map(batches.map((x) => [x.id, x])),
+      agents: new Map(agents.map((a) => [a.id, a])),
+      isOpenBatch: (x) => ['open', 'reported', 'back'].includes(x.state),
+      openBatches: () => batches.filter((x) => ['open', 'reported', 'back'].includes(x.state)),
+    };
+    docker.run(() => releaseBatchEnvironment({ board: () => board, repoDir: () => e.dir }, target));
+  };
+  const landed = batch(1, 'landed', one);
+  release([landed], [], landed);
+  assert.deepEqual(docker.left(), { c2: two, c3: three, c4: four, cmain: e.dir });
+  assert.deepEqual(docker.imagesLeft(), Object.fromEntries([two, three, four, e.dir].map((dir) => [imageOf(dir), true])));
+  const shared = batch(2, 'landed', two);
+  release([shared, batch(3, 'reported', two)], [], shared);
+  assert.deepEqual(docker.left(), { c2: two, c3: three, c4: four, cmain: e.dir });
+  const running = batch(4, 'cancelled', three);
+  release([running], [{ id: 'w4', ref: 'b4', state: 'running' }], running);
+  assert.deepEqual(docker.left(), { c2: two, c3: three, c4: four, cmain: e.dir });
+  release([running], [{ id: 'w4', ref: 'b4', state: 'done' }], running);
+  assert.deepEqual(docker.left(), { c2: two, c4: four, cmain: e.dir });
+  release([batch(5, 'landed', four, { here: true })], [], batch(5, 'landed', four, { here: true }));
+  release([batch(6, 'cancelled', e.dir)], [], batch(6, 'cancelled', e.dir));
+  release([batch(7, 'reported', four)], [], batch(7, 'reported', four));
+  assert.deepEqual(docker.left(), { c2: two, c4: four, cmain: e.dir });
+  assert.deepEqual(docker.imagesLeft(), Object.fromEntries([two, four, e.dir].map((dir) => [imageOf(dir), true])));
 }));

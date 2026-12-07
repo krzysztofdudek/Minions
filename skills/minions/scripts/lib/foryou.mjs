@@ -33,6 +33,10 @@ export function taskSay(name, proposed) {
   ];
 }
 
+export function mergeSay(name) {
+  return [one(`${name}: later`, 'it waits until you merge it')];
+}
+
 export function laterSay(name) {
   return one(`${name}: now`, 'it comes back now');
 }

@@ -10,12 +10,12 @@ import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { limitInLog, limitOf } from './credit.mjs';
 import { gapEndedAcross } from './rounds.mjs';
-import { freshTarget } from './batches.mjs';
+import { freshTarget, releaseBatchEnvironment } from './batches.mjs';
 import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
 import { clockMs, realMs } from './clock.mjs';
-import { devContainersOf, removeDevContainers } from './containers.mjs';
+import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
 import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread } from './t3flow.mjs';
 
@@ -449,6 +449,11 @@ export function reconcileAgents(ctx) {
       if (said) ctx.out?.(said);
     }
   }
+  for (const end of ends) {
+    const a = ctx.board().agents.get(end.agent);
+    const batch = a?.role === 'worker' && a.ref ? ctx.board().batches.get(a.ref) : null;
+    if (batch && !ctx.board().isOpenBatch(batch)) releaseBatchEnvironment(ctx, batch);
+  }
   return ends;
 }
 
@@ -468,6 +473,7 @@ function dropVisitCheckout(ctx, a) {
   const r = run(repoDir, ['worktree', 'remove', dir]);
   if (r.status !== 0) return `the checkout ${dir} that the visit A${a.no} ran in stays: ${String(r.stderr || r.stdout).trim().split('\n')[0]}`;
   removeDevContainers(containers);
+  removeDevImages([dir]);
   if (branch) run(repoDir, ['branch', '-D', branch]);
   return null;
 }

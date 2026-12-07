@@ -4,7 +4,7 @@ import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
-import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
+import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
@@ -78,8 +78,8 @@ export function cmdInit(ctx) {
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);
   ctx.out(`goal: ${cut(goal, 120)}`);
   ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
-  const checkList = cfg.checks().map((c) => c.name + (c.name === cfg.landCheck() ? ' (landing)' : '')).join(', ') || 'none';
-  ctx.out(`checks ${checkList} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
+  const checkList = cfg.checks().map((c) => `${c.name} (${whenText(cfg.gateWhen(c.name))})`).join(', ') || 'none';
+  ctx.out(`checks ${checkList} · standing probes ${whenText(cfg.probesWhen())} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
   if (shared) ctx.out(`other clones read this board from its record line after their first sync: commit ${rec} once, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`);
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>")`);
   ctx.next(ctx.cmd('add "<title>" --c "<criterion>"'));
@@ -519,6 +519,13 @@ export function forValue(ctx, v, where = '') {
   return 'owner';
 }
 
+export function forEditValue(ctx, v) {
+  if (v == null || v === '') return null;
+  if (v === 'agents') return null;
+  if (v === 'owner') return 'owner';
+  throw new Refusal(`--for takes owner, or agents to hand the task back to the agents; got ${v}`, ctx.retry());
+}
+
 function refuseOwnTaskWithoutWhat(ctx, inputs) {
   if (ctx.isOwner) return;
   inputs.forEach((inp, i) => {
@@ -752,6 +759,11 @@ function sameCriterion(x, y) {
   return !!x && !!y && x.by === y.by && x.text === y.text && (x.check ?? null) === (y.check ?? null);
 }
 
+function refuseHandBack(ctx, card) {
+  if (card.done || card.landed) throw new Refusal(`card ${card.no} is done: the owner's tick closed it, so it stays his`, ctx.cmd(`show ${card.no}`));
+  if (card.by !== ctx.who.by) throw new Refusal(`card ${card.no} is the owner's own task, added by ${card.by}: only the agent that added it hands it back to the agents`, ctx.cmd(`show ${card.no}`));
+}
+
 function editNeedsOwner(b, card, set) {
   if (!card.accepted) return null;
   if (set.tags) {
@@ -919,7 +931,7 @@ export function cmdEdit(ctx) {
     if (nextRefs) set.refs = nextRefs;
   }
   if (a.has('out')) set.out = outArg(ctx, a.get('out'), set.refs ?? card.refs);
-  if (a.has('for')) set.for = forValue(ctx, a.get('for'));
+  if (a.has('for')) set.for = forEditValue(ctx, a.get('for'));
   if (a.has('needs')) set.needs = needsList(ctx, a.all('needs'));
   if (a.has('result') || a.has('on')) {
     const r = resultValue(ctx, a.has('result') ? a.get('result') : card.result, a.has('on') ? a.get('on') : a.has('result') && a.get('result') !== 'record' ? null : card.on);
@@ -943,6 +955,7 @@ export function cmdEdit(ctx) {
     const ob = b.batchOf(card);
     throw new Refusal(`card ${card.no} is in work in B${ob.no}: it becomes ${(set.kind ?? card.kind) === 'requirement' ? 'a requirement' : "the owner's own task"} only out of a batch, since no worker may carry it`, ctx.cmd(`cancel B${ob.no} --why "…"`));
   }
+  if ('for' in set && card.for === 'owner' && set.for == null && !ctx.isOwner) refuseHandBack(ctx, card);
   const owners = editNeedsOwner(b, card, set);
   if (owners) ctx.requireOwner(`on an accepted card, ${owners}`);
   if (set.tags) refuseNewTag(ctx, set.tags);

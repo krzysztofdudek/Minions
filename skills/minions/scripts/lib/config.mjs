@@ -22,7 +22,8 @@ const FIXED = {
   'review.clears': { def: false, type: 'bool' },
   target: { def: null },
   'land.check': {},
-  'land.probes': { def: 'all', values: ['all', 'batch'] },
+  'land.probes': { values: ['all', 'batch'] },
+  'probes.when': { type: 'when' },
   'land.auto': { def: true, type: 'bool' },
   'land.size': { def: 1048576, type: 'int' },
   'land.parallel': { def: 4, type: 'int' },
@@ -72,6 +73,7 @@ const PATTERNS = [
   [/^checks\.[A-Za-z0-9_-]+\.exclusive$/, { def: false, type: 'bool' }],
   [/^checks\.[A-Za-z0-9_-]+\.retries$/, { def: 0, type: 'int' }],
   [/^checks\.[A-Za-z0-9_-]+\.timeout$/, { def: 1800, type: 'int' }],
+  [/^checks\.[A-Za-z0-9_-]+\.when$/, { type: 'when' }],
   [/^models\.(worker|reviewer|lead)\.(routine|standard|critical)$/, {}],
   [/^agents\.(worker|reviewer|lead)\.(mechanical|ordinary|hard|hardest)$/, { entry: true }],
   [/^runner\.(worker|reviewer|lead)\.cmd$/, {}],
@@ -83,6 +85,22 @@ const PATTERNS = [
   [/^runner\.(worker|reviewer|lead)\.settle$/, {}],
   [/^runner\.(worker|reviewer|lead)\.stop$/, {}],
 ];
+
+// the standing probes of a board that never said when they run: the landing stays fast, and the interval run finds what broke them
+export const PROBES_EVERY = 5;
+
+export function whenValue(raw) {
+  const t = String(raw).trim().toLowerCase();
+  if (t === 'landing' || t === 'release') return t;
+  const n = Number(t.replace(/^every\s+/, ''));
+  return Number.isInteger(n) && n >= 1 ? n : null;
+}
+
+export function whenText(when) {
+  if (when === 'landing') return 'before a landing';
+  if (when === 'release') return 'before a release';
+  return when === 1 ? 'after every landing' : `every ${when} landings`;
+}
 
 export function keySpec(key) {
   if (FIXED[key]) return FIXED[key];
@@ -105,6 +123,9 @@ export function parseValue(key, raw) {
   } else if (spec.type === 'int' || spec.type === 'num') {
     v = Number(raw);
     if (!Number.isFinite(v) || v < 0 || (spec.type === 'int' && !Number.isInteger(v))) return { error: `${key} is a number` };
+  } else if (spec.type === 'when') {
+    v = whenValue(raw);
+    if (v == null) return { error: `${key} is landing (before every landing), release (only before a release) or a number N (every N landings)` };
   } else if (spec.type === 'branch') {
     if (!BRANCH.test(raw) || /\.\.|\/\/|\/\.|\.lock$|[./]$/.test(raw)) return { error: `${key} is the name of a branch, such as next, or none` };
   } else if (spec.values && !spec.values.includes(raw)) {
@@ -124,9 +145,10 @@ export class Config {
     this.raw = raw;
   }
   get(key) {
+    if (key === 'land.check') return this.landCheck();
+    if (key === 'probes.when') return this.probesWhen();
+    if (/^checks\.[^.]+\.when$/.test(key)) return this.gateWhen(key.slice(7, -5));
     if (key in this.raw) return this.raw[key].value;
-    if (key === 'land.check') return this.checks()[0]?.name ?? null;
-    if (key === 'checkpoint.check') return this.has('checks.full.cmd') ? 'full' : null;
     if (/^review\.(routine|standard|critical)$/.test(key)) return PRESETS[this.get('mode')]?.[key.slice(7)] ?? 'none';
     const spec = keySpec(key);
     return spec?.def ?? null;
@@ -153,9 +175,33 @@ export class Config {
       timeout: this.get(`checks.${name}.timeout`) ?? 1800,
     };
   }
+  // a board set up before each gate had its own setting: land.check named the check before a landing, the first check when unset, and every other check was left to the release
+  oldLandCheck() {
+    if ('land.check' in this.raw) return this.raw['land.check'].value ?? null;
+    return this.checks()[0]?.name ?? null;
+  }
+  gateWhen(name) {
+    const own = this.raw[`checks.${name}.when`]?.value;
+    if (own != null) return own;
+    return name === this.oldLandCheck() ? 'landing' : 'release';
+  }
+  probesWhen() {
+    const own = this.raw['probes.when']?.value;
+    if (own != null) return own;
+    const old = this.raw['land.probes']?.value;
+    if (old === 'all') return 'landing';
+    if (old === 'batch') return 'release';
+    return PROBES_EVERY;
+  }
+  landChecks() {
+    return this.checks().filter((c) => this.gateWhen(c.name) === 'landing').map((c) => c.name);
+  }
   landCheck() {
-    const name = this.get('land.check');
-    return name && this.check(name) ? name : null;
+    return this.landChecks()[0] ?? null;
+  }
+  // every gate of the board: each named check, and the standing probes as one
+  gates() {
+    return [...this.checks().map((c) => ({ name: c.name, when: this.gateWhen(c.name) })), { name: 'probes', probes: true, when: this.probesWhen() }];
   }
   mergeBy(repo) {
     return this.get(repo ? `merge.by.${repo}` : 'merge.by') ?? 'owner';
@@ -164,7 +210,8 @@ export class Config {
     return this.get(`review.${cls}`);
   }
   effective() {
-    const keys = new Set([...Object.keys(FIXED), ...Object.keys(this.raw)]);
+    const old = ['land.probes', 'checkpoint.check'].filter((k) => !(k in this.raw));
+    const keys = new Set([...Object.keys(FIXED).filter((k) => !old.includes(k)), ...Object.keys(this.raw), ...this.checks().map((c) => `checks.${c.name}.when`)]);
     const out = {};
     for (const k of [...keys].sort()) out[k] = this.get(k);
     return out;
