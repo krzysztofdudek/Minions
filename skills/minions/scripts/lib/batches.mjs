@@ -2287,6 +2287,8 @@ export function landHere(ctx, cards, { since } = {}) {
 }
 
 function returnedProbes(b, batch) {
+  // with land.probes batch no standing probe stops a landing, so a probe an undo brings back stops no undo either
+  if (b.config.get('land.probes') !== 'all') return [];
   const back = new Set(batch.active);
   const out = [];
   for (const t of b.probes.values()) {
