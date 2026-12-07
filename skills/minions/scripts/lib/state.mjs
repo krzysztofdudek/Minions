@@ -1170,17 +1170,29 @@ export class Board {
     return this.m(`withdrawn:${q.id}`, () => {
       if (q.answer) return null;
       const held = this.heldAll(q);
-      if (!this.allFinished(held)) return this.decidedOnTag(q);
+      if (!this.allFinished(held)) return this.decidedOnTag(q) ?? this.decidedOnCard(q);
       return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
     });
   }
 
-  // a question about a tag that nothing waits on leaves the owner's list once he ticks the whole tag after it was asked
   decidedOnTag(q) {
     const s = q.waits === 'nothing' && q.series ? this.series.get(q.series) : null;
-    const at = s?.tickN?.all;
-    if (!(at > q.n)) return null;
-    return { cards: [], why: `the tag ${s.tag} was ticked after the question was asked` };
+    if (!s) return null;
+    const whenOf = (i) => Math.max(s.tickN?.[i] ?? 0, s.tickN?.all ?? 0);
+    const owed = s.criteria.flatMap((x, i) => (x.by === 'owner' ? [i] : []));
+    const whole = (s.tickN?.all ?? 0) > q.n;
+    const each = owed.length > 0 && owed.every((i) => s.ticks.has(i) || s.ticks.has('all')) && Math.max(...owed.map(whenOf)) > q.n;
+    return whole || each ? { cards: [], why: `the tag ${s.tag} was ticked after the question was asked` } : null;
+  }
+
+  decidedOnCard(q) {
+    const c = q.waits === 'nothing' && q.card ? this.cards.get(q.card) : null;
+    if (!c) return null;
+    if ((c.backN ?? 0) > q.n) return { cards: [], why: `card ${c.no} was sent back after the question was asked` };
+    const owed = this.cardStatus(c).items.filter((x) => x.type === 'criterion' && x.c.by === 'owner');
+    if (!owed.length || !owed.every((x) => x.ok)) return null;
+    const last = Math.max(...owed.map((x) => Math.max(c.tickN?.[x.index] ?? 0, c.tickN?.all ?? 0)));
+    return last > q.n ? { cards: [], why: `card ${c.no} was ticked after the question was asked` } : null;
   }
 
   allFinished(cards) {
