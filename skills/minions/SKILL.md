@@ -176,7 +176,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 - Use the areas and tags the board has. A new tag is the owner's.
 - The card waits in Ideas unless a rule of his lets it in, or it is a defect that a failing command shows in work he asked for.
 
-**Attach to a card that exists.** `minions edit <card> --related <cards>` and `--from <cards>` add links. `--ref` and `--doc` replace what the card has: give every reference it keeps, and start from `show <card> --doc`. `minions exhibit <card> <file> --caption "…"` attaches a file. A worker reads a card that is in Doing, so file a new card with `--related` and leave that one as it is.
+**Attach to a card that exists.** `minions edit <card> --related <cards>` and `--from <cards>` add links. `--ref` adds to the references the card has, `--unref` takes one away, and `--replace-ref` replaces the whole list. `--doc` replaces the card's document: start from `show <card> --doc`. `minions exhibit <card> <file> --caption "…"` attaches a file. A worker reads a card that is in Doing, so file a new card with `--related` and leave that one as it is.
 
 **Take an idea into consideration** while you look into it: `minions consider <cards> --note "…"`. It lets nothing into work. `--back` returns it to Ideas. While you work on them, the engine calls no lead on them; once you leave the cards of a tag alone for `stale` minutes, one lead takes them all.
 
