@@ -77,10 +77,11 @@ async function open(url, width, height) {
 async function turn(page, url, id) {
   await page.goto(url + '#/turn' + (id ? '/' + encodeURIComponent(id) : ''));
   await page.waitForSelector('.fi.open .stage, .empty-turn');
-  if (id) await page.waitForFunction((i) => location.hash === '#/turn/' + encodeURIComponent(i) && !!document.querySelector('.fi.open .stage'), id);
+  if (id) await page.waitForFunction((i) => location.hash === '#/turn/' + encodeURIComponent(i) && !!document.querySelector('.fi.open[data-id="' + CSS.escape(i) + '"] .stage'), id);
 }
 
-const text = (page, sel) => page.$eval(sel, (el) => el.innerText.replace(/\s+/g, ' ').trim());
+// read only an element that is drawn: a redraw after the address changed can leave a detached node, whose innerText has no layout
+const text = async (page, sel) => (await page.waitForFunction((q) => { const el = document.querySelector(q); return el && el.isConnected && el.getClientRects().length ? el.innerText.replace(/\s+/g, ' ').trim() : null; }, sel)).jsonValue();
 
 // every element of the open item shows all of its text, and nothing on the page reaches past the right edge of the window
 function measured(page) {

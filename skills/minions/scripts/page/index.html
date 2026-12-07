@@ -1905,7 +1905,7 @@ function vTurn() {
   S.stageKey = stageKey(it);
   const pill = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
   return '<div class="fwrap" data-scroll="turn" data-hold="queue"><div class="pane-h fhead">' + pill + '</div>' + day + '<ol class="flist" data-list="queue" aria-label="What waits for your decision">' +
-    q.map((w) => (w === it ? '<li class="fi open" data-k="fi-open">' + stageHtml(w) + '</li>' : waitRow(w))).join('') + '</ol>' + (under ? '<div class="flist under">' + under + '</div>' : '') + '</div>';
+    q.map((w) => (w === it ? '<li class="fi open" data-k="fi-open" data-id="' + esc(w.id) + '">' + stageHtml(w) + '</li>' : waitRow(w))).join('') + '</ol>' + (under ? '<div class="flist under">' + under + '</div>' : '') + '</div>';
 }
 function dayIntakeHtml(i) {
   if (!i) return '';

@@ -5,6 +5,7 @@ import { PICK_ROLES, pickText } from './agents.mjs';
 import { Refusal, cut, localDay } from './util.mjs';
 import { filedForRefs } from './refs.mjs';
 import { tagEventText, tickedTag } from './tags.mjs';
+import { untilText } from './later.mjs';
 
 const NOT_FILING = new Set(['seen', 'run', 'run.end', 'agent.start', 'agent.end', 'remote.down', 'remote.up', 'batch.retry']);
 
@@ -90,6 +91,10 @@ function otherAct(b, e) {
     case 'question': return `Q${b.questions.get(e.id)?.no} asked: ${e.text}`;
     case 'answer': return `${b.label(e.question)} answered: ${e.text}`;
     case 'fine': return `${b.label(e.ref)} marked fine`;
+    case 'later': {
+      const names = (e.items ?? []).map((k) => { const [kind, id] = k.split(':'); return kind === 'task' ? `card ${b.cards.get(id)?.no ?? '?'}` : b.label(id); });
+      return `${names.join(' ')} ${e.back ? 'brought back' : `put off ${untilText(b, e.until)}`}`;
+    }
     default: return e.batch ? `${e.do} ${b.label(e.batch)}` : e.do;
   }
 }

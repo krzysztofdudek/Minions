@@ -387,7 +387,7 @@ test('page: For you is one list, the first item open and the others folded to th
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(pageCode(html, 'route'), /const scr = ALL_SCREENS\.some\(\(s\) => s\.id === p\[0\]\) \? p\[0\] : 'turn';/, 'the page opens on For you, also when nothing waits');
   const turn = pageCode(html, 'vTurn');
-  assert.match(turn, /q\.map\(\(w\) => \(w === it \? '<li class="fi open" data-k="fi-open">' \+ stageHtml\(w\) \+ '<\/li>' : waitRow\(w\)\)\)/);
+  assert.match(turn, /q\.map\(\(w\) => \(w === it \? '<li class="fi open" data-k="fi-open" data-id="' \+ esc\(w\.id\) \+ '">' \+ stageHtml\(w\) \+ '<\/li>' : waitRow\(w\)\)\)/);
   assert.doesNotMatch(turn, /standsHtml|doneBlock|ownBlock|outsideBlock|owedBlock|mergesBlock|laterBlock|ctxHtml|sinceLine/, 'nothing but the list is on the screen');
   assert.match(turn, /<h2>Nothing needs you\.<\/h2><a class="lnk" href="#\/live" data-k="empty-live">' \+ \(n \? plural\(n, 'agent'\) \+ \(n === 1 \? ' is' : ' are'\) \+ ' at work'/, 'the empty state says how many agents work, as a link to Live');
   assert.match(pageCode(html, 'renderHeader'), /hdr\('For you', total \? plural\(total, 'decision'\) \+ ' wait' \+ \(total === 1 \? 's' : ''\) : 'Nothing needs you', 'Read here\. Answer to an agent in the chat, by the name on each one\.', ''\);/, 'the header says how many decisions wait and where to answer, and nothing more');
