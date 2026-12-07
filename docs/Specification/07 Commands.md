@@ -540,7 +540,7 @@ The tool computes it:
 After `changes`, the worker fixes and reports again (7.5).
 When every confirmed finding had a probe and every probe passes, the batch needs no further review: it passes on its probes at the tip of the first report after the verdict that its probes did not send back.
 A confirmed finding without a probe needs a delta round.
-A batch that replaces a probe of its own card (6.4) passes only while a reviewer has approved that replacement as it stands: otherwise it waits for a review of the replacement and of every commit since the last review, also on a batch that has spent its `rounds`.
+A batch that replaces a probe (6.4) passes only while a reviewer has approved that replacement as it stands: otherwise it waits for a review of the replacement and of every commit since the last review, also on a batch that has spent its `rounds`.
 
 A pass on probes, like an `approve` below, covers that tip and nothing after it.
 When the batch comes back after it (a red landing, a conflict) and its worker reports again with new commits, it waits for a full review of the commits since that tip, also on a batch that has spent its `rounds`.
