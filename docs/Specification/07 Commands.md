@@ -78,6 +78,7 @@
   `card:<cards>` reaches a card and every card that came from it (`from_cards`), at any depth.
   `tag:<t>` reaches every card that carries the tag or a tag under it, at any depth (6.5), read from the tree as it stands when a brief is written: a card filed later is reached, and after a tag moves to another parent its cards get the rules of the new branch and no longer those of the old one.
   An agent's decision without `--scope` is refused with the scopes to choose from, the areas and open tags of the board named, and nothing is recorded; `--scope once` is a scope.
+  A decision scoped to `tag:<t>` ends while that tag or a tag above it is closed (6.5).
   A decision with `--until` ends when that card is done or that tag is closed; one brought over from a Jarl loop also ends while that card is dropped or put away (7.11).
   `--until <YYYY-MM-DD>` is a date: the decision stops reaching anyone at the start of that day, by the local day of the machine that reads the record.
   A date that is not later than today, or not in the calendar, is refused and nothing is recorded.
@@ -104,7 +105,7 @@
   `--meanwhile <n>` makes option `<n>`'s choice the question's default; to the lead and outside `--default` gives it as text, and the two do not go together.
   A question with a default does not hold anything.
   A question holds exactly the cards in `--blocks` and the cards that carry a reference in `--blocks` (6.7): they are neither started nor merged.
-  A token with a colon in `--blocks` is a reference, except `tag:<t>`, which is a card list as everywhere else: the cards of that tag.
+  A token with a colon in `--blocks` is a reference, except `tag:<t>`, which is a card list as everywhere else: the cards of that tag and of the tags under it.
   A tag with a family is written with the prefix there (`--blocks tag:release:0.3.0`); `release:0.3.0` without it is a reference.
   `--rewrites Q<n>` replaces an open question to the owner that an agent or the tool asked: one without its five parts, or one written again, for instance in the owner's language (6.1).
   `--not-before <a date, a card or a tag>` is for a question to the owner that he cannot answer yet.

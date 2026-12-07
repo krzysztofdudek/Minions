@@ -867,8 +867,8 @@ export function cmdList(ctx) {
     if (a.has('column')) cards = cards.filter((c) => b.column(c) === a.get('column'));
     if (a.has('area')) cards = cards.filter((c) => c.area === a.get('area'));
     if (a.has('tag')) {
-      const tag = tagArg(ctx, a.get('tag'));
-      cards = cards.filter((c) => c.tags.includes(tag));
+      const tree = b.tagSubtree(tagArg(ctx, a.get('tag')));
+      cards = cards.filter((c) => c.tags.some((t) => tree.has(t)));
     }
     if (a.has('from')) {
       const src = ctx.resolve(String(a.get('from')), ['card']);

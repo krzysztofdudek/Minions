@@ -26,6 +26,7 @@ test('series: progress counts, parking hides cards from Ready and proposals, an 
   const r = e.run(['tag', 'rel', '--close']);
   assert.equal(r.code, 1);
   assert.match(r.err, /closing the tag rel is the owner's/);
+  e.ok(['drop', '1-3', '--why', 'the release ships without them', '--words', 'w']);
   e.ok(['tag', 'rel', '--close', '--words', 'done with it']);
 }));
 
