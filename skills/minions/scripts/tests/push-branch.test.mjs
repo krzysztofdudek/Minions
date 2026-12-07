@@ -322,3 +322,28 @@ test('push: a red CI run whose failing tests an open defect already names is add
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 2, 'a failing test no defect names files a second one');
   assert.notEqual(of(e, 'ci').at(-1).card, one.card);
 }));
+
+test('push: a CI run that ends cancelled is shown as ended without a result, said once; a run that ends another way says so, and a run that passes later replaces it', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const gh = fakeGh(e, 'cancelled');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  const said = await landCard(e, 'make it', gh.env);
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  const mine = () => of(e, 'ci').filter((c) => c.commit === tip);
+  assert.match(said, new RegExp(`CI of ${tip.slice(0, 7)} on origin/next ended without a result: cancelled`));
+  assert.deepEqual(mine().map((c) => [c.state, c.said]), [['ended', 'cancelled']]);
+  const health = e.ok(['health']);
+  assert.match(health, /push after landing: \w+ pushed to origin\/next · CI ended without a result: cancelled/);
+  assert.doesNotMatch(health, /not concluded yet/);
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /CI of/, 'said once');
+  assert.equal(mine().length, 1);
+  gh.set('action_required');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next ended without a result: waiting for approval`));
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI ended without a result: waiting for approval/);
+  assert.deepEqual(mine().map((c) => c.said), ['cancelled', 'waiting for approval']);
+  gh.set('success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is green`));
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI green/);
+  assert.equal(mine().at(-1).state, 'green');
+}));

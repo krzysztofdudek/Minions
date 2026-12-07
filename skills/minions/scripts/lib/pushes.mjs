@@ -12,6 +12,7 @@ const POLL_MS = 60 * 1000;
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
 const PASSED = new Set(['success', 'neutral', 'skipped']);
 const MOST_TESTS = 20;
+const ENDED_AS = new Map([['action_required', 'waiting for approval']]);
 const MOST_FOLLOWED = 5;
 
 const keyOf = (repo) => repo ?? '';
@@ -164,11 +165,16 @@ function fileDefect(ctx, repo, push, failed) {
   return { card: res.card, again: false };
 }
 
+function endedAs(runs) {
+  return [...new Set(runs.filter((r) => !PASSED.has(r.conclusion)).map((r) => ENDED_AS.get(r.conclusion) ?? r.conclusion).filter(Boolean))].join(', ') || null;
+}
+
 function pushesToFollow(b, repo, branch) {
   const pushed = b.events.filter((e) => e.do === 'push' && e.state === 'pushed' && (e.repo ?? null) === (repo ?? null) && e.branch === branch).sort((x, y) => y.n - x.n);
   return pushed.filter((p, i) => pushed.findIndex((q) => q.commit === p.commit) === i);
 }
 
+// 'ended' is not sealed: a run started again for the same commit can still pass or fail
 function endedCommits(b, repo, branch) {
   return new Set(b.events.filter((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch).map((e) => e.commit));
 }
@@ -210,9 +216,15 @@ export function followCi(ctx, repo) {
     });
     const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
     if (!failed.length) {
-      if (!runs.every((r) => PASSED.has(r.conclusion))) return null;
-      record(push, { state: 'green', runs: shown });
-      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green: ${plural(runs.length, 'run')}`;
+      if (runs.every((r) => PASSED.has(r.conclusion))) {
+        record(push, { state: 'green', runs: shown });
+        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green: ${plural(runs.length, 'run')}`;
+      }
+      const how = endedAs(runs);
+      const last = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
+      if (last?.state === 'ended' && last.said === how) continue;
+      record(push, { state: 'ended', runs: shown, said: how });
+      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result${how ? `: ${how}` : ''}`;
     }
     const { card, again } = fileDefect(ctx, repo, push, failed);
     record(push, { state: 'red', runs: shown, jobs: [...new Set(failed.flatMap((f) => f.jobs))], tests: [...new Set(failed.flatMap((f) => f.tests))], card: card.id });
@@ -245,7 +257,10 @@ export function pushHealth(b, m) {
       text += ` · CI not followed: ${c.said}`;
     } else if (!ci) text += ' · CI not concluded yet';
     else if (ci.state === 'green') text += ' · CI green';
-    else {
+    else if (ci.state === 'ended') {
+      level = 'warn';
+      text += ` · CI ended without a result${ci.said ? `: ${ci.said}` : ''}`;
+    } else {
       level = 'warn';
       const card = b.cards.get(ci.card);
       text += ` · CI red${card ? `, card ${card.no}` : ''}`;

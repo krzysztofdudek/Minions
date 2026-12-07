@@ -19,7 +19,7 @@
 | owner's words | acts recorded as the owner's since the last `seen`, by `via` |
 | damaged lines | only while a file of the record holds a line that cannot be read: how many, each with its file and line number. The fold skips them, `next` names their number at the end of its health line, and `doctor` lists them. A line held both by this clone and by the shared copy counts once |
 | requirements | only while a requirement is agreed or delivered: how many are agreed with nothing cut from them, in work (cards came from them, not all done) and delivered (`1 agreed with nothing cut from them · 2 in work · 3 delivered`), with the numbers of those nothing was cut from |
-| push after landing | only while `push.branch` is set: what the engine last pushed and where (`3f2a1c9 pushed to origin/next · CI green`), `CI not concluded yet`, `CI red, card 12`, `CI not followed: gh is not installed on this machine`, `not pushed: origin/next at 9e1d0b2 holds commits main lacks` (bad) or `not pushed to origin/next: <what git said>`; `next` adds it to its health line while it is not fine (11.1, step 2b) |
+| push after landing | only while `push.branch` is set: what the engine last pushed and where (`3f2a1c9 pushed to origin/next · CI green`), `CI not concluded yet`, `CI ended without a result: cancelled` (warn), `CI red, card 12`, `CI not followed: gh is not installed on this machine`, `not pushed: origin/next at 9e1d0b2 holds commits main lacks` (bad) or `not pushed to origin/next: <what git said>`; `next` adds it to its health line while it is not fine (11.1, step 2b) |
 
 ### 9.1 Who holds a card
 
