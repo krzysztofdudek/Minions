@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git, topLevel, mergeBase } from './git.mjs';
 import { parseCards } from './input.mjs';
+import { runProbe } from './probes.mjs';
 import { clockNow } from './clock.mjs';
 import { Refusal, UsageError, cut, hasWords, plural } from './util.mjs';
 
@@ -176,6 +177,30 @@ function carried(b, version, repo) {
     .sort((x, y) => (typeof x.no === 'number' && typeof y.no === 'number' ? x.no - y.no : String(x.no).localeCompare(String(y.no))));
 }
 
+function releaseWaits(b, repo) {
+  return [...b.cards.values()]
+    .filter((c) => (c.repo ?? null) === (repo ?? null))
+    .map((card) => ({ card, probes: b.waitsForRelease(card) }))
+    .filter((w) => w.probes)
+    .sort((x, y) => (typeof x.card.no === 'number' && typeof y.card.no === 'number' ? x.card.no - y.card.no : String(x.card.no).localeCompare(String(y.card.no))));
+}
+
+function waitJson(w) {
+  return { no: w.card.no, mend: w.card.changelog ? changelogText(w.card.changelog) : null, probes: w.probes.map((p) => p.no) };
+}
+
+function ranJson(x) {
+  return { card: x.card.no, probe: x.probe.no, green: x.run.exit === 0 && !x.run.tampered, run: x.run.no };
+}
+
+function waitLines(ctx, waits) {
+  if (!waits.length) return [];
+  return [
+    `${plural(waits.length, 'card')} wait${waits.length === 1 ? 's' : ''} for the release (a probe reads ${CHANGELOG}): ${waits.map((w) => w.card.no).join(' ')}`,
+    ...waits.map((w) => `  ${w.card.no} · ${w.probes.map((p) => `P${p.no}`).join(' ')} · written by hand, not by the release · ${w.card.changelog ? `to mend: ${changelogText(w.card.changelog)}` : `no line yet: ${ctx.cmd(`changelog ${w.card.no} "<group>: <line>"`)}`}`),
+  ];
+}
+
 export function cmdRelease(ctx) {
   const a = ctx.args;
   const b = ctx.board();
@@ -186,28 +211,38 @@ export function cmdRelease(ctx) {
   const repo = a.get('repo') || null;
   const write = a.bool('write');
   if (write) ctx.requireOwner(`writing version ${version} into ${CHANGELOG}`);
-  const top = topLevel(ctx.cwd) ?? ctx.repoDir(repo, { quiet: true });
+  const batch = a.has('batch') ? ctx.resolve(a.get('batch'), ['batch']) : ctx.batchHere();
+  if (a.has('batch') && (!b.isOpenBatch(batch) || !batch.worktree)) throw new Refusal(`B${batch.no} has no open checkout to write ${CHANGELOG} in; nothing is recorded`, ctx.cmd(`show B${batch.no}`));
+  const top = a.has('batch') ? batch.worktree : topLevel(ctx.cwd) ?? ctx.repoDir(repo, { quiet: true });
   if (!top) throw new Refusal('this folder is not in a git repository', `do: run it in a checkout of the repository the version is for`);
   const file = path.join(top, CHANGELOG);
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const cards = carried(b, version, repo);
   const res = writeRelease(text, version, date, cards.map((c) => c.changelog));
-  const json = { version, date, file, from: res.from, cards: cards.map((c) => ({ no: c.no, group: c.changelog.group, line: c.changelog.line })), section: res.section.join('\n') };
-  const batch = ctx.batchHere();
+  const waits = releaseWaits(b, repo);
+  const json = { version, date, file, from: res.from, cards: cards.map((c) => ({ no: c.no, group: c.changelog.group, line: c.changelog.line })), section: res.section.join('\n'), waiting: waits.map(waitJson) };
   if (write) {
     fs.writeFileSync(file, res.text);
     ctx.append([{ do: 'release', version, date, cards: cards.map((c) => c.id), batch: batch?.id ?? undefined, repo: repo ?? undefined }]);
   }
-  if (ctx.json) return { ...json, written: write };
+  const ran = write ? waits.flatMap((w) => w.probes.map((probe) => ({ card: w.card, probe, run: runProbe(ctx, probe, top, { expect: 'pass', where: batch ? 'batch' : 'target', batch: batch?.id }) }))) : [];
+  if (ctx.json) return { ...json, written: write, probes: ran.map(ranJson) };
   ctx.out(res.section.join('\n').trimEnd());
   ctx.out('');
   ctx.out(`${plural(cards.length, 'card')} carr${cards.length === 1 ? 'ies' : 'y'} a line: ${cards.map((c) => c.no).join(' ') || 'none'}${res.from ? `; the section starts from what ${CHANGELOG} holds under ${res.from === version ? version : res.from}` : ''}`);
+  for (const line of waitLines(ctx, waits)) ctx.out(line);
+  const passed = (x) => x.run.exit === 0 && !x.run.tampered;
+  const again = ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`);
   if (write) {
     ctx.out(`${file}: version ${version} written${batch ? `; B${batch.no} lands it` : ''}`);
-    ctx.out('next: commit it with the version, then tag it');
+    for (const x of ran) ctx.out(`P${x.probe.no} of card ${x.card.no}: ${passed(x) ? 'green' : 'RED'} (R${x.run.no})`);
+    const red = ran.filter((x) => !passed(x));
+    for (const x of red) ctx.out(`card ${x.card.no} waits for the release and its check is red: mend ${CHANGELOG} by hand until P${x.probe.no} passes (${x.probe.cmd})`);
+    ctx.out(red.length ? `next: do not tag ${version} yet; mend ${CHANGELOG} as above, then run the release again: ${again}` : 'next: commit it with the version, then tag it');
   } else {
     ctx.out(`nothing is written. Before the release: a reviewer who wrote none of it judges this text by the changelog rules, the lines are mended on their cards (${ctx.cmd('changelog <card> "<group>: <line>"')}), and the owner gives his yes to the final text.`);
-    ctx.out(`then: ${ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''} --write --words "<the owner's yes>"`)}`);
+    const where = batch && !a.has('batch') ? `; run it in the project folder ${ctx.root}, not in the batch's checkout` : '';
+    ctx.out(`then: ${again}${where}`);
   }
 }
 

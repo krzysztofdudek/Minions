@@ -258,6 +258,7 @@ function filters() {
 function stIdea(w) {
   return '<article class="stage" aria-labelledby="stage-title">' + boardLine(w) + '<h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(w)) + '</h2>' +
     '<section class="sec"><h3 class="lbl">Why</h3><p>It waits for your word on its board: accept it, put it away or drop it there.</p></section>' +
+    (w.why ? '<section class="sec"><h3 class="lbl">Why, for agents</h3><p class="muted" data-k="idea-why">' + esc(w.why) + '</p></section>' : '') +
     '<footer class="st-acts"><a class="btn primary" href="#/b/' + encodeURIComponent(w.board) + '" data-k="act-open-board">Open the board</a></footer></article>';
 }
 function turnHtml() {

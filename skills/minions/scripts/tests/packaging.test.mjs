@@ -231,3 +231,13 @@ test('the changelog tells of boards shared across machines: the sync, the hub th
   assert.ok(says(/`minions sync`/, /between your machines/), 'what sync does');
   assert.ok(says(/`minions sync`/, /\bhub\b/), 'the hub runs the sync');
 });
+
+test('the 0.3.0 section of the changelog tells of card picks: the pick command and the model line that ends where the pick came from', () => {
+  const text = fs.readFileSync(path.join(REPO, 'CHANGELOG.md'), 'utf8');
+  const start = text.indexOf('\n## 0.3.0 ');
+  assert.notEqual(start, -1, 'the changelog has a 0.3.0 section');
+  const next = text.indexOf('\n## ', start + 1);
+  const section = text.slice(start, next < 0 ? undefined : next);
+  assert.match(section, /minions pick/, 'the new command minions pick');
+  assert.match(section, /no card has a (worker|reviewer) pick|picked from the model data/, 'the model line of dispatch, takeover, review and the engine, which ends where the pick came from');
+});

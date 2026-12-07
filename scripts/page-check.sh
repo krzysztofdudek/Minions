@@ -9,12 +9,28 @@ work=$(mktemp -d)
 for name in empty waits bring stalled plan touch touch-demo; do : > "$work/$name.log"; done
 devcontainer up --workspace-folder . >/dev/null
 cid=$(docker ps -q --filter "label=devcontainer.local_folder=$PWD")
-in_dev() { devcontainer exec --workspace-folder . "$@"; }
+dev() { devcontainer exec --workspace-folder . "$@"; }
+# a pid file misses what a process starts, and an agent outlives the process that started it: the run's number rides in the environment instead
+run=$$
+in_dev() { dev env MINIONS_PAGE_CHECK="$run" "$@"; }
+ends='tagged() { for n in "$@"; do grep -lazx "MINIONS_PAGE_CHECK=$n" /proc/[0-9]*/environ 2>/dev/null; done | sed "s|^/proc/||;s|/environ$||" | sort -u; }; end() { p=$(tagged "$@"); [ -n "$p" ] || return 0; kill $p 2>/dev/null; i=0; while [ -n "$(tagged "$@")" ] && [ $i -lt 50 ]; do i=$((i + 1)); sleep 0.2; done; p=$(tagged "$@"); [ -z "$p" ] || { kill -9 $p 2>/dev/null; sleep 1; }; left=$(tagged "$@"); for q in $left; do echo "left running: $q $(tr "\000" " " < /proc/$q/cmdline)"; done; [ -z "$left" ]; }; end "$@"'
+lister='grep -haz "^MINIONS_PAGE_CHECK=" /proc/[0-9]*/environ 2>/dev/null | tr "\000" "\n" | sed "s|^MINIONS_PAGE_CHECK=||" | sort -u'
 stop_board() {
-  in_dev sh -c "for f in /tmp/page-check-*.pid; do [ -f \"\$f\" ] && kill \$(cat \"\$f\") 2>/dev/null; rm -f \"\$f\"; done" >/dev/null 2>&1 || true
+  dev sh -c "$ends" sh "$run" || { echo "the page check could not end every process it started: see above" >&2; return 1; }
 }
-cleanup() { stop_board; in_dev rm -rf "$box" >/dev/null 2>&1 || true; rm -rf "$work"; }
-trap cleanup EXIT INT TERM
+# a run killed outright cannot end its own processes: the next run ends what the runs no longer alive left running
+leftovers() {
+  runs=$(dev sh -c "$lister") || { echo "the page check could not list the processes of earlier runs" >&2; exit 1; }
+  dead=
+  for n in $runs; do kill -0 "$n" 2>/dev/null || dead="$dead $n"; done
+  [ -z "$dead" ] || dev sh -c "$ends" sh $dead || { echo "the page check could not end the processes of earlier runs: see above" >&2; exit 1; }
+}
+cleanup() { stop_board || true; in_dev rm -rf "$box" >/dev/null 2>&1 || true; rm -rf "$work"; }
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+leftovers
 in_dev mkdir -p "$box"
 check() {
   in_dev env SHOTS="$box" "$@" node scripts/page-check.cjs || status=1
@@ -34,7 +50,7 @@ for size in $sizes; do
   port=$((port + 2))
   log="$work/demo-$size.log"
   : > "$log"
-  in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid; exec sh scripts/demo.sh $port" > "$log" 2>&1 &
+  in_dev sh -c "exec sh scripts/demo.sh $port" > "$log" 2>&1 &
   board=
   i=0
   while [ $i -lt 120 ]; do
@@ -43,15 +59,15 @@ for size in $sizes; do
     i=$((i + 1)); sleep 1
   done
   if [ -z "$board" ]; then echo "the demo board did not start:"; cat "$log"; exit 1; fi
-  in_dev sh -c "echo \$\$ > /tmp/page-check-$((port + 1)).pid; exec node scripts/page-oracle.mjs $((port + 1)) $board" > "$work/oracle-$size.log" 2>&1 &
+  in_dev sh -c "exec node scripts/page-oracle.mjs $((port + 1)) $board" > "$work/oracle-$size.log" 2>&1 &
   sleep 2
   echo "== $size: board $board"
   check BASE="http://127.0.0.1:$port/" ORACLE="http://127.0.0.1:$((port + 1))/" SIZE="$size"
-  stop_board
+  stop_board || status=1
   sleep 1
 done
 port=$((port + 2))
-in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
+in_dev sh -c "
   d=\$(mktemp -d); trap 'rm -rf \"\$d\"' EXIT
   git -C \"\$d\" init -q -b main && git -C \"\$d\" -c user.name=Demo -c user.email=demo@example.com commit -q --allow-empty -m start
   node skills/minions/scripts/minions.mjs init 'An empty board' --words 'start empty' --root \"\$d\" >/dev/null
@@ -64,10 +80,10 @@ for size in ${EMPTY_SIZES:-1440x900 390x844}; do
   echo "== $size: an empty board"
   check EMPTY=1 BASE="http://127.0.0.1:$port/" SIZE="$size"
 done
-stop_board
+stop_board || status=1
 sleep 1
 port=$((port + 2))
-in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
+in_dev sh -c "
   d=\$(mktemp -d)
   git -C \"\$d\" init -q -b main && git -C \"\$d\" -c user.name=Demo -c user.email=demo@example.com commit -q --allow-empty -m start
   m() { node skills/minions/scripts/minions.mjs \"\$@\" --root \"\$d\" >/dev/null; }
@@ -87,10 +103,10 @@ for size in $sizes; do
   echo "== $size: a board that waits on the owner"
   check WAITS=1 BASE="http://127.0.0.1:$port/" SIZE="$size"
 done
-stop_board
+stop_board || status=1
 sleep 1
 port=$((port + 2))
-in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
+in_dev sh -c "
   d=\$(mktemp -d)
   git -C \"\$d\" init -q -b main && git -C \"\$d\" -c user.name=Demo -c user.email=demo@example.com commit -q --allow-empty -m start
   m() { node skills/minions/scripts/minions.mjs \"\$@\" --root \"\$d\" >/dev/null; }
@@ -106,10 +122,10 @@ for size in $sizes; do
   echo "== $size: a batch that waits for its worker's checkout"
   check BRING=1 BASE="http://127.0.0.1:$port/" SIZE="$size"
 done
-stop_board
+stop_board || status=1
 sleep 1
 port=$((port + 2))
-in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
+in_dev sh -c "
   t=\$(mktemp -d); d=\$t/shop; mkdir \$d
   export MINIONS_WORKTREES=\"\$t/wt/{name}\"
   export GIT_AUTHOR_NAME=Demo GIT_AUTHOR_EMAIL=demo@example.com GIT_COMMITTER_NAME=Demo GIT_COMMITTER_EMAIL=demo@example.com
@@ -143,12 +159,12 @@ for size in $sizes; do
   echo "== $size: a stalled review, a card with no checkout and conflict markers"
   check STALLED=1 BASE="http://127.0.0.1:$port/" SIZE="$size"
 done
-stop_board
+stop_board || status=1
 sleep 1
 plan_sizes=${PLAN_SIZES:-1440x900 1180x800 820x1180 390x844 320x568}
 for size in $plan_sizes; do
 port=$((port + 2))
-in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid
+in_dev sh -c "
   t=\$(mktemp -d); d=\$t/plan; mkdir \$d
   export MINIONS_HOME=\"\$t/home\" MINIONS_WORKTREES=\"\$t/wt/{name}\"
   export GIT_AUTHOR_NAME=Demo GIT_AUTHOR_EMAIL=demo@example.com GIT_COMMITTER_NAME=Demo GIT_COMMITTER_EMAIL=demo@example.com
@@ -164,12 +180,12 @@ until grep -q "^http://" "$work/plan.log" || [ $i -ge 120 ]; do i=$((i + 1)); sl
 if ! grep -q "^http://" "$work/plan.log"; then echo "the board of twelve releases did not start:"; cat "$work/plan.log"; exit 1; fi
 echo "== $size: Plan, 300 cards not done under twelve releases"
 check PLAN=1 BASE="http://127.0.0.1:$port/" ORACLE="http://127.0.0.1:$((port + 1))/" SIZE="$size"
-stop_board
+stop_board || status=1
 sleep 1
 port=$((port + 2))
 done
 touch_sizes=${TOUCH_SIZES:-390x844 360x740 320x568 820x1180 1180x820}
-in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid; exec sh scripts/touch-board.sh $port" > "$work/touch.log" 2>&1 &
+in_dev sh -c "exec sh scripts/touch-board.sh $port" > "$work/touch.log" 2>&1 &
 i=0
 until grep -q "^ready" "$work/touch.log" || [ $i -ge 180 ]; do i=$((i + 1)); sleep 1; done
 if ! grep -q "^ready" "$work/touch.log"; then echo "the crowded board did not start:"; cat "$work/touch.log"; exit 1; fi
@@ -177,16 +193,16 @@ for size in $touch_sizes; do
   echo "== $size: touch, a crowded board and the hub"
   check_touch crowded BASE="http://127.0.0.1:$port/" HUB="http://127.0.0.1:$((port + 1))/" SIZE="$size"
 done
-stop_board
+stop_board || status=1
 sleep 1
 port=$((port + 3))
-in_dev sh -c "echo \$\$ > /tmp/page-check-$port.pid; exec sh scripts/demo.sh $port" > "$work/touch-demo.log" 2>&1 &
+in_dev sh -c "exec sh scripts/demo.sh $port" > "$work/touch-demo.log" 2>&1 &
 i=0
 until grep -q "^http://" "$work/touch-demo.log" || [ $i -ge 120 ]; do i=$((i + 1)); sleep 1; done
 for size in $touch_sizes; do
   echo "== $size: touch, the demo board"
   check_touch demo BASE="http://127.0.0.1:$port/" SIZE="$size"
 done
-stop_board
+stop_board || status=1
 echo "screenshots: $shots"
 exit $status

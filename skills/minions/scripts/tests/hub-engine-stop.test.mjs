@@ -31,7 +31,7 @@ const SECONDS = 15000;
 const opened = (dir) => eventsOf(dir).filter((x) => x.do === 'batch.open').length;
 const landed = (dir) => eventsOf(dir).filter((x) => x.do === 'batch.land').length;
 
-// a board whose engine lands B1 in its first round, held in the landing's check until go, and then has a card to dispatch in the same round
+// a board whose engine lands B1 in its first round, held in the landing's check until go; more adds a card it could dispatch meanwhile
 function landingBoard(e) {
   const dir = board(e, 'alpha', { engine: false });
   e.ok(['set', 'land.auto', 'false', '--words', 'wait'], { cwd: dir });
@@ -39,7 +39,6 @@ function landingBoard(e) {
   const wt = e.ok(['dispatch', '1'], { cwd: dir }).match(/^B1 open: .* · (.+)$/m)[1];
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'see a.txt'], { cwd: wt });
-  e.ok(['add', 'next', '--c', 'it works', '--area', 'b', '--words', 'w'], { cwd: dir });
   e.ok(['set', 'land.auto', 'true', '--words', 'land'], { cwd: dir });
   const at = path.join(e.base, 'landing');
   const go = path.join(e.base, 'go');
@@ -48,7 +47,7 @@ fs.writeFileSync(${JSON.stringify(at)}, '');
 for (const end = Date.now() + ${PATIENCE}; !fs.existsSync(${JSON.stringify(go)}) && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
 `);
   e.ok(['engine', 'on', '--words', 'drive'], { cwd: dir });
-  return { dir, landing: () => fs.existsSync(at), go: () => fs.writeFileSync(go, '') };
+  return { dir, landing: () => fs.existsSync(at), go: () => fs.writeFileSync(go, ''), more: () => e.ok(['add', 'next', '--c', 'it works', '--area', 'b', '--words', 'w'], { cwd: dir }) };
 }
 
 function startEngine(e, dir) {
@@ -58,7 +57,7 @@ function startEngine(e, dir) {
 
 test('hub: the engine of a hub stopped with SIGTERM during a landing ends within seconds of that landing, starts nothing more, and a new hub drives the board', withEnv({ git: false }, async (e) => {
   const h = home(e, 'home', { hub: { find: [path.join(e.base, 'boards', '*')] } });
-  const { dir, landing, go } = landingBoard(e);
+  const { dir, landing, go, more } = landingBoard(e);
   const old = await startHub(e, h);
   let next = null;
   let engine = null;
@@ -67,6 +66,7 @@ test('hub: the engine of a hub stopped with SIGTERM during a landing ends within
     engine = engineDriver(dir).pid;
     old.child.kill('SIGTERM');
     await until('the stopped hub lets go of its record', () => process.platform === 'win32' || !fs.existsSync(path.join(h, 'hub.json')));
+    more();
     next = await startHub(e, h);
     assert.equal(engineDriver(dir)?.pid, engine, 'the new hub waits for the landing');
     go();
@@ -100,12 +100,13 @@ test('engine: SIGTERM ends an idle engine within seconds, and it lets go of its 
   }
 }));
 
-test('engine: SIGTERM during a landing ends the engine after that landing, before the next step of its round', { skip: process.platform === 'win32' }, withEnv({ git: false }, async (e) => {
-  const { dir, landing, go } = landingBoard(e);
+test('engine: SIGTERM during a landing ends the engine after that landing, and it starts nothing more', { skip: process.platform === 'win32' }, withEnv({ git: false }, async (e) => {
+  const { dir, landing, go, more } = landingBoard(e);
   const { child, ended } = startEngine(e, dir);
   try {
     await until('the engine lands B1', landing);
     child.kill('SIGTERM');
+    more();
     go();
     await until('the engine ends', ended, SECONDS);
     assert.equal(landed(dir), 1);

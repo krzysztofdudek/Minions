@@ -37,7 +37,7 @@ test('report from stdin files found cards with probes, copies exhibits, keeps no
   assert.match(e.ok(['brief', 'B2'], { cwd: wt2 }), /## What earlier workers left about this area\nui: pages live in shots\//);
 }));
 
-test('a busy target checkout keeps the batch reported; a cancel with commits keeps the branch; a shared board closes for writes', withEnv({}, (e) => {
+test('a busy target checkout keeps the batch reported; a cancel with commits removes the branch and keeps the commit on a ref; a shared board closes for writes', withEnv({}, (e) => {
   e.ok(['init', 'g', '--shared', '--words', 'go']);
   git(e.dir, 'add', '-A');
   git(e.dir, 'commit', '-q', '-m', 'record');
@@ -55,8 +55,8 @@ test('a busy target checkout keeps the batch reported; a cancel with commits kee
   e.ok(['add', 'keep', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
   const wt2 = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt2, 'k.txt', 'k\n', '2: k');
-  assert.match(e.ok(['cancel', 'B2', '--why', 'later']), /the worktree .* and the branch .* stay: they hold 1 commit/);
-  assert.ok(fs.existsSync(wt2));
+  assert.match(e.ok(['cancel', 'B2', '--why', 'later']), /^removed the worktree and the branch .*; its 1 commit is kept under refs\/minions\/.*\/B2-unlanded$/m);
+  assert.ok(!fs.existsSync(wt2));
   assert.match(e.ok(['close', '--summary', 'enough', '--words', 'enough']), /the board is closed/);
   const r = e.run(['add', 'more', '--words', 'w']);
   assert.equal(r.code, 1);

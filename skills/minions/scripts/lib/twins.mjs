@@ -6,21 +6,22 @@ import { runCommand, probesDir } from './runs.mjs';
 import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, PROBE_TIMEOUT } from './probes.mjs';
 import { worktreePath, removeWorktree } from './batches.mjs';
 import { parseLabel } from './ids.mjs';
+import { twinsOf } from './state.mjs';
 import { Refusal, ensureDir, short, cut } from './util.mjs';
 
 export function twinFolder(batch) {
   return `B${batch.first}`;
 }
 
-export function twinsOf(batch) {
-  return batch.reports.at(-1)?.probe_twins ?? [];
-}
-
 export function replaceable(b, batch) {
   return b.standingProbes(batch.repo ?? null).filter((p) => !batch.cards.includes(p.card));
 }
 
-export function twinEntries(ctx, batch, twins, wt, refuse) {
+export function ownProbes(b, batch) {
+  return b.cardsOf(batch.active).flatMap((c) => b.liveProbes(c));
+}
+
+export function twinEntries(ctx, batch, twins, cards, wt, refuse) {
   if (twins == null) return [];
   if (!Array.isArray(twins)) refuse('probe_twins is a list of entries');
   const b = ctx.board();
@@ -35,8 +36,9 @@ export function twinEntries(ctx, batch, twins, wt, refuse) {
     const p = label?.kind === 'probe' ? b.find('probe', label.no) : null;
     if (!p) refuse(`${at}: replaces names a probe that exists, as P<n>, got ${JSON.stringify(x.replaces)}`);
     const card = b.cards.get(p.card);
-    if (batch.cards.includes(p.card)) refuse(`${at}: P${p.no} guards card ${card.no} of this batch: it must pass, nobody replaces it`);
-    if (!replaceable(b, batch).includes(p)) refuse(`${at}: P${p.no} is not a standing probe of this repository${p.retired ? ' (it is retired)' : ''}: only a probe of a done card is replaced`);
+    const own = ownProbes(b, batch).includes(p);
+    if (own && cards[p.card]?.state !== 'done') refuse(`${at}: P${p.no} guards card ${card.no}, which this report does not hand in as done: its probe is replaced only with its work`);
+    if (!own && !replaceable(b, batch).includes(p)) refuse(`${at}: P${p.no} is not a standing probe of this repository${p.retired ? ' (it is retired)' : ''}: only a probe of a done card, or of a card of this batch, is replaced`);
     if (seen.has(p.id)) refuse(`${at}: P${p.no} is replaced twice`);
     seen.add(p.id);
     const files = x.files ?? [];
@@ -54,7 +56,7 @@ export function twinEntries(ctx, batch, twins, wt, refuse) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
     const commit = repoDir ? revParse(repoDir, x.at.trim()) : null;
     if (!commit) refuse(`${at}: ${x.at.trim()} is no commit${repoDir ? ` in ${repoDir}` : ''}`);
-    return { probe: p, cmd: x.cmd.trim(), sources, at: commit, why: x.why.trim(), repoDir };
+    return { probe: p, cmd: x.cmd.trim(), sources, at: commit, why: x.why.trim(), own: own ? p.card : undefined, repoDir };
   });
 }
 
@@ -89,7 +91,7 @@ export function proveTwins(ctx, batch, entries, wt) {
     if (red.exit === 0) throw new Refusal(`${at} passes at ${short(t.at)} too (R${red.no}): it shows nothing there; nothing is recorded`, `do: give under "at" a commit before the fix P${t.probe.no} guards, where the twin fails, then ${ctx.retry()}`);
     const green = twinRun(ctx, batch, t, wt, { where: 'batch', expect: 'pass' });
     if (green.exit !== 0) throw new Refusal(`${at} fails on your tip (R${green.no}); nothing is recorded`, `do: fix the twin or the work, then ${ctx.retry()}`);
-    out.push({ probe: t.probe.id, cmd: t.cmd, files, at: t.at, why: t.why, red: red.id, green: green.id });
+    out.push({ probe: t.probe.id, cmd: t.cmd, files, at: t.at, why: t.why, red: red.id, green: green.id, own: t.own });
   }
   return out;
 }
@@ -108,13 +110,13 @@ export function runTwin(ctx, batch, twin, cwd, where, of = { batch: batch.id }) 
   return runCommand(ctx, { ...common, cwd, timeout: PROBE_TIMEOUT, probes: probesDir(ctx.root) });
 }
 
-export function settleTwins(ctx, batch, commit, runs) {
+export function settleTwins(ctx, batch, commit, runs, twins = twinsOf(batch)) {
   const lines = [];
-  for (const t of twinsOf(batch)) {
+  for (const t of twins) {
     const b = ctx.board();
     const old = b.probes.get(t.probe);
     if (!old) continue;
-    const green = runs?.get(twinKey(batch, t)) ?? b.lastRun((r) => r.batch === batch.id && r.check === 'probe' && !r.probe && r.cmd === t.cmd && r.state === 'done' && r.exit === 0 && !r.tampered && (commit == null || r.commit === commit));
+    const green = runs?.get(twinKey(batch, t)) ?? b.lastRun((r) => (r.batch === batch.id || !!r.group?.includes(batch.id)) && r.check === 'probe' && !r.probe && r.cmd === t.cmd && r.state === 'done' && r.exit === 0 && !r.tampered && (commit == null || r.commit === commit));
     const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: old.card, cmd: t.cmd, files: t.files, run: t.red, at: t.at, green: green?.id ?? undefined, replaces: old.id, batch: batch.id, by: batch.worker }]);
     if (!old.retired) ctx.append([{ do: 'probe.retire', probe: old.id, why: cut(`replaced by its twin P${p.no} in B${batch.no}: ${t.why}`, 600), twin: p.id, by: batch.worker }]);
     lines.push(`P${old.no} ${old.retired ? 'was retired already' : 'retired'}: its twin P${p.no} guards card ${b.cards.get(old.card)?.no} now`);
@@ -127,6 +129,7 @@ export function twinLines(b, batches) {
     const old = b.probes.get(t.probe);
     const card = old ? b.cards.get(old.card) : null;
     const red = b.runs.get(t.red);
+    if (t.own) return `- P${old?.no} of card ${card?.no}, a card of B${x.no} itself: was \`${old?.cmd}\`; now \`${t.cmd}\`: red at ${short(t.at)}${red ? ` (R${red.no})` : ''}, green on the tip; why: ${cut(t.why, 600)}`;
     return `- P${old?.no} (card ${card?.no}: ${cut(card?.title ?? '', 60)}) \`${cut(old?.cmd ?? '', 120)}\` retired for its twin \`${cut(t.cmd, 120)}\` (B${x.no}): red at ${short(t.at)}${red ? ` (R${red.no})` : ''}, green on the tip; why: ${cut(t.why, 200)}`;
   }));
 }

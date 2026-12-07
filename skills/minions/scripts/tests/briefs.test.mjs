@@ -89,6 +89,39 @@ test('a stuck card becomes a question to the lead; the lead brief states the sit
   assert.match(e.ok(['brief', `L${shape.no}`]), /Batch B1 \(cards 1 2\) has come back 0 times/);
 }));
 
+test('a lead whose question names a reported batch offers the move that sends the batch back to work, and no such move once it is taken over', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'pick a db', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['ask', 'which db?', ...parts({ meanwhile: 'postgres' }), '--card', '1']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'a.txt', 'a\n', '1: pick a db');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  e.ok(['answer', 'Q1', 'wybierz sqlite', '--words', 'wybierz sqlite']);
+  const ctx = libCtx(e);
+  const lead = openLead(ctx, 'keeps', e.events().find((x) => x.do === 'question').id);
+  const brief = e.ok(['brief', `L${lead.no}`]);
+  assert.match(brief, /Built under the default: B1 \(reported\)/);
+  assert.match(brief, /^- send B1 back to work: a fresh worker takes it over, and nothing lands it until that worker reports: minions takeover B1 --why "…"$/m);
+  e.ok(['takeover', 'B1', '--why', 'the answer changes the work']);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+  assert.doesNotMatch(e.ok(['brief', `L${lead.no}`]), /send B1 back to work/);
+}));
+
+test('a lead on a reported batch that waits to land offers the move that sends the batch back to work', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'pick a db', '--c', 'works', '--area', 'db', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'a.txt', 'a\n', '1: pick a db');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const ctx = libCtx(e);
+  const batch = ctx.board().batches.get(e.events().find((x) => x.do === 'batch.open').id);
+  const lead = openLead(ctx, 'wait', batch.id, { key: `unlanded:${batch.id}`, cards: batch.active });
+  assert.match(e.ok(['brief', `L${lead.no}`]), /^- send B1 back to work: a fresh worker takes it over, and nothing lands it until that worker reports: minions takeover B1 --why "…"$/m);
+  e.ok(['takeover', 'B1', '--why', 'it does not land as it is']);
+  assert.doesNotMatch(e.ok(['brief', `L${lead.no}`]), /send B1 back to work/);
+}));
+
 test('the budgets of 8.5: a worker brief under 3000 characters, a reviewer or lead brief under 2750, the digest of 200 cards under 3000', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);

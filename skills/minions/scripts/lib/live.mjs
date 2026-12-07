@@ -9,6 +9,8 @@ import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, 
 import { cardJson, changelogJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, consideredText, onceRulingsAbout } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { consoleThings, settles, thingLabel } from './settle.mjs';
+import { stuckDue } from './calls.mjs';
+import { holderLine } from './waits.mjs';
 import { criterionText } from './input.mjs';
 import { farCards } from './boards.mjs';
 import { runLine } from './runs.mjs';
@@ -89,7 +91,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
     else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, down ?? (workerSlots-- > 0 ? null : 'a free slot'));
   }
   for (const q of b.questionsOpen()) {
-    if (q.to === 'lead' && ![...b.leads.values()].some((l) => l.ref === q.id)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), leadWait(q.id));
+    if (stuckDue(b, q)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), leadWait(q.id));
   }
   for (const l of b.leads.values()) {
     if (l.state !== 'open' || liveAgent(b, l.id)) continue;
@@ -99,8 +101,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
   if (runnerOf(b, 'lead')) {
     for (const t of consoleThings(ctx)) if (t.kind !== 'stalled' && t.raise) add('lead', null, `a lead call on ${thingLabel(b, t)}: ${t.line}`, t.group ? t.fresh : t.cards);
   }
-  const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
-  for (const repo of repos) {
+  for (const repo of b.debtRepos()) {
     const away = ctx.noCheckout(repo) ? `a checkout of ${repo} here` : null;
     const open = [...b.reviews.values()].find((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
     if (open) {
@@ -109,7 +110,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
       else stall(open, refCards(b, open.id));
     } else {
       const d = b.debt(repo);
-      if (b.debtDue(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, d.batches.flatMap((x) => b.cardsOf(x.active)), away ?? reviewerWait);
+      if (b.debtDue(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, [...d.batches.flatMap((x) => b.cardsOf(x.active)), ...d.looks], away ?? reviewerWait);
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);
@@ -135,7 +136,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
 
 export function heldByOwner(ctx) {
   const b = ctx.board();
-  const holds = (q) => b.leads.get(q.lead)?.state === 'open' || b.heldCards(q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
+  const holds = (q) => b.leads.has(q.lead) || b.heldCards(q).some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)));
   const parts = [
     [b.ownerQuestions().filter(holds).length, 'question'],
     [b.cardsIn('owner').filter((c) => !b.laterOf(`task:${c.id}`) && [...b.cards.values()].some((x) => x.after.includes(c.id) && !b.isDone(x) && x.mark !== 'dropped')).length, 'task of your own', 'tasks of your own'],
@@ -323,7 +324,7 @@ function rules(b) {
   const reviews = [...b.reviews.values()].filter((r) => !r.verdict);
   return b.decisionsInForce().filter((d) => !b.decisionReach(d).once).map((d) => {
     const inBatches = batches.filter((x) => b.reaches(d, 'worker', b.cardsOf(x.active))).length;
-    const inReviews = reviews.filter((r) => b.reaches(d, 'reviewer', r.batch ? b.cardsOf(b.batches.get(r.batch)?.active ?? []) : r.covered.flatMap((id) => b.cardsOf(b.batches.get(id)?.active ?? [])))).length;
+    const inReviews = reviews.filter((r) => b.reaches(d, 'reviewer', b.reviewCards(r))).length;
     return {
       label: `D${d.no}`, text: d.text, scope: d.scope.map((s) => (s.startsWith('card:') ? `card:${b.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s)),
       boundary: d.boundary, by: d.by, words: d.words ?? null, via: d.via ?? null, at: d.at, accepts: d.accepts, until: d.until ? (b.endDate(d) ?? b.label(d.until)) : null,
@@ -441,6 +442,7 @@ export function cardState(ctx, no, { hubbed = false } = {}) {
       ...cardJson(ctx, card), column: b.column(card), plain: card.plain ?? null, why: card.why, words: card.words ?? null, via: card.via ?? null, at: card.at, accepted: acceptReason(ctx, card),
       rank: card.rank, for: card.for ?? null, after: b.cardsOf(card.after).map((c) => c.no), caused_by: b.cardsOf(card.caused_by).map((c) => c.no), from: card.from ? b.label(card.from) : null,
       considered: consideredText(b, card),
+      holder: holderLine(ctx, card),
       changelog: changelogJson(card),
       doc: card.doc ?? null,
       far: farCards(ctx, card, { hubbed }),
