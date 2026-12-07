@@ -12,7 +12,7 @@ if [ -z "$cid" ]; then
   exit 1
 fi
 top=$(docker top "$cid" -eo pid,args) || { echo "cannot list the processes of the dev container" >&2; exit 1; }
-alive=$(printf '%s\n' "$top" | grep -E '[_]engine |[m]inions[.]mjs serve' || true)
+alive=$(printf '%s\n' "$top" | grep -E '[_]engine( |$)|[m]inions[.]mjs serve' || true)
 if [ -n "$alive" ]; then
   echo "engines or servers started by the suite are still alive in the dev container:" >&2
   echo "$alive" >&2
