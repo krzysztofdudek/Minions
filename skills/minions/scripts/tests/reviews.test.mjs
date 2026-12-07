@@ -389,7 +389,7 @@ test('a blocking finding whose probe fails for another reason than the defect do
   commitFile(wt, 'auth.txt', 'open\n', '1: auth');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'auth.txt'], { cwd: wt });
   const rv = e.ok(['review', 'B1']);
-  inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'cannot look', why: 'its setup broke', blocks: true, probe: script(e, 'blind.mjs', 'process.exit(2)\n') }], covered: 'auth.txt', not_covered: 'nothing else' });
+  inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'cannot look', why: 'its setup broke', blocks: true, probe: probeFile(e, 'V1/blind.mjs', 'process.exit(2)\n') }], covered: 'auth.txt', not_covered: 'nothing else' });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
   assert.match(v, /"cannot look": its probe shows nothing \(R\d+\): it exits 2, not 1: a probe exits 1 to show its fault, and any other failure says it could not run; it becomes a card, not a blocker/);
   assert.doesNotMatch(v, /confirmed finding/);
