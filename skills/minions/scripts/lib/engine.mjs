@@ -515,7 +515,7 @@ export class Tick {
     const repos = new Map();
     for (const { id } of this.b.openBatches()) {
       const batch = this.b.batches.get(id);
-      if (batch.state !== 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.heldByTarget(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
+      if (batch.state !== 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
       if (!this.ctx.repoDir(batch.repo ?? null, { quiet: true }) || lookedAt.get(this.landKey(batch)) === this.landSeen(batch)) continue;
       const repo = batch.repo ?? '';
       if (!repos.has(repo)) repos.set(repo, []);

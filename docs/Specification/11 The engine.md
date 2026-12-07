@@ -71,7 +71,6 @@ Then, in order:
    While such a conflict is the latest return and no worker has started after it, one attempt fewer is counted, so that the worker who is to resolve it is started.
    After `attempts`, or when the review rounds are used up, open a lead call `escalated` instead.
    When the batch has already been taken over `takeovers` times, ask the owner instead, once: `B3 (cards …) came back after 2 takeovers, the most takeovers allows: cancel it, or raise takeovers and take it over again?`.
-   A batch held by a target that is red by itself (`waits`, 7.7) has not come back: it stays reported, and no agent is started for it.
    A batch that came back for conflict markers waits for a word on them instead (7.7): no agent is started for it and it does not escalate until the owner clears the markers with `fine`, and the next worker then reports again, or it is taken over or cancelled as leftovers, or its worker removes them and reports again.
    It is a thing that waits for whoever leads the board (7.3, step 6a): `next` offers `B3 came back for conflict markers in <file:line, …>: settle it, or write it up for the owner → minions ask …` and, after it, `B3: when they are leftovers, a fresh worker takes it over → minions takeover B3 --worker <name> --why "…"` (`no takeover is left: cancel it → minions cancel B3 --why "…"` once it was taken over `takeovers` times), what is coming next lists its worker as waiting for `a word on its conflict markers, from whoever leads the board`, and it is not counted among what waits on the owner.
 5. **Dead workers.**
@@ -110,7 +109,7 @@ Then, in order:
 8. **Shaping.**
    Accepted, unshaped cards and no open `shape` call: open one.
 9. **Dispatch.**
-   While open batches are fewer than `wip` (a batch held by a target that is red by itself does not count, so the defect that frees it can start, nor one that waits for its pull request), and with `deliver pr` fewer than `pr.open` batches wait for their pull request: take the first proposed batch of `next` whose repository has a checkout on this machine, dispatch it, start a worker.
+   While open batches are fewer than `wip` (a batch that waits for its pull request does not count), and with `deliver pr` fewer than `pr.open` batches wait for their pull request: take the first proposed batch of `next` whose repository has a checkout on this machine, dispatch it, start a worker.
    A card whose repository has none here is never dispatched, neither in place nor in the record's own checkout: it stays in Ready (7.4), and what is coming next shows it waiting for `a checkout of <name> here`.
    The same holds for steps 3 to 5 and 7: an open batch or a review of a repository with no checkout here (opened on another machine that shares the record) gets no worker and no reviewer from the engine here, and does not escalate; what is coming next shows its worker, its review or its reviewer waiting for `a checkout of <name> here`.
 10. **Idle.**

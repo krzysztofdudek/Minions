@@ -43,7 +43,7 @@ function redWhenBroken(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
 }
 
-test('a target red by itself charges the batch nothing, files a defect from the red run, and holds every other landing until it is fixed', withEnv({}, (e) => {
+test('a landing check red on the target by itself too charges the batch nothing: it lands, one defect is filed from the red run, and the check holds no other landing', withEnv({}, (e) => {
   redWhenBroken(e);
   e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
   e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
@@ -53,36 +53,37 @@ test('a target red by itself charges the batch nothing, files a defect from the 
   const broken = git(e.dir, 'rev-parse', 'main');
   commitFile(wt1, 'menu.txt', 'menu\n', '1: menu');
   const out = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
-  assert.match(out, /^B1 not charged: fast is red on main by itself \(R2\); filed 3 ready \(defect from R2\); landings in this repository wait until card 3 is fixed, then: minions land B1$/m);
-  assert.equal(git(e.dir, 'rev-parse', 'main'), broken);
-  const b1 = e.json(['show', 'B1']);
-  assert.equal(b1.state, 'reported');
+  assert.match(out, /^B1 landed at \w+ · fast red, known \(R1\) · /m);
+  assert.match(out, /^B1 not charged for fast: it is red on main by itself too \(R2\); filed 3 ready \(defect from R2\); it holds no landing until it is green on main again$/m);
+  assert.equal(git(e.dir, 'rev-parse', 'main^1'), broken);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
   assert.ok(!e.events().some((x) => x.do === 'batch.fail' && x.kind === 'red'));
-  const wait = e.events().find((x) => x.do === 'batch.fail' && x.kind === 'waits');
-  assert.equal(wait.commit, broken);
-  const target = e.events().filter((x) => x.do === 'run').find((x) => x.id === wait.run);
+  const known = e.events().find((x) => x.do === 'batch.fail' && x.kind === 'known');
+  assert.equal(known.commit, broken);
+  assert.equal(known.check, 'fast');
+  const target = e.events().filter((x) => x.do === 'run').find((x) => x.id === known.run);
   assert.equal(target.where, 'target');
   assert.equal(target.commit, broken);
   const defect = e.json(['show', '3']);
   assert.equal(defect.kind, 'defect');
   assert.equal(defect.column, 'ready');
+  assert.match(e.ok(['next']), /^known red, being fixed, holding no landing: fast \(card 3 fixes it\) on main +→ minions show 3$/m);
+  assert.deepEqual(e.json(['board']).known.map((k) => [k.check, k.card, k.target]), [['fast', 3, 'main']]);
+  assert.match(e.ok(['brief', 'B2']), /^## Red on the target, known and being fixed\ncheck fast is red on main since \w+: card 3 fixes it\. It is not yours: a run of it that fails is not charged to you, and it is not filed again\.$/m);
   commitFile(wt2, 'footer.txt', 'footer\n', '2: footer');
-  const held = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
-  assert.match(held, /^B2 reported, not landed: main is red by itself \(R2\); landings in this repository wait until card 3 is fixed$/m);
-  const waits = 'reported, waits: main is red by itself; card 3 fixes it';
-  assert.equal(e.ok(['show', 'B2']).split('\n')[0], `B2 ${waits} · cards 2 · worker w2 · area web`);
-  assert.deepEqual(e.ok(['list', 'batches']).split('\n').filter((l) => /^B[12] /.test(l)).map((l) => l.split(' · ')[0]), [`B1 ${waits}`, `B2 ${waits}`]);
-  assert.deepEqual(e.json(['board']).columns.doing.map((x) => [x.batch, x.line]), [['B1', 'waits: main is red by itself; card 3 fixes it'], ['B2', 'waits: main is red by itself; card 3 fixes it']]);
-  const runs = e.events().filter((x) => x.do === 'run').length;
-  assert.equal(e.run(['land', 'B1']).code, 1);
-  assert.equal(e.events().filter((x) => x.do === 'run').length, runs);
+  const runs = e.events().filter((x) => x.do === 'run' && x.where === 'target').length;
+  const second = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
+  assert.match(second, /^B2 landed at \w+ · fast red, known \(R\d+\) · /m);
+  assert.match(second, /^not charged, known red on main and being fixed: fast \(card 3 fixes it\)$/m);
+  assert.equal(e.events().filter((x) => x.do === 'run' && x.where === 'target').length, runs, 'a known red is not run again on the target');
+  assert.equal(e.events().filter((x) => x.do === 'card.add').length, 3, 'and is filed only once');
   const wt3 = wtOf(e.ok(['dispatch', '3']));
+  assert.doesNotMatch(e.ok(['brief', 'B3'], { cwd: wt3 }), /Red on the target, known and being fixed/, 'the batch that fixes it is not told it is not its own');
   git(wt3, 'rm', '-q', 'broken.txt');
   git(wt3, 'commit', '-q', '-m', '3: main is green again');
-  assert.match(e.ok(['report', 'B3', '--done', 'all'], { cwd: wt3 }), /^B3 landed at /m);
-  assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
-  assert.match(e.ok(['land', 'B2']), /^B2 landed at /m);
-  for (const lbl of ['B1', 'B2']) assert.equal(e.json(['show', lbl]).fails.filter((f) => f.kind !== 'waits').length, 0);
+  assert.match(e.ok(['report', 'B3', '--done', 'all'], { cwd: wt3 }), /^B3 landed at \w+ · fast green in /m);
+  assert.deepEqual(e.json(['board']).known, []);
+  for (const lbl of ['B1', 'B2']) assert.equal(e.json(['show', lbl]).fails.filter((f) => f.kind !== 'known').length, 0);
 }));
 
 test('a landing check red on the merge and green on the target alone is charged to the batch as before', withEnv({}, (e) => {
@@ -231,7 +232,7 @@ test('a title underlined with seven = signs is not a conflict marker; a lone ===
   assert.match(e.run(['report', 'B2', '--done', 'all'], { cwd: wt2 }).all, /^B2 back to you: conflict markers in notes\.txt:3, notes\.txt:5, notes\.txt:7: /m);
 }));
 
-test('batches held by a target red by itself leave their work slots, so the defect that frees them is dispatched', withEnv({}, (e) => {
+test('a target red by itself holds no batch: both batches land, their work slots are free, and the defect that fixes it is dispatched', withEnv({}, (e) => {
   redWhenBroken(e);
   e.ok(['set', 'wip', '2']);
   e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
@@ -242,9 +243,10 @@ test('batches held by a target red by itself leave their work slots, so the defe
     commitFile(wt, `work-${i + 1}.txt`, 'x\n', `${i + 1}: work`);
     e.run(['report', `B${i + 1}`, '--done', 'all'], { cwd: wt });
   });
-  assert.equal(e.json(['show', 'B2']).state, 'reported');
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  assert.equal(e.json(['show', 'B2']).state, 'landed');
   const next = e.ok(['next']);
-  assert.match(next, /B2 waits: main is red by itself; card 3 fixes it +→ minions show 3/);
+  assert.doesNotMatch(next, /waits: main is red by itself/);
   assert.match(next, /→ minions dispatch 3$/m);
   assert.match(e.ok(['dispatch', '3']), /^B3 open: /m);
   e.ok(['add', 'header', '--c', '[run] green', '--area', 'top', '--words', 'header']);
@@ -274,7 +276,7 @@ test('with no agent on record, next counts attempts from the returns: conflicts 
   assert.equal(ctx.board().attemptsUsed(batch()), 0);
 }));
 
-test('an approving verdict on a batch that waits for a red target answers its approve line and exits 0', withEnv({}, (e) => {
+test('an approving verdict on a batch while the target is red by itself lands it and names the known red', withEnv({}, (e) => {
   redWhenBroken(e);
   e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
   e.ok(['add', 'pay', '--c', '[run] green', '--area', 'pay', '--class', 'critical', '--words', 'pay']);
@@ -291,9 +293,9 @@ test('an approving verdict on a batch that waits for a red target answers its ap
   };
   const out = verdict(e.ok(['review', 'B2']).match(/--code (\w+)/)[1], 1);
   assert.match(out, /^V1 approve: B2$/m);
-  assert.match(out, /^B2 approved, not landed: main is red by itself \(R2\); landings in this repository wait until card 3 is fixed$/m);
-  assert.match(out, /^next: minions show 3$/m);
-  assert.equal(e.json(['show', 'B2']).state, 'reported');
+  assert.match(out, /^B2 landed at \w+ · fast red, known \(R\d+\) · /m);
+  assert.match(out, /^not charged, known red on main and being fixed: fast \(card 3 fixes it\)$/m);
+  assert.equal(e.json(['show', 'B2']).state, 'landed');
 }));
 
 test('recording a landing that a stop interrupted removes the checkout and branch when commits came after the report, and keeps those commits under a reference', withEnv({}, (e) => {
@@ -391,7 +393,7 @@ test('markers the owner cleared in one file do not let markers in another file l
   assert.equal(git(e.dir, 'rev-parse', 'main'), pre);
 }));
 
-test('a batch reported while the target is red by itself says the engine waits for it, not that it lands with the other batches', withEnv({}, (e) => {
+test('a batch reported while the target is red by itself is landed by the engine with the other batches', withEnv({}, (e) => {
   redWhenBroken(e);
   e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
   e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
@@ -405,7 +407,7 @@ test('a batch reported while the target is red by itself says the engine waits f
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
   commitFile(wt2, 'footer.txt', 'footer\n', '2: footer');
   const out = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
-  assert.match(out, /^B2 reported: main is red by itself; the engine lands it after card 3 fixes it\. Your part is done\.$/m);
-  assert.doesNotMatch(out, /the engine lands it with the other batches that are ready/);
+  assert.match(out, /^B2 reported: the engine lands it with the other batches that are ready\. Your part is done\.$/m);
+  assert.doesNotMatch(out, /red by itself/);
   assert.equal(e.json(['show', 'B2']).state, 'reported');
 }));

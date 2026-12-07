@@ -88,7 +88,7 @@ Then run: minions report B3
 ```
 
 `Known already` in a worker's brief lists what a reviewer's brief lists under that name (8.2), the open defects among them, with each card's column and area.
-`Red on the target, known and being fixed` lists each check or standing probe an interval gate found red and filed a defect for that is not done yet (7.7, Gates on an interval), with the batch whose landing broke it and the card that fixes it; the brief of the batch that carries that card leaves it out.
+`Red on the target, known and being fixed` lists each check or standing probe known red on the batch's target: one an interval gate found red and filed a defect for that is not done yet (7.7, Gates on an interval), with the batch whose landing broke it, and one found red on the target's own tip at a landing until it is green there again (7.7, step 4), with the commit it was seen red at; each with the card that fixes it, and the brief of the batch that carries that card leaves it out.
 When it is there, rule 4 gains the sentence `Do not file again what stands under Known already: to add to one of those cards, give the entry "adds_to": <its number> instead.`; when a card of the brief came from a requirement, it gains `An entry about a requirement names it: "requirement": <its number>.` Findings of agents that test the whole filed the same remark again under other titles.
 Both sentences stand only when they apply, so the brief's fixed text stays within its budget (8.5).
 
