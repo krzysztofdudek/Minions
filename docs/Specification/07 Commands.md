@@ -225,7 +225,6 @@ boundaries and rules for you:
   A card's links follow its other lines: `came from: <cards>`, `came from it: <cards>` (the cards whose `from` names it) and `related: <cards>`, each card as `<no> <title> (<column>)`.
   With `--tree` the first two follow the links to any depth, one card a line, indented by depth; a card met again on the way is marked `(shown above)` and not followed.
   A card with a plain line shows it first (`for the owner: …`) and its why under it as `why, for agents: …`; a card without one shows `why: …` as before.
-  A reported batch that a target red by itself holds (7.7) is not `reported, ready to land` but `reported, waits: main is red by itself; card 40 fixes it`; `list batches` and the batch's line in the Doing column of the page say the same.
 - `show <tag>`, or `show tag:<t>`, which a tag written like a label needs: its title, how many of its cards are done and its state; when it has a parent, the line `under: <root> › … › <tag>`; when tags stand under it, `tags under it:` and each of them at its depth, with its title, how many of its cards are done and its state; its criteria with the owner's ticks; his words when it was given a title or criteria; its cards with their columns; the rules scoped to it; and its history from the record, who did what, when and with which words.
   `--json` gives `{ tag, family, title, state, declared, done, total, columns, criteria, rules, by, words, parent, ancestors: [<nearest first>], children: [{ tag, title, state, done, total, children }], cards, history: [{ at, by, words, what }] }`.
 - `show D<n>`: the decision, whether it is in force, what built under it, and, when its `accepts` let cards in, each of those cards with its column, also after the decision has ended (`let in 2 cards:`; `--json` gives `letIn`).
@@ -510,8 +509,7 @@ The tool computes it:
    Elsewhere it becomes an ordinary finding and the answer says so.
 3. Batch scope: confirmed findings → verdict `changes`: the batch goes back to its worker, the probes attach to the card in `about` (the first card of the batch when none is named), and the worker's brief lists the findings.
    No confirmed finding → `approve`: the answer starts `V2 approve: B3`, and the batch lands if `land.auto` is on.
-   When the landing is refused, the verdict still stands and exits 0: the answer says why, as `report` does (`B3 approved, not landed: main is red by itself (R12); landings in this repository wait until card 40 is fixed`, then `next: minions show 40`).
-   With `land.auto` off, a batch that waits on a red target is answered `B3 waits: main is red by itself; card 40 fixes it (minions show 40)` instead of `ready to land`.
+   When the landing is refused, the verdict still stands and exits 0: the answer says why, as `report` does (`B3 approved, not landed: …`, then `next: …`).
 4. Debt scope: verdict `findings`.
    Nothing goes back.
    The covered batches leave the debt.
@@ -588,13 +586,17 @@ A batch that has a worktree lands in that worktree, so the target is never touch
    Any red: the worktree goes back to the batch's branch (what the check changed in tracked files is discarded), a `batch.fail` of kind `red` (the check), `probe` (a probe of the batch's own cards) or `guard` (a standing probe) is recorded, and the answer carries the tail.
    Nothing has to be undone on the target.
 
-   When the landing check is red on `M` and the batch's reported tip is not already in the target, the tool runs the check once more, on the target's own tip, recorded with `where: target`.
+   When a landing check or a standing probe is red on `M` and the batch's reported tip is not already in the target, the tool runs each such red check once more, on the target's own tip, recorded with `where: target`; each is tried there as it is met, before the next check runs on `M`.
    Green there: the batch broke it, and it goes back as above.
-   Red there too: the target is broken by itself, and the batch is charged nothing.
-   No `batch.fail` of kind `red` is recorded, so the batch does not come back and uses no attempt.
-   The tool files a defect card `from` that red run (the intake lets it into Ready, 6.2), records a `batch.fail` of kind `waits` that names the card, leaves the batch reported and answers `B3 not charged: fast is red on main by itself (R12); filed 40 …; landings in this repository wait until card 40 is fixed, then: minions land B3`.
-   From then on, `land` in that repository refuses every batch except the one that carries that card, until the card has landed, is done, dropped or put away.
-   A batch held this way keeps its area but gives up its `wip` slot, and `next` shows it as waiting on that card.
+   Red there too, or unable to run there (git cannot check the tip out, or the check cannot start: its setup fails, not its assertion): the target is broken by itself, and the batch is charged nothing for it.
+   No `batch.fail` of kind `red` or `guard` is recorded for it, so it uses no attempt.
+   The tool files a defect card `from` that red run (the intake lets it into Ready, 6.2), or takes the open defect filed for that check before, records a `batch.fail` of kind `known` that names the check (`check` or `probe`), the card and the target's tip, and goes on: the batch lands when every other check is green, and the answer adds `B3 not charged for fast: it is red on main by itself too (R12); filed 40 …; it holds no landing until it is green on main again` (`card 40 fixes it already` when the defect was there).
+   From then on the check is **known and being fixed**: at every landing in that repository it still runs, but its red charges nobody and is not run again on the target, and the landing line says so (`fast red, known (R14)`, then `not charged, known red on main and being fixed: fast (card 40 fixes it)`).
+   It holds no landing, and a batch that waits for the engine with that check red at its reported tip counts as green there (Landing together, below); `next` shows it (`known red, being fixed, holding no landing: fast (card 40 fixes it) on main`), `board --json` lists it under `known`, and every worker's, visitor's and reviewer's brief names it under `Red on the target, known and being fixed` (8.1, 8.2), so it is not charged to them.
+   The one exception is the batch that carries the card that fixes it: for that batch the check guards as any other, and its brief leaves it out of that section.
+   A check an interval gate found red and filed (Gates on an interval, below) is known the same way, and a check known at a landing is known to the gates too, so neither files it twice.
+   A known check guards again as soon as it is green on the target: a green run of it on the target (where `target`) or at a landing that landed, or when its card has landed, is done, dropped or put away.
+   A record made before this kept such a fact as a `batch.fail` of kind `waits` for the landing check; it reads as `known` for that check.
 5. Green: the target moves to `M`.
    Where the target's branch is checked out, by `git merge --ff-only M` in that checkout; that leaves the owner's uncommitted work alone and fails only when it overlaps the landing.
    Then the batch stays reported with kind `busy`, `M` is kept under the ref `refs/minions/<loop>/<B>`, the worktree goes back to the batch's branch, `land` exits 1, and the next `land` repeats only this step when the target has not moved.
@@ -625,7 +627,7 @@ A batch reported while the candidate is checked is not in it; it lands on a late
 A batch that came back for a landing conflict and is reported again lands alone, before the others of its repository: the one that conflicted most often first, then in report order.
 While it is reported, the engine lands no batch later in that order that changes a file it conflicted on (every file its conflicts named): that one waits (`B3 waits: B1 came back for a conflict in <file> and lands first`), and what changes none of those files lands as above.
 This holds also while the first one waits for its review, and when it reports while the others are checked: their green result is then put aside, nothing is charged, and they land on a later tick (`B3 green, not landed: B1 came back for a conflict in <file> and lands first`; a group says `B3 B4 together: green, not landed: …, and B3 changes that file too`).
-It keeps nobody waiting when it cannot move by itself: a question holds it, the target is red by itself, uncommitted changes in the target's checkout block it, its landing was refused, its checkout is on another machine, its review is stalled, or it has used its `rounds`.
+It keeps nobody waiting when it cannot move by itself: a question holds it, uncommitted changes in the target's checkout block it, its landing was refused, its checkout is on another machine, its review is stalled, or it has used its `rounds`.
 `land` by hand does not wait for it.
 A reported batch that waits only for the engine to land it, and whose landing check is green at its reported tip (a run in its own worktree at that commit), holds neither its `wip` slot nor its area.
 Without the engine, or with the engine driven on another machine, a report lands as above.
@@ -683,7 +685,7 @@ Every move that starts from the target or looks at what it holds fetches first a
   So `gate` fetches too and is not ready while `<target>` does not hold the fetched `<remote>/<target>`: `main at abc1234 does not hold origin/main at def5678, where the work lands: pull it in the checkout of main, then minions run full there`, with the reason `main behind origin/main`.
   When the fetch fails it judges against the copy fetched before and says so.
 
-1. On a report (or `land`, when `land.auto` is off) the tool fetches the target from `deliver.remote` (`git fetch <remote> +refs/heads/<target>:refs/remotes/<remote>/<target>`) and does steps 1 to 4 above in the batch's worktree against that fetched tip: the merge `M`, the markers, the landing check and the probes, the target red by itself.
+1. On a report (or `land`, when `land.auto` is off) the tool fetches the target from `deliver.remote` (`git fetch <remote> +refs/heads/<target>:refs/remotes/<remote>/<target>`) and does steps 1 to 4 above in the batch's worktree against that fetched tip: the merge `M`, the markers, the landing check and the probes, a check red on the target by itself.
    A conflict and a red result send the batch back as above, with the remote target named (`B3 back to you: conflict with origin/main in …: merge origin/main into your branch, resolve, commit, report again`).
    When the fetched target holds the reported tip already at that first check (the pull request was merged before it, or `land <B> --commit <commit>` names a commit that brought it), nothing waits for a pull request: the tool goes on as in item 4, and since `M` was never made, it runs the landing check and the probes on the commit found, in the batch's worktree (refused while that holds uncommitted changes, 7.7 step 3): `origin/main held its work before the tool checked it: checked on abc1234, where its work is`.
    Red sends the batch back as in item 4; green lands it on those runs.

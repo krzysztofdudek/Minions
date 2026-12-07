@@ -21,7 +21,7 @@ export function byTurn(x, y) {
 // a batch that cannot move without a person or a lead keeps nobody waiting
 function canMove(ctx, batch) {
   const b = ctx.board();
-  if (batch.busy || b.heldByTarget(batch) || b.batchHold(batch) || ctx.awayBatch(batch)) return false;
+  if (batch.busy || b.batchHold(batch) || ctx.awayBatch(batch)) return false;
   const needs = b.needsReview(batch);
   const review = needs ? b.openReview(batch) : null;
   if (needs && !b.config.get('runner.reviewer.cmd') && (!review || review.opener === 'engine')) return false;
