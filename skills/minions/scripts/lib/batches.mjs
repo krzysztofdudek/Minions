@@ -8,7 +8,7 @@ import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList } from './git.mjs';
 import { removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand } from './runs.mjs';
-import { runProbe, runProbes, runWaitingProbes } from './probes.mjs';
+import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText } from './probes.mjs';
 import { twinEntries, proveTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
@@ -142,7 +142,12 @@ function atStart(r, start) {
 function shownAt(b, card, start) {
   const probes = b.liveProbes(card);
   const checks = new Set(card.criteria.filter((c) => c.by === 'run').map((c) => c.check || b.landCheckName()));
-  return [...b.runs.values()].some((r) => atStart(r, start) && r.exit !== 0 && (r.probe ? probes.some((p) => p.id === r.probe) : checks.has(r.check)));
+  return [...b.runs.values()].some((r) => atStart(r, start) && (r.probe ? probes.some((p) => p.id === r.probe) && showsFault(r) : checks.has(r.check) && r.exit !== 0));
+}
+
+function blindAt(b, card, start) {
+  const probes = b.liveProbes(card);
+  return [...b.runs.values()].filter((r) => r.probe && r.state === 'done' && !r.dirty && (start == null ? r.commit == null : r.commit === start) && r.exit !== 0 && !showsFault(r) && probes.some((p) => p.id === r.probe));
 }
 
 function unrunAt(b, card, start) {
@@ -187,10 +192,7 @@ function reproducedAt(ctx, card, repoDir, start) {
     dir = wt;
   }
   try {
-    return fresh.some((p) => {
-      const r = runProbe(ctx, p, dir, { expect: 'fail', where: 'target' });
-      return r.state === 'done' && r.exit !== 0 && !r.tampered;
-    });
+    return fresh.some((p) => showsFault(runProbe(ctx, p, dir, { expect: 'fail', where: 'target' })));
   } finally {
     if (wt) removeWorktree(ctx, repoDir, wt, null);
   }
@@ -205,7 +207,10 @@ function refuseUnreproduced(ctx, cards, { repoDir, start }) {
     const un = b.unreproduced(c);
     if (un) throw reproRefusal(`card ${c.no} is a defect its worker could not reproduce (B${un.batch.no}): it is not given to a worker again until a probe that shows its fault is added`, tryLine, c);
     if (b.needsRepro(c)) throw reproRefusal(`card ${c.no} is a defect with nothing a command can run to show its fault: no probe and no check of its own, so no worker is given it`, tryLine, c);
-    if (!reproducedAt(ctx, c, repoDir, start)) throw reproRefusal(`card ${c.no} is a defect with no reproduction red on ${branch} now, so no worker is given it`, tryLine, c);
+    if (!reproducedAt(ctx, c, repoDir, start)) {
+      const blind = blindAt(ctx.board(), c, start).map((r) => `P${ctx.board().probes.get(r.probe).no} (R${r.no}): ${unrunText(r)}`);
+      throw reproRefusal(`card ${c.no} is a defect with no reproduction red on ${branch} now, so no worker is given it${blind.length ? `; its probe fails for another reason than its fault: ${blind.join('; ')}` : ''}`, tryLine, c);
+    }
   }
 }
 
@@ -345,6 +350,7 @@ function probesBefore(ctx, batch) {
       if (!p || p.retired) continue;
       const r = runProbe(ctx, p, batch.worktree, { expect: 'fail', where: 'batch', batch: batch.id });
       if (r.exit === 0 && !r.tampered) lines.push(`P${p.no} passes before any work: card ${c.no} may be done already`);
+      else if (!showsFault(r)) lines.push(`P${p.no} fails before any work for another reason than its fault, so it shows nothing of card ${c.no}: ${unrunText(r)}`);
     }
   }
   return lines;
