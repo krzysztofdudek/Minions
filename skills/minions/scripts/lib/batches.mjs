@@ -1218,7 +1218,8 @@ function broughtAt(dir, x, landed) {
 }
 
 function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty = [], away = null }) {
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect: prot.items, lines: prot.lines }]);
+  const b = ctx.board();
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect: prot.items, lines: prot.lines, req: b.batchRequirement(b.batches.get(batch.id)) }]);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
   if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(ctx.board(), batch)], { allowFail: true });
@@ -1779,7 +1780,7 @@ function keepResult(ctx, batch, { repoDir, auto }) {
     const r = git(repoDir, ['branch', '-f', kept, batch.tip], { allowFail: true });
     if (!r.ok) throw new Refusal(`B${batch.no} not shown: git could not keep its work on the branch ${kept}: ${cut((r.err || r.out).split('\n')[0], 200)}`, `do: look at ${repoDir}, then ${ctx.cmd(`land B${batch.no}`)}`);
   }
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit: null, auto: !!auto, protect: [], lines: 0, result: batch.result, kept: kept ?? undefined, tip: batch.tip ?? undefined }]);
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit: null, auto: !!auto, protect: [], lines: 0, req: b.batchRequirement(batch), result: batch.result, kept: kept ?? undefined, tip: batch.tip ?? undefined }]);
   lines.push(...settleTwins(ctx, batch, null, null, b.swaps(batch)));
   if (repoDir && batch.worktree && !batch.here) {
     const extra = batch.branch && batch.base ? Number(git(repoDir, ['rev-list', '--count', `${batch.tip ?? batch.base}..${batch.branch}`], { allowFail: true }).out || 0) : 0;

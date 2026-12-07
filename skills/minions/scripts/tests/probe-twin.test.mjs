@@ -5,6 +5,7 @@ import path from 'node:path';
 import { withEnv, script, commitFile, git, wtOf, codeOf } from './helpers.mjs';
 import { tick, of } from './engine-kit.mjs';
 import { prBoard, forgeTakes } from './deliver-pr-kit.mjs';
+import { fold, twinsOf } from '../lib/state.mjs';
 
 const SAYS = (word) => `import fs from 'node:fs';\nlet t = '';\ntry { t = fs.readFileSync('about.txt', 'utf8'); } catch {}\nprocess.exit(t.includes('${word}') ? 0 : 1);\n`;
 
@@ -108,6 +109,76 @@ test('a batch that replaces another card\'s standing probe waits for a reviewer 
   const out = e.ok(['verdict', 'V1', '--code', codeOf(r)]);
   assert.match(out, /^B2 landed at /m);
   assert.match(out, /^P1 retired: its twin P2 guards card 1 now$/m);
+}));
+
+// the record as it was written when such a batch landed without a review: its last report names the twin, its landing no requirement
+function landedBeforeTheRule(e, label, at) {
+  const id = of(e, 'batch.open').find((x) => `B${x.no}` === label).id;
+  const probe = of(e, 'probe.add')[0].id;
+  const last = of(e, 'batch.report').filter((x) => x.batch === id).at(-1).id;
+  const dir = path.join(e.dir, '.minions', 'events');
+  let changed = 0;
+  for (const name of fs.readdirSync(dir).filter((x) => x.endsWith('.jsonl'))) {
+    const file = path.join(dir, name);
+    const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => {
+      const x = JSON.parse(l);
+      if (x.id === last) x.probe_twins = [{ probe, cmd: `node {probes}/${label}/about.mjs`, files: [], at, why: 'the page says more now' }];
+      else if (x.do === 'batch.land' && x.batch === id) {
+        assert.ok(x.req, 'a landing records its requirement');
+        delete x.req;
+      } else return l;
+      changed++;
+      return JSON.stringify(x);
+    });
+    fs.writeFileSync(file, `${lines.join('\n')}\n`);
+  }
+  assert.equal(changed, 2);
+}
+
+test('a batch that replaced another card\'s probe and landed before such a batch waited for a review keeps its requirement: covered by a debt review its card stays done, not yet reviewed it stays in the debt, and one not landed yet waits', withEnv({}, (e) => {
+  const before = standingAbout(e, 'standard');
+  const land = (n) => {
+    const wt = wtOf(e.ok(['dispatch', String(n)]));
+    commitFile(wt, `page-${n}.txt`, 'a page\n', `${n}: a page`);
+    assert.match(e.ok(['report', `B${n}`, '--done', 'all'], { cwd: wt }), new RegExp(`^B${n} landed at `, 'm'));
+    landedBeforeTheRule(e, `B${n}`, before);
+  };
+  land(2);
+  const r = e.ok(['review', '--debt']);
+  inbox(e, 'V1', { findings: [], covered: 'both batches', not_covered: 'nothing' });
+  e.ok(['verdict', 'V1', '--code', codeOf(r)]);
+  e.ok(['add', 'a third page', '--c', '[run] green', '--area', 'about', '--words', 'add it']);
+  land(3);
+  const b = fold(e.events());
+  const batch = (n) => [...b.batches.values()].find((x) => x.no === n);
+  assert.deepEqual([2, 3].map((n) => twinsOf(batch(n)).length), [1, 1]);
+  assert.equal(e.json(['show', '2']).column, 'done');
+  assert.equal(batch(2).coveredBy, of(e, 'review.open')[0].id);
+  assert.deepEqual(b.debtBatches().map((x) => x.no), [3]);
+
+  e.ok(['add', 'a fourth page', '--c', '[run] green', '--area', 'about', '--words', 'add it']);
+  const wt = wtOf(e.ok(['dispatch', '4']));
+  commitFile(wt, 'about.txt', 'version 4\n', '4: version 4');
+  const twinFile = path.join(e.base, 'handed', 'about-4.mjs');
+  writeFile(twinFile, SAYS('version 4'));
+  const twin = { replaces: 'P1', cmd: 'node {probes}/B4/about-4.mjs', files: [twinFile], at: before, why: 'the page says version 4 now' };
+  assert.match(e.ok(['report', 'B4', '-'], { cwd: wt, input: JSON.stringify({ cards: { 4: { state: 'done', proof: 'about.txt' } }, probe_twins: [twin] }) }), /^B4 reported: waits for a review/m);
+  assert.match(e.run(['land', 'B4']).err, /B4 needs a review before it lands/);
+}));
+
+test('a critical batch that replaced another card\'s probe and landed on the probes of its review, before a reviewer had to approve the replacement, stays passed', withEnv({}, (e) => {
+  const before = standingAbout(e);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'page-2.txt', 'a page\n', '2: a page');
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: wt });
+  const r = e.ok(['review', 'B2']);
+  writeFile(path.join(e.dir, '.minions', 'probes', 'V1', 'safe.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('safe.txt') ? 0 : 1);\n");
+  inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 2, probe: 'node {probes}/V1/safe.mjs' }], covered: 'everything' });
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(r)]), /^V1 changes: B2 back/m);
+  commitFile(wt, 'safe.txt', 'safe\n', '2: safe');
+  assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt }), /^B2 landed at /m);
+  landedBeforeTheRule(e, 'B2', before);
+  assert.equal(e.json(['show', '2']).column, 'done');
 }));
 
 function faultyProbe(e, { landed = false, here = false, start = () => e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]) } = {}) {
