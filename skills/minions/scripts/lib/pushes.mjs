@@ -139,7 +139,7 @@ function fileDefect(ctx, repo, push, failed) {
   const jobs = [...new Set(failed.flatMap((f) => f.jobs))];
   const tests = [...new Set(failed.flatMap((f) => f.tests))];
   const runs = failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ');
-  const open = [...b.cards.values()].filter((c) => !['done', 'dropped'].includes(b.column(c)) && (c.repo ?? null) === (repo ?? null));
+  const open = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked', 'checking'].includes(b.column(c)) && (c.repo ?? null) === (repo ?? null));
   const named = testsNamed(b, repo);
   const holds = (c) => tests.filter((t) => named.get(c.id)?.has(t));
   const holders = open.filter((c) => holds(c).length).sort((x, y) => holds(y).length - holds(x).length || compareNos(x, y));
