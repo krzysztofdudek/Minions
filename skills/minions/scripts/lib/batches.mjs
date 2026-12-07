@@ -2220,13 +2220,31 @@ export function landHere(ctx, cards, { since } = {}) {
   return land(ctx, batch, { auto: false });
 }
 
+function undoTwins(ctx, batch) {
+  const b = ctx.board();
+  const lines = [];
+  for (const t of b.probes.values()) {
+    if (t.batch !== batch.id || !t.replaces || t.retired) continue;
+    const card = b.cards.get(t.card)?.no;
+    const old = b.probes.get(t.replaces);
+    if (!old || old.retired?.twin !== t.id) {
+      lines.push(`P${t.no} stays on guard: the probe it replaced was retired without it`);
+      continue;
+    }
+    ctx.append([{ do: 'probe.retire', probe: t.id, why: `B${batch.no} was reverted: this twin no longer guards card ${card}` }]);
+    ctx.append([{ do: 'probe.unretire', probe: old.id, why: `B${batch.no} was reverted: P${old.no} guards card ${card} again` }]);
+    lines.push(`P${old.no} guards card ${card} again: its twin P${t.no} is retired`);
+  }
+  return lines;
+}
+
 export function revert(ctx, batch, why, { named = null } = {}) {
   const b = ctx.board();
   if (batch.state !== 'landed') throw new Refusal(`B${batch.no} is ${batch.state}, not landed`, ctx.cmd(`show B${batch.no}`));
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   if (!repoDir || !batch.landed.commit) {
     ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }]);
-    return [`B${batch.no} reverted in the record; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
+    return [`B${batch.no} reverted in the record; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undoTwins(ctx, batch)];
   }
   if (deliversPr(b) && !batch.here) return revertPr(ctx, batch, why, repoDir, named);
   if (named) throw new Refusal(`--commit names where a revert made for a pull request was found; B${batch.no} is reverted by the tool itself`, ctx.retry('', { drop: ['commit'] }));
@@ -2256,6 +2274,7 @@ export function revert(ctx, batch, why, { named = null } = {}) {
       ctx.append([{ do: 'batch.revert', batch: batch.id, commit, why }]);
       const runText = v.check ? `${v.check.check} green (R${v.check.no})` : 'no landing check';
       lines.push(`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`);
+      lines.push(...undoTwins(ctx, batch));
       return lines;
     } finally {
       if (wt) lines.push(...endLandingFolder(ctx, repoDir, wt));
@@ -2302,7 +2321,7 @@ function findRevert(ctx, batch, repoDir, t, named) {
   }
   ctx.append([{ do: 'batch.revert', batch: batch.id, commit, checked: commit === w.commit ? undefined : w.commit, why: w.why ?? undefined }]);
   if (!checkoutOf(repoDir, w.branch)) git(repoDir, ['branch', '-D', w.branch], { allowFail: true });
-  return [`B${batch.no} reverted at ${short(commit)} · found in ${t.name}: ${how} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
+  return [`B${batch.no} reverted at ${short(commit)} · found in ${t.name}: ${how} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undoTwins(ctx, batch)];
 }
 
 export function closedRevert(ctx, batch, why) {

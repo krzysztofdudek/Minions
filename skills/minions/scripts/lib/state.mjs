@@ -1764,6 +1764,10 @@ const HANDLERS = {
     const p = b.probes.get(e.probe);
     if (p) p.retired = { why: e.why, by: e.by, words: e.words, n: e.n, at: e.at, twin: e.twin ?? null };
   },
+  'probe.unretire'(b, e) {
+    const p = b.probes.get(e.probe);
+    if (p) p.retired = null;
+  },
   'batch.open'(b, e) {
     const cards = e.cards ?? [];
     const first = b.cards.get(cards[0]);
