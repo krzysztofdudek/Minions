@@ -15,6 +15,7 @@ import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
 import { clockMs } from './clock.mjs';
+import { devContainersOf, removeDevContainers } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
 import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread } from './t3flow.mjs';
 
@@ -399,8 +400,10 @@ function dropVisitCheckout(ctx, a) {
   if (own) return `the checkout ${dir} that the visit A${a.no} ran in stays: its branch ${branch} holds commits that are nowhere else`;
   const loose = run(dir, ['rev-list', 'HEAD', ...(batch?.tip ? [`^${batch.tip}`] : []), '--not', '--branches', '--tags', '--remotes']);
   if (loose.status !== 0 || loose.stdout.trim()) return `the checkout ${dir} that the visit A${a.no} ran in stays: its HEAD holds commits that are nowhere else`;
+  const containers = devContainersOf(dir);
   const r = run(repoDir, ['worktree', 'remove', dir]);
   if (r.status !== 0) return `the checkout ${dir} that the visit A${a.no} ran in stays: ${String(r.stderr || r.stdout).trim().split('\n')[0]}`;
+  removeDevContainers(containers);
   if (branch) run(repoDir, ['branch', '-D', branch]);
   return null;
 }
