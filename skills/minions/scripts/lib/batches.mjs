@@ -8,7 +8,7 @@ import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList } from './git.mjs';
 import { removeDevContainers } from './containers.mjs';
 import { runCommand } from './runs.mjs';
-import { runProbe, runWaitingProbes } from './probes.mjs';
+import { runProbe, runProbes, runWaitingProbes } from './probes.mjs';
 import { twinEntries, proveTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
@@ -821,8 +821,9 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(repo).filter((p) => !own.includes(p) && !replaced.has(p.id) && !(skipOwn && members.some((x) => p.batch === x.id))) : [];
   const list = skipOwn ? [...standing, ...returning] : [...own.filter((p) => !replaced.has(p.id)), ...standing];
   out.probes.total = list.length;
-  for (const p of list) {
-    const r = runProbe(ctx, p, dir, { expect: 'pass', where, ...of });
+  const runs = runProbes(ctx, list, dir, { where, ...of });
+  for (const [k, r] of runs.entries()) {
+    const p = list[k];
     if (r.exit !== 0 || r.tampered) {
       const card = nb.cards.get(p.card);
       const isOwn = own.includes(p);
@@ -1172,6 +1173,28 @@ function uncommitted(ctx, batch) {
   return !batch.here && batch.worktree && fs.existsSync(batch.worktree) ? dirtyFiles(batch.worktree, [ctx.rec]) : [];
 }
 
+// the target changed files this batch's checkout changes too (committed since they last stood together, or not committed yet): a landing would conflict there, so the batch catches up while its worker still works
+export function catchUpOf(ctx, batch) {
+  const b = ctx.board();
+  if (!['open', 'back'].includes(batch.state) || batch.here || !batch.worktree || !batch.branch || deliversPr(b) || (batch.result ?? 'merge') !== 'merge' || !fs.existsSync(batch.worktree)) return null;
+  const wt = batch.worktree;
+  const target = targetOf(b, batch.repo ?? null);
+  const tip = revParse(wt, target.ref);
+  const at = revParse(wt, 'HEAD');
+  if (!tip || !at || isAncestor(wt, tip, at)) return null;
+  const base = git(wt, ['merge-base', at, tip], { allowFail: true }).out;
+  if (!base) return null;
+  const moved = git(wt, ['diff', '--no-renames', '--name-only', base, tip], { allowFail: true }).out.split('\n').filter(Boolean);
+  const ours = new Set([...git(wt, ['diff', '--no-renames', '--name-only', base, at], { allowFail: true }).out.split('\n'), ...uncommitted(ctx, batch)]);
+  const files = moved.filter((f) => ours.has(f));
+  return files.length ? { target: target.name, files } : null;
+}
+
+export function catchUpText(ctx, batch, c) {
+  const n1 = ctx.board().cardsOf(batch.active)[0]?.no ?? batch.no;
+  return `${c.target} changed ${filesShown(c.files)}, which this checkout changes too: merge ${c.target} into your branch (git merge ${c.target} -m "${n1}: catch up with ${c.target}"), resolve what conflicts without leaving conflict markers, commit, and keep working on your cards. Catching up is not an attempt.`;
+}
+
 // Asked at the report: after a landing the target holds every tip. Work done in place, or merged before its report, is on the target too, so a commit there is left out only when the record shows that another batch brought it.
 function noOwnCommit(ctx, batch, dir, tip, swaps) {
   const b = ctx.board();
@@ -1380,6 +1403,7 @@ function redAlone(ctx, batch, wt, tip) {
     from: `R${run.no}`, repo: batch.repo ?? null, top: true, done: false,
   }], { silent: true, plainByLead: true });
   ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'waits', detail: `${lc} red on ${b.branchOf(batch.repo ?? null)} at ${short(tip)} by itself`, run: run.id, card: res.card.id, commit: tip }]);
+  // the answer comes last: a check's output can print another batch's commands
   const out = run.tail ? [cut(run.tail, 1500)] : [];
   out.push(`B${batch.no} not charged: ${lc} is red on ${b.branchOf(batch.repo ?? null)} by itself (R${run.no}); filed ${cardLine(ctx, res.card)}; landings in this repository wait until card ${res.card.no} is fixed, then: ${ctx.cmd(`land B${batch.no}`)}`);
   return { lines: out, batch: ctx.board().batches.get(batch.id), busy: true };
@@ -2342,11 +2366,11 @@ function returnedRed(ctx, batch, repoDir, lines) {
 }
 
 function failingProbe(ctx, batch, dir, probes) {
-  for (const p of probes) {
-    const r = runProbe(ctx, p, dir, { expect: 'pass', where: 'landing', batch: batch.id });
-    if (r.exit !== 0 || r.tampered) return { probe: p, card: ctx.board().cards.get(p.card), run: r };
-  }
-  return null;
+  const runs = runProbes(ctx, probes, dir, { where: 'landing', batch: batch.id });
+  const r = runs.at(-1);
+  if (!r || (r.exit === 0 && !r.tampered)) return null;
+  const p = probes[runs.length - 1];
+  return { probe: p, card: ctx.board().cards.get(p.card), run: r };
 }
 
 function undoTwins(ctx, batch) {

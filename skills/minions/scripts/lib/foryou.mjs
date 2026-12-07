@@ -1,0 +1,42 @@
+// what the owner can say to an agent for each thing that waits on him: the page, the hub, owner and the session start show the same names
+const one = (said, means) => ({ said, means });
+
+export function questionSay(name, options) {
+  return [
+    ...options.map((o, i) => one(`${name}: ${i + 1}`, o)),
+    one(`${name}: <your words>`, 'an answer in your own words'),
+    one(`${name}: later`, 'it waits until you can answer'),
+  ];
+}
+
+export function tickSay(name) {
+  return [
+    one(`${name}: tick`, 'the card is done'),
+    one(`${name}: back <what is wrong>`, 'the card returns to a worker with your words'),
+    one(`${name}: later`, 'it waits until you can look'),
+  ];
+}
+
+export function ideaSay(name) {
+  return [
+    one(`${name}: accept`, 'it goes into the work that is ready to start'),
+    one(`${name}: put away`, 'nobody works on it until you bring it back'),
+    one(`${name}: drop`, 'it leaves the board'),
+  ];
+}
+
+export function taskSay(name, proposed) {
+  return [
+    proposed ? one(`${name}: accept`, 'it becomes your task') : one(`${name}: done`, 'you did it; the cards that wait for it go on'),
+    one(`${name}: not mine`, 'the card is dropped'),
+    one(`${name}: later`, 'it waits until you can do it'),
+  ];
+}
+
+export function laterSay(name) {
+  return one(`${name}: now`, 'it comes back now');
+}
+
+export function sayLine(say) {
+  return say.map((x) => x.said).join(' · ');
+}
