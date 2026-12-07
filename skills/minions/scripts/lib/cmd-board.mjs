@@ -4,7 +4,7 @@ import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
-import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
+import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
@@ -78,8 +78,8 @@ export function cmdInit(ctx) {
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);
   ctx.out(`goal: ${cut(goal, 120)}`);
   ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
-  const checkList = cfg.checks().map((c) => c.name + (c.name === cfg.landCheck() ? ' (landing)' : '')).join(', ') || 'none';
-  ctx.out(`checks ${checkList} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
+  const checkList = cfg.checks().map((c) => `${c.name} (${whenText(cfg.gateWhen(c.name))})`).join(', ') || 'none';
+  ctx.out(`checks ${checkList} · standing probes ${whenText(cfg.probesWhen())} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
   if (shared) ctx.out(`other clones read this board from its record line after their first sync: commit ${rec} once, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`);
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>")`);
   ctx.next(ctx.cmd('add "<title>" --c "<criterion>"'));
@@ -185,6 +185,7 @@ function parentMove(ctx, tag) {
   if (!a.has('parent') && !a.bool('unparent')) return null;
   const b = ctx.board();
   if (a.has('parent') && a.bool('unparent')) throw new Refusal('--parent and --unparent say opposite things: give one; nothing is recorded', ctx.retry('', { drop: ['unparent'] }));
+  if (a.has('parent') && a.get('parent') === '') throw new Refusal('--parent is given an empty name: write the tag it moves under, or use --unparent to take the tag out of the tree; nothing is recorded', ctx.retry('', { drop: ['parent'] }));
   const parent = a.has('parent') ? tagArg(ctx, a.get('parent')) : null;
   ctx.requireOwner(parent ? `putting the tag ${tag} under ${parent}` : `taking the tag ${tag} out of the tree`);
   const now = b.tagParent(tag);
@@ -519,6 +520,13 @@ export function forValue(ctx, v, where = '') {
   return 'owner';
 }
 
+export function forEditValue(ctx, v) {
+  if (v == null || v === '') return null;
+  if (v === 'agents') return null;
+  if (v === 'owner') return 'owner';
+  throw new Refusal(`--for takes owner, or agents to hand the task back to the agents; got ${v}`, ctx.retry());
+}
+
 function refuseOwnTaskWithoutWhat(ctx, inputs) {
   if (ctx.isOwner) return;
   inputs.forEach((inp, i) => {
@@ -757,6 +765,11 @@ function sameCriterion(x, y) {
   return !!x && !!y && x.by === y.by && x.text === y.text && (x.check ?? null) === (y.check ?? null);
 }
 
+function refuseHandBack(ctx, card) {
+  if (card.done || card.landed) throw new Refusal(`card ${card.no} is done: the owner's tick closed it, so it stays his`, ctx.cmd(`show ${card.no}`));
+  if (card.by !== ctx.who.by) throw new Refusal(`card ${card.no} is the owner's own task, added by ${card.by}: only the agent that added it hands it back to the agents`, ctx.cmd(`show ${card.no}`));
+}
+
 function editNeedsOwner(b, card, set) {
   if (!card.accepted) return null;
   if (set.tags) {
@@ -920,11 +933,10 @@ export function cmdEdit(ctx) {
   }
   if (a.has('replace-ref')) set.refs = refsArg(ctx, a.all('replace-ref'));
   else if (a.has('ref') || a.has('unref')) {
-    const nextRefs = refsEdit(ctx, card, { add: a.all('ref'), unref: a.all('unref') });
-    if (nextRefs) set.refs = nextRefs;
+    set.refs = refsEdit(ctx, card, { add: a.all('ref'), unref: a.all('unref') }) ?? card.refs ?? [];
   }
   if (a.has('out')) set.out = outArg(ctx, a.get('out'), set.refs ?? card.refs);
-  if (a.has('for')) set.for = forValue(ctx, a.get('for'));
+  if (a.has('for')) set.for = forEditValue(ctx, a.get('for'));
   if (a.has('needs')) set.needs = needsList(ctx, a.all('needs'));
   if (a.has('result') || a.has('on')) {
     const r = resultValue(ctx, a.has('result') ? a.get('result') : card.result, a.has('on') ? a.get('on') : a.has('result') && a.get('result') !== 'record' ? null : card.on);
@@ -948,6 +960,7 @@ export function cmdEdit(ctx) {
     const ob = b.batchOf(card);
     throw new Refusal(`card ${card.no} is in work in B${ob.no}: it becomes ${(set.kind ?? card.kind) === 'requirement' ? 'a requirement' : "the owner's own task"} only out of a batch, since no worker may carry it`, ctx.cmd(`cancel B${ob.no} --why "…"`));
   }
+  if ('for' in set && card.for === 'owner' && set.for == null && !ctx.isOwner) refuseHandBack(ctx, card);
   const owners = editNeedsOwner(b, card, set);
   if (owners) ctx.requireOwner(`on an accepted card, ${owners}`);
   if (set.tags) refuseNewTag(ctx, set.tags);
@@ -1297,7 +1310,7 @@ export function reachText(b, d) {
   const day = b.endDate(d);
   if (day && !d.ended && !b.decisionInForce(d)) return `reaches nobody (ended at the start of ${day})`;
   const roles = r.roles.includes('all') ? 'every brief' : r.roles.map((x) => (x === 'lead' ? 'the lead' : x + 's')).join(' and ');
-  const filters = r.filters.map((f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.replace(':', ' '))).join(' and ');
+  const filters = r.filters.map((f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.replace(':', ' '))).join(' and ');
   return `reaches ${roles}${filters ? ` holding ${filters}` : ''}${d.boundary ? ', printed first' : ''}${day ? `, until ${day}` : ''}`;
 }
 
@@ -1345,6 +1358,24 @@ function untilDate(ctx, day) {
   return `date:${day}`;
 }
 
+function overArg(ctx, { scope, boundary, replaces }) {
+  const b = ctx.board();
+  const list = ctx.args.all('over').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']));
+  if (!list.length) return [];
+  const none = 'nothing is recorded';
+  if (boundary) throw new Refusal(`a boundary holds over every rule already: --over is for a rule; ${none}`, ctx.retry('', { drop: ['over'] }));
+  const probe = { id: '', n: Infinity, scope, boundary: false };
+  for (const x of list) {
+    if (replaces.some((r) => r.id === x.id)) throw new Refusal(`D${x.no} is replaced by this decision, so it holds over nothing: give it once, as --replaces or --over; ${none}`, ctx.retry('', { drop: ['over'] }));
+    if (!b.decisionInForce(x)) throw new Refusal(`D${x.no} is not in force, so nothing gives way to this rule; ${none}`, ctx.cmd('list decisions'));
+    if (x.boundary) throw new Refusal(`D${x.no} is a boundary, and a boundary always holds; no rule is recorded over it; ${none}`, ctx.retry('', { drop: ['over'] }));
+    if (!b.meet(probe, x)) throw new Refusal(`D${x.no} reaches no card in a brief this rule reaches (D${x.no} ${reachText(b, x)}), so it never stands beside it: --over names a rule it meets; ${none}`, ctx.retry('', { drop: ['over'] }));
+  }
+  const owners = list.filter((x) => x.by === 'owner');
+  if (owners.length) ctx.requireOwner(`a rule over ${owners.map((x) => 'D' + x.no).join(' ')}`);
+  return list;
+}
+
 export function cmdDecide(ctx) {
   const a = ctx.args;
   const text = a.pos.join(' ');
@@ -1371,10 +1402,11 @@ export function cmdDecide(ctx) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(u)) until = untilDate(ctx, u);
     else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + tagArg(ctx, u);
   }
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }]);
+  const over = overArg(ctx, { scope, boundary: a.bool('boundary'), replaces });
+  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
-  ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}`);
+  ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}${over.length ? ` · holds over ${over.map((x) => 'D' + x.no).join(' ')} where they contradict each other` : ''}`);
   overlapLines(nb, nd).forEach((l) => ctx.out(l));
 }
 
