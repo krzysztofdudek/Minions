@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
+import { probeFiles, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
@@ -314,6 +314,9 @@ export function verdict(ctx, review, data, code) {
     if (raw.probe && missing.length) {
       f.cmd = null;
       lines.push(`"${cut(f.title, 60)}": ${probeMissingText(missing)}: it becomes a card${f.blocks ? ', not a blocker' : ' without it'}`);
+    } else if (raw.probe && namesProbeFolder(ctx.root, raw.probe)) {
+      f.cmd = null;
+      lines.push(`"${cut(f.title, 60)}": ${probeFolderText(ctx.root)}: it becomes a card${f.blocks ? ', not a blocker' : ' without it'}`);
     } else if (raw.probe) {
       const run = runCommand(ctx, { check: 'probe', cmd: raw.probe, repo: review.repo ?? null, where: review.kind === 'batch' ? 'batch' : 'review', batch: batch?.id, review: review.id, cwd: dir, timeout: PROBE_TIMEOUT, expect: 'fail' });
       f.run = run.id;
