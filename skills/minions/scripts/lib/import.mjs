@@ -10,6 +10,7 @@ import { Refusal, UsageError, plural, cut, nowIso, localDay } from './util.mjs';
 
 export const TABLE_FILE = 'Jarl import.md';
 const DEFAULT_KINDS = { bug: 'defect' };
+const ANALYSIS_KINDS = ['analysis', 'concern', 'concerns', 'finding', 'findings', 'gap', 'gaps', 'insight', 'insights', 'observation', 'observations'];
 export const DIFFICULTY_OF_TIER = { light: 'mechanical', standard: 'ordinary', strong: 'hard' };
 const ROLE_OF = { worker: 'worker', reviewer: 'reviewer', jarl: 'lead', coordinator: 'lead', merger: 'lead', takeover: 'lead' };
 export const IMPORTER = 'jarl';
@@ -170,9 +171,11 @@ export function cmdImport(ctx) {
   const loop = readJarlLoop(folder, ctx.retry());
   if (!dry) ctx.requireOwner('importing a Jarl loop onto the board');
   const p = plan(ctx, loop, kinds, patterns);
-  const kindsText = [...new Set(loop.issues.map((i) => String(i.kind ?? '').toLowerCase()).filter(Boolean))].sort().map((k) => `${k} → ${kinds[k] ?? 'task'}`).join(' · ');
+  const jarlKinds = [...new Set(loop.issues.map((i) => String(i.kind ?? '').toLowerCase()).filter(Boolean))].sort();
+  const kindsText = jarlKinds.map((k) => `${k} → ${kinds[k] ?? 'task'}`).join(' · ');
+  const analysis = jarlKinds.filter((k) => ANALYSIS_KINDS.includes(k) && !(k in kinds));
   ctx.out(`Jarl loop ${loop.dir} · format ${JARL_FORMAT} · ${plural(loop.issues.length, 'issue')} · ${plural(loop.rulings.length, 'ruling')}`);
-  if (dry) return report(ctx, loop, p, kindsText, null);
+  if (dry) return report(ctx, loop, p, kindsText, null, analysis);
 
   const idOf = (origin, written) => written.find((e) => e.imported === origin)?.id ?? p.onBoard.get(origin)?.id ?? p.decided.get(origin)?.id ?? null;
   const base = p.b.maxRank();
@@ -228,7 +231,7 @@ export function cmdImport(ctx) {
   return report(ctx, loop, { ...p, written }, kindsText, table);
 }
 
-function report(ctx, loop, p, kindsText, table) {
+function report(ctx, loop, p, kindsText, table, analysis = []) {
   const dry = table == null;
   const renewed = p.renewed;
   const states = { open: 0, done: 0, dropped: 0, parked: 0 };
@@ -267,6 +270,7 @@ function report(ctx, loop, p, kindsText, table) {
   for (const c of turned) ctx.out(`as an idea: issue ${c.i.no}, because the owner's ruling ${c.i.turnedDown} settles it`);
   if (p.kept.cards || p.kept.rulings) ctx.out(`already on the board, left as they are: ${plural(p.kept.cards, 'card')} · ${plural(p.kept.rulings, 'decision')}`);
   if (kindsText) ctx.out(`kinds: ${kindsText}`);
+  if (dry && analysis.length) ctx.out(`kinds that read as analysis, not tasks: ${analysis.join(', ')} · to file them as requirements: --kind ${analysis.map((k) => `${k}=requirement`).join(' --kind ')}`);
   const label = (d) => {
     if (dry) return d.r.slug;
     const ev = p.written.find((e) => e.imported === d.origin);
