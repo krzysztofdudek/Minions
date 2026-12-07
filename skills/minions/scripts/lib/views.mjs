@@ -64,9 +64,26 @@ export function roleNames(b) {
   return out;
 }
 
-export function decisionLine(b, d) {
+export function groundText(b, d) {
+  const reach = b.decisionReach(d);
+  if (reach.once) return '';
+  const parts = reach.filters.map((f) => {
+    const i = f.indexOf(':');
+    const k = f.slice(0, i);
+    const v = f.slice(i + 1);
+    if (k === 'tag') return `tag ${[...b.tagAncestors(v)].reverse().concat(v).join(' › ')}`;
+    if (k === 'card') return `card ${b.cardsOf(v.split(',')).map((c) => c.no).join(' ')}`;
+    return `${k} ${v}`;
+  });
+  return parts.length ? `[${parts.join(' · ')}]` : '';
+}
+
+export function decisionLine(b, d, among = null, { ground: named = true } = {}) {
   const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
-  return `D${d.no} (${who}): ${d.text}`;
+  const ground = named ? groundText(b, d) : '';
+  const over = (d.over ?? []).filter((id) => !among || among.has(id)).map((id) => b.label(id));
+  const gives = among ? [...among].filter((id) => (b.decisions.get(id)?.over ?? []).includes(d.id)).map((id) => b.label(id)) : [];
+  return `D${d.no} (${who})${ground ? ` ${ground}` : ''}${over.length ? ` holds over ${over.join(' ')}` : ''}${gives.length ? ` gives way to ${gives.join(' ')}` : ''}: ${d.text}`;
 }
 
 export function requirementRows(b) {
@@ -118,7 +135,7 @@ export function decisionsAboutLines(b, card) {
 }
 
 export function decidedJson(b) {
-  return b.agentDecisionsSince(b.seen?.n ?? 0).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, at: d.at, scope: d.scope, reach: reachText(b, d), answers: d.answers ? b.label(d.answers) : null, holds: b.heldIfEnded(d.id).length }));
+  return b.agentDecisionsSince(b.seen?.n ?? 0).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, at: d.at, scope: b.scopeCardNumbers(d.scope), reach: reachText(b, d), answers: d.answers ? b.label(d.answers) : null, holds: b.heldIfEnded(d.id).length }));
 }
 
 export function consoleRules(b) {
@@ -651,10 +668,12 @@ export function cmdShow(ctx) {
       out.push(`${b.decisionInForce(ent) ? 'in force' : 'ended'} · ${reachText(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
       if (ent.ended) out.push(`ended by ${b.label(ent.ended.by)}`);
       if (ent.overturns) out.push(`overturns ${b.label(ent.overturns)}`);
+      if (ent.over?.length) out.push(`holds over ${ent.over.map((id) => b.label(id)).join(' ')} where they contradict each other`);
+      if (b.givesWayTo(ent).length) out.push(`gives way to ${b.givesWayTo(ent).map((x) => `D${x.no}`).join(' ')} where they contradict each other`);
       if (b.builtUnder(ent.id).length) out.push(`built under it: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       const letIn = [...b.cards.values()].filter((c) => c.accepted?.rule === 'decision' && c.accepted.decision === ent.id).sort(compareNos);
       if (letIn.length) out.push(`let in ${plural(letIn.length, 'card')}:`, ...letIn.map((c) => `  ${cardShort(b, c)} (${b.column(c)})`));
-      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: b.scopeCardNumbers(ent.scope), by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
+      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: b.scopeCardNumbers(ent.scope), by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, over: (ent.over ?? []).map((id) => b.label(id)), givesWayTo: b.givesWayTo(ent).map((x) => `D${x.no}`), ground: groundText(b, ent) || null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
       break;
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
@@ -735,7 +754,7 @@ function tagFacts(b, tag, inForce) {
 const rulesInForce = (b) => b.decisionsInForce().filter((d) => !b.decisionReach(d).once);
 
 function ruleLines(b, tag, inForce) {
-  return inForce.filter((d) => d.scope.includes(`tag:${tag}`)).map((d) => `${d.boundary ? 'boundary ' : ''}${cut(decisionLine(b, d).replace(/\s+/g, ' '), 200)}`);
+  return inForce.filter((d) => d.scope.includes(`tag:${tag}`)).map((d) => `${d.boundary ? 'boundary ' : ''}${cut(decisionLine(b, d, null, { ground: false }).replace(/\s+/g, ' '), 200)}`);
 }
 
 const stateText = (state) => (state === 'parked' ? 'put away' : state);

@@ -44,7 +44,7 @@ test('a stuck question about a standing check that a lead ruled before names tha
 
   const ctx = libCtx(e);
   const again = e.ok(['brief', `L${openLead(ctx, 'stuck', q2.id).no}`]);
-  assert.match(again, new RegExp(`A question of this kind was ruled before, and this one may be the same: D${ruling.no} \\(lead\\): May the standing probe P3`));
+  assert.match(again, new RegExp(`A question of this kind was ruled before, and this one may be the same: D${ruling.no} \\(lead\\) \\[card 1\\]: May the standing probe P3`));
   assert.match(again, /on the second time, when it is technical: answer it as above and record the rule too/);
   assert.match(again, /minions decide "<the rule, in plain words>" --scope lead --scope area:briefs/);
   assert.match(again, /on the second time, when it is his/);

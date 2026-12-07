@@ -199,6 +199,8 @@ A probe is one shell command that exits non-zero while the thing its card descri
   Those files are hashed (sha256) at registration.
   A file the command names there must exist at registration; a missing one is refused.
   Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+- A probe command that names a file of the board's folder by a path from its own folder (`.minions/probes/…`) runs from the board root, where that folder is: the folder is not in git, so no batch or target checkout has it.
+  Every other probe runs in the checkout it is given, and a probe twin follows the same rule.
 - A probe command that names the main checkout by its absolute path, outside `{probes}`, is refused on a card not yet landed.
   The refusal says to write the command against `{dir}`, the checkout the probe runs in: the main checkout gets the change only when the batch lands.
   A probe in a worker's report is not refused, since the report is already recorded: its card is filed without the probe, and the report says why.
@@ -288,9 +290,9 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
   When two copies of the record each set one half of a loop and meet, the half that comes later in the record's order is not taken, on every copy alike, and the tag's history, the board's activity feed and `filed` say so.
   A card still carries any number of tags; its tags are the ones it names, and a tag's parents are not added to it.
   The cards of a tag are those that carry it or a tag under it, at any depth, so moving a tag under another release is one change: the tag's progress and the cards `show <tag>` and `list tags` count, its closing question, putting it away, a question or an item put off until it (`--not-before`, `later --until`) and `gate --tag` all read the cards of the tags under it too.
-  A rule scoped to a tag reaches the briefs of its own cards only, as before.
+  A rule scoped to a tag reaches the briefs of the cards of the tag, so also those of the tags under it, at any depth, and never those of a sibling (7.4 `decide`).
   A record without parents reads as before.
-- A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag.
+- A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag or of a tag under it.
 - A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`.
 - `list tags [--family <f>]` shows the tags by family (7.3).
 
