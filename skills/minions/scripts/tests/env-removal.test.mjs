@@ -16,7 +16,8 @@ test('env: removing a folder ends the agent the engine started into it', async (
   const e = new Env({ git: false });
   const agents = path.join(e.dir, '.minions', 'local', 'agents');
   fs.mkdirSync(agents, { recursive: true });
-  const agent = spawn(process.execPath, ['-e', writer(e.base, 20000)], { detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true });
+  // the writer outlives the wait for its writes, so a busy machine that slows its writes cannot end it before the removal does
+  const agent = spawn(process.execPath, ['-e', writer(e.base, 2 * PATIENCE)], { detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true });
   try {
     fs.writeFileSync(path.join(agents, 'A1.pid'), String(agent.pid));
     await until('the agent writes into the folder', () => fs.readdirSync(e.base).length > 500);
