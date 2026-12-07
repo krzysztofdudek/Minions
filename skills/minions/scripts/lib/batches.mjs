@@ -1535,7 +1535,6 @@ function dirsOf(wt) {
   return [...new Set([wt, realpath(wt)])];
 }
 
-// a container that keeps running is named, not removed: the probe that guards this line clears a stuck folder through the containers still listed for it
 function containerLines(dirs, wt) {
   const ids = devContainers(dirs);
   return ids.length ? [`the dev container ${ids.join(', ')} of the checkout ${wt} keeps running: docker rm -f ${ids.join(' ')} removes it`] : [];
