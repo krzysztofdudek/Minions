@@ -875,17 +875,18 @@ export function intakeOf(ctx, b, now = clockMs()) {
     const did = e.do === 'card.accept' ? 'taken' : e.do === 'card.mark' ? { deferred: 'put', dropped: 'dropped' }[e.state] : null;
     if (!did || e.by !== 'lead' || !(Date.parse(e.at) >= since) || !Array.isArray(e.cards)) continue;
     const cards = e.cards.map((id) => b.cards.get(id)).filter(Boolean);
-    for (const c of cards) last.set(c.id, { card: c, did });
+    for (const c of cards) last.set(c.id, { card: c, did, n: e.n });
     if (e.line) lines.push({ text: e.line, cards: cards.map((c) => c.no) });
   }
   if (!last.size) return null;
-  const cards = [...last.values()].map(({ card, did }) => ({ no: card.no, title: card.title, did, undo: undoOfDay(b, card, did) }));
+  const cards = [...last.values()].map(({ card, did, n }) => ({ no: card.no, title: card.title, did, undo: undoOfDay(b, card, did, n) }));
   return { label: DAY_LABEL, cards, lines };
 }
 
-function undoOfDay(b, c, did) {
+// the undo is offered only while the card stands as the lead's own act left it: a mark someone set after it is theirs to undo, not the lead's
+function undoOfDay(b, c, did, n) {
   if (did === 'taken') return b.column(c) === 'ready' ? 'drop' : null;
-  return c.mark === 'deferred' || c.mark === 'dropped' ? 'bring back' : null;
+  return c.markN === n && (c.mark === 'deferred' || c.mark === 'dropped') ? 'bring back' : null;
 }
 
 export function intakeOut(ctx, b, { sentences = Infinity } = {}) {
