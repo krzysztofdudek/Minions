@@ -135,7 +135,7 @@ export function decisionsAboutLines(b, card) {
 }
 
 export function decidedJson(b) {
-  return b.agentDecisionsSince(b.seen?.n ?? 0).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, at: d.at, scope: d.scope, reach: reachText(b, d), answers: d.answers ? b.label(d.answers) : null, holds: b.heldIfEnded(d.id).length }));
+  return b.agentDecisionsSince(b.seen?.n ?? 0).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, at: d.at, scope: b.scopeCardNumbers(d.scope), reach: reachText(b, d), answers: d.answers ? b.label(d.answers) : null, holds: b.heldIfEnded(d.id).length }));
 }
 
 export function consoleRules(b) {
