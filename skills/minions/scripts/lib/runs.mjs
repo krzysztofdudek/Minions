@@ -280,6 +280,10 @@ export function runCommand(ctx, o) {
     sawRed = true;
   }
   if (tidy) removeNew(top, before);
+  return recordDone(ctx, o, { commit, dirty, r, flaky, tmpLog });
+}
+
+function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog }) {
   const output = readText(tmpLog);
   const tail = tailLines(output);
   const log = sha256File(tmpLog);
@@ -288,9 +292,90 @@ export function runCommand(ctx, o) {
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
     not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, log,
   })]);
-  fs.renameSync(tmpLog, path.join(runsDir, `R${ev.no}.log`));
+  fs.renameSync(tmpLog, path.join(ctx.local('runs'), `R${ev.no}.log`));
   if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev);
   return ev;
+}
+
+// Runs commands that are expected to pass, up to `limit` at once, and records them in the order given, as runCommand would one after another: the first red is the last one recorded, and none is started after it. A job marked alone runs with no other.
+export function runTogether(ctx, jobs, limit) {
+  if (!jobs.length) return [];
+  const runsDir = ownerOnlyDir(ctx.local('runs'));
+  const token = randomBase36(10);
+  const prepared = jobs.map(({ o, alone }, i) => {
+    const top = topLevel(o.cwd);
+    return {
+      o, alone: !!alone, top,
+      commit: top ? head(top) : null,
+      dirty: top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false,
+      tidy: batchWorktree(ctx, o, top),
+      log: path.join(runsDir, `.log-${token}-${i}.log`),
+      file: path.join(runsDir, `.x-${token}-${i}.json`),
+      result: path.join(runsDir, `.x-${token}-${i}.result.json`),
+    };
+  });
+  const many = path.join(runsDir, `.x-${token}.json`);
+  try {
+    return together(ctx, prepared, limit, many);
+  } finally {
+    for (const x of prepared) for (const f of [x.file, x.result, x.log]) fs.rmSync(f, { force: true });
+    fs.rmSync(many, { force: true });
+  }
+}
+
+function together(ctx, prepared, limit, many) {
+  const tidyTops = [...new Set(prepared.filter((x) => x.tidy).map((x) => x.top))];
+  const before = new Map(tidyTops.map((t) => [t, untracked(t)]));
+  for (const x of prepared) {
+    const cmd = substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir: x.o.cwd, root: ctx.root });
+    fs.writeFileSync(x.log, '');
+    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, x.o.cwd), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check }, { mode: 0o600 });
+  }
+  writeJson(many, { limit: Math.max(1, limit), jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
+  const started = clockMs();
+  spawnSync(process.execPath, [SCRIPT, '_exec-many', many], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
+  const ended = clockMs();
+  for (const [t, had] of before) removeNew(t, had);
+  const out = [];
+  for (const x of prepared) {
+    const r = readJson(x.result, null);
+    // jobs start in order and none after a red, so a job before the first red without a result could not be started at all
+    if (!r || (r.exit !== 0 && gapDuring(ctx, started, ended))) {
+      out.push(runCommand(ctx, x.o));
+      break;
+    }
+    out.push(recordDone(ctx, x.o, { commit: x.commit, dirty: x.dirty, r, tmpLog: x.log }));
+    if (r.exit !== 0) break;
+  }
+  return out;
+}
+
+export async function execManyMain(arg) {
+  const spec = readJson(arg, null);
+  if (!spec) return 2;
+  const jobs = spec.jobs ?? [];
+  let next = 0;
+  let running = 0;
+  let alone = false;
+  let red = false;
+  await new Promise((done) => {
+    const pump = () => {
+      while (!red && !alone && next < jobs.length && running < spec.limit && !(jobs[next].alone && running > 0)) {
+        const job = jobs[next++];
+        running++;
+        if (job.alone) alone = true;
+        execMain(job.file).catch(() => {}).then(() => {
+          running--;
+          if (job.alone) alone = false;
+          if ((readJson(job.result, null)?.exit ?? 1) !== 0) red = true;
+          pump();
+        });
+      }
+      if (!running && (red || next >= jobs.length)) done();
+    };
+    pump();
+  });
+  return 0;
 }
 
 function fileFlaky(ctx, check, ev) {

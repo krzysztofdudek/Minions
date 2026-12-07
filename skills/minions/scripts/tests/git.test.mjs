@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, git, commitFile, SCRIPT, until, waitForGo, stubDocker, imageOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, until, waitForGo, explainFailure, stubDocker, imageOf } from './helpers.mjs';
 
 function setup(e, { check = true } = {}) {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nconsole.log('checking ' + process.cwd());\nif (fs.existsSync('BROKEN')) { console.log('BROKEN found'); process.exit(1); }\nconsole.log('all good');\n");
@@ -282,7 +282,7 @@ test('probes: refused when passing, done only when green on the target, not by t
   assert.equal(tam.tampered, 'x/has-a.mjs');
 }));
 
-test('a card reopened after its fix landed gets a new probe shown red on a commit before the fix', withEnv({}, (e) => {
+test('a card reopened after its fix landed gets a new probe shown red on a commit before the fix', withEnv({}, explainFailure((e) => {
   setup(e);
   const probes = path.join(e.dir, '.minions', 'probes');
   fs.mkdirSync(path.join(probes, 'x'), { recursive: true });
@@ -306,7 +306,7 @@ test('a card reopened after its fix landed gets a new probe shown red on a commi
   assert.equal(e.events().find((x) => x.id === p.run).commit, before);
   assert.equal(e.run(['probe', '1', 'true', '--at', 'no-such-commit']).code, 1);
   assert.deepEqual(git(e.dir, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).length, 1);
-}));
+})));
 
 test('--here batches and land --here attach existing commits; side work is counted before and zero after', withEnv({}, (e) => {
   setup(e);
