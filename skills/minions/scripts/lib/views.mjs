@@ -76,9 +76,9 @@ export function groundText(b, d) {
   return parts.length ? `[${parts.join(' · ')}]` : '';
 }
 
-export function decisionLine(b, d, among = null) {
+export function decisionLine(b, d, among = null, { ground: named = true } = {}) {
   const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
-  const ground = groundText(b, d);
+  const ground = named ? groundText(b, d) : '';
   const over = (d.over ?? []).filter((id) => !among || among.has(id)).map((id) => b.label(id));
   const gives = among ? [...among].filter((id) => (b.decisions.get(id)?.over ?? []).includes(d.id)).map((id) => b.label(id)) : [];
   return `D${d.no} (${who})${ground ? ` ${ground}` : ''}${over.length ? ` holds over ${over.join(' ')}` : ''}${gives.length ? ` gives way to ${gives.join(' ')}` : ''}: ${d.text}`;
@@ -742,7 +742,7 @@ function tagFacts(b, tag, inForce) {
 const rulesInForce = (b) => b.decisionsInForce().filter((d) => !b.decisionReach(d).once);
 
 function ruleLines(b, tag, inForce) {
-  return inForce.filter((d) => d.scope.includes(`tag:${tag}`)).map((d) => `${d.boundary ? 'boundary ' : ''}${cut(decisionLine(b, d).replace(/\s+/g, ' '), 200)}`);
+  return inForce.filter((d) => d.scope.includes(`tag:${tag}`)).map((d) => `${d.boundary ? 'boundary ' : ''}${cut(decisionLine(b, d, null, { ground: false }).replace(/\s+/g, ' '), 200)}`);
 }
 
 const stateText = (state) => (state === 'parked' ? 'put away' : state);
