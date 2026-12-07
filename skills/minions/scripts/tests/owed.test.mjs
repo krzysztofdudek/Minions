@@ -167,10 +167,10 @@ test('a change of references records no duty, whether a card is pointed at anoth
   e.ok(['add', 'two', '--c', '[see] ok', '--words', 'w']);
   e.ok(['owed', 'jira', 'enter:ready', 'Select {key}', '--words', 'the table']);
   e.ok(['owed', 'jira', 'leave:ready', 'Unselect {key}', '--words', 'the table']);
-  e.ok(['edit', '1', '--ref', 'jira:B-2']);
-  e.ok(['edit', '2', '--ref', 'jira:C-3']);
-  e.ok(['edit', '2', '--ref', '']);
-  e.ok(['edit', '1', '--ref', 'jira:A-1']);
+  e.ok(['edit', '1', '--replace-ref', 'jira:B-2']);
+  e.ok(['edit', '2', '--replace-ref', 'jira:C-3']);
+  e.ok(['edit', '2', '--replace-ref', '']);
+  e.ok(['edit', '1', '--replace-ref', 'jira:A-1']);
   assert.deepEqual(duties(e, true), []);
 
   e.ok(['dispatch', '1', '--here']);

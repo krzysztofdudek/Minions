@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, parts } from './helpers.mjs';
+import { withEnv, script, git, commitFile, parts, probeScript } from './helpers.mjs';
 
 const col = (e, no) => e.json(['show', String(no)]).column;
 
@@ -10,7 +10,7 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   const out = e.ok(['init', 'ship the board', '--words', 'ship it']);
   assert.match(out, /no landing check: work will land unverified by a machine \(minions set checks.fast.cmd "<command>"\)/);
   assert.equal(out.split('\n').filter((l) => l && !l.startsWith('no landing') && !l.startsWith('next:')).length, 4);
-  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const bulk = path.join(e.base, 'cards.json');
   fs.writeFileSync(bulk, JSON.stringify({ defaults: { area: 'ui' }, cards: [
     { plain: 'The owner would lose time.', title: 'an agent task' },
@@ -58,7 +58,7 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
 
 test('owner-only changes are refused without words and recorded with them', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   e.ok(['add', '--plain', 'The owner would lose time.', 'a card']);
   const cases = [
     [['goal', 'other']],

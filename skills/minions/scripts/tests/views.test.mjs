@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, parts } from './helpers.mjs';
+import { withEnv, script, parts, probeScript } from './helpers.mjs';
 
 const column = (e, no) => e.json(['show', String(no)]).column;
 
@@ -121,7 +121,7 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   assert.match(e.ok(['health']), /side work: 0 commits/);
   assert.ok(e.json(['stats']).cards.columns.ready === 3);
   assert.match(e.ok(['list', 'decisions']), /no decisions/);
-  const fail = script(e, 'f.mjs', 'process.exit(2)');
+  const fail = probeScript(e, 'f.mjs', 'process.exit(2)');
   e.ok(['probe', '1', fail]);
   assert.match(e.ok(['probes']), /P1 card 1 · last red \(R1\)/);
 }));

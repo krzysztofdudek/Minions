@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
@@ -420,6 +420,13 @@ export function script(env, name, code) {
   return `node "${file}"`;
 }
 
+export function probeScript(env, name, code, root = env.dir) {
+  const file = path.join(root, '.minions', 'probes', 't', name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, code);
+  return `node {probes}/t/${name}`;
+}
+
 export function codeOf(out) {
   return out.match(/--code ([a-z0-9]+)/)?.[1];
 }
@@ -463,17 +470,25 @@ export function parts({ meanwhile, blocks, options, context = 'The work needs th
   return flags;
 }
 
-// stands in for docker; the tool finds it only with PATH set to the returned PATH
-export function stubDocker(e, containers) {
+// the image reference the devcontainer CLI gives a folder: vsc-<the folder's name>-<sha256 of its path>-uid
+export function imageOf(folder) {
+  return `vsc-${path.basename(folder)}-${createHash('sha256').update(folder).digest('hex')}-uid:latest`;
+}
+
+// stands in for docker; the tool finds it only with PATH set to the returned PATH. `images` maps each image reference to true
+export function stubDocker(e, containers, images = {}) {
   const bin = path.join(e.base, 'docker-bin');
   const state = path.join(e.base, 'containers.json');
+  const imagesState = path.join(e.base, 'images.json');
   const log = path.join(e.base, 'docker.log');
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(state, JSON.stringify(containers));
+  fs.writeFileSync(imagesState, JSON.stringify(images));
   fs.writeFileSync(path.join(bin, 'docker'), `#!${process.execPath}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const all = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
+const imgs = JSON.parse(fs.readFileSync(${JSON.stringify(imagesState)}, 'utf8'));
 fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 if (args[0] === 'ps') {
   const label = args.find((a) => a.startsWith('label=devcontainer.local_folder=')).slice('label=devcontainer.local_folder='.length);
@@ -483,11 +498,17 @@ if (args[0] === 'rm') {
   for (const id of args.slice(1).filter((a) => !a.startsWith('-'))) delete all[id];
   fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(all));
 }
+if (args[0] === 'images') for (const ref of Object.keys(imgs)) console.log(ref);
+if (args[0] === 'rmi') {
+  for (const ref of args.slice(1)) delete imgs[ref];
+  fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));
+}
 `, { mode: 0o755 });
   return {
     PATH: `${bin}${path.delimiter}${process.env.PATH}`,
     set: (next) => fs.writeFileSync(state, JSON.stringify(next)),
     left: () => JSON.parse(fs.readFileSync(state, 'utf8')),
+    imagesLeft: () => JSON.parse(fs.readFileSync(imagesState, 'utf8')),
     calls: (verb) => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []).filter((c) => c.startsWith(`${verb} `)),
   };
 }

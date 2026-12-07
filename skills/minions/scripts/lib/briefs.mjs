@@ -4,7 +4,7 @@ import { unheldWaits, unshownWaits } from './waits.mjs';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
-import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards } from './batches.mjs';
+import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
 import { probesDir, runLine, substitute } from './runs.mjs';
 import { reviewProbeFolder } from './probes.mjs';
 import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
@@ -171,6 +171,8 @@ export function workerBrief(ctx, batch) {
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`);
   if (batch.result === 'show') out.push(`Result: show, not merged: commit your work; the tool keeps it on the branch ${keptBranch(b, batch)} for someone who is not you to look at, and merges nothing into ${b.branchOf(batch.repo ?? null)}. Hand in at least one exhibit, or an address to look at in "links".`);
   else if (batch.result === 'record') out.push(`Result: record only: nothing you commit lands, and no commit is expected. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);
+  const catchUp = catchUpOf(ctx, batch);
+  section(out, 'Catch up first', catchUp ? [catchUpText(ctx, batch, catchUp)] : []);
   const dec = decisions(b, 'worker', cards);
   section(out, 'Boundaries', dec.boundaries);
   const cl = [];

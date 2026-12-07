@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr, tidyFinished } from './batches.mjs';
+import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr, tidyFinished, catchUpOf, catchUpText } from './batches.mjs';
 import { gatesAfter } from './gates.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
 import { brief, visitBrief, leadSituation } from './briefs.mjs';
@@ -144,6 +144,9 @@ export function cmdRun(ctx) {
     return { run: `R${run.no}`, state: 'running' };
   }
   ctx.out(runLine(nb, run));
+  const told = w.batch ? nb.batches.get(w.batch) : null;
+  const catchUp = told ? catchUpOf(ctx, told) : null;
+  if (catchUp) ctx.out(`B${told.no} ${catchUpText(ctx, told, catchUp)}`);
   if (r.flakyCard) ctx.out(r.flakyCard);
   if (run.exit !== 0) {
     ctx.exitCode = 1;

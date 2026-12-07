@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, SCRIPT, codeOf, parts } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, codeOf, parts, probeScript } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const inboxDir = (e) => path.join(e.dir, '.minions', 'local', 'inbox');
@@ -80,7 +80,7 @@ test('ask --option keeps the choices on the question for show, owner and the boa
 
 test('a probe of the batch that fails only after the merge is a landing failure of kind probe', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const probe = script(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('x.txt') && !fs.existsSync('other.txt') ? 0 : 1);\n");
+  const probe = probeScript(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('x.txt') && !fs.existsSync('other.txt') ? 0 : 1);\n");
   e.ok(['add', 'x', '--c', '[see] ok', '--area', 'x', '--words', 'w']);
   e.ok(['probe', '1', probe]);
   const wt = wtOf(e.ok(['dispatch', '1']));

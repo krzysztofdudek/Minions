@@ -6,14 +6,14 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY } from './probes.mjs';
+import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample, openPlainCall } from './plain.mjs';
 import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
-import { refsArg, refuseRepeats } from './refs.mjs';
+import { refsArg, refsEdit, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
@@ -572,6 +572,12 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       probeNote = `${mainCheckoutText(ctx.root)}; card filed without it: ${MAIN_CHECKOUT_WAY}`;
       probe = null;
     }
+    const outside = probe ? fileOutside(ctx.root, probe, [inp.probeOpts?.cwd, ctx.repoDir(inp.repo ?? null, { quiet: true })]) : null;
+    if (outside) {
+      if (!inp.probeOpts) throw fileOutsideRefusal(ctx.root, outside);
+      probeNote = `${fileOutsideText(outside)}; card filed without it: write it under ${probesDir(ctx.root)} and name it as {probes}/<its path there>`;
+      probe = null;
+    }
     const shapeless = inp.fallback && !criteria.length;
     if (shapeless && !probe) ev.criteria = [resolvedCriterion(ev.title)];
     const items = [ev];
@@ -656,7 +662,7 @@ function addToCard(ctx, card, inp) {
   if (tags.length && (!card.accepted || ctx.isOwner)) for (const t of new Set([...card.tags, ...tags])) flags.push('--tag', t);
   if (inp.probe) flags.push('--probe', inp.probe);
   const refs = (inp.refs ?? []).filter((r) => !card.refs.includes(r));
-  if (refs.length) for (const r of [...card.refs, ...refs]) flags.push('--ref', r);
+  for (const r of refs) flags.push('--ref', r);
   if (!criteria.length && !flags.length) criteria.push('<criterion>');
   const critFlag = card.criteria.length ? '--add-c' : '--c';
   for (const c of criteria) flags.push(critFlag, c);
@@ -774,7 +780,7 @@ function editNeedsOwner(b, card, set) {
   return null;
 }
 
-const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'out', 'for', 'needs', 'result', 'on', 'probe'];
+const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'unref', 'replace-ref', 'out', 'for', 'needs', 'result', 'on', 'probe'];
 
 function linkTargets(ctx, card, tokens, flag) {
   const b = ctx.board();
@@ -903,7 +909,15 @@ export function cmdEdit(ctx) {
   }
   if (a.has('repo')) set.repo = a.get('repo') || null;
   if (a.has('doc')) set.doc = docFromFlag(ctx) || null;
-  if (a.has('ref')) set.refs = refsArg(ctx, a.all('ref'));
+  if (a.has('replace-ref') && (a.has('ref') || a.has('unref'))) {
+    throw new Refusal(`card ${card.no}: --replace-ref sets the whole list, and with --ref or --unref it would drop or add references of one of them without a word, so nothing is recorded`,
+      `do: give the whole list under --replace-ref, repeating the flag for each reference: ${ctx.cmd(`edit ${card.no} --replace-ref <system>:<key>`)}`);
+  }
+  if (a.has('replace-ref')) set.refs = refsArg(ctx, a.all('replace-ref'));
+  else if (a.has('ref') || a.has('unref')) {
+    const nextRefs = refsEdit(ctx, card, { add: a.all('ref'), unref: a.all('unref') });
+    if (nextRefs) set.refs = nextRefs;
+  }
   if (a.has('out')) set.out = outArg(ctx, a.get('out'), set.refs ?? card.refs);
   if (a.has('for')) set.for = forValue(ctx, a.get('for'));
   if (a.has('needs')) set.needs = needsList(ctx, a.all('needs'));
