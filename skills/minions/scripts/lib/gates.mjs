@@ -79,7 +79,7 @@ function greenRun(b, g, part, r) {
   return g.probes ? r.probe === part.id : r.check === part && !r.probe && r.configured;
 }
 
-// the landings after the last commit of the target each part was seen green at, the oldest first; null when none of them was ever seen green there
+// the commits of the target after the last commit each part was seen green at, the oldest first; null when none of them was ever seen green there
 function sinceGreen(b, g, parts, tip, repoDir) {
   const runs = [...b.runs.values()].reverse();
   let best = null;
@@ -90,8 +90,9 @@ function sinceGreen(b, g, parts, tip, repoDir) {
     if (!best || after.length > best.after.length) best = { run: green, after };
   }
   if (!best) return null;
+  // a commit pushed straight to the target is a step of the halving too: left out, it blames the landing after it
   const byCommit = new Map(landings(b, g.repo ?? null).map((l) => [l.commit, l]));
-  const list = best.after.map((c) => byCommit.get(c)).filter(Boolean);
+  const list = best.after.map((c) => byCommit.get(c) ?? { commit: c, batches: [], n: null });
   if (!list.length || list[list.length - 1].commit !== tip) list.push({ commit: tip, batches: [], n: null });
   return { green: best.run, list };
 }
