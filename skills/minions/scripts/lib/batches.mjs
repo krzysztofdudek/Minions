@@ -939,7 +939,7 @@ export function removeWorktree(ctx, repoDir, wt, branch) {
     removeDevContainers(devContainers(dirs));
   }
   if (branch) git(repoDir, ['branch', '-D', branch], { allowFail: true });
-  return r.ok ? null : `the worktree ${wt} stays: ${r.err}`;
+  return r.ok ? null : [`the worktree ${wt} stays: ${r.err}`, ...containerLines(dirs, wt)].join('\n');
 }
 
 function openUserOf(b, dir, branch) {
@@ -2365,14 +2365,15 @@ function revertPr(ctx, batch, why, repoDir, named) {
       return lines;
     } finally {
       const dirs = dirsOf(wt);
+      removeFolderContainers(dirs);
       const removed = made ? removeWorktree(ctx, repoDir, wt, null) : null;
       try { fs.rmSync(wt, { recursive: true, force: true }); } catch {}
       git(repoDir, ['worktree', 'prune'], { allowFail: true });
       if (made && !keep) git(repoDir, ['branch', '-D', branch], { allowFail: true });
-      if (fs.existsSync(wt)) lines.push(removed ?? `the checkout ${wt} stays on the disk`);
+      const stays = fs.existsSync(wt);
+      if (stays) lines.push(removed ?? `the checkout ${wt} stays on the disk`);
       else recordCheckout(repoDir, wt, false);
-      removeFolderContainers(dirs);
-      lines.push(...containerLines(dirs, wt));
+      if (!stays || !removed) lines.push(...containerLines(dirs, wt));
     }
   } catch (e) {
     throw withLines(e, lines);
