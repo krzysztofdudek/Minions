@@ -266,9 +266,19 @@ function turnHtml() {
   const d = S.data;
   if (!d) return S.err ? '<p class="none">The hub did not answer: ' + esc(S.err) + '</p>' : '<p class="muted">Loading the boards…</p>';
   const it = curItem();
-  if (!it) return filters() + '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing needs you.</h2><a class="btn" href="#/boards" data-k="empty-boards">' + plural(d.boards.length, 'board') + '</a></div></div>';
+  const day = dayBoards(d.boards);
+  if (!it) return filters() + day + '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing needs you.</h2><a class="btn" href="#/boards" data-k="empty-boards">' + plural(d.boards.length, 'board') + '</a></div></div>';
   const rows = S.queue.map((w) => (w === it ? '<li class="fi open" data-k="fi-open">' + (w.kind === 'question' ? stQuestion(w) : w.kind === 'idea' ? stIdea(w) : stDo(w)) + '</li>' : waitRow(w))).join('');
-  return filters() + '<div class="fwrap"><ol class="flist" data-list="queue" aria-label="What waits for your decision">' + rows + '</ol></div>';
+  return filters() + day + '<div class="fwrap"><ol class="flist" data-list="queue" aria-label="What waits for your decision">' + rows + '</ol></div>';
+}
+function dayBoards(boards) {
+  const did = { taken: 'Taken into Ready', put: 'Put away', dropped: 'Dropped' };
+  return boards.filter((b) => b.intake).map((b) => {
+    const i = b.intake;
+    const rows = i.cards.map((c) => '<li class="dl-row"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
+      (c.undo ? '<button type="button" class="btn sm quiet" data-act="' + (c.undo === 'drop' ? 'dropDay' : 'backDay') + '" data-board="' + esc(b.key) + '" data-name="' + esc(b.name) + '" data-arg="' + c.no + '" aria-label="Undo: ' + esc((c.undo === 'drop' ? 'drop' : 'bring back') + ' card ' + c.no + ' of ' + b.name) + '">Undo</button>' : '') + '</li>').join('');
+    return '<section class="dayline" aria-label="' + esc(i.label + ' · ' + b.name) + '"><h2 class="lbl">' + esc(i.label) + ' · ' + esc(b.name) + '</h2><div class="dl-list" data-dl="' + esc(b.key) + '">' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '<ul class="olist">' + rows + '</ul></div></section>';
+  }).join('');
 }
 
 const OFF_KIND = { question: 'question', merge: 'to merge', task: 'your task' };
@@ -326,12 +336,14 @@ function render() {
   const held = a && a !== document.body ? a.getAttribute('data-k') : null;
   const caret = held && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
   const y = window.scrollY;
+  const days = new Map([...document.querySelectorAll('#body .dl-list')].map((el) => [el.getAttribute('data-dl'), el.scrollTop]));
   const turn = r.screen === 'turn';
   const total = S.queue.length;
   $('#hdr').hidden = !turn;
   if (turn) header('For you', !S.data ? 'Loading the boards…' : total ? plural(total, 'decision') + ' wait' + (total === 1 ? 's' : '') : 'Nothing needs you');
   $('#body').className = turn ? 'body turn one' : 'page';
   $('#body').innerHTML = turn ? turnHtml() : boardsHtml();
+  for (const el of document.querySelectorAll('#body .dl-list')) if (days.has(el.getAttribute('data-dl'))) el.scrollTop = days.get(el.getAttribute('data-dl'));
   renderTop();
   window.scrollTo(0, y);
   if (held) {
@@ -419,6 +431,15 @@ const ACT = {
       if (r.ok) delete S.refused[key]; else S.refused[key] = 'Not recorded: ' + whyNot(r.said) + '.';
       loadState();
     });
+  },
+  dropDay: (n, el) => {
+    const board = el.getAttribute('data-board'), name = el.getAttribute('data-name'), no = Number(n);
+    confirmAct({ title: 'Drop card ' + no + '?', body: '<p style="font-size:14px">It leaves the board ' + esc(name) + '.</p>', yes: 'Drop card ' + no, icon: 'drop',
+      run: () => doAct({ board, do: 'drop', cards: [no] }, { text: 'Dropped card ' + no + ' of ' + name + '.' }) });
+  },
+  backDay: (n, el) => {
+    const board = el.getAttribute('data-board'), no = Number(n);
+    doAct({ board, do: 'unpark', cards: [no] }, { text: 'Brought back card ' + no + ' of ' + el.getAttribute('data-name') + '.' });
   },
   clear: () => setFilter([]),
 };
