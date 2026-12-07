@@ -18,7 +18,7 @@ const decisions = (e) => e.events().filter((x) => x.do === 'decision' || x.do ==
 test('an agent narrows the owner\'s rule: its number, text and his words stay, the daily line names it, and one move takes it back', withEnv({}, (e) => {
   setUp(e);
   const out = e.ok(['narrow', 'D1', '--scope', 'area:api/auth'], LEAD);
-  assert.match(out, /^D1 narrowed: it now reaches every brief holding area api\/auth, where before it reached every brief holding area api\. Its text and the owner's words stay; he sees it in his daily line and takes it back with .*narrow D1 --back/m);
+  assert.match(out, /^D1 narrowed: it now reaches every brief holding area api\/auth or an area under it, where before it reached every brief holding area api or an area under it\. Its text and the owner's words stay; he sees it in his daily line and takes it back with .*narrow D1 --back/m);
   e.ok(['narrow', 'D1', '--scope', 'area:api/auth', '--scope', 'worker'], LEAD);
   const d = rule(e);
   assert.equal(d.text, 'answers stay short');
@@ -32,19 +32,19 @@ test('an agent narrows the owner\'s rule: its number, text and his words stay, t
   assert.deepEqual(day.cards, []);
   assert.equal(day.rules.length, 1);
   assert.deepEqual([day.rules[0].label, day.rules[0].by, day.rules[0].undo, day.rules[0].say], ['D1', 'lead', 'back', 'D1: take the narrowing back']);
-  assert.equal(day.rules[0].reach, 'it now reaches workers holding area api/auth, where before it reached every brief holding area api');
+  assert.equal(day.rules[0].reach, 'it now reaches workers holding area api/auth or an area under it, where before it reached every brief holding area api or an area under it');
   const next = e.ok(['next']);
   assert.match(next, /^the lead's intake of the last day: 1 rule of yours narrowed \(D1\)$/m);
-  assert.match(next, /^ {2}D1 narrowed by lead, it now reaches workers holding area api\/auth, where before it reached every brief holding area api: answers stay short · undo with .*narrow D1 --back$/m);
+  assert.match(next, /^ {2}D1 narrowed by lead, it now reaches workers holding area api\/auth or an area under it, where before it reached every brief holding area api or an area under it: answers stay short · undo with .*narrow D1 --back$/m);
 
   e.ok(['dispatch', '2', '--force']);
   assert.doesNotMatch(e.ok(['brief', 'B1']), /answers stay short/, 'the search card is no longer reached');
 
-  assert.match(e.ok(['narrow', 'D1', '--back', '--words', 'cofnij']), /^D1 reaches again what it reached before lead narrowed it: it reaches every brief holding area api$/m);
+  assert.match(e.ok(['narrow', 'D1', '--back', '--words', 'cofnij']), /^D1 reaches again what it reached before lead narrowed it: it reaches every brief holding area api or an area under it$/m);
   assert.deepEqual(rule(e).scope, ['area:api'], 'one move gives back the reach the owner gave, past both narrowings');
   assert.match(e.ok(['brief', 'B1']), /^- D1 \(owner: "krótkie odpowiedzi w całym api"\) \[area api\]: answers stay short$/m);
   const after = e.json(['board']).intake.rules[0];
-  assert.deepEqual([after.undo, after.back, after.reach], [null, true, 'taken back: it reaches every brief holding area api again']);
+  assert.deepEqual([after.undo, after.back, after.reach], [null, true, 'taken back: it reaches every brief holding area api or an area under it again']);
   const r = e.run(['narrow', 'D1', '--back'], LEAD);
   assert.notEqual(r.code, 0);
   assert.match(r.all, /D1 has no narrowing to take back/);
@@ -62,10 +62,10 @@ test('widening, a reach only partly inside, a new text and any change of a bound
     assert.match(r.all, why);
     assert.equal(decisions(e), before, `${args.join(' ')} records nothing`);
   };
-  refused(['narrow', 'D1', '--scope', 'area:api'], /the reach you gave \(every brief holding area api\) is wider than it: .*widening a rule is the owner's; nothing is recorded/);
+  refused(['narrow', 'D1', '--scope', 'area:api'], /the reach you gave \(every brief holding area api or an area under it\) is wider than it: .*widening a rule is the owner's; nothing is recorded/);
   refused(['narrow', 'D1', '--scope', 'area:api/auth', '--scope', 'area:api/search'], /is wider than it/);
-  refused(['narrow', 'D1', '--scope', 'area:web'], /the reach you gave \(every brief holding area web\) is not inside it/);
-  refused(['narrow', 'D2', '--scope', 'area:api/auth'], /D2 reaches reviewers holding area api, and the reach you gave \(every brief holding area api\/auth\) is not inside it/);
+  refused(['narrow', 'D1', '--scope', 'area:web'], /the reach you gave \(every brief holding area web or an area under it\) is not inside it/);
+  refused(['narrow', 'D2', '--scope', 'area:api/auth'], /D2 reaches reviewers holding area api or an area under it, and the reach you gave \(every brief holding area api\/auth or an area under it\) is not inside it/);
   refused(['narrow', 'D2', '--scope', 'reviewer', '--scope', 'area:api/auth', '--scope', 'area:web'], /is not inside it/);
   refused(['narrow', 'D1', '--scope', 'area:api/auth'], /already: that reach narrows nothing/);
   refused(['narrow', 'D1', 'answers stay very short', '--scope', 'area:api/auth/login'], /narrow changes only whom D1 reaches, never its text/);

@@ -339,11 +339,15 @@ function addEvents(ctx, events, from, entries, extra = {}) {
       continue;
     }
     if (fresh.has(x.id)) continue;
-    const tags = x.tags.filter((t) => owner || series.has(t));
+    // a card that arrives new is unfinished work: a tag that is closed here is left off, so the card does not stand under a closed tag
+    const shut = x.tags.filter((t) => b.closedAbove(t) !== null);
+    const tags = x.tags.filter((t) => (owner || series.has(t)) && !shut.includes(t));
     const repo = x.repo && ctx.repoDir(x.repo, { quiet: true }) ? x.repo : null;
     const lost = [];
-    if (tags.length < x.tags.length) lost.push(`tags ${x.tags.filter((t) => !tags.includes(t)).join(', ')}`);
-    if (x.repo && !repo) lost.push(`repository ${x.repo}`);
+    const gone = x.tags.filter((t) => !tags.includes(t) && !shut.includes(t));
+    if (gone.length) lost.push(`tags ${gone.join(', ')}, which this board does not have`);
+    if (shut.length) lost.push(`tags ${shut.join(', ')}, which this board has closed`);
+    if (x.repo && !repo) lost.push(`repository ${x.repo}, which this board does not have`);
     const outside = [...new Set(LINKS.flatMap((k) => x[k]))].filter((id) => !entries.some((y) => y.id === id) && !here(id, x.linked[id]?.origin) && !extra.known?.has(id));
     const at = items.length;
     fresh.set(x.id, { at, lost });
@@ -429,7 +433,7 @@ function takeSaid(ctx, card, from, n, said) {
 
 function filedLine(ctx, x, card, from, dropped) {
   const lost = dropped.get(x.id);
-  return `${cardLine(ctx, card)} · from ${originText({ ...from, no: x.no })}${lost ? ` · without ${lost.join(' and ')}, which this board does not have` : ''}`;
+  return `${cardLine(ctx, card)} · from ${originText({ ...from, no: x.no })}${lost ? ` · without ${lost.join(' and ')}` : ''}`;
 }
 
 function takeCards(ctx, data) {

@@ -478,22 +478,14 @@ function planTagHarness(html, S, calls) {
   return new Function('S', 'calls', `${stubs}\n${names.map((n) => pageCode(html, n)).join('\n')}\nreturn { ${names.join(', ')} };`)(S, calls);
 }
 
-test('Plan puts a card aside for later', () => {
+test('Plan puts nothing aside: no row or detail of the tree carries an act on a tag, and a tag put away stands under Put away', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(pageCode(html, 'planRegister'), /data-act="parktag" data-arg="' \+ esc\(tag\) \+ '" data-k="rg-park-' \+ esc\(tag\)/, 'the header of a tag on Plan carries the button that puts it away');
-  assert.match(html, /^  parktag: \(a\) => askParkTag\(a\),$/m, 'the button opens the counted question');
-  const S = { MS: { tags: [{ tag: 'later', title: 'Later work', declared: true, state: 'open', done: 0, total: 3 }] }, tagData: {}, done: [] };
-  const calls = [];
-  const h = planTagHarness(html, S, calls);
-  h.askParkTag('later');
-  assert.deepEqual(calls, [['confirm', 'Put away 3 cards', 'Put away Later work (later)?']], 'one tap asks first and counts the cards; nothing is sent yet');
-  S.last.run();
-  assert.deepEqual(calls[1], ['act', 'park', 'later', 'Put away the tag later: 3 cards left the board.'], 'the confirmed act puts the tag away');
-  S.MS = { tags: [{ tag: 'later', title: 'Later work', declared: true, state: 'parked', done: 0, total: 3 }] };
-  S.tagData.later = { data: { tag: { title: 'Later work', declared: true, state: 'open', done: 0, total: 3 } } };
-  assert.equal(h.tagInfo('later').state, 'parked', 'the button reads the state the page holds, not a detail read before the act');
-  h.askParkTag('later');
-  assert.equal(calls[2][1], 'Bring back 3 cards', 'after the act the same button offers to bring the tag back');
+  for (const name of ['treeHtml', 'treeBranch', 'treeBody', 'treeCardRow', 'treeDoneRow', 'treeBranchDetails', 'treeCardDetails', 'treeAgentDetails', 'treeRo']) {
+    assert.deepEqual([...pageCode(html, name).matchAll(/data-act="([a-z-]+)"/g)].map((m) => m[1]).filter((a) => RECORD_ACTS.includes(a) || /tag$/.test(a)), [], `${name} carries an act`);
+  }
+  assert.doesNotMatch(html, /function planRegister/);
+  assert.match(pageCode(html, 'treeHtml'), /if \(treeKids\(TREE_AWAY\)\.length \|\| X\.awayCards\.length\) parts\.push\(treeBranch\(TREE_AWAY, 0, true\)\);/);
+  assert.match(html, /^const TREE_NAME = \{ '~notag': 'No tag', '~away': 'Put away', '~finished': 'Finished' \};$/m);
 });
 
 test('Plan Done today reads tag later', () => {

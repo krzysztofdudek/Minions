@@ -719,6 +719,17 @@ export function refuseClosedTags(ctx, tags, how = 'run the command again') {
   }
 }
 
+// A card under a closed tag is unfinished work under it: the closed tag's rules have ended, so the card is refused, as a new one is
+function refuseClosedCard(ctx, card, what) {
+  const b = ctx.board();
+  for (const tag of card.tags) {
+    const closed = b.closedAbove(tag);
+    if (!closed) continue;
+    const said = closed === tag ? `the tag ${tag} is closed` : `the tag ${tag} stands under ${closed}, which is closed`;
+    throw new Refusal(`card ${card.no} cannot ${what}: ${said}, since the rules of ${closed} have ended; nothing is recorded`, `do: ${reopenStep(ctx, closed)}, then run the command again`);
+  }
+}
+
 const titleKey = (title) => String(title).normalize('NFKC').toLowerCase().replace(/[\p{P}\s`]+/gu, '') || String(title).trim();
 
 function addToCard(ctx, card, inp) {
@@ -1211,6 +1222,7 @@ export function cmdMark(ctx, forced) {
       throw new Refusal(`card ${c.no} is in the open batch B${bt.no}`, ctx.cmd(`cancel B${bt.no} --why "…"`));
     }
   }
+  if (state === 'open') for (const c of cards) refuseClosedCard(ctx, c, 'be reopened');
   ctx.append([{ do: 'card.mark', cards: cards.map((c) => c.id), state, why: a.get('why'), ...dayLine(ctx, ctx.who.by === 'lead' && state !== 'open') }]);
   const nb = ctx.board();
   ctx.out(`${cards.map((c) => c.no).join(' ')} ${state === 'open' ? 'reopened' : state}: ${[...new Set(cards.map((c) => nb.column(nb.cards.get(c.id))))].join(', ')}`);
@@ -1374,7 +1386,7 @@ export function reachText(b, d) {
   const day = b.endDate(d);
   if (day && !d.ended && !b.decisionInForce(d)) return `reaches nobody (ended at the start of ${day})`;
   const roles = r.roles.includes('all') ? 'every brief' : r.roles.map((x) => (x === 'lead' ? 'the lead' : x + 's')).join(' and ');
-  const one = (f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.replace(':', ' '));
+  const one = (f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.startsWith('area:') ? `area ${f.slice(5)} or an area under it` : f.replace(':', ' '));
   const filters = b.clauses(d).map((cl) => cl.map(one).join(', or ')).join(' and ');
   return `reaches ${roles}${filters ? ` holding ${filters}` : ''}${d.boundary ? ', printed first' : ''}${day ? `, until ${day}` : ''}`;
 }
@@ -1906,6 +1918,7 @@ export function cmdReturn(ctx) {
   if (card.kind === 'requirement') {
     if (b.column(card) !== 'delivered') throw new Refusal(`requirement ${card.no} is not delivered: nothing to return`, ctx.cmd(`show ${card.no}`));
   } else if (!card.landed && !card.done) throw new Refusal(`card ${card.no} is not landed or done: nothing to return`, ctx.cmd(`edit ${card.no} --c "…"`));
+  refuseClosedCard(ctx, card, 'be returned');
   ctx.append([
     { do: 'card.return', card: card.id, why: ctx.who.words },
     { do: 'decision', no: NEXT, text: ctx.who.words, scope: [`card:${card.id}`], meets: 'card' },
