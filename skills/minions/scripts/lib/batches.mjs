@@ -932,7 +932,7 @@ export function removeWorktree(ctx, repoDir, wt, branch) {
     if (ctx.inside(wt)) process.chdir(repoDir);
   } catch {}
   // the label may hold the folder's real path rather than the one given here
-  const dirs = [...new Set([wt, realpath(wt)])];
+  const dirs = dirsOf(wt);
   const r = git(repoDir, ['worktree', 'remove', '--force', wt], { allowFail: true });
   if (r.ok) {
     const ids = devContainers(dirs);
@@ -1438,8 +1438,7 @@ export function checkApart(ctx, batch, repoDir, commit, lines = []) {
     git(repoDir, ['worktree', 'add', '-q', '--detach', wt, commit]);
     return verifyLanding(ctx, batch, wt);
   } finally {
-    const stays = endLandingFolder(ctx, repoDir, wt);
-    if (stays) lines.push(stays);
+    lines.push(...endLandingFolder(ctx, repoDir, wt));
   }
 }
 
@@ -1532,19 +1531,30 @@ function recordCheckout(repoDir, wt, add) {
   else fs.rmSync(checkoutRecord(repoDir), { force: true });
 }
 
-// returns the line a caller must show when the folder stays; it leaves the record either way, or every later landing would report that folder again
+function dirsOf(wt) {
+  return [...new Set([wt, realpath(wt)])];
+}
+
+// a container that keeps running is named, not removed: the probe that guards this line clears a stuck folder through the containers still listed for it
+function containerLines(dirs, wt) {
+  const ids = devContainers(dirs);
+  return ids.length ? [`the dev container ${ids.join(', ')} of the checkout ${wt} keeps running: docker rm -f ${ids.join(' ')} removes it`] : [];
+}
+
+// returns the lines a caller must show when the folder or a dev container in it stays; it leaves the record either way, or every later landing would report that folder again
 function endLandingFolder(ctx, repoDir, wt) {
+  const dirs = dirsOf(wt);
   removeWorktree(ctx, repoDir, wt, null);
   let err = null;
   try { fs.rmSync(wt, { recursive: true, force: true }); } catch (e) { err = e; }
   git(repoDir, ['worktree', 'prune'], { allowFail: true });
   recordCheckout(repoDir, wt, false);
-  if (!fs.existsSync(wt)) return null;
-  return `the checkout ${wt} stays on the disk: ${cut(String(err?.message ?? 'it could not be removed').split('\n')[0], 200)}`;
+  const stays = fs.existsSync(wt) ? [`the checkout ${wt} stays on the disk: ${cut(String(err?.message ?? 'it could not be removed').split('\n')[0], 200)}`] : [];
+  return [...stays, ...containerLines(dirs, wt)];
 }
 
 function clearCheckouts(ctx, repoDir) {
-  return recordedCheckouts(repoDir).map((wt) => endLandingFolder(ctx, repoDir, wt)).filter(Boolean);
+  return recordedCheckouts(repoDir).flatMap((wt) => endLandingFolder(ctx, repoDir, wt));
 }
 
 // a refused step shows the lines already made before it
@@ -1638,8 +1648,7 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
     return { lines, rest: now.filter((x) => !landed.has(x.id)) };
   } finally {
     try {
-      const stays = wt ? endLandingFolder(ctx, repoDir, wt) : null;
-      if (stays) lines.push(stays);
+      if (wt) lines.push(...endLandingFolder(ctx, repoDir, wt));
     } finally {
       release();
     }
@@ -2232,10 +2241,7 @@ export function revert(ctx, batch, why, { named = null } = {}) {
       lines.push(`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`);
       return lines;
     } finally {
-      if (wt) {
-        const left = endLandingFolder(ctx, repoDir, wt);
-        if (left) lines.push(left);
-      }
+      if (wt) lines.push(...endLandingFolder(ctx, repoDir, wt));
     }
   } catch (e) {
     throw withLines(e, lines);
@@ -2341,12 +2347,14 @@ function revertPr(ctx, batch, why, repoDir, named) {
       );
       return lines;
     } finally {
+      const dirs = dirsOf(wt);
       const removed = made ? removeWorktree(ctx, repoDir, wt, null) : null;
       try { fs.rmSync(wt, { recursive: true, force: true }); } catch {}
       git(repoDir, ['worktree', 'prune'], { allowFail: true });
       if (made && !keep) git(repoDir, ['branch', '-D', branch], { allowFail: true });
       if (fs.existsSync(wt)) lines.push(removed ?? `the checkout ${wt} stays on the disk`);
       else recordCheckout(repoDir, wt, false);
+      lines.push(...containerLines(dirs, wt));
     }
   } catch (e) {
     throw withLines(e, lines);
