@@ -1191,6 +1191,28 @@ function uncommitted(ctx, batch) {
   return !batch.here && batch.worktree && fs.existsSync(batch.worktree) ? dirtyFiles(batch.worktree, [ctx.rec]) : [];
 }
 
+// the target changed files this batch's checkout changes too (committed since they last stood together, or not committed yet): a landing would conflict there, so the batch catches up while its worker still works
+export function catchUpOf(ctx, batch) {
+  const b = ctx.board();
+  if (!['open', 'back'].includes(batch.state) || batch.here || !batch.worktree || !batch.branch || deliversPr(b) || (batch.result ?? 'merge') !== 'merge' || !fs.existsSync(batch.worktree)) return null;
+  const wt = batch.worktree;
+  const target = targetOf(b, batch.repo ?? null);
+  const tip = revParse(wt, target.ref);
+  const at = revParse(wt, 'HEAD');
+  if (!tip || !at || isAncestor(wt, tip, at)) return null;
+  const base = git(wt, ['merge-base', at, tip], { allowFail: true }).out;
+  if (!base) return null;
+  const moved = git(wt, ['diff', '--no-renames', '--name-only', base, tip], { allowFail: true }).out.split('\n').filter(Boolean);
+  const ours = new Set([...git(wt, ['diff', '--no-renames', '--name-only', base, at], { allowFail: true }).out.split('\n'), ...uncommitted(ctx, batch)]);
+  const files = moved.filter((f) => ours.has(f));
+  return files.length ? { target: target.name, files } : null;
+}
+
+export function catchUpText(ctx, batch, c) {
+  const n1 = ctx.board().cardsOf(batch.active)[0]?.no ?? batch.no;
+  return `${c.target} changed ${filesShown(c.files)}, which this checkout changes too: merge ${c.target} into your branch (git merge ${c.target} -m "${n1}: catch up with ${c.target}"), resolve what conflicts without leaving conflict markers, commit, and keep working on your cards. Catching up is not an attempt.`;
+}
+
 // Asked at the report: after a landing the target holds every tip. Work done in place, or merged before its report, is on the target too, so a commit there is left out only when the record shows that another batch brought it.
 function noOwnCommit(ctx, batch, dir, tip, swaps) {
   const b = ctx.board();
