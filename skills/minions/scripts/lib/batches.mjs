@@ -2276,11 +2276,12 @@ export function landHere(ctx, cards, { since } = {}) {
 }
 
 function returnedProbes(b, batch) {
+  const back = new Set(batch.active);
   const out = [];
   for (const t of b.probes.values()) {
     if (t.batch !== batch.id || !t.replaces || t.retired) continue;
     const old = b.probes.get(t.replaces);
-    if (old && old.retired?.twin === t.id) out.push(old);
+    if (old && old.retired?.twin === t.id && !back.has(old.card)) out.push(old);
   }
   return out;
 }
