@@ -865,13 +865,18 @@ function ownerIdeas(b) {
 }
 
 const DAY_LABEL = "the lead's intake of the last day";
-const DAY_WORDS = { taken: 'taken into Ready', put: 'put away', dropped: 'dropped' };
+const DAY_WORDS = { taken: 'taken into Ready', put: 'put away', dropped: 'dropped', handed: 'given back to the agents' };
 
 export function intakeOf(ctx, b, now = clockMs()) {
   const since = now - 24 * 60 * 60 * 1000;
   const last = new Map();
   const lines = [];
   for (const e of b.events) {
+    if (e.do === 'card.edit') {
+      const c = b.cards.get(e.card);
+      if (c?.handedBack?.n === e.n && Date.parse(e.at) >= since) last.set(c.id, { card: c, did: 'handed' });
+      continue;
+    }
     const did = e.do === 'card.accept' ? 'taken' : e.do === 'card.mark' ? { deferred: 'put', dropped: 'dropped' }[e.state] : null;
     if (!did || e.by !== 'lead' || !(Date.parse(e.at) >= since) || !Array.isArray(e.cards)) continue;
     const cards = e.cards.map((id) => b.cards.get(id)).filter(Boolean);

@@ -113,6 +113,19 @@ test('the hub draws the day line of each board with the same undo actions', with
   assert.ok(html.includes('data-act="backDay" data-board="minions" data-name="Minions" data-arg="3"'));
 }));
 
+test('the board page and the hub name a task given back to the agents in the day line', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--intake', 'open', '--words', 'go']);
+  e.ok(['add', 'deploy to production', '--for', 'owner', '--plain', 'Only you can do it.', '--why', 'slip', '--by', 'agentA']);
+  e.ok(['edit', '1', '--for', 'agents', '--by', 'agentA']);
+  const day = e.json(['board']).intake;
+  const ctx = pageContext('index.html');
+  ctx.I = day;
+  assert.ok(vm.runInContext('dayIntakeHtml(I)', ctx).includes('<span class="dl-what">Given back to the agents</span><span class="dl-card">card 1 · deploy to production</span>'));
+  vm.runInContext(pagePiece(fs.readFileSync(PAGE('hub.html'), 'utf8'), 'dayBoards'), ctx);
+  ctx.B = [{ key: 'minions', name: 'Minions', intake: day }];
+  assert.ok(vm.runInContext('dayBoards(B)', ctx).includes('<span class="dl-what">Given back to the agents</span>'));
+}));
+
 test('the board page and the hub still parse as scripts', () => {
   for (const file of ['index.html', 'hub.html']) {
     for (const m of fs.readFileSync(PAGE(file), 'utf8').matchAll(/<script>([\s\S]*?)<\/script>/g)) new vm.Script(m[1], { filename: file });

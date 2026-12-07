@@ -272,7 +272,7 @@ function turnHtml() {
   return filters() + day + '<div class="fwrap"><ol class="flist" data-list="queue" aria-label="What waits for your decision">' + rows + '</ol></div>';
 }
 function dayBoards(boards) {
-  const did = { taken: 'Taken into Ready', put: 'Put away', dropped: 'Dropped' };
+  const did = { taken: 'Taken into Ready', put: 'Put away', dropped: 'Dropped', handed: 'Given back to the agents' };
   return boards.filter((b) => b.intake).map((b) => {
     const i = b.intake;
     const rows = i.cards.map((c) => '<li class="dl-row"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +

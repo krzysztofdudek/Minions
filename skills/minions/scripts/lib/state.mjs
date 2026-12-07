@@ -1632,7 +1632,9 @@ const HANDLERS = {
     if (!c || !e.set) return;
     const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
     const had = c.refs;
+    const owned = c.for === 'owner';
     setCard(c, e.set);
+    if (owned && c.for !== 'owner' && e.by !== 'owner') c.handedBack = { n: e.n, at: e.at, by: e.by };
     for (const ref of [...had, ...c.refs]) if (had.includes(ref) !== c.refs.includes(ref)) b.repointed.set(ref, e.n);
     if (e.set.class != null) c.classGiven = true;
     pinAgreed(c, e);
