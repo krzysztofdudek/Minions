@@ -2291,6 +2291,11 @@ function undoTwins(ctx, batch) {
   const events = [];
   const lines = [];
   const stands = (p) => !p.batch || (p.batch !== batch.id && b.batches.get(p.batch)?.state !== 'reverted');
+  // the newest standing twin of a chain guards the card alone: an older probe it replaced stays retired
+  const newerStanding = (p) => {
+    const newer = p.retired?.twin ? b.probes.get(p.retired.twin) : null;
+    return newer && stands(newer) ? newer : null;
+  };
   for (const t of b.probes.values()) {
     if (t.batch !== batch.id || !t.replaces) continue;
     const old = b.probes.get(t.replaces);
@@ -2299,11 +2304,24 @@ function undoTwins(ctx, batch) {
       continue;
     }
     if (!t.retired) events.push({ do: 'probe.retire', probe: t.id, why: `B${batch.no} was reverted` });
-    if (stands(old)) {
-      events.push({ do: 'probe.unretire', probe: old.id, why: `B${batch.no} was reverted` });
-      lines.push(`P${old.no} guards card ${b.cards.get(old.card)?.no} again: its twin P${t.no} is retired`);
-    } else {
-      lines.push(`P${old.no} stays retired: B${b.batches.get(old.batch)?.no} was reverted too; its twin P${t.no} is retired`);
+    let replacer = t;
+    let back = old;
+    for (;;) {
+      const newer = newerStanding(replacer);
+      if (newer) {
+        lines.push(`P${back.no} stays retired: its twin P${replacer.no} was replaced by P${newer.no}, which stands`);
+        break;
+      }
+      if (stands(back)) {
+        events.push({ do: 'probe.unretire', probe: back.id, why: `B${batch.no} was reverted` });
+        lines.push(`P${back.no} guards card ${b.cards.get(back.card)?.no} again: its twin P${replacer.no} is retired`);
+        break;
+      }
+      lines.push(`P${back.no} stays retired: B${b.batches.get(back.batch)?.no} was reverted too; its twin P${replacer.no} is retired`);
+      const older = back.replaces ? b.probes.get(back.replaces) : null;
+      if (!older || older.retired?.twin !== back.id) break;
+      replacer = back;
+      back = older;
     }
   }
   return { events, lines };
