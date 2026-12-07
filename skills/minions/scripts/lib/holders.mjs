@@ -280,7 +280,6 @@ export class Holders {
       if (roundsUsed(b, x)) return this.escalation(x, at);
       return this.due(`a review of B${x.no}`, [at], { move: ctx.cmd(`review B${x.no}`) });
     }
-    if (b.heldByTarget(x)) return this.behindCard(b.targetWait(x.repo ?? null).card);
     const hold = b.batchHold(x);
     if (hold) return this.question(hold.question);
     if (b.inPr(x)) return held(b.mergeWaitsOnOwner(x) ? `the owner, who merges ${x.pr.url}` : `its pull request ${x.pr.url}`);

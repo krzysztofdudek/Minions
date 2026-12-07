@@ -28,7 +28,7 @@ function landings(b, repo, after = 0) {
 function leftToLand(b, repo) {
   return b.openBatches().some(({ id }) => {
     const x = b.batches.get(id);
-    return x.state === 'reported' && (x.repo ?? null) === (repo ?? null) && (x.result ?? 'merge') === 'merge' && !b.needsReview(x) && !b.batchHold(x) && !b.heldByTarget(x);
+    return x.state === 'reported' && (x.repo ?? null) === (repo ?? null) && (x.result ?? 'merge') === 'merge' && !b.needsReview(x) && !b.batchHold(x);
   });
 }
 
@@ -181,8 +181,10 @@ function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
   });
 }
 
-function knownKeys(b, repo, name) {
-  return new Map(b.knownRed(repo).filter((k) => k.gate === name).map((k) => [k.part, k.card]));
+// a check known red at a landing is known to the gate too, so it is not filed twice
+function knownKeys(b, repo, g) {
+  const keyOfKnown = (k) => (g.probes ? k.probe : k.check);
+  return new Map(b.knownRed(repo ?? null).filter((k) => (g.probes ? !!k.probe : k.check === g.name)).map((k) => [keyOfKnown(k), k.card]));
 }
 
 // under the landing lock, not waited for: a landing clears the folders it finds recorded, and a gate a landing holds back runs on the next pass
@@ -218,7 +220,7 @@ function gateAt(ctx, repo, repoDir, g) {
   }
   const res = atCommit(ctx, repoDir, `${b.loop}-gate-${g.name}`, tip, (dir) => whileChecking(ctx, () => {
     const at = runParts(ctx, g, parts, dir, repo);
-    const known = knownKeys(ctx.board(), repo, g.name);
+    const known = knownKeys(ctx.board(), repo, g);
     const fresh = at.red.filter((x) => !known.has(keyOf(g, x.part)));
     const hunted = fresh.length ? hunt(ctx, g, fresh, tip, dir, repo, repoDir) : [];
     if (!hunted.length || !checkoutAt(dir, tip)) return { at, known, filed: [] };
@@ -255,17 +257,16 @@ export function gatesAfter(ctx, repo) {
   return engineLands(ctx) ? [] : runDueGates(ctx, repo);
 }
 
-// what an interval gate found red and filed, for every agent that does not carry its card
-export function knownRedLines(b, cards) {
+// a check red on the target by itself, found by a gate or at a landing, for every agent that does not carry its card; without a repository, every repository's
+export function knownRedLines(b, cards, repo) {
   const own = new Set(cards.map((c) => c.id));
   const out = [];
-  for (const k of b.knownRed()) {
+  for (const k of b.knownRed(repo === undefined ? undefined : repo ?? null)) {
     if (own.has(k.card.id)) continue;
-    const g = b.config.gates().find((x) => x.name === k.gate) ?? { name: k.gate, probes: k.gate === 'probes', when: null };
-    const p = g.probes ? b.probes.get(k.part) : null;
-    const parts = g.probes ? (p ? `standing probe P${p.no}` : '') : `check ${k.gate}`;
-    const since = k.broke.length ? ` since ${k.broke.map((id) => `B${b.batches.get(id)?.no}`).join(' ')} landed` : '';
-    out.push(`${parts || `the ${k.gate} gate`} is red on ${b.branchOf(k.repo)}${since}: card ${k.card.no} fixes it. It is not yours: a run of it that fails is not charged to you, and it is not filed again.`);
+    const p = k.probe ? b.probes.get(k.probe) : null;
+    const name = k.probe ? (p ? `standing probe P${p.no}` : 'a standing probe') : `check ${k.check}`;
+    const since = k.broke.length ? ` since ${k.broke.map((id) => `B${b.batches.get(id)?.no}`).join(' ')} landed` : k.gate || !k.commit ? '' : ` since ${short(k.commit)}`;
+    out.push(`${name} is red on ${b.branchOf(k.repo)}${since}: card ${k.card.no} fixes it. It is not yours: a run of it that fails is not charged to you, and it is not filed again.`);
   }
   return out;
 }

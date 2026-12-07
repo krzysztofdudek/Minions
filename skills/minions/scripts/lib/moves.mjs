@@ -115,13 +115,10 @@ export function prText(b, batch) {
 
 export function heldText(ctx, batch) {
   const b = ctx.board();
-  if (!b.heldByTarget(batch)) {
-    const hold = batch.state === 'reported' ? b.batchHold(batch) : null;
-    if (hold) return `waits: card ${hold.card.no} is held by Q${hold.question.no}, so it is not merged`;
-    const turn = landsAfter(ctx, batch);
-    return turn ? `waits: ${turnText(turn)}` : null;
-  }
-  return `waits: ${b.branchOf(batch.repo ?? null)} is red by itself; card ${b.targetWait(batch.repo ?? null).card.no} fixes it`;
+  const hold = batch.state === 'reported' ? b.batchHold(batch) : null;
+  if (hold) return `waits: card ${hold.card.no} is held by Q${hold.question.no}, so it is not merged`;
+  const turn = landsAfter(ctx, batch);
+  return turn ? `waits: ${turnText(turn)}` : null;
 }
 
 function changedAt(root, file) {
@@ -321,8 +318,6 @@ export function computeMoves(ctx, { engineOn } = {}) {
       else if (open && reviewStalled(b, open)) continue;
       else if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
-    } else if (b.heldByTarget(x)) {
-      add(`B${x.no} ${heldText(ctx, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
     } else if (b.batchHold(x)) {
       add(`B${x.no} ${heldText(ctx, x)}`, `${m} show Q${b.batchHold(x).question.no}`, { engine: true });
     } else if (prText(b, x)) {

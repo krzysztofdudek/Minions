@@ -396,9 +396,7 @@ export function verdict(ctx, review, data, code) {
   lines.unshift(`V${review.no} approve: B${batch.no}${filedText}${driftText}`);
   if (nb.state === 'reported' && engineLands(ctx)) {
     const hold = b.batchHold(nb);
-    const wait = b.heldByTarget(nb) ? b.targetWait(nb.repo ?? null) : null;
     if (hold) lines.push(`B${batch.no} waits: card ${hold.card.no} is held by Q${hold.question.no}; the engine lands it after the answer`);
-    else if (wait) lines.push(`B${batch.no} waits: ${b.branchOf(nb.repo ?? null)} is red by itself; card ${wait.card.no} fixes it (${ctx.cmd(`show ${wait.card.no}`)})`);
     else lines.push(`B${batch.no} approved: the engine lands it with the other batches that are ready`);
   } else if (nb.state === 'reported' && b.config.get('land.auto')) {
     try {
@@ -407,9 +405,6 @@ export function verdict(ctx, review, data, code) {
       if (!(e instanceof Refusal)) throw e;
       lines.push(`B${batch.no} approved, not landed: ${e.message.replace(/^B\S+ not landed: /, '')}`, /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
     }
-  } else if (nb.state === 'reported' && b.heldByTarget(nb)) {
-    const wait = b.targetWait(nb.repo ?? null);
-    lines.push(`B${batch.no} waits: ${b.branchOf(nb.repo ?? null)} is red by itself; card ${wait.card.no} fixes it (${ctx.cmd(`show ${wait.card.no}`)})`);
   } else if (nb.state === 'reported') {
     const hold = b.batchHold(nb);
     lines.push(hold ? `B${batch.no} waits: card ${hold.card.no} is held by Q${hold.question.no}` : `B${batch.no} ready to land (${ctx.m} land B${batch.no})`);
