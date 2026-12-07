@@ -732,8 +732,9 @@ function reportBatch(ctx, batch, data) {
       const r = runProbe(ctx, p, wt, { expect: 'pass', where: 'batch', batch: batch.id });
       if (r.exit !== 0 || r.tampered) {
         ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'probe', detail: `P${p.no}`, run: r.id }]);
-        lines.push(`B${batch.no} back to you: P${p.no} still fails`);
+        // the answer comes last: a probe's output can print another batch's commands
         if (r.tail) lines.push(r.tail);
+        lines.push(`B${batch.no} back to you: P${p.no} still fails`);
         return { lines, batch: ctx.board().batches.get(batch.id), back: true };
       }
     }
