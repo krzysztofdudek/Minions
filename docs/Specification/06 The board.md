@@ -211,10 +211,12 @@ A probe is one shell command that exits non-zero while the thing its card descri
   The reviewer brief names the folder.
 - A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
 - A probe of a done card is **standing**.
-  Standing probes run at every landing (`land.probes: all`).
+  Standing probes run as one gate, when `probes.when` says (4): every 5 landings on the target's tip unless the owner set otherwise, before every landing, or only before a release (7.7, Gates on an interval).
   The probes of one landing run several at once, up to `land.parallel`, and are recorded in their order as if they ran one after another: each run with its output and exit, the first red the last one recorded, and no probe started after a red.
+  The probes of a gate on an interval run several at once the same way, but a red one does not end the run: the probes after it run too, so that the gate knows each one that is red.
   A probe that cannot run beside others is marked with `probe exclusive <P> --why "…"` and runs alone; `--off` takes the mark away.
-  A standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`.
+  Run before every landing, a standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`.
+  Run on an interval, one that turns red stops no landing: the engine finds the landing that broke it and files a defect (7.7, Gates on an interval).
 - `probe retire <P> --why "…" --words "…"` takes one off guard.
   Owner only.
 - A standing probe whose act a card deliberately changes is replaced by that card's worker, in its report, under `probe_twins`: `{"replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path of each file, outside the checkout>"], "at": "<a commit before the fix P7 guards>", "why": "…"}`.
@@ -241,7 +243,7 @@ A probe is one shell command that exits non-zero while the thing its card descri
   The answer says `P1 guards card 1 again: its twin P2 is retired`; the record holds `probe.unretire` for P1 and `probe.retire` for P2.
   A twin that did not retire the probe it replaced stays on guard, and the answer says so: `P2 stays on guard: the probe it replaced was retired without it`.
   A revert that waits for its pull request changes no probe until it is recorded (7.7.1, item 7).
-  With `land.probes: all` (the default), a revert runs each probe it brings back on the target's tip before it is recorded, whether the batch brought a commit or not.
+  With the standing probes run before every landing (`probes.when landing`), a revert runs each probe it brings back on the target's tip before it is recorded, whether the batch brought a commit or not.
   A probe that fails refuses the revert: the answer names the probe, and nothing is recorded: `B2 not reverted: P1 (card 1: about page) fails on the target; nothing was recorded`.
   A probe whose card waits in Ready is left out, since that card's work is undone.
 - `add … --probe "<command>"` files a card and registers its probe in one call.

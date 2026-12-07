@@ -51,6 +51,9 @@ ui/board: <note>
 ## Known already                         (only when there is one)
 17 · <title>   [ready · area ui/board]
 
+## Red on the target, known and being fixed   (only when there is one)
+standing probe P42 is red on main since B460 landed: card 820 fixes it. It is not yours: a run of it that fails is not charged to you, and it is not filed again.
+
 ## Already done here                    (only when commits exist on the branch)
 <git log --oneline base..HEAD, at most 20 lines>
 
@@ -85,6 +88,7 @@ Then run: minions report B3
 ```
 
 `Known already` in a worker's brief lists what a reviewer's brief lists under that name (8.2), the open defects among them, with each card's column and area.
+`Red on the target, known and being fixed` lists each check or standing probe an interval gate found red and filed a defect for that is not done yet (7.7, Gates on an interval), with the batch whose landing broke it and the card that fixes it; the brief of the batch that carries that card leaves it out.
 When it is there, rule 4 gains the sentence `Do not file again what stands under Known already: to add to one of those cards, give the entry "adds_to": <its number> instead.`; when a card of the brief came from a requirement, it gains `An entry about a requirement names it: "requirement": <its number>.` Findings of agents that test the whole filed the same remark again under other titles.
 Both sentences stand only when they apply, so the brief's fixed text stays within its budget (8.5).
 
@@ -135,6 +139,8 @@ Changes to what protects, not cleared (1); you judge each one:   (only with revi
 
 ## Known already                         (only when there is one)
 7 · Negative half cents round up   [ideas]
+
+## Red on the target, known and being fixed   (only when there is one; as in 8.1)
 
 ## Rules in force for you
 ## Choices that run until the owner answers   (only when there is one; as in 8.1)

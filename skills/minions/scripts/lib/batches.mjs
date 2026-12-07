@@ -24,6 +24,7 @@ import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
 import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
+import { gatesAfter } from './gates.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 
@@ -772,7 +773,7 @@ function reportBatch(ctx, batch, data) {
   if (b.config.get('land.auto')) {
     try {
       const r = land(ctx, batch, { auto: true });
-      return { lines: [...lines, ...r.lines], batch: r.batch };
+      return { lines: [...lines, ...r.lines, ...(r.landed ? gatesAfter(ctx, batch.repo ?? null) : [])], batch: r.batch };
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       lines.push(`B${batch.no} reported, not landed: ${e.message.replace(/^B\S+ not landed: /, '')}`, /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
@@ -785,7 +786,7 @@ function reportBatch(ctx, batch, data) {
 }
 
 // tells the engine that a check runs, so it starts other work meanwhile
-function whileChecking(ctx, fn) {
+export function whileChecking(ctx, fn) {
   ctx.checking?.(true);
   try {
     return fn();
@@ -803,12 +804,12 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   const members = group ?? [batch];
   const repo = members[0].repo ?? null;
   const of = group ? { group: group.map((x) => x.id) } : { batch: batch.id };
-  const out = { runs: [], probes: { total: 0, green: 0 } };
-  const lc = b.config.landCheck();
-  if (lc) {
+  const out = { runs: [], checks: [], probes: { total: 0, green: 0 } };
+  for (const lc of b.config.landChecks()) {
     const chk = b.config.check(lc);
     const r = runCommand(ctx, { check: lc, cmd: chk.cmd, cwd: dir, where, ...of, repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
-    out.check = r;
+    out.check ??= r;
+    out.checks.push(r);
     if (r.exit !== 0) {
       out.red = { kind: 'red', run: r, text: `landing check ${lc} RED (R${r.no})` };
       return out;
@@ -822,7 +823,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   }
   const twins = skipOwn ? [] : members.flatMap((x) => twinsOf(x).map((t) => ({ x, t })));
   const replaced = new Set(twins.map(({ t }) => t.probe));
-  const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(repo).filter((p) => !own.includes(p) && !replaced.has(p.id) && !(skipOwn && members.some((x) => p.batch === x.id))) : [];
+  const standing = nb.config.probesWhen() === 'landing' ? nb.standingProbes(repo).filter((p) => !own.includes(p) && !replaced.has(p.id) && !(skipOwn && members.some((x) => p.batch === x.id))) : [];
   const list = skipOwn ? [...standing, ...returning] : [...own.filter((p) => !replaced.has(p.id)), ...standing];
   out.probes.total = list.length;
   const runs = runProbes(ctx, list, dir, { where, ...of });
@@ -855,12 +856,16 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
 
 function greenAtCommit(ctx, batch, commit) {
   const b = ctx.board();
-  const lc = b.config.landCheck();
   const runs = [...b.runs.values()].filter((r) => (r.batch === batch.id || !!r.group?.includes(batch.id)) && r.commit === commit && r.state === 'done');
-  const check = lc ? runs.filter((r) => r.check === lc && !r.probe && r.exit === 0 && !r.dirty).pop() : null;
-  if (lc && !check) return null;
+  const checks = [];
+  for (const lc of b.config.landChecks()) {
+    const green = runs.filter((r) => r.check === lc && !r.probe && r.exit === 0 && !r.dirty).pop();
+    if (!green) return null;
+    checks.push(green);
+  }
+  const [check = null] = checks;
   const probes = runs.filter((r) => r.probe);
-  return { check, group: (check ?? runs[0])?.group ?? null, probes: { total: probes.length, green: probes.filter((r) => r.exit === 0 && !r.tampered).length } };
+  return { check, checks, group: (check ?? runs[0])?.group ?? null, probes: { total: probes.length, green: probes.filter((r) => r.exit === 0 && !r.tampered).length } };
 }
 
 const PROTECT_PATH = /(^|\/)(tests?|specs?|__tests__|e2e|[^/]+\.tests?)\/|(^|\/)\.github\/workflows\/|(^|\/)([^/]*(\.(test|spec)|_(test|spec))\.[^/.]+|test_[^/]*\.py)$/i;
@@ -1283,16 +1288,20 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
     const res = retireCheckout(ctx, batch, repoDir, batch.worktree, { landed: true });
     if (res.warn || res.work) lines.push(retiredLine(goneText(batch.worktree, batch.branch), res));
   }
-  const waited = commit && ctx.board().config.get('land.probes') === 'all' ? runWaitingProbes(ctx, (c) => (c.repo ?? null) === (batch.repo ?? null)) : [];
+  const waited = commit && ctx.board().config.probesWhen() === 'landing' ? runWaitingProbes(ctx, (c) => (c.repo ?? null) === (batch.repo ?? null)) : [];
   const nb = ctx.board().batches.get(batch.id);
-  const lc = v.check ? `${v.check.check} green in ${secs(v.check.secs)} (R${v.check.no})` : 'no landing check';
-  lines.unshift(`B${batch.no} landed at ${short(commit)} · ${lc}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`);
+  lines.unshift(`B${batch.no} landed at ${short(commit)} · ${checksLine(v)}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`);
   if (prot.items.length) lines.push(`protection changes: ${prot.items.join('; ')}`);
   lines.push(...waited);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
   if (batch.here) lines.push(...changelogAsks(ctx, nb));
   return { lines, batch: nb, landed: true };
+}
+
+function checksLine(v) {
+  const runs = v.checks?.length ? v.checks : v.check ? [v.check] : [];
+  return runs.length ? runs.map((r) => `${r.check} green in ${secs(r.secs)} (R${r.no})`).join(' · ') : 'no landing check';
 }
 
 function changelogAsks(ctx, batch) {
@@ -1410,9 +1419,8 @@ function markersBack(ctx, batch, wt, found, where) {
   };
 }
 
-function redAlone(ctx, batch, wt, tip) {
+function redAlone(ctx, batch, wt, tip, lc) {
   const b = ctx.board();
-  const lc = b.config.landCheck();
   const co = git(wt, ['checkout', '-q', '-f', '--detach', tip], { allowFail: true });
   if (!co.ok) return null;
   const chk = b.config.check(lc);
@@ -1464,7 +1472,7 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
   if (markers.length && !b.markersCleared(batch, markers)) return { answer: markersBack(ctx, batch, wt, markers, `${target} was not touched`) };
   const v = verifyLanding(ctx, batch, wt);
   if (v.red?.kind === 'red' && !b.targetWait(batch.repo ?? null) && (!isAncestor(repoDir, reported, tip) || b.broughtNothing(batch))) {
-    const alone = redAlone(ctx, batch, wt, tip);
+    const alone = redAlone(ctx, batch, wt, tip, v.red.run.check);
     if (alone) return { answer: alone };
   }
   if (v.red) {
@@ -1547,6 +1555,23 @@ export function checkApart(ctx, batch, repoDir, commit, lines = []) {
   try {
     git(repoDir, ['worktree', 'add', '-q', '--detach', wt, commit]);
     return verifyLanding(ctx, batch, wt);
+  } finally {
+    lines.push(...endLandingFolder(ctx, repoDir, wt));
+  }
+}
+
+// a folder of its own at one commit of the target, for a gate that runs beside the landings; it goes with its containers when fn ends
+export function atCommit(ctx, repoDir, name, commit, fn) {
+  const wt = landingPlace(ctx, repoDir, name);
+  const lines = [];
+  recordCheckout(repoDir, wt, true);
+  try {
+    const made = git(repoDir, ['worktree', 'add', '-q', '--detach', wt, commit], { allowFail: true });
+    if (!made.ok) {
+      lines.push(`git could not make ${wt}: ${cut(made.err.split('\n')[0], 200)}`);
+      return { lines, made: false };
+    }
+    return { lines, made: true, value: fn(wt) };
   } finally {
     lines.push(...endLandingFolder(ctx, repoDir, wt));
   }
@@ -1755,8 +1780,7 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
       lines.push(`${names} together: green, but ${move.moved ? `${target} moved while they were checked` : `uncommitted changes in ${move.checkout} overlap the landing`}; they land one at a time`);
       return { lines, rest: now };
     }
-    const lc = v.check ? `${v.check.check} green in ${secs(v.check.secs)} (R${v.check.no})` : 'no landing check';
-    lines.push(`${names} landed together at ${short(candidate)} · ${lc}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''}`);
+    lines.push(`${names} landed together at ${short(candidate)} · ${checksLine(v)}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''}`);
     const landed = new Set();
     for (const m of members) {
       const batch = ctx.board().batches.get(m.batch.id);
@@ -2337,8 +2361,8 @@ export function landHere(ctx, cards, { since } = {}) {
 }
 
 function returnedProbes(b, batch) {
-  // with land.probes batch no standing probe stops a landing, so a probe an undo brings back stops no undo either
-  if (b.config.get('land.probes') !== 'all') return [];
+  // when the standing probes do not run before a landing, none stops a landing, so a probe an undo brings back stops no undo either
+  if (b.config.probesWhen() !== 'landing') return [];
   const back = new Set(batch.active);
   const out = [];
   for (const t of b.probes.values()) {

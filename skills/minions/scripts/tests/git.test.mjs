@@ -244,6 +244,7 @@ test('a merge of another loop, or one with no green run, at the target\'s tip is
 
 test('probes: refused when passing, done only when green on the target, not by the worker, tampered, standing guards', withEnv({}, (e) => {
   setup(e);
+  e.ok(['set', 'probes.when', 'landing', '--words', 'the standing probes guard every landing']);
   const probes = path.join(e.dir, '.minions', 'probes');
   fs.mkdirSync(path.join(probes, 'x'), { recursive: true });
   fs.writeFileSync(path.join(probes, 'x', 'has-a.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
