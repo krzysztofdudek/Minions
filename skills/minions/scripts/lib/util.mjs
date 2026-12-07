@@ -348,7 +348,10 @@ function takeStale(dir, seen) {
     } catch {}
     return false;
   }
-  fs.rmSync(away, { recursive: true, force: true });
+  // the lock is free already, so a copy that cannot be removed is leftover and must not end the taking
+  try {
+    fs.rmSync(away, { recursive: true, force: true });
+  } catch {}
   return true;
 }
 

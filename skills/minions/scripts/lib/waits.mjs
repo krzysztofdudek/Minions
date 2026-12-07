@@ -41,7 +41,7 @@ function unlanded(ctx, b) {
   if (b.deliversPr()) return [];
   const out = [];
   for (const x of b.openBatches()) {
-    if (x.state !== 'reported' || ctx.awayBatch(x) || b.needsReview(x) || b.heldByTarget(x) || b.batchHold(x) || liveAgent(b, x.id) || reportInFlight(ctx.root, x.id) || landsAfter(ctx, x)) continue;
+    if (x.state !== 'reported' || ctx.awayBatch(x) || b.needsReview(x) || b.batchHold(x) || liveAgent(b, x.id) || reportInFlight(ctx.root, x.id) || landsAfter(ctx, x)) continue;
     const at = x.reports[x.reports.length - 1]?.at ?? x.at;
     out.push({ kind: 'unlanded', key: `unlanded:${x.id}`, ref: x.id, cards: [...x.active], since: at, what: `B${x.no} reported and not landed`, move: ctx.cmd(`land B${x.no}`) });
   }

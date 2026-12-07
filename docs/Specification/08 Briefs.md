@@ -88,7 +88,7 @@ Then run: minions report B3
 ```
 
 `Known already` in a worker's brief lists what a reviewer's brief lists under that name (8.2), the open defects among them, with each card's column and area.
-`Red on the target, known and being fixed` lists each check or standing probe an interval gate found red and filed a defect for that is not done yet (7.7, Gates on an interval), with the batch whose landing broke it and the card that fixes it; the brief of the batch that carries that card leaves it out.
+`Red on the target, known and being fixed` lists each check or standing probe known red on the batch's target: one an interval gate found red and filed a defect for that is not done yet (7.7, Gates on an interval), with the batch whose landing broke it, and one found red on the target's own tip at a landing until it is green there again (7.7, step 4), with the commit it was seen red at; each with the card that fixes it, and the brief of the batch that carries that card leaves it out.
 When it is there, rule 4 gains the sentence `Do not file again what stands under Known already: to add to one of those cards, give the entry "adds_to": <its number> instead.`; when a card of the brief came from a requirement, it gains `An entry about a requirement names it: "requirement": <its number>.` Findings of agents that test the whole filed the same remark again under other titles.
 Both sentences stand only when they apply, so the brief's fixed text stays within its budget (8.5).
 
@@ -99,7 +99,7 @@ Under a card that came from a requirement, after its document, stand for each su
 The rules scoped to the requirement reach the brief under `Rules in force for you`, as every rule about a card a card came from does.
 
 Every brief (worker, reviewer and lead) prints its boundaries and its rules the same way.
-A line names its ground in brackets after who made it, the parts joined by ` · `: `tag <root> › … › <tag>`, the tag with every tag above it from the top of the tree; `area <a>`; `card <numbers>`; a rule scoped by role alone has none.
+A line names its ground in brackets after who made it, the parts joined by ` · `, several of one kind by ` or ` (each part of a decision recorded before 0.4.0 on its own): `tag <root> › … › <tag>`, the tag with every tag above it from the top of the tree; `area <a>`; `card <numbers>`; a rule scoped by role alone has none.
 Boundaries come first, under their own heading; then the rules, widest first: those without a ground, then by area depth, then by the depth of their tag in the tree from the top down, then those scoped to a card, the older first among equals.
 A rule recorded over another (`decide --over`, 7.4) stands below it whatever its ground, its line says `holds over D<n>` and the other's `gives way to D<n>`, both only when the brief holds both.
 The fixed sentence after the rules says how to read the order.

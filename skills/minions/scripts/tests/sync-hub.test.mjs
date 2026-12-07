@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, script, PATIENCE } from './helpers.mjs';
+import { withEnv, git, script, PATIENCE, pidsWhenWhole } from './helpers.mjs';
 import { makeHub } from '../lib/hub.mjs';
 import { ENV, clone, world } from './sync-kit.mjs';
 
@@ -59,7 +59,7 @@ test('a background sync of the hub that hangs is stopped after its time limit: t
         return false;
       }
     };
-    const started = fs.readFileSync(pids, 'utf8').split('\n').filter(Boolean).map(Number);
+    const started = await pidsWhenWhole(pids);
     assert.ok(started.length >= 1);
     assert.ok(await wait(() => !started.some(alive)), 'nothing the stopped sync started runs on');
 

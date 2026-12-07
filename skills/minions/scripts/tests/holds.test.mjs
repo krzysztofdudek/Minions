@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, Env, script, git, SCRIPT, PATIENCE, until } from './helpers.mjs';
+import { withEnv, Env, script, git, SCRIPT, PATIENCE, until, pidsWhenWhole } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { reconcileRuns } from '../lib/runs.mjs';
@@ -188,7 +188,7 @@ test('remote: a remote that hangs counts as unreachable after remote.timeout, an
       assert.equal(down.length, 1);
       assert.equal(down[0].said, `no answer within ${secs} s`);
       assert.match(e.ok(['next']), new RegExp(`^origin cannot be reached since .* \\("no answer within ${secs} s"\\); the next try is due at `, 'm'));
-      const started = fs.readFileSync(pids, 'utf8').split('\n').filter(Boolean).map(Number);
+      const started = await pidsWhenWhole(pids);
       assert.ok(started.length >= 1);
       assert.deepEqual(started.filter((pid) => pidAlive(pid)), []);
       assert.equal(of(e, 'agent.start').length, 0);

@@ -1,0 +1,96 @@
+import { test } from 'node:test';
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { withEnv, script, commitFile } from './helpers.mjs';
+
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+
+function setup(e) {
+  const chk = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `fast=${chk}`, '--mode', 'fast']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+}
+
+function card(e, title, area, ...tags) {
+  e.ok(['add', title, '--c', 'works', '--area', area, ...tags.flatMap((t) => ['--tag', t]), '--words', 'w']);
+}
+
+function reviewerBrief(e, batch, wt, no) {
+  commitFile(wt, `c${no}.txt`, 'c\n', `${no}: c`);
+  e.ok(['report', batch, '--done', 'all'], { cwd: wt });
+  e.ok(['review', batch]);
+  const review = e.events().filter((x) => x.do === 'review.open').at(-1);
+  return e.ok(['brief', `V${review.no}`]);
+}
+
+test('a rule with two tags reaches a card of either; a tag and an area reach only a card with both; a role narrows that to its brief', withEnv({}, (e) => {
+  setup(e);
+  card(e, 'api card of a', 'api', 'a');
+  card(e, 'ui card of b', 'ui', 'b');
+  card(e, 'api card of c', 'api', 'c');
+  card(e, 'ui card of a', 'ui', 'a');
+  assert.match(e.ok(['decide', 'cards of a or b keep their names', '--scope', 'tag:a', '--scope', 'tag:b']), /D1 recorded: reaches every brief holding tag a or a tag under it, or tag b or a tag under it$/m);
+  assert.match(e.ok(['decide', 'api cards of a keep their routes', '--scope', 'tag:a', '--scope', 'area:api']), /D2 recorded: reaches every brief holding tag a or a tag under it and area api$/m);
+  e.ok(['decide', 'reviewers of api cards of a read the routes', '--scope', 'tag:a', '--scope', 'area:api', '--scope', 'reviewer']);
+  const wts = {};
+  const worker = {};
+  for (const no of [1, 2, 3, 4]) {
+    wts[no] = wtOf(e.ok(['dispatch', String(no), '--force']));
+    worker[no] = e.ok(['brief', `B${no}`]);
+  }
+  const has = (brief, d) => new RegExp(`^- D${d} \\(`, 'm').test(brief);
+  assert.deepEqual([1, 2, 3, 4].map((no) => has(worker[no], 1)), [true, true, false, true], 'the two-tag rule reaches a card of either tag');
+  assert.match(worker[2], /^- D1 \(lead\) \[tag a or tag b\]: cards of a or b keep their names$/m);
+  assert.deepEqual([1, 2, 3, 4].map((no) => has(worker[no], 2)), [true, false, false, false], 'a tag and an area reach only the card that has both');
+  assert.match(worker[1], /^- D2 \(lead\) \[tag a · area api\]: api cards of a keep their routes$/m);
+  assert.ok(!Object.values(worker).some((b) => has(b, 3)), 'a rule for reviewers is in no worker brief');
+  const v1 = reviewerBrief(e, 'B1', wts[1], 1);
+  const v4 = reviewerBrief(e, 'B4', wts[4], 4);
+  assert.match(v1, /^- D3 \(lead\) \[tag a · area api\]: reviewers of api cards of a read the routes$/m);
+  assert.ok(!has(v4, 3), 'the reviewer of a card of a outside area api does not get it');
+  assert.ok(has(v4, 1) && !has(v4, 2));
+}));
+
+test('two cards of one batch that meet the tag and the area separately do not bring the rule into the brief', withEnv({}, (e) => {
+  setup(e);
+  card(e, 'api card without the tag', 'api', 'c');
+  card(e, 'ui card with the tag', 'ui', 'a');
+  e.ok(['decide', 'api cards of a keep their routes', '--scope', 'tag:a', '--scope', 'area:api']);
+  e.ok(['decide', 'cards of a keep their names', '--scope', 'tag:a']);
+  wtOf(e.ok(['dispatch', '1', '2']));
+  const brief = e.ok(['brief', 'B1']);
+  assert.doesNotMatch(brief, /api cards of a keep their routes/);
+  assert.match(brief, /^- D2 \(lead\) \[tag a\]: cards of a keep their names$/m);
+  assert.equal(e.events().filter((x) => x.do === 'decision').find((x) => x.no === 1)?.meets, 'card');
+}));
+
+test('a two-tag rule recorded by 0.3.0 still reaches only cards that carry both tags', withEnv({}, (e) => {
+  setup(e);
+  card(e, 'card of a', 'api', 'a');
+  card(e, 'card of b', 'api', 'b');
+  card(e, 'card of a and b', 'api', 'a', 'b');
+  e.ok(['decide', 'cards of a and b keep their names', '--scope', 'tag:a', '--scope', 'tag:b']);
+  const dir = path.join(e.dir, '.minions', 'events');
+  let stripped = 0;
+  for (const name of fs.readdirSync(dir)) {
+    const file = path.join(dir, name);
+    const lines = fs.readFileSync(file, 'utf8').split('\n').map((l) => {
+      if (!l.trim()) return l;
+      const ev = JSON.parse(l);
+      if (ev.do !== 'decision' || !('meets' in ev)) return l;
+      delete ev.meets;
+      stripped++;
+      return JSON.stringify(ev);
+    });
+    fs.writeFileSync(file, lines.join('\n'));
+  }
+  assert.equal(stripped, 1, 'the rule is written as 0.3.0 wrote it, with no meets');
+  assert.match(e.ok(['show', 'D1']), /reaches every brief holding tag a or a tag under it and tag b or a tag under it/);
+  const briefs = [1, 2, 3].map((no) => {
+    e.ok(['dispatch', String(no), '--force']);
+    return e.ok(['brief', `B${no}`]);
+  });
+  assert.deepEqual(briefs.map((b) => /^- D1 \(/m.test(b)), [false, false, true]);
+  assert.match(briefs[2], /^- D1 \(lead\) \[tag a · tag b\]: cards of a and b keep their names$/m);
+}));

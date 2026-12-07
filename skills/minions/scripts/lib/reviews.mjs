@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { probeFiles, missingProbeFiles, probeMissingText, fileOutside, fileOutsideText, PROBE_TIMEOUT } from './probes.mjs';
+import { probeFiles, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, fileOutside, fileOutsideText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
@@ -311,8 +311,9 @@ export function verdict(ctx, review, data, code) {
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
     const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null };
     const missing = raw.probe ? missingProbeFiles(ctx.root, raw.probe) : [];
-    const outside = raw.probe && !missing.length ? fileOutside(ctx.root, raw.probe, [dir]) : null;
-    const unrecorded = missing.length ? probeMissingText(missing) : outside ? fileOutsideText(outside) : null;
+    const named = raw.probe && !missing.length && namesProbeFolder(ctx.root, raw.probe);
+    const outside = raw.probe && !missing.length && !named ? fileOutside(ctx.root, raw.probe, [dir]) : null;
+    const unrecorded = missing.length ? probeMissingText(missing) : named ? probeFolderText(ctx.root) : outside ? fileOutsideText(outside) : null;
     if (unrecorded) {
       f.cmd = null;
       lines.push(`"${cut(f.title, 60)}": ${unrecorded}: it becomes a card${f.blocks ? ', not a blocker' : ' without it'}`);
@@ -396,9 +397,7 @@ export function verdict(ctx, review, data, code) {
   lines.unshift(`V${review.no} approve: B${batch.no}${filedText}${driftText}`);
   if (nb.state === 'reported' && engineLands(ctx)) {
     const hold = b.batchHold(nb);
-    const wait = b.heldByTarget(nb) ? b.targetWait(nb.repo ?? null) : null;
     if (hold) lines.push(`B${batch.no} waits: card ${hold.card.no} is held by Q${hold.question.no}; the engine lands it after the answer`);
-    else if (wait) lines.push(`B${batch.no} waits: ${b.branchOf(nb.repo ?? null)} is red by itself; card ${wait.card.no} fixes it (${ctx.cmd(`show ${wait.card.no}`)})`);
     else lines.push(`B${batch.no} approved: the engine lands it with the other batches that are ready`);
   } else if (nb.state === 'reported' && b.config.get('land.auto')) {
     try {
@@ -407,9 +406,6 @@ export function verdict(ctx, review, data, code) {
       if (!(e instanceof Refusal)) throw e;
       lines.push(`B${batch.no} approved, not landed: ${e.message.replace(/^B\S+ not landed: /, '')}`, /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
     }
-  } else if (nb.state === 'reported' && b.heldByTarget(nb)) {
-    const wait = b.targetWait(nb.repo ?? null);
-    lines.push(`B${batch.no} waits: ${b.branchOf(nb.repo ?? null)} is red by itself; card ${wait.card.no} fixes it (${ctx.cmd(`show ${wait.card.no}`)})`);
   } else if (nb.state === 'reported') {
     const hold = b.batchHold(nb);
     lines.push(hold ? `B${batch.no} waits: card ${hold.card.no} is held by Q${hold.question.no}` : `B${batch.no} ready to land (${ctx.m} land B${batch.no})`);

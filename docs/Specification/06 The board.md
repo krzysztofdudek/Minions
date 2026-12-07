@@ -214,10 +214,10 @@ A probe is one shell command that exits non-zero while the thing its card descri
 - A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
 - A probe of a done card is **standing**.
   Standing probes run as one gate, when `probes.when` says (4): every 5 landings on the target's tip unless the owner set otherwise, before every landing, or only before a release (7.7, Gates on an interval).
-  The probes of one landing run several at once, up to `land.parallel`, and are recorded in their order as if they ran one after another: each run with its output and exit, the first red the last one recorded, and no probe started after a red.
+  The probes of one landing run several at once, up to `land.parallel`, and are recorded in their order as if they ran one after another: each run with its output and exit, the first red the last one recorded, and no probe started after a red; a standing probe red on the target's own tip too is known (7.7, step 4), and the rest run after it.
   The probes of a gate on an interval run several at once the same way, but a red one does not end the run: the probes after it run too, so that the gate knows each one that is red.
   A probe that cannot run beside others is marked with `probe exclusive <P> --why "…"` and runs alone; `--off` takes the mark away.
-  Run before every landing, a standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`.
+  Run before every landing, a standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`; unless it is red on the target's own tip too, or already known red there, and then it charges nobody (7.7, step 4).
   Run on an interval, one that turns red stops no landing: the engine finds the landing that broke it and files a defect (7.7, Gates on an interval).
 - `probe retire <P> --why "…" --words "…"` takes one off guard.
   Owner only.
@@ -274,6 +274,9 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
 - `tag <tag> [--title "…"] [--c "<criterion>"]… --words "…"` gives a tag the owner cares about as a whole a title and criteria of its own.
   While it is not closed it has a progress line in the digest, and the owner closes it (`tag <tag> --close --words "…"`) or reopens it (`--reopen`).
   Agents can do neither.
+  Closing a tag while one of its cards, its own or one of a tag under it at any depth, is neither done nor dropped is refused, naming each such card with its tags in the branch, and nothing is recorded.
+  Closing ends every rule scoped to the tag or to a tag under it, and every rule that lasts until it: the close lists them, each with the command that moves it to an area (`decide "<its text>" --scope area:<area> --replaces D<n> --words "…"`), which keeps it reaching briefs after the release.
+  Reopening the tag brings its rules back.
   A release is a tag of the family `release` with criteria.
 - `tag <tag> --park [--why "…"]` puts the whole tag away: its cards that are not done show as parked and nobody works them.
   `--unpark` brings it back.
@@ -289,8 +292,8 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
   A tag that would become its own ancestor is refused with the path that would close the loop, and nothing is recorded.
   When two copies of the record each set one half of a loop and meet, the half that comes later in the record's order is not taken, on every copy alike, and the tag's history, the board's activity feed and `filed` say so.
   A card still carries any number of tags; its tags are the ones it names, and a tag's parents are not added to it.
-  The cards of a tag are those that carry it or a tag under it, at any depth, so moving a tag under another release is one change: the tag's progress and the cards `show <tag>` and `list tags` count, its closing question, putting it away, a question or an item put off until it (`--not-before`, `later --until`) and `gate --tag` all read the cards of the tags under it too.
-  A rule scoped to a tag reaches the briefs of the cards of the tag, so also those of the tags under it, at any depth, and never those of a sibling (7.4 `decide`).
+  The cards of a tag are those that carry it or a tag under it, at any depth, so moving a tag under another release is one change: the tag's progress in the digest and the cards `show <tag>` and `list tags` count, `tag:<t>` in a card list and `list cards --tag <t>`, its closing question, closing it, putting it away, a question or an item put off until it (`--not-before`, `later --until`) and `gate --tag` all read the cards of the tags under it too, each card once.
+  A rule scoped to a tag reaches the briefs of the cards of the tag, so also those of the tags under it, at any depth, and never those of a sibling (7.4 `decide`); it reaches nobody while the tag or a tag above it is closed.
   A record without parents reads as before.
 - A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag or of a tag under it.
 - A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`.

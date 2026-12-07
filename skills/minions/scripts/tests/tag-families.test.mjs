@@ -92,6 +92,7 @@ test('tag:release:0.3.0 works as a scope, an accepts selector, an end, a hold, a
   assert.match(e.ok(['tag', 'tag:release:0.3.0', '--unpark', '--words', 'w']), /^tag release:0\.3\.0 back$/m);
   assert.notEqual(column(e, 1), 'parked');
 
+  e.ok(['drop', 'tag:release:0.3.0', '--why', 'the release ships without them', '--words', 'w']);
   e.ok(['tag', 'tag:release:0.3.0', '--close', '--words', 'w']);
   const inForce = e.json(['list', 'decisions']).decisions.filter((d) => d.inForce).map((d) => d.label);
   assert.ok(!inForce.includes('D3') && !inForce.includes('D4'), inForce.join(' '));
