@@ -42,6 +42,16 @@ test('a ruling scoped to a card reaches the briefs of every card that came from 
   assert.deepEqual(j.decisions.map((d) => [d.label, d.by, d.words]), [['D1', 'lead', null], ['D2', 'owner', 'keep the old format']]);
 }));
 
+test('list decisions and show --json name a card scope by card numbers, the ones decide takes', withEnv({}, (e) => {
+  setup(e);
+  family(e);
+  e.ok(['decide', 'items keep their meeting date', '--scope', 'card:1,3']);
+  e.ok(['decide', 'workers keep the old names', '--scope', 'worker', '--scope', 'card:2']);
+  assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => [d.label, d.scope]), [['D1', ['card:1,3']], ['D2', ['worker', 'card:2']]]);
+  assert.deepEqual(e.json(['show', 'D1']).scope, ['card:1,3']);
+  assert.deepEqual(e.json(['show', 'D2']).scope, ['worker', 'card:2']);
+}));
+
 test("an agent's ruling with no scope is refused with the scopes to choose from; once and the owner's word still go", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--area', 'ui', '--tag', 'ux', '--c', 'works', '--words', 'w']);

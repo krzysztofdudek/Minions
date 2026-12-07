@@ -18,6 +18,7 @@ Configuration is the fold of `config` events over these defaults.
 | `checks.<name>.timeout` | `1800` | seconds |
 | `land.check` | the first check the board was given, whatever its name | check run on the merged result |
 | `land.probes` | `all` | probes run on the merged result: `all` standing probes, or `batch` (only the batch's own) |
+| `land.parallel` | `4` | how many probes of one landing run at once; `1` runs them one after another (6.4) |
 | `land.auto` | `true` | land at report time when the gate allows; with the engine driven on this machine, the engine lands instead (7.7, Landing together) |
 | `land.size` | `1048576` | bytes; a landing that adds or changes a file larger than this is flagged as a protection change (9) |
 | `deliver` | `local` | how work reaches the target: `local` (the tool moves the target after the landing check, 7.7) or `pr` (through pull requests into the target on the remote, 7.7.1) |

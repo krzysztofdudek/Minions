@@ -44,6 +44,7 @@ m('lead', label, '--made', '1', '--note', 'no command shows the fault: dropped')
 test('a lead that hands in without naming a record is a failed call and health counts it; a lead call that moved nothing does not close, and the refusal gives the moves', withEnv({}, async (e) => {
   setup(e);
   lead(e);
+  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
   e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
   e.ok(['consider', '1', '--note', 'worth a look']);
   assert.match(tick(e), /L1 considering on 1/);
