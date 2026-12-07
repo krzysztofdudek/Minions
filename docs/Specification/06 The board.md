@@ -199,6 +199,8 @@ A probe is one shell command that exits non-zero while the thing its card descri
   Those files are hashed (sha256) at registration.
   A file the command names there must exist at registration; a missing one is refused.
   Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+- A probe command that names a file of the board's folder by a path from its own folder (`.minions/probes/…`) runs from the board root, where that folder is: the folder is not in git, so no batch or target checkout has it.
+  Every other probe runs in the checkout it is given, and a probe twin follows the same rule.
 - A probe command that names the main checkout by its absolute path, outside `{probes}`, is refused on a card not yet landed.
   The refusal says to write the command against `{dir}`, the checkout the probe runs in: the main checkout gets the change only when the batch lands.
   A probe in a worker's report is not refused, since the report is already recorded: its card is filed without the probe, and the report says why.
