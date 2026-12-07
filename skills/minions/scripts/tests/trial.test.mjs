@@ -35,8 +35,8 @@ test('a finding without a probe arrives shaped and waits in ideas; one with a fa
   assert.match(land(e, 1, 'B1'), /waits for a review/);
   const rv = e.ok(['review', 'B1']);
   assert.match(e.ok(['brief', 'V1']), /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. With a probe that fails now it goes straight to Ready; without one it waits for the owner's word\.$/m);
-  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
-  const pass = script(e, 'pass.mjs', 'process.exit(0)\n');
+  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
+  const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
   inbox(e, 'V1', { findings: [
     { plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false },
     { plain: 'The owner would lose time.', title: 'with its own lines', blocks: false, done: ['[see] the wording is plain', '[owner] it reads right'] },

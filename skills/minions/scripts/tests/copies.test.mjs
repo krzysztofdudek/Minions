@@ -65,6 +65,22 @@ test('while an engine runs, a write from a copy of minions whose code differs is
   assert.deepEqual(e.json(['list', 'cards']).cards.map((c) => c.title).sort(), ['one', 'three']);
 }));
 
+test('while an engine runs, a release preview without --write passes from a copy whose code differs; release --write is refused like any write', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'one', '--c', 'works', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const other = copyTool(e, 'other build', { change: true });
+  await withEngine(e, async () => {
+    const before = e.events().length;
+    const preview = runFrom(e, other, ['release', '0.4.0', '--json']);
+    assert.doesNotMatch(preview.err, /copy of minions/, preview.err);
+    assert.equal(e.events().length, before);
+    const write = runFrom(e, other, ['release', '0.4.0', '--write', '--words', 'w']);
+    assert.match(write.err, /an engine runs this board from another copy of minions/);
+    assert.equal(e.events().length, before);
+  });
+}));
+
 test('with no engine running, a write from a copy whose code differs from the last writer\'s is recorded with one warning naming both copies; reads say nothing', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'one', '--c', 'works', '--words', 'w']);

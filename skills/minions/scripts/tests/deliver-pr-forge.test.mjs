@@ -345,16 +345,12 @@ test('with deliver pr the release check is not ready while the local target does
   e.ok(['land', 'B1']);
   const g = e.run(['gate']);
   assert.notEqual(g.code, 0);
-  assert.match(g.all, /^main at [0-9a-f]{7} does not hold origin\/main at [0-9a-f]{7}, where the work lands: pull it in the checkout of main, then .*minions run full there$/m);
+  assert.match(g.all, /^main at [0-9a-f]{7} does not hold origin\/main at [0-9a-f]{7}, where the work lands: pull it in the checkout of main, then .*minions gate there$/m);
   assert.match(g.all, /^not ready: .*main behind origin\/main/m);
   git(e.dir, 'merge', '--ff-only', '-q', 'origin/main');
   const pulled = e.run(['gate']);
-  assert.doesNotMatch(pulled.all, /behind/);
-  assert.match(pulled.all, /^full: not run at /m);
-  e.ok(['run', 'full']);
-  const ran = e.run(['gate']);
-  assert.match(ran.all, /^full: green at /m);
-  assert.doesNotMatch(ran.all, /behind|not run/);
+  assert.match(pulled.all, /^full \(before a release\): green at /m, 'the release gate runs a check that has not run at the tip');
+  assert.doesNotMatch(pulled.all, /behind|not run/);
 }));
 
 test('with deliver pr a question that holds a card keeps its batch from going green for a pull request until it is answered', withEnv({}, (e) => {

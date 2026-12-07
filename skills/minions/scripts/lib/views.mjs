@@ -8,7 +8,9 @@ import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { health, healthDetail, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
-import { runLine } from './runs.mjs';
+import { runLine, runCommand } from './runs.mjs';
+import { knownRedLines } from './gates.mjs';
+import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff } from './util.mjs';
 import { byRank, builtToEarlier, blockerText, agreedText } from './state.mjs';
@@ -34,7 +36,7 @@ import { ageText, lookText, lookParts, mergeByText, mergeByKey, blindSince, blin
 import { clockMs } from './clock.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
-import { questionSay, tickSay, ideaSay, taskSay, laterSay, sayLine } from './foryou.mjs';
+import { questionSay, tickSay, ideaSay, taskSay, mergeSay, laterSay, sayLine } from './foryou.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { changelogText, groupTitle } from './changelog.mjs';
@@ -62,9 +64,26 @@ export function roleNames(b) {
   return out;
 }
 
-export function decisionLine(b, d) {
+export function groundText(b, d) {
+  const reach = b.decisionReach(d);
+  if (reach.once) return '';
+  const parts = reach.filters.map((f) => {
+    const i = f.indexOf(':');
+    const k = f.slice(0, i);
+    const v = f.slice(i + 1);
+    if (k === 'tag') return `tag ${[...b.tagAncestors(v)].reverse().concat(v).join(' › ')}`;
+    if (k === 'card') return `card ${b.cardsOf(v.split(',')).map((c) => c.no).join(' ')}`;
+    return `${k} ${v}`;
+  });
+  return parts.length ? `[${parts.join(' · ')}]` : '';
+}
+
+export function decisionLine(b, d, among = null, { ground: named = true } = {}) {
   const who = d.by === 'owner' ? `owner: "${cut(d.words ?? '', 80)}"` : d.by;
-  return `D${d.no} (${who}): ${d.text}`;
+  const ground = named ? groundText(b, d) : '';
+  const over = (d.over ?? []).filter((id) => !among || among.has(id)).map((id) => b.label(id));
+  const gives = among ? [...among].filter((id) => (b.decisions.get(id)?.over ?? []).includes(d.id)).map((id) => b.label(id)) : [];
+  return `D${d.no} (${who})${ground ? ` ${ground}` : ''}${over.length ? ` holds over ${over.join(' ')}` : ''}${gives.length ? ` gives way to ${gives.join(' ')}` : ''}: ${d.text}`;
 }
 
 export function requirementRows(b) {
@@ -116,7 +135,7 @@ export function decisionsAboutLines(b, card) {
 }
 
 export function decidedJson(b) {
-  return b.agentDecisionsSince(b.seen?.n ?? 0).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, at: d.at, scope: d.scope, reach: reachText(b, d), answers: d.answers ? b.label(d.answers) : null, holds: b.heldIfEnded(d.id).length }));
+  return b.agentDecisionsSince(b.seen?.n ?? 0).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, at: d.at, scope: b.scopeCardNumbers(d.scope), reach: reachText(b, d), answers: d.answers ? b.label(d.answers) : null, holds: b.heldIfEnded(d.id).length }));
 }
 
 export function consoleRules(b) {
@@ -175,11 +194,20 @@ export function laterTarget(ctx, target, lacking = 'to put off') {
   const word = String(target).trim();
   const p = parseLabel(word);
   const kind = p?.kind === 'question' ? 'question' : p?.kind === 'batch' ? 'merge' : 'task';
-  const label = b.label(ctx.resolve(word, [kind === 'task' ? 'card' : p.kind]));
-  const found = laterCandidates(b).find((x) => x.kind === kind && x.label === label);
+  const ent = ctx.resolve(word, [kind === 'task' ? 'card' : p.kind]);
+  const label = b.label(ent);
+  const candidates = laterCandidates(b);
+  const asked = kind === 'task' ? candidates.find((x) => x.kind === 'question' && x.question?.card === ent.id) : null;
+  const found = candidates.find((x) => x.kind === kind && x.label === label) ?? asked;
   const name = kind === 'task' ? `card ${label}` : label;
   if (!found) throw new Refusal(`${name} waits on you with nothing ${lacking}; nothing is recorded`, ctx.cmd('owner'));
-  return { name, keys: [found.key], cards: found.cards, question: found.question ?? null };
+  return { name, keys: [found.key], cards: asked ? [ent.id] : found.cards, question: found.question ?? null };
+}
+
+// The owner names a question asked about one card by that card's number, as he names its tick.
+function putOffLabel(b, x) {
+  const card = x.question?.card ? b.cards.get(x.question.card) : null;
+  return card ? String(card.no) : x.label;
 }
 
 function laterItems(b) {
@@ -187,12 +215,13 @@ function laterItems(b) {
     const l = b.laterOf(x.key);
     if (!l) return [];
     const until = l.until.card ? { card: b.cards.get(l.until.card)?.no ?? null } : l.until;
-    return [{ kind: x.kind, label: x.label, name: x.label, title: x.title, until, text: untilText(b, l.until), words: l.words, since: l.at }];
+    const label = putOffLabel(b, x);
+    return [{ kind: x.kind, label, name: label, title: x.title, until, text: untilText(b, l.until), words: l.words, since: l.at }];
   });
 }
 
 export function putOffItems(b) {
-  const mine = new Map(laterCandidates(b).filter((x) => b.laterOf(x.key)?.put).map((x) => [`${x.kind}:${x.label}`, x]));
+  const mine = new Map(laterCandidates(b).filter((x) => b.laterOf(x.key)?.put).map((x) => [`${x.kind}:${putOffLabel(b, x)}`, x]));
   return laterItems(b).filter((x) => mine.has(`${x.kind}:${x.label}`)).map((x) => {
     const c = mine.get(`${x.kind}:${x.label}`);
     return { ...x, cards: [...new Set(c.about ?? c.cards)].map((id) => b.cards.get(id)?.no).filter((no) => no != null) };
@@ -639,10 +668,12 @@ export function cmdShow(ctx) {
       out.push(`${b.decisionInForce(ent) ? 'in force' : 'ended'} · ${reachText(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
       if (ent.ended) out.push(`ended by ${b.label(ent.ended.by)}`);
       if (ent.overturns) out.push(`overturns ${b.label(ent.overturns)}`);
+      if (ent.over?.length) out.push(`holds over ${ent.over.map((id) => b.label(id)).join(' ')} where they contradict each other`);
+      if (b.givesWayTo(ent).length) out.push(`gives way to ${b.givesWayTo(ent).map((x) => `D${x.no}`).join(' ')} where they contradict each other`);
       if (b.builtUnder(ent.id).length) out.push(`built under it: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       const letIn = [...b.cards.values()].filter((c) => c.accepted?.rule === 'decision' && c.accepted.decision === ent.id).sort(compareNos);
       if (letIn.length) out.push(`let in ${plural(letIn.length, 'card')}:`, ...letIn.map((c) => `  ${cardShort(b, c)} (${b.column(c)})`));
-      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: b.scopeCardNumbers(ent.scope), by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
+      json = { ...json, letIn: letIn.map((c) => ({ no: c.no, title: c.title, column: b.column(c) })), text: ent.text, scope: b.scopeCardNumbers(ent.scope), by: ent.by, words: ent.words ?? null, inForce: b.decisionInForce(ent), overturns: ent.overturns ? b.label(ent.overturns) : null, over: (ent.over ?? []).map((id) => b.label(id)), givesWayTo: b.givesWayTo(ent).map((x) => `D${x.no}`), ground: groundText(b, ent) || null, builtUnder: b.builtUnder(ent.id).map((x) => `B${x.no}`) };
       break;
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
@@ -723,7 +754,7 @@ function tagFacts(b, tag, inForce) {
 const rulesInForce = (b) => b.decisionsInForce().filter((d) => !b.decisionReach(d).once);
 
 function ruleLines(b, tag, inForce) {
-  return inForce.filter((d) => d.scope.includes(`tag:${tag}`)).map((d) => `${d.boundary ? 'boundary ' : ''}${cut(decisionLine(b, d).replace(/\s+/g, ' '), 200)}`);
+  return inForce.filter((d) => d.scope.includes(`tag:${tag}`)).map((d) => `${d.boundary ? 'boundary ' : ''}${cut(decisionLine(b, d, null, { ground: false }).replace(/\s+/g, ' '), 200)}`);
 }
 
 const stateText = (state) => (state === 'parked' ? 'put away' : state);
@@ -899,13 +930,18 @@ function ownerIdeas(b) {
 }
 
 const DAY_LABEL = "the lead's intake of the last day";
-const DAY_WORDS = { taken: 'taken into Ready', put: 'put away', dropped: 'dropped' };
+const DAY_WORDS = { taken: 'taken into Ready', put: 'put away', dropped: 'dropped', handed: 'given back to the agents' };
 
 export function intakeOf(ctx, b, now = clockMs()) {
   const since = now - 24 * 60 * 60 * 1000;
   const last = new Map();
   const lines = [];
   for (const e of b.events) {
+    if (e.do === 'card.edit') {
+      const c = b.cards.get(e.card);
+      if (c?.handedBack?.n === e.n && Date.parse(e.at) >= since) last.set(c.id, { card: c, did: 'handed' });
+      continue;
+    }
     const did = e.do === 'card.accept' ? 'taken' : e.do === 'card.mark' ? { deferred: 'put', dropped: 'dropped' }[e.state] : null;
     if (!did || e.by !== 'lead' || !(Date.parse(e.at) >= since) || !Array.isArray(e.cards)) continue;
     const cards = e.cards.map((id) => b.cards.get(id)).filter(Boolean);
@@ -951,7 +987,7 @@ export function ownerItems(ctx) {
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y) && !b.laterOf(`merge:${y.id}`))) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
     const look = b.lastLook(x);
-    items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say: [], title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
+    items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say: mergeSay(`B${x.no}`), title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
   for (const c of ownerIdeas(b)) {
     items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say: ideaSay(`${c.no}`), title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · idea · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
@@ -1148,7 +1184,6 @@ export function gate(ctx, tag) {
     lines.push(`debt: ${plural(debt.cards, 'card')}, ${plural(debt.lines, 'line')} (${ctx.m} review --debt)`);
   }
   const tip = targetTip(ctx);
-  const cc = b.config.get('checkpoint.check');
   const behind = deliversPr(b) ? behindRemote(ctx, tip) : null;
   if (behind) {
     if (behind.note) lines.push(behind.note);
@@ -1157,25 +1192,35 @@ export function gate(ctx, tag) {
       lines.push(behind.text);
     }
   }
-  if (cc && b.config.check(cc)) {
-    const r = b.lastRun((x) => x.check === cc && x.state === 'done' && x.commit === tip && !x.dirty);
+  // the release runs every gate, whatever its setting: a check not run at the tip runs now in the target's checkout
+  let tc;
+  const checkout = () => {
+    if (tc === undefined) {
+      tc = null;
+      try { tc = ctx.targetCheckout(null); } catch {}
+    }
+    return tc;
+  };
+  for (const c of tip ? b.config.checks() : []) {
+    const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.state === 'done' && x.commit === tip && !x.dirty);
+    if (!atTip() && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', repo: null, timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
+    const r = atTip();
+    const when = whenText(b.config.gateWhen(c.name));
     if (!r) {
-      reasons.push(`${cc} not run at the tip`);
-      lines.push(`${cc}: not run at ${short(tip)} (${ctx.m} run ${cc} in the target checkout)`);
+      reasons.push(`${c.name} not run at the tip`);
+      lines.push(`${c.name} (${when}): not run at ${short(tip)} (${ctx.m} run ${c.name} in the target checkout)`);
     } else if (r.exit !== 0) {
-      reasons.push(`${cc} red at the tip`);
-      lines.push(`${cc}: RED at ${short(tip)} (R${r.no})`);
-    } else lines.push(`${cc}: green at ${short(tip)} (R${r.no})`);
+      reasons.push(`${c.name} red at the tip`);
+      lines.push(`${c.name} (${when}): RED at ${short(tip)} (R${r.no})`);
+    } else lines.push(`${c.name} (${when}): green at ${short(tip)} (R${r.no})`);
   }
   let pt = probesAtTip(ctx, tip);
-  if (pt.unknown.length && tip) {
-    let tc = null;
-    try { tc = ctx.targetCheckout(null); } catch {}
-    if (tc) {
-      for (const p of pt.unknown) runProbe(ctx, p, tc, { expect: 'pass', where: 'target' });
-      pt = probesAtTip(ctx, tip);
-    }
+  if (pt.unknown.length && tip && checkout()) {
+    for (const p of pt.unknown) runProbe(ctx, p, tc, { expect: 'pass', where: 'target' });
+    pt = probesAtTip(ctx, tip);
   }
+  const known = knownRedLines(ctx.board(), []);
+  if (known.length) lines.push(...known.map((l) => `known red: ${l.replace(/ It is not yours.*$/, '')}`));
   if (pt.red.length) {
     reasons.push(`${pt.red.length} standing probe${pt.red.length > 1 ? 's' : ''} red`);
     lines.push(`probes red at the tip: ${pt.red.map((p) => `P${p.no}`).join(' ')}`);
@@ -1207,8 +1252,7 @@ function behindRemote(ctx, tip) {
   if (!dir || !tip) return null;
   const t = freshTarget(ctx, dir);
   const note = t.unfetched ? `git could not fetch ${b.target} from ${t.remote} (${t.unfetched}): ${t.tip ? `judged against ${t.name} as fetched before, at ${short(t.tip)}` : `there is no ${t.name} fetched before`}` : null;
-  const cc = b.config.get('checkpoint.check');
-  const then = cc && b.config.check(cc) ? `, then ${ctx.m} run ${cc} there` : '';
+  const then = b.config.checks().length ? `, then ${ctx.m} gate there` : '';
   const text = t.tip && !isAncestor(dir, t.tip, tip) ? `${b.target} at ${short(tip)} does not hold ${t.name} at ${short(t.tip)}, where the work lands: pull it in the checkout of ${b.target}${then}` : null;
   return { name: t.name, note, text };
 }

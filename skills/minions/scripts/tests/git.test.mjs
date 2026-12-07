@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, git, commitFile, SCRIPT, until, waitForGo, probeScript, explainFailure } from './helpers.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, until, waitForGo, probeScript, explainFailure, stubDocker, imageOf } from './helpers.mjs';
 
 function setup(e, { check = true } = {}) {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nconsole.log('checking ' + process.cwd());\nif (fs.existsSync('BROKEN')) { console.log('BROKEN found'); process.exit(1); }\nconsole.log('all good');\n");
@@ -15,7 +15,7 @@ function worktreeOf(out) {
   return out.match(/^B\d+ open: .* · (.+)$/m)[1];
 }
 
-test('dispatch creates the branch, the worktree and the root pointer; the worktree finds the record; two records do not collide', withEnv({}, (e) => {
+test('dispatch creates the branch, the worktree and the root pointer; the worktree finds the record; two records do not collide', withEnv({}, explainFailure((e) => {
   setup(e);
   e.ok(['add', 'first card', '--c', 'it works', '--area', 'ui', '--words', 'w']);
   const out = e.ok(['dispatch', '1']);
@@ -55,7 +55,7 @@ test('dispatch creates the branch, the worktree and the root pointer; the worktr
     assert.equal(log.split('\n').filter((l) => l.startsWith('Land B1')).length, 2);
     assert.ok(!fs.existsSync(path.join(git(e.dir, 'rev-parse', '--git-common-dir').startsWith('/') ? git(e.dir, 'rev-parse', '--git-common-dir') : path.join(e.dir, '.git'), 'minions-land.lock')));
   });
-}));
+})));
 
 function spawnLive(e, cwd, args) {
   const c = spawn(process.execPath, [SCRIPT, ...args], { cwd, env: e.env() });
@@ -244,6 +244,7 @@ test('a merge of another loop, or one with no green run, at the target\'s tip is
 
 test('probes: refused when passing, done only when green on the target, not by the worker, tampered, standing guards', withEnv({}, (e) => {
   setup(e);
+  e.ok(['set', 'probes.when', 'landing', '--words', 'the standing probes guard every landing']);
   const probes = path.join(e.dir, '.minions', 'probes');
   fs.mkdirSync(path.join(probes, 'x'), { recursive: true });
   fs.writeFileSync(path.join(probes, 'x', 'has-a.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
@@ -388,4 +389,75 @@ test('takeover, cancel and revert', withEnv({}, (e) => {
   assert.match(r, /B1 reverted at [0-9a-f]{7} · fast green \(R\d+\) · cards 1 back in Ready/);
   assert.ok(!fs.existsSync(path.join(e.dir, 'one.txt')));
   assert.equal(e.json(['show', '1']).column, 'ready');
+}));
+
+test('cancelling a batch whose copy holds uncommitted changes removes its dev container and the images of its copy, and keeps those of another batch', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  const wt1 = worktreeOf(e.ok(['dispatch', '1']));
+  const wt2 = worktreeOf(e.ok(['dispatch', '2']));
+  fs.writeFileSync(path.join(wt1, 'draft.txt'), 'half done\n');
+  const docker = stubDocker(e, { id1: wt1, id2: wt2 }, { [imageOf(wt1)]: true, [imageOf(wt2)]: true });
+  const was = process.env.PATH;
+  process.env.PATH = docker.PATH;
+  try {
+    assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /B1 cancelled/);
+  } finally {
+    process.env.PATH = was;
+  }
+  assert.ok(fs.existsSync(path.join(wt1, 'draft.txt')), 'the copy keeps its uncommitted draft');
+  assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
+  assert.deepEqual(docker.left(), { id2: wt2 });
+  assert.deepEqual(docker.calls('rmi'), [`rmi ${imageOf(wt1)}`]);
+  assert.deepEqual(docker.imagesLeft(), { [imageOf(wt2)]: true });
+}));
+
+test('a batch waiting to land keeps its dev container and the images of its copy, and landing it with uncommitted changes in the copy removes them', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'one.txt', '1\n', '1: one');
+  fs.writeFileSync(path.join(e.dir, 'one.txt'), 'local edit\n');
+  const docker = stubDocker(e, { id1: wt }, { [imageOf(wt)]: true });
+  const was = process.env.PATH;
+  process.env.PATH = docker.PATH;
+  try {
+    assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 green, not landed: uncommitted changes in .* overlap the landing/m);
+    assert.equal(e.json(['show', 'B1']).state, 'reported');
+    assert.deepEqual(docker.calls('rm'), []);
+    assert.deepEqual(docker.calls('rmi'), []);
+    assert.deepEqual(docker.left(), { id1: wt });
+    fs.writeFileSync(path.join(wt, 'draft.txt'), 'half done\n');
+    fs.rmSync(path.join(e.dir, 'one.txt'));
+    const out = e.ok(['land', 'B1']);
+    assert.match(out, /B1 landed at/);
+    assert.match(out, /uncommitted changes in .* did not land/);
+  } finally {
+    process.env.PATH = was;
+  }
+  assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
+  assert.deepEqual(docker.left(), {});
+  assert.deepEqual(docker.calls('rmi'), [`rmi ${imageOf(wt)}`]);
+  assert.deepEqual(docker.imagesLeft(), {});
+}));
+
+test('a batch that comes back keeps its dev container and the images of its copy', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'break it', '--c', 'works', '--area', 'a', '--words', 'w']);
+  const wt = worktreeOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'BROKEN', 'x\n', '1: oops');
+  const docker = stubDocker(e, { id1: wt }, { [imageOf(wt)]: true });
+  const was = process.env.PATH;
+  process.env.PATH = docker.PATH;
+  try {
+    assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 back to you/);
+  } finally {
+    process.env.PATH = was;
+  }
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  assert.deepEqual(docker.calls('rm'), []);
+  assert.deepEqual(docker.calls('rmi'), []);
+  assert.deepEqual(docker.left(), { id1: wt });
+  assert.deepEqual(docker.imagesLeft(), { [imageOf(wt)]: true });
 }));
