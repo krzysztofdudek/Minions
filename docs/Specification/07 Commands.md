@@ -322,7 +322,7 @@ Raise a fresh agent with exactly this prompt:
 You are a Minions worker. Go to <worktree path> and run: minions brief B3. Do what it prints. End with the one line the tool gives you.
 ```
 
-A runner (11.2) gets the same prompt without the path, because it starts the agent in that directory: `You are a Minions worker. Run: minions brief B3. Do what it prints. End with the one line the tool gives you.`
+A runner (11.2) gets the same prompt without the path, because it starts the agent in that directory: `You are a Minions worker. Run: minions brief B3. Do what it prints. Your agent number is A3. A question goes into a stuck report, never into your last message, and a run ends only with a report, done or stuck. End with the one line the tool gives you.` The number is that of the agent the engine starts for this run; the brief has no room for it (8.5), so the prompt carries it.
 
 `brief <B|V|L>` prints the brief of that batch's worker, that review's reviewer or that lead call (8).
 `--raised` is for the prompt of an agent in another program's session (11.2).
@@ -343,7 +343,7 @@ They cannot be sent into a worktree the tool made.
 A batch can live in theirs.
 
 - `dispatch <cards> --bring` opens the batch with no branch and no worktree of the tool's.
-  The spawn prompt reads: `You are a Minions worker. In your own checkout of <repository>, on a branch of your own from <target>, run: minions brief B3. Do what it prints. End with the one line the tool gives you.` When the record is not at the top of that repository's main checkout, the command in the prompt carries `--root <root>`, or `--record <id>` in a runner's prompt that cannot hold the path (11).
+  The spawn prompt reads: `You are a Minions worker. In your own checkout of <repository>, on a branch of your own from <target>, run: minions brief B3. Do what it prints. End with the one line the tool gives you.` A runner the engine starts gets the same prompt with the number of its agent and the rule for questions after `Do what it prints.`, as 7.4 says. When the record is not at the top of that repository's main checkout, the command in the prompt carries `--root <root>`, or `--record <id>` in a runner's prompt that cannot hold the path (11).
 - The first `brief B3` that runs inside a checkout of the batch's repository **adopts** it, when that checkout is a linked worktree, is on a branch other than the target, and its HEAD contains the batch's base.
   The tool records `batch.adopt` with the worktree and the branch and writes `minions-root` into its git directory.
   From then on that checkout is the batch's worktree in every sense of this specification: runs, the report, the review, the landing, and its removal with the branch after the landing.

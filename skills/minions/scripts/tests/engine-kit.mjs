@@ -139,6 +139,8 @@ export const LEAD_SEES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_
 m('lead', label, '--note', 'asked the owner');
 `;
 
+export const PROMPT_SEEN = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'prompt-' + label + '.txt'), process.argv[2]);\n`;
+
 export async function stallReview(e) {
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'dies.mjs', DIES), '--words', 'use the script']);
   e.ok(['set', 'attempts', '2', '--words', 'w']);
