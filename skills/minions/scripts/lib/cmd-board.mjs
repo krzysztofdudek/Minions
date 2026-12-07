@@ -6,7 +6,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal } from './probes.mjs';
+import { registerProbe, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -625,8 +625,8 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     let card = ctx.board().cards.get(added.id);
     if (probe) {
       const r = registerProbe(ctx, card, probe, { ...(inp.probeOpts ?? {}), filed: true });
-      if (r.passes) {
-        probeNote = `the probe passes already: it shows nothing (R${r.run.no}); card ${card.no} filed without it`;
+      if (r.passes || r.unrun) {
+        probeNote = r.passes ? `the probe passes already: it shows nothing (R${r.run.no}); card ${card.no} filed without it` : `the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; card ${card.no} filed without it`;
         if (shapeless) ctx.append([{ do: 'card.edit', card: card.id, set: { criteria: [resolvedCriterion(ev.title)] }, filing: true, ...(inp.by ? { by: inp.by } : {}) }]);
       } else probeNote = `P${r.probe.no} registered: red now (R${r.run.no})`;
       card = ctx.board().cards.get(added.id);
@@ -993,6 +993,7 @@ export function cmdEdit(ctx) {
   if (a.has('probe')) {
     const r = registerProbe(ctx, card, a.get('probe'));
     if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); nothing of the edit is recorded`, ctx.retry('', { drop: ['probe'] }) + ' --probe "<a command that fails now>"');
+    if (r.unrun) throw new Refusal(`the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; nothing of the edit is recorded`, ctx.retry('', { drop: ['probe'] }) + ' --probe "<a command that exits 1 while the fault is there>"');
     probeLine = `P${r.probe.no} registered: red now (R${r.run.no})`;
   }
   if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set }]);
@@ -1234,6 +1235,7 @@ export function cmdProbe(ctx) {
   if (a.has('at')) return probeAt(ctx, card, cmd, a.get('at'));
   const r = registerProbe(ctx, card, cmd);
   if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); when the fix of card ${card.no} is in already, show it red on a commit before the fix`, `${ctx.m} probe ${card.no} ${quote(cmd)} --at <a commit without the fix>`);
+  if (r.unrun) throw new Refusal(`the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, `do: make the command exit 1 while the fault is there and another code when it cannot look, then ${ctx.m} probe ${card.no} "<that command>"`);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red now (R${r.run.no}, exit ${r.run.exit})`);
 }
 
@@ -1256,6 +1258,7 @@ function probeAt(ctx, card, cmd, at) {
     removeWorktree(ctx, repoDir, wt, null);
   }
   if (r.passes) throw new Refusal(`the probe passes at ${at} too (R${r.run.no}): it shows nothing there`, retry);
+  if (r.unrun) throw new Refusal(`the probe shows nothing at ${at} (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, retry);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red at ${at} (R${r.run.no}, exit ${r.run.exit})`);
   for (const line of runWaitingProbes(ctx, (c) => c.id === card.id)) ctx.out(line);
 }
