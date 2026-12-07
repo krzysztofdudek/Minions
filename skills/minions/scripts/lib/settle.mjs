@@ -350,7 +350,7 @@ export function settleSituation(ctx, lead) {
       cards,
       text: `${noOneRefText(cards)}: ${cards.map((c) => `${c.no} ${c.title} (${c.refs.length ? c.refs.join(' ') : 'none'})`).join('; ')}.${heard}`,
       moves: [
-        `give each the one reference it goes out under: ${ctx.cmd('edit <card> --ref <system>:<key>')}, or ${ctx.cmd('edit <card> --out <one of its references>')}`,
+        `a card with no reference gets its one: ${ctx.cmd('edit <card> --ref <reference>')} (a reference reads system:key); a card with two keeps the one it goes out under: ${ctx.cmd('edit <card> --out <one of its references>')}`,
         `where only the owner knows the reference: ${ask(`--blocks ${list}`)}`,
       ],
     };
