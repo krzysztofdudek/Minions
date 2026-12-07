@@ -407,7 +407,6 @@ export class Changes {
   constructor(root) {
     this.root = root;
     this.clients = new Set();
-    this.sig = changeSignature(root);
     this.watchers = [];
     this.timer = null;
     for (const d of [['events'], ['local', 'shared', 'events'], ['local', 'runs'], ['local', 'agents']]) {
@@ -417,6 +416,7 @@ export class Changes {
         this.watchers.push(fs.watch(dir, () => this.soon()));
       } catch {}
     }
+    this.sig = changeSignature(root);
     this.poll = setInterval(() => this.check(), 2000);
     this.ping = setInterval(() => this.broadcast(': ping\n\n'), 20000);
   }
