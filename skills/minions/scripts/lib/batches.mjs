@@ -23,7 +23,7 @@ import { turnText } from './turns.mjs';
 import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
-import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive } from './util.mjs';
+import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
@@ -1187,6 +1187,7 @@ export function moveTarget(ctx, repoDir, commit, from, repo = null) {
 }
 
 export function recoverLanding(ctx, repoDir, repo = null) {
+  clearCheckouts(ctx, repoDir);
   const b = ctx.board();
   if (!b.branchOf(repo)) return [];
   const tip = revParse(repoDir, targetRef(b, repo));
@@ -1405,14 +1406,13 @@ export function bringTip(ctx, batch, repoDir, t) {
 
 export function checkApart(ctx, batch, repoDir, commit) {
   const b = ctx.board();
-  const wt = worktreePath(ctx, repoDir, `${b.loop}-B${batch.no}-landing`);
-  if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt}, then ${ctx.cmd(`land B${batch.no}`)}`);
-  fs.mkdirSync(path.dirname(wt), { recursive: true });
-  git(repoDir, ['worktree', 'add', '-q', '--detach', wt, commit]);
+  const wt = landingPlace(ctx, repoDir, `${b.loop}-B${batch.no}-landing`);
+  recordCheckout(repoDir, wt, true);
   try {
+    git(repoDir, ['worktree', 'add', '-q', '--detach', wt, commit]);
     return verifyLanding(ctx, batch, wt);
   } finally {
-    removeWorktree(ctx, repoDir, wt, null);
+    endLandingFolder(ctx, repoDir, wt);
   }
 }
 
@@ -1481,13 +1481,39 @@ function joins(ctx, batch, repoDir) {
   return !leftCommits(b, batch, repoDir, batch.tip).length;
 }
 
-function freshPlace(ctx, repoDir, wt) {
-  if (fs.existsSync(wt)) {
-    removeWorktree(ctx, repoDir, wt, null);
-    fs.rmSync(wt, { recursive: true, force: true });
-  }
-  git(repoDir, ['worktree', 'prune'], { allowFail: true });
+// a new path each time: the dev container of a folder is found by its path, and a container whose folder is removed keeps that path
+function landingPlace(ctx, repoDir, name) {
+  let wt;
+  do wt = worktreePath(ctx, repoDir, `${name}-${randomBase36(10)}`);
+  while (fs.existsSync(wt));
   fs.mkdirSync(path.dirname(wt), { recursive: true });
+  return wt;
+}
+
+function checkoutRecord(repoDir) {
+  return path.join(commonDir(repoDir), 'minions-landing-checkouts.json');
+}
+
+function recordedCheckouts(repoDir) {
+  const list = readJson(checkoutRecord(repoDir), []);
+  return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
+}
+
+function recordCheckout(repoDir, wt, add) {
+  const list = [...recordedCheckouts(repoDir).filter((x) => x !== wt), ...(add ? [wt] : [])];
+  if (list.length) writeJson(checkoutRecord(repoDir), list);
+  else fs.rmSync(checkoutRecord(repoDir), { force: true });
+}
+
+function endLandingFolder(ctx, repoDir, wt) {
+  removeWorktree(ctx, repoDir, wt, null);
+  fs.rmSync(wt, { recursive: true, force: true });
+  git(repoDir, ['worktree', 'prune'], { allowFail: true });
+  if (!fs.existsSync(wt)) recordCheckout(repoDir, wt, false);
+}
+
+function clearCheckouts(ctx, repoDir) {
+  for (const wt of recordedCheckouts(repoDir)) endLandingFolder(ctx, repoDir, wt);
 }
 
 export function landTogether(ctx, batches, opts = {}) {
@@ -1517,13 +1543,10 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
     const fit = now.filter((x) => joins(ctx, x, repoDir));
     if (!tip || b.targetWait(repo) || fit.length < 2) return { lines, rest: now };
     const target = b.branchOf(repo);
-    wt = worktreePath(ctx, repoDir, `${b.loop}-landing`);
-    freshPlace(ctx, repoDir, wt);
+    wt = landingPlace(ctx, repoDir, `${b.loop}-landing`);
+    recordCheckout(repoDir, wt, true);
     const made = git(repoDir, ['worktree', 'add', '-q', '--detach', wt, tip], { allowFail: true });
-    if (!made.ok) {
-      wt = null;
-      return { lines: [...lines, `the reported batches land one at a time: git could not make ${worktreePath(ctx, repoDir, `${b.loop}-landing`)}: ${cut(made.err.split('\n')[0], 200)}`], rest: now };
-    }
+    if (!made.ok) return { lines: [...lines, `the reported batches land one at a time: git could not make ${wt}: ${cut(made.err.split('\n')[0], 200)}`], rest: now };
     const members = [];
     for (const batch of fit) {
       const before = head(wt);
@@ -1574,7 +1597,7 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
     }
     return { lines, rest: now.filter((x) => !landed.has(x.id)) };
   } finally {
-    if (wt) removeWorktree(ctx, repoDir, wt, null);
+    if (wt) endLandingFolder(ctx, repoDir, wt);
     release();
   }
 }
