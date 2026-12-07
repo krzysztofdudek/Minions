@@ -67,14 +67,15 @@ export function roleNames(b) {
 export function groundText(b, d) {
   const reach = b.decisionReach(d);
   if (reach.once) return '';
-  const parts = reach.filters.map((f) => {
+  const one = (f) => {
     const i = f.indexOf(':');
     const k = f.slice(0, i);
     const v = f.slice(i + 1);
     if (k === 'tag') return `tag ${[...b.tagAncestors(v)].reverse().concat(v).join(' › ')}`;
     if (k === 'card') return `card ${b.cardsOf(v.split(',')).map((c) => c.no).join(' ')}`;
     return `${k} ${v}`;
-  });
+  };
+  const parts = b.clauses(d).map((cl) => cl.map(one).join(' or '));
   return parts.length ? `[${parts.join(' · ')}]` : '';
 }
 
@@ -869,9 +870,8 @@ export function cmdList(ctx) {
     if (a.has('column')) cards = cards.filter((c) => b.column(c) === a.get('column'));
     if (a.has('area')) cards = cards.filter((c) => c.area === a.get('area'));
     if (a.has('tag')) {
-      const tag = tagArg(ctx, a.get('tag'));
-      const held = new Set(b.tagCards(tag).map((c) => c.no));
-      cards = cards.filter((c) => held.has(c.no));
+      const tree = b.tagSubtree(tagArg(ctx, a.get('tag')));
+      cards = cards.filter((c) => c.tags.some((t) => tree.has(t)));
     }
     if (a.has('from')) {
       const src = ctx.resolve(String(a.get('from')), ['card']);

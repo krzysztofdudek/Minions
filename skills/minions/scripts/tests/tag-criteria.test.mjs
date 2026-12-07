@@ -113,6 +113,8 @@ test('any tag, one with a family too, takes a title and criteria and is closed o
   silent(e.ok(['brief', 'B1']), 'brief');
   assert.match(e.run(['tag', 'release:0.3.0', '--close']).err, /closing the tag release:0\.3\.0 is the owner's/);
   assert.match(e.ok(['tick', 'release:0.3.0', '--words', 'it ships']), /^ticked tag release:0\.3\.0$/m);
+  e.ok(['cancel', 'B1', '--why', 'the release ships without it']);
+  e.ok(['drop', '1', '--why', 'the release ships without it', '--words', 'w']);
   assert.match(e.ok(['tag', 'release:0.3.0', '--close', '--words', 'done']), /^tag release:0\.3\.0 closed$/m);
   assert.doesNotMatch(e.ok(['next']), /^tags:/m);
   assert.match(e.ok(['tag', 'release:0.3.0', '--reopen', '--words', 'again']), /^tag release:0\.3\.0 open again$/m);
