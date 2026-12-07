@@ -1140,9 +1140,13 @@ export class Board {
   withdrawnOf(q) {
     return this.m(`withdrawn:${q.id}`, () => {
       const held = this.heldAll(q);
-      if (q.answer || !held.length || !held.every((c) => ['done', 'delivered', 'dropped'].includes(this.column(c)))) return null;
+      if (q.answer || !this.allFinished(held)) return null;
       return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
     });
+  }
+
+  allFinished(cards) {
+    return cards.length > 0 && cards.every((c) => ['done', 'delivered', 'dropped'].includes(this.column(c)));
   }
 
   heldAll(q) {
