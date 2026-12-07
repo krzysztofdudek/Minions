@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { withEnv, makeRepo, SCRIPT, until, stopByCommand } from './helpers.mjs';
+import { withEnv, makeRepo, SCRIPT, until, stopByCommand, track } from './helpers.mjs';
 import { installedCopy, newerInstalled, newerVersion, restartWaits } from '../lib/hub.mjs';
 import { driverText, engineDriver, engineLockDir } from '../lib/engine.mjs';
 import { commonDir } from '../lib/git.mjs';
@@ -99,7 +99,7 @@ test('hub: a hub started from an installed plugin restarts on the newer copy whe
     }
   };
   let said = '';
-  const hub = spawn(process.execPath, [old.script, 'hub', '--port', '0'], { cwd: e.base, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const hub = track(spawn(process.execPath, [old.script, 'hub', '--port', '0'], { cwd: e.base, env, stdio: ['ignore', 'pipe', 'pipe'] }));
   hub.stdout.on('data', (d) => (said += d));
   hub.stderr.on('data', (d) => (said += d));
   const urls = () => [...said.matchAll(/^(http:\/\/\S+)$/gm)].map((m) => m[1]);
@@ -140,7 +140,7 @@ test('hub: a plugin update onto a copy that does not load is reported, and the h
     }
   };
   let said = '';
-  const hub = spawn(process.execPath, [old.script, 'hub', '--port', '0'], { cwd: e.base, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const hub = track(spawn(process.execPath, [old.script, 'hub', '--port', '0'], { cwd: e.base, env, stdio: ['ignore', 'pipe', 'pipe'] }));
   hub.stdout.on('data', (d) => (said += d));
   hub.stderr.on('data', (d) => (said += d));
   const urls = () => [...said.matchAll(/^(http:\/\/\S+)$/gm)].map((m) => m[1]);

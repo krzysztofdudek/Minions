@@ -456,7 +456,25 @@ export class Board {
     return this.config.review(cls ?? 'standard');
   }
 
+  // the commit such a batch lands at is another batch's: nothing of it is this one's to judge or to undo
+  broughtNothing(b) {
+    return !!b.reports.at(-1)?.empty;
+  }
+
+  swaps(b) {
+    return twinsOf(b).filter((t) => t.own);
+  }
+
+  // approved as it stands now: a command, a file or a commit that changed since is a new swap
+  swapsApproved(b) {
+    const same = (t) => JSON.stringify([t.probe, t.cmd, t.at, t.files]);
+    const approved = this.batchReviews(b).filter((r) => r.verdict?.verdict === 'approve')
+      .flatMap((r) => (b.reports.filter((x) => x.n < r.n).at(-1)?.probe_twins ?? []).map(same));
+    return this.swaps(b).every((t) => approved.includes(same(t)));
+  }
+
   batchRequirement(b) {
+    if (this.swaps(b).length) return 'before';
     return strictest(this.cardsOf(b.active).map((c) => this.requirement(c.class)));
   }
 
@@ -493,14 +511,14 @@ export class Board {
 
   reviewPassed(b) {
     const p = this.passedAt(b);
-    if (!p) return false;
+    if (!p || !this.swapsApproved(b)) return false;
     if (p.probes && p.tip == null) return true;
     return (b.tip ?? null) === p.tip;
   }
 
   afterPass(b) {
     const p = this.passedAt(b);
-    return !!p && p.tip != null && (b.tip ?? null) !== p.tip;
+    return !!p && p.tip != null && ((b.tip ?? null) !== p.tip || !this.swapsApproved(b));
   }
 
   needsReview(b) {
@@ -1321,6 +1339,11 @@ export function waitCards(l) {
   return l.key?.startsWith('unheld:') && l.cards?.length ? l.cards : [l.ref];
 }
 
+// the probes the last report replaces; one that guards a card of the batch counts only while the batch still has that card
+export function twinsOf(batch) {
+  return (batch.reports.at(-1)?.probe_twins ?? []).filter((t) => !t.own || batch.active.includes(t.own));
+}
+
 export function twinText(twin) {
   const head = `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
   if (!twin.landed.length) return `${head}: neither lands until one is cancelled`;
@@ -1798,7 +1821,7 @@ const HANDLERS = {
   'batch.report'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
+    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
     if (e.on_tip) batch.onTip = e.on_tip;
