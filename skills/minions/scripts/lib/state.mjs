@@ -1112,12 +1112,12 @@ export class Board {
     return this.debtOver(d) || this.looksOverdue(d).length > 0;
   }
 
-  // a question that a lead asked the owner about a defect no command shows, and that no lead has read since such a defect became the lead's to decide: what the product should do stays with him
+  // a question a lead asked the owner about a defect no command shows, which a lead may take back until a call on the defect or on a batch that waits for it leaves it with the owner
   takeable(q) {
     if (q.answer || q.to !== 'owner' || q.by === 'owner') return false;
     const first = this.originOf(q).id;
-    const calls = [...this.leads.values()].filter((l) => l.situation === 'wait' && l.key?.startsWith('unshown:') && (q.blocks.includes(l.ref) || q.card === l.ref) && (l.outcome?.made === first || l.outcome?.made === q.id));
-    return calls.length > 0 && !calls.some((l) => l.outcome.product);
+    const calls = [...this.leads.values()].filter((l) => l.situation === 'wait' && (l.key?.startsWith('unshown:') || l.key?.startsWith('unheld:')) && waitCards(l).some((id) => q.blocks.includes(id) || q.card === id) && (l.outcome?.made === first || l.outcome?.made === q.id));
+    return calls.some((l) => l.key.startsWith('unshown:')) && !calls.some((l) => l.outcome.product);
   }
 
   questionsOpen() {
@@ -1303,6 +1303,10 @@ export class Board {
 }
 
 const byNo = compareNos;
+
+export function waitCards(l) {
+  return l.key?.startsWith('unheld:') && l.cards?.length ? l.cards : [l.ref];
+}
 
 export function twinText(twin) {
   const head = `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
