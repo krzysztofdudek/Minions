@@ -155,6 +155,31 @@ test('a red interval gate stops no landing: halving finds the landing that broke
   assert.doesNotMatch(e.ok(['brief', 'B6'], { cwd: fix }), /Red on the target, known and being fixed/, 'the batch that fixes it is not told it is not its own');
 }));
 
+test('two standing probes broken at two landings of one interval are each charged to the landing that broke them', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'probes.when', '4', '--words', 'w']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['set', 'wip', '9']);
+  work(e, 1, 'B1', add('one.txt'), { probe: has('one.txt') });
+  e.ok(['land', 'B1']);
+  work(e, 2, 'B2', add('two.txt'), { probe: has('two.txt') });
+  e.ok(['land', 'B2']);
+  for (const [n, batch, change] of [[3, 'B3', drop('one.txt')], [4, 'B4', add('four.txt')], [5, 'B5', drop('two.txt')], [6, 'B6', add('six.txt')]]) work(e, n, batch, change);
+  for (const batch of ['B3', 'B4', 'B5', 'B6']) assert.match(e.ok(['land', batch]), new RegExp(`^${batch} landed at `, 'm'));
+  const g = gates(e, 'probes').at(-1);
+  assert.equal(g.state, 'red');
+  assert.equal(g.filed.length, 2);
+  const titles = g.filed.map((f) => e.events().find((x) => x.id === f.card).title).sort();
+  assert.deepEqual(titles, ['Standing probe P1 of card 1 is red on main since B3 landed', 'Standing probe P2 of card 2 is red on main since B5 landed']);
+  const byNo = Object.fromEntries(g.filed.map((f) => [e.events().find((x) => x.id === f.card).title.match(/P(\d)/)[1], e.events().find((x) => x.id === f.card).no]));
+  assert.match(e.ok(['show', String(byNo[1])]), /^caused by: 3$/m);
+  assert.match(e.ok(['show', String(byNo[2])]), /^caused by: 5$/m);
+  const wt = open(e, 9);
+  const brief = e.ok(['brief', 'B7'], { cwd: wt });
+  assert.match(brief, /^standing probe P1 is red on main since B3 landed: /m);
+  assert.match(brief, /^standing probe P2 is red on main since B5 landed: /m);
+}));
+
 test('the release gate runs every gate whatever its setting, and a red one holds the release', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--mode', 'fast', '--check', 'fast=node -e 0', '--check', `full=${absent('bad.txt')}`, '--check', 'mid=node -e 0']);
   e.ok(['set', 'checks.mid.when', '4', '--words', 'w']);

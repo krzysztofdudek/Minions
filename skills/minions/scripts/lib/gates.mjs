@@ -122,6 +122,23 @@ function halve(ctx, g, red, tip, dir, repo, repoDir) {
   return { landing: list[hi], red: atHi, green: atLo?.[0] ?? bound.green, bound: bound.green };
 }
 
+// parts that broke at different landings: each halving names the first of them, and the parts still red after it are halved again
+function hunt(ctx, g, red, tip, dir, repo, repoDir) {
+  const out = [];
+  let left = red;
+  while (left.length) {
+    const found = halve(ctx, g, left, tip, dir, repo, repoDir);
+    if (!found) {
+      out.push({ found: null, red: left });
+      break;
+    }
+    out.push({ found, red: found.red });
+    const named = new Set(found.red.map((x) => keyOf(g, x.part)));
+    left = left.filter((x) => !named.has(keyOf(g, x.part)));
+  }
+  return out;
+}
+
 function brokeText(b, landing) {
   return landing.batches.length ? `${landing.batches.map((x) => `B${x.no}`).join(' ')} landed` : `${short(landing.commit)}`;
 }
@@ -146,7 +163,7 @@ function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
       ...common, title: `Check ${g.name} is red on ${target}${since_}`, why: [head, `${how}${found ? `: green at the commit before it${found.green ? ` (R${found.green.no})` : ''}, red at ${short(found.landing.commit)} (R${run.no})` : ''}`, tail].join('; '),
       criteria: [`[run:${g.name}] ${g.name} is green on ${target}`], probe: null, from: `R${run.no}`,
     }], { silent: true, plainByLead: true });
-    return [{ card: res.card, part: named[0] }];
+    return [{ card: res.card, part: named[0], found }];
   }
   return named.map((x) => {
     const c = b.cards.get(x.part.card);
@@ -155,7 +172,7 @@ function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
       why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards card ${c?.no}: ${cut(c?.title ?? '', 120)}`, tail].join('; '),
       criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: `R${x.run.no}`,
     }], { silent: true, plainByLead: true });
-    return { card: res.card, part: x };
+    return { card: res.card, part: x, found };
   });
 }
 
@@ -198,27 +215,27 @@ function gateAt(ctx, repo, repoDir, g) {
     const at = runParts(ctx, g, parts, dir, repo);
     const known = knownKeys(ctx.board(), repo, g.name);
     const fresh = at.red.filter((x) => !known.has(keyOf(g, x.part)));
-    const found = fresh.length ? halve(ctx, g, fresh, tip, dir, repo, repoDir) : null;
-    if (!fresh.length || !checkoutAt(dir, tip)) return { at, known, fresh, found, filed: [] };
-    return { at, known, fresh, found, filed: fileDefects(ctx, g, repo, { tip, found, red: fresh, since, dir }) };
+    const hunted = fresh.length ? hunt(ctx, g, fresh, tip, dir, repo, repoDir) : [];
+    if (!hunted.length || !checkoutAt(dir, tip)) return { at, known, filed: [] };
+    return { at, known, filed: hunted.flatMap((h) => fileDefects(ctx, g, repo, { tip, found: h.found, red: h.red, since, dir })) };
   }));
   const lines = [...res.lines];
   if (!res.made) return [`${gateText(g)} did not run at ${short(tip)}: ${lines.join('; ')}`];
-  const { at, known, found, filed } = res.value;
+  const { at, known, filed } = res.value;
   const head = `${gateText(g)} at ${short(tip)} after ${plural(since, 'landing')}`;
   if (!at.red.length) {
     ctx.append([{ ...ev, state: 'green', runs: at.runs.map((r) => r.id) }]);
     return [`${head}: green${g.probes ? ` ${at.runs.length}/${parts.length}` : ` (R${at.runs[0].no})`}`, ...waiting(), ...lines];
   }
   const stillKnown = at.red.filter((x) => known.has(keyOf(g, x.part)));
-  const broke = found ? found.landing.batches.map((x) => x.id) : [];
+  const brokeBy = (f) => f.found?.landing.batches.map((x) => x.id) ?? [];
   ctx.append([{
-    ...ev, state: 'red', runs: at.runs.map((r) => r.id), red: at.red.map((x) => keyOf(g, x.part)), known: stillKnown.map((x) => keyOf(g, x.part)), broke,
-    filed: filed.map((f) => ({ part: keyOf(g, f.part.part), card: f.card.id })),
+    ...ev, state: 'red', runs: at.runs.map((r) => r.id), red: at.red.map((x) => keyOf(g, x.part)), known: stillKnown.map((x) => keyOf(g, x.part)), broke: [...new Set(filed.flatMap(brokeBy))],
+    filed: filed.map((f) => ({ part: keyOf(g, f.part.part), card: f.card.id, broke: brokeBy(f) })),
   }]);
   const out = [`${head}: RED ${at.red.map((x) => `${partText(b, g, x.part)} (R${x.run.no})`).join(' ')}`];
   if (stillKnown.length) out.push(`known and being fixed: ${stillKnown.map((x) => `${partText(b, g, x.part)} by card ${known.get(keyOf(g, x.part)).no}`).join(', ')}`);
-  for (const f of filed) out.push(`${found ? `${brokeText(b, found.landing)} and broke ${partText(b, g, f.part.part)}` : `no green run of ${partText(b, g, f.part.part)} is known`}: filed card ${f.card.no} at the top of Ready; landings go on`);
+  for (const f of filed) out.push(`${f.found ? `${brokeText(b, f.found.landing)} and broke ${partText(b, g, f.part.part)}` : `no green run of ${partText(b, g, f.part.part)} is known`}: filed card ${f.card.no} at the top of Ready; landings go on`);
   return [...out, ...waiting(), ...lines];
 }
 

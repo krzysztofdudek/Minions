@@ -1257,7 +1257,7 @@ export class Board {
       for (const f of g.filed) {
         const card = this.cards.get(f.card);
         if (!card || out.some((k) => k.card.id === card.id) || this.isDone(card) || ['dropped', 'parked'].includes(this.column(card))) continue;
-        out.push({ gate: g.gate, repo: g.repo, part: f.part, broke: g.broke, commit: g.commit, card });
+        out.push({ gate: g.gate, repo: g.repo, part: f.part, broke: f.broke ?? g.broke ?? [], commit: g.commit, card });
       }
     }
     return out;
