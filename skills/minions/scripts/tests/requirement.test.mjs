@@ -90,9 +90,9 @@ test('a worker\'s brief carries the title, the document and the rules of the req
   e.ok(['dispatch', '2', '3', '--here']);
   const brief = e.ok(['brief', 'B1']);
   assert.match(brief, /^2 · the tax line .*\n {3}came from the requirement 1 · invoices show the tax\n {3}its document:\n {3}# Tax\n {3}The rate is 23%\.\n {3}done when:/m);
-  assert.match(brief, /^## Rules in force for you\n- D1 \(lead\): round half up$/m);
+  assert.match(brief, /^## Rules in force for you\n- D1 \(lead\) \[card 1\]: round half up$/m);
   assert.match(brief, /^3 · the tax total .*\n {3}came from the requirement 1 · invoices show the tax \(above\)$/m);
-  assert.match(e.ok(['show', '1']), /^decisions about it:\n {2}D1 \(lead\): round half up$/m);
+  assert.match(e.ok(['show', '1']), /^decisions about it:\n {2}D1 \(lead\) \[card 1\]: round half up$/m);
   e.ok(['cancel', 'B1', '--why', 'again']);
   e.ok(['add', 'a long requirement', '--kind', 'requirement', '--doc', '-', '--words', 'agreed'], { input: 'x'.repeat(9000) });
   e.ok(['add', 'cut from the long one', '--from', '4', '--c', '[see] ok', '--words', 'w']);
