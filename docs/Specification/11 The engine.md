@@ -7,12 +7,19 @@ It keeps no state of its own: every tick reads the record.
 A tick runs when the record changes, when a process it started ends, and every 15 s.
 A tick goes in steps: one landing (of one batch, or of a group together), one push, one look, one dispatch or one agent started is a step.
 Between two steps the engine looks whether it was told to stop (10.1), and then ends the tick there; the next engine goes on from the record.
+The running engine makes its landings, pushes and looks (from the remotes that are due to step 2c) in a thread of its own, one pass at a time, so it never lands two batches at once.
+A tick waits for that pass only until it ends or a landing of it is in its check; then the tick goes on, and the ticks after it start reviews, workers, leads and ready cards while the check runs.
+While it runs, no visit starts (step 2d), no worker starts on a `--here` batch, whose folder may be the one being checked, and no lead call is raised for a reported batch that has not landed.
+An engine told to stop during a landing starts nothing more and ends after that landing.
+`_engine --once` makes the same steps one after another.
 Each tick first writes down that a round was made and whether a gap came before it (11.4).
 Then, in order:
 
 1. **Reconcile.**
    Finish detached runs.
    For every agent recorded as running: when its process has ended, record `agent.end` with its exit, time and usage; when its process is gone with no result, record `lost`.
+   For the rest of the tick an agent this engine started is at work until its end is on the record, even when its process has ended since: it may have handed in after the tick read the record.
+   So no step starts it again, opens a lead call or asks the owner about it, or lands its batch before the next tick, which records the end and reads the record again.
    Finish or undo a half-made landing (7.7).
 2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), or a daily budget is reached.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
@@ -37,8 +44,9 @@ Then, in order:
    A remote branch that holds commits the target lacks refuses the push: the engine records `push` with `refused` and asks the owner once for each tip of that remote branch whether to set it straight by hand or to stop pushing (`push.branch none`); a later landing is tried again.
    A remote that is missing or does not answer records `push` with `failed` and what git said, once; the engine tries again every `remote.pause` minutes.
    Then it follows the CI of the last commit it pushed: `gh run list --commit <commit>` in the checkout, at most once a minute, until every run of that commit has ended.
-   A run that ended in `failure`, `timed_out` or `startup_failure` makes it read the failing jobs (`gh run view <id> --json jobs`) and the failing tests named in their log (`gh run view <id> --log-failed`: lines `not ok <n> - <name>`, `✖ <name>`, `FAIL <name>`), and file one defect, `CI fails on <branch>: <jobs>`, with the runs' addresses, the jobs and the tests in its why and a plain line in the owner's language; it is an idea an agent filed about commissioned work, which the lead takes, defers or drops. While a card with that title is open, a new red run is recorded against it and files nothing new.
+   A run that ended in `failure`, `timed_out` or `startup_failure` makes it read the failing jobs (`gh run view <id> --json jobs`) and the failing tests named in their log (`gh run view <id> --log-failed`: lines `not ok <n> - <name>`, `✖ <name>`, `FAIL <name>`), and file one defect, `CI fails on <branch>: <jobs>`, with the runs' addresses, the jobs and the tests in its why and a plain line in the owner's language; it is an idea an agent filed about commissioned work, which the lead takes, defers or drops. A red run whose failing tests an open defect already names is recorded against that defect, and its address goes into the defect's why; nothing new is filed. A red run with a failing test that no open defect names files a defect for it, titled `CI fails on <branch>: <jobs>`, or `CI fails on <branch>: <the new tests>` while a defect with that title is open; its why names every failing test of the run.
    It records `ci` with `green` or `red` once for each pushed commit and asks no more about it.
+   When every run of the commit has ended and none failed, but not all passed (cancelled, stale, waiting for approval), it records `ci` with `ended` and how the runs ended, once for each such answer, and keeps asking: a run started again for that commit can still pass or fail.
    Without `gh`, or when `gh` cannot answer, it records `ci` with `blind` and why, once, and `health` says so.
    It starts no agent.
    2c.
@@ -71,22 +79,32 @@ Then, in order:
    A batch that a session dispatched by hand is held by the worker that session raised, which the record does not know: until it reports for the first time, is taken over or cancelled, or goes stale by `stale` (9), the engine starts no worker on it, and what is coming next shows its worker waiting for `the worker <by> handed it to by hand, until it reports or goes stale (…)`.
    Once the engine has started an agent on it, it is the engine's.
 6. **Stuck cards.**
-   For each open question `--to lead`: open a lead call `stuck`.
+   For each open question `--to lead` with no call open on it, while a card it holds is not finished: open a lead call `stuck`.
+   A question still open after `attempts` such calls closed goes to the owner.
+   Once the worker's question is answered, the engine withdraws the question it asked the owner about that call and closes the call before it looks at any batch, so the worker starts in the same round.
    6a.
    **What waits for whoever leads the board** (7.3).
    First close each open lead call of the kinds `tick`, `ideas`, `considering`, `markers`, `refs` and `away` on which no lead runs and whose thing no longer waits or is settled (`lead.close`, note `what it was raised for no longer waits`).
    Then, with a `lead` runner set, open a lead call for each such thing that is not settled and has no call open (one per card ticked, tag, card in consideration, batch with markers and repository with no checkout; one for all the waiting ideas that no call holds yet, and one for the cards with no one reference that no call holds yet), recording what it was raised for (`ref`, or `key` and `cards`), and start a lead on it (stalled reviews get theirs in step 3).
-   A thing a call was raised for is not raised again while that call is open or after it was closed, except after a failed call (8.4) once something about the thing was written after that call closed (its card edited, moved, answered about); a call raised for some ideas leaves the ideas filed later to a call of their own.
-   A lead that ends `attempts` times without closing the call leaves it open and the move with the console (7.3); the engine asks the owner nothing about it.
+   **A call that closed does not settle its thing; the board does.**
+   A thing that still stands after its call closed gets another call, with nothing new written on it, unless what the call named with `--made` still holds it (8.4).
+   At most `attempts` calls are opened, counted from the thing's last move or the owner's last answer about it; what a lead writes does not start the count again.
+   A call raised for some ideas leaves the ideas filed later to a call of their own.
+   After the last of those calls, or once `attempts` leads ended without closing one, the engine asks the owner one question (one about each idea).
+   The question holds no card and its last option leaves the thing as it is: his pick of that option ends the calls, and any other answer brings a new call that quotes it.
+   The engine withdraws the question once the thing moves some other way.
+   The same holds for `stalled`, `escalated` and `shape` calls while a `lead` runner is set.
    With no `lead` runner it opens no call for them.
 7. **Debt.**
    Over a threshold, or a card has waited for a look longer than `checkpoint.look`, or under it when nothing else can move and the debt holds a card (7.3), and no open debt review for that repository and area: open one and start a reviewer.
    7a.
    **Waits nobody holds** (9).
-   First close each open lead call `wait` on which no lead runs and whose wait has ended (note `what it was raised for no longer waits`).
-   Then, with a `lead` runner set, open a lead call `wait` (`ref` the batch, card or agent, `key` the kind and that ref, `cards`) for each wait that has waited `wait.limit` minutes, once for each wait: a call opened after the wait began holds it, whatever became of that call.
-   A ready defect that no run shows red on the target (it has no probe and no check of its own, or its probe or check passes there) gets one such call at once, without `wait.limit`: the lead shows its fault with a probe, or asks the owner one question that blocks the card (`--blocks`). The call holds the defect until something about the card, or a question that blocks it, is written after the call closed; a question that blocks the card holds it out of the wait until he answers.
-   A lead that ends `attempts` times without closing the call leaves the move with the console; the owner is asked nothing about it.
+   Each open lead call `wait` on which no lead runs and whose wait has ended is closed before the leads of open calls are started (note `what it was raised for no longer waits`).
+   The cards nobody holds (9.1) are looked at last in the round, after Dispatch, so that a card this round takes up gets no call.
+   Then, with a `lead` runner set, open a lead call `wait` (`ref` the batch, card or agent, `key` the kind and that ref, `cards`) for each wait that has waited `wait.limit` minutes, and another each time `wait.limit` minutes have passed since the last one closed, up to `attempts`, as in step 6a.
+   A card that stopped twice gets one call for each stop.
+   A ready defect that no run shows red on the target (it has no probe and no check of its own, or its probe or check passes there) gets one such call at once, without `wait.limit`: the lead shows its fault with a probe, or decides it itself; only a question about what the product should do goes to the owner, and it blocks the card (`--blocks`). While nothing moves the defect it gets another call at once, up to `attempts`; a question that blocks the card holds it out of the wait until he answers, except one a lead may take back (9.1).
+   After that the owner gets one question, as in step 6a, except about a card that stopped twice.
 8. **Shaping.**
    Accepted, unshaped cards and no open `shape` call: open one.
 9. **Dispatch.**
@@ -100,7 +118,7 @@ Then, in order:
     Only what holds work in his queue counts there (questions that hold cards, his own tasks that hold cards, pull requests he merges); when nothing does and things wait for whoever leads the board, `why` says `nothing to start: 2 things wait for whoever leads the board`.
 
 A lead call starts a `lead` runner.
-Without a `lead` runner, a situation `stuck`, `escalated` or `shape` becomes a question to the owner, once; a `drift` or `doubt` call (opened by a verdict, 7.6) does not, and waits for the console (8.4); a `word` call is opened only with a `lead` runner and never becomes one (6.1), a `plain` call waits for a `lead` runner and never becomes one (6.1), nor does a `keeps` call, opened only with a `lead` runner for an answer whose words the tool does not read against its default, which stays in force meanwhile (7.2); the situations of what waits for whoever leads the board (step 6a, and `stalled`) never become one either.
+Without a `lead` runner, a situation `stuck`, `escalated` or `shape` becomes a question to the owner, once; a `drift` or `doubt` call (opened by a verdict, 7.6) does not, and waits for the console (8.4); a `word` call is opened only with a `lead` runner and never becomes one (6.1), a `plain` call waits for a `lead` runner and never becomes one (6.1), nor does a `keeps` call, opened only with a `lead` runner for an answer whose words the tool does not read against its default, which stays in force meanwhile (7.2); nor do, without a `lead` runner, the situations of what waits for whoever leads the board (step 6a, and `stalled`).
 
 The engine starts at most one agent per batch, review or lead call at a time, and never more than `wip` workers.
 
@@ -110,8 +128,8 @@ A runner is a command template in `runner.<role>.cmd`.
 The tool splits it into arguments (at spaces; double quotes keep an argument together), replaces the placeholders inside each argument and starts the program with that argument list, in the agent's directory (the batch or review worktree; the record's root for a lead), without a shell.
 On Windows a program that resolves to a `.cmd` or `.bat` file is started through `cmd.exe /d /s /c` with each argument quoted by the tool.
 Placeholders: `{prompt}` (the spawn prompt, which by 2.1 needs no quoting; a template without it gets the prompt on standard input instead), `{dir}`, `{root}`, `{model}`, `{provider}`, `{effort}` and `{options}` (what the table names, below), `{log}`, `{usage}` (a file path the runner may write usage to), `{agent}` (the record's writer and the agent's number, `k3x9q2ab-A12`, which no other record and no other attempt shares).
-The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name) and a `PATH` that starts with the tool's `bin` directory, so the agent's `minions` is this installation; every other variable it inherits from the process that starts it.
-The file the agent is started from, `local/agents/<A>.json`, holds only what the tool sets (those two variables and the `bin` directory), never the inherited environment with its tokens, and the tool creates it and its folder readable by their owner alone where the system has such a mode.
+The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name), `MINIONS_AGENT` (what `{agent}` gives, by which an act as the owner is refused, 4.1) and a `PATH` that starts with the tool's `bin` directory, so the agent's `minions` is this installation; every other variable it inherits from the process that starts it.
+The file the agent is started from, `local/agents/<A>.json`, holds only what the tool sets (those three variables and the `bin` directory), never the inherited environment with its tokens, and the tool creates it and its folder readable by their owner alone where the system has such a mode.
 An older version wrote the whole environment into these files and could leave one behind: every command that works on a record first removes each such file it finds under `local/agents/` whose agent is no longer running.
 The end of that agent is still recorded as before, with its usage read from the runner now set for its role.
 Output goes to `local/agents/<A>.log`.
@@ -170,12 +188,15 @@ A role that has `models.<role>.*` keys and no `agents` line gets no table.
 An agent in another program goes on when its command is killed.
 `runner.<role>.stop` names the command that stops it, with `{run}`: the last run id the runner printed (a JSON object with `runId`) that has no end yet.
 When the tool stops an agent (`minions stop`, a new start on the same batch, review or lead call, an agent lost or stopped at its timeout), it runs that command, and on success adds `{"runId", "status": "cancelled", "error": "stopped by Minions"}` to the agent's output, so the same run is not stopped twice.
+T3's command line cannot stop a thread: when an agent's T3 run has ended while its thread still works, `stop` is refused and `cancel` leaves the agent running; both say to stop the thread in T3, and the agent ends when the thread does.
 A preset without a stop command clears one left by another.
 
 **Where the agent runs.**
 `runner.<role>.session` says whether the runner's agent is a child of the engine (`local`, the default) or lives in another program's session that does not inherit the engine's environment (`remote`, such as a T3 thread).
-A remote agent has no `MINIONS_ROOT`, no `MINIONS_BY`, no `MINIONS_REVIEW_CODE` and none of the tool's `bin` on its PATH: its prompt names the tool the engine runs, and what else it needs from the environment travels in the prompt too.
+A remote agent has no `MINIONS_ROOT`, no `MINIONS_BY`, no `MINIONS_AGENT`, no `MINIONS_REVIEW_CODE` and none of the tool's `bin` on its PATH: its prompt names the tool the engine runs, and what else it needs from the environment travels in the prompt too.
 For a reviewer that is `--code` and `--root` (7.6).
+A remote lead, and a remote worker whose batch has a checkout already, gets `brief … --raised`: the tool then writes the file `minions-agent` into the git directory of the linked worktree the brief is read in, which marks it as an agent's checkout (4.1); a remote reviewer's code does the same.
+A main checkout is never marked.
 A remote worker or lead gets `--root` when the record is not the main checkout of the repository its session starts in; when the path holds a character a prompt cannot hold (2.1), the prompt carries `--record <id>` instead.
 The id is made of the record folder's name and a hash of its path.
 The tool writes the path under that id into `minions-records/` in the git common directory of the agent's repository, so every checkout of that repository reads it.

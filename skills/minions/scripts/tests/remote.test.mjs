@@ -91,7 +91,9 @@ spawnSync(process.execPath, [${S}, 'report', label, '--done', 'all'], { stdio: '
 function board(e, dir) {
   const run = (args) => e.run(args, { cwd: dir });
   const ok = (args) => e.ok(args, { cwd: dir });
-  const events = () => fs.readdirSync(path.join(dir, '.minions', 'events')).flatMap((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
+  // A line another process is still writing does not parse yet: skip it; a later read sees it whole.
+  const whole = (l) => { try { return [JSON.parse(l)]; } catch { return []; } };
+  const events = () => fs.readdirSync(path.join(dir, '.minions', 'events')).flatMap((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8').split(/\r?\n/).filter(Boolean).flatMap(whole));
   const of = (kind) => events().filter((x) => x.do === kind);
   const settle = async () => {
     const end = Date.now() + PATIENCE;
@@ -123,7 +125,7 @@ test('remote: a lead in another session, on a board that is not the top of the m
   await b.settle();
   const out = JSON.parse(fs.readFileSync(seen, 'utf8'));
   const root = fs.realpathSync.native(dir).split(path.sep).join('/');
-  assert.equal(out.prompt, `You are a Minions lead. Run: ${TOOL} brief L1 --root ${root}. Do what it prints. End with the one line the tool gives you.`);
+  assert.equal(out.prompt, `You are a Minions lead. Run: ${TOOL} brief L1 --raised --root ${root}. Do what it prints. End with the one line the tool gives you.`);
   assert.match(out.brief, new RegExp(`answer Q1 "…" --root ${root}$`, 'm'));
   assert.match(out.brief, new RegExp(`lead L1 --made <D\\|Q\\|card\\|B\\|V> --note "<what you decided and why, one line>" --root ${root}$`, 'm'));
   assert.equal(out.exit, 0, out.finish);
@@ -244,4 +246,16 @@ fs.writeFileSync(${JSON.stringify(held)}, JSON.stringify(files));
   assert.deepEqual(files.filter(([, text]) => text.includes(code)).map(([f]) => f), []);
   b.tick();
   assert.equal(b.json(['show', 'V1']).verdict.verdict, 'approve');
+}));
+
+test('remote: the events a test reads skip a line that is still being written, and count it once it is whole', withEnv({}, (e) => {
+  const b = board(e, e.dir);
+  b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  const before = b.events().length;
+  const file = path.join(e.dir, '.minions', 'events', 'writing.jsonl');
+  const line = '{"id":"lead.9","n":9,"at":"2026-12-07T10:00:00Z","by":"lead","do":"card.add","no":9}';
+  fs.writeFileSync(file, line.slice(0, 40));
+  assert.equal(b.events().length, before);
+  fs.writeFileSync(file, `${line}\n`);
+  assert.equal(b.events().length, before + 1);
 }));

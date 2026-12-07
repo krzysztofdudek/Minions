@@ -1,0 +1,43 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withEnv, parts } from './helpers.mjs';
+
+test('a question whose only card is dropped leaves the owner\'s list with its reason, comes back when the card is reopened, and a question that holds another open card stays', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'One', '--plain', 'One is wanted.']);
+  e.ok(['add', 'Two', '--plain', 'Two is wanted.']);
+  e.ok(['ask', 'Which way?', ...parts({ blocks: '1' })]);
+  e.ok(['ask', 'Which order?', ...parts({ blocks: '1 2' })]);
+  assert.match(e.ok(['owner']), /Q1: Which way\? · holds card 1/);
+
+  e.ok(['drop', '1', '--why', 'a duplicate']);
+  const owner = e.ok(['owner']);
+  assert.doesNotMatch(owner, /Which way\?/, 'withdrawn: nothing is left to answer');
+  assert.match(owner, /Q2: Which order\?/, 'a question that holds another open card stays');
+  const shown = e.ok(['show', 'Q1']);
+  assert.match(shown, /withdrawn: every card it holds \(1\) is dropped or done/);
+  assert.match(e.json(['show', 'Q1']).withdrawn, /every card it holds \(1\) is dropped or done/);
+  const refused = e.run(['answer', 'Q1', 'go on', '--words', 'go on']);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.all, /Q1 is withdrawn/);
+
+  e.ok(['reopen', '1', '--why', 'it is needed after all']);
+  assert.match(e.ok(['owner']), /Q1: Which way\? · holds card 1/, 'it comes back once the card is reopened');
+  assert.doesNotMatch(e.ok(['show', 'Q1']), /withdrawn:/);
+}));
+
+test('a question that would hold only finished work is refused with the flag that fits, and nothing is recorded', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'One', '--done', '--note', 'in 0.9', '--ref', 'jira:A-1', '--words', 'w']);
+  for (const blocks of ['1', 'jira:A-1']) {
+    const refused = e.run(['ask', 'Which way?', ...parts({ blocks })]);
+    assert.notEqual(refused.code, 0, `a question that holds ${blocks} is refused`);
+    assert.match(refused.all, /would hold only finished work \(card 1\)/);
+    assert.match(refused.all, /--nothing-waits/);
+  }
+  assert.doesNotMatch(e.ok(['owner']), /Which way\?/, 'nothing was recorded');
+  assert.match(e.ok(['ask', 'Which way?', ...parts()]), /^Q1 asked to the owner: holds nothing$/m);
+  assert.match(e.ok(['ask', 'Which order for the card?', ...parts(), '--card', '1']), /^Q2 asked to the owner: holds nothing$/m, 'a question about a finished card is still asked');
+  assert.match(e.ok(['owner']), /Q1: Which way\?/);
+  assert.match(e.ok(['owner']), /Q2: Which order for the card\?/);
+}));

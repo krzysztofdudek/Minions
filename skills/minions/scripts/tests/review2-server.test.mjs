@@ -4,10 +4,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, SCRIPT, stopServer } from './helpers.mjs';
+import { withEnv, SCRIPT, stopServer, track } from './helpers.mjs';
 
 function startServer(e, extra = []) {
-  const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() });
+  const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() }));
   return new Promise((resolve, reject) => {
     let out = '';
     child.stdout.on('data', (d) => {

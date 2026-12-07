@@ -62,6 +62,7 @@ export function hubPage(token) {
 }
 
 export const hubFile = (env) => path.join(userDir(env), 'hub.json');
+const stopFile = (env) => path.join(userDir(env), 'hub-stop.json');
 
 function savePatterns(env, list) {
   const s = readSettings(env);
@@ -102,8 +103,8 @@ function itemId(w) {
 function boardItems(ctx, b, key, name) {
   const byNo = cardIndex(b);
   const roles = roleNames(b);
-  const asked = ownerItems(ctx).map(({ kind, item, label, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts, plains }) => (
-    { kind, item, label, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts }), ...(kind === 'idea' ? { plains } : {}), since, holds: held, cards, by, card }
+  const asked = ownerItems(ctx).map(({ kind, item, label, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts, why, plains }) => (
+    { kind, item, label, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts }), ...(kind === 'idea' ? { why, plains } : {}), since, holds: held, cards, by, card }
   ));
   const own = ownJson(b).map((t) => ({
     kind: 'task', item: String(t.no), label: String(t.no), title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, since: t.since,
@@ -298,6 +299,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
   const engines = new Map();
   const wanted = new Map();
   let url = null;
+  let paused = false;
   const say = (root, line) => log(`${path.basename(root)}: ${line}`);
 
   const stop = (root) => {
@@ -314,6 +316,8 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
     const child = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--parent-pipe', '--via', 'hub', '--url', `${url}b/${key}/`], {
       cwd: root, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env,
     });
+    // a write to an engine that has just ended fails here, and its exit is handled below
+    child.stdin.on('error', () => {});
     const e = engines.get(root) ?? { fails: 0, next: 0 };
     Object.assign(e, { child, started: realMs() });
     engines.set(root, e);
@@ -337,11 +341,17 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
         if (live) stop(root);
         continue;
       }
-      if (live || realMs() < (mine?.next ?? 0)) continue;
+      if (live || paused || realMs() < (mine?.next ?? 0)) continue;
       if (engineDriver(root)) continue;
       start(root);
     }
     for (const k of wanted.keys()) if (!roots.includes(k)) wanted.delete(k);
+  };
+
+  // each engine ends the step and the landing it is in and begins no other; only a restart of the hub follows a pause
+  const pause = () => {
+    paused = true;
+    for (const { child } of engines.values()) if (child?.stdin.writable) child.stdin.write('pause\n');
   };
 
   const close = () => {
@@ -351,7 +361,7 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
   };
 
   const processes = () => new Map([...engines].filter(([, e]) => e.child).map(([root, e]) => [root, e.child.pid]));
-  return { pass, close, begin: (u) => { url = u; }, processes, driving: () => [...processes().keys()] };
+  return { pass, pause, close, begin: (u) => { url = u; }, processes, driving: () => [...processes().keys()] };
 }
 
 export function makeHub({ env = process.env, token = randomBase36(24), id = randomBase36(16), allowHosts = [], scanEvery = SCAN_EVERY, driver = null, syncEvery = SYNC_EVERY * 1000, syncLimit = SYNC_LIMIT * 1000 } = {}) {
@@ -582,17 +592,25 @@ export function newerInstalled(env = process.env, own = PLUGIN_ROOT) {
 }
 
 // a new file is restarted on only once it has stayed the same for one look, so a checkout that writes many files is not caught halfway;
-// a newer installed copy of the plugin is restarted on at once
-function watchCode(roots, say, restart, env) {
+// a newer installed copy of the plugin is restarted on without that look.
+// The engines are paused first and looked at from the next look on, when the pause has reached them; a paused engine does not go on,
+// so the restart comes even when the old code is back by then
+function watchCode(roots, say, pause, restart, env) {
   const code = codeSignature();
   let seen = code;
   let told = null;
+  let paused = false;
   return setInterval(() => {
     const now = codeSignature();
     const steady = now === seen;
     seen = now;
     const newer = newerInstalled(env);
-    if (!newer && (now === code || !steady)) return;
+    if (!newer && (!steady || (now === code && !paused))) return;
+    if (!paused) {
+      paused = true;
+      pause();
+      return;
+    }
     const waits = restartWaits(roots());
     if (waits) {
       if (told !== waits) say(newer ? `the plugin is now ${newer.version}: the hub restarts once nothing runs (${waits})` : `the hub's code changed: it restarts once nothing runs (${waits})`);
@@ -642,6 +660,13 @@ function codeChangedFrom(before, env, stopped) {
   });
 }
 
+// a stop is read from its file, not from how the process ended: Windows ends a killed process with exit code 1 and no signal, as a crash does
+function endedByStop(env, pid) {
+  if (pid == null || readJson(stopFile(env), null)?.pid !== pid) return false;
+  fs.rmSync(stopFile(env), { force: true });
+  return true;
+}
+
 // the first hub process stays and runs each new one, so the terminal, its signals and whoever waits for the hub keep the same process
 async function runRestarts(ctx, port, say) {
   const env = { ...process.env, MINIONS_HUB_RESTART: String(process.pid) };
@@ -662,12 +687,13 @@ async function runRestarts(ctx, port, say) {
   for (;;) {
     const script = nextScript(env);
     const before = codeOf(script);
+    fs.rmSync(stopFile(env), { force: true });
     child = spawn(process.execPath, [...process.execArgv, script, ...argsWithPort(port)], { stdio: 'inherit', env, windowsHide: true });
     const { code, signal } = await new Promise((r) => {
       child.once('error', () => r({ code: 1, signal: null }));
       child.once('exit', (c, sig) => r({ code: c, signal: sig }));
     });
-    if (stopping) return end(0);
+    if (stopping || endedByStop(env, child.pid)) return end(0);
     if (code === RESTART) continue;
     // a stop may come as a kill: stopPid gives the hub five seconds to end, then kills it
     if (signal || code === 0) return end(code ?? 1);
@@ -774,6 +800,7 @@ export async function cmdHub(ctx) {
       ctx.out('not running');
       return { running: false };
     }
+    writeJson(stopFile(env), { pid: running.pid });
     stopPid(running.pid);
     fs.rmSync(file, { force: true });
     ctx.out(`stopped the hub at ${running.url}; every engine stays on in its record`);
@@ -829,7 +856,7 @@ export async function cmdHub(ctx) {
       // a restart listens on the same port, so it waits until the port is free
       if (why !== 'restart') setTimeout(() => resolve(why), 5000).unref();
     };
-    const code = watchCode(hub.boards, say, () => stop('restart'), env);
+    const code = watchCode(hub.boards, say, driver.pause, () => stop('restart'), env);
     for (const sig of ['SIGINT', 'SIGTERM', ...(process.platform === 'win32' ? ['SIGBREAK'] : [])]) process.once(sig, () => stop('stop'));
   });
   if (ended !== 'restart') return null;

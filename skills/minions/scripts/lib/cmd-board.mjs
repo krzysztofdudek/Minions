@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
-import { REC, isRecord } from './root.mjs';
+import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes } from './probes.mjs';
+import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -35,6 +35,13 @@ export function cmdInit(ctx) {
   if (!goal) throw new UsageError('init needs the goal', `${ctx.m} init "<goal in the owner's words>" --words "<the owner's exact words>"`);
   ctx.requireOwner('starting a board');
   const root = realpath(a.get('root') ? path.resolve(ctx.cwd, a.get('root')) : ctx.cwd);
+  const inForce = boardInForce(root);
+  if (inForce) {
+    throw new Refusal(
+      `${root} is in a working copy of a repository that has its board already: the board in force here is ${inForce}; nothing is written`,
+      `do: work on that board from here as it is; for a throwaway board, make a repository of its own in a temporary folder (git init <folder>) and name that folder in every command: ${ctx.m} init "<goal>" --words "<the owner's exact words>" --root <folder>`,
+    );
+  }
   if (isRecord(root)) throw new Refusal(`a record exists at ${path.join(root, REC)}`, ctx.cmd('next'));
   const shared = a.bool('shared');
   const intake = a.get('intake');
@@ -386,7 +393,8 @@ export function cardLine(ctx, card) {
   if (col === 'ready') {
     const why = acceptReason(ctx, card);
     const extra = [];
-    const bl = b.holdingBack(card);
+    const bl = b.holdingBack(card).filter((x) => x.kind !== 'release');
+    if (b.waitsForRelease(card)) extra.push('waits for the release');
     if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
@@ -524,6 +532,11 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
         probe = null;
       }
     }
+    if (probe && namesMainCheckout(ctx.root, probe)) {
+      if (!inp.probeOpts) throw mainCheckoutRefusal(ctx.root);
+      probeNote = `${mainCheckoutText(ctx.root)}; card filed without it: ${MAIN_CHECKOUT_WAY}`;
+      probe = null;
+    }
     const shapeless = inp.fallback && !criteria.length;
     if (shapeless && !probe) ev.criteria = [resolvedCriterion(ev.title)];
     const items = [ev];
@@ -610,7 +623,8 @@ function addToCard(ctx, card, inp) {
   const refs = (inp.refs ?? []).filter((r) => !card.refs.includes(r));
   if (refs.length) for (const r of [...card.refs, ...refs]) flags.push('--ref', r);
   if (!criteria.length && !flags.length) criteria.push('<criterion>');
-  if (criteria.length) for (const c of [...card.criteria.map(criterionText), ...criteria]) flags.push('--c', c);
+  const critFlag = card.criteria.length ? '--add-c' : '--c';
+  for (const c of criteria) flags.push(critFlag, c);
   for (const name of ['words', 'by']) if (ctx.args.has(name)) flags.push(`--${name}`, ctx.args.get(name));
   return ctx.cmd(`edit ${card.no} ${flags.map(quote).join(' ')}`);
 }
@@ -725,7 +739,7 @@ function editNeedsOwner(b, card, set) {
   return null;
 }
 
-const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'out', 'for', 'needs', 'result', 'on', 'probe'];
+const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'out', 'for', 'needs', 'result', 'on', 'probe'];
 
 function linkTargets(ctx, card, tokens, flag) {
   const b = ctx.board();
@@ -810,7 +824,16 @@ export function cmdEdit(ctx) {
     if (problem) throw plainRefusal(`card ${card.no}`, problem, ctx.retry('--plain "<what goes wrong for the owner, and what he loses>"', { drop: ['plain'] }));
     set.plain = String(a.get('plain')).trim();
   }
+  if (a.has('c') && card.criteria.length) {
+    throw new Refusal(`card ${card.no} already has ${card.criteria.length} criteri${card.criteria.length === 1 ? 'on' : 'a'}: --c would not say whether to add or replace them, so nothing is recorded`,
+      `do: add one with ${ctx.cmd(`edit ${card.no} --add-c "<criterion>"`)}, or replace the whole list with ${ctx.cmd(`edit ${card.no} --replace-c "<criterion>"`)} (repeat the flag for each criterion)`);
+  }
   if (a.has('c')) set.criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
+  if (a.has('replace-c')) set.criteria = parseCriteria(ctx, a.all('replace-c'), b.config.landCheck());
+  if (a.has('add-c')) {
+    const added = parseCriteria(ctx, a.all('add-c'), b.config.landCheck()).filter((c) => !card.criteria.some((old) => sameCriterion(old, c)));
+    if (added.length) set.criteria = [...card.criteria, ...added];
+  }
   if (a.has('class')) {
     if (!CLASSES.includes(a.get('class'))) throw new Refusal(`class is routine, standard or critical, got ${a.get('class')}`, ctx.retry());
     set.class = a.get('class');
@@ -1390,6 +1413,8 @@ export function cmdAsk(ctx) {
   const ev = partsEvent(parts);
   const carried = old ? { lead: old.lead ?? undefined, about: old.about ?? undefined, detail: old.detail ?? undefined, review: old.review ?? undefined, ...(old.remark && !remark ? { remark: old.remark } : {}) } : {};
   const fallback = ev.default ?? a.get('default');
+  const holding = b.heldAll({ blocks: blocks.map((c) => c.id), refs });
+  if (b.allFinished(holding)) throw finishedHoldRefusal(ctx, to, who, holding);
   if (notBefore) refuseSelfWait(ctx, notBefore, b.heldCards({ blocks: blocks.map((c) => c.id), refs }).map((c) => c.id), 'the question');
   const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id ?? (old?.card || undefined), tag: tag ?? (old?.series || undefined), ...carried, ...(remark ? { remark } : {}), not_before: notBefore }]);
   if (old) ctx.append([{ do: 'answer', question: old.id, text: `rewritten as Q${q.no}`, rewritten: q.id }]);
@@ -1399,6 +1424,13 @@ export function cmdAsk(ctx) {
   const hold = refs.length ? `holds ${refs.join(' ')} (${heldText || 'no card yet'})` : blocks.length ? `holds ${heldText}` : fallback ? `holds nothing; meanwhile: ${fallback}` : 'holds nothing';
   ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}${old ? ` · rewrites Q${old.no}, which is closed` : ''}${notBefore ? ` · not shown to him ${untilText(nb, notBefore)}` : ''}`);
   return q;
+}
+
+function finishedHoldRefusal(ctx, to, who, cards) {
+  const owner = to === 'owner';
+  const named = `${cards.length > 1 ? 'cards' : 'card'} ${cards.map((c) => c.no).join(' ')}`;
+  const instead = owner ? 'with --nothing-waits if nothing waits on the answer, or with --card <n> if it is about one card' : 'without --blocks';
+  return new Refusal(`the question would hold only finished work (${named}), so it would be withdrawn at once and ${askedTo({ to, who })} would never see it: ask it ${instead}; nothing is recorded`, ctx.retry(owner ? '--nothing-waits|--card <n>' : '', { drop: ['blocks'] }));
 }
 
 export function cmdLater(ctx) {
@@ -1501,6 +1533,27 @@ function settleRead(ctx, q, rest) {
   if (!keeps) againstLines(ctx, q, held);
 }
 
+// the lead decides a defect that no command shows: a question that put that to the owner goes back to it, and what the product should do stays his
+function takeBack(ctx, q, rest) {
+  const b = ctx.board();
+  const usage = ctx.cmd(`answer Q${q.no} --take-back --note "<why it is the lead's to decide>"`);
+  if (rest.length) throw new Refusal(`--take-back closes Q${q.no} with no answer of its own; nothing is recorded`, usage);
+  if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`show Q${q.no}`));
+  if (ctx.who.by !== 'lead') throw new Refusal(`a question is taken back by the lead, not by ${ctx.who.by}; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  if (!b.takeable(q)) throw new Refusal(`Q${q.no} is not the lead's to take back: only a question a lead asked the owner about a defect no command shows is, until a lead has left it with him as one about the product; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  const note = ctx.args.get('note')?.trim();
+  if (!hasWords(note)) throw new UsageError('--take-back needs --note: why the lead decides it', usage);
+  const cards = b.heldCards(q);
+  ctx.append([{ do: 'answer', question: q.id, text: `taken back by the lead: ${note}`, taken_back: true }]);
+  ctx.out(`Q${q.no} taken back from the owner${cards.length ? `: the lead decides card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}` : ''}`);
+}
+
+function ownerQuestionPointedAt(b, text) {
+  const m = /^asked the owner:?\s*Q(\d+)\.?$/i.exec(String(text).trim());
+  const q = m ? [...b.questions.values()].find((x) => x.no === Number(m[1])) : null;
+  return q?.to === 'owner' && b.awaitsAnswer(q) ? q : null;
+}
+
 export function cmdAnswer(ctx) {
   const a = ctx.args;
   const [qText, ...rest] = a.pos;
@@ -1508,8 +1561,11 @@ export function cmdAnswer(ctx) {
   const q = ctx.resolve(qText, ['question']);
   const pickRaw = a.has('pick') ? String(a.get('pick')).trim() : null;
   if (a.has('read')) return settleRead(ctx, q, rest);
+  if (a.bool('take-back')) return takeBack(ctx, q, rest);
   if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope …`));
+  const withdrawn = ctx.board().withdrawnOf(q);
+  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer; it comes back when a card it holds is reopened`, ctx.cmd(`show Q${q.no}`));
   if (q.to === 'owner') ctx.requireOwner(`the answer to Q${q.no}`);
   if (pickRaw != null && q.to !== 'owner') throw new Refusal(`--pick is the owner's pick of an option: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['pick'] }));
   const pick = pickRaw != null ? pickArg(ctx, q, pickRaw) : null;
@@ -1519,7 +1575,15 @@ export function cmdAnswer(ctx) {
   if (q.to === 'outside' && !who) throw new Refusal(`Q${q.no} is asked to someone outside: say who gave the answer`, ctx.retry('--who "<who gave it>"', { drop: ['who'] }));
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
-  const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : heldBefore.length ? [`card:${heldBefore.join(',')}`] : ['once'];
+  const about = [...new Set([...heldBefore, ...(q.card ? [q.card] : [])])];
+  const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : about.length ? [`card:${about.join(',')}`] : ['once'];
+  const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx.board(), text) : null;
+  if (pointed) {
+    ctx.append([{ do: 'answer', question: q.id, text, scope, who, points: pointed.id }]);
+    const waiting = ctx.board().cardsOf(heldBefore).map((c) => c.no);
+    ctx.out(`Q${q.no} answered: asked the owner as Q${pointed.no}${waiting.length ? `, so card${waiting.length > 1 ? 's' : ''} ${waiting.join(' ')} wait${waiting.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);
+    return;
+  }
   const read = q.default ? readsDefault(q.default, text, pick ? q.options[pick - 1] : null, q.options.filter((c) => c !== q.default)) : 'keeps';
   const against = read === 'against';
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };

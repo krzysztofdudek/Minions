@@ -2,6 +2,7 @@ import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
+import { holderLine } from './waits.mjs';
 import { liveState, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { health, healthDetail, stats, targetTip, probesAtTip } from './health.mjs';
@@ -40,7 +41,7 @@ export function refCards(b, ref) {
   const batch = b.batches.get(ref);
   if (batch) return b.cardsOf(batch.active.length ? batch.active : batch.cards);
   const review = b.reviews.get(ref);
-  if (review) return review.batch ? refCards(b, review.batch) : review.covered.flatMap((id) => refCards(b, id));
+  if (review) return review.batch ? refCards(b, review.batch) : [...review.covered.flatMap((id) => refCards(b, id)), ...b.cardsOf(review.looks)];
   const lead = b.leads.get(ref);
   if (lead) return lead.ref ? refCards(b, lead.ref) : [];
   const q = b.questions.get(ref);
@@ -245,10 +246,9 @@ function outsideText(n) {
 
 export function openReviewList(b) {
   return b.openReviews().map((r) => {
-    const batches = (r.kind === 'batch' ? [r.batch] : r.covered).map((id) => b.batches.get(id)).filter(Boolean);
     return {
       label: b.label(r), kind: r.kind, repo: r.repo, area: r.area ?? null, reviewer: r.reviewer, since: r.at,
-      batches: batches.map((x) => b.label(x)), cards: batches.flatMap((x) => b.cardsOf(x.active).map((c) => c.no)),
+      batches: b.reviewBatches(r).map((x) => b.label(x)), cards: b.reviewCards(r).map((c) => c.no),
       stalled: reviewStalled(b, r) ? stallText(b, r) : null,
     };
   });
@@ -259,7 +259,7 @@ function first(list, n) {
 }
 
 export function openReviewText(r) {
-  const what = r.kind === 'batch' ? `of ${r.batches[0]}` : `of the debt${r.repo ? ` in ${r.repo}` : ''} · covers ${first(r.batches, 8)}`;
+  const what = r.kind === 'batch' ? `of ${r.batches[0]}` : `of the debt${r.repo ? ` in ${r.repo}` : ''}${r.batches.length ? ` · covers ${first(r.batches, 8)}` : ''}`;
   return `${r.label} ${what} · cards ${first(r.cards, 12)} · reviewer ${r.reviewer}${r.stalled ? ` · stalled: ${r.stalled}` : ''}`;
 }
 
@@ -535,6 +535,8 @@ export function cmdShow(ctx) {
       }
       const bl = b.holdingBack(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
+      const holder = holderLine(ctx, c);
+      if (holder) out.push(`held by: ${holder.text}`);
       if (b.column(c) === 'ready' && ctx.noCheckout(c.repo)) out.push(`no checkout of ${c.repo} here: it stays in Ready (${ctx.m} repo add ${c.repo} <its folder>)`);
       if (c.result) out.push(`result: ${c.result}${c.on ? ` from ${c.on}` : ''}${c.result === 'show' ? ` · ${(() => { const x = c.landed ? b.batches.get(c.landed.batch) : c.batch ? b.batches.get(c.batch) : null; return x?.landed?.kept ? `kept on the branch ${x.landed.kept}${x.sweep ? ', removed when its cards were done or dropped' : ''}` : x ? `kept on the branch ${keptBranch(b, x)} when it is reported` : 'kept on a branch of its own, named when it is dispatched'; })()}` : ''}`);
       if (!notToWorker(c)) for (const r of PICK_ROLES) if (c.pick?.[r]) out.push(`${r} pick: ${pickText(c.pick[r])}`);
@@ -556,7 +558,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
+      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
       break;
     }
     case 'batch': {
@@ -657,7 +659,9 @@ export function cmdShow(ctx) {
       if (ent.blocks.length || ent.refs.length) out.push(`holds: ${holdsText(ent.refs, b.heldCards(ent).map((c) => c.no))}`);
       if (b.builtUnder(ent.id).length) out.push(`built under its default: ${b.builtUnder(ent.id).map((x) => `B${x.no} (${x.state})`).join(' ')}`);
       if (ent.answer) out.push(`answered by ${ent.answer.by}${ent.answer.who ? `, given by ${ent.answer.who}` : ''}${ent.answer.words ? ` ("${ent.answer.words}")` : ''}: ${ent.answer.text}`);
-      json = { ...json, text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrite: b.toRewrite(ent), rewriteWhy: b.rewriteWhy(ent), rewrites: ent.rewrites ? `Q${b.questions.get(ent.rewrites)?.no}` : null, answer: ent.answer, to: ent.to, who: ent.who };
+      const withdrawn = b.withdrawnOf(ent);
+      if (withdrawn) out.push(`withdrawn: ${withdrawn.why}; it comes back when a card it holds is reopened`);
+      json = { ...json, text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrite: b.toRewrite(ent), rewriteWhy: b.rewriteWhy(ent), rewrites: ent.rewrites ? `Q${b.questions.get(ent.rewrites)?.no}` : null, answer: ent.answer, to: ent.to, who: ent.who, withdrawn: withdrawn?.why ?? null };
       break;
     case 'agent':
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
@@ -816,7 +820,7 @@ export function cmdList(ctx) {
   } else if (what === 'decisions') {
     for (const d of [...b.decisions.values()].filter((x) => a.bool('all') || (b.decisionInForce(x) && !b.decisionReach(x).once))) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: d.scope, inForce: b.decisionInForce(d) } });
   } else if (what === 'questions') {
-    for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : b.toRewrite(q) ? ` · to rewrite: ${rewriteText(b, q)}` : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, to: q.to, rewrite: b.toRewrite(q), rewriteWhy: b.rewriteWhy(q), parts: partsJson(b, q) } });
+    for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : b.withdrawnOf(q) ? ' · withdrawn' : b.toRewrite(q) ? ` · to rewrite: ${rewriteText(b, q)}` : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, withdrawn: b.withdrawnOf(q)?.why ?? null, to: q.to, rewrite: b.toRewrite(q), rewriteWhy: b.rewriteWhy(q), parts: partsJson(b, q) } });
   } else if (what === 'agents') {
     for (const x of b.agents.values()) rows.push({ line: `A${x.no} ${x.role} ${b.label(x.ref)} · ${x.state}`, json: { label: `A${x.no}`, role: x.role, state: x.state } });
     for (const l of b.leads.values()) rows.push({ line: `L${l.no} lead ${l.situation} · ${l.state}`, json: { label: `L${l.no}`, situation: l.situation, state: l.state } });
@@ -890,7 +894,7 @@ export function ownerItems(ctx) {
     items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
   for (const c of ownerIdeas(b)) {
-    items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, title: c.title, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `idea ${c.no} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
+    items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `idea ${c.no} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }
   items.sort((x, y) => y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   return items;
@@ -1068,6 +1072,7 @@ export function gate(ctx, tag) {
       debt.cards += n;
       debt.lines += x.landed.lines ?? 0;
     }
+    debt.cards += owed.looks.filter(inScope).length;
   }
   if (debt.cards) {
     reasons.push(`debt ${plural(debt.cards, 'card')}`);
@@ -1305,7 +1310,7 @@ export function boardJson(ctx) {
     merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
-    waiting: ownerItems(ctx).map(({ kind, item, label, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, plains }) => ({ kind, item, label, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { plains } : {}) })),
+    waiting: ownerItems(ctx).map(({ kind, item, label, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains }) => ({ kind, item, label, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}) })),
     agents: [...b.agents.values()].slice(-20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
@@ -1382,7 +1387,7 @@ export function feedLine(b, e) {
     case 'remote.down': text = `${e.remote} cannot be reached${e.repo ? ` in ${e.repo}` : ''}: ${cut(e.said ?? '', 60)}`; level = 'warn'; break;
     case 'remote.up': text = `the remote answers again${e.repo ? ` in ${e.repo}` : ''}`; level = 'ok'; break;
     case 'push': text = e.state === 'pushed' ? `${short(e.commit)} pushed to ${e.remote}/${e.branch}` : e.state === 'refused' ? `${short(e.commit)} not pushed: ${e.remote}/${e.branch} holds commits ${e.target ?? 'the target'} lacks` : `${short(e.commit)} not pushed to ${e.remote}/${e.branch}: ${cut(e.said ?? '', 60)}`; level = e.state === 'pushed' ? 'ok' : e.state === 'refused' ? 'bad' : 'warn'; break;
-    case 'ci': text = e.state === 'blind' ? `CI on ${e.branch} not followed: ${cut(e.said ?? '', 60)}` : `CI of ${short(e.commit)} on ${e.branch} ${e.state}`; level = e.state === 'green' ? 'ok' : e.state === 'red' ? 'bad' : 'warn'; break;
+    case 'ci': text = e.state === 'blind' ? `CI on ${e.branch} not followed: ${cut(e.said ?? '', 60)}` : e.state === 'ended' ? `CI of ${short(e.commit)} on ${e.branch} ended without a result${e.said ? `: ${cut(e.said, 60)}` : ''}` : `CI of ${short(e.commit)} on ${e.branch} ${e.state}`; level = e.state === 'green' ? 'ok' : e.state === 'red' ? 'bad' : 'warn'; break;
     case 'batch.retry': text = `${L(e.batch)}: the engine tries its landing again`; break;
     case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;
     case 'batch.revert': text = `${L(e.batch)} reverted`; level = 'bad'; break;
@@ -1429,7 +1434,7 @@ export function cmdBoard(ctx) {
       continue;
     }
     const shown = name === 'done' ? cards.slice(-10) : cards;
-    for (const c of shown) ctx.out(`  ${cardShort(b, c)}${b.blocked(c) ? ' (blocked)' : ''}${name === 'ready' && b.unshaped(c) ? ' (unshaped)' : ''}${name === 'ready' && ctx.noCheckout(c.repo) ? ` (no checkout of ${c.repo} here)` : ''}${name === 'ready' && ctx.lacks(c).length ? ` (needs ${ctx.lacks(c).join(', ')}: not reached here)` : ''}`);
+    for (const c of shown) ctx.out(`  ${cardShort(b, c)}${name === 'ready' && b.waitsForRelease(c) ? ' (waits for the release)' : b.blocked(c) ? ' (blocked)' : ''}${name === 'ready' && b.unshaped(c) ? ' (unshaped)' : ''}${name === 'ready' && ctx.noCheckout(c.repo) ? ` (no checkout of ${c.repo} here)` : ''}${name === 'ready' && ctx.lacks(c).length ? ` (needs ${ctx.lacks(c).join(', ')}: not reached here)` : ''}`);
     if (shown.length < cards.length) ctx.out(`  … ${cards.length - shown.length} more`);
   }
 }

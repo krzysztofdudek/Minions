@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { SCRIPT, tmpDir, until } from './helpers.mjs';
+import { SCRIPT, tmpDir, until, track } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const DEMO = path.resolve(path.dirname(SCRIPT), '..', '..', '..', 'scripts', 'demo.sh');
@@ -11,7 +11,7 @@ const DEMO = path.resolve(path.dirname(SCRIPT), '..', '..', '..', 'scripts', 'de
 test('demo board: stopping it also stops the stand-in agents it started', { skip: process.platform === 'win32' && 'a sh script' }, async () => {
   const dir = tmpDir('minions-demo-test-');
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('MINIONS_')));
-  const demo = spawn('sh', [DEMO, '0'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, TMPDIR: dir, MINIONS_HOME: path.join(dir, 'home') } });
+  const demo = track(spawn('sh', [DEMO, '0'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...env, TMPDIR: dir, MINIONS_HOME: path.join(dir, 'home') } }));
   let said = '';
   demo.stdout.on('data', (d) => (said += d));
   demo.stderr.on('data', (d) => (said += d));

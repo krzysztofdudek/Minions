@@ -1,25 +1,29 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr } from './batches.mjs';
+import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr, tidyFinished } from './batches.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
-import { brief, visitBrief } from './briefs.mjs';
+import { brief, visitBrief, leadSituation } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
 import { driftEntries } from './drift.mjs';
 import { askedTo } from './cmd-board.mjs';
-import { waitingThing, thingLabel, askLine } from './settle.mjs';
-import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer } from './git.mjs';
+import { liveAgent } from './moves.mjs';
+import { waitingThing, thingLabel, tickAsk, thingAsk, settles, unsettled } from './settle.mjs';
+import { holds, stuckWaits } from './calls.mjs';
+import { escalates, toShape } from './engine.mjs';
+import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
-import { mentions } from './waits.mjs';
-import { stopAgentTree, reconcileAgents } from './runners.mjs';
+import { mentions, mayStay, unheldWaits, unshownWaits, waitIds } from './waits.mjs';
+import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, startedElsewhere, machineOfAgent } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
+import { waitCards } from './state.mjs';
 
 export function cmdKeep(ctx) {
   const batch = ctx.resolve(ctx.args.pos[0] ?? '', ['batch']);
@@ -46,12 +50,21 @@ export function cmdDispatch(ctx) {
   return { batch: `B${r.batch.no}`, worktree: r.batch.worktree, branch: r.batch.branch };
 }
 
+// An agent in another program's session has nothing of the engine's environment, and its own checkout is on no record.
+// Its prompt tells it apart from a person who reads the same brief: --raised, or the code of a reviewer the engine runs there.
+function noteAgentCheckout(ctx, ent, code) {
+  const b = ctx.board();
+  const reviewer = code != null && liveAgent(b, ent.id) && runnerOf(b, 'reviewer')?.session === 'remote';
+  if (ctx.args.bool('raised') || reviewer) writeAgentMark(ctx.cwd, ctx.root, b.label(ent));
+}
+
 export function cmdBrief(ctx) {
   const t = ctx.args.pos[0];
   if (!t) throw new UsageError('which brief?', ctx.retry('B<n>'));
   let ent = ctx.resolve(t, ['batch', 'review', 'lead']);
   const code = ent.kind_ === 'review' ? reviewCode(ctx) : null;
   if (code != null) checkCode(ctx, ent, code, 'the brief');
+  noteAgentCheckout(ctx, ent, code);
   let adopted = null;
   if (ent.kind_ === 'batch' && waitsForCheckout(ent)) {
     if (!ctx.board().isOpenBatch(ent)) throw new Refusal(`B${ent.no} is ${ent.state} and never had a checkout`, ctx.cmd(`show B${ent.no}`));
@@ -102,6 +115,10 @@ export function cmdTakeover(ctx) {
 export function cmdCancel(ctx) {
   const batch = batchArg(ctx);
   cancel(ctx, batch, ctx.args.get('why')).forEach((l) => ctx.out(l));
+}
+
+export function cmdTidy(ctx) {
+  tidyFinished(ctx, { dry: ctx.args.has('dry') }).forEach((l) => ctx.out(l));
 }
 
 export function cmdRun(ctx) {
@@ -290,6 +307,17 @@ export function cmdVerdict(ctx) {
   r.lines.forEach((l) => ctx.out(l));
 }
 
+function filedForAnswer(ctx, t) {
+  if (!t.answer || !ctx.args.has('made')) return null;
+  let card;
+  try {
+    card = ctx.resolve(ctx.args.get('made'), ['card']);
+  } catch {
+    return null;
+  }
+  return ctx.board().events.some((e) => e.n > t.answer.answer.n && e.do !== 'lead.close' && mentions(e, card.id)) ? card : null;
+}
+
 export function cmdLead(ctx) {
   const lead = ctx.resolve(ctx.args.pos[0] ?? '', ['lead']);
   if (lead.state !== 'open') throw new Refusal(`L${lead.no} is closed already`, ctx.cmd(`show L${lead.no}`));
@@ -311,13 +339,19 @@ export function cmdLead(ctx) {
   }
   if (lead.situation === 'tick') {
     const t = waitingThing(ctx, lead);
-    if (t) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}, or record his words if they settle it; nothing is recorded`, askLine(ctx, '--nothing-waits', '<one question>?', t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`));
+    if (t && !filedForAnswer(ctx, t)) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}${t.answer ? ', or file a card for what he says is missing and close with --made <card>' : ''}; nothing is recorded`, tickAsk(ctx, t));
+  }
+  if (lead.situation === 'keeps') {
+    const q = ctx.board().questions.get(lead.ref);
+    if (q && ctx.board().defaultRead(q) === 'unread') throw new Refusal(`L${lead.no} waits for the reading of Q${q.no}: its answer is in words the tool cannot read against the default, so the call closes only once it is read; nothing is recorded`, ctx.cmd(`answer Q${q.no} --read keeps|against --note "<how his words say it>"`));
   }
   if (lead.situation !== 'drift') {
+    const b = ctx.board();
     const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;
-    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: made ? { made: made.id } : { failed: true } }]);
+    refuseUnmoved(ctx, lead, made);
+    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: made ? { made: made.id, ...(leavesWithOwner(b, lead, made) ? { product: true } : {}) } : { failed: true } }]);
     if (made) ctx.out(`L${lead.no} closed: made ${made.kind_ === 'card' ? `a change to card ${made.no}` : ctx.board().label(made)} · ${cut(note, 120)}`);
-    else ctx.out(`L${lead.no} closed: no record named, a failed call; no lead is raised on the same thing until it changes · ${cut(note, 120)}`);
+    else ctx.out(`L${lead.no} closed: no record named, a failed call · ${cut(note, 120)}`);
     return;
   }
   if (given.length !== 1) throw new Refusal(`a lead call on a drift entry closes with what became of it: give one of --left, --card <n> or --asked <Q>; nothing is recorded`, ctx.retry('--left|--card <n>|--asked <Q>', { drop: given }));
@@ -345,12 +379,43 @@ export function cmdLead(ctx) {
   ctx.out(`L${lead.no} closed: ${became} · ${cut(note, 120)}`);
 }
 
+// a lead on a wait that names an open question to the owner about one of its cards says it is about the product: it stays his
+function leavesWithOwner(b, lead, made) {
+  return lead.situation === 'wait' && (lead.key?.startsWith('unshown:') || lead.key?.startsWith('unheld:')) && made?.kind_ === 'question' && made.to === 'owner' && !made.answer && waitCards(lead).some((id) => made.blocks.includes(id) || made.card === id);
+}
+
+// a call closes once its thing moved or something named holds it: an open question to the owner, or another open batch or card
+function refuseUnmoved(ctx, lead, made) {
+  const b = ctx.board();
+  const held = (ids) => leavesWithOwner(b, lead, made) || holds(b, made, ids) || b.questionsOpen().some((q) => q.lead === lead.id);
+  const refuse = (what, move) => {
+    throw new Refusal(`L${lead.no} cannot close yet: ${what}; nothing is recorded`, move);
+  };
+  const moves = () => `. What would move it: ${leadSituation(ctx, lead).moves.join(' | ')}. Or close with --made <Q|B|card>: a question to the owner, or another open batch or card, that holds it`;
+  if (lead.situation === 'stuck') {
+    const q = b.questions.get(lead.ref);
+    if (stuckWaits(b, q)) refuse(`Q${q.no}, the question it was raised for, is open, and its worker waits for the answer`, ctx.cmd(`answer Q${q.no} "…"`));
+  } else if (lead.situation === 'wait') {
+    const w = [...unheldWaits(ctx), ...unshownWaits(ctx)].find((x) => x.key === lead.key);
+    if (w && !mayStay(w) && !held(waitIds(w))) refuse(`${w.what}, as when it was raised${moves()}`, w.move);
+  } else if (lead.situation === 'escalated') {
+    const x = b.batches.get(lead.ref);
+    if (escalates(b, x) && !x.takeovers.some((t) => t.n > lead.n) && !held([x.id, ...x.cards])) refuse(`B${x.no} stands where it was${moves()}`, ctx.cmd(`takeover B${x.no} --why "…"`));
+  } else if (lead.situation === 'shape') {
+    const cards = toShape(b).filter((c) => c.n < lead.n);
+    if (cards.length && !held(cards.map((c) => c.id))) refuse(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} still ${cards.length > 1 ? 'have' : 'has'} no criterion${moves()}`, ctx.cmd(`edit ${cards[0].no} --c "…"`));
+  } else if (settles(lead.situation) && lead.situation !== 'tick') {
+    const t = unsettled(ctx, lead, made);
+    if (t) refuse(`${t.line}${moves()}`, t.kind === 'stalled' ? ctx.cmd(t.review.kind === 'batch' ? `review ${b.label(t.review.batch)}` : 'review --debt') : thingAsk(ctx, t));
+  }
+}
+
 const MADE_KINDS = ['decision', 'question', 'card', 'batch', 'review'];
 
 function madeRecord(ctx, lead, token) {
   const ent = ctx.resolve(String(token ?? ''), MADE_KINDS);
   const b = ctx.board();
-  if (!b.events.some((e) => e.n > lead.n && e.do !== 'lead.close' && mentions(e, ent.id))) {
+  if (!(ent.kind_ === 'question' && b.takeable(ent) && leavesWithOwner(b, lead, ent)) && !b.events.some((e) => e.n > lead.n && e.do !== 'lead.close' && mentions(e, ent.id))) {
     throw new Refusal(`${b.label(ent)} was not written or changed since L${lead.no} opened: --made names the record this call made, a decision, a question, a card change, a landing or a review it gave a fresh reviewer; nothing is recorded`, ctx.retry('--made <D|Q|card|B|V>', { drop: ['made'] }));
   }
   return ent;
@@ -406,6 +471,11 @@ export function cmdStop(ctx) {
   const a = ctx.resolve(ctx.args.pos[0] ?? '', ['agent']);
   ctx.requireOwner(`stopping A${a.no}`);
   if (a.state !== 'running') throw new Refusal(`A${a.no} is not running (${a.state})`, ctx.cmd(`show A${a.no}`));
+  if (startedElsewhere(ctx, a)) {
+    const where = machineOfAgent(ctx, a) ?? 'another machine';
+    throw new Refusal(`A${a.no} runs on ${where}, so this machine cannot stop it`, `do: run ${ctx.cmd(`stop A${a.no}`)} on ${where}`);
+  }
+  if (lingeringThreadOf(ctx, a)) throw new Refusal(`A${a.no} is not stopped: its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread`, `do: stop its thread in T3; A${a.no} ends when the thread does`);
   stopAgentTree(ctx, a);
   reconcileAgents(ctx);
   const b = ctx.board();

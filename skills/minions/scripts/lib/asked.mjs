@@ -74,6 +74,68 @@ const DECISIONS = {
   }),
 };
 
+const TRIED = (tries) => `The helpers for such decisions looked at it ${times(tries)} and it still stands where it was.`;
+
+// what the owner is asked once the lead calls on one thing are used up; the option that leaves it as it is stands meanwhile, and his pick of it ends the calls
+export function spentQuestion(kind, tries, cards, { card = null, tag = null } = {}) {
+  const q = SPENT[['considering', 'ideas'].includes(kind) ? 'idea' : SPENT[kind] ? kind : 'other'];
+  const one = card ? { cards: [card.id] } : null;
+  const acts = {
+    idea: one ? [{ do: 'accept', ...one }, { do: 'park', ...one }, null] : [],
+    unshown: one ? [null, { do: 'park', ...one }, null] : [],
+    tick: one ? [{ do: 'tick', ...one }, card.kind === 'requirement' ? null : { do: 'return', ...one }, null] : tag ? [{ do: 'tick', tag }, null, null] : [],
+  }[q.kind] ?? [];
+  return { ...q, acts, context: `${q.said} ${TRIED(tries)}${about(cards)}` };
+}
+
+const SPENT = {
+  idea: {
+    kind: 'idea',
+    text: 'A proposed piece of work waits and nobody settled it: take it into work, put it away, or leave it?',
+    said: 'Nobody works on it until someone says whether it is wanted.',
+    options: [opt('take it into work', 'it goes into the work that is ready to start'), opt('put it away', 'nobody works on it until you take it back'), opt('leave it', 'it stays where it is until you come back to it')],
+    recommend: 1,
+    because: 'taking it is the only choice that gets it done, and you can still put it away later',
+    meanwhile: 3,
+  },
+  unshown: {
+    kind: 'unshown',
+    text: 'A reported fault waits because nobody could show it happening: repair it anyway, put it away, or leave it?',
+    said: 'Work on a fault starts once the fault can be shown, and this one could not be.',
+    options: [opt('repair it anyway', 'a helper takes your word and puts it into work'), opt('put it away', 'nobody works on it until you take it back'), opt('leave it', 'it stays where it is until you come back to it')],
+    recommend: 2,
+    because: 'a fault nobody can show is hard to repair, and it can come back when someone meets it',
+    meanwhile: 3,
+  },
+  tick: {
+    kind: 'tick',
+    text: 'Finished work waits for you to say whether it is right: is it?',
+    said: 'Part of it only you can judge.',
+    options: [opt('it is right', 'the work is finished'), opt('it is not right', 'it goes back to be put right'), opt('leave it for now', 'it waits until you come back to it')],
+    recommend: 3,
+    because: 'only you can judge it, and nothing is lost while it waits for your look',
+    meanwhile: 3,
+  },
+  silent: {
+    kind: 'silent',
+    text: 'A helper has shown no sign of work for a long time: stop it, or leave it running?',
+    said: 'It may be busy with something long, or it may hang.',
+    options: [opt('stop it', 'it is stopped, and another helper takes the work over'), opt('leave it running', 'it goes on until it ends by itself')],
+    recommend: 1,
+    because: 'a helper that hangs keeps its work from everyone else',
+    meanwhile: 2,
+  },
+  other: {
+    kind: 'other',
+    text: 'Work stands still and nobody could get it moving: try again, or leave it?',
+    said: 'It needs a decision before it can go on.',
+    options: [opt('try again', 'helpers look at it again, with anything you add in your answer'), opt('leave it', 'it stays where it is until you come back to it')],
+    recommend: 1,
+    because: 'the work is under way, and a word from you may be what was missing',
+    meanwhile: 2,
+  },
+};
+
 function workerAsked(asked) {
   if (asked == null || !String(asked).trim()) return '';
   const said = cut(String(asked).replace(/\s+/g, ' ').replace(/"/g, "'").trim(), 200);

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, PATIENCE } from './helpers.mjs';
 import { seatsView } from '../lib/seats.mjs';
-import { HEAD, WORK, state, startHub, stopHub, until, home, board, column, agentsDone } from './hub-drive-kit.mjs';
+import { HEAD, WORK, state, startHub, stopHub, until, home, board, column, eventsOf, agentsDone } from './hub-drive-kit.mjs';
 
 const SEATED = `${HEAD}const root = process.env.MINIONS_ROOT;
 const log = path.join(root, '..', '..', 'seats.log');
@@ -30,6 +30,8 @@ function seatLog(e) {
   }
   return { starts: rows.filter((r) => r.what === 'start'), most };
 }
+
+const history = (dir) => `${path.basename(dir)}: ${eventsOf(dir).filter((x) => ['agent.start', 'agent.end', 'batch.report', 'batch.fail', 'batch.land'].includes(x.do)).map((x) => `${x.id.split('.')[1]} ${x.do} ${(x.ref ?? x.batch ?? x.agent).split('.')[1]}${x.state ? ` ${x.state}` : ''}`).join(', ')}`;
 
 test('a machine limit of 2 agents holds over two boards the hub drives: never more than 2 run, and a free seat goes to the board that waits', withEnv({ git: false }, async (e) => {
   const h = home(e, 'home', { hub: { find: [path.join(e.base, 'boards', '*')], agents: 2 } });
@@ -63,7 +65,7 @@ test('a machine limit of 2 agents holds over two boards the hub drives: never mo
     release(beta);
     await until('every card lands', () => [alpha, beta].every((d) => [1, 2, 3].every((n) => column(e, d, n) === 'done')));
     const seen = seatLog(e);
-    assert.equal(seen.starts.length, 6);
+    assert.equal(seen.starts.length, 6, `6 batches take 6 agents, ${seen.starts.length} started; ${[alpha, beta].map(history).join('; ')}`);
     assert.ok(seen.most <= 2, `at most 2 agents ran at once, saw ${seen.most}`);
     assert.deepEqual([...new Set(seen.starts.map((s) => s.board))].sort(), ['alpha', 'beta']);
   } finally {

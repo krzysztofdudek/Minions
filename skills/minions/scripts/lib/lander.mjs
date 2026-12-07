@@ -1,0 +1,69 @@
+import { Worker } from 'node:worker_threads';
+
+// The engine's landings run in a thread of their own, one pass at a time, so a landing check of minutes holds back nothing else.
+export class Lander {
+  constructor(root, { log, ended }) {
+    this.root = root;
+    this.log = log;
+    this.ended = ended;
+    this.told = new Int32Array(new SharedArrayBuffer(4));
+    this.busy = false;
+    this.checking = false;
+    this.again = false;
+    this.waiting = [];
+    // opened with the engine, so both run the same code: a landing can replace the files on disk later
+    this.worker = this.open();
+  }
+
+  open() {
+    const w = new Worker(new URL('./landing-thread.mjs', import.meta.url), { workerData: { root: this.root, told: this.told } });
+    w.on('message', (m) => {
+      if (m.said != null) this.log(m.said);
+      if (m.checking != null) this.checking = m.checking;
+      if (m.ended) this.end();
+      else this.wake();
+    });
+    w.on('error', (e) => this.log(`engine: the thread that lands ended: ${e.message}`));
+    w.on('exit', () => {
+      if (this.worker === w) this.worker = null;
+      if (this.busy) this.end();
+    });
+    return w;
+  }
+
+  start() {
+    this.busy = true;
+    this.again = false;
+    this.worker ??= this.open();
+    this.worker.postMessage('land');
+  }
+
+  end() {
+    this.busy = false;
+    this.checking = false;
+    this.wake();
+    this.ended();
+  }
+
+  wake() {
+    if (this.busy && !this.checking) return;
+    for (const r of this.waiting.splice(0)) r();
+  }
+
+  // resolves once no pass runs, or the one that runs is in a check: never while a landing merges, moves the target or is written down
+  quiet() {
+    return new Promise((r) => {
+      this.waiting.push(r);
+      this.wake();
+    });
+  }
+
+  // the pass ends after the landing it is in
+  stop() {
+    Atomics.store(this.told, 0, 1);
+  }
+
+  close() {
+    this.worker?.terminate();
+  }
+}
