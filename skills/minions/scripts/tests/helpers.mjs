@@ -254,7 +254,15 @@ export class Env {
   }
   events() {
     const dir = path.join(this.dir, '.minions', 'events');
-    return fs.readdirSync(dir).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
+    // A writer appends under the record lock and this read takes none, so the last line can be cut short while it is written; a line that does not parse is skipped.
+    const parse = (l) => {
+      try {
+        return [JSON.parse(l)];
+      } catch {
+        return [];
+      }
+    };
+    return fs.readdirSync(dir).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).flatMap(parse));
   }
   async cleanup() {
     testClock.reset();
