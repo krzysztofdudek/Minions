@@ -322,7 +322,13 @@ export async function act(root, body) {
 
 export function changeSignature(root) {
   const parts = [];
-  for (const d of [['events'], ['local', 'shared', 'events'], ['local', 'runs'], ['local', 'agents']]) {
+  // A board keeps every run's log for good, tens of thousands of them; listing them on each tick stalls the hub.
+  // A run that ends writes an event, so the directory's own stamp is enough to see a run start.
+  try {
+    const st = fs.statSync(path.join(root, '.minions', 'local', 'runs'));
+    parts.push(`runs:${st.mtimeMs}`);
+  } catch {}
+  for (const d of [['events'], ['local', 'shared', 'events'], ['local', 'agents']]) {
     const dir = path.join(root, '.minions', ...d);
     let names = [];
     try { names = fs.readdirSync(dir); } catch { continue; }
