@@ -12,6 +12,7 @@ const POLL_MS = 60 * 1000;
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
 const PASSED = new Set(['success', 'neutral', 'skipped']);
 const MOST_TESTS = 20;
+const MOST_FOLLOWED = 5;
 
 const keyOf = (repo) => repo ?? '';
 const firstLine = (r) => cut(String(r.err || r.out || r.error?.message || '').trim().split('\n')[0] ?? '', 200);
@@ -163,47 +164,61 @@ function fileDefect(ctx, repo, push, failed) {
   return { card: res.card, again: false };
 }
 
+function pushesToFollow(b, repo, branch) {
+  const pushed = b.events.filter((e) => e.do === 'push' && e.state === 'pushed' && (e.repo ?? null) === (repo ?? null) && e.branch === branch).sort((x, y) => y.n - x.n);
+  return pushed.filter((p, i) => pushed.findIndex((q) => q.commit === p.commit) === i);
+}
+
+function endedCommits(b, repo, branch) {
+  return new Set(b.events.filter((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch).map((e) => e.commit));
+}
+
 export function followCi(ctx, repo) {
   const b = ctx.board();
-  const push = b.pushes.get(keyOf(repo));
-  if (!pushBranch(b) || push?.state !== 'pushed') return null;
-  const seen = b.cis.get(keyOf(repo));
-  if (seen?.commit === push.commit && seen.state !== 'blind') return null;
-  const dir = ctx.repoDir(repo, { quiet: true });
+  const branch = pushBranch(b);
+  const dir = branch ? ctx.repoDir(repo, { quiet: true }) : null;
   if (!dir) return null;
-  const pollKey = `${ctx.root}\0${keyOf(repo)}\0${push.commit}`;
-  if (polledAt.has(pollKey) && realMs() - polledAt.get(pollKey) < POLL_MS) return null;
-  polledAt.set(pollKey, realMs());
-  const record = (ev) => {
+  const ended = endedCommits(b, repo, branch);
+  const seen = b.cis.get(keyOf(repo));
+  const record = (push, ev) => {
     const [e] = ctx.append([{ do: 'ci', repo: repo ?? undefined, commit: push.commit, branch: push.branch, ...ev }]);
     return e;
   };
-  const blind = (said) => {
+  const blind = (push, said) => {
     if (seen?.state === 'blind' && seen.said === said) return null;
-    record({ state: 'blind', said });
+    record(push, { state: 'blind', said });
     return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} not followed: ${said}`;
   };
-  const list = gh(ctx, dir, ['run', 'list', '--commit', push.commit, '--json', 'databaseId,name,workflowName,status,conclusion,url', '--limit', '50']);
-  if (list.missing) return blind('gh is not installed on this machine');
-  if (!list.ok) return blind(`gh run list ended with an error: ${cut(list.err.split('\n')[0] ?? '', 160)}`);
-  const runs = parseJson(list.out);
-  if (!Array.isArray(runs)) return blind('gh run list answered something the tool does not read');
-  if (!runs.length || runs.some((r) => r.status !== 'completed')) return null;
-  const failed = runs.filter((r) => FAILED.has(r.conclusion)).map((r) => {
-    const view = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--json', 'jobs']);
-    const jobs = (parseJson(view.out)?.jobs ?? []).filter((j) => FAILED.has(j.conclusion)).map((j) => String(j.name));
-    const log = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--log-failed']);
-    return { id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests: failedTests(log.out) };
-  });
-  const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
-  if (!failed.length) {
-    if (!runs.every((r) => PASSED.has(r.conclusion))) return null;
-    record({ state: 'green', runs: shown });
-    return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green: ${plural(runs.length, 'run')}`;
+  let considered = 0;
+  for (const push of pushesToFollow(b, repo, branch)) {
+    if (ended.has(push.commit)) return null;
+    if (++considered > MOST_FOLLOWED) return null;
+    const pollKey = `${ctx.root}\0${keyOf(repo)}\0${push.commit}`;
+    if (polledAt.has(pollKey) && realMs() - polledAt.get(pollKey) < POLL_MS) continue;
+    polledAt.set(pollKey, realMs());
+    const list = gh(ctx, dir, ['run', 'list', '--commit', push.commit, '--json', 'databaseId,name,workflowName,status,conclusion,url', '--limit', '50']);
+    if (list.missing) return blind(push, 'gh is not installed on this machine');
+    if (!list.ok) return blind(push, `gh run list ended with an error: ${cut(list.err.split('\n')[0] ?? '', 160)}`);
+    const runs = parseJson(list.out);
+    if (!Array.isArray(runs)) return blind(push, 'gh run list answered something the tool does not read');
+    if (!runs.length || runs.some((r) => r.status !== 'completed')) continue;
+    const failed = runs.filter((r) => FAILED.has(r.conclusion)).map((r) => {
+      const view = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--json', 'jobs']);
+      const jobs = (parseJson(view.out)?.jobs ?? []).filter((j) => FAILED.has(j.conclusion)).map((j) => String(j.name));
+      const log = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--log-failed']);
+      return { id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests: failedTests(log.out) };
+    });
+    const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
+    if (!failed.length) {
+      if (!runs.every((r) => PASSED.has(r.conclusion))) return null;
+      record(push, { state: 'green', runs: shown });
+      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green: ${plural(runs.length, 'run')}`;
+    }
+    const { card, again } = fileDefect(ctx, repo, push, failed);
+    record(push, { state: 'red', runs: shown, jobs: [...new Set(failed.flatMap((f) => f.jobs))], tests: [...new Set(failed.flatMap((f) => f.tests))], card: card.id });
+    return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: ${again ? `card ${card.no} holds it already` : `filed card ${card.no}: ${card.title}`}`;
   }
-  const { card, again } = fileDefect(ctx, repo, push, failed);
-  record({ state: 'red', runs: shown, jobs: [...new Set(failed.flatMap((f) => f.jobs))], tests: [...new Set(failed.flatMap((f) => f.tests))], card: card.id });
-  return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: ${again ? `card ${card.no} holds it already` : `filed card ${card.no}: ${card.title}`}`;
+  return null;
 }
 
 export function pushHealth(b, m) {
