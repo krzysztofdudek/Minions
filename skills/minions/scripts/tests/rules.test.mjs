@@ -151,6 +151,28 @@ test('a stale lock whose moved-aside copy cannot be removed is taken anyway: the
   }
 });
 
+test('a lock whose folder cannot be removed at its release is free for the next taker at once', () => {
+  const base = tmpDir();
+  const rmSync = fs.rmSync;
+  try {
+    const dir = path.join(base, 'lock');
+    const release = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    fs.rmSync = (p, o) => {
+      if (String(p) === dir) throw Object.assign(new Error(`EBUSY: ${p}`), { code: 'EBUSY' });
+      return rmSync(p, o);
+    };
+    release();
+    fs.rmSync = rmSync;
+    const again = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    assert.match(fs.readFileSync(path.join(dir, 'owner'), 'utf8'), new RegExp(`^${process.pid}\\n`));
+    again();
+    assert.ok(!fs.existsSync(dir));
+  } finally {
+    fs.rmSync = rmSync;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('a detached run whose checkout moved to another commit while it ran proves nothing', withEnv({}, async (e) => {
   const go = path.join(e.base, 'go');
   const slow = script(e, 'slow.mjs', waitForGo(go));

@@ -247,6 +247,16 @@ test('a card goes out under the same reference on the other board', two((a, b, f
   assert.match(b.run(['take', file('d.json')]).err, /out is one of the card's refs/);
 }));
 
+test('a card taken new from a file keeps no tag that is closed here, and the take says which tags it left off', two((a, b, file) => {
+  a.ok(['add', 'work there', '--words', 'w', '--c', '[see] ok', '--tag', 'release:0.2']);
+  a.ok(['send', '1', '--to', file('c.json')]);
+  b.ok(['tag', 'release:0.2', '--title', 'R', '--words', 'w']);
+  b.ok(['tag', 'release:0.2', '--close', '--words', 'it shipped']);
+  const out = b.ok(['take', file('c.json')]);
+  assert.match(out, /· without tags release:0\.2, which this board has closed/);
+  assert.deepEqual(b.json(['list', 'cards']).cards.find((c) => c.title === 'work there').tags, []);
+}));
+
 test('a worker brief lists the exhibits of its cards, with where each file is', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'login', '--words', 'w', '--c', '[see] ok']);
