@@ -138,12 +138,14 @@ test('engine: while a landing is checked no worker starts on a batch worked in t
   const engine = startEngine(e);
   const refs = () => of(e, 'agent.start').map((a) => a.ref);
   const batch = (no) => of(e, 'batch.open').find((x) => x.no === no)?.id;
+  const state = (no) => `${batch(no) ? 'open' : 'not open'}, its worker ${refs().includes(batch(no)) ? 'started' : 'did not start'}`;
+  const told = (what) => () => `${what}. B2: ${state(2)}. B3: ${state(3)}. The check wrote ${JSON.stringify(check.lines())}. The record ends with ${JSON.stringify(e.events().slice(-12))}. The engine said:\n${engine.said() || 'nothing'}`;
   try {
-    await until(() => `card 3 starts: ${engine.said()}`, () => batch(3) && refs().includes(batch(3)));
-    await until('the check runs', () => check.lines().length === 1);
+    await until(told('card 3 starts'), () => batch(3) && refs().includes(batch(3)));
+    await until(told('the check runs'), () => check.lines().length === 1);
     assert.ok(!refs().includes(batch(2)));
     check.go();
-    await until(() => `the worker of B2 starts: ${engine.said()}`, () => refs().includes(batch(2)));
+    await until(told('the worker of B2 starts'), () => refs().includes(batch(2)));
   } finally {
     check.go();
     await engine.stop();
