@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { probeFiles, missingProbeFiles, probeMissingText, PROBE_TIMEOUT } from './probes.mjs';
+import { probeFiles, missingProbeFiles, probeMissingText, fileOutside, fileOutsideText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
@@ -311,9 +311,11 @@ export function verdict(ctx, review, data, code) {
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
     const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null };
     const missing = raw.probe ? missingProbeFiles(ctx.root, raw.probe) : [];
-    if (raw.probe && missing.length) {
+    const outside = raw.probe && !missing.length ? fileOutside(ctx.root, raw.probe, [dir]) : null;
+    const unrecorded = missing.length ? probeMissingText(missing) : outside ? fileOutsideText(outside) : null;
+    if (unrecorded) {
       f.cmd = null;
-      lines.push(`"${cut(f.title, 60)}": ${probeMissingText(missing)}: it becomes a card${f.blocks ? ', not a blocker' : ' without it'}`);
+      lines.push(`"${cut(f.title, 60)}": ${unrecorded}: it becomes a card${f.blocks ? ', not a blocker' : ' without it'}`);
     } else if (raw.probe) {
       const run = runCommand(ctx, { check: 'probe', cmd: raw.probe, repo: review.repo ?? null, where: review.kind === 'batch' ? 'batch' : 'review', batch: batch?.id, review: review.id, cwd: dir, timeout: PROBE_TIMEOUT, expect: 'fail' });
       f.run = run.id;
