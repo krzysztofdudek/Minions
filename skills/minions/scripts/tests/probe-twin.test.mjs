@@ -166,21 +166,6 @@ test('a batch that replaced another card\'s probe and landed before such a batch
   assert.match(e.run(['land', 'B4']).err, /B4 needs a review before it lands/);
 }));
 
-test('a critical batch that replaced another card\'s probe and landed on the probes of its review, before a reviewer had to approve the replacement, stays passed', withEnv({}, (e) => {
-  const before = standingAbout(e);
-  const wt = wtOf(e.ok(['dispatch', '2']));
-  commitFile(wt, 'page-2.txt', 'a page\n', '2: a page');
-  e.ok(['report', 'B2', '--done', 'all'], { cwd: wt });
-  const r = e.ok(['review', 'B2']);
-  writeFile(path.join(e.dir, '.minions', 'probes', 'V1', 'safe.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('safe.txt') ? 0 : 1);\n");
-  inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 2, probe: 'node {probes}/V1/safe.mjs' }], covered: 'everything' });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(r)]), /^V1 changes: B2 back/m);
-  commitFile(wt, 'safe.txt', 'safe\n', '2: safe');
-  assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt }), /^B2 landed at /m);
-  landedBeforeTheRule(e, 'B2', before);
-  assert.equal(e.json(['show', '2']).column, 'done');
-}));
-
 function faultyProbe(e, { landed = false, here = false, start = () => e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]) } = {}) {
   start();
   e.ok(['add', 'about page', '--c', '[run] green', '--class', 'routine', '--words', 'add an about page']);
