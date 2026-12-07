@@ -218,6 +218,7 @@ A probe is one shell command that exits non-zero while the thing its card descri
   When the batch lands the twin is registered on the card the old probe guards, with its red run, `at` and its green run at the landing, and the old probe is retired by the batch's worker: `replaced by its twin P12 in B3: <why>`; the answer says `P7 retired: its twin P12 guards card 41 now`.
   A standing probe that turns red and is not named there still sends the batch back.
   The retired probe is a change to what protects (9); every review of the batch lists the replacement to judge (8.2).
+  Such a batch waits for a review before it lands, whatever the class of its cards and the mode of the board.
 - A probe of a card of the batch itself must pass.
   Its worker may replace it the same way, under `probe_twins`, only when the probe is faulty or cannot pass as written, and only with one that guards the same act, never less.
   A check that would guard less, or retiring one with nothing in its place, is the owner's.
@@ -230,6 +231,10 @@ A probe is one shell command that exits non-zero while the thing its card descri
   Its branch, or the checkout it is worked in, may have moved forward over the work of other batches; its review leaves those commits out, and `revert` undoes it in the record only (7.7).
   A commit on the target counts as another batch's only when the record shows it: a landing or a revert of that batch brought it, or its subject names a card of that batch and the batch has landed.
   Every other commit since the batch's base counts as its own work, whatever its subject says, except one that changes only the record: work in place, or merged before the report, is on the target too.
+- A recorded revert of a batch (`batch.revert`, 7.7) undoes each twin that batch registered and that retired the probe it replaced: the twin leaves guard and the probe is on guard again.
+  The answer says `P1 guards card 1 again: its twin P2 is retired`; the record holds `probe.unretire` for P1 and `probe.retire` for P2.
+  A twin that did not retire the probe it replaced stays on guard, and the answer says so: `P2 stays on guard: the probe it replaced was retired without it`.
+  A revert that waits for its pull request changes no probe until it is recorded (7.7.1, item 7).
 - `add … --probe "<command>"` files a card and registers its probe in one call.
   Finders of defects (testers, reviewers) are expected to file that way.
 
