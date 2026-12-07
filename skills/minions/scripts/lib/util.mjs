@@ -249,6 +249,13 @@ export function plural(n, one, many) {
 
 export const OWNERLESS_MS = 10000;
 
+// a folder that cannot be removed stays; the next command that finds it stale takes it over
+function removeLockDir(dir) {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+  } catch {}
+}
+
 export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false, lost = null, onWait } = {}) {
   ensureDir(path.dirname(dir));
   const start = realMs();
@@ -270,7 +277,7 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       fs.writeFileSync(next, `${process.pid}\n${nowIso()}\n${token}\n`);
       fs.renameSync(next, ownerFile(dir));
       const release = () => {
-        if ((readOwner(dir) ?? '').split('\n')[2] === token) fs.rmSync(dir, { recursive: true, force: true });
+        if ((readOwner(dir) ?? '').split('\n')[2] === token) removeLockDir(dir);
       };
       release.token = token;
       release.held = () => (readOwner(dir) ?? '').split('\n')[2] === token;
@@ -320,7 +327,7 @@ export function adoptLock(dir, token) {
   return () => {
     let seen = null;
     try { seen = fs.readFileSync(owner, 'utf8'); } catch {}
-    if ((seen ?? '').split('\n')[2] === token) fs.rmSync(dir, { recursive: true, force: true });
+    if ((seen ?? '').split('\n')[2] === token) removeLockDir(dir);
   };
 }
 
