@@ -239,6 +239,14 @@ function parentMove(ctx, tag) {
     throw new Refusal(`${parent} stands under ${tag} already (${path}), so ${tag} would be its own ancestor; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
   }
   if (now === parent) return { event: null, text: `tag ${tag} is under ${parent} already` };
+  const closed = b.closedAbove(parent);
+  const left = closed ? b.cardsLeft(tag).sort(compareNos) : [];
+  if (left.length) {
+    const tree = b.tagSubtree(tag);
+    const lines = left.map((c) => `  ${c.no} · ${cut(c.title, 80)}   [${c.tags.filter((t) => tree.has(t)).join(' ')}] (${b.column(c)})`);
+    const them = left.length === 1 ? 'it' : 'them';
+    throw new Refusal(`tag ${tag} is not put under ${parent}: ${closed === parent ? `${parent} is closed` : `${parent} stands under ${closed}, which is closed`}, and ${plural(left.length, 'card')} under ${tag} ${left.length === 1 ? 'is' : 'are'} not finished, so ${them} would stand under a closed tag:\n${lines.join('\n')}\nfinish, drop or retag ${them} first, or put the tag under an open one; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
+  }
   return { event: { do: 'tag', tag, parent }, text: now ? `tag ${tag} moved from under ${now} to under ${parent}` : `tag ${tag} put under ${parent}` };
 }
 

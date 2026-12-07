@@ -73,3 +73,16 @@ test('a found entry cannot go into a closed tag: the report is refused and nothi
   assert.match(r.err, /then report again/);
   assert.equal(count(e), before);
 }));
+
+test('a tag holding an unfinished card is not put under a closed tag: the move is refused, and the card does not stand under it', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'release:0.2', '--words', 'w']);
+  closedOnRecord(e, 'release:0.2');
+  e.ok(['add', 'b', '--c', '[see] ok', '--tag', 'feature:y', '--words', 'w']);
+  const before = count(e);
+  const moved = e.run(['tag', 'feature:y', '--parent', 'release:0.2', '--words', 'w']);
+  assert.equal(moved.code, 1, moved.all);
+  assert.match(moved.err, /tag feature:y is not put under release:0\.2: release:0\.2 is closed, and 1 card under feature:y is not finished, so it would stand under a closed tag/);
+  assert.equal(count(e), before);
+  assert.equal(e.json(['list', 'cards', '--tag', 'release:0.2']).cards.some((c) => c.title === 'b'), false);
+}));
