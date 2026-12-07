@@ -1500,6 +1500,8 @@ export function cmdNarrow(ctx) {
   const scope = parseScopes(ctx, a.all('scope'));
   if (scope.includes('once')) throw new Refusal(`--scope once ends D${d.no} for everyone: ending a rule is not narrowing it; ${none}`, d.by === 'owner' ? ctx.cmd(`overturn D${d.no} --words "<the owner's exact words>"`) : ctx.retry('', { drop: ['scope'] }));
   if (d.boundary && !ctx.isOwner) ctx.requireOwner(`narrowing the boundary D${d.no}`);
+  const closed = scope.filter((f) => f.startsWith('tag:') && b.tagInClosedBranch(f.slice(4))).map((f) => f.slice(4));
+  if (closed.length) throw new Refusal(`${closed.join(', ')} ${closed.length > 1 ? 'are' : 'is'} in a closed branch, whose work is finished: narrowed to it, D${d.no} would reach no work left; ${none}`, ctx.retry('--scope <s>', { drop: ['scope'] }));
   const now = { ...d, scope, meets: 'card' };
   if (b.reachInside(now, d) && b.reachInside(d, now)) throw new Refusal(`D${d.no} ${reachText(b, d)} already: that reach narrows nothing; ${none}`, ctx.retry('--scope <s>', { drop: ['scope'] }));
   if (!b.reachInside(now, d)) {

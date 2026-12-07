@@ -96,6 +96,7 @@
 - `narrow <D> --scope <s>…` or `narrow <D> --back`: any agent, without the owner's words, on a rule in force that is not a boundary (a boundary needs his words).
   It records `decision.narrow` with the new scope: the rule keeps its number, text, author and words, and from then on reaches what the new scope names.
   The new reach must lie inside the old one for every card and role, now and for cards filed later: its roles among the old ones (or the old one reaches every role), and each kind of ground the old one names met by grounds of the new one that sit on it or under it (a tag under the tag, an area under the area, a card that came from the card).
+  A narrowing never ends a rule: a reach on a tag in a closed branch is refused, and a closed branch ends a rule only through a tag of the reach it was given, never through a tag an agent narrowed it to, so `--back` still stands after that tag closes.
   A wider reach, one only partly inside, the same reach, `once`, a new text and `--boundary` are refused and nothing is recorded; the refusal names `decide … --replaces D<n> --words "…"`, the owner's way to change it.
   An agent's `decide` with the same text and `--replaces` of an owner's rule whose reach it narrows is refused with the `narrow` command instead.
   `--back` gives the rule the reach the owner last gave it, past every narrowing an agent made since; it is refused when nothing is left to take back.

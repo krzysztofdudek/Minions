@@ -957,9 +957,10 @@ export class Board {
   }
 
   // While events are replayed, `at` is the event's time: what a rule let in or was built under stays so after its date.
+  // A closed branch ends a rule only through the reach it was given: an agent's narrowing to a tag never ends it.
   decisionInForce(d, at) {
     if (d.ended) return false;
-    if ((d.scope ?? []).some((f) => f.startsWith('tag:') && this.tagInClosedBranch(f.slice(4)))) return false;
+    if (((d.given ?? d).scope ?? []).some((f) => f.startsWith('tag:') && this.tagInClosedBranch(f.slice(4)))) return false;
     const day = this.endDate(d);
     if (day) return localDay(at) < day;
     if (d.until) {

@@ -86,3 +86,28 @@ test('widening, a reach only partly inside, a new text and any change of a bound
   e.ok(['narrow', 'D3', '--scope', 'area:api/auth', '--words', 'tylko logowanie']);
   assert.deepEqual(e.json(['show', 'D3']).scope, ['area:api/auth'], 'with his words the owner narrows his boundary himself');
 }));
+
+test('a narrowing to a release never ends the owner\'s rule: a closed release is refused, and one closed later leaves the rule in force with its undo', withEnv({ git: false }, (e) => {
+  setUp(e);
+  e.ok(['tag', 'release:1.0.0', '--title', 'one', '--words', 'w']);
+  e.ok(['tag', 'release:1.0.0', '--close', '--words', 'w']);
+  e.ok(['tag', 'release:2.0.0', '--title', 'two', '--words', 'w']);
+  const before = decisions(e);
+  const r = e.run(['narrow', 'D1', '--scope', 'area:api', '--scope', 'tag:release:1.0.0'], LEAD);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /release:1\.0\.0 is in a closed branch, whose work is finished: narrowed to it, D1 would reach no work left; nothing is recorded/);
+  assert.equal(decisions(e), before);
+
+  e.ok(['narrow', 'D1', '--scope', 'area:api', '--scope', 'tag:release:2.0.0'], LEAD);
+  e.ok(['tag', 'release:2.0.0', '--close', '--words', 'w']);
+  assert.equal(rule(e).inForce, true, 'closing the release the agent narrowed to does not end the owner\'s rule');
+  const day = e.json(['board']).intake.rules[0];
+  assert.deepEqual([day.label, day.undo], ['D1', 'back']);
+  e.ok(['narrow', 'D1', '--back', '--words', 'cofnij']);
+  assert.deepEqual(rule(e).scope, ['area:api']);
+  assert.equal(rule(e).inForce, true);
+
+  e.ok(['decide', 'routes keep their names', '--scope', 'tag:release:3.0.0', '--words', 'w']);
+  e.ok(['tag', 'release:3.0.0', '--close', '--words', 'w']);
+  assert.equal(e.json(['show', 'D2']).inForce, false, 'a rule the owner gave on a release still ends when it closes');
+}));
