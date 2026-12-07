@@ -15,7 +15,8 @@ function setup(e) {
 }
 
 function tree(e) {
-  e.ok(['add', 'seed', '--c', 'works', '--tag', 'release:2.2.0', '--tag', 'feature:x', '--tag', 'feature:y', '--tag', 'ecom-template:1.0.0', '--words', 'w']);
+  e.ok(['add', 'seed of x', '--c', 'works', '--tag', 'feature:x', '--tag', 'ecom-template:1.0.0', '--words', 'w']);
+  e.ok(['add', 'seed of y', '--c', 'works', '--tag', 'feature:y', '--words', 'w']);
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x in 2.2.0']);
   e.ok(['tag', 'feature:y', '--parent', 'release:2.2.0', '--words', 'y in 2.2.0']);
   e.ok(['tag', 'ecom-template:1.0.0', '--parent', 'feature:x', '--words', 'ecom under x']);
@@ -48,7 +49,7 @@ test('a card filed later under a child tag gets the rules of the child, its pare
   e.ok(['decide', 'ecom pages stay light', '--scope', 'tag:ecom-template:1.0.0']);
   e.ok(['decide', 'feature y writes no migration', '--scope', 'tag:feature:y']);
   e.ok(['add', 'a page of the ecom template', '--c', 'works', '--tag', 'ecom-template:1.0.0', '--words', 'w']);
-  const got = briefs(e, 2);
+  const got = briefs(e, 3);
   for (const [role, brief] of Object.entries(got)) {
     assert.deepEqual(ruleNos(brief), [1, 2, 3], `${role} brief holds the rules of the release, the feature and its own tag, from the top down`);
     assert.doesNotMatch(brief, /feature y writes no migration/, `${role} brief carries no rule of a sibling tag`);
@@ -62,7 +63,7 @@ test('after a tag moves to another parent the next brief holds the rules of the 
   e.ok(['decide', 'the release keeps its old api', '--scope', 'tag:release:2.2.0']);
   e.ok(['decide', 'the next release drops the old api', '--scope', 'tag:release:2.3.0']);
   e.ok(['add', 'a page of the ecom template', '--c', 'works', '--tag', 'ecom-template:1.0.0', '--words', 'w']);
-  const wt = wtOf(e.ok(['dispatch', '2']));
+  const wt = wtOf(e.ok(['dispatch', '3']));
   const before = e.ok(['brief', 'B1']);
   assert.match(before, /^- D1 \(lead\) \[tag release:2\.2\.0\]: the release keeps its old api$/m);
   assert.doesNotMatch(before, /D2 \(/);
@@ -79,7 +80,7 @@ test('every rule in a brief names its ground, widest first, and the brief says t
   setup(e);
   tree(e);
   e.ok(['add', 'a page of the ecom template', '--c', 'works', '--area', 'shop/pages', '--tag', 'ecom-template:1.0.0', '--words', 'w']);
-  e.ok(['decide', 'this page keeps its title', '--scope', 'card:2']);
+  e.ok(['decide', 'this page keeps its title', '--scope', 'card:3']);
   e.ok(['decide', 'ecom pages stay light', '--scope', 'tag:ecom-template:1.0.0']);
   e.ok(['decide', 'shop pages use the shared grid', '--scope', 'area:shop/pages']);
   e.ok(['decide', 'the release keeps its old api', '--scope', 'tag:release:2.2.0']);
@@ -87,7 +88,7 @@ test('every rule in a brief names its ground, widest first, and the brief says t
   e.ok(['decide', 'the shop keeps its prices', '--scope', 'area:shop']);
   e.ok(['decide', 'feature x keeps its flag', '--scope', 'tag:feature:x']);
   e.ok(['decide', 'never push', '--boundary', '--words', 'nie pushuj']);
-  e.ok(['dispatch', '2']);
+  e.ok(['dispatch', '3']);
   const brief = e.ok(['brief', 'B1']);
   assert.match(brief, /## Boundaries\n- D8 \(owner: "nie pushuj"\): never push\n/);
   const rules = brief.slice(brief.indexOf('## Rules in force for you'));
@@ -99,7 +100,7 @@ test('every rule in a brief names its ground, widest first, and the brief says t
     '- D4 (lead) [tag release:2.2.0]: the release keeps its old api',
     '- D7 (lead) [tag release:2.2.0 › feature:x]: feature x keeps its flag',
     '- D2 (lead) [tag release:2.2.0 › feature:x › ecom-template:1.0.0]: ecom pages stay light',
-    '- D1 (lead) [card 2]: this page keeps its title',
+    '- D1 (lead) [card 3]: this page keeps its title',
     'A rule hangs on the ground in brackets, a tag with the tags above it, an area or a card; one without brackets holds on the whole board. They stand widest first: of two rules here that contradict each other, the lower one holds, and a boundary always holds, over any rule.',
   ]);
 }));
@@ -111,13 +112,13 @@ test('a rule recorded over another says so in a brief that holds both, the other
   e.ok(['add', 'a page of feature y', '--c', 'works', '--tag', 'feature:y', '--words', 'w']);
   e.ok(['decide', 'feature x pages load lazily', '--scope', 'tag:feature:x']);
   e.ok(['decide', 'feature y pages load eagerly', '--scope', 'tag:feature:y']);
-  assert.match(e.ok(['decide', 'every page of the release loads eagerly', '--scope', 'tag:release:2.2.0', '--over', 'D1']), /^D3 recorded: reaches every brief holding tag release:2\.2\.0 · holds over D1 where they contradict each other$/m);
-  e.ok(['dispatch', '2']);
+  assert.match(e.ok(['decide', 'every page of the release loads eagerly', '--scope', 'tag:release:2.2.0', '--over', 'D1']), /^D3 recorded: reaches every brief holding tag release:2\.2\.0 or a tag under it · holds over D1 where they contradict each other$/m);
+  e.ok(['dispatch', '3']);
   const brief = e.ok(['brief', 'B1']);
   assert.deepEqual(ruleNos(brief), [1, 3], 'the rule recorded over another stands below it, wider as it is');
   assert.match(brief, /^- D1 \(lead\) \[tag release:2\.2\.0 › feature:x\] gives way to D3: feature x pages load lazily$/m);
   assert.match(brief, /^- D3 \(lead\) \[tag release:2\.2\.0\] holds over D1: every page of the release loads eagerly$/m);
-  e.ok(['dispatch', '3']);
+  e.ok(['dispatch', '4']);
   const other = e.ok(['brief', 'B2']);
   assert.match(other, /^- D3 \(lead\) \[tag release:2\.2\.0\]: every page of the release loads eagerly$/m, 'a brief without D1 does not speak of it');
   assert.match(e.ok(['show', 'D1']), /^gives way to D3 where they contradict each other$/m);
@@ -127,7 +128,7 @@ test('a rule recorded over another says so in a brief that holds both, the other
   const before = count();
   const sibling = e.run(['decide', 'feature x pages show no banner', '--scope', 'tag:feature:x', '--over', 'D2']);
   assert.equal(sibling.code, 1);
-  assert.match(sibling.err, /D2 reaches no card in a brief this rule reaches \(D2 reaches every brief holding tag feature:y\), so it never stands beside it: --over names a rule it meets; nothing is recorded/);
+  assert.match(sibling.err, /D2 reaches no card in a brief this rule reaches \(D2 reaches every brief holding tag feature:y or a tag under it\), so it never stands beside it: --over names a rule it meets; nothing is recorded/);
   assert.equal(count(), before);
   e.ok(['decide', 'leads keep the pages', '--scope', 'lead', '--scope', 'tag:feature:x']);
   const lead = e.run(['decide', 'workers keep the pages', '--scope', 'worker', '--scope', 'tag:feature:x', '--over', `D${before + 1}`]);

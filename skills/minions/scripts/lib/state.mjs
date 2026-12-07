@@ -1013,7 +1013,7 @@ export class Board {
   reachedCards(d) {
     const { filters } = this.decisionReach(d);
     if (!filters.length) return null;
-    return [...this.cards.values()].filter((c) => filters.every((f) => this.filterMatches(f, c)));
+    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && filters.every((f) => this.filterMatches(f, c)));
   }
 
   meet(d1, d2) {

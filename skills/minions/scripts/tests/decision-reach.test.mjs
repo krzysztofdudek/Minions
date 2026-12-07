@@ -30,13 +30,13 @@ test('a ruling scoped to a card reaches the briefs of every card that came from 
   e.ok(['dispatch', '4']);
   const brief3 = e.ok(['brief', 'B1']);
   const brief4 = e.ok(['brief', 'B2']);
-  assert.match(brief3, /^- D1 \(lead\): items keep their meeting date$/m);
-  assert.match(brief3, /^- D2 \(owner: "keep the old format"\): the task keeps the old format$/m);
+  assert.match(brief3, /^- D1 \(lead\) \[card 1\]: items keep their meeting date$/m);
+  assert.match(brief3, /^- D2 \(owner: "keep the old format"\) \[card 3\]: the task keeps the old format$/m);
   assert.doesNotMatch(brief4, /D1 \(|D2 \(/);
   const show3 = e.ok(['show', '3']);
   assert.match(show3, /^decisions about it:$/m);
-  assert.match(show3, /^ {2}D2 \(owner: "keep the old format"\): the task keeps the old format$/m);
-  assert.match(show3, /^ {2}D1 \(lead\): items keep their meeting date \(about card 1, which it came from\)$/m);
+  assert.match(show3, /^ {2}D2 \(owner: "keep the old format"\) \[card 3\]: the task keeps the old format$/m);
+  assert.match(show3, /^ {2}D1 \(lead\) \[card 1\]: items keep their meeting date \(about card 1, which it came from\)$/m);
   assert.doesNotMatch(e.ok(['show', '4']), /decisions about it/);
   const j = e.json(['show', '3']);
   assert.deepEqual(j.decisions.map((d) => [d.label, d.by, d.words]), [['D1', 'lead', null], ['D2', 'owner', 'keep the old format']]);
@@ -76,10 +76,10 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.doesNotMatch(e.ok(['owner']), /decided without asking|dates stay as written/);
   assert.match(e.ok(['list', 'decisions']), /dates stay as written/);
   assert.deepEqual(e.json(['owner']).decided.map((d) => [d.label, d.by, d.reach]), [['D1', 'lead', 'reaches every brief holding card 1 or a card that came from it']]);
-  assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\): dates stay as written {3}→ minions overturn D1 --words "…" \["<what holds instead>"\]$/m);
+  assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\) \[card 1\]: dates stay as written {3}→ minions overturn D1 --words "…" \["<what holds instead>"\]$/m);
   assert.deepEqual(e.json(['board']).decided.map((d) => [d.label, d.by]), [['D1', 'lead']]);
   e.ok(['dispatch', '3']);
-  assert.match(e.ok(['brief', 'B1']), /D1 \(lead\): dates stay as written/);
+  assert.match(e.ok(['brief', 'B1']), /D1 \(lead\) \[card 1\]: dates stay as written/);
   const refused = e.run(['overturn', 'D1', 'dates as ISO']);
   assert.equal(refused.code, 1);
   assert.match(refused.all, /overturning D1 is the owner's: it needs his exact words/);
@@ -87,7 +87,7 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.match(out, /^D1 overturned: D3 in its place, reaches every brief holding card 1 or a card that came from it$/m);
   const brief = e.ok(['brief', 'B1']);
   assert.doesNotMatch(brief, /D1 \(/);
-  assert.match(brief, /^- D3 \(owner: "no, use ISO dates"\): dates are written as ISO$/m);
+  assert.match(brief, /^- D3 \(owner: "no, use ISO dates"\) \[card 1\]: dates are written as ISO$/m);
   assert.match(e.ok(['show', 'D1']), /^ended · [^\n]*\nended by D3$/m);
   assert.match(e.ok(['show', 'D3']), /^overturns D1$/m);
   assert.match(e.ok(['show', '3']), /^ {2}D1 \(lead\): dates stay as written \(about card 1, which it came from\) · ended by D3$/m);
@@ -397,7 +397,7 @@ test('a new ruling prints the rulings in force that overlap its scope', withEnv(
   assert.doesNotMatch(e.ok(['decide', 'a note', '--scope', 'once']), /same ground/);
   const over = e.ok(['overturn', 'D2', 'ui uses the blue palette', '--words', 'blue']);
   assert.doesNotMatch(over, /- D2 \(/);
-  assert.match(over, /- D4 \(lead\): ux cards keep the old icons/);
+  assert.match(over, /- D4 \(lead\) \[tag ux\]: ux cards keep the old icons/);
 }));
 
 test('a decision until a date reaches briefs before that day and nobody from its start, and keeps what it let in before', withEnv({ git: false }, (e) => {

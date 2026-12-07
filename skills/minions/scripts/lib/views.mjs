@@ -63,7 +63,9 @@ export function roleNames(b) {
 }
 
 export function groundText(b, d) {
-  const parts = b.decisionReach(d).filters.map((f) => {
+  const reach = b.decisionReach(d);
+  if (reach.once) return '';
+  const parts = reach.filters.map((f) => {
     const i = f.indexOf(':');
     const k = f.slice(0, i);
     const v = f.slice(i + 1);
