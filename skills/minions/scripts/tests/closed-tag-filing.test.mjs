@@ -1,15 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
 
 const count = (e) => e.events().length;
 const titled = (e, title) => e.json(['list', 'cards']).cards.find((c) => c.title === title);
+
+// The command refuses to close a tag with an unfinished card under it, so the closed state is written to the record here.
+function closedOnRecord(e, tag) {
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  ctx.append([{ do: 'tag', tag, state: 'closed' }]);
+}
 
 function closedRelease(e) {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'release:0.2', '--words', 'w']);
   e.ok(['tag', 'feature:x', '--parent', 'release:0.2', '--words', 'w']);
-  e.ok(['tag', 'release:0.2', '--close', '--words', 'w']);
+  closedOnRecord(e, 'release:0.2');
 }
 
 test('a card cannot be added to a closed tag, or to one under it: the add is refused, names the tag to reopen, and records nothing', withEnv({}, (e) => {
@@ -55,7 +64,7 @@ test('a found entry cannot go into a closed tag: the report is refused and nothi
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', 'b', '--c', '[see] ok', '--tag', 'old', '--words', 'w']);
-  e.ok(['tag', 'old', '--close', '--words', 'w']);
+  closedOnRecord(e, 'old');
   e.ok(['dispatch', '1', '--here']);
   const before = count(e);
   const r = e.run(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, found: [{ plain: 'The owner would lose time.', title: 'seen on the way', tags: 'old' }] }) });
