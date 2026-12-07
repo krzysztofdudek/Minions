@@ -546,8 +546,10 @@ export class Board {
   }
 
   probedTip(b, v) {
-    const after = b.reports.filter((r) => r.n > v.verdict.n);
+    const after = [...b.reports, ...b.marks].filter((r) => r.n > v.verdict.n).sort((x, y) => x.n - y.n);
     for (const [i, rep] of after.entries()) {
+      // a mark is where a batch stood before it caught up with the target: what it commits after that is reviewed
+      if (rep.mark) return rep.tip ?? null;
       const next = after[i + 1]?.n ?? Infinity;
       const sentBack = b.fails.some((f) => f.n > rep.n && f.n < next && f.kind === 'probe' && this.runs.get(f.run)?.where === 'batch');
       if (!sentBack) return rep.tip ?? null;
@@ -957,6 +959,7 @@ export class Board {
   // While events are replayed, `at` is the event's time: what a rule let in or was built under stays so after its date.
   decisionInForce(d, at) {
     if (d.ended) return false;
+    if ((d.scope ?? []).some((f) => f.startsWith('tag:') && this.tagInClosedBranch(f.slice(4)))) return false;
     const day = this.endDate(d);
     if (day) return localDay(at) < day;
     if (d.until) {
@@ -1029,10 +1032,29 @@ export class Board {
     const r = this.decisionReach(d);
     if (r.once) return false;
     if (!r.roles.includes('all') && !r.roles.includes(role)) return false;
-    for (const f of r.filters) {
-      if (!cards.some((c) => this.filterMatches(f, c))) return false;
+    if (!d.meets) return r.filters.every((f) => cards.some((c) => this.filterMatches(f, c)));
+    return !r.filters.length || cards.some((c) => this.cardMeets(d, c));
+  }
+
+  // A rule recorded before rules met on one card keeps its meaning: each ground on its own, all of them together.
+  clauses(d) {
+    const { filters } = this.decisionReach(d);
+    if (!d.meets) return filters.map((f) => [f]);
+    const kinds = new Map();
+    for (const f of filters) {
+      const k = f.slice(0, f.indexOf(':'));
+      kinds.set(k, [...(kinds.get(k) ?? []), f]);
     }
-    return true;
+    return [...kinds.values()];
+  }
+
+  cardMeets(d, card) {
+    return this.clauses(d).every((cl) => cl.some((f) => this.filterMatches(f, card)));
+  }
+
+  narrowerOrSame(d1, d2) {
+    const c1 = this.clauses(d1);
+    return this.clauses(d2).every((cl) => c1.some((x) => x.every((f) => cl.includes(f))));
   }
 
   filterMatches(f, card) {
@@ -1056,7 +1078,7 @@ export class Board {
   reachedCards(d) {
     const { filters } = this.decisionReach(d);
     if (!filters.length) return null;
-    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && filters.every((f) => this.filterMatches(f, c)));
+    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && this.cardMeets(d, c));
   }
 
   meet(d1, d2) {
@@ -1133,10 +1155,9 @@ export class Board {
     const all = (r) => r.roles.includes('all');
     if (!all(r1) && !all(r2) && !r1.roles.some((x) => r2.roles.includes(x))) return false;
     if (!r1.filters.length || !r2.filters.length) return true;
-    if (r1.filters.every((f) => r2.filters.includes(f)) || r2.filters.every((f) => r1.filters.includes(f))) return true;
+    if (this.narrowerOrSame(d1, d2) || this.narrowerOrSame(d2, d1)) return true;
     if (this.tagsMeetByTree(d1, d2) || this.areasMeetByTree(d1, d2)) return true;
-    const fs = [...r1.filters, ...r2.filters];
-    return [...this.cards.values()].some((c) => fs.every((f) => this.filterMatches(f, c)));
+    return [...this.cards.values()].some((c) => this.cardMeets(d1, c) && this.cardMeets(d2, c));
   }
 
   overlapping(d) {
@@ -1459,6 +1480,10 @@ export class Board {
 
   tagChildren(tag) {
     return sortTags([...this.series.values()].filter((s) => s.parent === tag).map((s) => s.tag));
+  }
+
+  tagInClosedBranch(tag) {
+    return [tag, ...this.tagAncestors(tag)].some((t) => this.series.get(t)?.state === 'closed');
   }
 
   tagSubtree(tag) {
@@ -2024,7 +2049,7 @@ const HANDLERS = {
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
       branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, machine: e.machine ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
-      state: 'open', reports: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
+      state: 'open', reports: [], marks: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
     });
@@ -2044,6 +2069,12 @@ const HANDLERS = {
         c.stuck = null;
       }
     }
+  },
+  'batch.mark'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.marks.push({ n: e.n, at: e.at, by: e.by, tip: e.tip ?? null, mark: true });
+    touch(batch, e);
   },
   'batch.report'(b, e) {
     const batch = b.batches.get(e.batch);
@@ -2310,7 +2341,7 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [],
+      boundary: !!e.boundary, meets: e.meets === 'card' ? 'card' : null, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [],
     });
     for (const id of d.replaces) {
       const old = b.decisions.get(id);

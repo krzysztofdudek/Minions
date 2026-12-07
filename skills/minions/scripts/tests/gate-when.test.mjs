@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git, commitFile, withEnv } from './helpers.mjs';
 import { engineTick, engineCtx } from '../lib/engine.mjs';
+import { short } from '../lib/util.mjs';
 
 const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
 const absent = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?1:0)"`;
@@ -178,6 +179,27 @@ test('two standing probes broken at two landings of one interval are each charge
   const brief = e.ok(['brief', 'B7'], { cwd: wt });
   assert.match(brief, /^standing probe P1 is red on main since B3 landed: /m);
   assert.match(brief, /^standing probe P2 is red on main since B5 landed: /m);
+}));
+
+test('a standing probe broken by a commit pushed straight to the target between two landings is charged to that commit, not to the landing after it', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'probes.when', '2', '--words', 'w']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['set', 'wip', '9']);
+  work(e, 1, 'B1', add('keep.txt'), { probe: has('keep.txt') });
+  assert.match(e.ok(['land', 'B1']), /^the standing probes \(every 2 landings\) at \S+ after 1 landing: green 1\/1$/m);
+  drop('keep.txt')(e.dir);
+  const broke = tip(e);
+  work(e, 3, 'B2', add('two.txt'));
+  const out = e.ok(['land', 'B2']);
+  assert.match(out, /^B2 landed at /m, 'no landing is stopped');
+  assert.match(out, /^the standing probes \(every 2 landings\) at \S+ after 1 landing: RED P1 \(R\d+\)$/m);
+  assert.match(out, new RegExp(`^${short(broke)} and broke P1: filed card \\d+ at the top of Ready; landings go on$`, 'm'));
+  assert.doesNotMatch(out, /B2 landed and broke P1/);
+  const p1 = e.events().find((x) => x.do === 'probe.add' && x.no === 1).id;
+  assert.deepEqual(runsOf(e, (r) => r.probe === p1 && r.commit === broke && r.where === 'target').map((r) => r.exit), [1], 'the probe fails at the commit pushed straight to the target');
+  const filed = e.events().find((x) => x.id === gates(e, 'probes').at(-1).filed[0].card);
+  assert.equal(filed.title, `Standing probe P1 of card 1 is red on main since ${short(broke)}`);
 }));
 
 test('the release gate runs every gate whatever its setting, and a red one holds the release', withEnv({}, (e) => {

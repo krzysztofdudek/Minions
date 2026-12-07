@@ -120,11 +120,13 @@ test('a batch is taken over at most takeovers times; the owner raises the settin
 
 test('a landing conflict is recorded with the target tip it met', withEnv({}, (e) => {
   okCheck(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
   e.ok(['add', 'readme', '--c', '[run] green', '--area', 'r', '--words', 'fix the readme']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
+  assert.match(e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all, /B1 reported: ready to land/);
   commitFile(e.dir, 'README.md', 'from main\n', 'main changes the readme');
-  assert.match(e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all, /B1 back to you: conflict with main in README.md/);
+  assert.match(e.run(['land', 'B1']).all, /B1 back to you: conflict with main in README.md/);
   const f = e.events().find((x) => x.do === 'batch.fail');
   assert.equal(f.kind, 'conflict');
   assert.equal(f.commit, git(e.dir, 'rev-parse', 'main'));
