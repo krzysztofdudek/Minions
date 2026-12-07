@@ -16,8 +16,8 @@ const B = './cmd-board.mjs';
 const V = './views.mjs';
 const W = './cmd-work.mjs';
 
-const TAG_USAGE = 'tag [<tag>] [--title "…"] [--c "<criterion>"]… [--close|--reopen|--park [--why "…"]|--unpark] [--words "…"]';
-const TAG_BOOLEANS = ['close', 'reopen', 'park', 'unpark'];
+const TAG_USAGE = 'tag [<tag>] [--title "…"] [--c "<criterion>"]… [--parent <tag>|--unparent] [--close|--reopen|--park [--why "…"]|--unpark] [--words "…"]';
+const TAG_BOOLEANS = ['close', 'reopen', 'park', 'unpark', 'unparent'];
 
 export const COMMANDS = {
   init: { usage: 'init "<goal>" --words "…" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…', booleans: ['shared'], root: false, run: lazy(B, 'cmdInit') },

@@ -221,8 +221,8 @@ boundaries and rules for you:
   With `--tree` the first two follow the links to any depth, one card a line, indented by depth; a card met again on the way is marked `(shown above)` and not followed.
   A card with a plain line shows it first (`for the owner: …`) and its why under it as `why, for agents: …`; a card without one shows `why: …` as before.
   A reported batch that a target red by itself holds (7.7) is not `reported, ready to land` but `reported, waits: main is red by itself; card 40 fixes it`; `list batches` and the batch's line in the Doing column of the page say the same.
-- `show <tag>`, or `show tag:<t>`, which a tag written like a label needs: its title, how many of its cards are done and its state; its criteria with the owner's ticks; his words when it was given a title or criteria; its cards with their columns; the rules scoped to it; and its history from the record, who did what, when and with which words.
-  `--json` gives `{ tag, family, title, state, declared, done, total, columns, criteria, rules, by, words, cards, history: [{ at, by, words, what }] }`.
+- `show <tag>`, or `show tag:<t>`, which a tag written like a label needs: its title, how many of its cards are done and its state; when it has a parent, the line `under: <root> › … › <tag>`; when tags stand under it, `tags under it:` and each of them at its depth, with its title, how many of its cards are done and its state; its criteria with the owner's ticks; his words when it was given a title or criteria; its cards with their columns; the rules scoped to it; and its history from the record, who did what, when and with which words.
+  `--json` gives `{ tag, family, title, state, declared, done, total, columns, criteria, rules, by, words, parent, ancestors: [<nearest first>], children: [{ tag, title, state, done, total, children }], cards, history: [{ at, by, words, what }] }`.
 - `show D<n>`: the decision, whether it is in force, what built under it, and, when its `accepts` let cards in, each of those cards with its column, also after the decision has ended (`let in 2 cards:`; `--json` gives `letIn`).
 - `show ref <system>:<key>`: every card that carries the reference, by column, under one line of where the whole stands (6.7) with how many of its cards stand in each column: `jira:ABC-12 · in work · 3 cards: 1 ideas · 1 ready · 1 done`.
   `--json` gives `{ ref, system, key, stand, columns, cards: [{ no, title, column, kind, class, refs }] }`.
@@ -235,8 +235,9 @@ boundaries and rules for you:
   `reach [<name>…] [--drop <name>]`: what this machine reaches (6.1), kept in `local/reach.json`.
   `list tags` prints every tag, whether a card carries it or only the tag itself has a title, criteria or a state, under the heading of its family, the families by name and the tags without one last under `no family:`.
   Each line holds the tag, its title when it has one, its state (`open`, `put away`, `closed`) and how many of its cards stand in each column, and under it each rule in force that is scoped to it.
-  `--family <f>` keeps one family.
-  `--json` gives `{ tags: [{ tag, family (or null), title, state (`open`, `parked`, `closed`), columns, criteria: [{ text, by, ticked }], rules }] }` in the same order.
+  A tag with a parent (6.5) is not listed under its own family but under its parent, whatever the parent's family, one level deeper for each ancestor and marked `└`; the headings are those of the tags without a parent.
+  `--family <f>` keeps one family, its tags listed flat, each with a parent ending in `· under <parent>`.
+  `--json` gives `{ tags: [{ tag, family (or null), title, state (`open`, `parked`, `closed`), columns, criteria: [{ text, by, ticked }], rules, parent (or null), children: [<tags right under it>] }] }` in the same order.
   `list areas` prints every area a card names, once for each repository: how many of its cards stand in each column, and the open batch in it or `no batch open`.
   A batch is in the area of its first card.
 - `owner`: the owner's digest, in three parts.

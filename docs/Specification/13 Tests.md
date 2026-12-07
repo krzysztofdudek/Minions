@@ -29,7 +29,7 @@ Scenarios the suite must hold, each as its own test:
 9. Debt accrues under `balanced`, a debt review clears it, its confirmed blocker becomes the first Ready card carrying the probe, `[see]` criteria of covered cards are satisfied, `drift` entries become lead calls and no question to the owner. A card that waits for a look with no batch, with a cancelled batch or with a batch reviewed before is in the next debt review.
 10. Decisions reach exactly the briefs their scope names, including `tag:`; `--until` ends one; a boundary is printed first.
 11. A question with a default holds nothing; `--blocks` holds exactly those cards; an answer closes it; a `stuck` card becomes a question to the lead.
-12. Tags: progress counts; putting a tag away hides its cards from Ready and from proposals; an agent cannot close a tag that has a title or criteria.
+12. Tags: progress counts; putting a tag away hides its cards from Ready and from proposals; an agent cannot close a tag that has a title or criteria; a tag is put under a parent, moved to another and taken out of the tree only with the owner's words; a tag that would become its own ancestor is refused, also when two clones each set one half of the loop and meet; `show <tag>` and `list tags` print the tree; a record written by 0.3.0 reads as 0.3.0 printed it.
 13. Two writers: two clones file cards at once, the event files merge with no conflict, the fold reports the duplicate number, `renumber` repairs it, later references still resolve.
 14. `--here` batches and `land --here` attach existing commits; side work is counted before and is zero after.
 15. The protection heuristic flags a deleted test and an added `.skip(`.
