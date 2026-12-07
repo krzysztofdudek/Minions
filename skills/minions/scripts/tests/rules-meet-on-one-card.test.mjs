@@ -30,8 +30,8 @@ test('a rule with two tags reaches a card of either; a tag and an area reach onl
   card(e, 'ui card of b', 'ui', 'b');
   card(e, 'api card of c', 'api', 'c');
   card(e, 'ui card of a', 'ui', 'a');
-  assert.match(e.ok(['decide', 'cards of a or b keep their names', '--scope', 'tag:a', '--scope', 'tag:b']), /D1 recorded: reaches every brief holding tag a or a tag under it, or tag b or a tag under it$/m);
-  assert.match(e.ok(['decide', 'api cards of a keep their routes', '--scope', 'tag:a', '--scope', 'area:api']), /D2 recorded: reaches every brief holding tag a or a tag under it and area api or an area under it$/m);
+  assert.match(e.ok(['decide', 'cards of a or b keep their names', '--scope', 'tag:a', '--scope', 'tag:b']), /D1 recorded: reaches every brief with a card holding tag a or a tag under it, or tag b or a tag under it$/m);
+  assert.match(e.ok(['decide', 'api cards of a keep their routes', '--scope', 'tag:a', '--scope', 'area:api']), /D2 recorded: reaches every brief with a card holding tag a or a tag under it and area api or an area under it$/m);
   e.ok(['decide', 'reviewers of api cards of a read the routes', '--scope', 'tag:a', '--scope', 'area:api', '--scope', 'reviewer']);
   const wts = {};
   const worker = {};

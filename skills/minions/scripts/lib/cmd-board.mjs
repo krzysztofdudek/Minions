@@ -1388,7 +1388,9 @@ export function reachText(b, d) {
   const roles = r.roles.includes('all') ? 'every brief' : r.roles.map((x) => (x === 'lead' ? 'the lead' : x + 's')).join(' and ');
   const one = (f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.startsWith('area:') ? `area ${f.slice(5)} or an area under it` : f.replace(':', ' '));
   const filters = b.clauses(d).map((cl) => cl.map(one).join(', or ')).join(' and ');
-  return `reaches ${roles}${filters ? ` holding ${filters}` : ''}${d.boundary ? ', printed first' : ''}${day ? `, until ${day}` : ''}`;
+  // "with a card" says the grounds must all sit on one card; without it a rule that meets on one card reads like one that needs each ground in the brief.
+  const holding = d.meets && r.filters.length > 1 ? 'with a card holding' : 'holding';
+  return `reaches ${roles}${filters ? ` ${holding} ${filters}` : ''}${d.boundary ? ', printed first' : ''}${day ? `, until ${day}` : ''}`;
 }
 
 function scopeChoices(b) {
