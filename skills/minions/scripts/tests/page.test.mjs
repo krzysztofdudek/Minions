@@ -873,7 +873,7 @@ test('page: a Live tile of a running reviewer or lead says what the agent does, 
 
 test('page: the state sent to the page carries what a pull request to merge needs to be named and opened', () => {
   const views = fs.readFileSync(new URL('../lib/views.mjs', import.meta.url), 'utf8');
-  assert.match(views, /kind === 'merge' \? \{ url, base, look, lookParts: seen \} : \{\}/);
+  assert.match(views, /kind === 'merge' \? \{ url, base, look, lookParts: seen, say \} : \{\}/);
   assert.match(views, /const outputKey = \(role\) => `runner\.\$\{role === 'visit' \? 'worker' : role\}\.output`;/, 'a visit\'s last line is read as its worker runner\'s output');
 });
 

@@ -1967,12 +1967,15 @@ function stMerge(it) {
   const link = webUrl(it.url) ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">' + esc(prName(it.url)) + '</a>' : esc(prName(it.url));
   const page = stTerminal(it,
     '<span class="ref">' + esc(it.label) + '</span><span>' + (it.cards.length === 1 ? 'card ' : 'cards ') + it.cards.join(' ') + '</span><span>· looked at ' + tm(new Date(it.since).toISOString()) + '</span>',
-    'The ' + link + ' can be merged: ' + lookHtml(it.lookParts, it.look) + '. Nobody merges it but you.',
+    'The ' + link + ' can be merged: ' + lookHtml(it.lookParts, it.look) + '. Nobody merges it but you. ' + sayHtml(it),
     'Merge it on the forge. The board lands it when it finds the work in the target.',
     ['minions land ' + it.label],
     'Open the batch');
   const open = prLink(it.url, 'btn primary', 'act-openpr');
   return open ? page.replace('<button type="button" class="btn primary" data-act="opencard" data-k="act-opencard">Open the batch <kbd>↵</kbd></button>', open + '<button type="button" class="btn" data-act="opencard" data-k="act-opencard">Open the batch <kbd>↵</kbd></button>') : page;
+}
+function sayHtml(it) {
+  return (it.say || []).map((s) => 'Answer an agent with <b class="mono">' + esc(s.said) + '</b> to put it off.').join(' ');
 }
 function stRefs(it) {
   return stTerminal(it,
