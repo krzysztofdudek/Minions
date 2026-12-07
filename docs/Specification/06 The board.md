@@ -208,6 +208,8 @@ A probe is one shell command that exits non-zero while the thing its card descri
 - A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
 - A probe of a done card is **standing**.
   Standing probes run at every landing (`land.probes: all`).
+  The probes of one landing run several at once, up to `land.parallel`, and are recorded in their order as if they ran one after another: each run with its output and exit, the first red the last one recorded, and no probe started after a red.
+  A probe that cannot run beside others is marked with `probe exclusive <P> --why "…"` and runs alone; `--off` takes the mark away.
   A standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`.
 - `probe retire <P> --why "…" --words "…"` takes one off guard.
   Owner only.
@@ -231,10 +233,13 @@ A probe is one shell command that exits non-zero while the thing its card descri
   Its branch, or the checkout it is worked in, may have moved forward over the work of other batches; its review leaves those commits out, and `revert` undoes it in the record only (7.7).
   A commit on the target counts as another batch's only when the record shows it: a landing or a revert of that batch brought it, or its subject names a card of that batch and the batch has landed.
   Every other commit since the batch's base counts as its own work, whatever its subject says, except one that changes only the record: work in place, or merged before the report, is on the target too.
-- A recorded revert of a batch (`batch.revert`, 7.7) undoes each twin that batch registered and that retired the probe it replaced: the twin leaves guard and the probe is on guard again.
+- A recorded revert of a batch (`batch.revert`, 7.7) undoes each twin that batch registered and that retired the probe it replaced: the twin leaves guard and the probe is on guard again, unless the batch that registered that probe is reverted too.
   The answer says `P1 guards card 1 again: its twin P2 is retired`; the record holds `probe.unretire` for P1 and `probe.retire` for P2.
   A twin that did not retire the probe it replaced stays on guard, and the answer says so: `P2 stays on guard: the probe it replaced was retired without it`.
   A revert that waits for its pull request changes no probe until it is recorded (7.7.1, item 7).
+  With `land.probes: all` (the default), a revert runs each probe it brings back on the target's tip before it is recorded, whether the batch brought a commit or not.
+  A probe that fails refuses the revert: the answer names the probe, and nothing is recorded: `B2 not reverted: P1 (card 1: about page) fails on the target; nothing was recorded`.
+  A probe whose card waits in Ready is left out, since that card's work is undone.
 - `add … --probe "<command>"` files a card and registers its probe in one call.
   Finders of defects (testers, reviewers) are expected to file that way.
 
@@ -270,6 +275,15 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
 - A tag's own `[owner]` criterion is its closing question, and it comes only when its cards are: while a card of the tag that is not dropped has neither landed nor been declared done, the criterion is listed neither for the owner nor for whoever leads the board (7.3).
   `gate` still counts it under `ticks`.
   He may tick it earlier on his own (`tick <tag>`).
+- `tag <tag> --parent <parent> --words "…"` puts a tag under another, and `tag <tag> --unparent --words "…"` takes it out of the tree.
+  A tag has at most one parent, which it records itself: a parent is never read from a tag's name, so `release:2.2.0` may hold `feature:x`, `bugfixes:2.2.0` and `refactor-cache`, and `feature:x` may hold `ecom-template:1.0.0`, at any depth.
+  A parent is set, changed or taken away only with the owner's words, as a new tag is his; a parent the board does not have yet starts with the same words.
+  A tag that would become its own ancestor is refused with the path that would close the loop, and nothing is recorded.
+  When two copies of the record each set one half of a loop and meet, the half that comes later in the record's order is not taken, on every copy alike, and the tag's history, the board's activity feed and `filed` say so.
+  A card still carries any number of tags; its tags are the ones it names, and a tag's parents are not added to it.
+  The cards of a tag are those that carry it or a tag under it, at any depth, so moving a tag under another release is one change: the tag's progress and the cards `show <tag>` and `list tags` count, its closing question, putting it away, a question or an item put off until it (`--not-before`, `later --until`) and `gate --tag` all read the cards of the tags under it too.
+  A rule scoped to a tag reaches the briefs of its own cards only, as before.
+  A record without parents reads as before.
 - A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag.
 - A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`.
 - `list tags [--family <f>]` shows the tags by family (7.3).

@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, SCRIPT, PATIENCE, parts } from './helpers.mjs';
+import { withEnv, script, SCRIPT, PATIENCE, PROCESSES, parts } from './helpers.mjs';
+import { testClock } from '../lib/clock.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const S = JSON.stringify(SCRIPT);
@@ -43,6 +44,7 @@ async function settle(e) {
 
 test('with a lead runner the engine raises one lead call per thing and none for ideas with a plain line; the brief says what to decide and what to ask; a thing settled is not raised again', withEnv({}, async (e) => {
   setup(e, LEAD_ASKS);
+  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
   e.ok(['add', 'first idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
   e.ok(['add', 'second idea', '--kind', 'idea', '--plain', 'You would wait less.']);
   e.ok(['add', 'third idea', '--kind', 'idea', '--plain', 'You would see more.']);
@@ -291,4 +293,54 @@ test('a tick whose lead gave up is asked of the owner; a card filed from his ear
   e.ok(['done', '2', '--words', 'w']);
   assert.match(tick(e), /L2 tick on 1/);
   await settle(e);
+}));
+
+const QUIET = `${HEAD}process.exit(0);\n`;
+const considering = (e) => of(e, 'lead.open').filter((l) => l.situation === 'considering');
+
+function tenOfATag(e) {
+  e.ok(['tag', 'rel', '--title', 'Release 1', '--words', 'track it']);
+  for (let i = 1; i <= 10; i++) e.ok(['add', `idea ${i}`, '--kind', 'idea', '--tag', 'rel', '--plain', 'You would wait less.']);
+  e.ok(['consider', '1-10', '--note', 'planning the release with the owner']);
+}
+
+test('ten cards of one tag taken into consideration by a live console raise no lead call; once the console is gone they raise one call for all ten', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, async (e) => {
+  setup(e, QUIET);
+  tenOfATag(e);
+  const planned = () => e.json(['board']).next.filter((x) => x.kind === 'lead').map((x) => x.cards);
+  tick(e);
+  assert.equal(considering(e).length, 0, 'the console plans them with the owner');
+  assert.deepEqual(planned(), []);
+  assert.match(e.ok(['show', '4']), /^held by: the session lead, which plans it with the owner, until it has left it alone for 30 min$/m);
+  testClock.shift(29 * 60000);
+  assert.deepEqual(planned(), []);
+  testClock.shift(2 * 60000);
+  assert.deepEqual(planned(), [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]], 'left alone for stale minutes: one call for the whole tag');
+  assert.match(e.ok(['show', '4']), /^held by: the engine: a word on it after its analysis$/m);
+  // the engine runs as a process of its own, out of reach of the moved clock: stale 0 stands for the time that passed
+  e.ok(['set', 'stale', '0', '--words', 'w']);
+  assert.match(tick(e), /L1 considering\n/);
+  await settle(e);
+  tick(e);
+  const calls = considering(e);
+  assert.equal(calls.length, 1, 'one call for the whole tag');
+  assert.deepEqual(calls[0].cards.map((id) => e.events().find((x) => x.id === id).no), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  const brief = e.ok(['brief', 'L1']);
+  assert.match(brief, /^10 cards of the tag rel are in consideration, and they are settled together\. Card 1 \(idea 1\)/m);
+  assert.match(brief, /--look plan:rel --act "1 accept 1 2 3 4 5 6 7 8 9 10"/);
+}));
+
+test('a card that an open question to the owner would accept raises no call; the cards it does not name are one call', withEnv({}, async (e) => {
+  setup(e, QUIET);
+  e.ok(['set', 'stale', '0', '--words', 'at once']);
+  tenOfATag(e);
+  e.ok(['ask', 'Should the first part go into work?', ...parts(), '--look', 'plan:rel', '--act', '1 accept 1-7']);
+  tick(e);
+  const calls = considering(e);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].cards.map((id) => e.events().find((x) => x.id === id).no), [8, 9, 10]);
+  await settle(e);
+  e.ok(['ask', 'Should the rest go into work too?', ...parts(), '--act', '1 accept 8 9 10']);
+  tick(e);
+  assert.equal(considering(e).length, 1, 'every card is named by an open question to the owner');
 }));

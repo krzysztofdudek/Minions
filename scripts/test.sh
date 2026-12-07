@@ -3,15 +3,27 @@ set -eu
 cd "$(dirname "$0")/.."
 devcontainer up --workspace-folder . >/dev/null
 status=0
-# the run's tag rides in the environment of what it starts, and a process keeps it after its parent ends: another run's engines and servers do not carry it
-run="$$-$(date +%s)"
-devcontainer exec --workspace-folder . env MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" MINIONS_TEST_RUN="$run" node --test "$@" || status=$?
-tagged='for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_TEST_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; p=${p%/environ}; printf "%s %s\n" "$p" "$(tr "\000" " " 2>/dev/null < "/proc/$p/cmdline")"; done'
+# every process the suite starts inherits SUITE_RUN, so a process of this run is told from one an earlier run left; not a MINIONS_ name, because some tests drop those
+run="$(date +%s)-$$"
+devcontainer exec --workspace-folder . env SUITE_RUN="$run" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" node --test "$@" || status=$?
+cid=$(docker ps -q --filter "label=devcontainer.local_folder=$(pwd -P)" | head -n 1)
+if [ -z "$cid" ]; then
+  echo "no dev container runs for this checkout, so its engines, servers and agents cannot be checked" >&2
+  exit 1
+fi
+tagged='for f in /proc/[0-9]*/environ; do grep -qazx "SUITE_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; p=${p%/environ}; c=$(tr "\000" " " 2>/dev/null < "/proc/$p/cmdline"); printf "%s %s\n" "$p" "${c% }"; done'
 listed=$(devcontainer exec --workspace-folder . sh -c "$tagged" sh "$run") || { echo "cannot list the processes of the dev container" >&2; exit 1; }
-alive=$(printf '%s\n' "$listed" | grep -E '[_]engine |[m]inions[.]mjs serve' || true)
+alive=$(printf '%s\n' "$listed" | grep -E '[_]engine( |$)|[m]inions[.]mjs serve' || true)
 if [ -n "$alive" ]; then
   echo "engines or servers started by this run are still alive in the dev container:" >&2
   echo "$alive" >&2
+  status=1
+fi
+# through devcontainer exec: a process's environment is readable only to the user it runs as
+agents=$(devcontainer exec --workspace-folder . node scripts/left-agents.mjs "$run") || { echo "cannot list the agents left in the dev container" >&2; exit 1; }
+if [ -n "$agents" ]; then
+  echo "agents started by this run are still alive in the dev container:" >&2
+  echo "$agents" >&2
   status=1
 fi
 exit "$status"
