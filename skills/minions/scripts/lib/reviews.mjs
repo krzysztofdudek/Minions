@@ -3,11 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { runCommand } from './runs.mjs';
-<<<<<<< HEAD
-import { probeFiles, missingProbeFiles, probeMissingText, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
-=======
-import { probeFiles, missingProbeFiles, probeMissingText, fileOutside, fileOutsideText, PROBE_TIMEOUT } from './probes.mjs';
->>>>>>> main
+import { probeFiles, missingProbeFiles, probeMissingText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
