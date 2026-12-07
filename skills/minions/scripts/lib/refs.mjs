@@ -49,6 +49,23 @@ export function oneRef(ctx, raw, usage) {
   return refsArg(ctx, [raw])[0];
 }
 
+export function refsEdit(ctx, card, { add, unref }) {
+  const held = card.refs ?? [];
+  if (add.some((r) => r === '' || r == null) && held.length) {
+    throw new Refusal(`card ${card.no} holds ${held.join(' ')}: --ref "" would take ${held.length > 1 ? 'them' : 'it'} off without a word, so nothing is recorded`,
+      `do: take one off with ${ctx.cmd(`edit ${card.no} --unref <system>:<key>`)}, or give the whole list under ${ctx.cmd(`edit ${card.no} --replace-ref <system>:<key>`)} (repeat the flag for each reference; --replace-ref "" takes them all off)`);
+  }
+  let refs = [...held];
+  for (const raw of unref) {
+    const ref = oneRef(ctx, raw, 'edit --unref <system>:<key>');
+    if (!refs.includes(ref)) throw new Refusal(`card ${card.no} does not hold ${ref}: nothing is recorded`, ctx.cmd(`show ${card.no}`));
+    refs = refs.filter((r) => r !== ref);
+  }
+  for (const ref of refsArg(ctx, add)) if (!refs.includes(ref)) refs.push(ref);
+  const same = refs.length === held.length && refs.every((r, i) => r === held[i]);
+  return same ? null : refs;
+}
+
 const COLUMNS = ['ideas', 'considering', 'ready', 'owner', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
 
 export function refStand(b, cards) {
