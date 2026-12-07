@@ -374,7 +374,7 @@ A batch can live in theirs.
 
 ### 7.5 Running checks and reporting
 
-- `run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]` Runs the named check (or the given command under that name) through the system's shell (2.1) in the current checkout, after replacing `{dir}`, `{root}` and `{probes}`.
+- `run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]` Runs the named check (or the given command under that name) through the system's shell (2.1) in the current checkout, after replacing `{dir}`, `{root}` and `{probes}`. In the checkout of an open batch whose target has changed a file that checkout changes too, one line follows the run's result: `B<n> <target> changed <files>, which this checkout changes too: merge <target> into your branch …`, the text of 8.1 `Catch up first`; it is printed only while the batch does not hold the target's tip, and it is no attempt.
   Environment: `MINIONS_DIR` (that checkout), `MINIONS_ROOT`, `MINIONS_PROBES` (`<root>/.minions/probes`); every other variable the check inherits from the command that runs it.
   The file the check is started from, under `local/runs/`, holds only those three variables, never the inherited environment with its tokens, and the tool creates it and its folder readable by their owner alone where the system has such a mode.
   An older version wrote the whole environment into these files and could leave one behind: every command that works on a record first removes each such file it finds under `local/runs/`.
