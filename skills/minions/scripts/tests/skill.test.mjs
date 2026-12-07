@@ -52,3 +52,14 @@ test('the skill tells the console how to shape a plan with the owner: work start
   assert.match(outside, /analysis session that hands a plan back to him/);
   assert.match(outside, /never presses seen for him/);
 });
+
+test('the skill tells the console that a decision about a card rewrites the card on its current state, and names the move that next and dispatch offer', () => {
+  const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
+  const part = skill.slice(skill.indexOf('## Shaping a plan with him'), skill.indexOf('## Driving by hand'));
+  assert.match(part, /A decision about a card rewrites the card\./);
+  assert.match(part, /so the card states the requirement and not the history of the analysis/);
+  assert.match(part, /Do not append the decision below the old text\./);
+  assert.match(part, /`minions next` offers the rewrite/);
+  assert.match(part, /`minions dispatch` names it before a worker starts/);
+  assert.match(part, /`minions edit <card> --doc <file>`/);
+});
