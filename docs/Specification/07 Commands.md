@@ -74,7 +74,7 @@
 - `exhibit <card> <file> [--caption "…"]`: copies the file into `local/exhibits/<card>/` and records it.
 - `send <cards> --to <file>`; `send --results <cards|all> --to <file>`; `send --back <cards>`; `take <file>` (7.10).
 - `decide "<text>" [--scope <s>]… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]` Scopes: `lead` (the owner's default), `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`.
-  Several scopes mean "and".
+  Several scopes of one kind (roles, areas, tags, cards) mean "or", and scopes of different kinds "and", met by one and the same card of a brief: `--scope tag:a --scope tag:b --scope area:api --scope reviewer` reaches the reviewer of a card in area `api` that carries `a` or `b`, and a brief whose one card is in `api` and whose other card carries `a` holds no such rule. A decision recorded before 0.4.0 keeps the meaning it was recorded with: each scope "and" the others, each met by any card of the brief.
   `card:<cards>` reaches a card and every card that came from it (`from_cards`), at any depth.
   `tag:<t>` reaches every card that carries the tag or a tag under it, at any depth (6.5), read from the tree as it stands when a brief is written: a card filed later is reached, and after a tag moves to another parent its cards get the rules of the new branch and no longer those of the old one.
   An agent's decision without `--scope` is refused with the scopes to choose from, the areas and open tags of the board named, and nothing is recorded; `--scope once` is a scope.
