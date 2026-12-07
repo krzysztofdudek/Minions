@@ -11,6 +11,8 @@ const OWN_WRITERS = new Set(['_engine', 'serve']);
 // A copy of the tool whose code differs from the running engine's could record what the engine's code reads otherwise.
 function copyCheck(ctx, command, spec) {
   if (spec.read || OWN_WRITERS.has(command)) return null;
+  // a release without --write only previews the notes and records nothing
+  if (command === 'release' && !ctx.args.bool('write')) return null;
   const mine = thisCopy();
   const engine = engineCopy(ctx.root);
   if (engine) {
