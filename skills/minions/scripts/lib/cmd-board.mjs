@@ -698,6 +698,18 @@ export function refuseNewTag(ctx, tags, how = 'run the command again') {
     `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a tag that exists, or none`);
 }
 
+export function refuseClosedTags(ctx, tags, how = 'run the command again') {
+  const b = ctx.board();
+  for (const tag of new Set(tags.filter(Boolean).map(String))) {
+    const closed = [tag, ...b.tagAncestors(tag)].find((t) => b.series.get(t)?.state === 'closed');
+    if (!closed) continue;
+    const said = closed === tag ? `the tag ${tag} is closed: a card cannot be filed into it` : `the tag ${tag} stands under ${closed}, which is closed: a card cannot be filed under it`;
+    const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
+    const step = ctx.isOwner ? reopen : `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
+    throw new Refusal(`${said}, since the rules of ${closed} have ended; nothing is recorded`, `do: ${step}, then ${how}; or file the card under an open tag, or none`);
+  }
+}
+
 const titleKey = (title) => String(title).normalize('NFKC').toLowerCase().replace(/[\p{P}\s`]+/gu, '') || String(title).trim();
 
 function addToCard(ctx, card, inp) {
@@ -779,6 +791,7 @@ export function cmdAdd(ctx) {
     linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
   });
   refuseNewTag(ctx, inputs.flatMap((i) => i.tags));
+  refuseClosedTags(ctx, inputs.flatMap((i) => i.tags));
   inputs.forEach((inp, i) => {
     const where = inputs.length > 1 ? `card ${i + 1} of the list: ` : '';
     forValue(ctx, inp.for, where);
@@ -1002,6 +1015,7 @@ export function cmdEdit(ctx) {
   const owners = editNeedsOwner(b, card, set);
   if (owners) ctx.requireOwner(`on an accepted card, ${owners}`);
   if (set.tags) refuseNewTag(ctx, set.tags);
+  if (set.tags) refuseClosedTags(ctx, set.tags.filter((t) => !card.tags.includes(t)));
   let probeLine = null;
   if (a.has('probe')) {
     const r = registerProbe(ctx, card, a.get('probe'));
