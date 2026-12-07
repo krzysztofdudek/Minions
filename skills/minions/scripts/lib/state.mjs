@@ -1022,6 +1022,11 @@ export class Board {
     return [...this.decisions.values()].filter((d) => (d.scope ?? []).some((s) => s.startsWith('card:') && this.filterMatches(s, card)));
   }
 
+  staleDecisions(card) {
+    if (!card.doc || card.docN == null) return [];
+    return this.decisionsAbout(card).filter((d) => d.n > card.docN && this.decisionInForce(d));
+  }
+
   agentDecisionsSince(n = 0) {
     return [...this.decisions.values()].filter((d) => d.n > n && d.by !== 'owner' && this.decisionInForce(d) && !this.decisionReach(d).once);
   }
@@ -1480,6 +1485,11 @@ export function agreedText(card) {
   ].join('\n');
 }
 
+export function staleDocumentText(card, decisions) {
+  const n = decisions.length;
+  return `card ${card.no} has ${n} decision${n === 1 ? '' : 's'} since its document last changed: rewrite the card on its current state, or turn it into a requirement`;
+}
+
 export function changedSinceAgreed(card) {
   return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
 }
@@ -1663,6 +1673,7 @@ const HANDLERS = {
       exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
+    card.docN = card.doc ? e.n : null;
     card.remark = remarkOf(e);
     card.imported = e.imported ?? null;
     card.source = e.source ?? null;
@@ -1676,7 +1687,10 @@ const HANDLERS = {
     if (!c || !e.set) return;
     const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
     const had = c.refs;
+    const owned = c.for === 'owner';
     setCard(c, e.set);
+    if ('doc' in e.set) c.docN = e.n;
+    if (owned && c.for !== 'owner' && e.by !== 'owner') c.handedBack = { n: e.n, at: e.at, by: e.by };
     for (const ref of [...had, ...c.refs]) if (had.includes(ref) !== c.refs.includes(ref)) b.repointed.set(ref, e.n);
     if (e.set.class != null) c.classGiven = true;
     pinAgreed(c, e);
