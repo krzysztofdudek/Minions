@@ -444,10 +444,13 @@ export class Board {
           const check = probe ? null : f.check ?? this.runs.get(f.run)?.check ?? null;
           if (!probe && !check) continue;
           const key = probe ? `probe:${probe}` : `check:${check}`;
-          if (!out.some((k) => k.key === key)) out.push({ key, check, probe, card: c, run: f.run, commit: f.commit, n: f.n, batch: x.id });
+          const at = out.findIndex((k) => k.key === key);
+          const k = { key, check, probe, card: c, run: f.run, commit: f.commit, n: f.n, batch: x.id };
+          if (at < 0) out.push(k);
+          else if (out[at].n < f.n) out[at] = k;
         }
       }
-      return out;
+      return out.sort((p, q) => p.n - q.n);
     });
   }
 

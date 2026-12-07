@@ -809,7 +809,9 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
       else fresh.push(r);
     }
     if (!fresh.length) return null;
-    if (!onTip || fresh.some((r) => fixing.has(r.key))) return fresh[0].red;
+    // a changed probe file is a protection matter, never a red of the target
+    const kept = fresh.find((r) => fixing.has(r.key) || r.red.run.tampered);
+    if (!onTip || kept) return (kept ?? fresh[0]).red;
     const tip = onTip(fresh.map((r) => r.item));
     const back = [];
     fresh.forEach((r, i) => {
