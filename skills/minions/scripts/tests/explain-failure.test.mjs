@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, explainFailure } from './helpers.mjs';
+import { stopsFile } from '../lib/runners.mjs';
 
 test('a failing check ends its message with the logs of its runs and agents and the engine state', async () => {
   const check = withEnv({}, explainFailure(async (e) => {
@@ -24,4 +25,27 @@ test('a passing check is not changed by the explanation', async () => {
     seen = e.dir;
   }))();
   assert.ok(seen);
+});
+
+test('a failing test names the stops its run made while it ran, and not the ones made before it', async () => {
+  const run = process.env.SUITE_RUN;
+  process.env.SUITE_RUN = `explain-${process.pid}-${Date.now()}`;
+  const file = stopsFile();
+  const stop = (at, why) => fs.appendFileSync(file, `${JSON.stringify({ minions: 'stop', agent: 'A1', part: 'wrapper', pid: 1, why, under: 'nothing runs under this number', at })}\n`);
+  try {
+    stop(new Date(Date.now() - 60000).toISOString(), 'an earlier stop');
+    await assert.rejects(withEnv({}, () => {
+      stop(new Date().toISOString(), 'a stop while it ran');
+      assert.equal(1, 2, 'the check failed');
+    })(), (err) => {
+      assert.match(err.message, /^the check failed/);
+      assert.match(err.message, /a stop while it ran/);
+      assert.doesNotMatch(err.message, /an earlier stop/);
+      return true;
+    });
+  } finally {
+    if (run === undefined) delete process.env.SUITE_RUN;
+    else process.env.SUITE_RUN = run;
+    fs.rmSync(file, { force: true });
+  }
 });
