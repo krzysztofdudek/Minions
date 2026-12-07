@@ -77,3 +77,21 @@ test('a question asked after the owner ticked its card stays, and a question tha
   e.ok(['return', '2', '--words', 'no']);
   assert.match(e.ok(['owner']), /Q2: Which order\?/, 'a question that holds its card waits for the card');
 }));
+
+test('a ruling that runs on its chosen option about one card stays on the owner\'s list when he ticks or sends that card back, and he can still answer it', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'One', '--c', '[owner] I like it', '--words', 'w']);
+  e.ok(['add', 'Two', '--c', '[owner] I like it', '--words', 'w']);
+  e.ok(['done', '1', '--note', 'written']);
+  e.ok(['done', '2', '--note', 'written']);
+  e.ok(['ask', 'Which order for one?', ...parts({ meanwhile: 'go on as planned' }), '--card', '1']);
+  e.ok(['ask', 'Which order for two?', ...parts({ meanwhile: 'go on as planned' }), '--card', '2']);
+  e.ok(['tick', '1', '--words', 'ok']);
+  e.ok(['return', '2', '--words', 'no']);
+  const owner = e.ok(['owner']);
+  assert.match(owner, /Q1: Which order for one\?/, 'ticked: the ruling still waits for an answer');
+  assert.match(owner, /Q2: Which order for two\?/, 'sent back: the ruling still waits for an answer');
+  assert.doesNotMatch(e.ok(['show', 'Q2']), /withdrawn:/);
+  e.ok(['answer', 'Q2', 'go on as planned', '--pick', '1', '--words', 'go on as planned']);
+  assert.doesNotMatch(e.ok(['owner']), /Which order for two\?/, 'answered: it leaves the list');
+}));

@@ -1171,7 +1171,7 @@ export class Board {
   }
 
   decidedOnCard(q) {
-    const c = q.card && !q.blocks.length && !q.refs.length ? this.cards.get(q.card) : null;
+    const c = q.waits === 'nothing' && q.card && !q.blocks.length && !q.refs.length ? this.cards.get(q.card) : null;
     if (!c) return null;
     if (c.returns.some((r) => r.n > q.n)) return { cards: [c.no], why: `card ${c.no} was sent back after the question was asked` };
     if (c.tickN?.all > q.n) return { cards: [c.no], why: `card ${c.no} was ticked after the question was asked` };
