@@ -38,6 +38,9 @@ B3 (cards 18 19) waits in its pull request <address>, not merged yet. This batch
 
 ## Rules in force for you
 - D4 (owner: "<words>"): <text>
+- D6 (lead) [tag release:2.2.0 › feature:x]: <text>
+- D9 (lead) [card 21] holds over D6: <text>
+A rule hangs on the ground in brackets, a tag with the tags above it, an area or a card; one without brackets holds on the whole board. They stand widest first: of two rules here that contradict each other, the lower one holds, and a boundary always holds, over any rule.
 
 ## Choices that run until the owner answers   (only when there is one)
 - Q3: <the question> → <the choice that runs>
@@ -94,6 +97,12 @@ The worker builds on it, and an answer against it sends the work back (7.3).
 
 Under a card that came from a requirement, after its document, stand for each such requirement its number and title (`came from the requirement 12 · <title>`), then its document (`its document:`).
 The rules scoped to the requirement reach the brief under `Rules in force for you`, as every rule about a card a card came from does.
+
+Every brief (worker, reviewer and lead) prints its boundaries and its rules the same way.
+A line names its ground in brackets after who made it, the parts joined by ` · `: `tag <root> › … › <tag>`, the tag with every tag above it from the top of the tree; `area <a>`; `card <numbers>`; a rule scoped by role alone has none.
+Boundaries come first, under their own heading; then the rules, widest first: those without a ground, then by area depth, then by the depth of their tag in the tree from the top down, then those scoped to a card, the older first among equals.
+A rule recorded over another (`decide --over`, 7.4) stands below it whatever its ground, its line says `holds over D<n>` and the other's `gives way to D<n>`, both only when the brief holds both.
+The fixed sentence after the rules says how to read the order.
 A requirement shared by two cards of the brief is given once, and the second card says `(above)`.
 Its document takes from the documents' budget; when it does not fit in what is left, its line reads `came from the requirement 12 · <title>: its document does not fit here: minions show 12`.
 

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, revParse } from './git.mjs';
 import { runCommand, probesDir } from './runs.mjs';
-import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
+import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, probeCwd, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
 import { worktreePath, removeWorktree } from './batches.mjs';
 import { parseLabel } from './ids.mjs';
 import { twinsOf } from './state.mjs';
@@ -52,6 +52,7 @@ export function twinEntries(ctx, batch, twins, cards, wt, refuse) {
       if (!ok) refuse(`${at}: ${f} is not a file`);
     }
     if (namesMainCheckout(ctx.root, x.cmd)) refuse(`${at}: its command names the board's folder by its full path, ${ctx.root}, where its file is not recorded and can change unseen: name it as {probes}/${twinFolder(batch)}/<its file name>`);
+    if (x.cmd.includes('{root}')) refuse(`${at}: its command names the board's folder through {root}, where its file is not recorded and can change unseen: name it as {probes}/${twinFolder(batch)}/<its file name>`);
     const outside = fileOutside(ctx.root, x.cmd, [wt]);
     if (outside) refuse(`${at}: its command names ${outside} by its full path, outside the board's folder, where nothing records it: it can change unseen, and once its folder is emptied the twin fails at every run: give it under "files" and name it as {probes}/${twinFolder(batch)}/${path.basename(outside)}`);
     const names = sources.map((f) => path.basename(f));
@@ -64,7 +65,7 @@ export function twinEntries(ctx, batch, twins, cards, wt, refuse) {
 }
 
 function twinRun(ctx, batch, twin, cwd, { where, expect }) {
-  return runCommand(ctx, { check: 'probe', cmd: twin.cmd, repo: batch.repo ?? null, where, batch: batch.id, cwd, timeout: PROBE_TIMEOUT, expect });
+  return runCommand(ctx, { check: 'probe', cmd: twin.cmd, repo: batch.repo ?? null, where, batch: batch.id, cwd: probeCwd(ctx, twin.cmd, cwd), timeout: PROBE_TIMEOUT, expect });
 }
 
 export function proveTwins(ctx, batch, entries, wt) {
@@ -116,7 +117,7 @@ export function runTwin(ctx, batch, twin, cwd, where, of = { batch: batch.id }) 
     const [ev] = ctx.append([{ do: 'run', no: NEXT, ...common, commit: null, dirty: false, state: 'done', exit: null, secs: 0, tail: `${t} changed since the report`, tampered: t }]);
     return ev;
   }
-  return runCommand(ctx, { ...common, cwd, timeout: PROBE_TIMEOUT, probes: probesDir(ctx.root) });
+  return runCommand(ctx, { ...common, cwd: probeCwd(ctx, twin.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probesDir(ctx.root) });
 }
 
 export function settleTwins(ctx, batch, commit, runs, twins = twinsOf(batch)) {

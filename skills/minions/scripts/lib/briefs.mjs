@@ -108,9 +108,13 @@ function requirementLines(ctx, c, budget, shown) {
   return out;
 }
 
+const RULES_ORDER = 'A rule hangs on the ground in brackets, a tag with the tags above it, an area or a card; one without brackets holds on the whole board. They stand widest first: of two rules here that contradict each other, the lower one holds, and a boundary always holds, over any rule.';
+
 function decisions(b, role, cards) {
   const d = b.decisionsFor(role, cards);
-  return { boundaries: d.boundaries.map((x) => `- ${decisionLine(b, x)}`), rules: d.rules.map((x) => `- ${decisionLine(b, x)}`) };
+  const among = new Set([...d.boundaries, ...d.rules].map((x) => x.id));
+  const rules = d.rules.map((x) => `- ${decisionLine(b, x, among)}`);
+  return { boundaries: d.boundaries.map((x) => `- ${decisionLine(b, x, among)}`), rules: rules.length ? [...rules, RULES_ORDER] : [] };
 }
 
 export function inboxFile(ctx, lbl) {

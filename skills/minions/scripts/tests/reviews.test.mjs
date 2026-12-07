@@ -40,7 +40,7 @@ test('a critical batch waits for a review; a failing probe sends it back; the fi
   assert.match(brief, /^# Reviewer brief · review V1 of batch B1$/m);
   assert.match(brief, /This batch holds a critical card/);
   const closed = probeFile(e, 'V1/closed.mjs', "import fs from 'node:fs';\nprocess.exit(fs.readFileSync('auth.txt', 'utf8').includes('closed') ? 0 : 1);\n");
-  const passing = script(e, 'pass.mjs', 'process.exit(0)\n');
+  const passing = probeFile(e, 'V1/pass.mjs', 'process.exit(0)\n');
   inbox(e, 'V1', { findings: [
     { plain: 'The owner would lose time.', title: 'auth stays open', why: 'anyone gets in', where: 'auth.txt:1', blocks: true, probe: closed, about: 1 },
     { plain: 'The owner would lose time.', title: 'already fine', why: 'x', blocks: true, probe: passing },
