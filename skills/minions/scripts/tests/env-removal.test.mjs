@@ -27,6 +27,28 @@ test('env: removing a folder ends the agent the engine started into it', async (
   }
 });
 
+test('env: removing a folder ends an agent that is still starting, and no process the record only names', async () => {
+  const e = new Env({ git: false });
+  const record = path.join(e.dir, '.minions');
+  const agents = path.join(record, 'local', 'agents');
+  fs.mkdirSync(agents, { recursive: true });
+  fs.mkdirSync(path.join(record, 'events'));
+  const idle = () => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true });
+  const running = (child) => child.exitCode === null && child.signalCode === null;
+  const [numbered, labelled, bystander] = [idle(), idle(), idle()];
+  try {
+    const start = (no, child) => JSON.stringify({ do: 'agent.start', no, role: 'worker', pid: child.pid });
+    fs.writeFileSync(path.join(record, 'events', 'a.jsonl'), `${start(1, numbered)}\n${start('gaia-a1', labelled)}\n${start(2, bystander)}\n`);
+    for (const a of ['A1', 'Agaia-a1']) fs.writeFileSync(path.join(agents, `${a}.json`), '{}');
+    await e.cleanup();
+    await until('the starting agents have ended', () => !running(numbered) && !running(labelled), 3000);
+    assert.ok(running(bystander), 'a process with no start file was ended');
+    assert.equal(fs.existsSync(e.base), false);
+  } finally {
+    for (const child of [numbered, labelled, bystander]) if (running(child)) killTree(child.pid);
+  }
+});
+
 test('env: removing a folder waits for a process that still writes into it to stop', async () => {
   const e = new Env({ git: false });
   const writing = spawn(process.execPath, ['-e', writer(e.base, 2000)], { stdio: 'ignore', windowsHide: true });
