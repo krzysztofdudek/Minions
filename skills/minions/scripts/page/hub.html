@@ -276,7 +276,7 @@ function dayBoards(boards) {
     const i = b.intake;
     const rows = i.cards.map((c) => '<li class="dl-row"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
       (c.undo ? '<button type="button" class="btn sm quiet" data-act="' + (c.undo === 'drop' ? 'dropDay' : 'backDay') + '" data-board="' + esc(b.key) + '" data-name="' + esc(b.name) + '" data-arg="' + c.no + '" aria-label="Undo: ' + esc((c.undo === 'drop' ? 'drop' : 'bring back') + ' card ' + c.no + ' of ' + b.name) + '">Undo</button>' : '') + '</li>').join('');
-    return '<section class="dayline" aria-label="' + esc(i.label + ' · ' + b.name) + '"><h2 class="lbl">' + esc(i.label) + ' · ' + esc(b.name) + '</h2><div class="dl-list">' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '<ul class="olist">' + rows + '</ul></div></section>';
+    return '<section class="dayline" aria-label="' + esc(i.label + ' · ' + b.name) + '"><h2 class="lbl">' + esc(i.label) + ' · ' + esc(b.name) + '</h2><div class="dl-list" data-dl="' + esc(b.key) + '">' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '<ul class="olist">' + rows + '</ul></div></section>';
   }).join('');
 }
 
@@ -335,12 +335,14 @@ function render() {
   const held = a && a !== document.body ? a.getAttribute('data-k') : null;
   const caret = held && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
   const y = window.scrollY;
+  const days = new Map([...document.querySelectorAll('#body .dl-list')].map((el) => [el.getAttribute('data-dl'), el.scrollTop]));
   const turn = r.screen === 'turn';
   const total = S.queue.length;
   $('#hdr').hidden = !turn;
   if (turn) header('For you', !S.data ? 'Loading the boards…' : total ? plural(total, 'decision') + ' wait' + (total === 1 ? 's' : '') : 'Nothing needs you');
   $('#body').className = turn ? 'body turn one' : 'page';
   $('#body').innerHTML = turn ? turnHtml() : boardsHtml();
+  for (const el of document.querySelectorAll('#body .dl-list')) if (days.has(el.getAttribute('data-dl'))) el.scrollTop = days.get(el.getAttribute('data-dl'));
   renderTop();
   window.scrollTo(0, y);
   if (held) {
