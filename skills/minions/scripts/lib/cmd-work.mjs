@@ -341,6 +341,10 @@ export function cmdLead(ctx) {
     const t = waitingThing(ctx, lead);
     if (t && !filedForAnswer(ctx, t)) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}${t.answer ? ', or file a card for what he says is missing and close with --made <card>' : ''}; nothing is recorded`, tickAsk(ctx, t));
   }
+  if (lead.situation === 'keeps') {
+    const q = ctx.board().questions.get(lead.ref);
+    if (q && ctx.board().defaultRead(q) === 'unread') throw new Refusal(`L${lead.no} waits for the reading of Q${q.no}: its answer is in words the tool cannot read against the default, so the call closes only once it is read; nothing is recorded`, ctx.cmd(`answer Q${q.no} --read keeps|against --note "<how his words say it>"`));
+  }
   if (lead.situation !== 'drift') {
     const b = ctx.board();
     const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;
