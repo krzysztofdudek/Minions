@@ -257,6 +257,10 @@ test('engine: cancelling a batch ends the worker running on it, and what the wor
     assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /B1 cancelled: cards 1 back in Ready\nA1 stopped: it worked on B1, which is cancelled/);
     assert.equal(e.json(['show', 'B1']).state, 'cancelled');
     await until('the worker is gone', () => !pidAlive(first), 5000);
+    // a round writes the end once the stopped wrapper is gone; on macOS a killed process stays listed until it is reaped
+    // the engine stays off, so that round does not start the card again
+    e.ok(['engine', 'off']);
+    await until('the end of the worker is recorded', () => { tick(e); return of(e, 'agent.end').length; }, 5000);
     assert.equal(of(e, 'agent.end').pop().state, 'lost');
     assert.equal(fs.readFileSync(path.join(copy, 'draft.txt'), 'utf8'), 'half done\n');
   } finally {
