@@ -4,6 +4,7 @@ import { launchSpec } from './runners.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { realMs } from './clock.mjs';
 import { cut, short, plural, processCache } from './util.mjs';
+import { compareNos } from './ids.mjs';
 
 const triedAt = processCache();
 const polledAt = processCache();
@@ -122,15 +123,37 @@ function landedSinceGreen(b, repo, push) {
   return [...b.cards.values()].filter((c) => c.landed && c.landed.n > green && c.landed.n < push.n && (b.batches.get(c.landed.batch)?.repo ?? null) === (repo ?? null)).sort((x, y) => x.no - y.no);
 }
 
+function testsNamed(b, repo) {
+  const named = new Map();
+  for (const e of b.events) {
+    if (e.do !== 'ci' || e.state !== 'red' || !e.card || (e.repo ?? null) !== (repo ?? null)) continue;
+    named.set(e.card, new Set([...(named.get(e.card) ?? []), ...(e.tests ?? [])]));
+  }
+  return named;
+}
+
 function fileDefect(ctx, repo, push, failed) {
   const b = ctx.board();
   const jobs = [...new Set(failed.flatMap((f) => f.jobs))];
   const tests = [...new Set(failed.flatMap((f) => f.tests))];
-  const title = `CI fails on ${push.branch}: ${cut(jobs.length ? jobs.join(', ') : failed.map((f) => f.name).join(', '), 120)}`;
-  const open = [...b.cards.values()].find((c) => c.title === title && (c.repo ?? null) === (repo ?? null) && !['done', 'dropped'].includes(b.column(c)));
-  if (open) return { card: open, again: true };
+  const runs = failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ');
+  const open = [...b.cards.values()].filter((c) => !['done', 'dropped'].includes(b.column(c)) && (c.repo ?? null) === (repo ?? null));
+  const named = testsNamed(b, repo);
+  const holds = (c) => tests.filter((t) => named.get(c.id)?.has(t));
+  const holders = open.filter((c) => holds(c).length).sort((x, y) => holds(y).length - holds(x).length || compareNos(x, y));
+  const fresh = tests.filter((t) => !holders.some((c) => holds(c).includes(t)));
+  if (tests.length && !fresh.length) {
+    const [card] = holders;
+    const line = `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed on tests this defect already names: ${runs}`;
+    ctx.append([{ do: 'card.edit', card: card.id, set: { why: [card.why, line].filter(Boolean).join('. ') } }]);
+    return { card, again: true };
+  }
+  const what = cut(jobs.length ? jobs.join(', ') : failed.map((f) => f.name).join(', '), 120);
+  const same = open.find((c) => c.title === `CI fails on ${push.branch}: ${what}`);
+  if (same && !tests.length) return { card: same, again: true };
+  const title = same ? `CI fails on ${push.branch}: ${cut(fresh.join(', '), 120)}` : `CI fails on ${push.branch}: ${what}`;
   const why = [
-    `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ')}`,
+    `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${runs}`,
     jobs.length ? `failing jobs: ${jobs.join(', ')}` : null,
     tests.length ? `failing tests: ${tests.join('; ')}` : 'no failing test was named in the log: read the failed steps of the jobs',
   ].filter(Boolean).join('. ');

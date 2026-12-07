@@ -38,6 +38,39 @@ function fakeGh(e, state) {
   };
 }
 
+const FAKE_CI = `import fs from 'node:fs';
+import path from 'node:path';
+const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\\/([A-Za-z]:)/, '$1'));
+const args = process.argv.slice(2);
+fs.appendFileSync(path.join(here, 'calls.txt'), args.join(' ') + '\\n');
+const ci = JSON.parse(fs.readFileSync(path.join(here, 'ci.json'), 'utf8'));
+if (args[0] === 'run' && args[1] === 'list') process.stdout.write(JSON.stringify(ci.runs[args[args.indexOf('--commit') + 1]] ?? []));
+else if (args[0] === 'run' && args[1] === 'view' && args.includes('--json')) process.stdout.write(JSON.stringify({ jobs: ci.jobs[args[2]] ?? [] }));
+else if (args[0] === 'run' && args[1] === 'view' && args.includes('--log-failed')) process.stdout.write(ci.logs[args[2]] ?? '');
+else process.exit(1);
+`;
+
+function fakeCi(e) {
+  const dir = path.join(e.base, 'fake-bin');
+  fs.mkdirSync(dir, { recursive: true });
+  const js = path.join(dir, 'gh.mjs');
+  fs.writeFileSync(js, FAKE_CI);
+  if (process.platform === 'win32') fs.writeFileSync(path.join(dir, 'gh.cmd'), `@node "${js}" %*\r\n`);
+  else fs.writeFileSync(path.join(dir, 'gh'), `#!/bin/sh\nexec node "${js}" "$@"\n`, { mode: 0o755 });
+  const answers = { runs: {}, jobs: {}, logs: {} };
+  const write = () => fs.writeFileSync(path.join(dir, 'ci.json'), JSON.stringify(answers));
+  write();
+  return {
+    env: { PATH: [dir, e.env().PATH].join(path.delimiter) },
+    red(commit, id, jobs, tests) {
+      answers.runs[commit] = [{ databaseId: id, name: 'ci', workflowName: 'CI', status: 'completed', conclusion: 'failure', url: `https://github.com/o/r/actions/runs/${id}` }];
+      answers.jobs[id] = jobs.map((name) => ({ name, conclusion: 'failure' }));
+      answers.logs[id] = tests.map((t) => `not ok 1 - ${t}\n`).join('');
+      write();
+    },
+  };
+}
+
 function bareRemote(e) {
   const bare = path.join(e.base, 'remote.git');
   git(e.base, 'init', '-q', '--bare', bare);
@@ -173,4 +206,35 @@ test('push: a red CI run names the cards that landed since the last green run as
   assert.match(e.ok(['accept', '2', '--note', 'a fault in work the owner accepted']), /accepted 2: ready/);
   assert.equal(e.json(['show', '2']).column, 'ready');
   assert.equal(of(e, 'question').length, 0, 'no question goes to the owner');
+}));
+
+test('push: a red CI run whose failing tests an open defect already names is added to that defect, and only a failing test no open defect names files a new one', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', ci.env);
+  const first = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(first, 11, ['test (windows-latest)'], ['landing keeps the tip', 'hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${first.slice(0, 7)} on origin/next is red: filed card 2: CI fails on next: test \\(windows-latest\\)`));
+
+  await landCard(e, 'make more', ci.env);
+  const second = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(second, 12, ['test (windows-latest)', 'test (ubuntu-latest)'], ['hub restarts on a new plugin', 'landing keeps the tip']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: card 2 holds it already`));
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'the same failing tests file one defect');
+  assert.match(e.json(['show', '2']).why, /failed on tests this defect already names: CI \(https:\/\/github\.com\/o\/r\/actions\/runs\/12\)$/);
+  const [one, two] = of(e, 'ci');
+  assert.equal(two.card, one.card, 'the second red run is recorded against that defect');
+
+  await landCard(e, 'make third', ci.env);
+  const third = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(third, 13, ['test (windows-latest)'], ['hub restarts on a new plugin', 'push without gh keeps the tip']);
+  const filed = e.ok(['_engine', '--once'], { env: ci.env });
+  const no = filed.match(new RegExp(`CI of ${third.slice(0, 7)} on origin/next is red: filed card (\\d+): CI fails on next: push without gh keeps the tip`))?.[1];
+  assert.ok(no, filed);
+  assert.equal(e.json(['show', no]).kind, 'defect');
+  assert.match(e.json(['show', no]).why, /failing tests: hub restarts on a new plugin; push without gh keeps the tip$/);
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 2, 'a failing test no defect names files a second one');
+  assert.notEqual(of(e, 'ci').at(-1).card, one.card);
 }));
