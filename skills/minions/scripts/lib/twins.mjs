@@ -51,8 +51,8 @@ export function twinEntries(ctx, batch, twins, cards, wt, refuse) {
       } catch {}
       if (!ok) refuse(`${at}: ${f} is not a file`);
     }
-    if (namesMainCheckout(ctx.root, x.cmd)) refuse(`${at}: its command names the board's folder by its full path, ${ctx.root}, where its file is not recorded and can change unseen: name it as {probes}/${twinFolder(batch)}/<its file name>`);
     if (x.cmd.includes('{root}')) refuse(`${at}: its command names the board's folder through {root}, where its file is not recorded and can change unseen: name it as {probes}/${twinFolder(batch)}/<its file name>`);
+    if (namesMainCheckout(ctx.root, x.cmd)) refuse(`${at}: its command names the board's folder by its full path, ${ctx.root}, where its file is not recorded and can change unseen: name it as {probes}/${twinFolder(batch)}/<its file name>`);
     const outside = fileOutside(ctx.root, x.cmd, [wt]);
     if (outside) refuse(`${at}: its command names ${outside} by its full path, outside the board's folder, where nothing records it: it can change unseen, and once its folder is emptied the twin fails at every run: give it under "files" and name it as {probes}/${twinFolder(batch)}/${path.basename(outside)}`);
     const names = sources.map((f) => path.basename(f));
