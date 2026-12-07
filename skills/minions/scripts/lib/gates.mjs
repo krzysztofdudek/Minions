@@ -1,6 +1,6 @@
 import { git, revParse, isAncestor } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { runProbe, runWaitingProbes } from './probes.mjs';
+import { runProbes, runWaitingProbes } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { atCommit, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
 import { whenText } from './config.mjs';
@@ -52,19 +52,24 @@ function partText(b, g, part) {
   return `P${part.no}`;
 }
 
-function runPart(ctx, g, part, dir, repo) {
-  if (g.probes) return runProbe(ctx, part, dir, { expect: 'pass', where: 'target' });
-  const chk = ctx.board().config.check(part);
-  return runCommand(ctx, { check: part, cmd: chk.cmd, cwd: dir, where: 'target', repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
+const isRed = (run) => run.exit !== 0 || !!run.tampered;
+
+function runCheck(ctx, name, dir, repo) {
+  const chk = ctx.board().config.check(name);
+  return runCommand(ctx, { check: name, cmd: chk.cmd, cwd: dir, where: 'target', repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
 }
 
+// runProbes ends at the first red; the gate starts it again after that probe, so it learns every red one
 function runParts(ctx, g, parts, dir, repo) {
   const runs = [];
   const red = [];
-  for (const part of parts) {
-    const run = runPart(ctx, g, part, dir, repo);
-    runs.push(run);
-    if (run.exit !== 0 || run.tampered) red.push({ part, run });
+  let i = 0;
+  while (i < parts.length) {
+    const got = g.probes ? runProbes(ctx, parts.slice(i), dir, { where: 'target' }) : [runCheck(ctx, parts[i], dir, repo)];
+    if (!got.length) break;
+    runs.push(...got);
+    i += got.length;
+    if (isRed(got.at(-1))) red.push({ part: parts[i - 1], run: got.at(-1) });
   }
   return { runs, red };
 }
