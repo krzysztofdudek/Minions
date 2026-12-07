@@ -486,7 +486,8 @@ export class Board {
 
   batchRequirement(b) {
     if (this.replacements(b).length) return 'before';
-    return strictest(this.cardsOf(b.active).map((c) => this.requirement(c.class)));
+    const ruled = b.cards.filter((id) => !b.active.includes(id) && this.cards.get(id)?.stuck?.lands && this.cards.get(id).stuck.batch === b.id);
+    return strictest(this.cardsOf([...b.active, ...ruled]).map((c) => this.requirement(c.class)));
   }
 
   batchReviews(b) {
@@ -1893,6 +1894,7 @@ const HANDLERS = {
     const keep = [];
     const was = batch.active;
     const waits = new Set(e.waiting ?? []);
+    const lands = new Set(e.lands ?? []);
     for (const id of batch.active) {
       const r = e.cards?.[id];
       const c = b.cards.get(id);
@@ -1905,7 +1907,7 @@ const HANDLERS = {
         if (c) c.proof = r.proof ?? c.proof;
         if (c && r.changelog !== undefined && !c.released) c.changelog = r.changelog ? { group: r.changelog.group, line: r.changelog.line, by: e.by, n: e.n, at: e.at } : null;
       } else if (c) {
-        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n };
+        c.stuck = { note: r?.note ?? (r ? null : 'missing from the report'), state: r?.state ?? 'missing', batch: batch.id, n: e.n, ...(lands.has(id) ? { lands: true } : {}) };
       }
     }
     batch.active = keep;
