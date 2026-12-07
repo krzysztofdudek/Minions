@@ -291,7 +291,7 @@ async function endChildren() {
   }
 }
 
-after(endChildren);
+if (process.env.NODE_TEST_CONTEXT) after(endChildren);
 
 process.once('exit', () => {
   for (const child of liveChildren) {
