@@ -602,7 +602,7 @@ A merge commit of another loop is that loop's to record.
 **Landing together.**
 With the engine on, `land.auto` on and `deliver` local, the engine lands the reported batches (11.1, step 2b).
 When two or more of one repository are ready, it takes the landing lock without waiting and lands them as one candidate.
-In a worktree of its own at the target's tip, `<loop>-landing` under the `worktrees` pattern, it merges each batch's reported tip on the one before it, in report order, with the merge message and trailers of step 3.
+In a worktree of its own at the target's tip, named `<loop>-landing-<token>` with a new token each time, under the `worktrees` pattern, it merges each batch's reported tip on the one before it, in report order, with the merge message and trailers of step 3.
 A batch whose merge conflicts or leaves conflict markers stays out of the candidate, and so does one that `land` would refuse or treat apart: one that waits for a review or a question, stands on another open batch, has a twin, left work of a card on its branch, is busy, holds uncommitted changes or has no worktree.
 The landing check and the probes run once, on the last merge, recorded with `where: landing` and `group` naming the batches.
 Green: the target moves to the last merge, and each batch records its own `batch.land` with its merge commit, `checked` the last merge, its own protection changes, and the same run.
