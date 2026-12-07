@@ -262,6 +262,24 @@ test('a twin that names its script by its full path outside the board is refused
   assert.deepEqual(twin.files.map((f) => f.path), ['B2/about-two.mjs']);
 }));
 
+test('a twin that names its script through the root placeholder is refused as one that names the board by its full path is, and nothing is recorded', withEnv({}, (e) => {
+  const before = standingAbout(e);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'about.txt', 'version two\n', '2: version two');
+  const file = path.join(e.dir, 'about-two.mjs');
+  writeFile(file, SAYS('version two'));
+  const report = (twin) => e.run(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'about.txt' } }, probe_twins: [{ replaces: 'P1', at: before, why: 'the page says version two now', ...twin }] }) });
+  const named = report({ cmd: 'node {root}/about-two.mjs' });
+  assert.equal(named.code, 1);
+  assert.match(named.err, /probe twin entry 1: its command names the board's folder through \{root\}, where its file is not recorded and can change unseen: name it as \{probes\}\/B2\/<its file name>/);
+  assert.equal(report({ cmd: 'node {root}/about-two.mjs', files: [file] }).code, 1);
+  assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 1);
+  assert.equal(e.json(['show', 'B2']).state, 'open');
+  assert.match(report({ cmd: 'node {probes}/B2/about-two.mjs', files: [file] }).out, /^B2 reported: waits for a review/m);
+  const twin = e.events().filter((x) => x.do === 'batch.report' && x.probe_twins?.length).at(-1).probe_twins[0];
+  assert.deepEqual(twin.files.map((f) => f.path), ['B2/about-two.mjs']);
+}));
+
 test('a report replaces a faulty probe of a card in its own batch when the twin is red at the named commit and green on the tip, and is refused when it is not', withEnv({}, (e) => {
   const { wt, twin, report } = faultyProbe(e);
   const early = report([twin]);
