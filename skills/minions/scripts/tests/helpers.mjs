@@ -370,6 +370,35 @@ export function withEnv(opts, fn) {
   };
 }
 
+// a failure seen only on one system (Windows in CI) is read from its message: the logs of the runs the test made, and the engine's state
+export function explainFailure(fn) {
+  return async (e, t) => {
+    try {
+      return await fn(e, t);
+    } catch (err) {
+      if (err instanceof Error) err.message += `\n${runLogsAndState(e)}`;
+      throw err;
+    }
+  };
+}
+
+function runLogsAndState(e) {
+  const runs = path.join(e.dir, '.minions', 'local', 'runs');
+  let logs;
+  try {
+    logs = fs.readdirSync(runs).sort().map((f) => `--- run log ${f}\n${readOr(path.join(runs, f), '').slice(-4000)}`).join('\n');
+  } catch (err) {
+    logs = `no run logs (${err.code ?? err.message})`;
+  }
+  let state;
+  try {
+    state = e.run(['board', '--json']).all;
+  } catch (err) {
+    state = `board: ${err.message}`;
+  }
+  return `${logs || 'no run logs'}\n--- engine state (minions board --json)\n${state.slice(0, 6000)}`;
+}
+
 export function script(env, name, code) {
   const file = path.join(env.base, 'scripts', name);
   fs.mkdirSync(path.dirname(file), { recursive: true });

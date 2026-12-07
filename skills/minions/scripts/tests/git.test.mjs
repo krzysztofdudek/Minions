@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, git, commitFile, SCRIPT, until, waitForGo } from './helpers.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, until, waitForGo, explainFailure } from './helpers.mjs';
 
 function setup(e, { check = true } = {}) {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nconsole.log('checking ' + process.cwd());\nif (fs.existsSync('BROKEN')) { console.log('BROKEN found'); process.exit(1); }\nconsole.log('all good');\n");
@@ -15,7 +15,7 @@ function worktreeOf(out) {
   return out.match(/^B\d+ open: .* · (.+)$/m)[1];
 }
 
-test('dispatch creates the branch, the worktree and the root pointer; the worktree finds the record; two records do not collide', withEnv({}, (e) => {
+test('dispatch creates the branch, the worktree and the root pointer; the worktree finds the record; two records do not collide', withEnv({}, explainFailure((e) => {
   setup(e);
   e.ok(['add', 'first card', '--c', 'it works', '--area', 'ui', '--words', 'w']);
   const out = e.ok(['dispatch', '1']);
@@ -55,7 +55,7 @@ test('dispatch creates the branch, the worktree and the root pointer; the worktr
     assert.equal(log.split('\n').filter((l) => l.startsWith('Land B1')).length, 2);
     assert.ok(!fs.existsSync(path.join(git(e.dir, 'rev-parse', '--git-common-dir').startsWith('/') ? git(e.dir, 'rev-parse', '--git-common-dir') : path.join(e.dir, '.git'), 'minions-land.lock')));
   });
-}));
+})));
 
 function spawnLive(e, cwd, args) {
   const c = spawn(process.execPath, [SCRIPT, ...args], { cwd, env: e.env() });
