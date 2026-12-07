@@ -39,6 +39,7 @@ Then, in order:
    It does not wait for the landing lock: a landing another command holds is tried again on the next tick.
    A batch that could not land is tried again when its batch or the target moves, and `next` says why it waits when uncommitted changes in the target's checkout block it.
    It starts no agent, so it runs with no worker runner set.
+   After those landings it runs each interval gate that is due, for each repository with a checkout here, on the target's tip (7.7, Gates on an interval); a red one stops no landing and files the defect of the landing that broke it.
    With `push.branch` set (and `deliver` local), after those landings, for each repository with a checkout here: when the target's tip is not the commit it last pushed there, the engine pushes it to `push.branch` on `deliver.remote`, never forced, and records `push`.
    Whatever moved the target (its own landing, a `land` by hand, a landing at report time) is pushed on the next round.
    A remote branch that holds commits the target lacks refuses the push: the engine records `push` with `refused` and asks the owner once for each tip of that remote branch whether to set it straight by hand or to stop pushing (`push.branch none`); a later landing is tried again.
