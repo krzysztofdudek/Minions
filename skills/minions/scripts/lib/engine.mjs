@@ -7,7 +7,7 @@ import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mj
 import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
-import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd } from './runners.mjs';
+import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, AGENT_TOKEN } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, spentQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
@@ -326,7 +326,7 @@ export class Tick {
     const choice = chooseAgent(b, role === 'visit' ? 'worker' : role, cards);
     let a;
     try {
-      const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, `${remote ? ' --raised' : ''}${bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : ''}`);
+      const text = typeof prompt === 'function' ? prompt(repoDir, AGENT_TOKEN) : prompt ?? runnerPrompt(role, lbl, `${remote ? ' --raised' : ''}${bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : ''}`, null, AGENT_TOKEN);
       a = startAgent(this.ctx, {
         role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
         choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b, repoOfRef(b, ref)).name : ''), title: agentTitle(lbl, role, name), key,
@@ -352,7 +352,7 @@ export class Tick {
     return this.start('worker', batch.id, {
       seat,
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
-      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? () => bringPrompt(this.ctx, batch, { runner: true }) : undefined,
+      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : undefined,
     });
   }
 

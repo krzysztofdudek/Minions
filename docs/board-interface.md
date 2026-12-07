@@ -84,8 +84,9 @@ Where the rail is too narrow for the engine's words (below 1100 px), its title c
 
 ### 4.1 For you
 
-The home screen. It holds only what the owner can decide or answer, as one list, and nothing else.
+The home screen. It holds what the owner can decide or answer, as one list, and the day line above it.
 
+- **The day line** (only when the lead took, put away or dropped a card in the last 24 hours): one line in his language, `the lead's intake of the last day: 2 cards taken into Ready (12 13) · 1 card dropped (14)`, with each card's undo (`Bring back`, `Drop`) where the card still stands as the line says, and under it the plain sentences the lead gave for that day, shown as written. It is not counted in the header or the rail, and it is not an item to answer.
 - **Header**: `FOR YOU` · "3 decisions wait" (`1 decision waits`, `Nothing needs you`), and nothing more: no account of what happened since his last visit, no pager. The heading and the gold count in the rail are one number.
 - **The list** (one column, at most 760 px wide, the same on every screen size): the first item is open, every other one is folded to one row: its question or title, and how much work waits on it (`2 cards wait` in gold, `nothing waits` in gray, `all work waits` for what stopped all work). A tap or `Enter` on a row opens that item in place and folds the one that was open. After an answer, or any other act on the open item, the next item opens. `J` and `K` open the next and the previous item.
 - **Order**: first what has stopped all work, then what holds the most cards, then what has run longest on an assumed answer (a default or what goes on meanwhile), then the oldest.

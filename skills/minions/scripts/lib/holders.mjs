@@ -155,7 +155,7 @@ export class Holders {
     const asked = this.holding(card);
     if (asked) return asked;
     if (card.plain && !this.b.aboutCommissioned(card)) return held('the owner, whose word lets it in');
-    return this.calls(cardCalls(this.ctx, 'ideas', card, this.things), "the lead's word on this idea", [card.at, card.markAt], { move: this.ctx.cmd(`accept ${card.no} --note "…"`) });
+    return this.calls(cardCalls(this.ctx, 'ideas', card, this.things), "the lead's word on this idea", [card.at, card.markAt], { move: this.ctx.cmd(`accept ${card.no} --note "…" --line "…"`) });
   }
 
   in_considering(card) {

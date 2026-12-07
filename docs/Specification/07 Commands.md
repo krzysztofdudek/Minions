@@ -62,7 +62,8 @@
   `show` prints each pick (`worker pick: …`), and its JSON carries `pick`.
 - `accept <cards|all> --words "…"`: its line names the class of every accepted card, as `add` does (`accepted 12 13 14: ready · class standard (default): 12 14 · class critical: 13`).
   On a requirement changed since agreed it agrees it again (`agreed again 12: …`, 6.1). The lead accepts an idea about work the owner commissioned (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card) with `--note "…"` instead of `--words`; the tool records it as the lead's decision. Any other idea is accepted by his words only.
-- `mark <cards> dropped|deferred|open --why "…"` (also `drop`, `defer`, `reopen`)
+  `--line "…"` on `accept` (the lead's take-in) is one plain sentence for the owner's daily line of what the lead took, put away and dropped, in the language he writes in: what was done with the card and why. It shows as written under the day's line on For you (10, 4.1 of `board-interface.md`), and the day's line is the lead's intake of the last 24 hours.
+- `mark <cards> dropped|deferred|open --why "…" [--line "…"]` (also `drop`, `defer`, `reopen`; `--line` as on `accept`, for the lead's intake: `drop` and `defer` take it too)
 - `move <card> --top | --bottom | --before <card> | --after <card>`: `--before` and `--after` put the card right before or after the other one in the whole order (6.1).
   The two may stand in different columns; a card that is in work, landed, declared done, dropped or a delivered requirement is refused on either side, and so is the card itself.
   `--top` and `--bottom` put the card before the first or after the last other card of its own column.
@@ -322,7 +323,7 @@ Raise a fresh agent with exactly this prompt:
 You are a Minions worker. Go to <worktree path> and run: minions brief B3. Do what it prints. End with the one line the tool gives you.
 ```
 
-A runner (11.2) gets the same prompt without the path, because it starts the agent in that directory: `You are a Minions worker. Run: minions brief B3. Do what it prints. End with the one line the tool gives you.`
+A runner (11.2) gets the same prompt without the path, because it starts the agent in that directory: `You are a Minions worker. Run: minions brief B3. Do what it prints. Your agent number is A3. A question goes into a stuck report, never into your last message, and a run ends only with a report, done or stuck. End with the one line the tool gives you.` The number is that of the agent the engine starts for this run; the brief has no room for it (8.5), so the prompt carries it.
 
 `brief <B|V|L>` prints the brief of that batch's worker, that review's reviewer or that lead call (8).
 `--raised` is for the prompt of an agent in another program's session (11.2).
@@ -343,7 +344,7 @@ They cannot be sent into a worktree the tool made.
 A batch can live in theirs.
 
 - `dispatch <cards> --bring` opens the batch with no branch and no worktree of the tool's.
-  The spawn prompt reads: `You are a Minions worker. In your own checkout of <repository>, on a branch of your own from <target>, run: minions brief B3. Do what it prints. End with the one line the tool gives you.` When the record is not at the top of that repository's main checkout, the command in the prompt carries `--root <root>`, or `--record <id>` in a runner's prompt that cannot hold the path (11).
+  The spawn prompt reads: `You are a Minions worker. In your own checkout of <repository>, on a branch of your own from <target>, run: minions brief B3. Do what it prints. End with the one line the tool gives you.` A runner the engine starts gets the same prompt with the number of its agent and the rule for questions after `Do what it prints.`, as 7.4 says. When the record is not at the top of that repository's main checkout, the command in the prompt carries `--root <root>`, or `--record <id>` in a runner's prompt that cannot hold the path (11).
 - The first `brief B3` that runs inside a checkout of the batch's repository **adopts** it, when that checkout is a linked worktree, is on a branch other than the target, and its HEAD contains the batch's base.
   The tool records `batch.adopt` with the worktree and the branch and writes `minions-root` into its git directory.
   From then on that checkout is the batch's worktree in every sense of this specification: runs, the report, the review, the landing, and its removal with the branch after the landing.

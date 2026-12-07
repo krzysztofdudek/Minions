@@ -277,7 +277,7 @@ test('bring: with dispatch.bring the engine starts the runner in {repo} with {re
   assert.equal(worker.repo, e.dir);
   assert.equal(worker.ref, 'main');
   assert.equal(worker.title, 'B1 - worker w1');
-  assert.equal(worker.prompt, `You are a Minions worker. In your own checkout of ${path.basename(e.dir)}, on a branch of your own from main, run: node ${SCRIPT.split(path.sep).join('/')} brief B1. Do what it prints. End with the one line the tool gives you.`);
+  assert.equal(worker.prompt, `You are a Minions worker. In your own checkout of ${path.basename(e.dir)}, on a branch of your own from main, run: node ${SCRIPT.split(path.sep).join('/')} brief B1. Do what it prints. Your agent number is A1. A question goes into a stuck report, never into your last message, and a run ends only with a report, done or stuck. End with the one line the tool gives you.`);
   assert.match(worker.prompt, /^[A-Za-z0-9 .,:\-_/]+$/);
   const open = of(e, 'batch.open')[0];
   assert.equal(open.bring, true);

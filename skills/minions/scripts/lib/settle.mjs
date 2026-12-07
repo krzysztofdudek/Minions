@@ -237,7 +237,7 @@ export function settleSituation(ctx, lead) {
     const c = t.cards[0];
     const what = t.pending.map((x) => `"${x.c.text}"`).join('; ');
     const shows = c ? exhibitsText(c) : '';
-    const filed = t.answer ? [`file a card for what he says is missing: ${fileMissing(ctx, t)}; take it into Ready as the finish of work he commissioned: ${ctx.cmd('accept <card> --note "…"')}; then close this call with it: ${ctx.cmd(`lead L${lead.no} --note "…" --made <card>`)}`] : [];
+    const filed = t.answer ? [`file a card for what he says is missing: ${fileMissing(ctx, t)}; take it into Ready as the finish of work he commissioned: ${ctx.cmd('accept <card> --note "…" --line "…"')}; then close this call with it: ${ctx.cmd(`lead L${lead.no} --note "…" --made <card>`)}`] : [];
     return {
       cards: c ? [c] : t.about,
       text: `${c ? `Card ${c.no} (${c.title}) is done` : `The tag ${t.tag} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
@@ -252,8 +252,9 @@ export function settleSituation(ctx, lead) {
       cards,
       text: `${plural(cards.length, 'idea')} wait${cards.length > 1 ? '' : 's'} for a word: ${cards.map(plainOf).join('; ')}.${heard}`,
       moves: [
-        `take into Ready what is about work he commissioned, a defect in it or the finish of it: ${ctx.cmd('accept <cards> --note "…"')}`,
-        `put away or drop what is not worth doing: ${ctx.cmd('defer <cards> --why "…"')}, ${ctx.cmd('drop <cards> --why "…"')}`,
+        `take into Ready what is about work he commissioned, a defect in it or the finish of it: ${ctx.cmd('accept <cards> --note "…" --line "…"')}`,
+        `put away or drop what is not worth doing: ${ctx.cmd('defer <cards> --why "…" --line "…"')}, ${ctx.cmd('drop <cards> --why "…" --line "…"')}`,
+        `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`,
         `an idea with no plain line gets one, so that he can read it: ${ctx.cmd('edit <card> --plain "…"')}`,
       ],
     };
@@ -265,10 +266,11 @@ export function settleSituation(ctx, lead) {
       text: `Card ${c.no} (${c.title}) is in consideration: ${b.considered(c) ? considerWhy(b, c) : 'taken in'}.${c.plain ? ` For the owner: ${c.plain}` : ''}${exhibitsText(c)}${heard}`,
       moves: [
         `send it back to ideas: ${ctx.cmd(`consider ${c.no} --back`)}`,
-        `put it away or drop it when the analysis rules it out: ${ctx.cmd(`defer ${c.no} --why "…"`)}, ${ctx.cmd(`drop ${c.no} --why "…"`)}`,
+        `put it away or drop it when the analysis rules it out: ${ctx.cmd(`defer ${c.no} --why "…" --line "…"`)}, ${ctx.cmd(`drop ${c.no} --why "…" --line "…"`)}`,
         b.aboutCommissioned(c)
-          ? `it is about work he commissioned: take it into Ready: ${ctx.cmd(`accept ${c.no} --note "…"`)}`
+          ? `it is about work he commissioned: take it into Ready: ${ctx.cmd(`accept ${c.no} --note "…" --line "…"`)}`
           : `letting it into Ready is the owner's: ${ask(`--blocks ${c.no}`)}`,
+        `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`,
       ],
     };
   }

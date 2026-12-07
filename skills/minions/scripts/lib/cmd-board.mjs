@@ -828,11 +828,16 @@ export function cmdEdit(ctx) {
     throw new Refusal(`card ${card.no} already has ${card.criteria.length} criteri${card.criteria.length === 1 ? 'on' : 'a'}: --c would not say whether to add or replace them, so nothing is recorded`,
       `do: add one with ${ctx.cmd(`edit ${card.no} --add-c "<criterion>"`)}, or replace the whole list with ${ctx.cmd(`edit ${card.no} --replace-c "<criterion>"`)} (repeat the flag for each criterion)`);
   }
+  if (a.has('c') && a.has('replace-c')) {
+    throw new Refusal(`card ${card.no}: --c and --replace-c both given would drop the criteria of one of them without a word, so nothing is recorded`,
+      `do: give the whole list under --replace-c, repeating the flag for each criterion: ${ctx.cmd(`edit ${card.no} --replace-c "<criterion>"`)}`);
+  }
   if (a.has('c')) set.criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
   if (a.has('replace-c')) set.criteria = parseCriteria(ctx, a.all('replace-c'), b.config.landCheck());
   if (a.has('add-c')) {
-    const added = parseCriteria(ctx, a.all('add-c'), b.config.landCheck()).filter((c) => !card.criteria.some((old) => sameCriterion(old, c)));
-    if (added.length) set.criteria = [...card.criteria, ...added];
+    const base = set.criteria ?? card.criteria;
+    const added = parseCriteria(ctx, a.all('add-c'), b.config.landCheck()).filter((c) => !base.some((old) => sameCriterion(old, c)));
+    if (added.length) set.criteria = [...base, ...added];
   }
   if (a.has('class')) {
     if (!CLASSES.includes(a.get('class'))) throw new Refusal(`class is routine, standard or critical, got ${a.get('class')}`, ctx.retry());
@@ -949,13 +954,20 @@ function leadNote(ctx) {
   if (!ctx.args.has('note') || !hasWords(ctx.args.get('note'))) throw new UsageError('accept by the lead needs --note: why the idea goes into Ready', ctx.retry('--note "<why it goes into Ready>"', { drop: ['note'] }));
 }
 
+function dayLine(ctx, leadIntake) {
+  if (!ctx.args.has('line')) return {};
+  if (!leadIntake) throw new UsageError('--line goes with the lead\'s intake: taking, putting away or dropping a card; the owner\'s own acts and a reopening have no line', ctx.retry('', { drop: ['line'] }));
+  if (!hasWords(ctx.args.get('line'))) throw new UsageError('--line holds no words: one plain sentence for the owner\'s daily line, in the language he writes in', ctx.retry('--line "<one plain sentence for him, in his language>"', { drop: ['line'] }));
+  return { line: ctx.args.get('line') };
+}
+
 // the lead takes a defect that no command can show into work on its note: the owner gets it in the daily line
 function takeUnshownIntoWork(ctx, cards) {
   const shown = unshownIds(ctx);
   const other = cards.filter((c) => c.kind !== 'defect' || c.unshownWork || !shown.has(c.id));
   if (other.length) throw new Refusal(`card${other.length > 1 ? 's' : ''} ${other.map((c) => c.no).join(' ')} ${other.length > 1 ? 'are' : 'is'} in Ready, and the lead takes into work only a defect that no command can show here: nothing is recorded`, ctx.cmd(`show ${other[0].no}`));
   leadNote(ctx);
-  ctx.append([{ do: 'card.accept', cards: cards.map((c) => c.id), note: ctx.args.get('note'), unshown: true }]);
+  ctx.append([{ do: 'card.accept', cards: cards.map((c) => c.id), note: ctx.args.get('note'), unshown: true, ...dayLine(ctx, true) }]);
   ctx.out(`taken into work without a shown fault: ${cards.map((c) => c.no).join(' ')}`);
 }
 
@@ -969,7 +981,7 @@ export function cmdAccept(ctx) {
   const todo = cards.filter((c) => !c.accepted);
   const again = cards.filter((c) => c.accepted && changedSinceAgreed(c));
   if (!todo.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
-  ctx.append([...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}) }] : []), ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : [])]);
+  ctx.append([...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...dayLine(ctx, intake) }] : []), ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : [])]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
   if (todo.length) {
@@ -1070,7 +1082,7 @@ export function cmdMark(ctx, forced) {
       throw new Refusal(`card ${c.no} is in the open batch B${bt.no}`, ctx.cmd(`cancel B${bt.no} --why "…"`));
     }
   }
-  ctx.append([{ do: 'card.mark', cards: cards.map((c) => c.id), state, why: a.get('why') }]);
+  ctx.append([{ do: 'card.mark', cards: cards.map((c) => c.id), state, why: a.get('why'), ...dayLine(ctx, ctx.who.by === 'lead' && state !== 'open') }]);
   const nb = ctx.board();
   ctx.out(`${cards.map((c) => c.no).join(' ')} ${state === 'open' ? 'reopened' : state}: ${[...new Set(cards.map((c) => nb.column(nb.cards.get(c.id))))].join(', ')}`);
 }
