@@ -1379,8 +1379,8 @@ function redAlone(ctx, batch, wt, tip) {
     from: `R${run.no}`, repo: batch.repo ?? null, top: true, done: false,
   }], { silent: true, plainByLead: true });
   ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'waits', detail: `${lc} red on ${b.branchOf(batch.repo ?? null)} at ${short(tip)} by itself`, run: run.id, card: res.card.id, commit: tip }]);
-  const out = [`B${batch.no} not charged: ${lc} is red on ${b.branchOf(batch.repo ?? null)} by itself (R${run.no}); filed ${cardLine(ctx, res.card)}; landings in this repository wait until card ${res.card.no} is fixed, then: ${ctx.cmd(`land B${batch.no}`)}`];
-  if (run.tail) out.push(cut(run.tail, 1500));
+  const out = run.tail ? [cut(run.tail, 1500)] : [];
+  out.push(`B${batch.no} not charged: ${lc} is red on ${b.branchOf(batch.repo ?? null)} by itself (R${run.no}); filed ${cardLine(ctx, res.card)}; landings in this repository wait until card ${res.card.no} is fixed, then: ${ctx.cmd(`land B${batch.no}`)}`);
   return { lines: out, batch: ctx.board().batches.get(batch.id), busy: true };
 }
 
