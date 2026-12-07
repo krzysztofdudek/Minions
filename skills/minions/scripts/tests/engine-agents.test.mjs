@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, until, midday, explainFailure } from './helpers.mjs';
+import { withEnv, script, until, midday, explainFailure, firstPid } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
@@ -70,7 +70,7 @@ test('engine: when the wrapper around an agent dies, what is left of the agent i
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await until('the first agent wrote its pid', () => fs.existsSync(pids));
   await until('its wrapper recorded it', () => fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid')));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids);
   assert.ok(pidAlive(first));
   const wrapper = of(e, 'agent.start')[0].pid;
   process.kill(wrapper, 'SIGKILL');
@@ -96,7 +96,7 @@ test('engine: an agent whose wrapper dies before it records the agent is still s
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await until('the first agent wrote its pid', () => fs.existsSync(pids));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids);
   const wrapper = of(e, 'agent.start')[0].pid;
   process.kill(wrapper, 'SIGKILL');
   await until('the wrapper is gone', () => !pidAlive(wrapper));
@@ -255,7 +255,7 @@ test('engine: cancelling a batch ends the worker running on it, and what the wor
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await until('the worker wrote its pid', () => fs.existsSync(pids));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids);
   assert.ok(pidAlive(first));
   const copy = e.json(['show', 'B1']).worktree;
   try {
@@ -280,7 +280,7 @@ test('engine: a worker that cancels its own batch is not stopped by its own canc
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await until('the worker wrote its pid', () => fs.existsSync(pids));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids);
   const writer = of(e, 'agent.start')[0].id.split('.')[0];
   try {
     const out = e.ok(['cancel', 'B1', '--why', 'not now'], { env: { MINIONS_AGENT: `${writer}-A1` } });

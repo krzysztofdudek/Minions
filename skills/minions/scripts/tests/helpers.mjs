@@ -97,6 +97,18 @@ export function jsonWhenWhole(file, what = `${file} written whole`) {
   });
 }
 
+// a stand-in that appends its pid creates the file before it writes the line: read empty, the pid is 0, which no process has
+export function firstPid(file, what = `a pid written into ${file}`) {
+  return until(what, () => {
+    let text = '';
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {}
+    const line = text.split('\n');
+    return line.length > 1 ? Number(line[0]) || null : null;
+  });
+}
+
 // a stand-in agent or check that must still run while the test acts waits for the test's go, not for a time
 export function waitForGo(file) {
   return `await (async () => { const fs = await import('node:fs'); const end = Date.now() + ${PATIENCE}; while (!fs.existsSync(${JSON.stringify(file)}) && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); })();\n`;
