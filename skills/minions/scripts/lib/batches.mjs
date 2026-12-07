@@ -31,10 +31,17 @@ export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
 }
 
-export function runnerPrompt(role, lbl, root = '', key = null) {
+// The brief of a worker is held within its budget (spec 8.5), so the notes for a worker go into its prompt.
+const WORKER_RULE = 'A question goes into a stuck report, never into your last message, and a run ends only with a report, done or stuck.';
+
+function workerNotes(agent) {
+  return agent ? ` Your agent number is ${agent}. ${WORKER_RULE}` : '';
+}
+
+export function runnerPrompt(role, lbl, root = '', key = null, agent = null) {
   const tool = engineTool();
   if (role === 'visit') return `You look after the pull request of a Minions batch. Run: ${tool} visit ${lbl}${key ? ` --key ${key}` : ''}${root}. Do what it prints. End with the one line the tool gives you.`;
-  return `You are a Minions ${role}. Run: ${tool} brief ${lbl}${root}. Do what it prints. End with the one line the tool gives you.`;
+  return `You are a Minions ${role}. Run: ${tool} brief ${lbl}${root}. Do what it prints.${role === 'worker' ? workerNotes(agent) : ''} End with the one line the tool gives you.`;
 }
 
 const PROMPT_SAFE = /[^A-Za-z0-9 .,:_/-]/g;
@@ -65,12 +72,12 @@ export function rootArg(ctx, repoDir, { runner = false, always = false } = {}) {
   throw new Refusal(`the record's path ${root} holds a character that a runner prompt cannot carry (it takes letters, digits and . , : - _ /), and there is no checkout of the batch's repository here to name the record in`, `do: tell the record where the repository is checked out: ${ctx.m} repo add <name> <its folder>`);
 }
 
-export function bringPrompt(ctx, batch, { runner = false } = {}) {
+export function bringPrompt(ctx, batch, { runner = false, agent = null } = {}) {
   const b = ctx.board();
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
   const repo = runner ? String(batch.repo ?? path.basename(repoDir ?? ctx.root)).replace(PROMPT_SAFE, '-') : repoDir ?? ctx.root;
   const target = runner ? String(resultFrom(b, batch)).replace(PROMPT_SAFE, '-') : resultFrom(b, batch);
-  return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${target}, run: ${runner ? engineTool() : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints. End with the one line the tool gives you.`;
+  return `You are a Minions worker. In your own checkout of ${repo}, on a branch of your own from ${target}, run: ${runner ? engineTool() : ctx.m} brief B${batch.no}${rootArg(ctx, repoDir, { runner })}. Do what it prints.${runner ? workerNotes(agent) : ''} End with the one line the tool gives you.`;
 }
 
 export function agentTitle(lbl, role, name) {
