@@ -1838,7 +1838,10 @@ const HANDLERS = {
   },
   'probe.unretire'(b, e) {
     const p = b.probes.get(e.probe);
-    if (p) p.retired = null;
+    if (!p) return;
+    p.retired = null;
+    // the owner's word covers the replacement it was given for: undoing that replacement ends it
+    b.fine.delete(p.id);
   },
   'batch.open'(b, e) {
     const cards = e.cards ?? [];
