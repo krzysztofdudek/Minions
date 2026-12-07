@@ -166,7 +166,7 @@ test('a rule for an area recorded over a rule of an area under it is accepted be
   assert.match(brief, /^- D2 \(lead\) \[area shop\] holds over D1: every shop page loads eagerly$/m);
   const sibling = e.run(['decide', 'shop admin pages keep their menu', '--scope', 'area:shop/admin', '--over', 'D1']);
   assert.equal(sibling.code, 1);
-  assert.match(sibling.err, /D1 reaches no card in a brief this rule reaches \(D1 reaches every brief holding area shop\/pages\), so it never stands beside it: --over names a rule it meets; nothing is recorded/);
+  assert.match(sibling.err, /D1 reaches no card in a brief this rule reaches \(D1 reaches every brief holding area shop\/pages or an area under it\), so it never stands beside it: --over names a rule it meets; nothing is recorded/);
 }));
 
 test('a rule for every card recorded over a rule of a tag is accepted while the tag has no card yet, and the brief holds it over that rule once a card is filed under the tag', withEnv({}, (e) => {
