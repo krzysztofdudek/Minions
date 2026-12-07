@@ -26,6 +26,7 @@ const FIXED = {
   'probes.when': { type: 'when' },
   'land.auto': { def: true, type: 'bool' },
   'land.size': { def: 1048576, type: 'int' },
+  'land.parallel': { def: 4, type: 'int' },
   deliver: { def: 'local', values: ['local', 'pr'] },
   'deliver.remote': { def: 'origin' },
   'sync.push': { def: false, type: 'bool' },
