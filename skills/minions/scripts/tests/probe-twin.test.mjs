@@ -46,7 +46,9 @@ test('a worker replaces a standing probe its card deliberately changes: the batc
   const cards = { 2: { state: 'done', proof: 'about.txt' } };
   const twin = { replaces: 'P1', cmd: 'node {probes}/B2/about-two.mjs', files: [twinFile], at: before, why: 'the page says version two now' };
 
-  const passing = e.run(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards, probe_twins: [{ ...twin, at: git(e.dir, 'rev-parse', 'HEAD'), cmd: script(e, 'pass.mjs', 'process.exit(0)\n'), files: [] }] }) });
+  const passFile = path.join(e.base, 'handed', 'pass.mjs');
+  writeFile(passFile, 'process.exit(0)\n');
+  const passing = e.run(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards, probe_twins: [{ ...twin, at: git(e.dir, 'rev-parse', 'HEAD'), cmd: 'node {probes}/B2/pass.mjs', files: [passFile] }] }) });
   assert.equal(passing.code, 1);
   assert.match(passing.err, /the twin of P1 passes at \w+ too \(R\d+\): it shows nothing there; nothing is recorded/);
   const own = e.run(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards, probe_twins: [{ ...twin, replaces: 'P9' }] }) });
@@ -241,6 +243,23 @@ function judge(e, label, findings = []) {
   inbox(e, label, { findings, covered: 'the replaced probe', not_covered: 'nothing' });
   return { brief, out: e.ok(['verdict', label, '--code', codeOf(r)]) };
 }
+
+test('a twin that names its script by its full path outside the board is refused, and the same script given under files is recorded with it', withEnv({}, (e) => {
+  const before = standingAbout(e);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'about.txt', 'version two\n', '2: version two');
+  const file = path.join(e.base, 'elsewhere', 'about-two.mjs');
+  writeFile(file, SAYS('version two'));
+  const report = (twin) => e.run(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'about.txt' } }, probe_twins: [{ replaces: 'P1', at: before, why: 'the page says version two now', ...twin }] }) });
+  const outside = report({ cmd: `node ${file}` });
+  assert.equal(outside.code, 1);
+  assert.match(outside.err, /probe twin entry 1: its command names .*about-two\.mjs by its full path, outside the board's folder/);
+  assert.match(outside.err, /name it as \{probes\}\/B2\/about-two\.mjs/);
+  assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 1);
+  report({ cmd: 'node {probes}/B2/about-two.mjs', files: [file] });
+  const twin = e.events().filter((x) => x.do === 'batch.report' && x.probe_twins?.length).at(-1).probe_twins[0];
+  assert.deepEqual(twin.files.map((f) => f.path), ['B2/about-two.mjs']);
+}));
 
 test('a report replaces a faulty probe of a card in its own batch when the twin is red at the named commit and green on the tip, and is refused when it is not', withEnv({}, (e) => {
   const { wt, twin, report } = faultyProbe(e);
@@ -548,3 +567,14 @@ test('a revert takes back the probe replacements of its batch, whichever of two 
     }));
   }
 });
+
+test('a replacement that gives a file its command does not reach is refused, and nothing is recorded', withEnv({}, (e) => {
+  const { wt, twin, report } = faultyProbe(e);
+  commitFile(wt, 'about.txt', 'about us\n', '1: about page');
+  const stray = path.join(e.dir, '.minions', 'probes', 'B1', 'stray.mjs');
+  writeFile(stray, SAYS('about us'));
+  const refused = report([{ ...twin, files: [...twin.files, stray] }]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /the twin of P1: its file stray\.mjs is not reached by its command; nothing is recorded/);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+}));

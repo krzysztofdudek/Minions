@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, wtOf, stubDocker, PROCESSES } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, wtOf, stubDocker, PROCESSES, probeScript } from './helpers.mjs';
 import { testClock } from '../lib/clock.mjs';
 
 function setup(e) {
@@ -246,7 +246,7 @@ test('a finding filed from a review before its verdict is not accepted; after th
   inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'a small defect', why: 'users see it', blocks: false }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /1 card filed \(3\)/);
   assert.equal(e.json(['show', '3']).column, 'ideas');
-  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'late', '--kind', 'defect', '--from', 'V1', '--probe', fail]), /^4 ready \(defect from V1\)/m);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'late and unshown', '--kind', 'defect', '--from', 'V1']), /^5 ideas/m);
   assert.equal(e.json(['show', '2']).column, 'ideas');

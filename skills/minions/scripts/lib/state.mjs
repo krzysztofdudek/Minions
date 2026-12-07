@@ -1,7 +1,7 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay } from './util.mjs';
-import { tickedTag } from './tags.mjs';
+import { tickedTag, tagAncestors, sortTags } from './tags.mjs';
 import { splitOption, partsComplete } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
@@ -66,6 +66,7 @@ export class Board {
     this.nos = Object.fromEntries(Object.keys(KINDS).map((k) => [k, new Map()]));
     this.dups = [];
     this.series = new Map();
+    this.loopedParents = new Set();
     this.notes = new Map();
     this.seen = null;
     this.engine = { on: false, at: null, machine: null };
@@ -153,6 +154,10 @@ export class Board {
 
   cardsOf(ids) {
     return (ids ?? []).map((id) => this.cards.get(id)).filter(Boolean);
+  }
+
+  scopeCardNumbers(scope) {
+    return (scope ?? []).map((s) => (s.startsWith('card:') ? `card:${this.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s));
   }
 
   m(key, fn) {
@@ -449,7 +454,7 @@ export class Board {
   }
 
   seriesParked(card) {
-    return card.tags.some((t) => this.series.get(t)?.state === 'parked');
+    return card.tags.some((t) => [t, ...this.tagAncestors(t)].some((x) => this.series.get(x)?.state === 'parked'));
   }
 
   requirement(cls) {
@@ -1163,10 +1168,19 @@ export class Board {
 
   withdrawnOf(q) {
     return this.m(`withdrawn:${q.id}`, () => {
+      if (q.answer) return null;
       const held = this.heldAll(q);
-      if (q.answer || !this.allFinished(held)) return null;
+      if (!this.allFinished(held)) return this.decidedOnTag(q);
       return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
     });
+  }
+
+  // a question about a tag that nothing waits on leaves the owner's list once he ticks the whole tag after it was asked
+  decidedOnTag(q) {
+    const s = q.waits === 'nothing' && q.series ? this.series.get(q.series) : null;
+    const at = s?.tickN?.all;
+    if (!(at > q.n)) return null;
+    return { cards: [], why: `the tag ${s.tag} was ticked after the question was asked` };
   }
 
   allFinished(cards) {
@@ -1241,7 +1255,7 @@ export class Board {
   }
 
   cardsLeft(tag) {
-    return [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped' && !this.isDone(c));
+    return this.tagCards(tag).filter((c) => c.mark !== 'dropped' && !this.isDone(c));
   }
 
   standingProbes(repo) {
@@ -1276,11 +1290,34 @@ export class Board {
   }
 
   seriesTags() {
-    return [...new Set([...this.series.keys(), ...[...this.cards.values()].flatMap((c) => c.tags)])].sort();
+    return [...new Set([...this.series.keys(), ...[...this.series.values()].map((s) => s.parent).filter(Boolean), ...[...this.cards.values()].flatMap((c) => c.tags)])].sort();
+  }
+
+  tagParent(tag) {
+    return this.series.get(tag)?.parent ?? null;
+  }
+
+  tagAncestors(tag) {
+    return tagAncestors(this.series, tag);
+  }
+
+  tagChildren(tag) {
+    return sortTags([...this.series.values()].filter((s) => s.parent === tag).map((s) => s.tag));
+  }
+
+  tagSubtree(tag) {
+    const out = new Set([tag]);
+    for (const s of this.series.values()) if (s.parent && this.tagAncestors(s.tag).includes(tag)) out.add(s.tag);
+    return out;
+  }
+
+  tagCards(tag) {
+    const tree = this.tagSubtree(tag);
+    return [...this.cards.values()].filter((c) => c.tags.some((t) => tree.has(t)));
   }
 
   seriesProgress(tag) {
-    const cards = [...this.cards.values()].filter((c) => c.tags.includes(tag) && c.mark !== 'dropped');
+    const cards = this.tagCards(tag).filter((c) => c.mark !== 'dropped');
     return { done: cards.filter((c) => this.isDone(c)).length, total: cards.length };
   }
 
@@ -1610,12 +1647,18 @@ const HANDLERS = {
     }
     if (e.why) s.why = e.why;
     b.series.set(e.tag, s);
+    if ('parent' in e) {
+      const parent = typeof e.parent === 'string' && e.parent ? e.parent : null;
+      // Two copies of the record can each set one half of a loop; the half that comes later in the merged order is not taken.
+      if (parent && (parent === e.tag || tagAncestors(b.series, parent).includes(e.tag))) b.loopedParents.add(e.id);
+      else s.parent = parent;
+    }
   },
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
       caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null, pick: null,
-      doc: null, out: null, considered: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
+      doc: null, out: null, considered: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
@@ -1725,6 +1768,7 @@ const HANDLERS = {
       c.mark = e.state === 'open' ? null : e.state;
       c.markWhy = e.why ?? null;
       c.markAt = e.at;
+      c.markN = e.n;
     }
   },
   'card.rank'(b, e) {
@@ -1763,8 +1807,11 @@ const HANDLERS = {
   tick(b, e) {
     const idx = e.index == null ? 'all' : e.index;
     const tag = tickedTag(e);
-    if (tag) b.series.get(tag)?.ticks.add(idx);
-    else {
+    if (tag) {
+      const s = b.series.get(tag);
+      s?.ticks.add(idx);
+      if (s) (s.tickN ??= {})[idx] = e.n;
+    } else {
       const c = b.cards.get(e.card);
       c?.ticks.add(idx);
       if (c) (c.tickN ??= {})[idx] = e.n;
@@ -1775,7 +1822,7 @@ const HANDLERS = {
     b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0], ...(e.board ? { board: e.board } : {}) });
   },
   'probe.add'(b, e) {
-    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, batch: e.batch ?? null });
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, batch: e.batch ?? null, exclusive: false });
     const green = e.green ? b.runs.get(e.green) : null;
     if (green && !green.probe) green.probe = p.id;
     const c = b.cards.get(e.card);
@@ -1795,7 +1842,14 @@ const HANDLERS = {
   },
   'probe.unretire'(b, e) {
     const p = b.probes.get(e.probe);
-    if (p) p.retired = null;
+    if (!p) return;
+    p.retired = null;
+    // the owner's word covers the replacement it was given for: undoing that replacement ends it
+    b.fine.delete(p.id);
+  },
+  'probe.exclusive'(b, e) {
+    const p = b.probes.get(e.probe);
+    if (p) p.exclusive = !!e.on;
   },
   'batch.open'(b, e) {
     const cards = e.cards ?? [];

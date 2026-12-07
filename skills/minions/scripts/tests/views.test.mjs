@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, parts } from './helpers.mjs';
+import { withEnv, script, parts, probeScript } from './helpers.mjs';
 
 const column = (e, no) => e.json(['show', String(no)]).column;
 
@@ -117,11 +117,11 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   assert.deepEqual(bj.waiting.map((w) => [w.kind, w.label]), [['idea', '4']]);
   assert.deepEqual(bj.settle.map((x) => [x.kind, x.cards]), []);
   assert.match(e.ok(['board']), /READY \(3\)/);
-  assert.match(e.ok(['owner']), /^1\. idea 4 · idea one: The owner would lose time {3}→ minions accept 4 --words "…"$/m);
+  assert.match(e.ok(['owner']), /^1\. 4 · idea · idea one: The owner would lose time {3}→ minions accept 4 --words "…"$/m);
   assert.match(e.ok(['health']), /side work: 0 commits/);
   assert.ok(e.json(['stats']).cards.columns.ready === 3);
   assert.match(e.ok(['list', 'decisions']), /no decisions/);
-  const fail = script(e, 'f.mjs', 'process.exit(2)');
+  const fail = probeScript(e, 'f.mjs', 'process.exit(2)');
   e.ok(['probe', '1', fail]);
   assert.match(e.ok(['probes']), /P1 card 1 · last red \(R1\)/);
 }));
